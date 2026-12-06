@@ -158,6 +158,7 @@ describe('bridge adapters preserve actual native/CLI authority and startup seams
         open_panel: 'never',
         panel_live_timeout_ms: 1000,
         codex_liveness_timeout_ms: 1000,
+        headless_timeout_ms: 2_700_000,
       }),
       runtime: {
         runHeadless,

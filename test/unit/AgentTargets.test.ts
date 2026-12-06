@@ -379,6 +379,7 @@ function setup() {
       open_panel: 'never',
       panel_live_timeout_ms: 2,
       codex_liveness_timeout_ms: 2,
+      headless_timeout_ms: 2_700_000,
     }),
   });
   const context = {

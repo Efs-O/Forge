@@ -84,6 +84,19 @@ WSL, whose `$HOME` is not the profile holding this folder.
    model id, so Forge may reuse the engine already running: check which engine
    is serving before you trust the results.
 
+## Long jobs for a CLI agent
+
+A relayed CLI agent run (`send <me> codex|copilot|antigravity`) is stopped at the
+relay's timeout, `agent_links.headless_timeout_ms` (45 minutes by default; the owner
+can raise it in config), and the linked Forge chat then shows
+`<agent> relay failed: <agent> CLI exceeded <n>ms timeout (agent_links.headless_timeout_ms).`
+The work it had done is lost. A job that can run longer (an audit, a plan review, a large refactor) does not
+go through the relay: run that agent's own CLI directly as a background command, with
+the brief in a file and its result written to a file the brief names, then read that
+file. Antigravity: `agy -p <brief> --model <model> --sandbox
+--dangerously-skip-permissions --add-dir <repo> --log-file <log>`; Codex: `codex exec`
+with the prompt on stdin, in its own worktree.
+
 ## Cross-machine agent bridge
 
 The bridge is disabled by default and requires owner policy, pairing on both

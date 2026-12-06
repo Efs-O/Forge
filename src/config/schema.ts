@@ -265,6 +265,7 @@ export const ForgeConfigShape = {
     open_panel: 'every_ask',
     panel_live_timeout_ms: 20_000,
     codex_liveness_timeout_ms: 15_000,
+    headless_timeout_ms: 2_700_000,
   }),
   /** Reverse image search. Absent means `image_search` is not advertised. */
   image_search: ImageSearchConfigSchema,

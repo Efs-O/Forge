@@ -61,5 +61,12 @@ export const AgentLinksConfigSchema = z.object({
   panel_live_timeout_ms: z.number().int().positive().default(20_000),
   /** Maximum time to wait for Codex thread discovery, in milliseconds. Defaults to 15 seconds. */
   codex_liveness_timeout_ms: z.number().int().positive().default(15_000),
+  /** Longest one headless relay run (`forge.sh send … antigravity|codex|copilot`,
+   *  or a Claude run started from a link) may take before its CLI is stopped, in
+   *  milliseconds. Read at the start of each run, so an edit applies to the next
+   *  relay with no reload. Defaults to 45 minutes. A caller that passes its own
+   *  `waitLimitMs` to `makeAskAgentRuntime` still wins. Deleting the key restores
+   *  the default. */
+  headless_timeout_ms: z.number().int().positive().default(2_700_000),
 });
 export type AgentLinksConfig = z.infer<typeof AgentLinksConfigSchema>;

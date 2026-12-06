@@ -87,6 +87,17 @@ function toRunResult(result: Awaited<ReturnType<CliAgentDriver['run']>>): AskAge
   };
 }
 
+/** A headless run the config timeout stopped says which setting to raise. The
+ *  driver's own message is unchanged for its other callers; this adds the key
+ *  only when the config set the limit (a caller's `waitLimitMs` is not the key). */
+function withTimeoutSetting(result: AskAgentRunResult, fromConfig: boolean): AskAgentRunResult {
+  if (!fromConfig || result.status !== 'timed_out' || !result.error) return result;
+  return {
+    ...result,
+    error: `${result.error.replace(/\.$/u, '')} (agent_links.headless_timeout_ms).`,
+  };
+}
+
 function isGoneMessage(message: string): boolean {
   return /(?:session|thread).{0,60}(?:not found|does not exist|unknown)|no (?:conversation|thread).{0,60}(?:found|exists)/iu.test(
     message,
@@ -296,7 +307,8 @@ export function makeAskAgentRuntime(options: {
   panelCommands?: AskAgentPanelCommands;
   /**
    * How long one ask may run, live or headless. Unset: a live session gets
-   * 20 minutes and a headless run the CLI driver's own default.
+   * 20 minutes and a headless run `agent_links.headless_timeout_ms`, read at
+   * the start of each run.
    */
   waitLimitMs?: number;
 }): AskAgentRuntime {
@@ -361,6 +373,7 @@ export function makeAskAgentRuntime(options: {
     }) => {
       try {
         const config = options.getConfig();
+        const timeoutMs = options.waitLimitMs || config.agent_links.headless_timeout_ms; // 0 or unset: the config
         const executable = await resolveCliExecutable(cliFor(config, agent), cliName(agent));
         signal.throwIfAborted();
         const model = headlessModel(config, agent, selectedModel);
@@ -378,9 +391,14 @@ export function makeAskAgentRuntime(options: {
           onSessionId,
           ...(model ? { model } : {}),
           ...(resolvedEffort ? { effort: resolvedEffort } : {}),
-          ...(options.waitLimitMs ? { timeoutMs: options.waitLimitMs } : {}),
+          timeoutMs,
         });
-        return withFailureFlags(toRunResult(result), agent, createSessionId, startNew);
+        return withFailureFlags(
+          withTimeoutSetting(toRunResult(result), !options.waitLimitMs),
+          agent,
+          createSessionId,
+          startNew,
+        );
       } catch (error) {
         return { status: 'failed', finalText: '', error: String(error) };
       }

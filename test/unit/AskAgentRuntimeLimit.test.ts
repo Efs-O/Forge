@@ -61,12 +61,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function headlessRun(waitLimitMs?: number) {
-  const run = vi.fn(async () => ({ status: 'completed' as const, finalText: 'ok' }));
+function headlessRun(
+  waitLimitMs?: number,
+  agentLinks: Record<string, unknown> = {},
+  result: Awaited<ReturnType<CliAgentDriver['run']>> = { status: 'completed', finalText: 'ok' },
+) {
+  const run = vi.fn(async () => result);
   const runtime = makeAskAgentRuntime({
     // An existing absolute path, so the CLI resolver accepts it as is.
     getConfig: () =>
-      ({ agent_bus: { enabled: true, claude_cli: process.execPath } }) as ForgeConfig,
+      ({
+        agent_bus: { enabled: true, claude_cli: process.execPath },
+        agent_links: AgentLinksConfigSchema.parse(agentLinks),
+      }) as ForgeConfig,
     driver: { run } as unknown as CliAgentDriver,
     ...(waitLimitMs ? { waitLimitMs } : {}),
   });
@@ -97,10 +104,74 @@ describe('ask_agent runtime wait limit', () => {
     expect(run).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 30 * 60_000 }));
   });
 
-  it('leaves the CLI driver its own default when no limit is set', async () => {
+  it('gives the CLI run the agent_links.headless_timeout_ms default when no limit is set', async () => {
     const { run, runtime } = headlessRun();
     await runtime.runHeadless(request);
-    expect(run).toHaveBeenCalledWith(expect.not.objectContaining({ timeoutMs: expect.anything() }));
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 2_700_000 }));
+  });
+
+  it('reads agent_links.headless_timeout_ms from the config', async () => {
+    const { run, runtime } = headlessRun(undefined, { headless_timeout_ms: 1_234_000 });
+    await runtime.runHeadless(request);
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 1_234_000 }));
+  });
+
+  it('applies a config edit to the next run of the same runtime', async () => {
+    let links: Record<string, unknown> = {};
+    const run = vi.fn(async (_options: { timeoutMs?: number }) => ({
+      status: 'completed' as const,
+      finalText: 'ok',
+    }));
+    const runtime = makeAskAgentRuntime({
+      getConfig: () =>
+        ({
+          agent_bus: { enabled: true, claude_cli: process.execPath },
+          agent_links: AgentLinksConfigSchema.parse(links),
+        }) as ForgeConfig,
+      driver: { run } as unknown as CliAgentDriver,
+    });
+    await runtime.runHeadless(request);
+    links = { headless_timeout_ms: 1_234_000 };
+    await runtime.runHeadless(request);
+    expect(run.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ timeoutMs: 2_700_000 }));
+    expect(run.mock.calls[1]?.[0]).toEqual(expect.objectContaining({ timeoutMs: 1_234_000 }));
+  });
+
+  it('lets a waitLimitMs given by the caller win over the config', async () => {
+    const { run, runtime } = headlessRun(30 * 60_000, { headless_timeout_ms: 1_234_000 });
+    await runtime.runHeadless(request);
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 30 * 60_000 }));
+  });
+
+  it('names the setting when a headless run times out on the config limit', async () => {
+    const { runtime } = headlessRun(
+      undefined,
+      {},
+      {
+        status: 'timed_out',
+        finalText: '',
+        error: 'claude CLI exceeded 2700000ms timeout.',
+      },
+    );
+    const result = await runtime.runHeadless(request);
+    expect(result.status).toBe('timed_out');
+    expect(result.error).toBe(
+      'claude CLI exceeded 2700000ms timeout (agent_links.headless_timeout_ms).',
+    );
+  });
+
+  it('keeps the driver message when the caller set the limit', async () => {
+    const { runtime } = headlessRun(
+      30 * 60_000,
+      {},
+      {
+        status: 'timed_out',
+        finalText: '',
+        error: 'claude CLI exceeded 1800000ms timeout.',
+      },
+    );
+    const result = await runtime.runHeadless(request);
+    expect(result.error).toBe('claude CLI exceeded 1800000ms timeout.');
   });
 
   it('uses the 15-second default so a stubbed 10-second Codex check counts as live', async () => {

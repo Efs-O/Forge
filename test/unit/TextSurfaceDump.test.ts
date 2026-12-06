@@ -69,6 +69,7 @@ function maximalConfig(): ForgeConfig {
       open_panel: 'every_ask',
       panel_live_timeout_ms: 20_000,
       codex_liveness_timeout_ms: 20_000,
+      headless_timeout_ms: 2_700_000,
     },
     elapsed_time_note: { after_minutes: 30 },
   };
