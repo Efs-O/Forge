@@ -132,7 +132,7 @@ export class AgentBridgeClient {
   }
   private assertResponseIdentity(
     result: { pair_id: string; machine: string; workspace_id: string },
-    context: ReturnType<BridgeClient['context']>,
+    context: ReturnType<AgentBridgeClient['context']>,
   ): void {
     if (
       result.pair_id !== context.pairing.pair_id ||
@@ -146,9 +146,6 @@ export class AgentBridgeClient {
     this.context();
     if (this.deps.context()?.pairing.pair_id !== context.pairing.pair_id)
       throw new Error('Bridge pairing changed during request; outcome unknown.');
-  }
-  private async readBoundedJson(response: Response): Promise<unknown> {
-    return readBoundedBridgeJson(response);
   }
   who(signal?: AbortSignal) {
     return this.request('GET', '/who', BridgeWhoSchema, undefined, signal);
