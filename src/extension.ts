@@ -3,6 +3,11 @@ import type { SidebarProvider } from './sidebar/SidebarProvider';
 import { disposeServerChannel } from './backend/DirectBackend';
 import type { TailnetServicesWiring } from './vscode/tailnetServicesSetup';
 import { releaseRemoteStarterLeases } from './llm/RemoteStarterClient';
+import { openPendingLocalSetup } from './sidebar/localSetupChat';
+import { createLazyRemoteRuntime, setupRemoteRuntime } from './vscode/remoteRuntimeSetup';
+import { registerRemoteCommands } from './vscode/remoteCommands';
+import { ExfilTaintStore } from './tools/exfilTaint';
+import { LazyToolGroupState } from './tools/lazyToolGroups';
 import { registerAgentSetupCommand } from './vscode/agentSetupCommand';
 import { bootstrapConfig } from './vscode/configBootstrap';
 import { bootstrapWorkspace } from './vscode/workspaceBootstrap';
@@ -24,9 +29,8 @@ import { deactivateExternalModelLifecycle } from './vscode/backendPoolSetup';
 import { setupKeepUndo } from './vscode/keepUndoSetup';
 import {
   initializeMemoriesAndTemplates,
-  registerConfigWatcherAndCommands,
   wireCoreSubsystems,
-  wireRuntimeServices,
+  wireRuntimeAndWatchers,
   wireSidebarLifecycle,
 } from './vscode/extensionActivation';
 
@@ -75,6 +79,59 @@ function loadActivationConfig(
   return bootstrapped;
 }
 
+async function activateRemoteAndRetention(params: {
+  context: vscode.ExtensionContext;
+  config: ForgeConfig;
+  getConfig: () => ForgeConfig;
+  setConfig: (next: ForgeConfig) => void;
+  activeConfigPath: string;
+  sidebarProvider: SidebarProvider;
+  workspaceRoot: string;
+  workspaceId: string;
+  jobsStore: ReturnType<typeof wireCoreSubsystems>['toolSetup']['jobsStore'];
+  isModelLoaded: (modelName: string) => boolean;
+}) {
+  const {
+    context,
+    config,
+    getConfig,
+    setConfig,
+    activeConfigPath,
+    sidebarProvider,
+    workspaceRoot,
+    workspaceId,
+    jobsStore,
+    isModelLoaded,
+  } = params;
+  const log = getLogger();
+  const createRemoteRuntime = (): Promise<RemoteRuntime> =>
+    setupRemoteRuntime(context, {
+      workspaceRoot,
+      workspaceId,
+      configPath: activeConfigPath,
+      isModelLoaded,
+      getConfig,
+      setConfig,
+      sidebarProvider,
+      jobStore: jobsStore,
+    });
+  const lazyRemoteRuntime = createLazyRemoteRuntime(createRemoteRuntime, (runtime) => {
+    activeRemoteRuntime = runtime;
+  });
+  const ensureRemoteRuntime = lazyRemoteRuntime.ensure;
+  registerRemoteCommands(context, ensureRemoteRuntime, getConfig, activeConfigPath);
+  if (config.remote?.enabled === true) await ensureRemoteRuntime();
+  sidebarProvider.startConversationRetention();
+  void openPendingLocalSetup(context.globalState, sidebarProvider.getHostFacade()).catch(
+    (error: unknown) => {
+      const message = `Could not open the setup chat: ${error instanceof Error ? error.message : String(error)}`;
+      log.error(message, error);
+      void vscode.window.showErrorMessage(message);
+    },
+  );
+  return lazyRemoteRuntime;
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const log = await prepareActivationEnvironment(context);
 
@@ -106,12 +163,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (!provider) throw new Error('Forge: the sidebar provider has not been created yet.');
     return provider;
   };
+  const exfilTaint = new ExfilTaintStore();
+  const lazyToolGroups = new LazyToolGroupState();
   const {
     backendSetup,
     toolSetup,
     checkpoints,
     wiredControlServer,
-    controlServer,
     recoverPendingReplies,
     tailnetServices,
   } = wireCoreSubsystems({
@@ -121,6 +179,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     activeConfigPath,
     storagePath,
     templateEngine,
+    exfilTaint,
+    lazyToolGroups,
     requireSidebarProvider,
     getRemoteRuntime: () => activeRemoteRuntime,
   });
@@ -153,25 +213,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   sidebarProviderRef.current = sidebarProvider;
 
-  // Persistent agent jobs (B1). Runs in whichever window wins the
-  // `jobs-scheduler` lease; a no-op when `jobs.enabled` is false.
-  const { agentBridge, jobsSetup, lazyRemoteRuntime } = await wireRuntimeServices({
+  const lazyRemoteRuntime = await activateRemoteAndRetention({
     context,
+    config,
     getConfig,
     setConfig,
     activeConfigPath,
     sidebarProvider,
-    checkpoints,
-    controlServer,
-    backendSetup,
-    toolSetup,
-    sessionTimeBarRef,
-    onRemoteRuntime: (runtime) => {
-      activeRemoteRuntime = runtime;
-    },
+    workspaceRoot: toolSetup.workspaceRoot,
+    workspaceId: toolSetup.workspaceId,
+    jobsStore: toolSetup.jobsStore,
+    isModelLoaded: (modelName) => backendSetup.pool.isLoaded(modelName),
   });
 
-  registerConfigWatcherAndCommands({
+  wireRuntimeAndWatchers({
     context,
     getConfig,
     setConfig,
@@ -179,13 +234,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     statusBar,
     templateEngine,
     sidebarProvider,
+    checkpoints,
     wiredControlServer,
     tailnetServices,
-    agentBridge,
-    jobsSetup,
     lazyRemoteRuntime,
-    sdServers: toolSetup.sdServers,
     backendSetup,
+    toolSetup,
+    sessionTimeBarRef,
   });
 
   log.info('Forge activated');

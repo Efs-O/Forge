@@ -1,13 +1,13 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { SidebarProvider } from '../sidebar/SidebarProvider';
-import { openPendingLocalSetup } from '../sidebar/localSetupChat';
 import { HistoryArchive } from '../sidebar/conversation/HistoryArchive';
 import { watchWorkspaceFolders } from '../sidebar/workspaceInfo';
 import { buildStatusBarTurnEvents } from '../sidebar/statusBarTurnEvents';
 import { errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import type { RemoteRuntime } from '../remote/RemoteRuntime';
+import type { createLazyRemoteRuntime } from './remoteRuntimeSetup';
 import { setupJobs } from './jobsSetup';
 import {
   registerExternalModelLifecycleLease,
@@ -18,8 +18,9 @@ import { registerActivationCommands } from './commandRegistrationSetup';
 import type { setupKeepUndo } from './keepUndoSetup';
 import { setupToolActivation } from './toolActivationSetup';
 import { wireControlServer } from './controlServerSetup';
-import { ExfilTaintStore } from '../tools/exfilTaint';
-import { LazyToolGroupState } from '../tools/lazyToolGroups';
+import type { ExfilTaintStore } from '../tools/exfilTaint';
+import type { LazyToolGroupState } from '../tools/lazyToolGroups';
+import type { createLazyRemoteRuntime } from './remoteRuntimeSetup';
 import { MemoryStore, memoryFolderFor, attachMemoryStore } from '../memory/memoryStore';
 import { logDetachedRejection } from '../util/detachedPromise';
 
@@ -32,8 +33,6 @@ import type { ControlServer } from '../backend/ControlServer';
 import { wireRemoteStarter } from '../llm/RemoteStarterClient';
 import { configureRemoteWindowRoute } from '../llm/RemoteWindowRoute';
 import { thisWindowHostedElsewhere } from './remoteWindowKind';
-import { createLazyRemoteRuntime, setupRemoteRuntime } from './remoteRuntimeSetup';
-import { registerRemoteCommands } from './remoteCommands';
 import { disposeLocalLlamaFetch } from '../llm/localLlamaFetch';
 import { registerIndexWatchers } from './indexWatchers';
 import type { ForgeConfig } from '../config/types';
@@ -102,6 +101,8 @@ export function wireCoreSubsystems(params: {
   activeConfigPath: string;
   storagePath: string;
   templateEngine: TemplateEngine | undefined;
+  exfilTaint: ExfilTaintStore;
+  lazyToolGroups: LazyToolGroupState;
   requireSidebarProvider: () => SidebarProvider;
   getRemoteRuntime: () => RemoteRuntime | undefined;
 }) {
@@ -112,6 +113,8 @@ export function wireCoreSubsystems(params: {
     activeConfigPath,
     storagePath,
     templateEngine,
+    exfilTaint,
+    lazyToolGroups,
     requireSidebarProvider,
     getRemoteRuntime,
   } = params;
@@ -121,8 +124,6 @@ export function wireCoreSubsystems(params: {
   // `shell`'s running-backend view can be injected.
   const backendSetup = setupBackendPool(context, config, getConfig);
   const { pool, externalServers, sharedRegistry, remoteLeases } = backendSetup;
-  const exfilTaint = new ExfilTaintStore();
-  const lazyToolGroups = new LazyToolGroupState();
   // The media tools unload models through the control server, which is wired
   // below the tool registry; the getter resolves it per call.
   const controlServerRef: { current?: ControlServer } = {};
@@ -336,34 +337,71 @@ export function wireSidebarLifecycle(params: {
   return sidebarProvider;
 }
 
-export async function wireRuntimeServices(params: {
+export function wireRuntimeAndWatchers(params: {
   context: vscode.ExtensionContext;
   getConfig: () => ForgeConfig;
   setConfig: (next: ForgeConfig) => void;
   activeConfigPath: string;
+  statusBar: BackendStatusBar;
+  templateEngine: TemplateEngine | undefined;
+  sidebarProvider: SidebarProvider;
+  checkpoints: ReturnType<typeof createCheckpointStack>;
+  wiredControlServer: ReturnType<typeof wireControlServer>;
+  tailnetServices: TailnetServicesWiring;
+  lazyRemoteRuntime: ReturnType<typeof createLazyRemoteRuntime>;
+  backendSetup: ReturnType<typeof setupBackendPool>;
+  toolSetup: ReturnType<typeof setupToolActivation>;
+  sessionTimeBarRef: { current?: SessionTimeStatusBar };
+}): void {
+  const { agentBridge, jobsSetup } = wireRuntimeServices({
+    context: params.context,
+    getConfig: params.getConfig,
+    sidebarProvider: params.sidebarProvider,
+    checkpoints: params.checkpoints,
+    controlServer: params.wiredControlServer.controlServer,
+    backendSetup: params.backendSetup,
+    toolSetup: params.toolSetup,
+    sessionTimeBarRef: params.sessionTimeBarRef,
+  });
+  registerConfigWatcherAndCommands({
+    context: params.context,
+    getConfig: params.getConfig,
+    setConfig: params.setConfig,
+    activeConfigPath: params.activeConfigPath,
+    statusBar: params.statusBar,
+    templateEngine: params.templateEngine,
+    sidebarProvider: params.sidebarProvider,
+    wiredControlServer: params.wiredControlServer,
+    tailnetServices: params.tailnetServices,
+    agentBridge,
+    jobsSetup,
+    lazyRemoteRuntime: params.lazyRemoteRuntime,
+    sdServers: params.toolSetup.sdServers,
+    backendSetup: params.backendSetup,
+  });
+}
+
+export function wireRuntimeServices(params: {
+  context: vscode.ExtensionContext;
+  getConfig: () => ForgeConfig;
   sidebarProvider: SidebarProvider;
   checkpoints: ReturnType<typeof createCheckpointStack>;
   controlServer: ControlServer;
   backendSetup: ReturnType<typeof setupBackendPool>;
   toolSetup: ReturnType<typeof setupToolActivation>;
   sessionTimeBarRef: { current?: SessionTimeStatusBar };
-  onRemoteRuntime: (runtime: RemoteRuntime) => void;
 }) {
   const {
     context,
     getConfig,
-    setConfig,
-    activeConfigPath,
     sidebarProvider,
     checkpoints,
     controlServer,
     backendSetup,
     toolSetup,
     sessionTimeBarRef,
-    onRemoteRuntime,
   } = params;
   const { workspaceRoot, workspaceId, jobsStore, indexManager } = toolSetup;
-  const log = getLogger();
   const agentBridge = activateAgentBridge({
     context,
     getConfig,
@@ -379,31 +417,6 @@ export async function wireRuntimeServices(params: {
     sidebarProvider,
     jobsStore,
     backendSetup.pool,
-  );
-  const createRemoteRuntime = (): Promise<RemoteRuntime> =>
-    setupRemoteRuntime(context, {
-      workspaceRoot,
-      workspaceId,
-      configPath: activeConfigPath,
-      isModelLoaded: (modelName) => backendSetup.pool.isLoaded(modelName),
-      getConfig,
-      setConfig,
-      sidebarProvider,
-      jobStore: jobsStore,
-    });
-  const lazyRemoteRuntime = createLazyRemoteRuntime(createRemoteRuntime, onRemoteRuntime);
-  const ensureRemoteRuntime = lazyRemoteRuntime.ensure;
-  registerRemoteCommands(context, ensureRemoteRuntime, getConfig, activeConfigPath);
-  if (getConfig().remote?.enabled === true) await ensureRemoteRuntime();
-  sidebarProvider.startConversationRetention();
-  // Resume human-only wizard steps recorded for this start; setup mode returns
-  // earlier, so a marker is consumed only after config loads.
-  void openPendingLocalSetup(context.globalState, sidebarProvider.getHostFacade()).catch(
-    (error: unknown) => {
-      const message = `Could not open the setup chat: ${error instanceof Error ? error.message : String(error)}`;
-      log.error(message, error);
-      void vscode.window.showErrorMessage(message);
-    },
   );
   const sessionTimeBar = new SessionTimeStatusBar((followed) =>
     sidebarProvider.getSessionMetrics(followed),
@@ -424,7 +437,7 @@ export async function wireRuntimeServices(params: {
     watchWorkspaceFolders(workspaceRoot, () => sidebarProvider.postWorkspaceInfo()),
   );
   registerIndexWatchers(context, indexManager);
-  return { agentBridge, jobsSetup, lazyRemoteRuntime };
+  return { agentBridge, jobsSetup };
 }
 
 export function registerConfigWatcherAndCommands(params: {
