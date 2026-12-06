@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isJsonObject } from '../util/jsonInput';
 
 /** Schemas for persistent job definitions, mutable run state, and run-log rows.
  * Jobs are user-edited data, separate from machine-local config.
@@ -29,17 +30,18 @@ export type Weekday = z.infer<typeof WeekdaySchema>;
  * Zod omits discriminator values from `invalid_union`; derive allowed kinds from the union so refusals stay current without a duplicate list.
  */
 function kindUnionError(issue: unknown): string {
-  const raw = issue as {
-    inst?: { options?: readonly { shape?: Record<string, { value?: unknown } | undefined> }[] };
-    input?: unknown;
-  };
-  const kinds = (raw.inst?.options ?? [])
-    .map((option) => option.shape?.['kind']?.value)
+  const inst = isJsonObject(issue) ? issue.inst : undefined;
+  const options = isJsonObject(inst) && Array.isArray(inst.options) ? inst.options : [];
+  const kinds = options
+    .map((option) => {
+      const shape = isJsonObject(option) ? option.shape : undefined;
+      const kind = isJsonObject(shape) ? shape['kind'] : undefined;
+      return isJsonObject(kind) ? kind.value : undefined;
+    })
     .filter((value): value is string => typeof value === 'string');
+  const given = isJsonObject(issue) ? issue.input : undefined;
   const received = JSON.stringify(
-    raw.input !== null && typeof raw.input === 'object'
-      ? (raw.input as Record<string, unknown>)['kind']
-      : raw.input,
+    isJsonObject(given) ? given['kind'] : Array.isArray(given) ? undefined : given,
   );
   return (
     `must be one of ${kinds.map((kind) => JSON.stringify(kind)).join(', ')}; ` +

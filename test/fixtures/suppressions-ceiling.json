@@ -1,6 +1,6 @@
 {
-  "@typescript-eslint/no-non-null-assertion": 24,
-  "@typescript-eslint/no-unsafe-type-assertion": 57,
+  "@typescript-eslint/no-non-null-assertion": 21,
+  "@typescript-eslint/no-unsafe-type-assertion": 45,
   "complexity": 97,
   "max-depth": 16,
   "max-lines-per-function": 76

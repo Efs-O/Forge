@@ -38,7 +38,7 @@ export function buildMonitorHtml(extensionUri: vscode.Uri, webview: vscode.Webvi
 /** Strata's design tokens key off `<html data-theme="light|dark">`; VS Code's theme
  *  kind decides which one this panel asks for. */
 function currentThemeKind(): string {
-  const kind = (vscode.window as unknown as { activeColorTheme?: { kind?: number } })
-    .activeColorTheme?.kind;
-  return kind === vscode.ColorThemeKind.Light ? 'light' : 'dark';
+  // The VS Code test shim has no theme, so the field is read as optional.
+  const theme: { kind?: number } | undefined = vscode.window.activeColorTheme;
+  return theme?.kind === vscode.ColorThemeKind.Light ? 'light' : 'dark';
 }

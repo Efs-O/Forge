@@ -37,6 +37,17 @@ interface CatalogRenderContext {
   cap: number;
 }
 
+/**
+ * The same bag as it reaches `skills.njk`: the catalog's own fields plus the
+ * two helpers the template calls, beside the turn-context fields this template
+ * does not use. Declared here so the render call needs no assertion.
+ */
+interface SkillsTemplateContext extends TemplateContext, CatalogRenderContext {
+  header: () => string[];
+  describe: (entry: SkillEntry) => string;
+  catalogCap: number;
+}
+
 /** The plain rendering, used when no template engine is available or one fails. */
 function renderPlain(context: CatalogRenderContext): string {
   const lines = [...catalogHeaderLines(), ...context.entries.map(describeSkill)];
@@ -79,14 +90,14 @@ export function renderCatalog(
     const context: CatalogRenderContext = { entries: kept, omitted, cap };
     if (!engine) return { text: renderPlain(context), log: '' };
     try {
-      const full = {
+      const full: SkillsTemplateContext = {
         ...context,
         header: catalogHeaderLines,
         describe: describeSkill,
         catalogCap: SKILL_CATALOG_CHAR_CAP,
       };
       return {
-        text: engine.render('skills', full as unknown as TemplateContext).trim(),
+        text: engine.render('skills', full).trim(),
         log: '',
       };
     } catch (error) {

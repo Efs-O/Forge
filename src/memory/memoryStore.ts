@@ -24,6 +24,7 @@ import {
   legacyRemember,
 } from './memoryLegacyMemento';
 import { describeError } from '../util/describeError';
+import { isJsonObject } from '../util/jsonInput';
 import { getLogger } from '../util/logger';
 
 export function memoryFolderFor(workspaceRoot: string, home = os.homedir()): string {
@@ -64,25 +65,21 @@ export class MemoryStore {
     const store = new MemoryStore(directory, state, false, undefined, writeAtomic);
     const keys = state.get<unknown>(KEYS_INDEX);
     const descriptions = state.get<unknown>(DESCRIPTIONS_INDEX);
-    const descriptionMap =
-      descriptions && typeof descriptions === 'object' && !Array.isArray(descriptions)
-        ? (descriptions as Record<string, unknown>)
-        : {};
-    const entries = Array.isArray(keys)
-      ? keys
-          .filter(
-            (key): key is string =>
-              typeof key === 'string' && typeof state.get(KEY_PREFIX + key) === 'string',
-          )
-          .map((key) => ({
-            key,
-            value: state.get<string>(KEY_PREFIX + key)!,
-            description: descriptionFor(
-              state.get<string>(KEY_PREFIX + key)!,
-              typeof descriptionMap[key] === 'string' ? descriptionMap[key] : undefined,
-            ),
-          }))
-      : [];
+    const descriptionMap = isJsonObject(descriptions) ? descriptions : {};
+    const entries: { key: string; value: string; description: string }[] = [];
+    for (const key of Array.isArray(keys) ? keys : []) {
+      if (typeof key !== 'string') continue;
+      const value = state.get<string>(KEY_PREFIX + key);
+      if (typeof value !== 'string') continue;
+      entries.push({
+        key,
+        value,
+        description: descriptionFor(
+          value,
+          typeof descriptionMap[key] === 'string' ? descriptionMap[key] : undefined,
+        ),
+      });
+    }
     if (entries.length === 0) return store;
     try {
       const migrationTime = Date.now();
@@ -276,10 +273,11 @@ export class MemoryStore {
       }
       named.push(entry);
     }
-    if (written) this.quarantineCopies(duplicates, key, written.fileName, freed);
+    if (!written) throw new Error(`Writing memory "${key}" produced no store entry`);
+    this.quarantineCopies(duplicates, key, written.fileName, freed);
     named.sort(compareMemories);
     this.regenerateIndex(named);
-    return written!;
+    return written;
   }
 
   forget(key: string): boolean {

@@ -13,11 +13,22 @@ interface LexiconEntry {
   readonly el_phonemes?: string;
 }
 
+/** A lexicon row: an object whose fields are the optional text and phoneme strings. */
+function isLexiconEntry(value: unknown): value is LexiconEntry {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Object.values(value).every((field) => typeof field === 'string')
+  );
+}
+
 /** `_readme` is documentation living with the data; it is not a term. */
 const ENTRIES: ReadonlyMap<string, LexiconEntry> = new Map(
   Object.entries(table as Record<string, unknown>)
-    .filter(([key, value]) => !key.startsWith('_') && typeof value === 'object' && value !== null)
-    .map(([key, value]) => [key.toLowerCase(), value as LexiconEntry]),
+    .filter(([key]) => !key.startsWith('_'))
+    .flatMap(([key, value]): [string, LexiconEntry][] =>
+      isLexiconEntry(value) ? [[key.toLowerCase(), value]] : [],
+    ),
 );
 
 /**

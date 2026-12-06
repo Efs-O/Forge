@@ -2,6 +2,7 @@ import { performance } from 'perf_hooks';
 import { readCachedPromptTokens } from '../llm/promptCacheStats';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
+import { isJsonObject } from '../util/jsonInput';
 
 const log = getLogger();
 
@@ -150,8 +151,16 @@ const SERVER_TIMING_KEYS = [
 ] as const;
 
 function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
+  return isJsonObject(value) ? value : undefined;
+}
+
+/** The finish reason a `ToolCallTruncatedError` carries, when it carries one. */
+function truncatedFinishReason(error: unknown): string | undefined {
+  return error instanceof Error &&
+    error.name === 'ToolCallTruncatedError' &&
+    'finishReason' in error &&
+    typeof error.finishReason === 'string'
+    ? error.finishReason
     : undefined;
 }
 
@@ -272,12 +281,7 @@ export function createRequestStatsReporter(input: {
   const emit = (error?: unknown): void => {
     if (reported) return;
     reported = true;
-    const errorFinishReason =
-      error instanceof Error &&
-      error.name === 'ToolCallTruncatedError' &&
-      typeof (error as Error & { finishReason?: unknown }).finishReason === 'string'
-        ? (error as Error & { finishReason: string }).finishReason
-        : undefined;
+    const errorFinishReason = truncatedFinishReason(error);
     const terminal = finishReason ?? errorFinishReason;
     const capture: RequestCapture = {
       body: input.body,

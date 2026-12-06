@@ -261,11 +261,6 @@
       "count": 1
     }
   },
-  "src/jobs/jobSchema.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/jobs/jobsFetch.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -351,27 +346,9 @@
       "count": 1
     }
   },
-  "src/memory/memoryStore.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/monitor/lhmCpuStats.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/monitor/llamaMetricsShape.ts": {
     "complexity": {
       "count": 2
-    }
-  },
-  "src/monitor/monitorHtml.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
     }
   },
   "src/monitor/monitorPollers.ts": {
@@ -548,11 +525,6 @@
       "count": 2
     }
   },
-  "src/sessions/requestStats.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/sessions/sessionLogRows.ts": {
     "complexity": {
       "count": 1
@@ -569,11 +541,6 @@
       "count": 1
     }
   },
-  "src/skills/catalog.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/skills/discover.ts": {
     "complexity": {
       "count": 1
@@ -585,11 +552,6 @@
   "src/system/formatSystemReport.ts": {
     "complexity": {
       "count": 1
-    }
-  },
-  "src/system/wakeInfo.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "src/system/wakeTaskXml.ts": {
@@ -679,11 +641,6 @@
   },
   "src/util/WorkspacePaths.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/voice/SpeechLexicon.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },

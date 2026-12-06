@@ -89,11 +89,15 @@ export function parseWakeInfo(
   const armedText = typeof parsed.armed === 'string' ? parsed.armed : '';
   const statesText = typeof parsed.states === 'string' ? parsed.states : '';
   // ConvertTo-Json collapses a one-element array to a bare object.
-  const rawAdapters: RawAdapter[] = Array.isArray(parsed.adapters)
-    ? (parsed.adapters as RawAdapter[])
+  const givenAdapters: unknown[] = Array.isArray(parsed.adapters)
+    ? parsed.adapters
     : parsed.adapters
       ? [parsed.adapters]
       : [];
+  // Only an object carries fields; anything else in the list reads as an empty row.
+  const rawAdapters: RawAdapter[] = givenAdapters.map((entry) =>
+    isJsonObject(entry) ? entry : {},
+  );
 
   const adapters = rawAdapters.map((entry): WakeAdapter => {
     const description = typeof entry.description === 'string' ? entry.description : '';
@@ -158,13 +162,7 @@ export function parseWakeTime(input: string, now: Date = new Date()): Date | und
 
   const stamp = /^(\d{4})-(\d{2})-(\d{2})[ t](\d{1,2}):(\d{2})$/.exec(text);
   if (stamp) {
-    const [year, month, day, hours, minutes] = stamp.slice(1).map(Number) as [
-      number,
-      number,
-      number,
-      number,
-      number,
-    ];
+    const [year, month, day, hours, minutes] = stamp.slice(1).map(Number);
     const target = new Date(year, month - 1, day, hours, minutes, 0, 0);
     // Date rolls 2026-02-31 into March and 25:00 into tomorrow; refuse those.
     const exact =

@@ -3,7 +3,7 @@
  */
 
 import type { CpuStats } from './monitorTypes';
-import { readResponseJson } from '../util/jsonInput';
+import { isJsonObject, readResponseJson } from '../util/jsonInput';
 
 const CPU_SENSOR = /^\/(?:intel|amd)cpu\/0\/(temperature|power)\/\d+$/;
 type CpuKind = 'temperature' | 'power';
@@ -19,6 +19,9 @@ const NAMES: Record<CpuKind, readonly string[]> = {
   power: ['CPU Package', 'Package'],
 };
 const TIMEOUT_MS = 1500;
+
+/** The sensor kind `CPU_SENSOR` already proved the id carries. */
+const isCpuKind = (value: string): value is CpuKind => value === 'temperature' || value === 'power';
 
 /** The leading number of a LibreHardwareMonitor value string (`"45,3 W"` → 45.3). */
 function lhmNumber(value: unknown): number | null {
@@ -42,12 +45,12 @@ export function readLhmCpuTree(tree: unknown): CpuStats {
       stack.push(...node);
       continue;
     }
-    if (!node || typeof node !== 'object') continue;
-    const record = node as Record<string, unknown>;
+    if (!isJsonObject(node)) continue;
+    const record = node;
     const sensorId = record.SensorId ? String(record.SensorId) : '';
     const match = CPU_SENSOR.exec(sensorId);
-    if (match && typeof record.Text === 'string') {
-      named[match[1] as CpuKind].set(record.Text.trim(), lhmNumber(record.Value));
+    if (match && isCpuKind(match[1]) && typeof record.Text === 'string') {
+      named[match[1]].set(record.Text.trim(), lhmNumber(record.Value));
     }
     if (Array.isArray(record.Children)) stack.push(...record.Children);
   }
