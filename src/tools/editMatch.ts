@@ -101,6 +101,36 @@ export interface IndentShiftedMatch extends EditMatch {
   shift: number;
 }
 
+function findUniqueShiftedStart(
+  spans: readonly LineSpan[],
+  stripped: readonly string[],
+): number | undefined {
+  const starts: number[] = [];
+  for (let start = 0; start + stripped.length <= spans.length; start++) {
+    const window = spans.slice(start, start + stripped.length);
+    if (window.every((span, i) => span.text.replace(/^[ \t]+/u, '') === stripped[i])) {
+      starts.push(start);
+      if (starts.length > 1) return undefined;
+    }
+  }
+  return starts.length === 1 ? starts[0] : undefined;
+}
+
+function uniformIndentShift(
+  window: readonly LineSpan[],
+  needle: readonly string[],
+  stripped: readonly string[],
+): number | undefined {
+  let shift: number | undefined;
+  for (const [i, line] of needle.entries()) {
+    if (stripped[i] === '') continue;
+    const delta = indentWidth(window[i].text) - indentWidth(line);
+    if (shift === undefined) shift = delta;
+    else if (delta !== shift) return undefined;
+  }
+  return shift && shift !== 0 ? shift : undefined;
+}
+
 /** Applies a uniform indentation shift only to one unambiguous whole-line match with consistent whitespace; ambiguous cases remain misses. */
 export function findIndentShiftedMatch(
   content: string,
@@ -114,16 +144,8 @@ export function findIndentShiftedMatch(
   if (!stripped.some((line) => line.length >= 3)) return undefined;
 
   const spans = lineSpans(content);
-  const starts: number[] = [];
-  for (let start = 0; start + needle.length <= spans.length; start++) {
-    const window = spans.slice(start, start + needle.length);
-    if (window.every((span, i) => span.text.replace(/^[ \t]+/u, '') === stripped[i])) {
-      starts.push(start);
-      if (starts.length > 1) return undefined;
-    }
-  }
-  if (starts.length !== 1) return undefined;
-  const start = starts[0];
+  const start = findUniqueShiftedStart(spans, stripped);
+  if (start === undefined) return undefined;
   const window = spans.slice(start, start + needle.length);
   if (trailingNewline && start + needle.length >= spans.length) return undefined;
 
@@ -134,14 +156,8 @@ export function findIndentShiftedMatch(
   const kind = indents[0];
   if (kind !== undefined && [...indents].some((ch) => ch !== kind)) return undefined;
 
-  let shift: number | undefined;
-  for (const [i, line] of needle.entries()) {
-    if (stripped[i] === '') continue;
-    const delta = indentWidth(window[i].text) - indentWidth(line);
-    if (shift === undefined) shift = delta;
-    else if (delta !== shift) return undefined;
-  }
-  if (shift === undefined || shift === 0) return undefined;
+  const shift = uniformIndentShift(window, needle, stripped);
+  if (shift === undefined) return undefined;
   if (shift < 0 && newLines.some((line) => line.trim() !== '' && indentWidth(line) < -shift)) {
     return undefined;
   }

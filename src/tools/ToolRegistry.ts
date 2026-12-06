@@ -52,6 +52,141 @@ function isDeclaredProperty(value: unknown): value is DeclaredProperty {
  * Tools are registered with a permission tier and a strict JSON Schema.
  * The unified Forge turn checks permission before dispatch.
  */
+function coerceQuotedBooleans(properties: unknown, present: Record<string, unknown>): void {
+  if (typeof properties !== 'object' || properties === null) return;
+  for (const [key, rawSchema] of Object.entries(properties)) {
+    if (!isDeclaredProperty(rawSchema) || rawSchema.type !== 'boolean') continue;
+    const value = present[key];
+    if (typeof value !== 'string') continue;
+    const lowercase = value.trim().toLowerCase();
+    if (lowercase === 'true') present[key] = true;
+    else if (lowercase === 'false') present[key] = false;
+  }
+}
+
+function numericBoundsError(
+  name: string,
+  key: string,
+  value: number,
+  schema: DeclaredProperty,
+): string | undefined {
+  if (schema.type === 'integer' && !Number.isInteger(value)) {
+    return `Error: ${name}: "${key}" must be an integer${numericRange(schema)}. Resend it in that range.`;
+  }
+  const min = typeof schema.minimum === 'number' ? schema.minimum : undefined;
+  const max = typeof schema.maximum === 'number' ? schema.maximum : undefined;
+  const exclusiveMin =
+    typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum : undefined;
+  const exclusiveMax =
+    typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum : undefined;
+  if (
+    (min !== undefined && value < min) ||
+    (max !== undefined && value > max) ||
+    (exclusiveMin !== undefined && value <= exclusiveMin) ||
+    (exclusiveMax !== undefined && value >= exclusiveMax)
+  ) {
+    return `Error: ${name}: "${key}" must be within ${numericRangeText(schema)}. Resend it in that range.`;
+  }
+  return undefined;
+}
+
+function hasNumericBounds(schema: DeclaredProperty): boolean {
+  return (
+    typeof schema.minimum === 'number' ||
+    typeof schema.maximum === 'number' ||
+    typeof schema.exclusiveMinimum === 'number' ||
+    typeof schema.exclusiveMaximum === 'number'
+  );
+}
+
+function declaredTypeError(
+  name: string,
+  declared: readonly [string, DeclaredProperty][],
+  present: Record<string, unknown>,
+): string | undefined {
+  for (const [key, schema] of declared) {
+    const expected = schema?.type;
+    const value = present[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      const boundsError = numericBoundsError(name, key, value, schema);
+      if (boundsError) return boundsError;
+    }
+    // A union type (e.g. ["string","number"] for an HWND the model may send
+    // either way): every listed type is checked, so a boolean or an object
+    // cannot slip through a hole in the schema the way an unread type would.
+    if (Array.isArray(expected)) {
+      const list = expected.filter((t): t is string => typeof t === 'string');
+      if (list.length === 0 || list.some((t) => matchesJsonType(present[key], t))) continue;
+      return (
+        `Error: ${name}: "${key}" must be a JSON ${list.join(' or ')}, not ` +
+        `${jsonTypeName(present[key])}. Resend the call with ${key} as ` +
+        `${jsonTypeExample(list[0], schema) ?? 'a value of one of those types'}.`
+      );
+    }
+    if (typeof expected !== 'string' || matchesJsonType(present[key], expected)) continue;
+    const example = jsonTypeExample(expected, schema);
+    if (example) {
+      const range =
+        (expected === 'integer' || expected === 'number') && hasNumericBounds(schema)
+          ? ` in range ${numericRangeText(schema)}`
+          : '';
+      const cutOff = cutOffArgumentMismatch(name, key, expected, range, present[key]);
+      if (cutOff) return cutOff;
+      const broken = brokenJsonArgumentMismatch(name, key, expected, present[key]);
+      if (broken) return broken;
+      return (
+        `Error: ${name}: "${key}" must be a JSON ${expected}${range}, not ${jsonTypeName(present[key])}. ` +
+        `Resend the call with ${key} as ${example}.`
+      );
+    }
+  }
+  return undefined;
+}
+
+function unknownOrMissingError(
+  tool: RegisteredTool,
+  advertisedParameters: RegisteredTool['definition']['function']['parameters'],
+  present: Record<string, unknown>,
+): string | undefined {
+  const { name, parameters } = tool.definition.function;
+  const advertisedProperties = advertisedParameters.properties;
+  if (
+    advertisedParameters.additionalProperties === false &&
+    typeof advertisedProperties === 'object' &&
+    advertisedProperties !== null
+  ) {
+    const declaredKeys = Object.keys(advertisedProperties);
+    const unknown = Object.keys(present).filter(
+      (key) => !Object.hasOwn(advertisedProperties, key) && present[key] !== undefined,
+    );
+    if (unknown.length > 0) {
+      return unknownArgumentRefusal(
+        name,
+        unknown,
+        declaredKeys,
+        Object.fromEntries(Object.entries(advertisedProperties)),
+        present,
+      );
+    }
+  }
+  const required = Array.isArray(parameters.required) ? parameters.required : [];
+  const missing = required.filter(
+    (key): key is string => typeof key === 'string' && present[key] === undefined,
+  );
+  if (missing.length > 0) {
+    return missingArgumentError(
+      name,
+      missing,
+      // The enum the model was shown this turn, not the one in the static
+      // schema — `toolErrorText.ts` owns that lookup and the sentence.
+      advertisedValues(
+        tool.describe ? tool.describe().function.parameters : tool.definition.function.parameters,
+      ),
+    );
+  }
+  return undefined;
+}
+
 export class ToolRegistry {
   private readonly tools = new Map<string, RegisteredTool>();
   private _lastJsonArgumentRepairs: JsonArgumentRepairReport = {
@@ -117,16 +252,7 @@ export class ToolRegistry {
     // `grep_search` `ignore_case: "True"` (Python's spelling) twice. Surrounding spaces are
     // stripped for the same reason: `"TRUE "` is the same claim as `"true"`, and the model that
     // emitted it meant the job to run in the background. Anything else ("yes", "1") stays a refusal.
-    if (typeof parameters.properties === 'object' && parameters.properties !== null) {
-      for (const [key, rawSchema] of Object.entries(parameters.properties)) {
-        if (!isDeclaredProperty(rawSchema) || rawSchema.type !== 'boolean') continue;
-        const value = present[key];
-        if (typeof value !== 'string') continue;
-        const lowercase = value.trim().toLowerCase();
-        if (lowercase === 'true') present[key] = true;
-        else if (lowercase === 'false') present[key] = false;
-      }
-    }
+    coerceQuotedBooleans(parameters.properties, present);
     // An array or object argument that arrived as hand-written JSON text is the
     // same call with one slip in it. Repair the three escape slips whose meaning
     // is certain and re-read the text; the handler then gets the real value and
@@ -140,103 +266,15 @@ export class ToolRegistry {
       const fieldError = updatePlanFieldError(present);
       if (fieldError) return fieldError;
     }
-    const advertisedProperties = advertisedParameters.properties;
-    if (
-      advertisedParameters.additionalProperties === false &&
-      typeof advertisedProperties === 'object' &&
-      advertisedProperties !== null
-    ) {
-      const declaredKeys = Object.keys(advertisedProperties);
-      const unknown = Object.keys(present).filter(
-        (key) => !Object.hasOwn(advertisedProperties, key) && present[key] !== undefined,
-      );
-      if (unknown.length > 0) {
-        return unknownArgumentRefusal(
-          name,
-          unknown,
-          declaredKeys,
-          Object.fromEntries(Object.entries(advertisedProperties)),
-          present,
-        );
-      }
-    }
-    const required = Array.isArray(parameters.required) ? parameters.required : [];
-    const missing = required.filter(
-      (key): key is string => typeof key === 'string' && present[key] === undefined,
-    );
-    if (missing.length > 0) {
-      return missingArgumentError(
-        name,
-        missing,
-        // The enum the model was shown this turn, not the one in the static
-        // schema — `toolErrorText.ts` owns that lookup and the sentence.
-        advertisedValues(
-          tool.describe ? tool.describe().function.parameters : tool.definition.function.parameters,
-        ),
-      );
-    }
+    const shapeError = unknownOrMissingError(tool, advertisedParameters, present);
+    if (shapeError) return shapeError;
     const properties = parameters.properties;
     if (typeof properties !== 'object' || properties === null) return undefined;
     const declared: [string, DeclaredProperty][] = Object.entries(properties).flatMap(
       ([key, rawSchema]) =>
         present[key] !== undefined && isDeclaredProperty(rawSchema) ? [[key, rawSchema]] : [],
     );
-    for (const [key, schema] of declared) {
-      const expected = schema?.type;
-      const value = present[key];
-      if (typeof value === 'number' && Number.isFinite(value)) {
-        if (expected === 'integer' && !Number.isInteger(value)) {
-          return `Error: ${name}: "${key}" must be an integer${numericRange(schema)}. Resend it in that range.`;
-        }
-        const min = typeof schema.minimum === 'number' ? schema.minimum : undefined;
-        const max = typeof schema.maximum === 'number' ? schema.maximum : undefined;
-        const exclusiveMin =
-          typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum : undefined;
-        const exclusiveMax =
-          typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum : undefined;
-        if (
-          (min !== undefined && value < min) ||
-          (max !== undefined && value > max) ||
-          (exclusiveMin !== undefined && value <= exclusiveMin) ||
-          (exclusiveMax !== undefined && value >= exclusiveMax)
-        ) {
-          return `Error: ${name}: "${key}" must be within ${numericRangeText(schema)}. Resend it in that range.`;
-        }
-      }
-      // A union type (e.g. ["string","number"] for an HWND the model may send
-      // either way): every listed type is checked, so a boolean or an object
-      // cannot slip through a hole in the schema the way an unread type would.
-      if (Array.isArray(expected)) {
-        const list = expected.filter((t): t is string => typeof t === 'string');
-        if (list.length === 0 || list.some((t) => matchesJsonType(present[key], t))) continue;
-        return (
-          `Error: ${name}: "${key}" must be a JSON ${list.join(' or ')}, not ` +
-          `${jsonTypeName(present[key])}. Resend the call with ${key} as ` +
-          `${jsonTypeExample(list[0], schema) ?? 'a value of one of those types'}.`
-        );
-      }
-      if (typeof expected !== 'string' || matchesJsonType(present[key], expected)) continue;
-      const example = jsonTypeExample(expected, schema);
-      if (example) {
-        const range =
-          (expected === 'integer' || expected === 'number') &&
-          (typeof schema.minimum === 'number' ||
-            typeof schema.maximum === 'number' ||
-            typeof schema.exclusiveMinimum === 'number' ||
-            typeof schema.exclusiveMaximum === 'number')
-            ? ` in range ${numericRangeText(schema)}`
-            : '';
-        const cutOff = cutOffArgumentMismatch(name, key, expected, range, present[key]);
-        if (cutOff) return cutOff;
-        const broken = brokenJsonArgumentMismatch(name, key, expected, present[key]);
-        if (broken) return broken;
-        return (
-          `Error: ${name}: "${key}" must be a JSON ${expected}${range}, not ${jsonTypeName(present[key])}. ` +
-          `Resend the call with ${key} as ${example}.`
-        );
-      }
-    }
-    return invalidArrayItems(name, declared, present);
+    return declaredTypeError(name, declared, present) ?? invalidArrayItems(name, declared, present);
   }
 
   get(name: string): RegisteredTool | undefined {

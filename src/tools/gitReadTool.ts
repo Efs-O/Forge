@@ -68,35 +68,100 @@ function isOperation(op: unknown): op is Operation {
   return typeof op === 'string' && Object.hasOwn(handlers, op);
 }
 
-export function makeGitReadTool(
-  deps: {
-    exfilTaint?: import('./exfilTaint').ExfilTaintStore;
-    getConfig?: () => ForgeConfig;
-    home?: string;
-    platform?: NodeJS.Platform;
-  } = {},
-): RegisteredTool {
-  /** `git show HEAD:.env` and a diff limited to `.env` print the file's
-   *  contents, so they are a read of it: the same gate as `read_file`, and
-   *  `git status`/`log` name paths without printing their contents, so they
-   *  stay ungated. */
+type GitReadDeps = {
+  exfilTaint?: import('./exfilTaint').ExfilTaintStore;
+  getConfig?: () => ForgeConfig;
+  home?: string;
+  platform?: NodeJS.Platform;
+};
+
+/** The paths this call could print the contents of. `ref` accepts the
+ *  `ref:path` form, and `path` limits a `diff` or a `blame`, so all three are
+ *  reads of that file; `status` and `log` name paths without printing their
+ *  contents, and take neither of these arguments. */
+function gitContentPaths(args: Record<string, unknown>): string[] {
+  const ref = typeof args['ref'] === 'string' ? args['ref'] : '';
+  const refPath = ref.includes(':') ? ref.slice(ref.indexOf(':') + 1) : '';
+  return [typeof args['path'] === 'string' ? args['path'] : '', refPath].filter(
+    (value) => value.length > 0,
+  );
+}
+
+function gitReadApproval(deps: GitReadDeps, args: Record<string, unknown>) {
   const secretPatternOf = (candidate: string): string | undefined =>
     secretPatternForArgument(candidate, deps.getConfig?.(), resolveWorkspacePath, deps);
-  /** The taint question, with nothing allow-listed: the allow list may skip
-   *  this call's card, never the flag that marks the chat for its next fetch. */
-  const secretTaintOf = (candidate: string): string | undefined =>
-    secretPatternForTaint(candidate, deps.getConfig?.(), resolveWorkspacePath, deps);
-  /** The paths this call could print the contents of. `ref` accepts the
-   *  `ref:path` form, and `path` limits a `diff` or a `blame`, so all three are
-   *  reads of that file; `status` and `log` name paths without printing their
-   *  contents, and take neither of these arguments. */
-  const contentPaths = (args: Record<string, unknown>): string[] => {
-    const ref = typeof args['ref'] === 'string' ? args['ref'] : '';
-    const refPath = ref.includes(':') ? ref.slice(ref.indexOf(':') + 1) : '';
-    return [typeof args['path'] === 'string' ? args['path'] : '', refPath].filter(
-      (value) => value.length > 0,
-    );
+  const candidates = gitContentPaths(args);
+  const secretReads = candidates.filter((candidate) => secretPatternOf(candidate) !== undefined);
+  if (secretReads.length === 0) return undefined;
+  const candidate = secretReads[0];
+  const pattern = secretPatternOf(candidate);
+  if (pattern === undefined) return undefined;
+  // The same rule as `read_file`: one file is a key, two files are not, because a
+  // rule for the first would leave the second printing its contents unasked.
+  const approvalKey =
+    secretReads.length === 1
+      ? secretApprovalKeyFor(candidate, resolveWorkspacePath, deps)
+      : undefined;
+  return {
+    detail: `${candidate}\nMatched secret path rule: ${pattern}`,
+    dangerous: true,
+    gateKind: 'ownerGate' as const,
+    cardReason: secretCardReason(pattern),
+    declineHint: secretDeclineHint(pattern),
+    ...(approvalKey ? { approvalKey } : {}),
   };
+}
+
+async function runGitRead(
+  deps: GitReadDeps,
+  args: Record<string, unknown>,
+  context: Parameters<RegisteredTool['handler']>[1],
+): Promise<Awaited<ReturnType<RegisteredTool['handler']>>> {
+  const operation = args['operation'];
+  if (!isOperation(operation)) {
+    throw new Error(`git_read: unknown operation "${String(operation)}".`);
+  }
+  requireParams(operation, args);
+  const result = await handlers[operation](args, context);
+  if (typeof result !== 'string') return result;
+  const output = operation === 'status' ? `${await statusBranchLine(args)}\n${result}` : result;
+  const inlineLimit =
+    context?.outputLimits?.shellInlineChars ?? DEFAULT_TOOL_OUTPUT_LIMITS.shellInlineChars;
+  if (operation === 'blame' && output.length > inlineLimit) {
+    throw new Error(
+      `git_read blame: output exceeds the ${inlineLimit}-character inline limit. ` +
+        'Request a smaller range with start_line and end_line (for example, start_line: 1, end_line: 20). ' +
+        'No blame lines were returned; use git_read log for commit history.',
+    );
+  }
+  // A whole-repo diff or show can be megabytes: keep head and tail, spill the rest.
+  const capped = await capShellOutput(
+    output,
+    context?.conversationId ?? 'unknown',
+    context?.toolCallId ?? 'unknown',
+    inlineLimit,
+  );
+  // A secret printed here is a secret this chat has read, allow-listed or
+  // not: `git show HEAD:.env` of a path the owner put in
+  // `permissions.secret_paths_allow` gets no card, and without the flag its
+  // next fetch would leave the machine as if nothing had been read.
+  const secretPath = gitContentPaths(args)
+    .map((candidate) => ({
+      candidate,
+      pattern: secretPatternForTaint(candidate, deps.getConfig?.(), resolveWorkspacePath, deps),
+    }))
+    .find((entry) => entry.pattern);
+  if (secretPath) {
+    (context?.exfilTaint ?? deps.exfilTaint)?.markConversationReadSecret(
+      context?.conversationId,
+      secretPath.pattern,
+      secretPath.candidate,
+    );
+  }
+  return capped.text;
+}
+
+export function makeGitReadTool(deps: GitReadDeps = {}): RegisteredTool {
   return {
     definition: {
       type: 'function',
@@ -153,69 +218,7 @@ export function makeGitReadTool(
       },
     },
     permission: 'git-read',
-    approval: (args) => {
-      const candidates = contentPaths(args);
-      const secretReads = candidates.filter(
-        (candidate) => secretPatternOf(candidate) !== undefined,
-      );
-      if (secretReads.length === 0) return undefined;
-      const candidate = secretReads[0];
-      const pattern = secretPatternOf(candidate);
-      if (pattern === undefined) return undefined;
-      // The same rule as `read_file`: one file is a key, two files are not, because a
-      // rule for the first would leave the second printing its contents unasked.
-      const approvalKey =
-        secretReads.length === 1
-          ? secretApprovalKeyFor(candidate, resolveWorkspacePath, deps)
-          : undefined;
-      return {
-        detail: `${candidate}\nMatched secret path rule: ${pattern}`,
-        dangerous: true,
-        gateKind: 'ownerGate',
-        cardReason: secretCardReason(pattern),
-        declineHint: secretDeclineHint(pattern),
-        ...(approvalKey ? { approvalKey } : {}),
-      };
-    },
-    handler: async (args, context) => {
-      const operation = args['operation'];
-      if (!isOperation(operation)) {
-        throw new Error(`git_read: unknown operation "${String(operation)}".`);
-      }
-      requireParams(operation, args);
-      const result = await handlers[operation](args, context);
-      if (typeof result !== 'string') return result;
-      const output = operation === 'status' ? `${await statusBranchLine(args)}\n${result}` : result;
-      const inlineLimit =
-        context?.outputLimits?.shellInlineChars ?? DEFAULT_TOOL_OUTPUT_LIMITS.shellInlineChars;
-      if (operation === 'blame' && output.length > inlineLimit) {
-        throw new Error(
-          `git_read blame: output exceeds the ${inlineLimit}-character inline limit. ` +
-            'Request a smaller range with start_line and end_line (for example, start_line: 1, end_line: 20). ' +
-            'No blame lines were returned; use git_read log for commit history.',
-        );
-      }
-      // A whole-repo diff or show can be megabytes: keep head and tail, spill the rest.
-      const capped = await capShellOutput(
-        output,
-        context?.conversationId ?? 'unknown',
-        context?.toolCallId ?? 'unknown',
-        inlineLimit,
-      );
-      // A secret printed here is a secret this chat has read, allow-listed or
-      // not: `git show HEAD:.env` of a path the owner put in
-      // `permissions.secret_paths_allow` gets no card, and without the flag its
-      // next fetch would leave the machine as if nothing had been read.
-      const secretPath = contentPaths(args)
-        .map((candidate) => ({ candidate, pattern: secretTaintOf(candidate) }))
-        .find((entry) => entry.pattern);
-      if (secretPath)
-        (context?.exfilTaint ?? deps.exfilTaint)?.markConversationReadSecret(
-          context?.conversationId,
-          secretPath.pattern,
-          secretPath.candidate,
-        );
-      return capped.text;
-    },
+    approval: (args) => gitReadApproval(deps, args),
+    handler: (args, context) => runGitRead(deps, args, context),
   };
 }

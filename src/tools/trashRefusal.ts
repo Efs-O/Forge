@@ -70,6 +70,61 @@ function extendedPath(targetPath: string): string {
  * This runs only on the failure path; successful trash moves never walk the tree. The walk is
  * async so a slow drive cannot block the extension host for the whole time limit.
  */
+interface TrashScanSummary {
+  targetPath: string;
+  root: string;
+  longPathCount: number;
+  longestLength: number;
+  longestPath: string;
+  entryCapped: boolean;
+  entryLimit: number;
+  timeCapped: boolean;
+  timeLimitMs: number;
+  scanErrorCount: number;
+  scanErrors: readonly string[];
+}
+
+function formatTrashDiagnosis(summary: TrashScanSummary): string {
+  const diagnosis: string[] = [];
+  if (summary.longPathCount > 0) {
+    const relativeLongest = oneLine(
+      path.relative(summary.root, summary.longestPath) || path.basename(summary.root),
+    );
+    diagnosis.push(
+      `Found ${summary.longPathCount.toLocaleString()} paths of 260+ characters ` +
+        `(longest ${summary.longestLength}: ${relativeLongest}); the Windows recycle bin cannot hold them.`,
+    );
+  } else {
+    diagnosis.push(
+      'Cause unknown. Common causes include a file open in another program or an item larger ' +
+        "than the recycle bin's size limit.",
+    );
+  }
+  if (isUncPath(summary.targetPath)) {
+    diagnosis.push('This is a UNC network/WSL path, where recycle-bin moves may not be supported.');
+  }
+  if (summary.entryCapped) {
+    diagnosis.push(`Checked the first ${summary.entryLimit.toLocaleString()} entries.`);
+  }
+  if (summary.timeCapped) {
+    const duration =
+      summary.timeLimitMs % 1000 === 0
+        ? `${summary.timeLimitMs / 1000} seconds`
+        : `${summary.timeLimitMs} ms`;
+    diagnosis.push(`Stopped after ${duration}.`);
+  }
+  if (summary.scanErrorCount > 0) {
+    const extra =
+      summary.scanErrorCount > summary.scanErrors.length
+        ? ` (first ${summary.scanErrors.length} shown)`
+        : '';
+    diagnosis.push(
+      `Could not inspect ${summary.scanErrorCount} path(s)${extra}: ${summary.scanErrors.join('; ')}.`,
+    );
+  }
+  return diagnosis.join(' ');
+}
+
 export async function diagnoseTrashRefusal(
   targetPath: string,
   options: TrashRefusalScanOptions = {},
@@ -102,7 +157,7 @@ export async function diagnoseTrashRefusal(
   };
 
   consider(root);
-  while (pending.length > 0) {
+  while (pending.length > 0 && !entryCapped && !timeCapped) {
     if (now() - startedAt >= timeLimitMs) {
       timeCapped = true;
       break;
@@ -132,38 +187,21 @@ export async function diagnoseTrashRefusal(
         break;
       }
     }
-    if (entryCapped || timeCapped) break;
   }
 
-  const diagnosis: string[] = [];
-  if (longPathCount > 0) {
-    const relativeLongest = oneLine(path.relative(root, longestPath) || path.basename(root));
-    diagnosis.push(
-      `Found ${longPathCount.toLocaleString()} paths of 260+ characters ` +
-        `(longest ${longestLength}: ${relativeLongest}); the Windows recycle bin cannot hold them.`,
-    );
-  } else {
-    diagnosis.push(
-      'Cause unknown. Common causes include a file open in another program or an item larger ' +
-        "than the recycle bin's size limit.",
-    );
-  }
-  if (isUncPath(targetPath)) {
-    diagnosis.push('This is a UNC network/WSL path, where recycle-bin moves may not be supported.');
-  }
-  if (entryCapped) diagnosis.push(`Checked the first ${entryLimit.toLocaleString()} entries.`);
-  if (timeCapped) {
-    const duration =
-      timeLimitMs % 1000 === 0 ? `${timeLimitMs / 1000} seconds` : `${timeLimitMs} ms`;
-    diagnosis.push(`Stopped after ${duration}.`);
-  }
-  if (scanErrorCount > 0) {
-    const extra = scanErrorCount > scanErrors.length ? ` (first ${scanErrors.length} shown)` : '';
-    diagnosis.push(
-      `Could not inspect ${scanErrorCount} path(s)${extra}: ${scanErrors.join('; ')}.`,
-    );
-  }
-  return diagnosis.join(' ');
+  return formatTrashDiagnosis({
+    targetPath,
+    root,
+    longPathCount,
+    longestLength,
+    longestPath,
+    entryCapped,
+    entryLimit,
+    timeCapped,
+    timeLimitMs,
+    scanErrorCount,
+    scanErrors,
+  });
 }
 
 /** Remember the last recycle-bin refusal for the permanent-delete approval preview. */

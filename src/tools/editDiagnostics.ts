@@ -102,6 +102,37 @@ export function withProblemNote(result: string, note: string): string {
   return note ? `${result}\n${note}` : result;
 }
 
+function freshnessOnlyWatch(writtenPath: string, markFreshness: boolean): ProblemWatch | undefined {
+  if (!markFreshness) return undefined;
+  markDiagnosticsPending(writtenPath);
+  return {
+    async settle(): Promise<string> {
+      return '';
+    },
+  };
+}
+
+async function ensureCheckedQuiet(
+  source: NonNullable<ReturnType<DiagnosticsSourceFactory>>,
+  writtenPath: string,
+): Promise<string | undefined> {
+  try {
+    return await source.ensureChecked(writtenPath);
+  } catch {
+    return undefined;
+  }
+}
+
+function readSnapshotQuiet(
+  source: NonNullable<ReturnType<DiagnosticsSourceFactory>>,
+): Map<string, ReportedProblem[]> | undefined {
+  try {
+    return problemsByPath(source.reported());
+  } catch {
+    return undefined;
+  }
+}
+
 /** Reads `tools.edit_diagnostics` per call; `enabled: false` restores the prior write-result behavior. */
 export function makeProblemWatcher(deps: {
   settings: EditDiagnosticsGetter;
@@ -116,23 +147,25 @@ export function makeProblemWatcher(deps: {
   // writes to Python wait and note as they always did. Installed once per tool,
   // for as long as the tool lives.
   let clearingInstalled = false;
+  const ensureLanguageClearing = (source: NonNullable<ReturnType<DiagnosticsSourceFactory>>) => {
+    if (!source.languageOf || clearingInstalled) return;
+    clearingInstalled = true;
+    source.onChange((paths) => {
+      // A service spoke up about this language: it is served after all.
+      for (const reportedPath of paths) {
+        const served = source.languageOf?.(reportedPath);
+        if (served !== undefined) marks.delete(served);
+      }
+    });
+  };
   return async (writtenPath: string) => {
     if (currentWorkFolder()) return undefined;
     const configured = deps.settings();
     const source = sourceOf();
     if (!source) return undefined;
     const markFreshness = deps.source === undefined;
-    const freshnessOnlyWatch = (): ProblemWatch | undefined => {
-      if (!markFreshness) return undefined;
-      markDiagnosticsPending(writtenPath);
-      return {
-        async settle(): Promise<string> {
-          return '';
-        },
-      };
-    };
     if (configured?.enabled === false) {
-      return freshnessOnlyWatch();
+      return freshnessOnlyWatch(writtenPath, markFreshness);
     }
     const settleMs = bounded(configured?.settle_ms, DEFAULT_SETTLE_MS, 0, 15_000);
     const maxItems = bounded(configured?.max_items, DEFAULT_MAX_ITEMS, 1, 50);
@@ -140,23 +173,9 @@ export function makeProblemWatcher(deps: {
     // A file that does not exist yet cannot be opened, so a create is left to
     // the settle path below, which opens it once the write has landed.
     const existedBefore = fs.existsSync(writtenPath);
-    let notPrimed: string | undefined;
-    if (existedBefore) {
-      try {
-        notPrimed = await source.ensureChecked(writtenPath);
-      } catch {
-        // Priming is a bonus: the note reads whatever the service did report.
-      }
-    }
-    let snapshot: Map<string, ReportedProblem[]> | undefined;
-    try {
-      snapshot = problemsByPath(source.reported());
-    } catch {
-      // A language service that cannot be read before the write cannot be
-      // diffed against it either. The edit still needs a future check, though.
-      return freshnessOnlyWatch();
-    }
-    if (snapshot === undefined) return freshnessOnlyWatch();
+    let notPrimed = existedBefore ? await ensureCheckedQuiet(source, writtenPath) : undefined;
+    const snapshot = readSnapshotQuiet(source);
+    if (snapshot === undefined) return freshnessOnlyWatch(writtenPath, markFreshness);
     const beforeSeen = snapshot.has(key);
     const beforeProblems = snapshot.get(key) ?? [];
     // The caller creates this watch before applying its write. Mark here, after
@@ -171,11 +190,7 @@ export function makeProblemWatcher(deps: {
         // created file is always "nothing reported on it". A file the factory
         // already opened is opened once, not twice.
         if (!beforeSeen && !existedBefore && fs.existsSync(writtenPath)) {
-          try {
-            notPrimed ??= await source.ensureChecked(writtenPath);
-          } catch {
-            // Same as before the write: a failed priming step fails nothing.
-          }
+          notPrimed ??= await ensureCheckedQuiet(source, writtenPath);
         }
         const language = source.languageOf?.(writtenPath);
         if (language !== undefined && marks.has(language)) {
@@ -183,16 +198,7 @@ export function makeProblemWatcher(deps: {
           // said so once: no wait, and no second hedge to read.
           return '';
         }
-        if (language !== undefined && source.languageOf && !clearingInstalled) {
-          clearingInstalled = true;
-          source.onChange((paths) => {
-            // A service spoke up about this language: it is served after all.
-            for (const reportedPath of paths) {
-              const served = source.languageOf?.(reportedPath);
-              if (served !== undefined) marks.delete(served);
-            }
-          });
-        }
+        if (language !== undefined) ensureLanguageClearing(source);
         const deadlineMs = beforeSeen ? settleMs : Math.min(settleMs, COLD_REPORT_WAIT_MS);
         // A file this host will not open for checking is a file no service is
         // going to report on, so the wait cannot answer anything about it: every
@@ -203,13 +209,7 @@ export function makeProblemWatcher(deps: {
         const { eventArrived, aborted } = skippedWait
           ? { eventArrived: false, aborted: false }
           : await waitForSettle(source, key, deadlineMs, signal);
-        let pairs: [string, ReportedProblem[]][] | undefined;
-        try {
-          pairs = source.reported();
-        } catch {
-          return '';
-        }
-        const after = pairs === undefined ? undefined : problemsByPath(pairs);
+        const after = readSnapshotQuiet(source);
         if (after === undefined) return '';
         if (
           language !== undefined &&

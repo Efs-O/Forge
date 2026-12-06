@@ -1122,24 +1122,6 @@
       "count": 1
     }
   },
-  "src/tools/BackgroundExecutionManager.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/PermissionResolver.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/ToolRegistry.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/askAgentTool.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -1173,24 +1155,10 @@
   "src/tools/builtinTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/tools/codeActionTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/editDiagnostics.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -1199,26 +1167,13 @@
       "count": 1
     }
   },
-  "src/tools/editMatch.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/tools/fileEditTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 4
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/tools/formatFileTool.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/tools/gitReadTool.ts": {
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -1265,11 +1220,6 @@
       "count": 1
     }
   },
-  "src/tools/planTools.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/tools/renderHtml/shaderCheck.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -1286,16 +1236,6 @@
     }
   },
   "src/tools/sendFileTool.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/structuredEditTool.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/trashRefusal.ts": {
     "complexity": {
       "count": 1
     }

@@ -84,6 +84,78 @@ export function makeMoveFileTool(extraRoots: () => readonly string[] = () => [])
 
 // ── delete_file ────────────────────────────────────────────────────────────────
 
+function deleteFileApproval(args: Record<string, unknown>) {
+  if (args['to_trash'] !== false) return undefined;
+  const requested = args['path'];
+  if (typeof requested !== 'string' || requested.trim().length === 0) {
+    return { dangerous: true };
+  }
+  let resolved: string;
+  try {
+    resolved = resolveWorkspacePath(requested);
+  } catch {
+    return { dangerous: true };
+  }
+  const targets = [resolved];
+  const folder = commonFolderOf(targets, {
+    platform: process.platform,
+    home: os.homedir(),
+    workspaceRoot: undefined,
+    ownerOnly: [],
+    extraFileRoots: [],
+  });
+  return {
+    dangerous: true,
+    ...(folder ? { approvalKey: `rdelete:${folder}`, approvalTargets: targets } : {}),
+  };
+}
+
+async function runDeleteFile(
+  args: Record<string, unknown>,
+  extraRoots: () => readonly string[],
+): Promise<string> {
+  const filePath = stringArg(args, 'path', 'delete_file');
+  const recursive = args['recursive'] === true;
+  let resolved: string;
+  try {
+    resolved = await resolveRealWorkspacePath(filePath, undefined, {
+      allowMissing: true,
+      extraRoots: extraRoots(),
+    });
+  } catch (err) {
+    // The batch form reported a refused target as `Failed: <path>: <reason>`;
+    // one call keeps that sentence so the model still learns which target it
+    // was refused and why.
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`Failed: ${filePath}: ${reason}`);
+  }
+  if (!fs.existsSync(resolved)) throw new Error(`Missing: ${filePath}`);
+  // Asked before the delete: afterwards the path is gone from the
+  // working tree and `ls-files` cannot distinguish absent from deleted.
+  const warning = await trackedWarningFor(filePath);
+  if (args['to_trash'] === false) {
+    fs.rmSync(resolved, { recursive });
+    forgetTrashRefusal(resolved);
+    return withWarning(`Permanently deleted: ${filePath}`, warning);
+  }
+  try {
+    await vscode.workspace.fs.delete(vscode.Uri.file(resolved), {
+      recursive,
+      useTrash: true,
+    });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    const diagnosis = await diagnoseTrashRefusal(resolved);
+    rememberTrashRefusal(resolved, diagnosis);
+    throw new Error(
+      `Failed: ${filePath}: could not move it to the recycle bin: ${reason}. ${diagnosis} ` +
+        'Call delete_file again with to_trash: false to delete it permanently.',
+    );
+  }
+  forgetTrashRefusal(resolved);
+  return withWarning(`Moved to recycle bin: ${filePath}`, warning);
+}
+
 export function makeDeleteFileTool(extraRoots: () => readonly string[] = () => []): RegisteredTool {
   return {
     definition: {
@@ -125,77 +197,12 @@ export function makeDeleteFileTool(extraRoots: () => readonly string[] = () => [
     },
     permission: 'delete',
     /** Permanent deletes use the target's parent as the `rdelete:` key, so a folder approval covers other files there; unresolved paths get no key, and resolved targets are rechecked against it. */
-    approval: (args) => {
-      if (args['to_trash'] !== false) return undefined;
-      const requested = args['path'];
-      if (typeof requested !== 'string' || requested.trim().length === 0) {
-        return { dangerous: true };
-      }
-      let resolved: string;
-      try {
-        resolved = resolveWorkspacePath(requested);
-      } catch {
-        return { dangerous: true };
-      }
-      const targets = [resolved];
-      const folder = commonFolderOf(targets, {
-        platform: process.platform,
-        home: os.homedir(),
-        workspaceRoot: undefined,
-        ownerOnly: [],
-        extraFileRoots: [],
-      });
-      return {
-        dangerous: true,
-        ...(folder ? { approvalKey: `rdelete:${folder}`, approvalTargets: targets } : {}),
-      };
-    },
+    approval: (args) => deleteFileApproval(args),
     mutation: {
       paths: (args) => [args['path'] as string],
       showDiff: true,
     },
-    handler: async (args) => {
-      const filePath = stringArg(args, 'path', 'delete_file');
-      const recursive = args['recursive'] === true;
-      let resolved: string;
-      try {
-        resolved = await resolveRealWorkspacePath(filePath, undefined, {
-          allowMissing: true,
-          extraRoots: extraRoots(),
-        });
-      } catch (err) {
-        // The batch form reported a refused target as `Failed: <path>: <reason>`;
-        // one call keeps that sentence so the model still learns which target it
-        // was refused and why.
-        const reason = err instanceof Error ? err.message : String(err);
-        throw new Error(`Failed: ${filePath}: ${reason}`);
-      }
-      if (!fs.existsSync(resolved)) throw new Error(`Missing: ${filePath}`);
-      // Asked before the delete: afterwards the path is gone from the
-      // working tree and `ls-files` cannot distinguish absent from deleted.
-      const warning = await trackedWarningFor(filePath);
-      if (args['to_trash'] === false) {
-        fs.rmSync(resolved, { recursive });
-        forgetTrashRefusal(resolved);
-        return withWarning(`Permanently deleted: ${filePath}`, warning);
-      }
-      try {
-        await vscode.workspace.fs.delete(vscode.Uri.file(resolved), {
-          recursive,
-          useTrash: true,
-        });
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        const diagnosis = await diagnoseTrashRefusal(resolved);
-        rememberTrashRefusal(resolved, diagnosis);
-        throw new Error(
-          `Failed: ${filePath}: could not move it to the recycle bin: ${reason}. ${diagnosis} ` +
-            'Call delete_file again with to_trash: false to delete it permanently.',
-        );
-      }
-      forgetTrashRefusal(resolved);
-      return withWarning(`Moved to recycle bin: ${filePath}`, warning);
-    },
+    handler: (args) => runDeleteFile(args, extraRoots),
   };
 }
 

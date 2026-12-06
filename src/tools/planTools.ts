@@ -108,54 +108,77 @@ function formatIssueValue(value: unknown): string {
   return rendered.length <= 48 ? rendered : `${rendered.slice(0, 45)}...`;
 }
 
+function describePlanRootIssue(
+  args: unknown,
+  issue: z.ZodError['issues'][number],
+): string | undefined {
+  if (issue.code === 'invalid_type') {
+    const hasPlan =
+      typeof args === 'object' &&
+      args !== null &&
+      Object.prototype.hasOwnProperty.call(args, 'plan');
+    return hasPlan ? '"plan" must be an array.' : 'missing "plan".';
+  }
+  if (issue.code === 'too_big') {
+    const plan = valueAtPath(args, issue.path);
+    const count = Array.isArray(plan) ? plan.length : issue.maximum;
+    return `${count} steps; the limit is ${issue.maximum}.`;
+  }
+  if (issue.code === 'too_small') {
+    const plan = valueAtPath(args, issue.path);
+    const count = Array.isArray(plan) ? plan.length : issue.minimum;
+    return `${count} steps; the minimum is ${issue.minimum}.`;
+  }
+  return undefined;
+}
+
+function describePlanStepIssue(
+  args: unknown,
+  issue: z.ZodError['issues'][number],
+  index: number,
+): string | undefined {
+  const step = valueAtPath(args, issue.path);
+  if (issue.code === 'too_big' && typeof step === 'string') {
+    return `plan[${index}].step is ${step.length} characters; the limit is ${issue.maximum}.`;
+  }
+  if (issue.code === 'too_small' && typeof step === 'string') {
+    return `plan[${index}].step is ${step.length} characters; the minimum is ${issue.minimum}.`;
+  }
+  if (issue.code === 'invalid_type') {
+    return step === undefined
+      ? `plan[${index}] is missing "step".`
+      : `plan[${index}].step must be a string.`;
+  }
+  return undefined;
+}
+
+function describePlanStatusIssue(
+  args: unknown,
+  issue: z.ZodError['issues'][number],
+  index: number,
+): string | undefined {
+  if (issue.code === 'invalid_value') {
+    const value = formatIssueValue(valueAtPath(args, issue.path));
+    return `plan[${index}].status ${value} is invalid; use pending, in_progress, or completed.`;
+  }
+  if (issue.code === 'invalid_type') {
+    return `plan[${index}] is missing "status" or its value is not a string.`;
+  }
+  return undefined;
+}
+
 function describePlanIssue(args: unknown, issue: z.ZodError['issues'][number]): string | undefined {
   const [root, index, field] = issue.path;
 
   if (root === 'plan' && issue.path.length === 1) {
-    if (issue.code === 'invalid_type') {
-      const hasPlan =
-        typeof args === 'object' &&
-        args !== null &&
-        Object.prototype.hasOwnProperty.call(args, 'plan');
-      return hasPlan ? '"plan" must be an array.' : 'missing "plan".';
-    }
-    if (issue.code === 'too_big') {
-      const plan = valueAtPath(args, issue.path);
-      const count = Array.isArray(plan) ? plan.length : issue.maximum;
-      return `${count} steps; the limit is ${issue.maximum}.`;
-    }
-    if (issue.code === 'too_small') {
-      const plan = valueAtPath(args, issue.path);
-      const count = Array.isArray(plan) ? plan.length : issue.minimum;
-      return `${count} steps; the minimum is ${issue.minimum}.`;
-    }
+    return describePlanRootIssue(args, issue);
   }
-
   if (root === 'plan' && typeof index === 'number' && field === 'step') {
-    const step = valueAtPath(args, issue.path);
-    if (issue.code === 'too_big' && typeof step === 'string') {
-      return `plan[${index}].step is ${step.length} characters; the limit is ${issue.maximum}.`;
-    }
-    if (issue.code === 'too_small' && typeof step === 'string') {
-      return `plan[${index}].step is ${step.length} characters; the minimum is ${issue.minimum}.`;
-    }
-    if (issue.code === 'invalid_type') {
-      return step === undefined
-        ? `plan[${index}] is missing "step".`
-        : `plan[${index}].step must be a string.`;
-    }
+    return describePlanStepIssue(args, issue, index);
   }
-
   if (root === 'plan' && typeof index === 'number' && field === 'status') {
-    if (issue.code === 'invalid_value') {
-      const value = formatIssueValue(valueAtPath(args, issue.path));
-      return `plan[${index}].status ${value} is invalid; use pending, in_progress, or completed.`;
-    }
-    if (issue.code === 'invalid_type') {
-      return `plan[${index}] is missing "status" or its value is not a string.`;
-    }
+    return describePlanStatusIssue(args, issue, index);
   }
-
   if (issue.code === 'unrecognized_keys') {
     const key = issue.keys[0];
     if (key !== undefined) {
@@ -164,7 +187,6 @@ function describePlanIssue(args: unknown, issue: z.ZodError['issues'][number]): 
       return `unexpected field ${JSON.stringify(key)}${location}.`;
     }
   }
-
   return undefined;
 }
 

@@ -96,6 +96,43 @@ async function waitForDiagnostics(
   });
 }
 
+async function waitForFreshnessMark(uri: vscode.Uri): Promise<boolean> {
+  const pendingMark = pendingDiagnosticsMark(uri);
+  if (!pendingMark) return false;
+  const remainingMs = DIAGNOSTICS_WAIT_MS - (Date.now() - pendingMark.markedAt);
+  const timedOut = await waitForDiagnostics(uri, false, remainingMs);
+  if (timedOut) clearPendingDiagnostics(uri, pendingMark);
+  return timedOut;
+}
+
+function findOpenTextTab(tabGroups: vscode.TabGroups, uri: vscode.Uri): vscode.Tab | undefined {
+  return tabGroups.all
+    .flatMap((group) => group.tabs)
+    .find(
+      (tab) =>
+        tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === uri.toString(),
+    );
+}
+
+function waitForInitialDiagnostics(
+  uri: vscode.Uri,
+  waitForFreshDiagnostics: boolean | undefined,
+): { promise: Promise<boolean>; isFreshnessWait: boolean } {
+  const pendingMark = waitForFreshDiagnostics ? pendingDiagnosticsMark(uri) : undefined;
+  if (pendingMark) {
+    return { promise: waitForFreshnessMark(uri), isFreshnessWait: true };
+  }
+  const shouldWait =
+    !(waitForFreshDiagnostics && hasCompletedDiagnosticsCheck(uri)) &&
+    !(waitForFreshDiagnostics && hasTimedOutDiagnosticsCheck(uri)) &&
+    hasDiagnosticsProvider(uri) &&
+    vscode.languages.getDiagnostics(uri).length === 0;
+  return {
+    promise: shouldWait ? waitForDiagnostics(uri, true) : Promise.resolve(false),
+    isFreshnessWait: false,
+  };
+}
+
 /** Load a document and make TypeScript diagnostics/quick fixes eligible by opening a tab. */
 export async function withDiagnosticsReady<T>(
   uri: vscode.Uri,
@@ -111,13 +148,9 @@ export async function withDiagnosticsReady<T>(
     typeof tabGroups.close === 'function' &&
     typeof vscode.languages.onDidChangeDiagnostics === 'function';
   if (!canOpenTab) {
-    const pendingMark = options.waitForFreshDiagnostics ? pendingDiagnosticsMark(uri) : undefined;
-    let diagnosticsFreshnessWaitTimedOut = false;
-    if (pendingMark) {
-      const remainingMs = DIAGNOSTICS_WAIT_MS - (Date.now() - pendingMark.markedAt);
-      diagnosticsFreshnessWaitTimedOut = await waitForDiagnostics(uri, false, remainingMs);
-      if (diagnosticsFreshnessWaitTimedOut) clearPendingDiagnostics(uri, pendingMark);
-    }
+    const diagnosticsFreshnessWaitTimedOut = options.waitForFreshDiagnostics
+      ? await waitForFreshnessMark(uri)
+      : false;
     const result = await run(document);
     return {
       result,
@@ -127,48 +160,23 @@ export async function withDiagnosticsReady<T>(
     };
   }
 
-  const existingTab = tabGroups.all
-    .flatMap((group) => group.tabs)
-    .find(
-      (tab) =>
-        tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === uri.toString(),
-    );
   let openedTab: vscode.Tab | undefined;
-  if (!existingTab) {
+  if (!findOpenTextTab(tabGroups, uri)) {
     await window.showTextDocument(document, {
       preview: false,
       preserveFocus: true,
       viewColumn: vscode.ViewColumn.Active,
     });
-    openedTab = tabGroups.all
-      .flatMap((group) => group.tabs)
-      .find(
-        (tab) =>
-          tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === uri.toString(),
-      );
+    openedTab = findOpenTextTab(tabGroups, uri);
   }
 
   let diagnosticsWaitTimedOut = false;
   let diagnosticsFreshnessWaitTimedOut = false;
   try {
-    const pendingMark = options.waitForFreshDiagnostics ? pendingDiagnosticsMark(uri) : undefined;
-    if (pendingMark) {
-      const remainingMs = DIAGNOSTICS_WAIT_MS - (Date.now() - pendingMark.markedAt);
-      diagnosticsFreshnessWaitTimedOut = await waitForDiagnostics(uri, false, remainingMs);
-      if (diagnosticsFreshnessWaitTimedOut) clearPendingDiagnostics(uri, pendingMark);
-    } else {
-      const completedFreshCheck =
-        options.waitForFreshDiagnostics && hasCompletedDiagnosticsCheck(uri);
-      const priorFreshTimeout = options.waitForFreshDiagnostics && hasTimedOutDiagnosticsCheck(uri);
-      if (
-        !completedFreshCheck &&
-        !priorFreshTimeout &&
-        hasDiagnosticsProvider(uri) &&
-        vscode.languages.getDiagnostics(uri).length === 0
-      ) {
-        diagnosticsWaitTimedOut = await waitForDiagnostics(uri, true);
-      }
-    }
+    const wait = waitForInitialDiagnostics(uri, options.waitForFreshDiagnostics);
+    const timedOut = await wait.promise;
+    if (wait.isFreshnessWait) diagnosticsFreshnessWaitTimedOut = timedOut;
+    else diagnosticsWaitTimedOut = timedOut;
     const result = await run(document);
     const diagnosticsStillEmpty =
       diagnosticsWaitTimedOut && vscode.languages.getDiagnostics(uri).length === 0;

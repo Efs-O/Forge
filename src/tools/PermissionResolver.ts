@@ -21,27 +21,37 @@ const LEGACY_PERMISSIONS: readonly ToolPermission[] = [
  * Once a group is present, its schema defaults and explicit values are
  * authoritative for every capability in that group.
  */
+const PERMISSION_ENTRIES: readonly (readonly [
+  ToolPermission,
+  (p: NonNullable<ForgeConfig['permissions']>) => boolean | undefined,
+  boolean,
+])[] = [
+  ['read', (p) => p.fs?.read, true],
+  ['write', (p) => p.fs?.write, true],
+  ['delete', (p) => p.fs?.delete, false],
+  ['search', (p) => p.net?.search, false],
+  ['fetch', (p) => p.net?.fetch, false],
+  ['terminal', (p) => p.exec?.terminal, false],
+  ['headless', (p) => p.exec?.headless, false],
+  ['git-read', (p) => p.git?.read, true],
+  ['git-write', (p) => p.git?.write, false],
+  ['delegate', (p) => p.agents?.delegate, true],
+  // browser / desktop are deny-by-default: a config with no `permissions`
+  // block (LEGACY_PERMISSIONS) grants neither, so the families stay off for
+  // existing users. An explicit `permissions` block makes the schema defaults
+  // authoritative, and both default to `enabled: false`.
+  ['browser', (p) => p.browser?.enabled, false],
+  ['desktop', (p) => p.desktop?.enabled, false],
+];
+
 export function resolveToolPermissions(config: ForgeConfig): Set<ToolPermission> {
   const configured = config.permissions;
   if (!configured) return new Set(LEGACY_PERMISSIONS);
 
   const allowed = new Set<ToolPermission>();
-  if (configured.fs?.read ?? true) allowed.add('read');
-  if (configured.fs?.write ?? true) allowed.add('write');
-  if (configured.fs?.delete ?? false) allowed.add('delete');
-  if (configured.net?.search ?? false) allowed.add('search');
-  if (configured.net?.fetch ?? false) allowed.add('fetch');
-  if (configured.exec?.terminal ?? false) allowed.add('terminal');
-  if (configured.exec?.headless ?? false) allowed.add('headless');
-  if (configured.git?.read ?? true) allowed.add('git-read');
-  if (configured.git?.write ?? false) allowed.add('git-write');
-  if (configured.agents?.delegate ?? true) allowed.add('delegate');
-  // browser / desktop are deny-by-default: a config with no `permissions`
-  // block (LEGACY_PERMISSIONS) grants neither, so the families stay off for
-  // existing users. An explicit `permissions` block makes the schema defaults
-  // authoritative, and both default to `enabled: false`.
-  if (configured.browser?.enabled ?? false) allowed.add('browser');
-  if (configured.desktop?.enabled ?? false) allowed.add('desktop');
+  for (const [permission, read, fallback] of PERMISSION_ENTRIES) {
+    if (read(configured) ?? fallback) allowed.add(permission);
+  }
   // agents.cloud_workers is still accepted by the schema so existing configs
   // keep booting, but dispatch_workers no longer exists — it grants nothing
   // and is deliberately not resolved into a capability.

@@ -160,6 +160,129 @@ function splitOperations(operations: readonly LineEditOperation[]): SplitLineEdi
   }));
 }
 
+function readLineEditTarget(
+  filePath: string,
+  suppliedPath: string,
+  workspaceRoot: string | undefined,
+): { content: string; fileState: { size: number; mtimeMs: number; ctimeMs: number } } {
+  try {
+    const stat = fs.statSync(filePath);
+    const fileState = { size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs };
+    const content = fs.readFileSync(filePath, 'utf8');
+    const afterRead = fs.statSync(filePath);
+    if (
+      afterRead.size !== fileState.size ||
+      afterRead.mtimeMs !== fileState.mtimeMs ||
+      afterRead.ctimeMs !== fileState.ctimeMs
+    ) {
+      throw new Error('file changed while it was being read; re-read and retry');
+    }
+    return { content, fileState };
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') {
+      throw new Error(
+        `apply_line_edits: no file at ${filePath} (the path "${suppliedPath}" resolved against the workspace root ${workspaceRoot}). apply_line_edits changes an existing file only: to create it, use write_file; to look for it, search with the shell (rg --files), or load_tool_group "files" for find_files.`,
+      );
+    }
+    throw new Error(`apply_line_edits: cannot read file — ${errorMessage(error)}`);
+  }
+}
+
+async function runApplyLineEdits(
+  args: Record<string, unknown>,
+  context: Parameters<RegisteredTool['handler']>[1],
+  extraRoots: () => readonly string[],
+  lengthWarning: FileLengthWarningGetter,
+  watchProblems: ProblemWatcher,
+): Promise<string> {
+  const suppliedPath = callPath(args);
+  // Thrown, not returned: `ToolDispatch` prefixes `Error:` and counts a thrown
+  // refusal in the consecutive-failure streak that can strip a model's tools.
+  // This branch replaced the thrown missing-`path` error, so it must still
+  // count as the failure it was.
+  if (suppliedPath === undefined) throw new Error(missingPathRefusal(args));
+  // A top-level `path` wins over the operations', so an operation naming a
+  // DIFFERENT file would silently be applied to the file above it. Refuse it:
+  // which file that operation meant is the model's call, not a guess.
+  const topLevel = typeof args['path'] === 'string' ? args['path'] : '';
+  if (topLevel.trim().length > 0) {
+    const disagreeing = operationPathNames(args['operations']).find(
+      (named) => path.normalize(named) !== path.normalize(topLevel),
+    );
+    if (disagreeing !== undefined) {
+      throw new Error(
+        `apply_line_edits: operation path "${disagreeing}" differs from the call's path ` +
+          `"${topLevel}"; one call edits one file. Send a separate call for "${disagreeing}".`,
+      );
+    }
+  }
+  const liftedFromOperations =
+    typeof args['path'] === 'string' && args['path'].trim().length > 0
+      ? 0
+      : Array.isArray(args['operations'])
+        ? args['operations'].length
+        : 0;
+  const operations = parseOperations(
+    liftedFromOperations > 0 ? withoutOperationPaths(args['operations']) : args['operations'],
+  );
+  const workspaceRoot = defaultWorkspaceRoot();
+  const filePath = await resolveRealWorkspacePath(suppliedPath, workspaceRoot, {
+    allowMissing: true,
+    extraRoots: extraRoots(),
+  });
+  const { content, fileState } = readLineEditTarget(filePath, suppliedPath, workspaceRoot);
+  const result = applyLineEditsToContent(content, operations);
+  // Same rule as `edit_file`: a duplicated tips line costs the prompt twice.
+  guardTipsWrite(filePath, result.content, content);
+  // Snapshot before the write for the same reason `edit_file` does: this tool
+  // replaces whole line ranges, so it can delete a line a diagnostic was
+  // pointing at and move every problem below it. Awaiting the watcher is what
+  // opens the document first, so the service sees this tool's write.
+  const watch = await watchProblems(filePath);
+  let contentionNote = '';
+  await writeFileAtomic(
+    filePath,
+    result.content,
+    agentWriteOptions(context?.abortSignal, { expected: fileState }, (report) => {
+      contentionNote = delayedWriteNote(report);
+    }),
+  );
+  // Said so the model knows the tool moved its argument rather than the call
+  // having been right, and can put the path where it belongs next time.
+  const liftedNote =
+    liftedFromOperations > 0
+      ? `\nNo "path" at the top level: taken from the operations ("${suppliedPath}").`
+      : '';
+  // Same honesty for the auto-aligned ranges: the model must know the tool moved its argument,
+  // so a corrected call still teaches the right shape next time.
+  const alignedNote = result.autoAligned
+    .map(
+      (a) =>
+        `\nNote: operation ${a.index} end_line ${a.statedEnd} did not match its expected_text ` +
+        `line count; applied at lines ${a.startLine}-${a.actualEnd} because ` +
+        'the text matched exactly at start_line.',
+    )
+    .join('');
+  const note = watch ? await watch.settle(context?.abortSignal) : '';
+  return withFileLengthWarning(
+    withProblemNote(
+      JSON.stringify({
+        path: suppliedPath,
+        operationsApplied: operations.length,
+        replacedLines: result.replacedLines,
+        replacementLines: result.replacementLines,
+        ...(contentionNote ? { saveNote: contentionNote } : {}),
+      }) +
+        liftedNote +
+        alignedNote +
+        tipsWriteNote(filePath, content),
+      note,
+    ),
+    filePath,
+    lengthWarning(),
+  );
+}
+
 export function makeApplyLineEditsTool(
   extraRoots: () => readonly string[] = () => [],
   lengthWarning: FileLengthWarningGetter = () => undefined,
@@ -186,115 +309,8 @@ export function makeApplyLineEditsTool(
       },
       showDiff: true,
     },
-    handler: async (args, context) => {
-      const suppliedPath = callPath(args);
-      // Thrown, not returned: `ToolDispatch` prefixes `Error:` and counts a thrown
-      // refusal in the consecutive-failure streak that can strip a model's tools.
-      // This branch replaced the thrown missing-`path` error, so it must still
-      // count as the failure it was.
-      if (suppliedPath === undefined) throw new Error(missingPathRefusal(args));
-      // A top-level `path` wins over the operations', so an operation naming a
-      // DIFFERENT file would silently be applied to the file above it. Refuse it:
-      // which file that operation meant is the model's call, not a guess.
-      const topLevel = typeof args['path'] === 'string' ? args['path'] : '';
-      if (topLevel.trim().length > 0) {
-        const disagreeing = operationPathNames(args['operations']).find(
-          (named) => path.normalize(named) !== path.normalize(topLevel),
-        );
-        if (disagreeing !== undefined) {
-          throw new Error(
-            `apply_line_edits: operation path "${disagreeing}" differs from the call's path ` +
-              `"${topLevel}"; one call edits one file. Send a separate call for "${disagreeing}".`,
-          );
-        }
-      }
-      const liftedFromOperations =
-        typeof args['path'] === 'string' && args['path'].trim().length > 0
-          ? 0
-          : Array.isArray(args['operations'])
-            ? args['operations'].length
-            : 0;
-      const operations = parseOperations(
-        liftedFromOperations > 0 ? withoutOperationPaths(args['operations']) : args['operations'],
-      );
-      const workspaceRoot = defaultWorkspaceRoot();
-      const filePath = await resolveRealWorkspacePath(suppliedPath, workspaceRoot, {
-        allowMissing: true,
-        extraRoots: extraRoots(),
-      });
-      let content: string;
-      let fileState: { size: number; mtimeMs: number; ctimeMs: number };
-      try {
-        const stat = fs.statSync(filePath);
-        fileState = { size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs };
-        content = fs.readFileSync(filePath, 'utf8');
-        const afterRead = fs.statSync(filePath);
-        if (
-          afterRead.size !== fileState.size ||
-          afterRead.mtimeMs !== fileState.mtimeMs ||
-          afterRead.ctimeMs !== fileState.ctimeMs
-        ) {
-          throw new Error('file changed while it was being read; re-read and retry');
-        }
-      } catch (error) {
-        if (errorCode(error) === 'ENOENT') {
-          throw new Error(
-            `apply_line_edits: no file at ${filePath} (the path "${suppliedPath}" resolved against the workspace root ${workspaceRoot}). apply_line_edits changes an existing file only: to create it, use write_file; to look for it, search with the shell (rg --files), or load_tool_group "files" for find_files.`,
-          );
-        }
-        throw new Error(`apply_line_edits: cannot read file — ${errorMessage(error)}`);
-      }
-      const result = applyLineEditsToContent(content, operations);
-      // Same rule as `edit_file`: a duplicated tips line costs the prompt twice.
-      guardTipsWrite(filePath, result.content, content);
-      // Snapshot before the write for the same reason `edit_file` does: this tool
-      // replaces whole line ranges, so it can delete a line a diagnostic was
-      // pointing at and move every problem below it. Awaiting the watcher is what
-      // opens the document first, so the service sees this tool's write.
-      const watch = await watchProblems(filePath);
-      let contentionNote = '';
-      await writeFileAtomic(
-        filePath,
-        result.content,
-        agentWriteOptions(context?.abortSignal, { expected: fileState }, (report) => {
-          contentionNote = delayedWriteNote(report);
-        }),
-      );
-      // Said so the model knows the tool moved its argument rather than the call
-      // having been right, and can put the path where it belongs next time.
-      const liftedNote =
-        liftedFromOperations > 0
-          ? `\nNo "path" at the top level: taken from the operations ("${suppliedPath}").`
-          : '';
-      // Same honesty for the auto-aligned ranges: the model must know the tool moved its argument,
-      // so a corrected call still teaches the right shape next time.
-      const alignedNote = result.autoAligned
-        .map(
-          (a) =>
-            `\nNote: operation ${a.index} end_line ${a.statedEnd} did not match its expected_text ` +
-            `line count; applied at lines ${a.startLine}-${a.actualEnd} because ` +
-            'the text matched exactly at start_line.',
-        )
-        .join('');
-      const note = watch ? await watch.settle(context?.abortSignal) : '';
-      return withFileLengthWarning(
-        withProblemNote(
-          JSON.stringify({
-            path: suppliedPath,
-            operationsApplied: operations.length,
-            replacedLines: result.replacedLines,
-            replacementLines: result.replacementLines,
-            ...(contentionNote ? { saveNote: contentionNote } : {}),
-          }) +
-            liftedNote +
-            alignedNote +
-            tipsWriteNote(filePath, content),
-          note,
-        ),
-        filePath,
-        lengthWarning(),
-      );
-    },
+    handler: (args, context) =>
+      runApplyLineEdits(args, context, extraRoots, lengthWarning, watchProblems),
   };
 }
 

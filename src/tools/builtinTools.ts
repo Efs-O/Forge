@@ -62,6 +62,90 @@ function requireAppendSnapshot<T>(snapshot: T | undefined): T {
   return snapshot;
 }
 
+async function runWriteFile(
+  args: Record<string, unknown>,
+  context: Parameters<RegisteredTool['handler']>[1],
+  extraRoots: () => readonly string[],
+  lengthWarning: FileLengthWarningGetter,
+  watchProblems: ProblemWatcher,
+): Promise<string> {
+  const mode = args['mode'];
+  if (mode !== undefined && mode !== 'overwrite' && mode !== 'append') {
+    throw new Error(
+      `write_file: mode must be "overwrite" or "append", not ${JSON.stringify(mode)}.`,
+    );
+  }
+  // A NUL in the text is an escape the model meant as source text, and a file
+  // holding one reads as binary to git while passing every test: refused here,
+  // before the target is read, so a refusal writes nothing in either mode.
+  const content = stringArg(args, 'content', 'write_file');
+  guardNulFreeText('write_file', content);
+  const filePath = await resolveRealWorkspacePath(
+    stringArg(args, 'file_path', 'write_file'),
+    undefined,
+    {
+      allowMissing: true,
+      extraRoots: extraRoots(),
+    },
+  );
+  const appendSnapshot = mode === 'append' ? readAppendSnapshot(filePath) : undefined;
+  const existing = mode === 'append' ? appendSnapshot?.text : readExistingForWrite(filePath);
+  const converted = applyWriteEol(content, await chooseWriteEol(filePath, existing));
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  // Snapshot before the write, whatever the mode: the append path is where a
+  // cut-off write resumes, and a resumed write can introduce an error too.
+  // Awaiting the watcher here is what opens the document first, so the
+  // language service sees the bytes this call is about to write.
+  const watch = await watchProblems(filePath);
+  if (mode === 'append') {
+    // Preserve append semantics while using the same lock-aware atomic save
+    // path as overwrite. The decoded text chooses EOL; the original bytes
+    // remain untouched, including when the file is not valid UTF-8.
+    const snapshot = requireAppendSnapshot(appendSnapshot);
+    const appended = Buffer.concat([snapshot.bytes, Buffer.from(converted.content, 'utf8')]);
+    guardTipsWrite(filePath, appended.toString('utf8'), snapshot.text ?? '');
+    let contentionNote = '';
+    await writeFileAtomic(
+      filePath,
+      appended,
+      agentWriteOptions(context?.abortSignal, { expected: snapshot.expected }, (report) => {
+        contentionNote = delayedWriteNote(report);
+      }),
+    );
+    const total = fs.statSync(filePath).size;
+    const note = watch ? await watch.settle(context?.abortSignal) : '';
+    return withFileLengthWarning(
+      withProblemNote(
+        `Appended ${content.length} chars to ${filePath} (${total} bytes total)${converted.note}` +
+          (contentionNote ? `\n${contentionNote}` : '') +
+          tipsWriteNote(filePath, snapshot.text ?? ''),
+        note,
+      ),
+      filePath,
+      lengthWarning(),
+    );
+  }
+  let contentionNote = '';
+  guardTipsWrite(filePath, converted.content, existing ?? '');
+  await writeFileAtomic(
+    filePath,
+    converted.content,
+    agentWriteOptions(context?.abortSignal, {}, (report) => {
+      contentionNote = delayedWriteNote(report);
+    }),
+  );
+  const note = watch ? await watch.settle(context?.abortSignal) : '';
+  return withFileLengthWarning(
+    withProblemNote(
+      `Written ${filePath}${converted.note}${contentionNote ? `\n${contentionNote}` : ''}` +
+        tipsWriteNote(filePath, existing ?? ''),
+      note,
+    ),
+    filePath,
+    lengthWarning(),
+  );
+}
+
 export function makeWriteFileTool(
   extraRoots: () => readonly string[] = () => [],
   lengthWarning: FileLengthWarningGetter = () => undefined,
@@ -104,83 +188,8 @@ export function makeWriteFileTool(
     },
     permission: 'write',
     mutation: { paths: (args) => [args['file_path'] as string], showDiff: true },
-    handler: async (args, context) => {
-      const mode = args['mode'];
-      if (mode !== undefined && mode !== 'overwrite' && mode !== 'append') {
-        throw new Error(
-          `write_file: mode must be "overwrite" or "append", not ${JSON.stringify(mode)}.`,
-        );
-      }
-      // A NUL in the text is an escape the model meant as source text, and a file
-      // holding one reads as binary to git while passing every test: refused here,
-      // before the target is read, so a refusal writes nothing in either mode.
-      const content = stringArg(args, 'content', 'write_file');
-      guardNulFreeText('write_file', content);
-      const filePath = await resolveRealWorkspacePath(
-        stringArg(args, 'file_path', 'write_file'),
-        undefined,
-        {
-          allowMissing: true,
-          extraRoots: extraRoots(),
-        },
-      );
-      const appendSnapshot = mode === 'append' ? readAppendSnapshot(filePath) : undefined;
-      const existing = mode === 'append' ? appendSnapshot?.text : readExistingForWrite(filePath);
-      const converted = applyWriteEol(content, await chooseWriteEol(filePath, existing));
-      fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      // Snapshot before the write, whatever the mode: the append path is where a
-      // cut-off write resumes, and a resumed write can introduce an error too.
-      // Awaiting the watcher here is what opens the document first, so the
-      // language service sees the bytes this call is about to write.
-      const watch = await watchProblems(filePath);
-      if (mode === 'append') {
-        // Preserve append semantics while using the same lock-aware atomic save
-        // path as overwrite. The decoded text chooses EOL; the original bytes
-        // remain untouched, including when the file is not valid UTF-8.
-        const snapshot = requireAppendSnapshot(appendSnapshot);
-        const appended = Buffer.concat([snapshot.bytes, Buffer.from(converted.content, 'utf8')]);
-        guardTipsWrite(filePath, appended.toString('utf8'), snapshot.text ?? '');
-        let contentionNote = '';
-        await writeFileAtomic(
-          filePath,
-          appended,
-          agentWriteOptions(context?.abortSignal, { expected: snapshot.expected }, (report) => {
-            contentionNote = delayedWriteNote(report);
-          }),
-        );
-        const total = fs.statSync(filePath).size;
-        const note = watch ? await watch.settle(context?.abortSignal) : '';
-        return withFileLengthWarning(
-          withProblemNote(
-            `Appended ${content.length} chars to ${filePath} (${total} bytes total)${converted.note}` +
-              (contentionNote ? `\n${contentionNote}` : '') +
-              tipsWriteNote(filePath, snapshot.text ?? ''),
-            note,
-          ),
-          filePath,
-          lengthWarning(),
-        );
-      }
-      let contentionNote = '';
-      guardTipsWrite(filePath, converted.content, existing ?? '');
-      await writeFileAtomic(
-        filePath,
-        converted.content,
-        agentWriteOptions(context?.abortSignal, {}, (report) => {
-          contentionNote = delayedWriteNote(report);
-        }),
-      );
-      const note = watch ? await watch.settle(context?.abortSignal) : '';
-      return withFileLengthWarning(
-        withProblemNote(
-          `Written ${filePath}${converted.note}${contentionNote ? `\n${contentionNote}` : ''}` +
-            tipsWriteNote(filePath, existing ?? ''),
-          note,
-        ),
-        filePath,
-        lengthWarning(),
-      );
-    },
+    handler: (args, context) =>
+      runWriteFile(args, context, extraRoots, lengthWarning, watchProblems),
   };
 }
 

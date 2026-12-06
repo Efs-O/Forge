@@ -61,7 +61,7 @@ export class BackgroundExecutionManager {
 
     const cwd = normalizeSpawnCwd(options.cwd);
     assertSpawnCwd(cwd, options.command);
-    const process = spawn(options.command, [...options.args], {
+    const child = spawn(options.command, [...options.args], {
       shell: false,
       cwd,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -74,15 +74,15 @@ export class BackgroundExecutionManager {
     // The reported defect this answers: `stop_execution` on a background bash
     // command killed the recorded pid and reported success, while the command's
     // own child kept running. The job object is what makes "stopped" mean gone.
-    protectProcessTree(process);
+    protectProcessTree(child);
     const execution: BackgroundExecution = {
       id: `exec-${randomUUID()}`,
       command: options.command,
       args: [...options.args],
       cwd,
-      pid: process.pid ?? undefined,
+      pid: child.pid ?? undefined,
       startedAt: Date.now(),
-      process,
+      process: child,
       stdout: '',
       stderr: '',
       stdoutBase: 0,
@@ -104,35 +104,48 @@ export class BackgroundExecutionManager {
       terminalObserved: false,
     };
     this.executions.set(execution.id, execution);
+    this.attachExecutionHandlers(execution, options.timeoutMs);
+    this.registerExecutionPid(execution);
 
-    if (options.timeoutMs !== undefined) {
+    return {
+      id: execution.id,
+      status: execution.status,
+      pid: execution.pid,
+      startedAt: execution.startedAt,
+    };
+  }
+
+  private attachExecutionHandlers(
+    execution: BackgroundExecution,
+    timeoutMs: number | undefined,
+  ): void {
+    if (timeoutMs !== undefined) {
       execution.timeoutTimer = setTimeout(() => {
         if (execution.status !== 'running') return;
         execution.stopRequested = true;
-        execution.error = `execution timed out after ${String(options.timeoutMs)}ms`;
+        execution.error = `execution timed out after ${String(timeoutMs)}ms`;
         logDetachedRejection(
           terminateProcessTree(execution.process),
           'tools: terminate a background execution',
         );
-      }, options.timeoutMs);
+      }, timeoutMs);
     }
-
-    process.stdout.on('data', (chunk: Buffer) => {
+    execution.process.stdout?.on('data', (chunk: Buffer) => {
       execution.stdout = retainOutput(execution.stdout, chunk.toString(), (base) => {
         execution.stdoutBase += base;
       });
     });
-    process.stderr.on('data', (chunk: Buffer) => {
+    execution.process.stderr?.on('data', (chunk: Buffer) => {
       execution.stderr = retainOutput(execution.stderr, chunk.toString(), (base) => {
         execution.stderrBase += base;
       });
     });
-    process.once('error', (error: Error) => {
+    execution.process.once('error', (error: Error) => {
       if (execution.status !== 'running') return;
       execution.error = error.message;
       this.finish(execution, execution.stopRequested ? 'terminated' : 'failed', null);
     });
-    process.once('close', (code) => {
+    execution.process.once('close', (code) => {
       if (execution.status !== 'running') return;
       this.finish(
         execution,
@@ -140,7 +153,9 @@ export class BackgroundExecutionManager {
         code,
       );
     });
+  }
 
+  private registerExecutionPid(execution: BackgroundExecution): void {
     if (execution.pid !== undefined) {
       logDetachedRejection(
         this.registry.register(
@@ -154,18 +169,11 @@ export class BackgroundExecutionManager {
         ),
         'tools: register a background execution',
       );
-    } else {
-      getLogger().error(
-        `[BackgroundExecutionManager] ${execution.id} has no PID; it will not be reaped if the extension host is killed.`,
-      );
+      return;
     }
-
-    return {
-      id: execution.id,
-      status: execution.status,
-      pid: execution.pid,
-      startedAt: execution.startedAt,
-    };
+    getLogger().error(
+      `[BackgroundExecutionManager] ${execution.id} has no PID; it will not be reaped if the extension host is killed.`,
+    );
   }
 
   async observe(
