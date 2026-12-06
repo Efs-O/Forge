@@ -88,7 +88,9 @@ function blockedIpv4(address: string): boolean {
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part > 255)) {
     return true;
   }
-  const [a, b, c] = parts as [number, number, number, number];
+  const a = parts[0];
+  const b = parts[1];
+  const c = parts[2];
   return (
     a === 0 ||
     a === 10 ||
@@ -174,6 +176,7 @@ export function defaultPinnedFetch(
   // `tsconfig.json` (no DOM lib) reads them as no-ops, `webview-ui/tsconfig.json`
   // and `tsconfig.test.json` (both lib DOM) need them, so this file is exempted
   // from `no-unnecessary-type-assertion` in `eslint.config.mjs`.
+  // Proof: DOM-lib bridge exempted from no-unnecessary-type-assertion in eslint.config.mjs (CLAUDE.md).
   return undiciFetch(url, {
     ...init,
     dispatcher: agent,

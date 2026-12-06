@@ -66,13 +66,14 @@ export function makeWebSearchTool(
     handler: async (args, context) => {
       const query = stringArg(args, 'query', 'web_search');
       const requestedProvider = args['provider'];
-      if (
-        requestedProvider !== undefined &&
-        !SEARCH_PROVIDERS.includes(requestedProvider as SearchProvider)
-      ) {
+      const matchedProvider =
+        requestedProvider === undefined
+          ? undefined
+          : SEARCH_PROVIDERS.find((entry) => entry === requestedProvider);
+      if (requestedProvider !== undefined && matchedProvider === undefined) {
         throw new Error(`Unsupported web_search provider: ${String(requestedProvider)}`);
       }
-      const provider = (requestedProvider as SearchProvider | undefined) ?? cfg.provider;
+      const provider = matchedProvider ?? cfg.provider;
       // Stop cancels the request instead of leaving it running (U16-04).
       const signal = context?.abortSignal;
       const maxResults = cfg.max_results ?? 5;

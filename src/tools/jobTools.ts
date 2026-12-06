@@ -117,19 +117,25 @@ export function makeManageJobsTool(deps: ManageJobsDeps): RegisteredTool {
     additionalPermissionsForArgs: (args) => {
       const action = args['action'];
       if (action === DELETE_ACTION) return ['delete'];
-      if (typeof action === 'string' && WRITE_ACTIONS.has(action as Action)) return ['write'];
+      if (typeof action === 'string' && (WRITE_ACTIONS as ReadonlySet<string>).has(action))
+        return ['write'];
       return [];
     },
     mutation: {
       paths: (args) => {
         const action = args['action'];
-        const mutates = action === DELETE_ACTION || WRITE_ACTIONS.has(action as Action);
+        const mutates =
+          action === DELETE_ACTION ||
+          (typeof action === 'string' && (WRITE_ACTIONS as ReadonlySet<string>).has(action));
         if (!mutates) return []; // Undo copies the files the action writes or removes
         if (action === 'create') {
           const definition = args['definition'];
           const name =
-            definition !== null && typeof definition === 'object' && !Array.isArray(definition)
-              ? (definition as Record<string, unknown>)['name']
+            definition !== null &&
+            typeof definition === 'object' &&
+            !Array.isArray(definition) &&
+            'name' in definition
+              ? definition.name
               : undefined;
           if (typeof name !== 'string' || !name.trim()) return [];
           const slug = jobSlug(name); // a collision may add a suffix; both files stay here
@@ -201,9 +207,9 @@ export function makeManageJobsTool(deps: ManageJobsDeps): RegisteredTool {
           }
           return `Error: manage_jobs: \`${action}\` needs \`definition\`, the job definition as a JSON object${asString}. Nothing ran.`;
         }
-        const schedule = (definition as Record<string, unknown>)['schedule'];
+        const schedule = 'schedule' in definition ? definition.schedule : undefined;
         if (schedule !== null && typeof schedule === 'object' && !Array.isArray(schedule)) {
-          const kind = (schedule as Record<string, unknown>)['kind'];
+          const kind = 'kind' in schedule ? schedule.kind : undefined;
           if (kind !== undefined && !JOB_SCHEDULE_KINDS.some((accepted) => accepted === kind)) {
             return (
               `Error: manage_jobs: schedule.kind must be one of ${JOB_SCHEDULE_KINDS.join(', ')} ` +
@@ -214,7 +220,7 @@ export function makeManageJobsTool(deps: ManageJobsDeps): RegisteredTool {
       }
       if (
         typeof action === 'string' &&
-        ACTIONS.includes(action as Action) &&
+        ACTIONS.some((accepted) => accepted === action) &&
         action !== 'list' &&
         action !== 'create' &&
         (typeof args['job'] !== 'string' || !args['job'].trim())
@@ -244,10 +250,21 @@ export function makeManageJobsTool(deps: ManageJobsDeps): RegisteredTool {
  *  needs the model (`AgentTaskRunner.run`), naming the field to fix. */
 function jobModelOf(deps: ManageJobsDeps, args: Record<string, unknown>): string | undefined {
   if (args['action'] !== 'create' && args['action'] !== 'update') return undefined;
-  const def = args['definition'] as Record<string, unknown> | undefined;
-  const action = def?.['action'] as Record<string, unknown> | null | undefined;
-  if (action?.['kind'] !== 'agent_task') return undefined;
-  const model = action['model'];
+  const def = args['definition'];
+  if (def === null || typeof def !== 'object' || Array.isArray(def) || !('action' in def)) {
+    return undefined;
+  }
+  const action = def.action;
+  if (
+    action === null ||
+    typeof action !== 'object' ||
+    Array.isArray(action) ||
+    !('kind' in action) ||
+    action.kind !== 'agent_task'
+  ) {
+    return undefined;
+  }
+  const model = 'model' in action ? action.model : undefined;
   if (typeof model === 'string') return model;
   try {
     return jobDefaultModel(deps.getConfig());

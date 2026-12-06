@@ -312,7 +312,9 @@ export function makeShowNotificationTool(): RegisteredTool {
     permission: 'read',
     handler: async (args) => {
       const message = stringArg(args, 'message', 'show_notification');
-      const level = (args['level'] as NotifLevel | undefined) ?? 'info';
+      const rawLevel = args['level'];
+      const level: NotifLevel =
+        rawLevel === 'error' || rawLevel === 'warning' || rawLevel === 'info' ? rawLevel : 'info';
       if (level === 'error') {
         void vscode.window.showErrorMessage(message);
       } else if (level === 'warning') {

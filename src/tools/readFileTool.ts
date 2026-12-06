@@ -46,12 +46,12 @@ const READ_FILE_FIELDS = new Set(['file_path', 'offset', 'limit', 'pages']);
 function lineArgument(args: Record<string, unknown>, key: 'offset' | 'limit'): number | undefined {
   const value = args[key];
   if (value === undefined) return undefined;
-  if (!Number.isInteger(value) || (value as number) < 1) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
     throw new Error(
       `read_file: ${key} must be a positive integer; send a number without quotes, e.g. 12.`,
     );
   }
-  return value as number;
+  return value;
 }
 
 export interface ReadFileDeps {

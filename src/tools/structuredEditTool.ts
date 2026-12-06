@@ -322,8 +322,8 @@ function operationPathNames(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((operation) => {
     const named =
-      operation && typeof operation === 'object' && !Array.isArray(operation)
-        ? (operation as Record<string, unknown>)['path']
+      operation && typeof operation === 'object' && !Array.isArray(operation) && 'path' in operation
+        ? operation.path
         : undefined;
     return typeof named === 'string' && named.trim().length > 0 ? [named] : [];
   });
@@ -334,7 +334,7 @@ function withoutOperationPaths(value: unknown): unknown {
   if (!Array.isArray(value)) return value;
   return value.map((operation) => {
     if (!operation || typeof operation !== 'object' || Array.isArray(operation)) return operation;
-    const copy = { ...(operation as Record<string, unknown>) };
+    const copy = Object.fromEntries(Object.entries(operation));
     delete copy['path'];
     return copy;
   });
@@ -364,7 +364,7 @@ function parseOperations(value: unknown): LineEditOperation[] {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
       throw new Error(`apply_line_edits: operation ${index + 1} must be an object`);
     }
-    const record = entry as Record<string, unknown>;
+    const record = Object.fromEntries(Object.entries(entry));
     // The old array fields first: a call that still sends them is a rename the model has not
     // picked up, and "missing expected_text" would send it hunting for a field it already wrote.
     const renamed = renamedOperationFieldRefusal(record, index + 1);
@@ -480,6 +480,8 @@ function alignedEndLine(
 }
 
 function requireInteger(value: unknown, field: string): number {
-  if (!Number.isInteger(value)) throw new Error(`apply_line_edits: ${field} must be an integer`);
-  return value as number;
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    throw new Error(`apply_line_edits: ${field} must be an integer`);
+  }
+  return value;
 }

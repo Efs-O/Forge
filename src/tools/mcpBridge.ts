@@ -30,12 +30,38 @@ export interface McpCallToolResult {
   isError?: boolean;
 }
 
+function toMcpCallToolResult(raw: unknown): McpCallToolResult {
+  const content =
+    typeof raw === 'object' && raw !== null && 'content' in raw && Array.isArray(raw.content)
+      ? raw.content.flatMap((part) =>
+          typeof part === 'object' &&
+          part !== null &&
+          'type' in part &&
+          typeof part.type === 'string'
+            ? [
+                {
+                  type: part.type,
+                  ...('text' in part && typeof part.text === 'string' ? { text: part.text } : {}),
+                },
+              ]
+            : [],
+        )
+      : undefined;
+  const isError =
+    typeof raw === 'object' && raw !== null && 'isError' in raw && typeof raw.isError === 'boolean'
+      ? raw.isError
+      : undefined;
+  return {
+    ...(content !== undefined ? { content } : {}),
+    ...(isError !== undefined ? { isError } : {}),
+  };
+}
+
 /** Joins every text content part (in order) with newlines; ignores non-text parts. */
 export function extractTextContent(content: McpCallToolResult['content']): string {
   if (!content) return '';
   return content
-    .filter((part) => part.type === 'text' && typeof part.text === 'string')
-    .map((part) => part.text as string)
+    .flatMap((part) => (part.type === 'text' && typeof part.text === 'string' ? [part.text] : []))
     .join('\n');
 }
 
@@ -67,7 +93,10 @@ export function mcpToolToRegisteredTool(
       function: {
         name: name.advertised,
         description: tool.description ?? '',
-        parameters: (tool.inputSchema ?? {}) as Record<string, unknown>,
+        parameters:
+          tool.inputSchema && typeof tool.inputSchema === 'object'
+            ? Object.fromEntries(Object.entries(tool.inputSchema))
+            : {},
       },
     },
     permission: listed ?? 'read',
@@ -227,11 +256,13 @@ async function connectOne(
             server.name,
             name,
             tool,
-            (args) =>
-              client.callTool({
-                name: name.external,
-                arguments: args,
-              }) as Promise<McpCallToolResult>,
+            async (args) =>
+              toMcpCallToolResult(
+                await client.callTool({
+                  name: name.external,
+                  arguments: args,
+                }),
+              ),
             server.tool_permissions,
             server.max_result_chars ?? DEFAULT_MAX_RESULT_CHARS,
             registry.exfilTaint,

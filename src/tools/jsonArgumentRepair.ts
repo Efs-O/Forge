@@ -216,7 +216,7 @@ function firstJsonValueEnd(text: string, from: number): number {
 function readCallTail(
   value: string,
   key: string,
-  declared: Record<string, { type?: unknown }>,
+  declared: object,
   present: Record<string, unknown>,
 ): { parsed: RepairedJsonArgument; extra: Record<string, unknown> } | undefined {
   const end = firstJsonValueEnd(value, value.length - value.trimStart().length);
@@ -262,12 +262,12 @@ export function repairDeclaredJsonArguments(
 ): JsonArgumentRepairReport {
   if (typeof properties !== 'object' || properties === null)
     return { replacedKeys: [], repairs: [], total: 0 };
-  const declared = properties as Record<string, { type?: unknown }>;
   const replacedKeys: string[] = [];
   const allRepairs: string[] = [];
   let total = 0;
-  for (const [key, schema] of Object.entries(declared)) {
-    const expected = schema?.type;
+  for (const [key, schema] of Object.entries(properties)) {
+    const expected =
+      typeof schema === 'object' && schema !== null && 'type' in schema ? schema.type : undefined;
     if (expected !== 'array' && expected !== 'object') continue;
     const value = present[key];
     if (typeof value !== 'string') continue;
@@ -278,7 +278,7 @@ export function repairDeclaredJsonArguments(
     if (repaired === undefined) {
       // The text did not parse as it stands. Before giving up, look for the end
       // of the call written after a complete value.
-      const tail = readCallTail(value, key, declared, present);
+      const tail = readCallTail(value, key, properties, present);
       if (tail === undefined) continue;
       repaired = tail.parsed;
       callTail = tail.extra;

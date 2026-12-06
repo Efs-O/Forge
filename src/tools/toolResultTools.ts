@@ -70,16 +70,16 @@ function rangeOptions(
 ): { offset: number; maxChars: number; clamped: boolean } | string {
   const offset = args['offset'] ?? 0;
   const maxChars = args['max_chars'] ?? limit;
-  if (!Number.isInteger(offset) || (offset as number) < 0) {
+  if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) {
     return modeError('The offset must be a non-negative integer.');
   }
-  if (!Number.isInteger(maxChars) || (maxChars as number) < 1) {
+  if (typeof maxChars !== 'number' || !Number.isInteger(maxChars) || maxChars < 1) {
     return modeError(`max_chars must be a positive integer, capped at ${limit}.`);
   }
   return {
-    offset: offset as number,
-    maxChars: Math.min(maxChars as number, limit),
-    clamped: (maxChars as number) > limit,
+    offset,
+    maxChars: Math.min(maxChars, limit),
+    clamped: maxChars > limit,
   };
 }
 
@@ -123,10 +123,10 @@ function readMessage(
   limit: number,
 ): string {
   const index = args['message_index'];
-  if (!Number.isInteger(index) || (index as number) < 0) {
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) {
     return modeError('message_index must be a non-negative integer.');
   }
-  const messageIndex = index as number;
+  const messageIndex = index;
   const message = messages[messageIndex];
   if (!message) return modeError(`message_index ${messageIndex} is outside this conversation.`);
   if (message.role === 'tool') {
@@ -235,7 +235,7 @@ function readSearch(
     return modeError('query must contain between 2 and 200 characters.');
   }
   const maxMatches = args['max_matches'] ?? 6;
-  if (!Number.isInteger(maxMatches) || (maxMatches as number) < 1) {
+  if (typeof maxMatches !== 'number' || !Number.isInteger(maxMatches) || maxMatches < 1) {
     return modeError('max_matches must be an integer from 1 to 10.');
   }
   const hits = searchHits(messages, query);
@@ -244,7 +244,7 @@ function readSearch(
   }
 
   const base = `Search results for ${JSON.stringify(query)} (newest first):`;
-  let selected = hits.slice(0, Math.min(maxMatches as number, 10));
+  let selected = hits.slice(0, Math.min(maxMatches, 10));
   const render = (): string => {
     const omitted = hits.length - selected.length;
     const notice =

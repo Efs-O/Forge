@@ -76,7 +76,7 @@ export function recoverFoldedParameters(
   present: Record<string, unknown>,
 ): void {
   if (typeof properties !== 'object' || properties === null) return;
-  const declared = properties as Record<string, { type?: unknown }>;
+  const declared = Object.fromEntries(Object.entries(properties));
   for (const [key, value] of Object.entries(present)) {
     if (typeof value !== 'string') continue;
     const first = FOLDED_PARAMETER_BLOCK.exec(value);

@@ -140,7 +140,7 @@ function visitSchema(node: unknown, path: string, gaps: string[]): void {
     return;
   }
   if (!node || typeof node !== 'object') return;
-  const record = node as Record<string, unknown>;
+  const record = Object.fromEntries(Object.entries(node));
   const here = path || '$';
   for (const keyword of UNIMPLEMENTED_KEYWORDS) {
     if (keyword in record) gaps.push(`${here}: ${keyword}`);
@@ -153,7 +153,7 @@ function visitSchema(node: unknown, path: string, gaps: string[]): void {
   for (const key of SUBSCHEMA_MAP_KEYS) {
     const map = record[key];
     if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
-    for (const [name, subschema] of Object.entries(map as Record<string, unknown>)) {
+    for (const [name, subschema] of Object.entries(map)) {
       visitSchema(subschema, `${child(key)}.${name}`, gaps);
     }
   }

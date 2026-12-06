@@ -255,7 +255,10 @@ async function runRender(
     html = rawHtml;
     checkHtmlBytes(html, 'html');
   } else {
-    html = await readHtmlFile(rawPath as string);
+    if (typeof rawPath !== 'string') {
+      throw new Error('render_html_to_image: one of html or path is required.');
+    }
+    html = await readHtmlFile(rawPath);
   }
 
   // Refuse a spent budget BEFORE spending anything. The budget is shared with

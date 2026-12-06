@@ -57,10 +57,13 @@ export function repairTrailingPathSpace(
   parameters: unknown,
   args: Record<string, unknown>,
 ): string[] {
-  const properties = (parameters as { properties?: unknown } | null)?.properties;
+  const properties =
+    typeof parameters === 'object' && parameters !== null && 'properties' in parameters
+      ? parameters.properties
+      : undefined;
   if (typeof properties !== 'object' || properties === null) return [];
   const repaired: string[] = [];
-  for (const [name, raw] of Object.entries(properties as Record<string, unknown>)) {
+  for (const [name, raw] of Object.entries(properties)) {
     if (typeof raw !== 'object' || raw === null) continue;
     const schema = raw as DeclaredArgument;
     if (!isPathArgument(name, schema)) continue;

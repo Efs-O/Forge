@@ -159,7 +159,7 @@ export function brokenJsonArgumentMismatch(
 /** One issue from a Zod refusal, narrowed to the fields the sentences read. */
 interface ZodIssueLike {
   code?: unknown;
-  path?: readonly (string | number)[];
+  path?: readonly PropertyKey[];
   message?: unknown;
   expected?: unknown;
   maximum?: unknown;
@@ -216,7 +216,7 @@ export function describeToolIssues(
 ): string[] {
   const lines = issues
     .slice(0, ISSUES_PER_REFUSAL)
-    .map((issue) => `Error: ${name} ${describeIssue(issue as unknown as ZodIssueLike, args)}`);
+    .map((issue) => `Error: ${name} ${describeIssue(issue, args)}`);
   const rest = issues.length - lines.length;
   if (rest > 0) lines.push(`Error: ${name} has ${rest} more argument problem(s).`);
   if (lines.length > 1) lines.push('Resend the call with these fixed.');
@@ -373,9 +373,10 @@ function tooSmallError(at: string, issue: ZodIssueLike, value: unknown): string 
 }
 
 /** `questions[0].options[0].description`, or '' for a top-level issue. */
-function argumentPath(path: readonly (string | number)[]): string {
+function argumentPath(path: readonly PropertyKey[]): string {
   let out = '';
   for (const part of path) {
+    if (typeof part === 'symbol') continue;
     if (typeof part === 'number') {
       out += `[${part}]`;
       continue;
@@ -386,11 +387,12 @@ function argumentPath(path: readonly (string | number)[]): string {
 }
 
 /** The value the call actually sent at this path, so a limit can be measured. */
-function valueAt(source: unknown, path: readonly (string | number)[]): unknown {
+function valueAt(source: unknown, path: readonly PropertyKey[]): unknown {
   let current = source;
   for (const part of path) {
     if (current === null || typeof current !== 'object') return undefined;
-    current = (current as Record<string, unknown>)[String(part)];
+    const key = String(part);
+    current = Object.getOwnPropertyDescriptor(current, key)?.value;
   }
   return current;
 }

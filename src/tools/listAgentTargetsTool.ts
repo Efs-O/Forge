@@ -125,6 +125,11 @@ export function makeListAgentTargetsTool(
     describe: () => {
       if (!getConfig().agent_bridge?.enabled) return tool.definition;
       const definition = tool.definition;
+      const rawProperties = definition.function.parameters.properties;
+      const properties =
+        typeof rawProperties === 'object' && rawProperties !== null && !Array.isArray(rawProperties)
+          ? rawProperties
+          : {};
       return {
         ...definition,
         function: {
@@ -132,7 +137,7 @@ export function makeListAgentTargetsTool(
           parameters: {
             ...definition.function.parameters,
             properties: {
-              ...(definition.function.parameters.properties as Record<string, unknown>),
+              ...properties,
               machine: {
                 type: 'string',
                 enum: ['desktop', 'laptop'],

@@ -470,7 +470,10 @@ export async function peerView(input: {
     // That window's own reason is the useful half of the answer: 404 says the
     // chat is gone over there, 400 says this Forge sent something that is not a
     // chat id, and 401 says the two windows are not sharing one bus folder.
-    const reason = (answer.value as { error?: unknown } | undefined)?.error;
+    const reason =
+      typeof answer.value === 'object' && answer.value !== null && 'error' in answer.value
+        ? answer.value.error
+        : undefined;
     return `Error: ${peerName(input.target)} answered ${answer.status}${
       typeof reason === 'string' ? `: ${reason}` : ' without a transcript'
     }. Nothing was sent and no counter was used.`;

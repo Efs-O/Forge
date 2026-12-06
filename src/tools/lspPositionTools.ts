@@ -31,9 +31,8 @@ function missingTextSearchFiles(
 ): string[] {
   const reported = new Set(
     (result ?? []).map((location) => {
-      const link = location as vscode.LocationLink;
-      const plain = location as vscode.Location;
-      return pathKey(vscode.workspace.asRelativePath(link.targetUri ?? plain.uri));
+      const uri = 'targetUri' in location ? location.targetUri : location.uri;
+      return pathKey(vscode.workspace.asRelativePath(uri));
     }),
   );
   return searched

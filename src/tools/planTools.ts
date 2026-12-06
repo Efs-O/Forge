@@ -195,7 +195,7 @@ export function updatePlanFieldError(args: Record<string, unknown>): string | un
   if (!Array.isArray(args['plan'])) return undefined;
   for (const [index, item] of args['plan'].entries()) {
     if (item === null || typeof item !== 'object' || Array.isArray(item)) continue;
-    const entry = item as Record<string, unknown>;
+    const entry = Object.fromEntries(Object.entries(item));
     const unexpected = Object.keys(entry).find((key) => key !== 'step' && key !== 'status');
     if (unexpected) {
       return `Error: update_plan has unexpected field "${unexpected}" at plan[${index}]; remove it.`;

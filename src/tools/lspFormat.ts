@@ -10,10 +10,8 @@ function symbolKindLabel(kind: vscode.SymbolKind): string {
 
 /** Format either locations or the location links returned by VS Code providers. */
 function locationToString(loc: vscode.Location | vscode.LocationLink): string {
-  const link = loc as vscode.LocationLink;
-  const plain = loc as vscode.Location;
-  const uri = link.targetUri ?? plain.uri;
-  const range = link.targetSelectionRange ?? link.targetRange ?? plain.range;
+  const uri = 'targetUri' in loc ? loc.targetUri : loc.uri;
+  const range = 'targetUri' in loc ? (loc.targetSelectionRange ?? loc.targetRange) : loc.range;
   if (!uri || !range) return '(location unavailable)';
   return `${vscode.workspace.asRelativePath(uri)}:${range.start.line}:${range.start.character}`;
 }

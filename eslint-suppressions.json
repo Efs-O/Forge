@@ -1540,9 +1540,6 @@
     }
   },
   "src/tools/jobTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 8
-    },
     "complexity": {
       "count": 1
     },
@@ -1550,37 +1547,9 @@
       "count": 1
     }
   },
-  "src/tools/jsonArgumentRepair.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/listAgentTargetsTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/tools/lspFormat.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
-  "src/tools/lspPositionTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
-  "src/tools/mcpBridge.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
-  "src/tools/mcpProviderContract.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "src/tools/media/generateMusicTool.ts": {
@@ -1612,11 +1581,6 @@
       "count": 1
     }
   },
-  "src/tools/messageChatPeerActions.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/messageChatSchema.ts": {
     "complexity": {
       "count": 1
@@ -1634,20 +1598,12 @@
   },
   "src/tools/pathArgTrim.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "src/tools/planTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
-    }
-  },
-  "src/tools/readFileTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "src/tools/remoteMedia/remoteMediaInputs.ts": {
@@ -1677,9 +1633,6 @@
     }
   },
   "src/tools/renderHtmlToImageTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -1693,9 +1646,6 @@
     }
   },
   "src/tools/searchTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     }
@@ -1757,26 +1707,8 @@
     }
   },
   "src/tools/structuredEditTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/tools/toolArgumentMarkup.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/tools/toolErrorText.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
-  "src/tools/toolResultTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 9
     }
   },
   "src/tools/trashRefusal.ts": {
@@ -1785,9 +1717,6 @@
     }
   },
   "src/tools/uxTools.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -1799,7 +1728,7 @@
   },
   "src/tools/webFetchSsrf.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "complexity": {
       "count": 1
