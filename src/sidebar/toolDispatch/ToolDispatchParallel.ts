@@ -75,6 +75,24 @@ export function parallelReadOnlyToolNames(): readonly string[] {
   return [...PARALLEL_READ_ONLY_TOOLS].sort();
 }
 
+function isParallelReadRegistered(
+  reg: ReturnType<ToolRegistry['get']>,
+): reg is NonNullable<ReturnType<ToolRegistry['get']>> {
+  return Boolean(
+    reg &&
+    (reg.permission === 'read' || reg.permission === 'git-read') &&
+    reg.mutation === undefined &&
+    reg.workspaceStateMutation !== true &&
+    // A tool that cannot promise it changes nothing never joins a batch, whatever
+    // its tier says: an MCP server's tool is tiered `read` only because Forge
+    // cannot know what it does (BL-046). The same rule guards parking below.
+    reg.unknownEffects !== true &&
+    reg.untrustedResult !== true &&
+    reg.reachesOut === undefined &&
+    reg.refuseBeforeApproval === undefined,
+  );
+}
+
 /**
  * Preflight one native read with the same approval policy used by the serial
  * path. Approval callbacks in this allowlist only inspect arguments/config;
@@ -99,21 +117,7 @@ async function checkParallelReadCall(
   if (context.unavailableTools?.has(tc.function.name)) return { eligible: true };
 
   const reg = toolRegistry.get(tc.function.name);
-  if (
-    !reg ||
-    (reg.permission !== 'read' && reg.permission !== 'git-read') ||
-    reg.mutation !== undefined ||
-    reg.workspaceStateMutation === true ||
-    // A tool that cannot promise it changes nothing never joins a batch, whatever
-    // its tier says: an MCP server's tool is tiered `read` only because Forge
-    // cannot know what it does (BL-046). The same rule guards parking below.
-    reg.unknownEffects === true ||
-    reg.untrustedResult === true ||
-    reg.reachesOut !== undefined ||
-    reg.refuseBeforeApproval !== undefined
-  ) {
-    return { eligible: false };
-  }
+  if (!isParallelReadRegistered(reg)) return { eligible: false };
 
   // This block mirrors ToolDispatch.ts's refusal order (malformed JSON, object shape, then schema).
   const parsed = parseJson(tc.function.arguments);
@@ -211,6 +215,150 @@ export interface ParallelDispatchOptions {
   ) => Promise<void>;
 }
 
+interface HeldDispatchQueue {
+  isEmpty: () => boolean;
+  hold: (effects: BufferedToolDispatchEffects, run: () => Promise<void>) => void;
+  pushFailed: (error: unknown) => void;
+  emit: (effects: BufferedToolDispatchEffects) => void;
+  drainHeld: () => Promise<void>;
+  drainHeldQuietly: () => Promise<void>;
+}
+
+function createHeldDispatchQueue(
+  messages: ChatMessage[],
+  failureTracker: Pick<ToolFailureTracker, 'reset' | 'recordNativeParseFailure'>,
+  post: (msg: HostToWebview) => void,
+): HeldDispatchQueue {
+  const held: HeldDispatch[] = [];
+  const commitHead = (): void => {
+    const head = held.shift();
+    if (!head) return;
+    if (head.failed) throw head.error;
+    commitBufferedToolDispatchEffects(head.effects, messages, failureTracker, post);
+  };
+  const commitReady = (): void => {
+    while (held.length > 0 && held[0].settled) commitHead();
+  };
+  return {
+    isEmpty: () => held.length === 0,
+    hold: (effects, run) => {
+      const slot: HeldDispatch = {
+        effects,
+        settled: false,
+        failed: false,
+        promise: Promise.resolve(),
+      };
+      slot.promise = run().then(
+        () => {
+          slot.settled = true;
+        },
+        (error: unknown) => {
+          slot.failed = true;
+          slot.settled = true;
+          slot.error = error;
+        },
+      );
+      held.push(slot);
+    },
+    pushFailed: (error) => {
+      held.push({
+        effects: createBufferedToolDispatchEffects(messages),
+        settled: true,
+        failed: true,
+        error,
+        promise: Promise.resolve(),
+      });
+    },
+    emit: (effects) => {
+      if (held.length === 0) {
+        commitBufferedToolDispatchEffects(effects, messages, failureTracker, post);
+        return;
+      }
+      held.push({ effects, settled: true, failed: false, promise: Promise.resolve() });
+      commitReady();
+    },
+    drainHeld: async () => {
+      while (held.length > 0) {
+        const head = held[0];
+        if (!head.settled) await head.promise;
+        commitHead();
+      }
+    },
+    drainHeldQuietly: async () => {
+      while (held.length > 0) {
+        const head = held[0];
+        if (!head.settled) await head.promise;
+        try {
+          commitHead();
+        } catch (err) {
+          // The caller's error still outranks this one, but the tool result this
+          // commit dropped is a loss worth reading about.
+          log.warn(`[ToolDispatchParallel] drain commit failed: ${describeError(err)}`);
+        }
+      }
+    },
+  };
+}
+
+async function collectParallelReadRun(
+  calls: readonly ToolCall[],
+  startIndex: number,
+  firstCheck: ParallelReadCheck,
+  context: ToolDispatchRoundContext,
+  toolRegistry: ToolRegistry,
+): Promise<{
+  run: ParallelReadCall[];
+  nextIndex: number;
+  pendingCheck: ParallelReadCheck | undefined;
+}> {
+  const run: ParallelReadCall[] = [{ toolCall: calls[startIndex], approval: firstCheck.approval }];
+  let nextIndex = startIndex + 1;
+  let pendingCheck: ParallelReadCheck | undefined;
+  while (nextIndex < calls.length && !context.signal?.aborted) {
+    const nextCheck = await checkParallelReadCall(calls[nextIndex], context, toolRegistry);
+    if (!nextCheck.eligible) {
+      pendingCheck = nextCheck;
+      break;
+    }
+    run.push({ toolCall: calls[nextIndex], approval: nextCheck.approval });
+    nextIndex += 1;
+  }
+  return { run, nextIndex, pendingCheck };
+}
+
+async function executeParallelReadRun(
+  run: ParallelReadCall[],
+  options: ParallelDispatchOptions,
+  queue: HeldDispatchQueue,
+): Promise<void> {
+  const { context, messages, dispatchSerial, dispatchBuffered } = options;
+  if (run.length === 1) {
+    const only = run[0];
+    if (queue.isEmpty()) {
+      await dispatchSerial(only.toolCall, only.approval);
+      return;
+    }
+    const effects = createBufferedToolDispatchEffects(messages);
+    await dispatchBuffered(only.toolCall, only.approval, effects);
+    queue.emit(effects);
+    return;
+  }
+  const outcomes = await runParallelReadBatch(run, context.signal, async (candidate) => {
+    const effects = createBufferedToolDispatchEffects(messages);
+    await dispatchBuffered(candidate.toolCall, candidate.approval, effects);
+    return effects;
+  });
+  for (const outcome of outcomes) {
+    if (outcome.kind === 'failed') {
+      if (queue.isEmpty()) throw outcome.error;
+      queue.pushFailed(outcome.error);
+      break;
+    }
+    if (outcome.kind === 'not-started') break;
+    queue.emit(outcome.value);
+  }
+}
+
 /** Runs consecutive native reads while eligible no-write approval calls wait; mutations and order-dependent calls remain serialized. */
 export async function dispatchWithParallelReads(
   calls: readonly ToolCall[],
@@ -225,72 +373,7 @@ export async function dispatchWithParallelReads(
     dispatchSerial,
     dispatchBuffered,
   } = options;
-  /** Results waiting their turn, oldest call first. */
-  const held: HeldDispatch[] = [];
-  const commitHead = (): void => {
-    const head = held.shift();
-    if (!head) return;
-    if (head.failed) throw head.error;
-    commitBufferedToolDispatchEffects(head.effects, messages, failureTracker, post);
-  };
-  /** Commit everything the front of the queue has made ready, in call order. */
-  const commitReady = (): void => {
-    while (held.length > 0 && held[0].settled) commitHead();
-  };
-  /** Run the held results out, but never let one of them replace an error that is
-   *  already in flight: the round is failing, and the first error is the one worth
-   *  reporting. Every slot still commits, so no tool result goes missing. */
-  const drainHeldQuietly = async (): Promise<void> => {
-    while (held.length > 0) {
-      const head = held[0];
-      if (!head.settled) await head.promise;
-      try {
-        commitHead();
-      } catch (err) {
-        // The caller's error still outranks this one, but the tool result this
-        // commit dropped is a loss worth reading about.
-        log.warn(`[ToolDispatchParallel] drain commit failed: ${describeError(err)}`);
-      }
-    }
-  };
-  /** Run the round out: every held result must reach the model before the round ends. */
-  const drainHeld = async (): Promise<void> => {
-    while (held.length > 0) {
-      const head = held[0];
-      if (!head.settled) await head.promise;
-      commitHead();
-    }
-  };
-  /** Hold a dispatch that has already started, so it commits at its own position. */
-  const hold = (effects: BufferedToolDispatchEffects, run: () => Promise<void>): void => {
-    const slot: HeldDispatch = {
-      effects,
-      settled: false,
-      failed: false,
-      promise: Promise.resolve(),
-    };
-    slot.promise = run().then(
-      () => {
-        slot.settled = true;
-      },
-      (error: unknown) => {
-        slot.failed = true;
-        slot.settled = true;
-        slot.error = error;
-      },
-    );
-    held.push(slot);
-  };
-  /** Emit one buffered result: straight out when nothing is parked ahead of it,
-   *  otherwise held so the parked call keeps its place in what the model reads. */
-  const emit = (effects: BufferedToolDispatchEffects): void => {
-    if (held.length === 0) {
-      commitBufferedToolDispatchEffects(effects, messages, failureTracker, post);
-      return;
-    }
-    held.push({ effects, settled: true, failed: false, promise: Promise.resolve() });
-    commitReady();
-  };
+  const queue = createHeldDispatchQueue(messages, failureTracker, post);
 
   let callIndex = 0;
   let pendingCheck: ParallelReadCheck | undefined;
@@ -309,20 +392,20 @@ export async function dispatchWithParallelReads(
         const group = buildWebFetchGroup(calls, callIndex);
         // The first member waits for earlier work; members in this group start
         // together and keep their results in the existing held queue.
-        await drainHeld();
+        await queue.drainHeld();
         for (const member of group) {
           const effects = createBufferedToolDispatchEffects(messages);
-          hold(effects, () => dispatchBuffered(member, undefined, effects));
+          queue.hold(effects, () => dispatchBuffered(member, undefined, effects));
         }
         callIndex += group.length;
         continue;
       }
       if (!check.eligible) {
         // A boundary call keeps its position: anything parked ahead of it runs first.
-        await drainHeld();
+        await queue.drainHeld();
         if (canParkForApproval(call, toolRegistry, context)) {
           const effects = createBufferedToolDispatchEffects(messages);
-          hold(effects, () => dispatchBuffered(call, check.approval, effects));
+          queue.hold(effects, () => dispatchBuffered(call, check.approval, effects));
         } else {
           await dispatchSerial(call, check.approval);
         }
@@ -330,63 +413,25 @@ export async function dispatchWithParallelReads(
         continue;
       }
 
-      const run: ParallelReadCall[] = [{ toolCall: call, approval: check.approval }];
-      let nextIndex = callIndex + 1;
-      while (nextIndex < calls.length && !context.signal?.aborted) {
-        const nextCall = calls[nextIndex];
-        const nextCheck = await checkParallelReadCall(nextCall, context, toolRegistry);
-        if (!nextCheck.eligible) {
-          pendingCheck = nextCheck;
-          break;
-        }
-        run.push({ toolCall: nextCall, approval: nextCheck.approval });
-        nextIndex += 1;
-      }
-
-      if (run.length === 1) {
-        if (held.length === 0) {
-          await dispatchSerial(call, check.approval);
-        } else {
-          const effects = createBufferedToolDispatchEffects(messages);
-          await dispatchBuffered(call, check.approval, effects);
-          emit(effects);
-        }
-      } else {
-        const outcomes = await runParallelReadBatch(run, context.signal, async (candidate) => {
-          const effects = createBufferedToolDispatchEffects(messages);
-          await dispatchBuffered(candidate.toolCall, candidate.approval, effects);
-          return effects;
-        });
-        for (const outcome of outcomes) {
-          if (outcome.kind === 'failed') {
-            if (held.length === 0) throw outcome.error;
-            held.push({
-              effects: createBufferedToolDispatchEffects(messages),
-              settled: true,
-              failed: true,
-              error: outcome.error,
-              promise: Promise.resolve(),
-            });
-            break;
-          }
-          if (outcome.kind === 'not-started') break;
-          emit(outcome.value);
-        }
-      }
-      callIndex = nextIndex;
+      const collected = await collectParallelReadRun(
+        calls,
+        callIndex,
+        check,
+        context,
+        toolRegistry,
+      );
+      pendingCheck = collected.pendingCheck;
+      await executeParallelReadRun(collected.run, options, queue);
+      callIndex = collected.nextIndex;
     }
     // The round can end with a parked call still in `held`, and that parked call can
     // have failed. Draining inside the `try` is what routes its error through
-    // `drainHeldQuietly` below, so every OTHER held result still commits: a drain
-    // after the `catch` threw past it, and the calls behind the failed one lost
-    // their tool-result rows — a call the model sent that never answered.
-    await drainHeld();
+    // `drainHeldQuietly` below, so every OTHER held result still commits.
+    await queue.drainHeld();
   } catch (error) {
     // A parked call still owes the model a tool-result row: commit whatever the
-    // parked calls produced before this error propagates. A transcript with a call
-    // that never answered is worse than the error the caller is about to report,
-    // and the caller already has the worse of the two errors in hand.
-    await drainHeldQuietly();
+    // parked calls produced before this error propagates.
+    await queue.drainHeldQuietly();
     throw error;
   }
 }
