@@ -154,6 +154,33 @@ function plainText(markdown: string): string {
     .replace(/&gt;/g, '>');
 }
 
+/** A link this export cannot mean as a local image: empty, a URL carrying its own
+ *  scheme, or an absolute path the export is not allowed to reach. */
+function isLocalImageHref(href: string): boolean {
+  return (
+    href.length > 0 &&
+    !/^[a-z][a-z0-9+.-]*:/i.test(href) &&
+    !href.startsWith('/') &&
+    !href.startsWith('\\')
+  );
+}
+
+/** A file the export must leave out: a secret path, something that is not a
+ *  plain file, or one whose own size or share of the document's image budget is
+ *  too large. */
+async function isOversizedOrSecret(file: string, walk: DocxImageWalk): Promise<boolean> {
+  if (
+    secretPatternForTaint(file, walk.getConfig?.(), (value) =>
+      resolveWorkspacePath(value, { workspaceRoot: walk.workspaceRoot }),
+    )
+  )
+    return true;
+  const stat = await fs.stat(file);
+  return (
+    !stat.isFile() || stat.size > MAX_IMAGE_BYTES || walk.bytes + stat.size > MAX_TOTAL_IMAGE_BYTES
+  );
+}
+
 /**
  * The local images one Markdown block embeds, and the ones it does not.
  *
@@ -174,8 +201,7 @@ async function imageRuns(markdown: string, walk: DocxImageWalk): Promise<ImageRu
   const expression = /!\[([^\]]*)\]\((?:<([^>\n]+)>|([^)\s]+))(?:\s+"([^"]*)")?\)/g;
   for (const match of markdown.matchAll(expression)) {
     const href = match[2] ?? match[3] ?? '';
-    if (!href || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('/') || href.startsWith('\\'))
-      continue;
+    if (!isLocalImageHref(href)) continue;
     let relative: string;
     try {
       relative = decodeURIComponent(href.split(/[?#]/, 1)[0] ?? href);
@@ -191,20 +217,7 @@ async function imageRuns(markdown: string, walk: DocxImageWalk): Promise<ImageRu
         walk.workspaceRoot,
         { extraRoots: [...walk.extraRoots, path.dirname(walk.sourcePath)] },
       );
-      if (
-        secretPatternForTaint(file, walk.getConfig?.(), (value) =>
-          resolveWorkspacePath(value, { workspaceRoot: walk.workspaceRoot }),
-        )
-      ) {
-        walk.omittedImages?.push(name);
-        continue;
-      }
-      const stat = await fs.stat(file);
-      if (
-        !stat.isFile() ||
-        stat.size > MAX_IMAGE_BYTES ||
-        walk.bytes + stat.size > MAX_TOTAL_IMAGE_BYTES
-      ) {
+      if (await isOversizedOrSecret(file, walk)) {
         walk.omittedImages?.push(name);
         continue;
       }
