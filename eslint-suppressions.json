@@ -729,11 +729,6 @@
       "count": 1
     }
   },
-  "webview-ui/src/modelManager/components/GroupsEditor.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "webview-ui/src/modelManager/reducer.ts": {
     "complexity": {
       "count": 1
