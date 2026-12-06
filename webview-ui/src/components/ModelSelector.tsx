@@ -57,6 +57,177 @@ interface SelectorProps {
   disabled: boolean;
 }
 
+function ModelSelectorTrigger({
+  activeModel,
+  activeModelEntry,
+  activeSelection,
+  triggerTitle,
+  open,
+  disabled,
+  onToggle,
+}: {
+  activeModel: string | null;
+  activeModelEntry: ModelEntry | undefined;
+  activeSelection: ReturnType<typeof splitModelProfile> | undefined;
+  triggerTitle: string;
+  open: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}): React.ReactElement {
+  return (
+    <button
+      className="ms-trigger"
+      onClick={onToggle}
+      disabled={disabled}
+      title={triggerTitle}
+      aria-haspopup="listbox"
+      aria-expanded={open}
+    >
+      <span className="ms-trigger-name" title={triggerTitle}>
+        {activeModel ? (
+          <>
+            <ResidencyDot residency={activeModelEntry?.residency} />
+            <ModelName
+              name={activeModelEntry?.displayName ?? activeSelection?.base ?? activeModel}
+            />
+            <ProfileName profile={activeSelection?.profile} />
+          </>
+        ) : (
+          <span className="ms-placeholder">No model selected</span>
+        )}
+      </span>
+      <span className="ms-chevron" aria-hidden="true">
+        ▾
+      </span>
+    </button>
+  );
+}
+
+function ProfileModelOptions({
+  model,
+  activeModel,
+  onModelChange,
+  close,
+  setProfileModel,
+}: {
+  model: ModelEntry;
+  activeModel: string | null;
+  onModelChange: SelectorProps['onModelChange'];
+  close: () => void;
+  setProfileModel: (model: ModelEntry | null) => void;
+}): React.ReactElement {
+  return (
+    <>
+      <div className="ms-group-header" aria-hidden="true">
+        {model.displayName ?? model.name} — profile
+      </div>
+      <div
+        className="ms-item"
+        role="option"
+        title="All models"
+        aria-selected={false}
+        onClick={() => setProfileModel(null)}
+      >
+        ← All models
+      </div>
+      <div
+        className={`ms-item${activeModel === model.name ? ' ms-item--active' : ''}`}
+        role="option"
+        title={model.displayName ?? model.name}
+        aria-selected={activeModel === model.name}
+        onClick={() => {
+          onModelChange(model.name);
+          close();
+        }}
+      >
+        <span className="ms-placeholder">No profile</span>
+      </div>
+      {(model.profiles ?? []).map((profile) => {
+        const selection = `${model.name}@${profile}`;
+        return (
+          <div
+            key={selection}
+            className={`ms-item${activeModel === selection ? ' ms-item--active' : ''}`}
+            title={`${model.displayName ?? model.name}@${profile}`}
+            role="option"
+            aria-selected={activeModel === selection}
+            onClick={() => {
+              onModelChange(selection);
+              close();
+            }}
+          >
+            @{profile}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function ModelGroupOptions({
+  groups,
+  activeModel,
+  onModelChange,
+  close,
+  setProfileModel,
+}: {
+  groups: ReturnType<typeof groupModels>;
+  activeModel: string | null;
+  onModelChange: SelectorProps['onModelChange'];
+  close: () => void;
+  setProfileModel: (model: ModelEntry | null) => void;
+}): React.ReactElement {
+  return (
+    <>
+      <div
+        className={`ms-item${!activeModel ? ' ms-item--active' : ''}`}
+        role="option"
+        title="No model selected"
+        aria-selected={!activeModel}
+        onClick={() => {
+          onModelChange(null);
+          close();
+        }}
+      >
+        <span className="ms-placeholder">No model selected</span>
+      </div>
+      {groups.map(({ label, entries }) => (
+        <div key={label} className="ms-group">
+          <div className="ms-group-header" aria-hidden="true">
+            {label}
+          </div>
+          {entries.map((model) => (
+            <div
+              key={model.name}
+              className={`ms-item${model.name === activeModel ? ' ms-item--active' : ''}`}
+              role="option"
+              title={model.displayName ? `${model.displayName}\n${model.name}` : model.name}
+              aria-selected={model.name === activeModel}
+              onClick={() => {
+                if (model.profiles && model.profiles.length > 0) {
+                  setProfileModel(model);
+                  return;
+                }
+                onModelChange(model.name);
+                close();
+              }}
+            >
+              <ResidencyDot residency={model.residency} />
+              <ModelName name={model.displayName ?? model.name} />
+              {model.provider === 'cli' && (
+                <span className="ms-profile-hint"> · no Forge Undo</span>
+              )}
+              {model.profiles && model.profiles.length > 0 && (
+                <span className="ms-profile-hint"> + profile</span>
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function ModelSelector({
   models,
   activeModel,
@@ -106,130 +277,35 @@ export function ModelSelector({
 
   return (
     <div className="ms-root" ref={rootRef}>
-      <button
-        className="ms-trigger"
-        onClick={() => {
-          if (!disabled) setOpen((o) => !o);
-        }}
+      <ModelSelectorTrigger
+        activeModel={activeModel}
+        activeModelEntry={activeModelEntry}
+        activeSelection={activeSelection}
+        triggerTitle={triggerTitle}
+        open={open}
         disabled={disabled}
-        title={triggerTitle}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-      >
-        <span className="ms-trigger-name" title={triggerTitle}>
-          {activeModel ? (
-            <>
-              <ResidencyDot residency={activeModelEntry?.residency} />
-              <ModelName
-                name={activeModelEntry?.displayName ?? activeSelection?.base ?? activeModel}
-              />
-              <ProfileName profile={activeSelection?.profile} />
-            </>
-          ) : (
-            <span className="ms-placeholder">No model selected</span>
-          )}
-        </span>
-        <span className="ms-chevron" aria-hidden="true">
-          ▾
-        </span>
-      </button>
-
+        onToggle={() => {
+          if (!disabled) setOpen((current) => !current);
+        }}
+      />
       {open && (
         <div className="ms-panel" role="listbox" aria-label="Select model">
           {profileModel ? (
-            <>
-              <div className="ms-group-header" aria-hidden="true">
-                {profileModel.displayName ?? profileModel.name} — profile
-              </div>
-              <div
-                className="ms-item"
-                role="option"
-                title="All models"
-                aria-selected={false}
-                onClick={() => setProfileModel(null)}
-              >
-                ← All models
-              </div>
-              <div
-                className={`ms-item${activeModel === profileModel.name ? ' ms-item--active' : ''}`}
-                role="option"
-                title={profileModel.displayName ?? profileModel.name}
-                aria-selected={activeModel === profileModel.name}
-                onClick={() => {
-                  onModelChange(profileModel.name);
-                  close();
-                }}
-              >
-                <span className="ms-placeholder">No profile</span>
-              </div>
-              {(profileModel.profiles ?? []).map((profile) => {
-                const selection = `${profileModel.name}@${profile}`;
-                return (
-                  <div
-                    key={selection}
-                    className={`ms-item${activeModel === selection ? ' ms-item--active' : ''}`}
-                    title={`${profileModel.displayName ?? profileModel.name}@${profile}`}
-                    role="option"
-                    aria-selected={activeModel === selection}
-                    onClick={() => {
-                      onModelChange(selection);
-                      close();
-                    }}
-                  >
-                    @{profile}
-                  </div>
-                );
-              })}
-            </>
+            <ProfileModelOptions
+              model={profileModel}
+              activeModel={activeModel}
+              onModelChange={onModelChange}
+              close={close}
+              setProfileModel={setProfileModel}
+            />
           ) : (
-            <>
-              <div
-                className={`ms-item${!activeModel ? ' ms-item--active' : ''}`}
-                role="option"
-                title="No model selected"
-                aria-selected={!activeModel}
-                onClick={() => {
-                  onModelChange(null);
-                  close();
-                }}
-              >
-                <span className="ms-placeholder">No model selected</span>
-              </div>
-
-              {groups.map(({ label, entries }) => (
-                <div key={label} className="ms-group">
-                  <div className="ms-group-header" aria-hidden="true">
-                    {label}
-                  </div>
-                  {entries.map((m) => (
-                    <div
-                      key={m.name}
-                      className={`ms-item${m.name === activeModel ? ' ms-item--active' : ''}`}
-                      role="option"
-                      title={m.displayName ? `${m.displayName}\n${m.name}` : m.name}
-                      aria-selected={m.name === activeModel}
-                      onClick={() => {
-                        if (m.profiles && m.profiles.length > 0) {
-                          setProfileModel(m);
-                          return;
-                        }
-                        onModelChange(m.name);
-                        close();
-                      }}
-                    >
-                      <ResidencyDot residency={m.residency} />
-                      <ModelName name={m.displayName ?? m.name} />
-                      {m.provider === 'cli' && (
-                        <span className="ms-profile-hint"> · no Forge Undo</span>
-                      )}
-                      {m.profiles && m.profiles.length > 0 && (
-                        <span className="ms-profile-hint"> + profile</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </>
+            <ModelGroupOptions
+              groups={groups}
+              activeModel={activeModel}
+              onModelChange={onModelChange}
+              close={close}
+              setProfileModel={setProfileModel}
+            />
           )}
         </div>
       )}

@@ -750,14 +750,6 @@
       "count": 1
     }
   },
-  "webview-ui/src/components/ModelSelector.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "webview-ui/src/components/ToolRow.tsx": {
     "complexity": {
       "count": 1
