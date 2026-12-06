@@ -45,6 +45,160 @@ export interface CliTurnContext {
   emitAgentProgress: (event: AgentProgressEvent) => void;
 }
 
+type PreparedCliAgent = Awaited<ReturnType<typeof prepareCliChatAgent>>;
+type CliChatResult = Awaited<ReturnType<typeof runCliChat>>;
+
+async function prepareCliAgentOrFail(
+  ctx: CliTurnContext,
+  model: ModelConfig,
+  turnRoot: string,
+  firstCliPrompt: boolean,
+  postC: (msg: HostToWebview) => void,
+): Promise<{ ok: true; prepared: PreparedCliAgent } | { ok: false; outcome: ForgeTurnOutcome }> {
+  try {
+    if (firstCliPrompt) postC({ type: 'backendStarting', message: `Starting ${model.name}…` });
+    const prepared = await prepareCliChatAgent(model, turnRoot);
+    return { ok: true, prepared };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // The cloud turn has this line (ProviderTurn.ts:109); the CLI turn was
+    // written as a copy of it minus the logging, so a CLI that could not be
+    // started left red text in the chat and nothing in the Forge channel.
+    log.error(`[AgentLoop] cli setup failed model=${model.name}: ${message}`);
+    ctx.events.onBackendError?.(message);
+    postC({ type: 'backendDown', message });
+    return { ok: false, outcome: { kind: 'failed', error: message, finalText: '' } };
+  }
+}
+
+interface CliRunCallbacks {
+  onPrepared: () => void;
+  isGenerationStarted: () => boolean;
+  setAssistantCreatedAt: (ts: number) => void;
+  getAssistantCreatedAt: () => number | undefined;
+}
+
+function buildCliChatCommon(
+  ctx: CliTurnContext,
+  conv: ConversationRuntime,
+  model: ModelConfig,
+  prepared: PreparedCliAgent,
+  signal: AbortSignal,
+  postC: (msg: HostToWebview) => void,
+  callbacks: CliRunCallbacks,
+) {
+  const convId = conv.id;
+  const turnRoot = conv.workFolder ?? ctx.workspaceRoot;
+  const sessionId = conv.cli_sessions?.[model.name];
+  const planPrompt =
+    conv.plan && !isPlanFinished(conv.plan.items) ? renderPlan(conv.plan.items) : undefined;
+  const memoryIndex = isNewChatFirstTurn(conv.messages, conv.compaction)
+    ? ctx.listMemoryLines?.()
+    : undefined;
+  if (memoryIndex?.length) {
+    freezeTurnContext(conv.messages, { plan: conv.plan, memoryIndex }, conv.compaction);
+  }
+  return {
+    prepared,
+    model,
+    messages: injectTurnContext(conv.messages, {
+      plan: conv.plan,
+      ...(memoryIndex?.length ? { memoryIndex } : {}),
+    }),
+    ...(planPrompt ? { planPrompt } : {}),
+    workspaceRoot: turnRoot,
+    signal,
+    onText: (chunk: string) => {
+      const ts = callbacks.getAssistantCreatedAt() ?? Date.now();
+      callbacks.setAssistantCreatedAt(ts);
+      postC({ type: 'token', text: chunk, createdAt: ts });
+      ctx.emitAgentProgress({ conversationId: convId, kind: 'commentary', text: chunk });
+    },
+    onStatus: (detail: string) => {
+      if (callbacks.isGenerationStarted()) {
+        conv.messages.push({ role: 'tool', content: detail, name: prepared.cliName });
+        ctx.onTranscriptChanged(conv);
+      }
+      postC({ type: 'toolActivity', toolName: prepared.cliName, detail });
+      ctx.emitAgentProgress({
+        conversationId: convId,
+        kind: 'status',
+        text: summarizeCliProgress(prepared.cliName, detail),
+      });
+    },
+    onPrepared: callbacks.onPrepared,
+    ...(sessionId ? { sessionId } : {}),
+  };
+}
+
+function applyCliTurnResult(
+  ctx: CliTurnContext,
+  conv: ConversationRuntime,
+  model: ModelConfig,
+  result: CliChatResult,
+  assistantCreatedAt: number | undefined,
+  signal: AbortSignal,
+  postC: (msg: HostToWebview) => void,
+): ForgeTurnOutcome {
+  if (result.sessionId) {
+    conv.cli_sessions = { ...conv.cli_sessions, [model.name]: result.sessionId };
+    ctx.onTranscriptChanged(conv);
+  }
+  if (result.assistantText) {
+    conv.messages.push({
+      role: 'assistant',
+      content: result.assistantText,
+      createdAt: assistantCreatedAt ?? Date.now(),
+    });
+    ctx.onTranscriptChanged(conv);
+  }
+  if (!signal.aborted && result.status !== 'completed' && result.status !== 'cancelled') {
+    postC({ type: 'error', message: result.error ?? `${model.name} failed.` });
+  }
+  postC({
+    type: 'done',
+    finishReason: signal.aborted
+      ? 'cancelled'
+      : result.status === 'completed'
+        ? 'stop'
+        : result.status,
+  });
+  if (signal.aborted || result.status === 'cancelled') {
+    return ctx.lifecycle.terminationKind(conv.id) === 'interrupted'
+      ? { kind: 'interrupted', finalText: result.finalText }
+      : { kind: 'cancelled', finalText: result.finalText };
+  }
+  if (result.status === 'completed') {
+    return { kind: 'completed', finalText: result.finalText, finishReason: 'stop' };
+  }
+  return {
+    kind: 'failed',
+    error: result.error ?? `${model.name} failed.`,
+    finalText: result.finalText,
+  };
+}
+
+function handleCliTurnError(
+  ctx: CliTurnContext,
+  convId: string,
+  model: ModelConfig,
+  signal: AbortSignal,
+  postC: (msg: HostToWebview) => void,
+  err: unknown,
+): ForgeTurnOutcome {
+  const message = err instanceof Error ? err.message : String(err);
+  log.error(`[AgentLoop] cli chat failed model=${model.name}: ${message}`);
+  if (!signal.aborted) {
+    ctx.events.onBackendError?.(message);
+    postC({ type: 'error', message });
+  }
+  postC({ type: 'done', finishReason: signal.aborted ? 'cancelled' : 'error' });
+  if (!signal.aborted) return { kind: 'failed', error: message, finalText: '' };
+  return ctx.lifecycle.terminationKind(convId) === 'interrupted'
+    ? { kind: 'interrupted', finalText: '' }
+    : { kind: 'cancelled', finalText: '' };
+}
+
 export async function runCliTurn(
   ctx: CliTurnContext,
   conv: ConversationRuntime,
@@ -59,21 +213,8 @@ export async function runCliTurn(
   // Only the first prompt in a conversation actually starts the CLI agent;
   // later turns resume the warm session, so suppress the start/ready chatter.
   const firstCliPrompt = !conv.cli_sessions?.[model.name];
-  let prepared;
-  try {
-    if (firstCliPrompt) postC({ type: 'backendStarting', message: `Starting ${model.name}…` });
-    prepared = await prepareCliChatAgent(model, turnRoot);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    // The cloud turn has this line (ProviderTurn.ts:109); the CLI turn was
-    // written as a copy of it minus the logging, so a CLI that could not be
-    // started left red text in the chat and nothing in the Forge channel —
-    // nothing to read after the fact, and the status bar had already moved on.
-    log.error(`[AgentLoop] cli setup failed model=${model.name}: ${message}`);
-    ctx.events.onBackendError?.(message);
-    postC({ type: 'backendDown', message });
-    return { kind: 'failed', error: message, finalText: '' };
-  }
+  const init = await prepareCliAgentOrFail(ctx, model, turnRoot, firstCliPrompt, postC);
+  if (!init.ok) return init.outcome;
 
   const ctrl = new AbortController();
   ctx.lifecycle.register(convId, ctrl);
@@ -89,58 +230,7 @@ export async function runCliTurn(
   let outcome: ForgeTurnOutcome | undefined;
 
   try {
-    const sessionId = conv.cli_sessions?.[model.name];
-    // CLI agents own their tools, so they cannot call Forge's native
-    // update_plan handler. They still receive any existing Forge plan on every
-    // turn, including a warm-session resume that otherwise sends only the
-    // latest user request.
-    const planPrompt =
-      conv.plan && !isPlanFinished(conv.plan.items) ? renderPlan(conv.plan.items) : undefined;
-    const memoryIndex = isNewChatFirstTurn(conv.messages, conv.compaction)
-      ? ctx.listMemoryLines?.()
-      : undefined;
-    if (memoryIndex?.length) {
-      freezeTurnContext(conv.messages, { plan: conv.plan, memoryIndex }, conv.compaction);
-    }
-    const common = {
-      prepared,
-      model,
-      messages: injectTurnContext(conv.messages, {
-        plan: conv.plan,
-        ...(memoryIndex?.length ? { memoryIndex } : {}),
-      }),
-      ...(planPrompt ? { planPrompt } : {}),
-      workspaceRoot: turnRoot,
-      signal: ctrl.signal,
-      onText: (chunk: string) => {
-        assistantCreatedAt ??= Date.now();
-        postC({ type: 'token', text: chunk, createdAt: assistantCreatedAt });
-        ctx.emitAgentProgress({ conversationId: convId, kind: 'commentary', text: chunk });
-      },
-      onStatus: (detail: string) => {
-        // CLI agents execute their tools outside Forge's ToolDispatch, so no
-        // native tool-result turn is added to `conv.messages`. Keeping the
-        // status only in the live webview made it disappear on the next
-        // session sync (and after reload). Persist it as a displayable tool
-        // turn as well, preserving the agent's work log in the transcript.
-        // Preparation can report a rollback warning before the user's prompt
-        // has been accepted. It is useful live, but must not turn a failed
-        // startup into a persisted conversation entry.
-        if (generationStarted) {
-          conv.messages.push({
-            role: 'tool',
-            content: detail,
-            name: prepared.cliName,
-          });
-          ctx.onTranscriptChanged(conv);
-        }
-        postC({ type: 'toolActivity', toolName: prepared.cliName, detail });
-        ctx.emitAgentProgress({
-          conversationId: convId,
-          kind: 'status',
-          text: summarizeCliProgress(prepared.cliName, detail),
-        });
-      },
+    const common = buildCliChatCommon(ctx, conv, model, init.prepared, ctrl.signal, postC, {
       onPrepared: () => {
         ctx.commitUserPrompt(conv, text, attachments, promptOptions);
         promptOptions?.onStarted?.();
@@ -150,8 +240,12 @@ export async function runCliTurn(
         if (firstCliPrompt) postC({ type: 'ready' });
         postC({ type: 'generationStarted' });
       },
-      ...(sessionId ? { sessionId } : {}),
-    };
+      isGenerationStarted: () => generationStarted,
+      setAssistantCreatedAt: (ts) => {
+        assistantCreatedAt ??= ts;
+      },
+      getAssistantCreatedAt: () => assistantCreatedAt,
+    });
     const result = ctx.cliDriver
       ? await runCliChat({ ...common, driver: ctx.cliDriver })
       : await runWarmCliChat({
@@ -160,60 +254,9 @@ export async function runCliTurn(
           key: { conversationId: conv.id, modelName: model.name },
         });
     finalText = result.finalText;
-    if (result.sessionId) {
-      conv.cli_sessions = { ...conv.cli_sessions, [model.name]: result.sessionId };
-      ctx.onTranscriptChanged(conv);
-    }
-    if (result.assistantText) {
-      conv.messages.push({
-        role: 'assistant',
-        content: result.assistantText,
-        createdAt: assistantCreatedAt ?? Date.now(),
-      });
-      ctx.onTranscriptChanged(conv);
-    }
-    if (!ctrl.signal.aborted && result.status !== 'completed' && result.status !== 'cancelled') {
-      postC({ type: 'error', message: result.error ?? `${model.name} failed.` });
-    }
-    postC({
-      type: 'done',
-      finishReason: ctrl.signal.aborted
-        ? 'cancelled'
-        : result.status === 'completed'
-          ? 'stop'
-          : result.status,
-    });
-    if (ctrl.signal.aborted || result.status === 'cancelled') {
-      outcome =
-        ctx.lifecycle.terminationKind(convId) === 'interrupted'
-          ? { kind: 'interrupted', finalText: result.finalText }
-          : { kind: 'cancelled', finalText: result.finalText };
-    } else if (result.status === 'completed') {
-      outcome = { kind: 'completed', finalText: result.finalText, finishReason: 'stop' };
-    } else {
-      outcome = {
-        kind: 'failed',
-        error: result.error ?? `${model.name} failed.`,
-        finalText: result.finalText,
-      };
-    }
+    outcome = applyCliTurnResult(ctx, conv, model, result, assistantCreatedAt, ctrl.signal, postC);
   } catch (err) {
-    outcome = ctrl.signal.aborted
-      ? ctx.lifecycle.terminationKind(convId) === 'interrupted'
-        ? { kind: 'interrupted', finalText: '' }
-        : { kind: 'cancelled', finalText: '' }
-      : {
-          kind: 'failed',
-          error: err instanceof Error ? err.message : String(err),
-          finalText: '',
-        };
-    const message = err instanceof Error ? err.message : String(err);
-    log.error(`[AgentLoop] cli chat failed model=${model.name}: ${message}`);
-    if (!ctrl.signal.aborted) {
-      ctx.events.onBackendError?.(message);
-      postC({ type: 'error', message });
-    }
-    postC({ type: 'done', finishReason: ctrl.signal.aborted ? 'cancelled' : 'error' });
+    outcome = handleCliTurnError(ctx, convId, model, ctrl.signal, postC, err);
   } finally {
     ctx.lifecycle.clearStreaming(convId);
     conv.updatedAt = Date.now();

@@ -1276,14 +1276,6 @@
       "count": 1
     }
   },
-  "src/sidebar/turn/CliTurn.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/sidebar/webviewMessageRouter.ts": {
     "complexity": {
       "count": 1
