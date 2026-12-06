@@ -9,7 +9,7 @@ import {
   type ChainFile,
 } from './forgeInstructionsChain';
 import starterContent from '../../resources/instructions/FORGE.starter.md';
-import { describeError } from '../util/describeError';
+import { describeError, withDescribedCause } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import { errorCode } from '../util/errorCode';
 
@@ -47,7 +47,7 @@ export function ensureForgeInstructionsFile(
     if (errorCode(error) === 'EEXIST') {
       return { status: 'exists', path: filePath };
     }
-    return { status: 'error', path: filePath, error: error as Error };
+    return { status: 'error', path: filePath, error: withDescribedCause(error) };
   }
 }
 

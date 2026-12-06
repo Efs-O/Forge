@@ -4,6 +4,7 @@
  */
 
 import { normalizeOpenAiCompatibleBaseUrl } from './CloudProviders';
+import { errorCode } from '../util/errorCode';
 import { isJsonObject, parseJson } from '../util/jsonInput';
 
 /** Use the responding starter host and reported port; preserve scheme and proxy path from `endpoint`.
@@ -216,9 +217,7 @@ function describeStatus(
  * `unload_path` used to paper over.
  */
 function isUnreachable(error: unknown): boolean {
-  const code =
-    (error as { code?: string; cause?: { code?: string } })?.code ??
-    (error as { cause?: { code?: string } })?.cause?.code;
+  const code = errorCode(error) ?? errorCode(error instanceof Error ? error.cause : undefined);
   if (code && UNREACHABLE_CODES.has(code)) return true;
   const message = error instanceof Error ? error.message : String(error);
   return /fetch failed|socket hang up|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|network unreachable/i.test(
@@ -244,9 +243,7 @@ const UNREACHABLE_CODES = new Set([
  * can act on), otherwise its message.
  */
 export function failureReasonOf(error: unknown): string {
-  const code =
-    (error as { code?: string; cause?: { code?: string } })?.code ??
-    (error as { cause?: { code?: string } })?.cause?.code;
+  const code = errorCode(error) ?? errorCode(error instanceof Error ? error.cause : undefined);
   if (code) return code;
   return error instanceof Error ? error.message : String(error);
 }
@@ -319,10 +316,8 @@ export async function listStarterModels(
     // arrived for the one caller that has to decide whether the WHOLE answer is
     // trustworthy. There is no fallback and no re-ordering: `rawModels` is what
     // the desktop sent, junk and all, on every response.
-    models: body.models.filter((row) => row && typeof row === 'object') as Array<
-      Record<string, unknown>
-    >,
-    rawModels: body.models as unknown[],
+    models: body.models.filter(isJsonObject),
+    rawModels: body.models,
     sharedPort: Number.isInteger(shared) && shared > 0 && shared <= 65535 ? shared : null,
   };
 }
@@ -362,8 +357,7 @@ export async function listRelayModels(
     );
   }
   return data
-    .map((row) => (row && typeof row === 'object' ? (row as Record<string, unknown>) : null))
-    .filter((row): row is Record<string, unknown> => row !== null)
+    .filter(isJsonObject)
     .map((row) => ({
       id: typeof row.id === 'string' ? row.id : '',
       kind:

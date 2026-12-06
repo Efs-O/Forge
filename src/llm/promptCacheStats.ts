@@ -1,4 +1,5 @@
 /** Report server-provided cached and evaluated prompt token counts. */
+import { isJsonObject } from '../util/jsonInput';
 
 export interface PromptCacheStats {
   promptTokens: number;
@@ -11,15 +12,15 @@ export interface PromptCacheStats {
 
 /** The provider's raw cache count, shared by UI reporting and request logs. */
 export function readCachedPromptTokens(usage: unknown): number | undefined {
-  if (typeof usage !== 'object' || usage === null) return undefined;
-  const details = (usage as Record<string, unknown>)['prompt_tokens_details'];
+  if (!isJsonObject(usage)) return undefined;
+  const details = usage['prompt_tokens_details'];
   return readNumber(details, 'cached_tokens');
 }
 
 /** The `usage` shape is provider-defined, so every field is probed, not typed. */
 function readNumber(source: unknown, key: string): number | undefined {
-  if (typeof source !== 'object' || source === null) return undefined;
-  const value = (source as Record<string, unknown>)[key];
+  if (!isJsonObject(source)) return undefined;
+  const value = source[key];
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 

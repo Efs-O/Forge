@@ -72,28 +72,36 @@ export function normalizeRequestForModel(
     return { ...request, reasoning_effort: model.reasoning_effort };
   }
 
-  const normalized = {
+  const reasoningEffort = ollamaReasoningEffort(model);
+  // Ollama's native chat body is the shared request shape plus its `think` flag.
+  // Building it field by field, each optional one spread only when set, is what
+  // keeps that extra field honest: the old code filtered an object and asserted
+  // the result, which hid both the `think` key and every `undefined`.
+  const ollamaBody: ChatCompletionRequest & { think?: boolean } = {
     model: request.model,
     messages: request.messages,
     stream: request.stream,
-    temperature: request.temperature,
-    top_p: request.top_p,
-    top_k: request.top_k,
-    min_p: request.min_p,
-    max_tokens: request.max_tokens,
-    seed: request.seed,
-    frequency_penalty: request.frequency_penalty,
-    presence_penalty: request.presence_penalty,
-    repetition_penalty: request.repetition_penalty,
-    repeat_penalty: request.repeat_penalty,
-    repeat_last_n: request.repeat_last_n,
-    reasoning_effort: ollamaReasoningEffort(model),
+    ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+    ...(request.top_p !== undefined ? { top_p: request.top_p } : {}),
+    ...(request.top_k !== undefined ? { top_k: request.top_k } : {}),
+    ...(request.min_p !== undefined ? { min_p: request.min_p } : {}),
+    ...(request.max_tokens !== undefined ? { max_tokens: request.max_tokens } : {}),
+    ...(request.seed !== undefined ? { seed: request.seed } : {}),
+    ...(request.frequency_penalty !== undefined
+      ? { frequency_penalty: request.frequency_penalty }
+      : {}),
+    ...(request.presence_penalty !== undefined
+      ? { presence_penalty: request.presence_penalty }
+      : {}),
+    ...(request.repetition_penalty !== undefined
+      ? { repetition_penalty: request.repetition_penalty }
+      : {}),
+    ...(request.repeat_penalty !== undefined ? { repeat_penalty: request.repeat_penalty } : {}),
+    ...(request.repeat_last_n !== undefined ? { repeat_last_n: request.repeat_last_n } : {}),
+    ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
     ...(request.chat_template_kwargs?.['enable_thinking'] === false ? { think: false } : {}),
     ...(request.stop ? { stop: request.stop } : {}),
     ...(request.tools ? { tools: request.tools } : {}),
   };
-
-  return Object.fromEntries(
-    Object.entries(normalized).filter(([, value]) => value !== undefined),
-  ) as unknown as ChatCompletionRequest;
+  return ollamaBody;
 }

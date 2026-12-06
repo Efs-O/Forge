@@ -6,7 +6,7 @@
 
 import { getCloudProviderLabel, isCloudProvider } from './CloudProviders';
 import type { ForgeConfig, ModelConfig } from '../config/types';
-import { readResponseJson } from '../util/jsonInput';
+import { isJsonObject, readResponseJson } from '../util/jsonInput';
 
 /** The probe is `GET /v1/models` on loopback, against a window on this same
  *  machine, so 2 s is generous: the only thing it can be waiting for is a Forge
@@ -128,9 +128,10 @@ function notListed(label: string, name: string, names: readonly string[], host: 
 
 /** The ids from an OpenAI-style `{ object: 'list', data: [{ id }] }`. */
 function listedIds(body: unknown): string[] {
-  const data = (body as { data?: unknown } | undefined)?.data;
+  if (!isJsonObject(body)) return [];
+  const data = body['data'];
   if (!Array.isArray(data)) return [];
   return data
-    .map((entry) => (entry as { id?: unknown } | undefined)?.id)
+    .map((entry) => (isJsonObject(entry) ? entry['id'] : undefined))
     .filter((id): id is string => typeof id === 'string');
 }

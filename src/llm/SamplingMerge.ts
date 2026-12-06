@@ -98,9 +98,20 @@ export function mergeSampling(
   opts: MergeSamplingOptions = {},
 ): ChatCompletionRequest {
   const modelOverrides = modelSamplingOverrides(model, opts);
+  // The request's own fields win, with every `undefined` dropped so it cannot
+  // shadow a default below it; typing the filtered view as `Partial` of the
+  // request is what lets the merge land without asserting the whole result.
+  const fromRequest: Partial<ChatCompletionRequest> = Object.fromEntries(
+    Object.entries(request).filter(([, value]) => value !== undefined),
+  );
   return {
     ...getSamplingDefaults(model),
     ...modelOverrides,
-    ...Object.fromEntries(Object.entries(request).filter(([, v]) => v !== undefined)),
-  } as ChatCompletionRequest;
+    ...fromRequest,
+    // The three required fields are never dropped by that filter; naming them
+    // here is what proves the result is a request.
+    model: request.model,
+    messages: request.messages,
+    stream: request.stream,
+  };
 }

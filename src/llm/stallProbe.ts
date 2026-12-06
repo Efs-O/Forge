@@ -1,5 +1,5 @@
 import type { StallProbeAnswer } from './streamWatchdog';
-import { readResponseJson } from '../util/jsonInput';
+import { isJsonObject, readResponseJson } from '../util/jsonInput';
 
 const PROBE_TIMEOUT_MS = 4_000;
 const STATUS_SAMPLE_DELAY_MS = 2_000;
@@ -57,20 +57,15 @@ export function createStallProbe(
 }
 
 function isProcessingSlot(value: unknown): boolean {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as Record<string, unknown>)['is_processing'] === true
-  );
+  return isJsonObject(value) && value['is_processing'] === true;
 }
 
 function isBusyStatus(value: unknown): value is { busy: true; generated: number } {
-  if (typeof value !== 'object' || value === null) return false;
-  const status = value as Record<string, unknown>;
+  if (!isJsonObject(value)) return false;
   return (
-    status['busy'] === true &&
-    typeof status['generated'] === 'number' &&
-    Number.isFinite(status['generated'])
+    value['busy'] === true &&
+    typeof value['generated'] === 'number' &&
+    Number.isFinite(value['generated'])
   );
 }
 

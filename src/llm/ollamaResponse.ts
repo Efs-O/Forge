@@ -40,11 +40,12 @@ export function reportOllamaUsage(
 ): { prompt_tokens: number; completion_tokens: number; total_tokens: number } | undefined {
   const prompt = chunk.prompt_eval_count;
   const completion = chunk.eval_count;
+  if (prompt === undefined || completion === undefined) return undefined;
   if (!Number.isFinite(prompt) || !Number.isFinite(completion)) return undefined;
   const usage = {
-    prompt_tokens: prompt as number,
-    completion_tokens: completion as number,
-    total_tokens: (prompt as number) + (completion as number),
+    prompt_tokens: prompt,
+    completion_tokens: completion,
+    total_tokens: prompt + completion,
   };
   handlers.onUsage?.(usage);
   return usage;

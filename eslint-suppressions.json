@@ -335,25 +335,11 @@
     }
   },
   "src/llm/CloudRelayServer.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/llm/ForgeInstructionsLoader.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/llm/OllamaNativeClient.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -372,39 +358,13 @@
       "count": 1
     }
   },
-  "src/llm/RemoteStarterClient.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    }
-  },
-  "src/llm/RemoteStarterHttp.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 6
-    }
-  },
-  "src/llm/RemoteWindowRoute.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "src/llm/RequestNormalizer.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
   },
   "src/llm/SamplingMerge.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/llm/StreamedToolCallAccumulator.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
   },
@@ -414,21 +374,6 @@
     }
   },
   "src/llm/localLlamaFetch.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
-  "src/llm/ollamaResponse.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
-    }
-  },
-  "src/llm/promptCacheStats.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
-  "src/llm/stallProbe.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     }
