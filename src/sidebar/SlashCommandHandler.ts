@@ -72,6 +72,14 @@ export interface SlashCommandDeps extends CompactionDeps {
   agentSessionListers?: AgentSessionListers;
 }
 
+const VSCODE_COMMAND_BY_SLASH: Partial<Record<ForgeSlashCommandId, string>> = {
+  showMemories: 'forge.showMemories',
+  config: 'forge.openConfig',
+  logs: 'forge.showBackendConsole',
+  board: 'forge.agentBoard',
+  reloadWindow: 'workbench.action.reloadWindow',
+};
+
 export class SlashCommandHandler {
   /** Remote transports subscribe here to observe compaction progress. */
   readonly compactionListeners = new Set<(event: CompactionEvent) => void>();
@@ -110,209 +118,182 @@ export class SlashCommandHandler {
     commandId: ForgeSlashCommandId,
     agent?: { agentKind?: string; sessionId?: string; approvalAction?: 'reset' | 'invalid' },
   ): Promise<void> {
-    const { deps } = this;
-    switch (commandId) {
-      case 'unloadModel': // only the active tab's model
-        return this.runUnload(async () => {
-          const { model, wasLoaded, serverStopped } = await deps.unloadActiveModel();
-          return `Forge: ${model} ${wasLoaded ? 'unloaded' : 'was not loaded'}${serverStopped ? '; server stopped' : ''}.`;
-        });
-      case 'unloadAll':
-        return this.runUnload(() => deps.unloadModels().then(() => 'Forge: all models unloaded.'));
-
-      case 'chatMode':
-        return this.runChatMode();
-
-      case 'restartBackend':
-        try {
-          const modelName = deps.getConfig().active_model;
-          if (modelName) {
-            await restartBackend(deps.pool, deps.getConfig(), modelName, () =>
-              deps.events.onBackendStopped?.(modelName),
-            );
-            deps.events.onBackendReady?.(modelName);
-          } else {
-            await deps.pool.stopAll();
-            deps.events.onBackendStopped?.(modelName);
-          }
-          const outcome = modelName
-            ? 'Forge: backend restarted.'
-            : 'Forge: all backends stopped. Pick a model to start again.';
-          void vscode.window.showInformationMessage(outcome);
-          this.emitActivity({ text: outcome });
-        } catch (err) {
-          const message = `Forge: ${errorMessage(err)}`;
-          void vscode.window.showErrorMessage(message);
-          // A failed restart is the case a remote user most needs to hear:
-          // silence would read as a backend that came back.
-          this.emitActivity({ text: `Forge: backend restart failed. ${message}` });
-        }
-        return;
-
-      case 'reindex':
-        await deps.reindexCodebase();
-        return;
-      case 'showMemories':
-        await vscode.commands.executeCommand('forge.showMemories');
-        return;
-      case 'newChat':
-        await deps.newConversation();
-        // Window-scoped on purpose: a chat bound to the old conversation stays
-        // bound to it, so this is news about the window, not about that chat's
-        // binding. /resume is how a remote user follows the new one.
-        this.emitActivity({ text: 'Forge: started a new chat in this window.' });
-        return;
-      case 'rename':
-        await this.renameConversation();
-        return;
-      case 'checkin':
-        await this.setCheckinReminder();
-        return;
-
-      case 'linkAgent':
-        await this.linkAgent(agent);
-        return;
-
-      case 'unlinkAgent':
-        if (!agent?.agentKind) {
-          deps.post({ type: 'error', message: 'Choose an agent kind to unlink.' });
-          return;
-        }
-        try {
-          const kind = agentKindSchema.parse(agent.agentKind);
-          if (unlink(deps.getActiveConv(), kind)) {
-            deps.persistSession();
-            deps.postSessionSync();
-          }
-        } catch (error) {
-          deps.post({ type: 'error', message: `Could not unlink session: ${errorMessage(error)}` });
-        }
-        return;
-
-      case 'context':
-        await this.chooseContext();
-        return;
-
-      case 'config':
-        await vscode.commands.executeCommand('forge.openConfig');
-        return;
-
-      case 'logs':
-        await vscode.commands.executeCommand('forge.showBackendConsole');
-        return;
-
-      case 'board':
-        await vscode.commands.executeCommand('forge.agentBoard');
-        return;
-
-      case 'clearChat':
-        {
-          // Conversation-scoped: only the chats bound here just lost their history.
-          const conversationId = deps.getActiveConv().id;
-          deps.clearMessages();
-          // The secret flag, the approved hosts, the untrusted-content flag and the
-          // reminder's record of what this chat read are conversation-scoped like
-          // the history: `/clear` and a new chat are the only two things that clear
-          // them, and a cleared chat must not stay gated for a read it no longer has.
-          resetChatApprovals(deps.getActiveConv());
-          clearConversationFileReads(conversationId);
-          // Approval rules and Clanker go with that history too. The flag is posted
-          // like any other queue change, so the tab cannot show a mode the record
-          // does not carry.
-          clearChatClanker(deps.getActiveConv());
-          // With the owner's switch on, a cleared chat is a fresh chat, so it is
-          // re-armed through the same seam a new chat uses, and the tab is told the
-          // state the chat ends in rather than the momentary off it never keeps.
-          const rearmed = armNewChatClanker(
-            deps.getActiveConv(),
-            { clankerNewChats: clankerNewChatsFor(deps.getConfig()) },
-            {
-              setClankerMode: deps.setClankerMode,
-              showConversationNotice: (id, message) =>
-                deps.post({ type: 'notice', message, conversationId: id }),
-            },
-          );
-          if (!rearmed) deps.post({ type: 'clankerChanged', enabled: false, conversationId });
-          this.emitActivity({ text: 'Forge: chat cleared.', conversationId });
-        }
-        return;
-
-      case 'review':
-        await deps.submitPrompt(this.buildReviewPrompt());
-        return;
-
-      case 'compact':
-        {
-          const conversationId = deps.getActiveConv().id;
-          // Capture this before compaction starts. The summarization is
-          // background work, not a model turn, and must not make a cleanly
-          // idle conversation look like it needs another response.
-          const incompleteReason = deps.incompleteTurnReason(conversationId);
-          const outcome = await this.compactConversation(conversationId, { auto: false });
-          if (outcome === 'compacted' && incompleteReason !== undefined) {
-            await deps.resumeAfterManualCompact(conversationId, incompleteReason);
-          }
-        }
-        return;
-
-      case 'undo':
-        try {
-          const restored = await deps.undo();
-          void vscode.window.showInformationMessage(
-            `Forge: undid last turn, restored ${restored.length} file(s)`,
-          );
-        } catch (err) {
-          void vscode.window.showErrorMessage(`Forge: ${errorMessage(err)}`);
-        }
-        return;
-
-      case 'keep':
-        try {
-          await deps.keep();
-          void vscode.window.showInformationMessage('Forge: changes kept');
-        } catch (err) {
-          void vscode.window.showErrorMessage(`Forge: ${errorMessage(err)}`);
-        }
-        return;
-
-      case 'reloadWindow':
-        await vscode.commands.executeCommand('workbench.action.reloadWindow');
-        return;
-
-      case 'system': {
-        const report = await collectSystemReport({
-          backendProcesses: () => deps.pool.backendProcesses(),
-        });
-        // A notice row, not a model turn: this costs no tokens and needs no
-        // backend, which is the point — it is most useful when the backend is
-        // the thing eating the machine.
-        deps.post({
-          type: 'notice',
-          message: formatSystemReport(report, { sidebar: true }),
-          conversationId: deps.getActiveConv().id,
-          preformatted: true,
-        });
-        return;
-      }
-
-      case 'initForge':
-        await runInitForgeCommand(deps);
-        return;
-      case 'clanker': {
-        const conversationId = deps.getActiveConv().id;
-        const on = deps.toggleClanker(conversationId);
-        deps.post({
-          type: 'notice',
-          conversationId,
-          message: on
-            ? '\n> 💥 **Clanker Mode ON** — this chat only. Deny-listed destructive shell commands, Forge guard files, and sending data out after reading a secret still stop. `/clanker` again turns it off.\n'
-            : '\n> 💥 **Clanker Mode OFF** — this chat is gated again. The approvals this chat earned are not revoked.\n',
-        });
-        return;
-      }
-      case 'approvals':
-        return handleApprovalsSlashCommand(deps, agent?.approvalAction);
+    const vscodeCommand = VSCODE_COMMAND_BY_SLASH[commandId];
+    if (vscodeCommand) {
+      await vscode.commands.executeCommand(vscodeCommand);
+      return;
     }
+    const handlers: Partial<Record<ForgeSlashCommandId, () => Promise<void>>> = {
+      unloadModel: () =>
+        this.runUnload(async () => {
+          const { model, wasLoaded, serverStopped } = await this.deps.unloadActiveModel();
+          return `Forge: ${model} ${wasLoaded ? 'unloaded' : 'was not loaded'}${serverStopped ? '; server stopped' : ''}.`;
+        }),
+      unloadAll: () =>
+        this.runUnload(() => this.deps.unloadModels().then(() => 'Forge: all models unloaded.')),
+      chatMode: () => this.runChatMode(),
+      restartBackend: () => this.handleRestartBackend(),
+      reindex: () => this.deps.reindexCodebase(),
+      newChat: () => this.handleNewChat(),
+      rename: () => this.renameConversation(),
+      checkin: () => this.setCheckinReminder(),
+      linkAgent: () => this.linkAgent(agent),
+      unlinkAgent: async () => this.handleUnlinkAgent(agent),
+      context: () => this.chooseContext(),
+      clearChat: async () => this.handleClearChat(),
+      review: () => this.deps.submitPrompt(this.buildReviewPrompt()),
+      compact: () => this.handleCompact(),
+      undo: () => this.handleUndo(),
+      keep: () => this.handleKeep(),
+      system: () => this.handleSystemReport(),
+      initForge: () => runInitForgeCommand(this.deps),
+      clanker: async () => this.handleClanker(),
+      approvals: () => handleApprovalsSlashCommand(this.deps, agent?.approvalAction),
+    };
+    const handler = handlers[commandId];
+    if (handler) await handler();
+  }
+
+  private async handleRestartBackend(): Promise<void> {
+    const { deps } = this;
+    try {
+      const modelName = deps.getConfig().active_model;
+      if (modelName) {
+        await restartBackend(deps.pool, deps.getConfig(), modelName, () =>
+          deps.events.onBackendStopped?.(modelName),
+        );
+        deps.events.onBackendReady?.(modelName);
+      } else {
+        await deps.pool.stopAll();
+        deps.events.onBackendStopped?.(modelName);
+      }
+      const outcome = modelName
+        ? 'Forge: backend restarted.'
+        : 'Forge: all backends stopped. Pick a model to start again.';
+      void vscode.window.showInformationMessage(outcome);
+      this.emitActivity({ text: outcome });
+    } catch (err) {
+      const message = `Forge: ${errorMessage(err)}`;
+      void vscode.window.showErrorMessage(message);
+      // A failed restart is the case a remote user most needs to hear:
+      // silence would read as a backend that came back.
+      this.emitActivity({ text: `Forge: backend restart failed. ${message}` });
+    }
+  }
+
+  private async handleNewChat(): Promise<void> {
+    await this.deps.newConversation();
+    // Window-scoped on purpose: a chat bound to the old conversation stays
+    // bound to it, so this is news about the window, not about that chat's
+    // binding. /resume is how a remote user follows the new one.
+    this.emitActivity({ text: 'Forge: started a new chat in this window.' });
+  }
+
+  private handleUnlinkAgent(agent?: { agentKind?: string }): void {
+    const { deps } = this;
+    if (!agent?.agentKind) {
+      deps.post({ type: 'error', message: 'Choose an agent kind to unlink.' });
+      return;
+    }
+    try {
+      const kind = agentKindSchema.parse(agent.agentKind);
+      if (unlink(deps.getActiveConv(), kind)) {
+        deps.persistSession();
+        deps.postSessionSync();
+      }
+    } catch (error) {
+      deps.post({ type: 'error', message: `Could not unlink session: ${errorMessage(error)}` });
+    }
+  }
+
+  private handleClearChat(): void {
+    const { deps } = this;
+    // Conversation-scoped: only the chats bound here just lost their history.
+    const conversationId = deps.getActiveConv().id;
+    deps.clearMessages();
+    // The secret flag, the approved hosts, the untrusted-content flag and the
+    // reminder's record of what this chat read are conversation-scoped like
+    // the history: `/clear` and a new chat are the only two things that clear
+    // them, and a cleared chat must not stay gated for a read it no longer has.
+    resetChatApprovals(deps.getActiveConv());
+    clearConversationFileReads(conversationId);
+    // Approval rules and Clanker go with that history too. The flag is posted
+    // like any other queue change, so the tab cannot show a mode the record
+    // does not carry.
+    clearChatClanker(deps.getActiveConv());
+    // With the owner's switch on, a cleared chat is a fresh chat, so it is
+    // re-armed through the same seam a new chat uses, and the tab is told the
+    // state the chat ends in rather than the momentary off it never keeps.
+    const rearmed = armNewChatClanker(
+      deps.getActiveConv(),
+      { clankerNewChats: clankerNewChatsFor(deps.getConfig()) },
+      {
+        setClankerMode: deps.setClankerMode,
+        showConversationNotice: (id, message) =>
+          deps.post({ type: 'notice', message, conversationId: id }),
+      },
+    );
+    if (!rearmed) deps.post({ type: 'clankerChanged', enabled: false, conversationId });
+    this.emitActivity({ text: 'Forge: chat cleared.', conversationId });
+  }
+
+  private async handleCompact(): Promise<void> {
+    const conversationId = this.deps.getActiveConv().id;
+    // Capture this before compaction starts. The summarization is
+    // background work, not a model turn, and must not make a cleanly
+    // idle conversation look like it needs another response.
+    const incompleteReason = this.deps.incompleteTurnReason(conversationId);
+    const outcome = await this.compactConversation(conversationId, { auto: false });
+    if (outcome === 'compacted' && incompleteReason !== undefined) {
+      await this.deps.resumeAfterManualCompact(conversationId, incompleteReason);
+    }
+  }
+
+  private async handleUndo(): Promise<void> {
+    try {
+      const restored = await this.deps.undo();
+      void vscode.window.showInformationMessage(
+        `Forge: undid last turn, restored ${restored.length} file(s)`,
+      );
+    } catch (err) {
+      void vscode.window.showErrorMessage(`Forge: ${errorMessage(err)}`);
+    }
+  }
+
+  private async handleKeep(): Promise<void> {
+    try {
+      await this.deps.keep();
+      void vscode.window.showInformationMessage('Forge: changes kept');
+    } catch (err) {
+      void vscode.window.showErrorMessage(`Forge: ${errorMessage(err)}`);
+    }
+  }
+
+  private async handleSystemReport(): Promise<void> {
+    const report = await collectSystemReport({
+      backendProcesses: () => this.deps.pool.backendProcesses(),
+    });
+    // A notice row, not a model turn: this costs no tokens and needs no
+    // backend, which is the point — it is most useful when the backend is
+    // the thing eating the machine.
+    this.deps.post({
+      type: 'notice',
+      message: formatSystemReport(report, { sidebar: true }),
+      conversationId: this.deps.getActiveConv().id,
+      preformatted: true,
+    });
+  }
+
+  private handleClanker(): void {
+    const conversationId = this.deps.getActiveConv().id;
+    const on = this.deps.toggleClanker(conversationId);
+    this.deps.post({
+      type: 'notice',
+      conversationId,
+      message: on
+        ? '\n> 💥 **Clanker Mode ON** — this chat only. Deny-listed destructive shell commands, Forge guard files, and sending data out after reading a secret still stop. `/clanker` again turns it off.\n'
+        : '\n> 💥 **Clanker Mode OFF** — this chat is gated again. The approvals this chat earned are not revoked.\n',
+    });
   }
 
   async resetApprovals(conversationId = this.deps.getActiveConv().id): Promise<boolean> {
