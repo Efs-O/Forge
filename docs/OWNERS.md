@@ -412,6 +412,7 @@ overlaps with an existing owner, extend the owner instead.
 | Bound-chat workspace file delivery            | `src/remote/remoteFileDelivery.ts`              |
 | Remote transport validation status projection | `src/remote/remoteValidationStatus.ts`          |
 | Inbound admission, queue drain, notifications | `src/remote/RemoteController.ts`                |
+| Authenticated inbound event dispatch          | `src/remote/remoteInboundDispatch.ts`           |
 | The optional services a `RemoteController` is built from | `src/remote/remoteControllerServices.ts` |
 | Authenticated text routing priority order     | `src/remote/remoteTextRouting.ts`               |
 | Remote command dependency assembly             | `src/remote/remoteCommandDeps.ts`               |

@@ -152,15 +152,7 @@ export class RemoteTransportManager {
     return this.active.has(name);
   }
 
-  async startTransport(channelName: 'telegram', config: ForgeConfig): Promise<void> {
-    if (config.remote?.enabled !== true || config.remote[channelName].enabled !== true) return;
-    const factory = this.options.channelFactories?.[channelName];
-    if (!factory) {
-      this.options.notifyLocal(
-        `Forge remote ${channelName} is enabled but its transport is unavailable.`,
-      );
-      return;
-    }
+  private async acquireTransportLease(channelName: 'telegram'): Promise<RemoteTransportLease> {
     const leaseDirectory = path.join(this.options.storageDirectory, 'remote-leases');
     const reservation = await reservedForAnotherWorkspace(
       leaseDirectory,
@@ -195,6 +187,37 @@ export class RemoteTransportManager {
       },
     );
     this.store.setClaimOwner(channelName, lease.claimIdentity());
+    return lease;
+  }
+
+  private createContactService(
+    channelName: 'telegram',
+    channel: RemoteChannel,
+    config: ForgeConfig,
+  ): TelegramContactService | undefined {
+    if (channelName !== 'telegram' || config.remote?.contacts.enabled !== true) return undefined;
+    return new TelegramContactService({
+      channel,
+      auth: this.auth,
+      store: new RemoteContactStore(this.store),
+      host: this.options.host,
+      instructions: new ContactInstructionsLoader(this.controllerOptionsDeps.workspaceRoot),
+      audit: this.audit,
+      onError: this.options.notifyLocal,
+      runtime: { webEnabled: config.remote.contacts.web.enabled },
+    });
+  }
+
+  async startTransport(channelName: 'telegram', config: ForgeConfig): Promise<void> {
+    if (config.remote?.enabled !== true || config.remote[channelName].enabled !== true) return;
+    const factory = this.options.channelFactories?.[channelName];
+    if (!factory) {
+      this.options.notifyLocal(
+        `Forge remote ${channelName} is enabled but its transport is unavailable.`,
+      );
+      return;
+    }
+    const lease = await this.acquireTransportLease(channelName);
     let voice: VoiceBridgeBundle | undefined;
     const abort = new AbortController();
     try {
@@ -207,19 +230,7 @@ export class RemoteTransportManager {
         signal: abort.signal,
       });
       const speech = buildSpeechDelivery(channel, config, abort.signal, this.options.notifyLocal);
-      const contactService =
-        channelName === 'telegram' && config.remote?.contacts.enabled === true
-          ? new TelegramContactService({
-              channel,
-              auth: this.auth,
-              store: new RemoteContactStore(this.store),
-              host: this.options.host,
-              instructions: new ContactInstructionsLoader(this.controllerOptionsDeps.workspaceRoot),
-              audit: this.audit,
-              onError: this.options.notifyLocal,
-              runtime: { webEnabled: config.remote.contacts.web.enabled },
-            })
-          : undefined;
+      const contactService = this.createContactService(channelName, channel, config);
       const controller = new RemoteController(
         channel,
         this.store,

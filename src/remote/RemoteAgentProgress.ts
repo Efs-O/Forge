@@ -238,11 +238,7 @@ export class RemoteAgentProgress {
       bubble.append(sanitize(event.text));
       return;
     }
-    if (event.kind === 'reasoning') return;
-    // A turn-start event carries no text: it exists so the bus can time a turn
-    // that never speaks. The line above already kept this message alive, and
-    // the milestone stays whatever the turn last said, so nothing is edited.
-    if (event.kind === 'start') return;
+    if (event.kind === 'reasoning' || event.kind === 'start') return;
     if (event.kind === 'narration') {
       const text = sanitize(event.text).trim();
       if (!text || (!bubble.streaming && state.narrations.includes(text))) return;
@@ -251,19 +247,34 @@ export class RemoteAgentProgress {
       bubble.narrate(text);
       return;
     }
+    if (this.applyStatusProgressEvent(event, state, bubble)) {
+      bubble.request();
+    }
+  }
+
+  private applyStatusProgressEvent(
+    event: Exclude<
+      AgentProgressEvent,
+      { kind: 'end' | 'commentary' | 'reasoning' | 'start' | 'narration' }
+    >,
+    state: ActiveProgress,
+    bubble: RemoteLiveBubble,
+  ): boolean {
     if (event.kind === 'phase') {
       const headline = keepTail(sanitize(event.text ?? '').trim(), MAX_HEADLINE_CHARS);
       const next = headline && headline !== DEFAULT_STATUS ? headline : undefined;
-      if (next === state.phase) return;
+      if (next === state.phase) return false;
       if (next === undefined) delete state.phase;
       else state.phase = next;
-    } else if (event.kind === 'notice') {
+      return true;
+    }
+    if (event.kind === 'notice') {
       const notice = keepTail(sanitize(event.text).trim(), MAX_NOTICE_CHARS);
-      if (!notice) return;
+      if (!notice) return false;
       if (event.severity === 'warning') {
         // Deduplicated: a guard that fires on consecutive rounds would
         // otherwise fill the footer with copies of one sentence.
-        if (state.warnings[state.warnings.length - 1] === notice) return;
+        if (state.warnings[state.warnings.length - 1] === notice) return false;
         state.warnings.push(notice);
         if (state.warnings.length > MAX_LATCHED_WARNINGS) state.warnings.shift();
         // Sent as well as latched, and the two are not redundant. The latched
@@ -275,19 +286,21 @@ export class RemoteAgentProgress {
       } else {
         state.milestone = notice;
       }
-    } else if (event.kind === 'tool') {
+      return true;
+    }
+    if (event.kind === 'tool') {
       state.toolCalls += 1;
       // A tool call is a block boundary even when no narration came.
       bubble.endBlock();
       const toolName = sanitizeToolName(event.toolName);
-      if (!toolName) return;
+      if (!toolName) return false;
       state.milestone = `Running ${toolName}…`;
-    } else {
-      const status = sanitize(event.text).trim();
-      if (!status) return;
-      state.milestone = keepTail(status, MAX_STATUS_CHARS);
+      return true;
     }
-    bubble.request();
+    const status = sanitize(event.text).trim();
+    if (!status) return false;
+    state.milestone = keepTail(status, MAX_STATUS_CHARS);
+    return true;
   }
 
   /**

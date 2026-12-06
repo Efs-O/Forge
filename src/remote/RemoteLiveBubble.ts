@@ -184,6 +184,21 @@ export class RemoteLiveBubble {
    * instead of becoming a `Forge: completed.` the caller then deletes ten
    * seconds later — the second churn point the owner watched.
    */
+  private async retireStreamingOverflow(replyIds?: ReadonlySet<string>): Promise<void> {
+    if (this.block !== 'streaming') return;
+    // An unfinished block is the final answer, which reaches the chat as its
+    // own message; its words here would be a second copy.
+    for (const bubble of this.overflow) {
+      const queued = this.retiring.indexOf(bubble);
+      if (queued >= 0) this.retiring.splice(queued, 1);
+      if (bubble.id && replyIds?.has(bubble.id)) continue;
+      bubble.text = '';
+      await this.settle(bubble).catch((err) => this.deps.report(err));
+    }
+    if (this.current.id && replyIds?.has(this.current.id)) this.current.gone = true;
+    this.current.text = '';
+  }
+
   async close(terminalText?: string, replyIds?: ReadonlySet<string>): Promise<string[]> {
     this.closed = true;
     if (this.timer) clearTimeout(this.timer);
@@ -191,19 +206,7 @@ export class RemoteLiveBubble {
     await this.inFlight;
     if (this.deps.signal.aborted) return [];
     if (!(await this.deps.canDeliver())) return this.statusOnlyIds();
-    if (this.block === 'streaming') {
-      // An unfinished block is the final answer, which reaches the chat as its
-      // own message; its words here would be a second copy.
-      for (const bubble of this.overflow) {
-        const queued = this.retiring.indexOf(bubble);
-        if (queued >= 0) this.retiring.splice(queued, 1);
-        if (bubble.id && replyIds?.has(bubble.id)) continue;
-        bubble.text = '';
-        await this.settle(bubble).catch((err) => this.deps.report(err));
-      }
-      if (this.current.id && replyIds?.has(this.current.id)) this.current.gone = true;
-      this.current.text = '';
-    }
+    await this.retireStreamingOverflow(replyIds);
     for (const bubble of this.retiring.splice(0)) {
       await this.settle(bubble).catch((err) => this.deps.report(err));
     }

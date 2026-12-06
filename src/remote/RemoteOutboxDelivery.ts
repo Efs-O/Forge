@@ -188,6 +188,36 @@ export class RemoteOutboxDelivery {
     await this.running;
   }
 
+  private async coalesceChatBacklog(
+    chatId: string,
+    items: ReturnType<RemoteRequestStore['pendingOutbox']>,
+  ): Promise<ReturnType<RemoteRequestStore['pendingOutbox']>> {
+    const backlog =
+      items.length > this.maxBacklog ? coalesceBacklog(items, this.maxBacklog) : undefined;
+    if (!backlog?.coalesced.length) return items;
+    const ids = backlog.coalesced.map((item) => item.id);
+    await this.store.coalesceOutbox(ids);
+    const summarized = backlog.coalesced.filter((item) => !item.ephemeral);
+    if (!summarized.length) return backlog.deliverable;
+    try {
+      await this.channel.send(
+        chatId,
+        formatBacklogSummary(summarized, backlog.deliverable.length, this.maxMessageChars),
+        { signal: this.signal },
+      );
+    } catch (err) {
+      try {
+        await this.store.coalesceOutbox(ids, 'pending');
+      } catch (rollbackError) {
+        throw new Error(
+          `Unlock backlog summary failed (${String(err)}) and its items could not be restored (${String(rollbackError)}).`,
+        );
+      }
+      throw err;
+    }
+    return backlog.deliverable;
+  }
+
   private async deliver(): Promise<void> {
     const groups = new Map<string, ReturnType<RemoteRequestStore['pendingOutbox']>>();
     for (const item of this.store.pendingOutbox(this.channel.name)) {
@@ -198,32 +228,8 @@ export class RemoteOutboxDelivery {
     for (const [chatId, items] of groups) {
       if (this.stopped) return;
       if (!(await this.canDeliver(chatId))) continue;
-      const backlog =
-        items.length > this.maxBacklog ? coalesceBacklog(items, this.maxBacklog) : undefined;
-      if (backlog?.coalesced.length) {
-        const ids = backlog.coalesced.map((item) => item.id);
-        await this.store.coalesceOutbox(ids);
-        const summarized = backlog.coalesced.filter((item) => !item.ephemeral);
-        if (summarized.length) {
-          try {
-            await this.channel.send(
-              chatId,
-              formatBacklogSummary(summarized, backlog.deliverable.length, this.maxMessageChars),
-              { signal: this.signal },
-            );
-          } catch (err) {
-            try {
-              await this.store.coalesceOutbox(ids, 'pending');
-            } catch (rollbackError) {
-              throw new Error(
-                `Unlock backlog summary failed (${String(err)}) and its items could not be restored (${String(rollbackError)}).`,
-              );
-            }
-            throw err;
-          }
-        }
-      }
-      for (const item of backlog?.deliverable ?? items) {
+      const deliverable = await this.coalesceChatBacklog(chatId, items);
+      for (const item of deliverable) {
         if (this.stopped) return;
         if (!(await this.canDeliver(chatId))) continue;
         if (!(await this.deliverItem(item))) return;

@@ -413,21 +413,7 @@ export class RemoteApprovalBridge {
     try {
       const sent = await this.channel.send(
         pending.chatId,
-        event.approvalNotice
-          ? event.approvalNotice
-          : event.decision === 'allowChat'
-            ? 'Forge approval allowed for this chat (' +
-              (pending.event.allowForChat?.label ?? 'the offered rules') +
-              ').'
-            : event.decision === 'alwaysProject'
-              ? 'Forge approval always allowed in this project (' +
-                (pending.event.alwaysInProject?.label ?? 'the offered rules') +
-                ').'
-              : 'Forge approval ' +
-                (event.approved ? 'approved' : 'denied') +
-                ' (' +
-                event.reason +
-                ').',
+        formatApprovalResolutionNotice(pending, event),
         { signal: this.signal },
       );
       // An approval is a receipt for what the user just did; a denial changes
@@ -445,4 +431,18 @@ export class RemoteApprovalBridge {
       `Forge remote ${operation}: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+}
+
+function formatApprovalResolutionNotice(
+  pending: RemoteApprovalEntry,
+  event: ToolApprovalResolvedEvent,
+): string {
+  if (event.approvalNotice) return event.approvalNotice;
+  if (event.decision === 'allowChat') {
+    return `Forge approval allowed for this chat (${pending.event.allowForChat?.label ?? 'the offered rules'}).`;
+  }
+  if (event.decision === 'alwaysProject') {
+    return `Forge approval always allowed in this project (${pending.event.alwaysInProject?.label ?? 'the offered rules'}).`;
+  }
+  return `Forge approval ${event.approved ? 'approved' : 'denied'} (${event.reason}).`;
 }

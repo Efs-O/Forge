@@ -1,7 +1,6 @@
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { RemoteAuth } from './RemoteAuth';
 import type { RemoteRequestStore } from './RemoteRequestStore';
-import { remoteDedupKey } from './RemoteRequestStore';
 import {
   RemoteInboundEventSchema,
   type RemoteChannel,
@@ -18,7 +17,7 @@ import {
   sendRemoteEphemeralMessage,
 } from './RemoteEphemeralMessages';
 import { createRemoteOutboxDelivery, RemoteOutboxDelivery } from './RemoteOutboxDelivery';
-import { buildRemoteCommandDeps, workspaceContextOf } from './remoteCommandDeps';
+import { buildRemoteCommandDeps } from './remoteCommandDeps';
 import { applyRemoteAuthGate } from './remoteAuthGate';
 import { RemoteApprovalBridge } from './RemoteApprovalBridge';
 import { RemoteQuestionBridge } from './RemoteQuestionBridge';
@@ -32,16 +31,12 @@ import { routeRemoteText } from './remoteTextRouting';
 import { startRemoteSessionRecovery } from './RemoteSessionRecovery';
 import { drainRemoteQueue } from './RemoteQueueDrain';
 import { RemotePendingPrompt } from './RemotePendingPrompt';
-import { buildSpokenGateContext, type VoiceBridgeBundle } from './RemoteVoiceBridge';
-import { handleRemoteSelectionAction } from './RemoteSelectionPager';
+import type { VoiceBridgeBundle } from './RemoteVoiceBridge';
 import type { RemoteControllerOptions } from './remoteControllerOptions';
 import type { RemoteControllerServices } from './remoteControllerServices';
 import type { TelegramContactService } from './TelegramContactService';
-import { handleRemoteSendNow } from './remoteSendNow';
-import { handleRemoteStopAction } from './RemoteStopActions';
 import { RemoteAgentAsk } from './remoteAgentAsk';
-import { handleRemoteReportCallback } from './RemoteReportCallbacks';
-import { logDetachedRejection } from '../util/detachedPromise';
+import { dispatchAuthorizedRemoteEvent } from './remoteInboundDispatch';
 export type { RemoteControllerOptions };
 type HostNotificationArgs = Parameters<RemoteNotificationFanout['toConversation']>;
 /** Durable transport-independent admission, FIFO execution, and notification. */
@@ -302,128 +297,28 @@ export class RemoteController {
       scheduleCommandCleanup: (commandEvent) => this.commandCleanup.schedule(commandEvent),
     });
     if (!('continue' in authGate)) return authGate;
-    const nonce = authGate.nonce;
     if (!this.rateLimiter.allow(`${event.channel}:${event.senderId}:${event.chatId}`)) {
       return ephemeralRejection('remote rate limit exceeded');
     }
-    if (
-      event.kind === 'job_action' ||
-      event.kind === 'queue_action' ||
-      event.kind === 'agent_ask_action'
-    ) {
-      const result = await handleRemoteReportCallback(event, {
-        channel: this.channel,
-        store: this.store,
-        agentAsk: this.agentAsk,
-        commandContext: (textEvent) => this.commandContext(textEvent),
-        routeText: (textEvent, overrides) => this.routeText(textEvent, overrides),
-      });
-      if (!result) return ephemeralRejection('unsupported report callback');
-      if (result.kind !== 'rejected' && result.kind !== 'retry') this.auth.touch(event);
-      return result;
-    }
-    if (event.kind === 'selection' && event.action === 'pick') {
-      const result = await handleRemoteReportCallback(event, {
-        channel: this.channel,
-        store: this.store,
-        agentAsk: this.agentAsk,
-        commandContext: (textEvent) => this.commandContext(textEvent),
-        routeText: (textEvent, overrides) => this.routeText(textEvent, overrides),
-      });
-      if (!result) return ephemeralRejection('selection pick is unavailable');
-      if (result.kind !== 'rejected' && result.kind !== 'retry') this.auth.touch(event);
-      return result;
-    }
-    if (event.kind === 'selection') {
-      const result = await handleRemoteSelectionAction(
-        event,
-        {
-          channel: this.channel,
-          store: this.store,
-          host: this.host,
-          signal: this.abort.signal,
-          modelEntries: this.options.modelEntries,
-          workspaceAliases: this.options.workspaceAliases,
-          ...workspaceContextOf(this.options),
-        },
-        remoteDedupKey(event.channel, event.chatId, event.providerMessageId),
-      );
-      if (result.kind !== 'rejected' && result.kind !== 'retry') this.auth.touch(event);
-      return result;
-    }
-    if (event.kind === 'help_action') return this.channel.handleHelpAction(event);
-    if (event.kind === 'question_action') {
-      const result = await this.questions.handleAction(event);
-      if (result.kind !== 'rejected' && result.kind !== 'retry') this.auth.touch(event);
-      return result;
-    }
-    if (event.kind === 'action') {
-      if (!this.approvals.resolveAction(event, nonce)) {
-        return { kind: 'rejected', reason: 'approval is stale or not owned by this chat' };
-      }
-      this.auth.touch(event);
-      return { kind: 'handled' };
-    }
-    if (event.kind === 'contact_action') {
-      return (
-        (await this.contactService?.handleAction(event)) ?? {
-          kind: 'rejected',
-          reason: 'contact service unavailable',
-        }
-      );
-    }
-    if (event.kind === 'stop_action') {
-      return handleRemoteStopAction(event, {
-        channel: this.channel,
-        progress: this.progress,
-        store: this.store,
-        auth: this.auth,
-        host: this.host,
-        ...(this.options.onError ? { onError: this.options.onError } : {}),
-      });
-    }
-    if (event.kind === 'send_now_action') {
-      return handleRemoteSendNow(event, {
-        channel: this.channel,
-        store: this.store,
-        auth: this.auth,
-        host: this.host,
-        ...(this.audit ? { audit: this.audit } : {}),
-        isBusy: (conversationId) => this.isBusy(conversationId),
-        kickDrain: (conversationId) => this.kickDrain(conversationId),
-        ...(this.options.onError ? { onError: this.options.onError } : {}),
-      });
-    }
-    if (event.kind === 'unsupported_media') {
-      // An explicit answer beats silence. The old behaviour was to drop the update while the
-      // cursor advanced, so sending a video looked like Forge being offline. The rejection is
-      // ephemeral: it is a notice about a message already gone from the conversation's point of
-      // view, and `ephemeral: true` is what arms its deletion (it is not a command rejection).
-      return ephemeralRejection(`This media type isn't supported yet: ${event.mediaType}.`);
-    }
-    if (event.kind === 'voice') {
-      if (!this.voice) {
-        return ephemeralRejection('voice input is disabled (set voice.enabled in config)');
-      }
-      const result = await this.voice.bridge.handle(
-        event,
-        buildSpokenGateContext(event, nonce, {
-          pendingGates: (chatId) => this.approvals.pendingGates(chatId),
-          resolveSpoken: (gateId, approve, chatId, nonce) =>
-            this.approvals.resolveSpoken(gateId, approve, chatId, nonce),
-          conversationFor: (channel, chatId) => this.store.binding(channel, chatId)?.conversationId,
-          interrupt: (conversationId) =>
-            logDetachedRejection(
-              this.host.interrupt(conversationId),
-              'remote: interrupt a conversation',
-            ),
-        }),
-      );
-      if (result.kind !== 'rejected' && result.kind !== 'retry') this.auth.touch(event);
-      return result;
-    }
-    const redirected = this.agentAsk.consume(event);
-    return this.routeText(redirected ?? event);
+    return dispatchAuthorizedRemoteEvent(event, authGate.nonce, {
+      channel: this.channel,
+      store: this.store,
+      auth: this.auth,
+      host: this.host,
+      options: this.options,
+      signal: this.abort.signal,
+      approvals: this.approvals,
+      questions: this.questions,
+      progress: this.progress,
+      agentAsk: this.agentAsk,
+      ...(this.audit ? { audit: this.audit } : {}),
+      ...(this.voice ? { voice: this.voice } : {}),
+      ...(this.contactService ? { contactService: this.contactService } : {}),
+      isBusy: (conversationId) => this.isBusy(conversationId),
+      kickDrain: (conversationId) => this.kickDrain(conversationId),
+      commandContext: (textEvent) => this.commandContext(textEvent),
+      routeText: (textEvent, overrides) => this.routeText(textEvent, overrides),
+    });
   }
   private routeText(
     event: Extract<RemoteInboundEvent, { kind: 'text' }>,

@@ -46,20 +46,7 @@ export function startRemoteSessionRecovery(
       );
       for (const request of requests) {
         if (signal.aborted) return;
-        let answer: string | undefined;
-        if (root) {
-          for (const file of [
-            path.join(root, 'verdicts', `${request.id}.md`),
-            path.join(root, 'outbox', `${request.id}.verdict.md`),
-          ]) {
-            try {
-              answer = (await fs.readFile(file, 'utf8')).trim();
-              break;
-            } catch (err) {
-              if (errorCode(err) !== 'ENOENT') throw err;
-            }
-          }
-        }
+        const answer = await readRecoveredAnswer(root, request.id);
         if (!answer && Date.now() - request.updatedAt < REPLY_DEADLINE_MS) continue;
         if (signal.aborted || store.getRequest(request.id)?.state !== 'unknown') continue;
         const name = agentDisplayName(request.sessionTarget);
@@ -92,6 +79,24 @@ export function startRemoteSessionRecovery(
   timer.unref?.();
   signal.addEventListener('abort', () => clearInterval(timer), { once: true });
   void poll().catch(report);
+}
+
+async function readRecoveredAnswer(
+  root: string | undefined,
+  requestId: string,
+): Promise<string | undefined> {
+  if (!root) return undefined;
+  for (const file of [
+    path.join(root, 'verdicts', `${requestId}.md`),
+    path.join(root, 'outbox', `${requestId}.verdict.md`),
+  ]) {
+    try {
+      return (await fs.readFile(file, 'utf8')).trim();
+    } catch (err) {
+      if (errorCode(err) !== 'ENOENT') throw err;
+    }
+  }
+  return undefined;
 }
 
 async function pruneRemoteAnswerFiles(root: string): Promise<void> {
