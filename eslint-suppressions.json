@@ -70,11 +70,6 @@
       "count": 1
     }
   },
-  "src/sessions/sessionLogRows.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/skills/discover.ts": {
     "complexity": {
       "count": 1

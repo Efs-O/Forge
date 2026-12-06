@@ -12,6 +12,35 @@ export function readSessionLogRows(file: string): Array<Record<string, unknown>>
 }
 
 /**
+ * The longest replay run starting at `index`: a replay is two or more rows that
+ * match a run already accepted, so a length below 2 means "this is new data".
+ * Pre-cursor logs re-appended the full transcript on each reload, and only a
+ * repeated contiguous run of it may be collapsed — equal individual rows are
+ * valid data.
+ */
+function replayRunLength(
+  index: number,
+  hash: string,
+  parsedHashes: string[],
+  acceptedHashes: string[],
+  acceptedStarts: Map<string, number[]>,
+): number {
+  let replayLength = 0;
+  for (const start of acceptedStarts.get(hash) ?? []) {
+    let length = 0;
+    while (
+      index + length < parsedHashes.length &&
+      start + length < acceptedHashes.length &&
+      parsedHashes[index + length] === acceptedHashes[start + length]
+    ) {
+      length += 1;
+    }
+    replayLength = Math.max(replayLength, length);
+  }
+  return replayLength;
+}
+
+/**
  * The same decode applied to text already in hand. `source` is where the text
  * came from and appears only in the warning about skipped lines.
  */
@@ -87,20 +116,13 @@ export function parseSessionLogRows(raw: string, source?: string): Array<Record<
       flushReplayBuffer();
     }
     if (!hasCursor) {
-      // Pre-cursor logs re-appended the full transcript on each reload.
-      // Collapse only a repeated contiguous run; equal individual rows are valid data.
-      let replayLength = 0;
-      for (const start of acceptedStarts.get(hash) ?? []) {
-        let length = 0;
-        while (
-          index + length < parsedRows.length &&
-          start + length < acceptedHashes.length &&
-          parsedHashes[index + length] === acceptedHashes[start + length]
-        ) {
-          length += 1;
-        }
-        replayLength = Math.max(replayLength, length);
-      }
+      const replayLength = replayRunLength(
+        index,
+        hash,
+        parsedHashes,
+        acceptedHashes,
+        acceptedStarts,
+      );
       if (replayLength >= 2) {
         index += replayLength - 1;
         continue;
