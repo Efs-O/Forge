@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   agentDisplayName,
+  type AgentLink,
   type AgentLinks,
   type BusSenderKind,
 } from '../../../src/agentMesh/links/chatAgentLinks';
@@ -24,6 +25,135 @@ interface Props {
   messagedChats?: { id: string; title: string }[] | undefined;
   /** Switch the panel to that chat; the same handler the history list uses. */
   onOpenChat?: (id: string) => void;
+}
+
+function ChatHeaderTitle({
+  title,
+  editing,
+  inputRef,
+  onRename,
+  onCommit,
+  onEdit,
+  onCancel,
+}: {
+  title: string;
+  editing: boolean;
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  onRename: Props['onRename'];
+  onCommit: () => void;
+  onEdit: () => void;
+  onCancel: () => void;
+}): React.ReactElement {
+  if (editing)
+    return (
+      <input
+        ref={inputRef}
+        id="chat-header-title-input"
+        defaultValue={title}
+        aria-label="Conversation title"
+        autoFocus
+        onBlur={onCommit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            onCommit();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            onCancel();
+          }
+        }}
+      />
+    );
+  if (onRename)
+    return (
+      <button
+        id="chat-header-title"
+        type="button"
+        title={`${title}\nClick to rename`}
+        onClick={onEdit}
+      >
+        {title}
+      </button>
+    );
+  return (
+    <span id="chat-header-title" title={title}>
+      {title}
+    </span>
+  );
+}
+
+function AgentLinksStrip({
+  links,
+  chats,
+  onUnlinkAgent,
+  onOpenChat,
+}: {
+  links: AgentLink[];
+  chats: { id: string; title: string }[];
+  onUnlinkAgent: (kind: BusSenderKind) => void;
+  onOpenChat: Props['onOpenChat'];
+}): React.ReactElement | null {
+  if (links.length === 0 && chats.length === 0) return null;
+  return (
+    <div id="agent-links-strip" aria-label="Linked agents and chats">
+      {links.map((item) => (
+        <div
+          className={`agent-link-group agent-link-${item.kind}`}
+          key={item.kind}
+          aria-label={`${agentDisplayName(item.kind)} linked`}
+          title={`${item.title}\nLast used ${new Date(item.lastUsedAt).toLocaleString()}`}
+        >
+          <span className="agent-link-name">{agentDisplayName(item.kind)}</span>
+          <span className="agent-link-state">Linked</span>
+          <button
+            type="button"
+            aria-label={`Unlink ${agentDisplayName(item.kind)}`}
+            title={`Unlink ${agentDisplayName(item.kind)}`}
+            onClick={() => onUnlinkAgent(item.kind)}
+          >
+            Unlink
+          </button>
+        </div>
+      ))}
+      {chats.map((chat) => (
+        <button
+          type="button"
+          className="agent-link-group agent-link-forge"
+          key={chat.id}
+          aria-label={`Open chat ${chat.title}`}
+          title={`${chat.title}\n${chat.id}`}
+          onClick={() => onOpenChat?.(chat.id)}
+        >
+          <span className="agent-link-name">Forge</span>
+          <span className="agent-link-state">{shortChatTitle(chat.title)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ChatHeaderActions({
+  historyExpanded,
+  onToggleHistory,
+  onNew,
+}: Pick<Props, 'historyExpanded' | 'onToggleHistory' | 'onNew'>): React.ReactElement {
+  return (
+    <div id="chats-toolbar-actions">
+      <button
+        id="history-toolbar-btn"
+        type="button"
+        aria-label="Conversation history"
+        aria-expanded={historyExpanded}
+        title="History"
+        onClick={onToggleHistory}
+      >
+        ◷
+      </button>
+      <button id="tab-new-btn" type="button" title="New chat" aria-label="New chat" onClick={onNew}>
+        ＋
+      </button>
+    </div>
+  );
 }
 
 export function ChatHeader({
@@ -58,100 +188,31 @@ export function ChatHeader({
   return (
     <>
       <header id="chat-header" aria-label="Current conversation">
-        {editing ? (
-          <input
-            ref={inputRef}
-            id="chat-header-title-input"
-            defaultValue={title}
-            aria-label="Conversation title"
-            autoFocus
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                commit();
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                setEditing(false);
-              }
-            }}
-          />
-        ) : onRename ? (
-          <button
-            id="chat-header-title"
-            type="button"
-            title={`${title}\nClick to rename`}
-            onClick={() => setEditing(true)}
-          >
-            {title}
-          </button>
-        ) : (
-          <span id="chat-header-title" title={title}>
-            {title}
-          </span>
-        )}
+        <ChatHeaderTitle
+          title={title}
+          editing={editing}
+          inputRef={inputRef}
+          onRename={onRename}
+          onCommit={commit}
+          onEdit={() => setEditing(true)}
+          onCancel={() => setEditing(false)}
+        />
         {workFolder && (
           <span id="work-folder-badge" title={workFolder}>
             {workFolder.split(/[\\/]/u).filter(Boolean).at(-1)}
           </span>
         )}
-        {(links.length > 0 || chats.length > 0) && (
-          <div id="agent-links-strip" aria-label="Linked agents and chats">
-            {links.map((item) => (
-              <div
-                className={`agent-link-group agent-link-${item.kind}`}
-                key={item.kind}
-                aria-label={`${agentDisplayName(item.kind)} linked`}
-                title={`${item.title}\nLast used ${new Date(item.lastUsedAt).toLocaleString()}`}
-              >
-                <span className="agent-link-name">{agentDisplayName(item.kind)}</span>
-                <span className="agent-link-state">Linked</span>
-                <button
-                  type="button"
-                  aria-label={`Unlink ${agentDisplayName(item.kind)}`}
-                  title={`Unlink ${agentDisplayName(item.kind)}`}
-                  onClick={() => onUnlinkAgent(item.kind)}
-                >
-                  Unlink
-                </button>
-              </div>
-            ))}
-            {chats.map((chat) => (
-              <button
-                type="button"
-                className="agent-link-group agent-link-forge"
-                key={chat.id}
-                aria-label={`Open chat ${chat.title}`}
-                title={`${chat.title}\n${chat.id}`}
-                onClick={() => onOpenChat?.(chat.id)}
-              >
-                <span className="agent-link-name">Forge</span>
-                <span className="agent-link-state">{shortChatTitle(chat.title)}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        <div id="chats-toolbar-actions">
-          <button
-            id="history-toolbar-btn"
-            type="button"
-            aria-label="Conversation history"
-            aria-expanded={historyExpanded}
-            title="History"
-            onClick={onToggleHistory}
-          >
-            ◷
-          </button>
-          <button
-            id="tab-new-btn"
-            type="button"
-            title="New chat"
-            aria-label="New chat"
-            onClick={onNew}
-          >
-            ＋
-          </button>
-        </div>
+        <AgentLinksStrip
+          links={links}
+          chats={chats}
+          onUnlinkAgent={onUnlinkAgent}
+          onOpenChat={onOpenChat}
+        />
+        <ChatHeaderActions
+          historyExpanded={historyExpanded}
+          onToggleHistory={onToggleHistory}
+          onNew={onNew}
+        />
       </header>
     </>
   );

@@ -709,11 +709,6 @@
       "count": 1
     }
   },
-  "webview-ui/src/components/ChatHeader.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "webview-ui/src/components/Header.tsx": {
     "complexity": {
       "count": 1
