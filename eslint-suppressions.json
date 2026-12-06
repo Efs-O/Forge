@@ -130,11 +130,6 @@
       "count": 2
     }
   },
-  "src/monitor/monitorPollers.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/sessions/requestDump.ts": {
     "complexity": {
       "count": 1

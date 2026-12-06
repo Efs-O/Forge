@@ -374,6 +374,7 @@ overlaps with an existing owner, extend the owner instead.
 | Monitor panel lifecycle and visibility polling  | `src/monitor/MonitorPanel.ts`                  |
 | Monitor panel HTML/CSP builder (inlines the sprite) | `src/monitor/monitorHtml.ts`               |
 | Monitor reading: poll and cancellation          | `src/monitor/monitorPollers.ts`                |
+| Monitor reading: the four sources and the document they assemble | `src/monitor/monitorReaders.ts`         |
 | llama.cpp slots and Prometheus metrics          | `src/monitor/llamaServerStats.ts`              |
 | The `GET /metrics`-shaped document built for a llama.cpp engine (rings for history and requests) | `src/monitor/llamaMetricsShape.ts` |
 | Strata `GET /metrics` pass-through              | `src/monitor/strataStats.ts`                   |

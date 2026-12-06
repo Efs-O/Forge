@@ -59,3 +59,10 @@ export function noStatsReaderMessage(model: string): string {
 export function noModelLoadedMessage(): string {
   return 'Nothing is loaded, so the Monitor has nothing to show. Load a model to see its numbers.';
 }
+
+/**
+ * The document a reader sends when no loaded model can be read. Silence would leave the
+ * page showing the reading of a model that is gone: it keeps the last document it was
+ * sent until a new one replaces it, so "nothing loaded" has to arrive as a document.
+ */
+export const NOTHING_LOADED: MetricsDocument = { error: noModelLoadedMessage() };
