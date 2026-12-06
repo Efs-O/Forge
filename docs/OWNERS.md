@@ -298,7 +298,7 @@ overlaps with an existing owner, extend the owner instead.
 | Concern                                         | Owner                                           |
 | ----------------------------------------------- | ----------------------------------------------- |
 | Streamed assistant turn finalization            | `src/agent/StreamedAssistantTurn.ts`            |
-| Webview state reducer (per-conversation keying) | `webview-ui/src/reducer.ts`                     |
+| Webview state reducer facade + action-family dispatch + per-action handlers | `webview-ui/src/reducer.ts` + `webview-ui/src/reducerActions.ts` + `webview-ui/src/reducerActionHandlers.ts` + `webview-ui/src/reducerActionHelpers.ts` |
 | Session snapshot reconciliation and transcript cache lifecycle | `webview-ui/src/sessionSyncReducer.ts`          |
 | Pending prompts, queue flush, and mid-turn tells | `webview-ui/src/usePendingPrompts.ts`           |
 | Fire-and-forget webview→host commands           | `webview-ui/src/hostCommands.ts`                |
