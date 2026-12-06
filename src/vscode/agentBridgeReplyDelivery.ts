@@ -3,6 +3,79 @@ import type { ForgeRequestOutcome } from '../sidebar/turn/turnOutcome';
 import { bridgeHash } from '../agentMesh/bridge/agentBridgeProtocol';
 import type { WindowBridgeCore } from './agentBridgeWindowSurface';
 
+function awaitReplyDeliveryConfirmation(params: {
+  core: WindowBridgeCore;
+  chatId: string;
+  continuation: string;
+  represented: () => boolean;
+  save: (status: 'pending' | 'represented' | 'unknown') => Promise<void>;
+  failure: (reason: string) => Promise<void>;
+  reportError: (error: unknown) => void;
+}): Promise<void> {
+  const { core, chatId, continuation, represented, save, failure, reportError } = params;
+  return new Promise<void>((resolve, reject) => {
+    let started = false;
+    const abort = (): void => {
+      core.controller.signal.removeEventListener('abort', abort);
+      if (started) {
+        resolve();
+        return;
+      }
+      void save('unknown')
+        .then(() => failure('was cancelled before startup confirmation'))
+        .then(resolve, reject);
+    };
+    core.controller.signal.addEventListener('abort', abort, { once: true });
+    const confirm = (): void => {
+      if (started) return;
+      started = true;
+      core.controller.signal.removeEventListener('abort', abort);
+      // onStarted runs AFTER prompt commit; save snapshots that actual internal
+      // user message and its represented marker together through the owner.
+      void save('represented').then(resolve, reject);
+    };
+    const ended = async (outcome: ForgeRequestOutcome): Promise<void> => {
+      core.controller.signal.removeEventListener('abort', abort);
+      if (!started && represented()) confirm(); // A busy turn claimed the result.
+      if (!started) {
+        await save('unknown');
+        await failure(
+          outcome.kind === 'failed'
+            ? `failed to start: ${outcome.error}`
+            : `ended ${outcome.kind} before startup confirmation`,
+        );
+        resolve();
+      } else if (outcome.kind !== 'completed')
+        await failure(
+          outcome.kind === 'failed' ? `failed: ${outcome.error}` : `ended ${outcome.kind}`,
+        );
+    };
+    try {
+      const pending = core.runtime.reply(chatId, continuation, confirm);
+      void pending.then(ended).catch(async (error) => {
+        core.controller.signal.removeEventListener('abort', abort);
+        const reason = error instanceof Error ? error.message : 'reply injection failed';
+        try {
+          if (!started) await save('unknown');
+          await failure(`failed: ${reason}`);
+          resolve();
+        } catch (persistError) {
+          reportError(persistError);
+          reject(persistError);
+        }
+      });
+    } catch (error) {
+      core.controller.signal.removeEventListener('abort', abort);
+      void save('unknown')
+        .then(() =>
+          failure(error instanceof Error ? `failed: ${error.message}` : 'failed before startup'),
+        )
+        .then(resolve, reject);
+    }
+    if (core.controller.signal.aborted) abort();
+  });
+}
+
 /** Pending is an attempt marker, NEVER proof that model history received the result. */
 export async function deliverBridgeReply(
   options: { core: WindowBridgeCore; sidebar: SidebarProvider; reportError(error: unknown): void },
@@ -59,65 +132,13 @@ export async function deliverBridgeReply(
   facade.recordConversationNotice(chatId, `Bridge exchange ${id} replied:\n\n${text}`);
   await save('pending'); // Crash here cannot claim history injection or cause blind wake replay.
   core.assertActive();
-  await new Promise<void>((resolve, reject) => {
-    let started = false;
-    const abort = (): void => {
-      core.controller.signal.removeEventListener('abort', abort);
-      if (started) {
-        resolve();
-        return;
-      }
-      void save('unknown')
-        .then(() => failure('was cancelled before startup confirmation'))
-        .then(resolve, reject);
-    };
-    core.controller.signal.addEventListener('abort', abort, { once: true });
-    const confirm = (): void => {
-      if (started) return;
-      started = true;
-      core.controller.signal.removeEventListener('abort', abort);
-      // onStarted runs AFTER prompt commit; save snapshots that actual internal
-      // user message and its represented marker together through the owner.
-      void save('represented').then(resolve, reject);
-    };
-    const ended = async (outcome: ForgeRequestOutcome): Promise<void> => {
-      core.controller.signal.removeEventListener('abort', abort);
-      if (!started && represented()) confirm(); // A busy turn claimed the result.
-      if (!started) {
-        await save('unknown');
-        await failure(
-          outcome.kind === 'failed'
-            ? `failed to start: ${outcome.error}`
-            : `ended ${outcome.kind} before startup confirmation`,
-        );
-        resolve();
-      } else if (outcome.kind !== 'completed')
-        await failure(
-          outcome.kind === 'failed' ? `failed: ${outcome.error}` : `ended ${outcome.kind}`,
-        );
-    };
-    try {
-      const pending = core.runtime.reply(chatId, continuation, confirm);
-      void pending.then(ended).catch(async (error) => {
-        core.controller.signal.removeEventListener('abort', abort);
-        const reason = error instanceof Error ? error.message : 'reply injection failed';
-        try {
-          if (!started) await save('unknown');
-          await failure(`failed: ${reason}`);
-          resolve();
-        } catch (persistError) {
-          options.reportError(persistError);
-          reject(persistError);
-        }
-      });
-    } catch (error) {
-      core.controller.signal.removeEventListener('abort', abort);
-      void save('unknown')
-        .then(() =>
-          failure(error instanceof Error ? `failed: ${error.message}` : 'failed before startup'),
-        )
-        .then(resolve, reject);
-    }
-    if (core.controller.signal.aborted) abort();
+  await awaitReplyDeliveryConfirmation({
+    core,
+    chatId,
+    continuation,
+    represented,
+    save,
+    failure,
+    reportError: options.reportError,
   });
 }

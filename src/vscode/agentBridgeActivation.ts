@@ -6,6 +6,7 @@ import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import type { ControlServer } from '../backend/ControlServer';
 import type { TailnetListener } from '../backend/TailnetListener';
+import type { AgentBridgeConfig } from '../config/agentBridgeSchema';
 import { AgentBridgeConfigSchema, validateBridgeControlPort } from '../config/agentBridgeSchema';
 import { busPaths } from '../agentMesh/bus/agentBus';
 import { BridgeId } from '../agentMesh/bridge/agentBridgeProtocol';
@@ -35,6 +36,237 @@ export interface AgentBridgeActivationOptions {
   checkpoints: CheckpointStack;
   controlServer: ControlServer;
 }
+interface BridgeActivationState {
+  options: AgentBridgeActivationOptions;
+  log: ReturnType<typeof getLogger>;
+  markers: Map<string, BridgeMarker>;
+  pendingLaunches: Set<string>;
+  ambiguousCliCustody: boolean;
+  core: WindowBridgeCore | undefined;
+  listener: TailnetListener | undefined;
+  bound: boolean;
+  key: string;
+  disposed: boolean;
+  sweepTimer: ReturnType<typeof setInterval> | undefined;
+  surface: AgentBridgeWindowSurface;
+  vault?: ReturnType<typeof registerAgentBridgeSetup>;
+  reportError: (error: unknown) => void;
+  refreshCustody: () => boolean;
+}
+
+function stopBridgeRuntime(state: BridgeActivationState): void {
+  if (state.sweepTimer) clearInterval(state.sweepTimer);
+  state.sweepTimer = undefined;
+  if (state.core) {
+    state.core.dispatch.dispose();
+    state.core.controller.abort();
+    state.core.runtime.dispose();
+    if (state.bound) {
+      try {
+        state.core.store.revoke();
+      } catch (error) {
+        state.reportError(error);
+      }
+    }
+  }
+  state.listener?.dispose();
+  state.listener = undefined;
+  state.bound = false;
+  state.core = undefined;
+  state.pendingLaunches.clear();
+  state.key = '';
+}
+
+function handleBridgeBound(params: {
+  state: BridgeActivationState;
+  current: WindowBridgeCore;
+  owner: ReturnType<typeof getHostIdentity> & { windowId: string; generation: number };
+  assertOwner: () => void;
+  assertActive: () => void;
+  setReady: (value: boolean) => void;
+  value: boolean;
+}): void {
+  const { state, current, owner, assertOwner, assertActive, setReady, value } = params;
+  if (state.core !== current) return;
+  state.bound = value;
+  if (!value) {
+    setReady(false);
+    if (state.sweepTimer) clearInterval(state.sweepTimer);
+    state.sweepTimer = undefined;
+    return;
+  }
+  try {
+    current.store.recover(
+      (previous) =>
+        previous.windowId === owner.windowId &&
+        previous.generation === owner.generation &&
+        isHostAlive(previous),
+    );
+  } catch (error) {
+    state.reportError(error);
+    if (state.core === current) stopBridgeRuntime(state);
+    return;
+  }
+  void hydrateBridgeControllerSessions(
+    busPaths().root,
+    current.store,
+    state.options.sidebar,
+    assertOwner,
+  )
+    .then(() => {
+      assertOwner();
+      state.ambiguousCliCustody = restoreBridgeProvenance(
+        busPaths().root,
+        state.options.sidebar,
+        state.markers,
+      );
+      sweepBridgeNamespaces(busPaths().root, current.store, assertOwner);
+      setReady(true);
+      state.surface.resume(current);
+      state.sweepTimer = setInterval(() => {
+        try {
+          assertActive();
+          sweepBridgeNamespaces(busPaths().root, current.store, assertOwner);
+        } catch (error) {
+          state.reportError(error);
+        }
+      }, 3_600_000);
+      state.sweepTimer.unref?.();
+    })
+    .catch((error) => {
+      state.reportError(error);
+      if (state.core === current) stopBridgeRuntime(state);
+    });
+}
+
+function startBridgeRuntime(
+  state: BridgeActivationState,
+  config: AgentBridgeConfig,
+  pairing: NonNullable<ReturnType<typeof registerAgentBridgeSetup>['pairing']>,
+): void {
+  const vault = state.vault;
+  if (!vault) return;
+  const { options, surface, markers, pendingLaunches, reportError, log } = state;
+  let ready = false;
+  const generation = vault.generation;
+  const controller = new AbortController();
+  const owner = { ...getHostIdentity(), windowId: randomUUID(), generation };
+  const assertOwner = (): void => {
+    if (
+      state.disposed ||
+      !state.bound ||
+      state.core !== current ||
+      controller.signal.aborted ||
+      generation !== vault.generation ||
+      vault.pairing?.pair_id !== pairing.pair_id ||
+      !options.getConfig().agent_bridge?.enabled
+    ) {
+      throw new Error('Bridge is not the active bound owner for this pairing generation.');
+    }
+    validateBridgeControlPort(config, options.controlServer.status().port);
+  };
+  const assertActive = (): void => {
+    assertOwner();
+    if (!ready) throw new Error('Bridge owner recovery is still in progress.');
+  };
+  const store = new AgentBridgeStore(busPaths().root, pairing.pair_id, owner, () => {
+    if (!state.bound || state.core !== current) {
+      throw new Error('Only this bound bridge owner generation may mutate its journal.');
+    }
+  });
+  const runtime = createBridgeWindowRuntime({
+    sidebar: options.sidebar,
+    checkpoints: options.checkpoints,
+    getConfig: options.getConfig,
+    store,
+    marker: (id) => surface.marker(id),
+    assertActive,
+    reportError,
+    rememberSession: (id, marker) => {
+      markers.set(`codex:${id}`, marker);
+    },
+    pendingLaunch: (id, pending) => {
+      if (pending) pendingLaunches.add(id);
+      else pendingLaunches.delete(id);
+    },
+  });
+  const client = new AgentBridgeClient({ context: () => ({ config, pairing }), assertActive });
+  const sender = new AgentBridgeSender(client, store);
+  const dispatch = new AgentBridgeDispatch({
+    config: () => config,
+    pairing: () => pairing,
+    store,
+    runtime: runtime.runtime,
+    assertActive,
+    reportError,
+    maxMessageChars: () => options.getConfig().remote?.max_message_chars ?? 16_000,
+  });
+  const current: WindowBridgeCore = {
+    config,
+    pair: pairing,
+    store,
+    runtime,
+    client,
+    sender,
+    dispatch,
+    controller,
+    assertActive,
+  };
+  state.core = current;
+  state.listener = createAgentBridgeServer({
+    config,
+    controlPort: options.controlServer.status().port,
+    pairing,
+    ownerWindowId: owner.windowId,
+    store,
+    dispatch,
+    assertActive,
+    targets: () => surface.receivingTargets(current),
+    log,
+    onBound: (value) =>
+      handleBridgeBound({
+        state,
+        current,
+        owner,
+        assertOwner,
+        assertActive,
+        setReady: (nextReady) => {
+          ready = nextReady;
+        },
+        value,
+      }),
+  });
+}
+
+function applyBridgeConfig(state: BridgeActivationState): void {
+  const vault = state.vault;
+  if (state.disposed || !vault) return;
+  try {
+    const config = AgentBridgeConfigSchema.parse(state.options.getConfig().agent_bridge ?? {});
+    const pairing = vault.pairing;
+    if (
+      !config.enabled ||
+      !pairing ||
+      !config.workspace ||
+      thisWindowHostedElsewhere() ||
+      !sameRoot(config.workspace.root, state.options.workspaceRoot)
+    ) {
+      stopBridgeRuntime(state);
+      return;
+    }
+    validatePairingWorkspace(pairing, config);
+    validateBridgeControlPort(config, state.options.controlServer.status().port);
+    const nextKey = JSON.stringify([config, pairing.pair_id, vault.generation]);
+    if (nextKey === state.key && state.listener) return;
+    stopBridgeRuntime(state);
+    state.key = nextKey;
+    startBridgeRuntime(state, config, pairing);
+  } catch (error) {
+    stopBridgeRuntime(state);
+    state.reportError(error);
+  }
+}
+
 /** Register inert surfaces first; network and journal activity need enabled+paired+right workspace. */
 export function activateAgentBridge(options: AgentBridgeActivationOptions): {
   applyConfig(): void;
@@ -48,26 +280,22 @@ export function activateAgentBridge(options: AgentBridgeActivationOptions): {
   };
   const markers = new Map<string, BridgeMarker>();
   const pendingLaunches = new Set<string>();
-  let ambiguousCliCustody = false;
   const refreshCustody = (): boolean => {
     try {
-      ambiguousCliCustody = restoreBridgeProvenance(busPaths().root, options.sidebar, markers);
+      state.ambiguousCliCustody = restoreBridgeProvenance(
+        busPaths().root,
+        options.sidebar,
+        markers,
+      );
     } catch (error) {
-      ambiguousCliCustody = true;
+      state.ambiguousCliCustody = true;
       reportError(error);
     }
-    return ambiguousCliCustody;
+    return state.ambiguousCliCustody;
   };
-  // Read-only provenance recovery also applies while networking is disabled.
-  refreshCustody();
-  let core: WindowBridgeCore | undefined;
-  let listener: TailnetListener | undefined;
-  let bound = false;
-  let key = '';
-  let disposed = false;
-  let sweepTimer: ReturnType<typeof setInterval> | undefined;
+  const stateRef: { current?: BridgeActivationState } = {};
   const surface = new AgentBridgeWindowSurface({
-    core: () => core,
+    core: () => stateRef.current?.core,
     sidebar: options.sidebar,
     getConfig: options.getConfig,
     markers,
@@ -75,177 +303,28 @@ export function activateAgentBridge(options: AgentBridgeActivationOptions): {
     refreshCustody,
     reportError,
   });
-  const registration = registerBridgeSurface(surface);
-  const stop = (): void => {
-    if (sweepTimer) clearInterval(sweepTimer);
-    sweepTimer = undefined;
-    if (core) {
-      core.dispatch.dispose();
-      core.controller.abort();
-      core.runtime.dispose();
-      if (bound)
-        try {
-          core.store.revoke();
-        } catch (error) {
-          reportError(error);
-        }
-    }
-    listener?.dispose();
-    listener = undefined;
-    bound = false;
-    core = undefined;
-    pendingLaunches.clear();
-    key = '';
+  const state: BridgeActivationState = {
+    options,
+    log,
+    markers,
+    pendingLaunches,
+    ambiguousCliCustody: false,
+    core: undefined,
+    listener: undefined,
+    bound: false,
+    key: '',
+    disposed: false,
+    sweepTimer: undefined,
+    surface,
+    reportError,
+    refreshCustody,
   };
-  const applyConfig = (): void => {
-    if (disposed) return;
-    try {
-      const config = AgentBridgeConfigSchema.parse(options.getConfig().agent_bridge ?? {});
-      const pairing = vault.pairing;
-      if (
-        !config.enabled ||
-        !pairing ||
-        !config.workspace ||
-        thisWindowHostedElsewhere() ||
-        !sameRoot(config.workspace.root, options.workspaceRoot)
-      ) {
-        stop();
-        return;
-      }
-      validatePairingWorkspace(pairing, config);
-      validateBridgeControlPort(config, options.controlServer.status().port);
-      const nextKey = JSON.stringify([config, pairing.pair_id, vault.generation]);
-      if (nextKey === key && listener) return;
-      stop();
-      key = nextKey;
-      let ready = false;
-      const generation = vault.generation;
-      const controller = new AbortController();
-      const owner = { ...getHostIdentity(), windowId: randomUUID(), generation };
-      const assertOwner = (): void => {
-        if (
-          disposed ||
-          !bound ||
-          core !== current ||
-          controller.signal.aborted ||
-          generation !== vault.generation ||
-          vault.pairing?.pair_id !== pairing.pair_id ||
-          !options.getConfig().agent_bridge?.enabled
-        )
-          throw new Error('Bridge is not the active bound owner for this pairing generation.');
-        validateBridgeControlPort(config, options.controlServer.status().port);
-      };
-      const assertActive = (): void => {
-        assertOwner();
-        if (!ready) throw new Error('Bridge owner recovery is still in progress.');
-      };
-      const store = new AgentBridgeStore(busPaths().root, pairing.pair_id, owner, () => {
-        if (!bound || core !== current)
-          throw new Error('Only this bound bridge owner generation may mutate its journal.');
-      });
-      const runtime = createBridgeWindowRuntime({
-        sidebar: options.sidebar,
-        checkpoints: options.checkpoints,
-        getConfig: options.getConfig,
-        store,
-        marker: (id) => surface.marker(id),
-        assertActive,
-        reportError,
-        rememberSession: (id, marker) => {
-          markers.set(`codex:${id}`, marker);
-        },
-        pendingLaunch: (id, pending) => {
-          if (pending) pendingLaunches.add(id);
-          else pendingLaunches.delete(id);
-        },
-      });
-      const client = new AgentBridgeClient({ context: () => ({ config, pairing }), assertActive });
-      const sender = new AgentBridgeSender(client, store);
-      const dispatch = new AgentBridgeDispatch({
-        config: () => config,
-        pairing: () => pairing,
-        store,
-        runtime: runtime.runtime,
-        assertActive,
-        reportError,
-        maxMessageChars: () => options.getConfig().remote?.max_message_chars ?? 16_000,
-      });
-      const current: WindowBridgeCore = {
-        config,
-        pair: pairing,
-        store,
-        runtime,
-        client,
-        sender,
-        dispatch,
-        controller,
-        assertActive,
-      };
-      core = current;
-      listener = createAgentBridgeServer({
-        config,
-        controlPort: options.controlServer.status().port,
-        pairing,
-        ownerWindowId: owner.windowId,
-        store,
-        dispatch,
-        assertActive,
-        targets: () => surface.receivingTargets(current),
-        log,
-        onBound: (value) => {
-          if (core !== current) return;
-          bound = value;
-          if (!value) {
-            ready = false;
-            if (sweepTimer) clearInterval(sweepTimer);
-            sweepTimer = undefined;
-            return;
-          }
-          try {
-            store.recover(
-              (previous) =>
-                previous.windowId === owner.windowId &&
-                previous.generation === owner.generation &&
-                isHostAlive(previous),
-            );
-          } catch (error) {
-            reportError(error);
-            if (core === current) stop();
-            return;
-          }
-          void hydrateBridgeControllerSessions(busPaths().root, store, options.sidebar, assertOwner)
-            .then(() => {
-              assertOwner();
-              ambiguousCliCustody = restoreBridgeProvenance(
-                busPaths().root,
-                options.sidebar,
-                markers,
-              );
-              sweepBridgeNamespaces(busPaths().root, store, assertOwner);
-              ready = true;
-              surface.resume(current);
-              sweepTimer = setInterval(() => {
-                try {
-                  assertActive();
-                  sweepBridgeNamespaces(busPaths().root, store, assertOwner);
-                } catch (error) {
-                  reportError(error);
-                }
-              }, 3_600_000);
-              sweepTimer.unref?.();
-            })
-            .catch((error) => {
-              reportError(error);
-              if (core === current) stop();
-            });
-        },
-      });
-    } catch (error) {
-      stop();
-      reportError(error);
-    }
-  };
-  const vault = registerAgentBridgeSetup(
+  stateRef.current = state;
+  // Read-only provenance recovery also applies while networking is disabled.
+  state.refreshCustody();
+  const registration = registerBridgeSurface(state.surface);
+  const applyConfig = () => applyBridgeConfig(state);
+  state.vault = registerAgentBridgeSetup(
     options.context,
     () => AgentBridgeConfigSchema.parse(options.getConfig().agent_bridge ?? {}),
     applyConfig,
@@ -258,7 +337,7 @@ export function activateAgentBridge(options: AgentBridgeActivationOptions): {
         prompt: 'Full bridge exchange UUID. The complete result must already have been collected.',
       });
       if (!id) return;
-      await surface.acknowledge(
+      await state.surface.acknowledge(
         options.sidebar.getHostFacade().status().activeConversationId,
         BridgeId.parse(id),
       );
@@ -270,9 +349,9 @@ export function activateAgentBridge(options: AgentBridgeActivationOptions): {
   const wiring = {
     applyConfig,
     dispose: () => {
-      if (disposed) return;
-      stop();
-      disposed = true;
+      if (state.disposed) return;
+      stopBridgeRuntime(state);
+      state.disposed = true;
       registration.dispose();
     },
   };
