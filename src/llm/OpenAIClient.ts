@@ -107,6 +107,385 @@ function hasTerminalFinishReason(finishReason: string | null | undefined): finis
   return typeof finishReason === 'string' && finishReason.trim().length > 0;
 }
 
+interface OpenAIStreamSession {
+  model: string;
+  clientClock: ReturnType<typeof createRequestClientClock>;
+  reporter: ReturnType<typeof createRequestStatsReporter>;
+  watchdog: StreamWatchdog | undefined;
+  toolCalls: StreamedToolCallAccumulator;
+  handlers: StreamHandlers;
+  terminalFinishReason: string | null;
+  textChars: number;
+  reasoningChars: number;
+  sseFrameCount: number;
+  streamSummary: () => string;
+  complete: (finishReason: string | null) => void;
+  fail: (error: Error) => void;
+  raiseIncompleteCall: (reason: string | null, strict: boolean) => boolean;
+}
+
+async function handleHttpErrorResponse(
+  response: Response,
+  model: string,
+  requestId: number,
+  target: string,
+  fail: (error: Error) => void,
+): Promise<void> {
+  const body = await response.text().catch(() => '');
+  const boundedBody = body.length > 4_000 ? `${body.slice(0, 4_000)}…` : body;
+  const msg = `HTTP ${response.status}: ${boundedBody}`;
+  log.error(`[OpenAIClient] request failed id=${requestId} target=${target} — ${msg}`);
+  // llama-server answers 500 when its chat parser chokes on output that
+  // stopped mid-argument. That is a size problem, not a protocol problem —
+  // hand the caller a typed truncation so it retries smaller instead of
+  // deciding the model cannot do native tool calls.
+  if (isTruncationParseError(body)) {
+    const column = parseErrorColumn(body);
+    fail(
+      new ToolCallTruncatedError({
+        finishReason: 'length',
+        ...(column !== undefined ? { approxBytes: column } : {}),
+        message: msg,
+      }),
+    );
+    return;
+  }
+  // Same server, same 500, different cause: no mmproj. Nothing to retry.
+  if (isImageUnsupportedError(body)) {
+    fail(new Error(imageUnsupportedMessage(model, response.status)));
+    return;
+  }
+  fail(new Error(msg));
+}
+
+async function fetchStreamReader(params: {
+  requestUrl: string;
+  headers: Record<string, string>;
+  requestBody: string;
+  model: string;
+  requestId: number;
+  target: string;
+  startedAt: number;
+  signal: AbortSignal | undefined;
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response>;
+  complete: (finishReason: string | null) => void;
+  fail: (error: Error) => void;
+}): Promise<ReadableStreamDefaultReader<Uint8Array> | undefined> {
+  const headerWatchdog = setTimeout(() => {
+    log.warn(
+      `[OpenAIClient] request still waiting for response headers id=${params.requestId} ` +
+        `target=${params.target} elapsed_ms=${Date.now() - params.startedAt}`,
+    );
+  }, 15_000);
+  let response: Response;
+  try {
+    response = await params.fetchImpl(params.requestUrl, {
+      method: 'POST',
+      headers: params.headers,
+      body: params.requestBody,
+      signal: params.signal ?? null,
+    });
+  } catch (err) {
+    clearTimeout(headerWatchdog);
+    if (err instanceof Error && err.name === 'AbortError') {
+      log.info(
+        `[OpenAIClient] request aborted id=${params.requestId} elapsed_ms=${Date.now() - params.startedAt}`,
+      );
+      params.complete('cancelled');
+    } else {
+      log.error(
+        `[OpenAIClient] request transport failure id=${params.requestId} ` +
+          `elapsed_ms=${Date.now() - params.startedAt}`,
+        err,
+      );
+      params.fail(withDescribedCause(err));
+    }
+    return undefined;
+  }
+  clearTimeout(headerWatchdog);
+
+  log.info(
+    `[OpenAIClient] response headers id=${params.requestId} status=${response.status} ` +
+      `content_type=${response.headers.get('content-type') ?? '?'} ` +
+      `elapsed_ms=${Date.now() - params.startedAt}`,
+  );
+  if (!response.ok) {
+    await handleHttpErrorResponse(
+      response,
+      params.model,
+      params.requestId,
+      params.target,
+      params.fail,
+    );
+    return undefined;
+  }
+  if (!response.body) {
+    log.error(`[OpenAIClient] response body missing id=${params.requestId}`);
+    params.fail(new Error('Response body is null'));
+    return undefined;
+  }
+  return response.body.getReader();
+}
+
+function handleSseErrorFrame(
+  framed: NonNullable<StreamFrame['error']>,
+  session: OpenAIStreamSession,
+): void {
+  const detail = framed.message ?? JSON.stringify(framed);
+  log.error(`[OpenAIClient] stream error frame ${session.streamSummary()} — ${detail}`);
+  if (isTruncationParseError(detail)) {
+    const column = parseErrorColumn(detail);
+    session.fail(
+      new ToolCallTruncatedError({
+        finishReason: 'length',
+        ...(column !== undefined ? { approxBytes: column } : {}),
+        message: detail,
+      }),
+    );
+  } else if (isImageUnsupportedError(detail)) {
+    // No status: the stream is already HTTP 200 and the frame carries none.
+    session.fail(new Error(imageUnsupportedMessage(session.model)));
+  } else {
+    session.fail(new Error(detail));
+  }
+}
+
+function emitChoiceDelta(
+  choice: NonNullable<StreamFrame['choices']>[number],
+  session: OpenAIStreamSession,
+): boolean {
+  const delta = choice.delta;
+  const content = typeof delta?.content === 'string' ? delta.content : '';
+  if (content.length > 0) {
+    session.watchdog?.delta('content');
+    session.clientClock.firstToken();
+    session.textChars += content.length;
+    session.handlers.onToken(content);
+  }
+  // Content and reasoning are separate channels, so a single delta can
+  // carry both; the old `if / else if` dropped the reasoning half of the
+  // pair. The two reasoning spellings are alternatives, never both, so
+  // one provider's text is never counted or emitted twice.
+  const reasoning =
+    typeof delta?.reasoning_content === 'string' && delta.reasoning_content.length > 0
+      ? delta.reasoning_content
+      : typeof delta?.reasoning === 'string' && delta.reasoning.length > 0
+        ? delta.reasoning
+        : '';
+  if (reasoning.length > 0) {
+    session.watchdog?.delta('reasoning');
+    session.clientClock.firstToken();
+    session.reasoningChars += reasoning.length;
+    if (session.handlers.onReasoning) session.handlers.onReasoning(reasoning);
+    else session.handlers.onToken(reasoning);
+  }
+
+  // Accumulate streamed tool_call fragments by index.
+  const deltaToolCalls = (choice.delta as { tool_calls?: ToolCallDelta[] }).tool_calls;
+  if (deltaToolCalls) {
+    if (StreamedToolCallAccumulator.carriesArguments(deltaToolCalls)) {
+      session.watchdog?.delta('tool_args');
+    }
+    session.toolCalls.apply(deltaToolCalls);
+  }
+
+  if (hasTerminalFinishReason(choice.finish_reason)) {
+    // A `length` finish with tool deltas still in flight means generation
+    // hit the output ceiling mid-arguments. Flushing that dispatched a
+    // half-written call — in practice `{}` — which the dispatcher then
+    // reported as malformed, hiding the real cause. Args that still parse
+    // are complete and safe to flush, whatever the finish reason says.
+    if (session.raiseIncompleteCall(choice.finish_reason, choice.finish_reason === 'length')) {
+      return true;
+    }
+    // Ollama often emits finish_reason "stop" on the terminal chunk even when tool_calls
+    // were streamed (OpenAI-style servers usually send "tool_calls"). Flush whenever we
+    // have accumulated tool deltas so Forge can still dispatch native tools.
+    session.toolCalls.flush();
+    session.terminalFinishReason = choice.finish_reason;
+  }
+  return false;
+}
+
+function processSseLine(trimmed: string, session: OpenAIStreamSession): 'continue' | 'done' {
+  // llama-server reports a late failure as an SSE frame, sometimes on an
+  // `error:` line rather than `data:`. Skipping those ended the turn in
+  // silence — no tokens, no message, no error.
+  const isErrorLine = trimmed.startsWith('error:');
+  if (!trimmed.startsWith('data:') && !isErrorLine) return 'continue';
+
+  const data = trimmed.slice(isErrorLine ? 6 : 5).trim();
+  session.sseFrameCount += 1;
+  session.clientClock.chunk();
+  if (data === '[DONE]') {
+    // Some backends (notably Ollama OpenAI-compat) end streams here without a prior
+    // finish_reason chunk carrying tool_calls — flush any accumulated deltas first.
+    if (session.raiseIncompleteCall(session.terminalFinishReason, false)) return 'done';
+    session.toolCalls.flush();
+    log.info(`[OpenAIClient] stream done ${session.streamSummary()}`);
+    session.complete(session.terminalFinishReason);
+    return 'done';
+  }
+
+  let chunk: StreamFrame;
+  try {
+    const parsed = parseJsonValue(data);
+    if (!isStreamFrame(parsed)) throw new Error('frame is not an object');
+    chunk = parsed;
+  } catch {
+    session.fail(
+      new Error(
+        `OpenAI-compatible stream sent malformed JSON (${data.slice(0, 200)}); the reply was stopped there.`,
+      ),
+    );
+    return 'done';
+  }
+
+  // Error frames carry no `choices`, so the old `if (!choice) continue`
+  // discarded them. Check before that guard, not after.
+  if (chunk.error) {
+    handleSseErrorFrame(chunk.error, session);
+    return 'done';
+  }
+
+  const usage = chunk.usage;
+  if (usage !== undefined) session.reporter.setUsage(usage);
+  if (chunk.timings !== undefined) session.reporter.setTimings(chunk.timings);
+  if (
+    usage &&
+    Number.isFinite(usage.prompt_tokens) &&
+    Number.isFinite(usage.completion_tokens) &&
+    Number.isFinite(usage.total_tokens)
+  ) {
+    session.handlers.onUsage?.(usage);
+  }
+
+  const choice = chunk.choices?.[0];
+  if (!choice) return 'continue';
+  return emitChoiceDelta(choice, session) ? 'done' : 'continue';
+}
+
+async function readChatCompletionStream(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  session: OpenAIStreamSession,
+  counters: { readCount: number; bytesRead: number },
+): Promise<void> {
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.byteLength > 0) session.clientClock.firstByte();
+      counters.readCount += 1;
+      counters.bytesRead += value.byteLength;
+      session.watchdog?.activity();
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        if (processSseLine(line.trim(), session) === 'done') return;
+      }
+    }
+    if (session.watchdog?.stalled) return;
+    // Stream ended without [DONE] or a terminal finish_reason (server crash or
+    // dropped connection) — settle anyway so the agent loop never hangs.
+    if (session.raiseIncompleteCall(session.terminalFinishReason, false)) return;
+    session.toolCalls.flush();
+    log.warn(`[OpenAIClient] stream ended without terminal frame ${session.streamSummary()}`);
+    session.complete(session.terminalFinishReason);
+  } catch (err) {
+    if (session.watchdog?.stalled) return;
+    if (err instanceof Error && err.name === 'AbortError') {
+      log.info(`[OpenAIClient] stream aborted ${session.streamSummary()}`);
+      session.complete('cancelled');
+    } else {
+      log.error(`[OpenAIClient] stream failure ${session.streamSummary()}`, err);
+      session.fail(withDescribedCause(err));
+    }
+  } finally {
+    session.watchdog?.stop();
+    reader.releaseLock();
+  }
+}
+
+function createOpenAIStreamSession(params: {
+  model: string;
+  requestId: number;
+  startedAt: number;
+  requestBody: string;
+  requestUrl: string;
+  handlers: StreamHandlers;
+  signal: AbortSignal | undefined;
+  counters: { readCount: number; bytesRead: number };
+}): OpenAIStreamSession {
+  const clientClock = createRequestClientClock();
+  const reporter = createRequestStatsReporter({
+    body: params.requestBody,
+    url: params.requestUrl,
+    model: params.model,
+    sentAtMs: Date.now(),
+    clientClock,
+    handler: params.handlers.onRequestStats,
+    isAborted: () => Boolean(params.signal?.aborted),
+    onCallbackError: (error) =>
+      log.warn(
+        `[OpenAIClient] request stats callback failed id=${params.requestId}: ` +
+          `${error instanceof Error ? error.message : String(error)}`,
+      ),
+  });
+  const session: OpenAIStreamSession = {
+    model: params.model,
+    clientClock,
+    reporter,
+    watchdog: undefined,
+    toolCalls: new StreamedToolCallAccumulator(
+      params.handlers.onToolCallProgress,
+      params.handlers.onToolCalls,
+    ),
+    handlers: params.handlers,
+    terminalFinishReason: null,
+    textChars: 0,
+    reasoningChars: 0,
+    sseFrameCount: 0,
+    streamSummary: () =>
+      `id=${params.requestId} elapsed_ms=${Date.now() - params.startedAt} ` +
+      `ttfb_ms=${session.watchdog?.ttfbMs ?? '?'} reads=${params.counters.readCount} ` +
+      `sse_frames=${session.sseFrameCount} bytes=${params.counters.bytesRead} text_chars=${session.textChars} ` +
+      `reasoning_chars=${session.reasoningChars} tool_deltas=${session.toolCalls.deltas} ` +
+      `finish_reason=${session.terminalFinishReason ?? '?'}`,
+    complete: (finishReason) => {
+      if (finishReason) session.terminalFinishReason = finishReason;
+      reporter.complete(finishReason);
+      params.handlers.onDone(finishReason);
+    },
+    fail: (error) => {
+      reporter.fail(error);
+      params.handlers.onError(error);
+    },
+    raiseIncompleteCall: (reason, strict) => {
+      const cut = session.toolCalls.incompleteCall(strict);
+      if (!cut) return false;
+      log.warn(
+        `[OpenAIClient] truncated tool call ${session.streamSummary()} ` +
+          `tool=${cut.name || '?'} approx_arg_chars=${cut.arguments.length}`,
+      );
+      session.fail(
+        new ToolCallTruncatedError({
+          toolName: cut.name,
+          toolCallId: cut.id,
+          partialArguments: cut.arguments,
+          ...(reason ? { finishReason: reason } : {}),
+        }),
+      );
+      return true;
+    },
+  };
+  return session;
+}
+
 /**
  * Sends a streaming chat completion request to an OpenAI-compatible endpoint
  * and dispatches tokens via callbacks. Uses native fetch + ReadableStream — no
@@ -133,319 +512,44 @@ export async function streamChatCompletion(
       `tools=${request.tools?.length ?? 0} max_tokens=${request.max_tokens ?? '?'} ` +
       `reasoning_effort=${request.reasoning_effort ?? '?'}`,
   );
-  let response: Response;
-  const headerWatchdog = setTimeout(() => {
-    log.warn(
-      `[OpenAIClient] request still waiting for response headers id=${requestId} ` +
-        `target=${target} elapsed_ms=${Date.now() - startedAt}`,
-    );
-  }, 15_000);
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
-  const sentAtMs = Date.now();
-  const clientClock = createRequestClientClock();
-  let terminalFinishReason: string | null = null;
-  const reporter = createRequestStatsReporter({
-    body: requestBody,
-    url: requestUrl,
+  const counters = { readCount: 0, bytesRead: 0 };
+  const session = createOpenAIStreamSession({
     model: request.model,
-    sentAtMs,
-    clientClock,
-    handler: handlers.onRequestStats,
-    isAborted: () => Boolean(signal?.aborted),
-    onCallbackError: (error) =>
-      log.warn(
-        `[OpenAIClient] request stats callback failed id=${requestId}: ` +
-          `${error instanceof Error ? error.message : String(error)}`,
-      ),
+    requestId,
+    startedAt,
+    requestBody,
+    requestUrl,
+    handlers,
+    signal,
+    counters,
   });
-  const complete = (finishReason: string | null): void => {
-    if (finishReason) terminalFinishReason = finishReason;
-    reporter.complete(finishReason);
-    handlers.onDone(finishReason);
-  };
-  const fail = (error: Error): void => {
-    reporter.fail(error);
-    handlers.onError(error);
-  };
-  try {
-    response = await fetchImpl(requestUrl, {
-      method: 'POST',
-      headers,
-      body: requestBody,
-      signal: signal ?? null,
-    });
-  } catch (err) {
-    clearTimeout(headerWatchdog);
-    if (err instanceof Error && err.name === 'AbortError') {
-      log.info(
-        `[OpenAIClient] request aborted id=${requestId} elapsed_ms=${Date.now() - startedAt}`,
-      );
-      complete('cancelled');
-    } else {
-      log.error(
-        `[OpenAIClient] request transport failure id=${requestId} ` +
-          `elapsed_ms=${Date.now() - startedAt}`,
-        err,
-      );
-      fail(withDescribedCause(err));
-    }
-    return;
-  }
-  clearTimeout(headerWatchdog);
 
-  log.info(
-    `[OpenAIClient] response headers id=${requestId} status=${response.status} ` +
-      `content_type=${response.headers.get('content-type') ?? '?'} ` +
-      `elapsed_ms=${Date.now() - startedAt}`,
-  );
+  const reader = await fetchStreamReader({
+    requestUrl,
+    headers,
+    requestBody,
+    model: request.model,
+    requestId,
+    target,
+    startedAt,
+    signal,
+    fetchImpl,
+    complete: session.complete,
+    fail: session.fail,
+  });
+  if (!reader) return;
 
-  if (!response.ok) {
-    const body = await response.text().catch(() => '');
-    const boundedBody = body.length > 4_000 ? `${body.slice(0, 4_000)}…` : body;
-    const msg = `HTTP ${response.status}: ${boundedBody}`;
-    log.error(`[OpenAIClient] request failed id=${requestId} target=${target} — ${msg}`);
-    // llama-server answers 500 when its chat parser chokes on output that
-    // stopped mid-argument. That is a size problem, not a protocol problem —
-    // hand the caller a typed truncation so it retries smaller instead of
-    // deciding the model cannot do native tool calls.
-    if (isTruncationParseError(body)) {
-      const column = parseErrorColumn(body);
-      fail(
-        new ToolCallTruncatedError({
-          finishReason: 'length',
-          ...(column !== undefined ? { approxBytes: column } : {}),
-          message: msg,
-        }),
-      );
-      return;
-    }
-    // Same server, same 500, different cause: no mmproj. Nothing to retry.
-    if (isImageUnsupportedError(body)) {
-      fail(new Error(imageUnsupportedMessage(request.model, response.status)));
-      return;
-    }
-    fail(new Error(msg));
-    return;
-  }
-
-  if (!response.body) {
-    log.error(`[OpenAIClient] response body missing id=${requestId}`);
-    fail(new Error('Response body is null'));
-    return;
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let readCount = 0;
-  let sseFrameCount = 0;
-  let bytesRead = 0;
-  let textChars = 0;
-  let reasoningChars = 0;
-  const streamSummary = (): string =>
-    `id=${requestId} elapsed_ms=${Date.now() - startedAt} ` +
-    `ttfb_ms=${watchdog.ttfbMs ?? '?'} reads=${readCount} ` +
-    `sse_frames=${sseFrameCount} bytes=${bytesRead} text_chars=${textChars} ` +
-    `reasoning_chars=${reasoningChars} tool_deltas=${toolCalls.deltas} ` +
-    `finish_reason=${terminalFinishReason ?? '?'}`;
-  const watchdog = new StreamWatchdog(
+  session.watchdog = new StreamWatchdog(
     '[OpenAIClient]',
     startedAt,
-    streamSummary,
+    session.streamSummary,
     // Cannot matter: this is the watchdog giving up on a stream it is already
     // failing, and a reader that refuses to cancel changes nothing after `fail`.
     () => void reader.cancel().catch(() => undefined),
-    fail,
+    session.fail,
     createStallProbe(baseUrl, fetchImpl),
   );
-  // key = index, accumulates partial tool call fragments
-  const toolCalls = new StreamedToolCallAccumulator(
-    handlers.onToolCallProgress,
-    handlers.onToolCalls,
-  );
-
-  /**
-   * Turn an accumulated call that cannot have arrived whole into the typed
-   * recovery, whichever frame ended the stream — `[DONE]`, a terminal
-   * `finish_reason`, or the connection simply closing. `strict` is a `length`
-   * finish; see `StreamedToolCallAccumulator.incompleteCall`.
-   */
-  const raiseIncompleteCall = (reason: string | null, strict: boolean): boolean => {
-    const cut = toolCalls.incompleteCall(strict);
-    if (!cut) return false;
-    log.warn(
-      `[OpenAIClient] truncated tool call ${streamSummary()} ` +
-        `tool=${cut.name || '?'} approx_arg_chars=${cut.arguments.length}`,
-    );
-    fail(
-      new ToolCallTruncatedError({
-        toolName: cut.name,
-        toolCallId: cut.id,
-        partialArguments: cut.arguments,
-        ...(reason ? { finishReason: reason } : {}),
-      }),
-    );
-    return true;
-  };
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value.byteLength > 0) clientClock.firstByte();
-      readCount += 1;
-      bytesRead += value.byteLength;
-      watchdog.activity();
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        // llama-server reports a late failure as an SSE frame, sometimes on an
-        // `error:` line rather than `data:`. Skipping those ended the turn in
-        // silence — no tokens, no message, no error.
-        const isErrorLine = trimmed.startsWith('error:');
-        if (!trimmed.startsWith('data:') && !isErrorLine) continue;
-
-        const data = trimmed.slice(isErrorLine ? 6 : 5).trim();
-        sseFrameCount += 1;
-        clientClock.chunk();
-        if (data === '[DONE]') {
-          // Some backends (notably Ollama OpenAI-compat) end streams here without a prior
-          // finish_reason chunk carrying tool_calls — flush any accumulated deltas first.
-          if (raiseIncompleteCall(terminalFinishReason, false)) return;
-          toolCalls.flush();
-          log.info(`[OpenAIClient] stream done ${streamSummary()}`);
-          complete(terminalFinishReason);
-          return;
-        }
-
-        let chunk: StreamFrame;
-        try {
-          const parsed = parseJsonValue(data);
-          if (!isStreamFrame(parsed)) throw new Error('frame is not an object');
-          chunk = parsed;
-        } catch {
-          fail(
-            new Error(
-              `OpenAI-compatible stream sent malformed JSON (${data.slice(0, 200)}); the reply was stopped there.`,
-            ),
-          );
-          return;
-        }
-
-        // Error frames carry no `choices`, so the old `if (!choice) continue`
-        // discarded them. Check before that guard, not after.
-        const framed = chunk.error;
-        if (framed) {
-          const detail = framed.message ?? JSON.stringify(framed);
-          log.error(`[OpenAIClient] stream error frame ${streamSummary()} — ${detail}`);
-          if (isTruncationParseError(detail)) {
-            const column = parseErrorColumn(detail);
-            fail(
-              new ToolCallTruncatedError({
-                finishReason: 'length',
-                ...(column !== undefined ? { approxBytes: column } : {}),
-                message: detail,
-              }),
-            );
-          } else if (isImageUnsupportedError(detail)) {
-            // No status: the stream is already HTTP 200 and the frame carries none.
-            fail(new Error(imageUnsupportedMessage(request.model)));
-          } else {
-            fail(new Error(detail));
-          }
-          return;
-        }
-
-        const usage = chunk.usage;
-        if (usage !== undefined) reporter.setUsage(usage);
-        if (chunk.timings !== undefined) reporter.setTimings(chunk.timings);
-        if (
-          usage &&
-          Number.isFinite(usage.prompt_tokens) &&
-          Number.isFinite(usage.completion_tokens) &&
-          Number.isFinite(usage.total_tokens)
-        ) {
-          handlers.onUsage?.(usage);
-        }
-
-        const choice = chunk.choices?.[0];
-        if (!choice) continue;
-
-        const delta = choice.delta;
-        const content = typeof delta?.content === 'string' ? delta.content : '';
-        if (content.length > 0) {
-          watchdog.delta('content');
-          clientClock.firstToken();
-          textChars += content.length;
-          handlers.onToken(content);
-        }
-        // Content and reasoning are separate channels, so a single delta can
-        // carry both; the old `if / else if` dropped the reasoning half of the
-        // pair. The two reasoning spellings are alternatives, never both, so
-        // one provider's text is never counted or emitted twice.
-        const reasoning =
-          typeof delta?.reasoning_content === 'string' && delta.reasoning_content.length > 0
-            ? delta.reasoning_content
-            : typeof delta?.reasoning === 'string' && delta.reasoning.length > 0
-              ? delta.reasoning
-              : '';
-        if (reasoning.length > 0) {
-          watchdog.delta('reasoning');
-          clientClock.firstToken();
-          reasoningChars += reasoning.length;
-          if (handlers.onReasoning) handlers.onReasoning(reasoning);
-          else handlers.onToken(reasoning);
-        }
-
-        // Accumulate streamed tool_call fragments by index.
-        const deltaToolCalls = (choice.delta as { tool_calls?: ToolCallDelta[] }).tool_calls;
-        if (deltaToolCalls) {
-          if (StreamedToolCallAccumulator.carriesArguments(deltaToolCalls)) {
-            watchdog.delta('tool_args');
-          }
-          toolCalls.apply(deltaToolCalls);
-        }
-
-        if (hasTerminalFinishReason(choice.finish_reason)) {
-          // A `length` finish with tool deltas still in flight means generation
-          // hit the output ceiling mid-arguments. Flushing that dispatched a
-          // half-written call — in practice `{}` — which the dispatcher then
-          // reported as malformed, hiding the real cause. Args that still parse
-          // are complete and safe to flush, whatever the finish reason says.
-          if (raiseIncompleteCall(choice.finish_reason, choice.finish_reason === 'length')) {
-            return;
-          }
-          // Ollama often emits finish_reason "stop" on the terminal chunk even when tool_calls
-          // were streamed (OpenAI-style servers usually send "tool_calls"). Flush whenever we
-          // have accumulated tool deltas so Forge can still dispatch native tools.
-          toolCalls.flush();
-          terminalFinishReason = choice.finish_reason;
-        }
-      }
-    }
-    if (watchdog.stalled) return;
-    // Stream ended without [DONE] or a terminal finish_reason (server crash or
-    // dropped connection) — settle anyway so the agent loop never hangs.
-    if (raiseIncompleteCall(terminalFinishReason, false)) return;
-    toolCalls.flush();
-    log.warn(`[OpenAIClient] stream ended without terminal frame ${streamSummary()}`);
-    complete(terminalFinishReason);
-  } catch (err) {
-    if (watchdog.stalled) return;
-    if (err instanceof Error && err.name === 'AbortError') {
-      log.info(`[OpenAIClient] stream aborted ${streamSummary()}`);
-      complete('cancelled');
-    } else {
-      log.error(`[OpenAIClient] stream failure ${streamSummary()}`, err);
-      fail(withDescribedCause(err));
-    }
-  } finally {
-    watchdog.stop();
-    reader.releaseLock();
-  }
+  await readChatCompletionStream(reader, session, counters);
 }
