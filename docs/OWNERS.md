@@ -322,6 +322,7 @@ overlaps with an existing owner, extend the owner instead.
 | Tool call rows + expandable results (`ToolResultContent`) | `webview-ui/src/components/ToolRow.tsx` |
 | Model picker dropdown (grouped, opens upward)   | `webview-ui/src/components/ModelSelector.tsx`   |
 | History panel shell: tabs, search, resize, dismissal | `webview-ui/src/components/HistoryList.tsx`     |
+| History panel search, tabs, and scroll DOM | `webview-ui/src/components/historyPanelView.tsx` |
 | History panel rows (chat, open tab, job) and their badges | `webview-ui/src/components/HistoryChatRow.tsx` (open rows, `relativeTime`), `HistoryJobRow.tsx` |
 | What one tab of the panel shows: rows, empty, no-match | `webview-ui/src/components/HistoryTabContent.tsx` |
 | Panel row display rules: search ranking and job status | `webview-ui/src/historyFilter.ts` (title/badge metadata plus scored host results for saved text) |

@@ -743,11 +743,6 @@
       "count": 1
     }
   },
-  "webview-ui/src/components/HistoryList.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "webview-ui/src/components/HistoryTabContent.tsx": {
     "max-lines-per-function": {
       "count": 1
