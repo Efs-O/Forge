@@ -73,6 +73,147 @@ export function displayTranscriptRows(
   return buildDisplayTranscriptRows(messages, displayDiffs, dividers, questionRecords, notices);
 }
 
+function groupByClampedIndex<T>(
+  items: readonly T[],
+  messageCount: number,
+  indexOf: (item: T) => number,
+): Map<number, T[]> {
+  const byIndex = new Map<number, T[]>();
+  for (const item of items) {
+    const index = Math.min(messageCount, Math.max(0, indexOf(item)));
+    const bucket = byIndex.get(index);
+    if (bucket) bucket.push(item);
+    else byIndex.set(index, [item]);
+  }
+  return byIndex;
+}
+
+function indexDisplayArtifacts(
+  messageCount: number,
+  displayDiffs: ConversationDisplayDiff[],
+  dividers: CompactionDivider[],
+  questionRecords: ConversationDisplayQuestionRecord[],
+  notices: ConversationDisplayNotice[],
+) {
+  const diffsByToolCall = new Map<string, ConversationDisplayDiff[]>();
+  for (const diff of displayDiffs) {
+    const current = diffsByToolCall.get(diff.toolCallId);
+    if (current) current.push(diff);
+    else diffsByToolCall.set(diff.toolCallId, [diff]);
+  }
+  const dividersByIndex = groupByClampedIndex(dividers, messageCount, (d) => d.fromIndex);
+  for (const atIndex of dividersByIndex.values()) {
+    atIndex.sort((a, b) => a.generation - b.generation);
+  }
+  const noticesByIndex = groupByClampedIndex(notices, messageCount, (n) => n.messageIndex);
+  const questionRecordsByCall = new Map(
+    questionRecords.map(({ toolCallId, record }) => [toolCallId, record]),
+  );
+  return { diffsByToolCall, dividersByIndex, noticesByIndex, questionRecordsByCall };
+}
+
+function appendIndexMarkers(
+  out: DisplayTranscriptRow[],
+  notices: readonly ConversationDisplayNotice[],
+  dividers: readonly CompactionDivider[],
+): void {
+  for (const notice of notices) {
+    out.push({ role: 'system', content: notice.message, createdAt: notice.createdAt });
+  }
+  for (const divider of dividers) {
+    out.push({
+      role: 'compaction',
+      content: 'Context compacted',
+      generation: divider.generation,
+      ...(divider.source ? { source: divider.source } : {}),
+    });
+  }
+}
+
+function appendToolRowAndDiffs(
+  out: DisplayTranscriptRow[],
+  m: ChatMessage,
+  toolText: string,
+  toolDetailsByCall: Map<string, string>,
+  questionRecordsByCall: Map<string, ConversationDisplayQuestionRecord['record']>,
+  diffsByToolCall: Map<string, ConversationDisplayDiff[]>,
+): void {
+  const toolName = m.name ?? 'tool';
+  const { text: toolResult, totalChars: toolResultTotal } = capDisplayText(toolText);
+  const toolCallId = m.tool_call_id ?? '';
+  const toolTarget = toolDetailsByCall.get(toolCallId);
+  const questionRecord = questionRecordsByCall.get(toolCallId);
+  out.push({
+    role: 'tool',
+    content: `${toolName} → ${resultLabel(toolName, toolText, null)}`,
+    toolName,
+    ...(m.tool_call_id ? { toolCallId: m.tool_call_id } : {}),
+    ...(toolTarget ? { toolTarget } : {}),
+    toolResult,
+    toolResultTotal,
+    ...(questionRecord ? { questionRecord } : {}),
+    ...(isFailureResult(toolText) ? { toolIsError: true } : {}),
+    ...(typeof m.toolMs === 'number' ? { toolMs: m.toolMs } : {}),
+  });
+  for (const diff of diffsByToolCall.get(toolCallId) ?? []) {
+    out.push({
+      role: 'diff',
+      content: diff.filePath,
+      toolCallId: diff.toolCallId,
+      diffHunks: diff.hunks,
+      diffIsNew: diff.isNew,
+      diffIsDeleted: diff.isDeleted,
+    });
+  }
+}
+
+function extractRenderableChatTurn(
+  m: ChatMessage,
+): { role: 'user' | 'assistant'; content: string; reasoning: string } | undefined {
+  if (m.role !== 'user' && m.role !== 'assistant') return undefined;
+  // A user turn that carried an attachment has ARRAY content; keep its text parts.
+  const arrayText = m.role === 'user' && Array.isArray(m.content) ? textContent(m.content) : null;
+  const reasoning = typeof m.reasoning === 'string' && m.reasoning.length > 0 ? m.reasoning : '';
+  if (
+    typeof m.content !== 'string' &&
+    arrayText === null &&
+    !(m.role === 'user' && m.attachments?.length) &&
+    !(m.role === 'assistant' && reasoning.length > 0)
+  ) {
+    return undefined;
+  }
+  const content = typeof m.content === 'string' ? m.content : (arrayText ?? '');
+  return { role: m.role, content, reasoning };
+}
+
+function appendChatTurnRows(
+  out: DisplayTranscriptRow[],
+  m: ChatMessage,
+  turn: { role: 'user' | 'assistant'; content: string; reasoning: string },
+): void {
+  const { role, content, reasoning } = turn;
+  const reasoningMs = typeof m.reasoningMs === 'number' ? { reasoningMs: m.reasoningMs } : {};
+  const createdAt = typeof m.createdAt === 'number' ? { createdAt: m.createdAt } : {};
+  const suggestion =
+    role === 'assistant' && m.nextSuggestion ? { nextSuggestion: m.nextSuggestion } : {};
+  if (role === 'assistant' && content && reasoning) {
+    out.push({ role: 'assistant', content: '', reasoning, ...reasoningMs, ...createdAt });
+    out.push({ role: 'assistant', content, ...createdAt, ...suggestion });
+    return;
+  }
+  out.push({
+    role,
+    ...suggestion,
+    // A reasoning-only turn has content: null; the webview contract is string.
+    content,
+    ...createdAt,
+    ...(reasoning ? { reasoning, ...reasoningMs } : {}),
+    ...(role === 'user' && m.midTurn ? { midTurn: true } : {}),
+    ...(role === 'user' && m.agentSender ? { agentSender: m.agentSender } : {}),
+    ...(m.attachments?.length ? { attachments: m.attachments } : {}),
+  });
+}
+
 function buildDisplayTranscriptRows(
   messages: ChatMessage[],
   displayDiffs: ConversationDisplayDiff[],
@@ -81,45 +222,11 @@ function buildDisplayTranscriptRows(
   notices: ConversationDisplayNotice[] = [],
 ): DisplayTranscriptRow[] {
   const out: DisplayTranscriptRow[] = [];
-  const diffsByToolCall = new Map<string, ConversationDisplayDiff[]>();
   const toolDetailsByCall = new Map<string, string>();
-  const questionRecordsByCall = new Map(
-    questionRecords.map(({ toolCallId, record }) => [toolCallId, record]),
-  );
-  const dividersByIndex = new Map<number, CompactionDivider[]>();
-  const noticesByIndex = new Map<number, ConversationDisplayNotice[]>();
-  for (const notice of notices) {
-    const index = Math.min(messages.length, Math.max(0, notice.messageIndex));
-    const atIndex = noticesByIndex.get(index);
-    if (atIndex) atIndex.push(notice);
-    else noticesByIndex.set(index, [notice]);
-  }
-  for (const divider of dividers) {
-    const index = Math.min(messages.length, Math.max(0, divider.fromIndex));
-    const atIndex = dividersByIndex.get(index);
-    if (atIndex) atIndex.push(divider);
-    else dividersByIndex.set(index, [divider]);
-  }
-  for (const atIndex of dividersByIndex.values()) {
-    atIndex.sort((a, b) => a.generation - b.generation);
-  }
-  for (const diff of displayDiffs) {
-    const current = diffsByToolCall.get(diff.toolCallId);
-    if (current) current.push(diff);
-    else diffsByToolCall.set(diff.toolCallId, [diff]);
-  }
+  const { diffsByToolCall, dividersByIndex, noticesByIndex, questionRecordsByCall } =
+    indexDisplayArtifacts(messages.length, displayDiffs, dividers, questionRecords, notices);
   for (let index = 0; index <= messages.length; index++) {
-    for (const notice of noticesByIndex.get(index) ?? []) {
-      out.push({ role: 'system', content: notice.message, createdAt: notice.createdAt });
-    }
-    for (const divider of dividersByIndex.get(index) ?? []) {
-      out.push({
-        role: 'compaction',
-        content: 'Context compacted',
-        generation: divider.generation,
-        ...(divider.source ? { source: divider.source } : {}),
-      });
-    }
+    appendIndexMarkers(out, noticesByIndex.get(index) ?? [], dividersByIndex.get(index) ?? []);
     if (index === messages.length) break;
     const m = messages[index];
     if (m.internal) continue;
@@ -131,79 +238,18 @@ function buildDisplayTranscriptRows(
     }
     const toolText = m.role === 'tool' ? textContent(m.content) : null;
     if (m.role === 'tool' && toolText !== null) {
-      const toolName = m.name ?? 'tool';
-      const { text: toolResult, totalChars: toolResultTotal } = capDisplayText(toolText);
-      // Each lookup runs once: the value it answers is both the guard and the
-      // field, so nothing below has to assert that a hit exists.
-      const toolCallId = m.tool_call_id ?? '';
-      const toolTarget = toolDetailsByCall.get(toolCallId);
-      const questionRecord = questionRecordsByCall.get(toolCallId);
-      out.push({
-        role: 'tool',
-        content: `${toolName} → ${resultLabel(toolName, toolText, null)}`,
-        toolName,
-        ...(m.tool_call_id ? { toolCallId: m.tool_call_id } : {}),
-        ...(toolTarget ? { toolTarget } : {}),
-        toolResult,
-        toolResultTotal,
-        ...(questionRecord ? { questionRecord } : {}),
-        ...(isFailureResult(toolText) ? { toolIsError: true } : {}),
-        ...(typeof m.toolMs === 'number' ? { toolMs: m.toolMs } : {}),
-      });
-      for (const diff of diffsByToolCall.get(toolCallId) ?? []) {
-        out.push({
-          role: 'diff',
-          content: diff.filePath,
-          toolCallId: diff.toolCallId,
-          diffHunks: diff.hunks,
-          diffIsNew: diff.isNew,
-          diffIsDeleted: diff.isDeleted,
-        });
-      }
+      appendToolRowAndDiffs(
+        out,
+        m,
+        toolText,
+        toolDetailsByCall,
+        questionRecordsByCall,
+        diffsByToolCall,
+      );
       continue;
     }
-    // A user turn that carried an attachment has ARRAY content, and requiring a
-    // string here dropped it whole: after a reload the prompt text vanished
-    // from the transcript along with the image. Its text parts are renderable,
-    // so take them.
-    const arrayText = m.role === 'user' && Array.isArray(m.content) ? textContent(m.content) : null;
-    if (
-      (m.role !== 'user' && m.role !== 'assistant') ||
-      (typeof m.content !== 'string' &&
-        arrayText === null &&
-        !(m.role === 'user' && m.attachments?.length) &&
-        !(m.role === 'assistant' && typeof m.reasoning === 'string' && m.reasoning.length > 0))
-    ) {
-      continue;
-    }
-    const content = typeof m.content === 'string' ? m.content : (arrayText ?? '');
-    const reasoning = typeof m.reasoning === 'string' && m.reasoning.length > 0 ? m.reasoning : '';
-    // The final answer can follow streamed reasoning in the same model turn.
-    // The ordinary message renderer intentionally shows answer text only, so
-    // preserve the thought as its own Thinking row rather than losing it when
-    // session sync replaces the live stream.
-    // The span belongs to the thought, so on a split turn it rides the reasoning
-    // half - the answer half never reasoned.
-    const reasoningMs = typeof m.reasoningMs === 'number' ? { reasoningMs: m.reasoningMs } : {};
-    const createdAt = typeof m.createdAt === 'number' ? { createdAt: m.createdAt } : {};
-    const suggestion =
-      m.role === 'assistant' && m.nextSuggestion ? { nextSuggestion: m.nextSuggestion } : {};
-    if (m.role === 'assistant' && content && reasoning) {
-      out.push({ role: 'assistant', content: '', reasoning, ...reasoningMs, ...createdAt });
-      out.push({ role: 'assistant', content, ...createdAt, ...suggestion });
-      continue;
-    }
-    out.push({
-      role: m.role,
-      ...suggestion,
-      // A reasoning-only turn has content: null; the webview contract is string.
-      content,
-      ...(m.role === 'user' || m.role === 'assistant' ? createdAt : {}),
-      ...(reasoning ? { reasoning, ...reasoningMs } : {}),
-      ...(m.role === 'user' && m.midTurn ? { midTurn: true } : {}),
-      ...(m.role === 'user' && m.agentSender ? { agentSender: m.agentSender } : {}),
-      ...(m.attachments?.length ? { attachments: m.attachments } : {}),
-    });
+    const turn = extractRenderableChatTurn(m);
+    if (turn) appendChatTurnRows(out, m, turn);
   }
   return out;
 }
@@ -234,22 +280,11 @@ export function countDisplayMessages(
       if (textContent(m.content) !== null) count += diffsByToolCall.get(m.tool_call_id ?? '') ?? 0;
       continue;
     }
-    if (m.role !== 'user' && m.role !== 'assistant') continue;
-    const hasReasoning = typeof m.reasoning === 'string' && m.reasoning.length > 0;
-    // Mirrors the attachment-carrying user turn the projection now keeps: its
-    // content is an array, and it still counts for one row.
-    const arrayText = m.role === 'user' && Array.isArray(m.content) ? textContent(m.content) : null;
-    if (
-      typeof m.content !== 'string' &&
-      arrayText === null &&
-      !(m.role === 'user' && m.attachments?.length) &&
-      !(m.role === 'assistant' && hasReasoning)
-    ) {
-      continue;
-    }
-    const content = typeof m.content === 'string' ? m.content : '';
+    const turn = extractRenderableChatTurn(m);
+    if (!turn) continue;
     // A split turn (streamed thought followed by the answer) emits two rows.
-    count += m.role === 'assistant' && content && hasReasoning ? 2 : 1;
+    const rawContent = typeof m.content === 'string' ? m.content : '';
+    count += turn.role === 'assistant' && rawContent && turn.reasoning ? 2 : 1;
   }
   return count;
 }

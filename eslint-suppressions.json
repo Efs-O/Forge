@@ -1155,14 +1155,6 @@
       "count": 1
     }
   },
-  "src/sidebar/approval/chatRuleApproval.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/sidebar/approval/toolApprovalEvaluation.ts": {
     "complexity": {
       "count": 1
@@ -1214,14 +1206,6 @@
   "src/sidebar/conversation/sessionPersistence.ts": {
     "complexity": {
       "count": 2
-    }
-  },
-  "src/sidebar/conversation/sessionProjections.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/sidebar/conversation/slimPersist.ts": {
