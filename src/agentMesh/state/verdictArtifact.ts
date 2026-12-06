@@ -208,15 +208,7 @@ interface ExchangeFacts {
   latestVerdictSeq: number;
 }
 
-/** List retained, undelivered verdicts under 24 hours old, joined with their exchange records.
- * Filter by sender session when provided; omit exchanges with no accepted session attribution.
- */
-export function waitingVerdictsForSession(
-  root: string,
-  senderSessionId?: string,
-  now: number = Date.now(),
-  chatTitleFor?: (conversationId: string) => string | undefined,
-): WaitingVerdict[] {
+function collectExchangeFacts(root: string): Map<string, ExchangeFacts> {
   const facts = new Map<string, ExchangeFacts>();
   for (const event of readEvents(path.join(root, EXCHANGES_LOG_NAME))) {
     const known = facts.get(event.exchangeId) ?? {
@@ -237,6 +229,19 @@ export function waitingVerdictsForSession(
     }
     facts.set(event.exchangeId, known);
   }
+  return facts;
+}
+
+/** List retained, undelivered verdicts under 24 hours old, joined with their exchange records.
+ * Filter by sender session when provided; omit exchanges with no accepted session attribution.
+ */
+export function waitingVerdictsForSession(
+  root: string,
+  senderSessionId?: string,
+  now: number = Date.now(),
+  chatTitleFor?: (conversationId: string) => string | undefined,
+): WaitingVerdict[] {
+  const facts = collectExchangeFacts(root);
   const waiting: WaitingVerdict[] = [];
   for (const [exchangeId, known] of facts) {
     if (senderSessionId === undefined) {

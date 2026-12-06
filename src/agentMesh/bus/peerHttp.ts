@@ -24,6 +24,72 @@ const PeerErrorBodySchema = z.object({ error: z.string().optional() });
 /** How a rejected body is named in a refusal: the first thing that did not
  *  match, clipped. Enough to diagnose a peer on another Forge build, short
  *  enough not to turn a tool result into a stack dump. */
+function peerRequestHeaders(
+  token: string,
+  body: string | undefined,
+): Record<string, string | number> {
+  return {
+    Authorization: `Bearer ${token}`,
+    ...(body === undefined
+      ? {}
+      : {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Content-Length': Buffer.byteLength(body),
+        }),
+  };
+}
+
+function parsePeerHttpResponse<S extends z.ZodTypeAny>(
+  status: number,
+  text: string,
+  schema: S,
+): PeerAnswer<z.infer<S>> {
+  if (status < 200 || status >= 300) {
+    let reason = text.slice(0, 200);
+    // Not JSON: the raw first lines are the most useful thing to say.
+    const errorBody = parseJson(text);
+    if (errorBody.ok) {
+      const body = PeerErrorBodySchema.safeParse(errorBody.value);
+      if (body.success && body.data.error !== undefined) reason = body.data.error;
+    }
+    return {
+      ok: false,
+      status,
+      error: reason || `HTTP ${status}`,
+      // A 4xx is the route saying no, which is proof it took nothing. A
+      // 5xx means the window threw somewhere after reading the request,
+      // and a message can already be in its inbox by then.
+      uncertain: status >= 500,
+    };
+  }
+  const answer = parseJson(text);
+  if (!answer.ok) {
+    return {
+      ok: false,
+      status,
+      error: 'the peer answered with something that is not JSON',
+      uncertain: true,
+    };
+  }
+  const parsed = schema.safeParse(answer.value);
+  if (!parsed.success) {
+    // It answered, with bytes that are not the body this caller asked
+    // for: another Forge build, a proxy, or an error page that came
+    // back 200. Refused like a body that is not JSON, and just as
+    // uncertain — for a POST the message may already be queued.
+    return {
+      ok: false,
+      status,
+      error:
+        'the peer answered with something this Forge could not read (' +
+        schemaFailureReason(parsed.error) +
+        ')',
+      uncertain: true,
+    };
+  }
+  return { ok: true, status, value: parsed.data };
+}
+
 function schemaFailureReason(error: z.ZodError): string {
   const issue = error.issues[0];
   const where = issue && issue.path.length > 0 ? issue.path.join('.') : 'the body';
@@ -107,15 +173,7 @@ export function peerRequest<S extends z.ZodTypeAny>(
       target,
       {
         method,
-        headers: {
-          Authorization: `Bearer ${endpoint.token}`,
-          ...(body === undefined
-            ? {}
-            : {
-                'Content-Type': 'text/plain; charset=utf-8',
-                'Content-Length': Buffer.byteLength(body),
-              }),
-        },
+        headers: peerRequestHeaders(endpoint.token, body),
         timeout: limitMs,
       },
       (response) => {
@@ -124,54 +182,7 @@ export function peerRequest<S extends z.ZodTypeAny>(
         response.on('data', (chunk: Buffer) => chunks.push(chunk));
         response.on('end', () => {
           const text = Buffer.concat(chunks).toString('utf8');
-          const status = response.statusCode ?? 0;
-          if (status < 200 || status >= 300) {
-            let reason = text.slice(0, 200);
-            // Not JSON: the raw first lines are the most useful thing to say.
-            const errorBody = parseJson(text);
-            if (errorBody.ok) {
-              const body = PeerErrorBodySchema.safeParse(errorBody.value);
-              if (body.success && body.data.error !== undefined) reason = body.data.error;
-            }
-            settle({
-              ok: false,
-              status,
-              error: reason || `HTTP ${status}`,
-              // A 4xx is the route saying no, which is proof it took nothing. A
-              // 5xx means the window threw somewhere after reading the request,
-              // and a message can already be in its inbox by then.
-              uncertain: status >= 500,
-            });
-            return;
-          }
-          const answer = parseJson(text);
-          if (!answer.ok) {
-            settle({
-              ok: false,
-              status,
-              error: 'the peer answered with something that is not JSON',
-              uncertain: true,
-            });
-            return;
-          }
-          const parsed = schema.safeParse(answer.value);
-          if (!parsed.success) {
-            // It answered, with bytes that are not the body this caller asked
-            // for: another Forge build, a proxy, or an error page that came
-            // back 200. Refused like a body that is not JSON, and just as
-            // uncertain — for a POST the message may already be queued.
-            settle({
-              ok: false,
-              status,
-              error:
-                'the peer answered with something this Forge could not read (' +
-                schemaFailureReason(parsed.error) +
-                ')',
-              uncertain: true,
-            });
-            return;
-          }
-          settle({ ok: true, status, value: parsed.data });
+          settle(parsePeerHttpResponse(response.statusCode ?? 0, text, schema));
         });
       },
     );

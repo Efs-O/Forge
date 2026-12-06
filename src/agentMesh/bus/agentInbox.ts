@@ -384,6 +384,74 @@ export class AgentInbox {
     if (item.options) item.options.onAdmission = undefined;
   }
 
+  private async handleRunItemError(
+    item: QueuedMessage,
+    startedAt: number,
+    err: unknown,
+  ): Promise<void> {
+    if (this.busy(hostOptions(item))) {
+      // Lost a race with a prompt the user typed: keep its place.
+      this.queue.unshift(item);
+      return;
+    }
+    const why = err instanceof Error ? err.message : String(err);
+    log.error(`[agentInbox] could not deliver an agent message: ${why}`);
+    this.host.warn(`Forge: an agent message could not be shown: ${why}`);
+    this.settle(item, { kind: 'refused', error: why });
+    if (item.options?.sender) {
+      try {
+        await this.host.onAgentTurnFinished?.(item.options, {
+          kind: 'failed',
+          error: why,
+        });
+      } catch (deliveryError) {
+        const detail =
+          deliveryError instanceof Error ? deliveryError.message : String(deliveryError);
+        log.error(`[agentInbox] durable agent reply remains pending: ${detail}`);
+        this.host.warn(`Forge: agent reply delivery failed: ${detail}`);
+      }
+    }
+    // The item is still dropped — a prompt replayed after the user
+    // fixes the cap is stale intent — but the sender is told, in the
+    // same shape it is told for every other failed turn. Without this
+    // the route's earlier 202 is the only thing the sender ever sees:
+    // `submit` never resolved, so no `onBusTurnFinished` ran and the
+    // message vanished with only a window-modal toast as evidence.
+    if (item.from && !item.options?.sender && this.host.onBusTurnFinished) {
+      try {
+        this.host.onBusTurnFinished(item.from, Date.now() - startedAt, {
+          kind: 'failed',
+          error: why,
+        });
+      } catch (notifyErr) {
+        log.error(`[agentInbox] failure notice failed: ${String(notifyErr)}`);
+      }
+    }
+  }
+
+  private notifyBusTurnStarted(turnId: string | undefined): void {
+    if (!turnId || !this.host.onBusTurnStarted) return;
+    try {
+      this.host.onBusTurnStarted(turnId);
+    } catch (startErr) {
+      log.error(`[agentInbox] status mark-start failed: ${String(startErr)}`);
+    }
+  }
+
+  private notifyBusTurnFinished(
+    item: QueuedMessage,
+    options: InboxMessageOptions | undefined,
+    startedAt: number,
+    end: BusTurnEnd,
+  ): void {
+    if (!item.from || options?.sender || !this.host.onBusTurnFinished) return;
+    try {
+      this.host.onBusTurnFinished(item.from, Date.now() - startedAt, end);
+    } catch (notifyErr) {
+      log.error(`[agentInbox] finished notice failed: ${String(notifyErr)}`);
+    }
+  }
+
   /** What the old loop did with one item, now for one lane at a time. */
   private async runItem(item: QueuedMessage, lane: string): Promise<void> {
     const startedAt = Date.now();
@@ -395,13 +463,7 @@ export class AgentInbox {
     // been the same record for both — the second clear would erase the first
     // turn's still-running record.
     const turnId = item.from ? `bus-${item.from}-${startedAt}-${item.id}` : undefined;
-    if (turnId && this.host.onBusTurnStarted) {
-      try {
-        this.host.onBusTurnStarted(turnId);
-      } catch (startErr) {
-        log.error(`[agentInbox] status mark-start failed: ${String(startErr)}`);
-      }
-    }
+    this.notifyBusTurnStarted(turnId);
     try {
       const options = hostOptions(item);
       if (options?.sender) await this.host.onAgentTurnStarted?.(options);
@@ -412,52 +474,9 @@ export class AgentInbox {
       // §9: a bus-started turn just ended — the sender gets one line saying
       // how (finished, failed, cancelled) + a board event. A user-typed turn
       // has no `from`, so this fires only for agent messages.
-      if (item.from && !options?.sender && this.host.onBusTurnFinished) {
-        try {
-          this.host.onBusTurnFinished(item.from, Date.now() - startedAt, end);
-        } catch (notifyErr) {
-          log.error(`[agentInbox] finished notice failed: ${String(notifyErr)}`);
-        }
-      }
+      this.notifyBusTurnFinished(item, options, startedAt, end);
     } catch (err) {
-      if (this.busy(hostOptions(item))) {
-        // Lost a race with a prompt the user typed: keep its place.
-        this.queue.unshift(item);
-      } else {
-        const why = err instanceof Error ? err.message : String(err);
-        log.error(`[agentInbox] could not deliver an agent message: ${why}`);
-        this.host.warn(`Forge: an agent message could not be shown: ${why}`);
-        this.settle(item, { kind: 'refused', error: why });
-        if (item.options?.sender) {
-          try {
-            await this.host.onAgentTurnFinished?.(item.options, {
-              kind: 'failed',
-              error: why,
-            });
-          } catch (deliveryError) {
-            const detail =
-              deliveryError instanceof Error ? deliveryError.message : String(deliveryError);
-            log.error(`[agentInbox] durable agent reply remains pending: ${detail}`);
-            this.host.warn(`Forge: agent reply delivery failed: ${detail}`);
-          }
-        }
-        // The item is still dropped — a prompt replayed after the user
-        // fixes the cap is stale intent — but the sender is told, in the
-        // same shape it is told for every other failed turn. Without this
-        // the route's earlier 202 is the only thing the sender ever sees:
-        // `submit` never resolved, so no `onBusTurnFinished` ran and the
-        // message vanished with only a window-modal toast as evidence.
-        if (item.from && !item.options?.sender && this.host.onBusTurnFinished) {
-          try {
-            this.host.onBusTurnFinished(item.from, Date.now() - startedAt, {
-              kind: 'failed',
-              error: why,
-            });
-          } catch (notifyErr) {
-            log.error(`[agentInbox] failure notice failed: ${String(notifyErr)}`);
-          }
-        }
-      }
+      await this.handleRunItemError(item, startedAt, err);
     } finally {
       // F-08: clear the status file on EVERY exit (success or failure) so a
       // normal finish never leaves a stale "running" record. Only a crash

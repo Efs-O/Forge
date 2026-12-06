@@ -265,6 +265,53 @@ async function startRelay(
   }
 }
 
+async function deliverRelayVerdict(
+  options: {
+    facade: HostAgentRouting & HostActivity;
+    runtime: AskAgentRuntime;
+    conversationId: string;
+    chatTitle: string;
+    sender: AgentSender;
+    exchangeId: string;
+    controller: AbortController;
+    collect?: boolean;
+  },
+  name: string,
+  answer: string,
+): Promise<void> {
+  if (options.collect) return;
+  const senderLink = options.facade.getAgentLink(options.conversationId, options.sender.kind);
+  let delivered = false;
+  if (senderLink?.sessionId === options.sender.sessionId) {
+    try {
+      delivered = await deliverAgentReply(
+        options.runtime,
+        options.sender.kind,
+        senderLink,
+        `Forge (chat "${options.chatTitle}") replied:\n\n${answer}`,
+        // The relay's own signal, not a fresh one: disposing this window's
+        // bus wiring (or a steer) withdraws the relay, and a hung live
+        // delivery used to be the one thing it could not stop. The verdict
+        // is already retained and recorded before this point, so an abort
+        // here loses nothing the reader cannot get back with read-verdict.
+        options.controller.signal,
+      );
+    } catch (error) {
+      if (!options.controller.signal.aborted) {
+        options.facade.showConversationNotice(
+          options.conversationId,
+          `Could not deliver ${name}'s reply live: ${error instanceof Error ? error.message : String(error)}. It is available with forge.sh read-verdict ${options.exchangeId}.`,
+        );
+      }
+    }
+  }
+  if (!delivered)
+    options.facade.showConversationNotice(
+      options.conversationId,
+      `${name} replied; the answer was not seen live and is available with forge.sh read-verdict ${options.exchangeId}.`,
+    );
+}
+
 async function completeRelay(options: {
   facade: HostAgentRouting & HostActivity;
   runtime: AskAgentRuntime;
@@ -323,41 +370,7 @@ async function completeRelay(options: {
       state: 'completed',
       detail: options.collect ? 'answer retained for read-verdict' : 'answer retained as verdict',
     });
-    const senderLink = options.facade.getAgentLink(options.conversationId, options.sender.kind);
-    let delivered = false;
-    if (!options.collect && senderLink?.sessionId === options.sender.sessionId) {
-      try {
-        delivered = await deliverAgentReply(
-          options.runtime,
-          options.sender.kind,
-          senderLink,
-          `Forge (chat "${options.chatTitle}") replied:\n\n${answer}`,
-          // The relay's own signal, not a fresh one: disposing this window's
-          // bus wiring (or a steer) withdraws the relay, and a hung live
-          // delivery used to be the one thing it could not stop. The verdict
-          // is already retained and recorded before this point, so an abort
-          // here loses nothing the reader cannot get back with read-verdict.
-          options.controller.signal,
-        );
-      } catch (error) {
-        if (options.controller.signal.aborted) {
-          // Withdrawn while its reply was in the air: the steer already
-          // recorded why (or the window is going away), so only the "not seen
-          // live" line below applies — a failure notice here would claim a
-          // delivery that was simply cancelled had failed.
-        } else {
-          options.facade.showConversationNotice(
-            options.conversationId,
-            `Could not deliver ${name}'s reply live: ${error instanceof Error ? error.message : String(error)}. It is available with forge.sh read-verdict ${options.exchangeId}.`,
-          );
-        }
-      }
-    }
-    if (!delivered && !options.collect)
-      options.facade.showConversationNotice(
-        options.conversationId,
-        `${name} replied; the answer was not seen live and is available with forge.sh read-verdict ${options.exchangeId}.`,
-      );
+    await deliverRelayVerdict(options, name, answer);
   } catch (error) {
     if (options.controller.signal.aborted) {
       // The ask was withdrawn, not defeated: a steer aborted it after recording

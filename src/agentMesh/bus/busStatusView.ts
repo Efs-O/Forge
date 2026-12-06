@@ -24,18 +24,44 @@ export interface BusStatusInput {
   waiting?: { kind: 'approval'; toolName: string; ownerOnly: boolean } | { kind: 'question' };
 }
 
+function describeBusState(
+  streaming: boolean,
+  turn: TurnSnapshot | undefined,
+  watchAttached: boolean,
+  now: number,
+): string {
+  if (streaming && turn?.state === 'running') {
+    return `busy · turn running ${dur(now - turn.startedAt)} · last activity ${dur(now - turn.lastEventAt)} ago`;
+  }
+  if (streaming) {
+    return watchAttached
+      ? 'busy · this turn started before the watcher attached; no live detail'
+      : 'busy · live detail unavailable (the watcher is not attached yet)';
+  }
+  if (turn?.state === 'ended') {
+    const outcome =
+      turn.endedOutcome === 'stopped'
+        ? 'last turn was stopped'
+        : `last turn ended ${turn.endedOutcome === 'ok' ? 'ok' : 'with an error'}`;
+    return `idle · ${outcome} ${dur(now - (turn.endedAt ?? now))} ago after ${dur((turn.endedAt ?? now) - turn.startedAt)}, ${turn.toolCalls} tool call(s)`;
+  }
+  return 'idle';
+}
+
+function describeWaiting(waiting: BusStatusInput['waiting']): string | undefined {
+  if (!waiting) return undefined;
+  if (waiting.kind === 'approval') {
+    const toolName = clip(waiting.toolName, MAX_TOOL_NAME_CHARS);
+    return waiting.ownerOnly
+      ? `Waiting: an approval card for ${toolName} is open in this chat; only the owner can answer it`
+      : `Waiting: an approval card for ${toolName} is open in this chat`;
+  }
+  return 'Waiting: a question (ask_user) is open in this chat';
+}
+
 export function renderBusStatus(input: BusStatusInput): string {
   const { conversation, turn, streaming, now } = input;
-  const state =
-    streaming && turn?.state === 'running'
-      ? `busy · turn running ${dur(now - turn.startedAt)} · last activity ${dur(now - turn.lastEventAt)} ago`
-      : streaming && !input.watchAttached
-        ? 'busy · live detail unavailable (the watcher is not attached yet)'
-        : streaming
-          ? 'busy · this turn started before the watcher attached; no live detail'
-          : turn?.state === 'ended'
-            ? `idle · ${turn.endedOutcome === 'stopped' ? 'last turn was stopped' : `last turn ended ${turn.endedOutcome === 'ok' ? 'ok' : 'with an error'}`} ${dur(now - (turn.endedAt ?? now))} ago after ${dur((turn.endedAt ?? now) - turn.startedAt)}, ${turn.toolCalls} tool call(s)`
-            : 'idle';
+  const state = describeBusState(streaming, turn, input.watchAttached, now);
   const lines = [
     `Chat: ${conversation.title} · ${conversation.id}`,
     `State: ${state}`,
@@ -46,16 +72,8 @@ export function renderBusStatus(input: BusStatusInput): string {
       `Now: ${turn.phase ?? 'working'} · last tool ${turn.lastTool ?? 'none yet'} · ${turn.toolCalls} tool call(s) this turn`,
     );
   }
-  if (input.waiting?.kind === 'approval') {
-    const toolName = clip(input.waiting.toolName, MAX_TOOL_NAME_CHARS);
-    lines.push(
-      input.waiting.ownerOnly
-        ? `Waiting: an approval card for ${toolName} is open in this chat; only the owner can answer it`
-        : `Waiting: an approval card for ${toolName} is open in this chat`,
-    );
-  } else if (input.waiting?.kind === 'question') {
-    lines.push('Waiting: a question (ask_user) is open in this chat');
-  }
+  const waitingLine = describeWaiting(input.waiting);
+  if (waitingLine) lines.push(waitingLine);
   if (streaming && turn?.lastNarration) lines.push(`Said: ${turn.lastNarration}`);
   if (turn && turn.warnings.length > 0) lines.push(`Warnings: ${turn.warnings.join(' | ')}`);
   lines.push(

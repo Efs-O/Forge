@@ -1,6 +1,34 @@
 import type { CliAdapter } from '../types';
 import { isJsonObject, parseJson } from '../../util/jsonInput';
 
+function handleCodexItemEvent(
+  eventType: unknown,
+  item: Record<string, unknown>,
+  ctx: Parameters<CliAdapter['handleLine']>[1],
+): boolean {
+  if (eventType === 'item.started' && item['type'] === 'command_execution') {
+    ctx.emitStatus(`[codex: exec ${String(item['command'] ?? '')}]`);
+    return true;
+  }
+  if (eventType === 'item.completed' && item['type'] === 'file_change') {
+    const changes = item['changes'];
+    const paths = Array.isArray(changes)
+      ? changes.flatMap((change) =>
+          isJsonObject(change) && typeof change['path'] === 'string' ? [change['path']] : [],
+        )
+      : [];
+    ctx.emitStatus(`[codex: edit ${paths.join(', ') || '?'}]`);
+    return true;
+  }
+  if (eventType === 'item.completed' && item['type'] === 'agent_message') {
+    const text = typeof item['text'] === 'string' ? item['text'] : '';
+    if (text) ctx.emitText(text);
+    ctx.setFinal(text);
+    return true;
+  }
+  return false;
+}
+
 function handleModernCodexEvent(
   obj: Record<string, unknown>,
   ctx: Parameters<CliAdapter['handleLine']>[1],
@@ -11,26 +39,7 @@ function handleModernCodexEvent(
     return true;
   }
   const item = isJsonObject(obj['item']) ? obj['item'] : undefined;
-  if (eventType === 'item.started' && item?.['type'] === 'command_execution') {
-    ctx.emitStatus(`[codex: exec ${String(item['command'] ?? '')}]`);
-    return true;
-  }
-  if (eventType === 'item.completed' && item?.['type'] === 'file_change') {
-    const changes = item['changes'];
-    const paths = Array.isArray(changes)
-      ? changes.flatMap((change) =>
-          isJsonObject(change) && typeof change['path'] === 'string' ? [change['path']] : [],
-        )
-      : [];
-    ctx.emitStatus(`[codex: edit ${paths.join(', ') || '?'}]`);
-    return true;
-  }
-  if (eventType === 'item.completed' && item?.['type'] === 'agent_message') {
-    const text = typeof item['text'] === 'string' ? item['text'] : '';
-    if (text) ctx.emitText(text);
-    ctx.setFinal(text);
-    return true;
-  }
+  if (item && handleCodexItemEvent(eventType, item, ctx)) return true;
   if (eventType === 'turn.failed') {
     const failure = isJsonObject(obj['error']) ? obj['error'] : undefined;
     const message = failure?.['message'];

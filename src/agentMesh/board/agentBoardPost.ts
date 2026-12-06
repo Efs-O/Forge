@@ -115,72 +115,83 @@ export async function closeAgentBoardThread(
   return result;
 }
 
-export async function postToAgentBoard(
+function countOpenBoardThreads(boardEvents: readonly AgentBoardEvent[]): number {
+  const boardThreads = new Map<string, AgentBoardEvent[]>();
+  for (const event of boardEvents) {
+    const current = boardThreads.get(event.threadId) ?? [];
+    current.push(event);
+    boardThreads.set(event.threadId, current);
+  }
+  return [...boardThreads.values()].filter(
+    (items) => !items.some((event) => event.kind === 'close'),
+  ).length;
+}
+
+function validateBoardPostTarget(
+  allEvents: readonly AgentBoardEvent[],
+  boardEvents: readonly AgentBoardEvent[],
+  threadEvents: readonly AgentBoardEvent[],
+  store: AgentBoardStore,
+  thread: string | undefined,
+  now: number,
+): string | undefined {
+  if (thread && allEvents.some((event) => event.threadId === thread && event.board !== store.board))
+    return otherAgentBoardThreadMessage(thread);
+  if (thread && !threadEvents.length)
+    return missingAgentBoardThreadMessage(
+      thread,
+      new Set(boardEvents.map((event) => event.threadId)).size,
+    );
+  if (thread && threadEvents.some((event) => event.kind === 'close'))
+    return closedAgentBoardThreadMessage(thread);
+  if (!thread && countOpenBoardThreads(boardEvents) >= 50)
+    return 'this board has 50 open threads; close one first';
+  const recent = threadEvents.filter((event) => event.ts >= now - HOUR);
+  if (
+    thread &&
+    recent.filter((event) => event.kind === 'start' || event.kind === 'post').length >= 200
+  )
+    return `thread ${thread} has 200 posts in the last hour; wait or start a new thread`;
+  return undefined;
+}
+
+function prepareBoardPost(
+  allEvents: readonly AgentBoardEvent[],
   store: AgentBoardStore,
   input: AgentBoardPostInput,
-  hooks: AgentBoardPostHooks = {},
-): Promise<AgentBoardPostResult> {
+  threadId: string,
+  title: string | undefined,
+): {
+  decision: ReturnType<Parameters<AgentBoardStore['appendChecked']>[0]>;
+  wakeLimited: boolean;
+  ownerLimited: boolean;
+  resolvedTitle: string;
+} {
   const { thread, body, to, from } = input;
-  if (body.length > MAX_INBOUND_CHARS)
-    return refusal(`body is ${body.length} characters; the limit is 16000`);
-  const title = input.title === undefined ? undefined : cleanTitle(input.title);
-  if (!thread && !title) return refusal('title is required to start a thread');
-  if (to && (to === from.id || (from.kind === 'cli_agent' && to === from.name)))
-    return refusal('to names yourself; leave it out or name another participant');
-  const threadId = thread ?? randomUUID();
-  let wakeLimited = false;
-  let ownerLimited = false;
-  let resolvedTitle = title ?? '';
-  const appended = await store.appendChecked((allEvents) => {
-    const now = store.now();
-    const boardEvents = allEvents.filter((event) => event.board === store.board);
-    if (
-      thread &&
-      allEvents.some((event) => event.threadId === thread && event.board !== store.board)
-    )
-      return { ok: false, error: otherAgentBoardThreadMessage(thread) };
-    const threadEvents = thread ? boardEvents.filter((event) => event.threadId === thread) : [];
-    if (thread && !threadEvents.length)
-      return {
-        ok: false,
-        error: missingAgentBoardThreadMessage(
-          thread,
-          new Set(boardEvents.map((event) => event.threadId)).size,
-        ),
-      };
-    if (thread && threadEvents.some((event) => event.kind === 'close'))
-      return { ok: false, error: closedAgentBoardThreadMessage(thread) };
-    const boardThreads = new Map<string, AgentBoardEvent[]>();
-    for (const event of boardEvents) {
-      const current = boardThreads.get(event.threadId) ?? [];
-      current.push(event);
-      boardThreads.set(event.threadId, current);
-    }
-    if (
-      !thread &&
-      [...boardThreads.values()].filter((items) => !items.some((event) => event.kind === 'close'))
-        .length >= 50
-    )
-      return { ok: false, error: 'this board has 50 open threads; close one first' };
-    const recent = threadEvents.filter((event) => event.ts >= now - HOUR);
-    if (
-      thread &&
-      recent.filter((event) => event.kind === 'start' || event.kind === 'post').length >= 200
-    )
-      return {
-        ok: false,
-        error: `thread ${thread} has 200 posts in the last hour; wait or start a new thread`,
-      };
-    wakeLimited = Boolean(
-      to &&
-      CHAT_TARGET.test(to) &&
-      recent.filter((event) => event.to !== undefined && CHAT_TARGET.test(event.to)).length >= 20,
-    );
-    ownerLimited = threadEvents.some(
-      (event) => event.to === 'owner' && event.ts >= now - OWNER_WINDOW,
-    );
-    resolvedTitle = title ?? threadEvents.find((event) => event.title)?.title ?? '';
+  const now = store.now();
+  const boardEvents = allEvents.filter((event) => event.board === store.board);
+  const threadEvents = thread ? boardEvents.filter((event) => event.threadId === thread) : [];
+  const error = validateBoardPostTarget(allEvents, boardEvents, threadEvents, store, thread, now);
+  if (error) {
     return {
+      decision: { ok: false, error },
+      wakeLimited: false,
+      ownerLimited: false,
+      resolvedTitle: title ?? '',
+    };
+  }
+  const recent = threadEvents.filter((event) => event.ts >= now - HOUR);
+  const wakeLimited = Boolean(
+    to &&
+    CHAT_TARGET.test(to) &&
+    recent.filter((event) => event.to !== undefined && CHAT_TARGET.test(event.to)).length >= 20,
+  );
+  const ownerLimited = threadEvents.some(
+    (event) => event.to === 'owner' && event.ts >= now - OWNER_WINDOW,
+  );
+  const resolvedTitle = title ?? threadEvents.find((event) => event.title)?.title ?? '';
+  return {
+    decision: {
       ok: true,
       input: {
         threadId,
@@ -190,10 +201,27 @@ export async function postToAgentBoard(
         body,
         ...(to ? { to } : {}),
       },
-    };
-  });
-  if (!appended.ok) return refusal(appended.error);
-  const event = appended.event;
+    },
+    wakeLimited,
+    ownerLimited,
+    resolvedTitle,
+  };
+}
+
+async function notifyBoardPost(
+  store: AgentBoardStore,
+  hooks: AgentBoardPostHooks,
+  params: {
+    threadId: string;
+    resolvedTitle: string;
+    from: AgentBoardPostInput['from'];
+    body: string;
+    to: string | undefined;
+    wakeLimited: boolean;
+    ownerLimited: boolean;
+  },
+): Promise<string> {
+  const { threadId, resolvedTitle, from, body, to, wakeLimited, ownerLimited } = params;
   let wake = '';
   if (wakeLimited) {
     wake = ' posted; not woken (wake limit for this thread)';
@@ -217,7 +245,6 @@ export async function postToAgentBoard(
       wake = ` not woken (${error instanceof Error ? error.message : String(error)})`;
     }
   }
-
   const threshold = store.sizeWarningBytes;
   if (!sizeWarningSent && threshold !== undefined && hooks.notifyOwner) {
     const size = store.fileSizeBytes();
@@ -229,7 +256,43 @@ export async function postToAgentBoard(
       );
     }
   }
-  return { ok: true, event, threadId, title: resolvedTitle, wake };
+  return wake;
+}
+
+export async function postToAgentBoard(
+  store: AgentBoardStore,
+  input: AgentBoardPostInput,
+  hooks: AgentBoardPostHooks = {},
+): Promise<AgentBoardPostResult> {
+  const { thread, body, to, from } = input;
+  if (body.length > MAX_INBOUND_CHARS)
+    return refusal(`body is ${body.length} characters; the limit is 16000`);
+  const title = input.title === undefined ? undefined : cleanTitle(input.title);
+  if (!thread && !title) return refusal('title is required to start a thread');
+  if (to && (to === from.id || (from.kind === 'cli_agent' && to === from.name)))
+    return refusal('to names yourself; leave it out or name another participant');
+  const threadId = thread ?? randomUUID();
+  let wakeLimited = false;
+  let ownerLimited = false;
+  let resolvedTitle = title ?? '';
+  const appended = await store.appendChecked((allEvents) => {
+    const prepared = prepareBoardPost(allEvents, store, input, threadId, title);
+    wakeLimited = prepared.wakeLimited;
+    ownerLimited = prepared.ownerLimited;
+    resolvedTitle = prepared.resolvedTitle;
+    return prepared.decision;
+  });
+  if (!appended.ok) return refusal(appended.error);
+  const wake = await notifyBoardPost(store, hooks, {
+    threadId,
+    resolvedTitle,
+    from,
+    body,
+    to,
+    wakeLimited,
+    ownerLimited,
+  });
+  return { ok: true, event: appended.event, threadId, title: resolvedTitle, wake };
 }
 
 /** Test isolation for the process-wide once-per-start size warning. */

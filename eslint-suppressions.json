@@ -33,78 +33,6 @@
       "count": 1
     }
   },
-  "src/agentMesh/board/agentBoardPost.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/agentMesh/board/agentBoardRead.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/agentMesh/bridge/AgentBridgeServer.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/agentMesh/bridge/agentBridgeClient.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 2
-    }
-  },
-  "src/agentMesh/bridge/agentBridgeProtocol.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/agentMesh/bridge/agentBridgeRuntime.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/agentMesh/bus/agentInbox.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/agentMesh/bus/busStatusView.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/agentMesh/bus/peerHttp.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/agentMesh/links/agentToAgentRelay.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/agentMesh/state/exchangeLog.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
-  "src/agentMesh/state/verdictArtifact.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/approval/approvalKey.ts": {
     "complexity": {
       "count": 1
@@ -343,11 +271,6 @@
   "src/checkpoint/DiskCheckpointStore.ts": {
     "max-lines-per-function": {
       "count": 2
-    }
-  },
-  "src/cliAgents/adapters/codexAdapter.ts": {
-    "complexity": {
-      "count": 1
     }
   },
   "src/config/ConfigGroupHeuristic.ts": {

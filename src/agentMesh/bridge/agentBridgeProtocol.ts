@@ -266,6 +266,27 @@ export function childProof(pair: BridgePairing, parent: BridgeProof): BridgeProo
     hop: parent.hop + 1,
   });
 }
+function hasValidBridgeCustody(
+  pair: BridgePairing,
+  s: BridgeSend,
+  machine: 'desktop' | 'laptop',
+): boolean {
+  const { parent, node } = s.thread;
+  return (
+    node.receiver_machine === machine &&
+    parent.receiver_machine !== machine &&
+    parent.workspace_id === workspaceFor(pair, parent.receiver_machine) &&
+    node.workspace_id === workspaceFor(pair, machine) &&
+    s.workspace_id === node.workspace_id &&
+    node.parent_node_id === parent.node_id &&
+    node.hop === parent.hop + 1 &&
+    node.thread_id === parent.thread_id &&
+    node.origin_machine === parent.origin_machine &&
+    node.expires_at === parent.expires_at &&
+    (parent.hop === 0) === (parent.parent_node_id === null)
+  );
+}
+
 export function verifyBridgeThread(
   pair: BridgePairing,
   s: BridgeSend,
@@ -285,19 +306,7 @@ export function verifyBridgeThread(
       'forbidden',
       `Hop limit reached (${max} sends along this thread branch). Report back in your reply instead.`,
     );
-  if (
-    node.receiver_machine !== machine ||
-    parent.receiver_machine === machine ||
-    parent.workspace_id !== workspaceFor(pair, parent.receiver_machine) ||
-    node.workspace_id !== workspaceFor(pair, machine) ||
-    s.workspace_id !== node.workspace_id ||
-    node.parent_node_id !== parent.node_id ||
-    node.hop !== parent.hop + 1 ||
-    node.thread_id !== parent.thread_id ||
-    node.origin_machine !== parent.origin_machine ||
-    node.expires_at !== parent.expires_at ||
-    (parent.hop === 0) !== (parent.parent_node_id === null)
-  )
+  if (!hasValidBridgeCustody(pair, s, machine))
     throw new BridgeError(403, 'forbidden', 'Invalid bridge thread custody.');
   if (
     node.expires_at <= now ||

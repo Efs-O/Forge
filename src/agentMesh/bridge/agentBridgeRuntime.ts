@@ -224,26 +224,13 @@ export class AgentBridgeRuntime implements BridgeRuntime {
     });
     try {
       execution.bind({ conversation_id: created.context.conversation.id });
-      const found = await discoverAgentTargets(
-        hooks.options.getConfig(),
+      const target = await discoverBridgeCodexTarget(
+        hooks,
         workspace.root,
+        configured,
+        created.context.conversation.id,
         execution.signal,
-        'new_task',
       );
-      const exact = found.targets.find(
-        (t) =>
-          t.agent === 'codex' &&
-          t.kind === 'new_task' &&
-          t.model === configured.model &&
-          t.effort === configured.effort,
-      );
-      if (!exact)
-        throw new Error(
-          'Configured bridge Codex model/effort is unavailable; no task was started.',
-        );
-      const [target] = agentTargetCatalog.publish(created.context.conversation.id, workspace.root, [
-        exact,
-      ]);
       let sessionBound = false;
       let accepted = false;
       let launchAttempted = false;
@@ -309,4 +296,30 @@ export class AgentBridgeRuntime implements BridgeRuntime {
       await created.dispose();
     }
   }
+}
+
+async function discoverBridgeCodexTarget(
+  hooks: BridgeCodexHooks,
+  workspaceRoot: string,
+  configured: NonNullable<AgentBridgeConfig['codex_target']>,
+  conversationId: string,
+  signal: AbortSignal,
+) {
+  const found = await discoverAgentTargets(
+    hooks.options.getConfig(),
+    workspaceRoot,
+    signal,
+    'new_task',
+  );
+  const exact = found.targets.find(
+    (t) =>
+      t.agent === 'codex' &&
+      t.kind === 'new_task' &&
+      t.model === configured.model &&
+      t.effort === configured.effort,
+  );
+  if (!exact)
+    throw new Error('Configured bridge Codex model/effort is unavailable; no task was started.');
+  const [target] = agentTargetCatalog.publish(conversationId, workspaceRoot, [exact]);
+  return target;
 }

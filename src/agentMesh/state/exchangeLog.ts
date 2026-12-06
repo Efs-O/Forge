@@ -154,6 +154,56 @@ export function latestStates(events: readonly ExchangeEvent[]): Map<string, Exch
 // Append
 // ---------------------------------------------------------------------------
 
+function isAllowedAfterTerminal(
+  current: ExchangeState,
+  event: Omit<ExchangeEvent, 'seq'>,
+): boolean {
+  const isWakeAfterVerdict =
+    event.type === 'wake' &&
+    event.eventId === `wake-${event.exchangeId}` &&
+    event.state === current;
+  const isRecoveryVerdict =
+    current === 'completed' &&
+    event.type === 'verdict' &&
+    event.eventId === `recovery-verdict-${event.exchangeId}` &&
+    event.state === 'completed';
+  // A `background-job` reply route answers once per job wake, each with
+  // its own `background-verdict-<exchange>-<ts>` row, after the settled
+  // bus turn already completed the exchange. Those rows are the record of
+  // which of those later replies reached its session, so the terminal gate
+  // must not swallow them.
+  const isBackgroundVerdict =
+    current === 'completed' &&
+    event.type === 'verdict' &&
+    event.state === 'completed' &&
+    event.eventId.startsWith(`background-verdict-${event.exchangeId}-`);
+  return isWakeAfterVerdict || isRecoveryVerdict || isBackgroundVerdict;
+}
+
+function canAppendToExchange(
+  prior: readonly ExchangeEvent[],
+  event: Omit<ExchangeEvent, 'seq'>,
+): boolean {
+  if (prior.length === 0) return true;
+  const current = deriveLatestState(prior);
+  if (current === undefined) throw new Error(`Missing derived state for ${event.exchangeId}`);
+  if (isTerminal(current) && !isAllowedAfterTerminal(current, event)) return false; // terminal except its wake row and the route verdicts it answers
+  // A `verdict` event completes an exchange whose answer is supplied by
+  // an agent session, whether its progress reached started or stayed at
+  // accepted/observed until the agent writes its verdict
+  // (F-03). That is an exchange-correlated completion, not a transport
+  // exit, so it is the one case allowed to jump to `completed` from a
+  // non-started state. Everything else must follow the strict table.
+  const isVerdictCompletion =
+    event.type === 'verdict' &&
+    event.state === 'completed' &&
+    (current === 'accepted' || current === 'observed' || current === 'started');
+  if (event.state !== current && !isVerdictCompletion && !canTransition(current, event.state)) {
+    throw new Error(`illegal exchange transition ${current} -> ${event.state}`);
+  }
+  return true;
+}
+
 /** Append under both write locks and assign `seq` from log length inside the lock.
  * Validate against derived state and reject illegal transitions; new exchanges start at `created`.
  */
@@ -183,53 +233,7 @@ export function appendEvent(
       // first terminal state, so even a stray late event cannot flip a terminal
       // exchange back to a live one.
       const prior = existing.filter((e) => e.exchangeId === event.exchangeId);
-      if (prior.length > 0) {
-        const current = deriveLatestState(prior);
-        if (current === undefined) throw new Error(`Missing derived state for ${event.exchangeId}`);
-        const isWakeAfterVerdict =
-          event.type === 'wake' &&
-          event.eventId === `wake-${event.exchangeId}` &&
-          event.state === current;
-        const isRecoveryVerdict =
-          current === 'completed' &&
-          event.type === 'verdict' &&
-          event.eventId === `recovery-verdict-${event.exchangeId}` &&
-          event.state === 'completed';
-        // A `background-job` reply route answers once per job wake, each with
-        // its own `background-verdict-<exchange>-<ts>` row, after the settled
-        // bus turn already completed the exchange. Those rows are the record of
-        // which of those later replies reached its session, so the terminal gate
-        // must not swallow them.
-        const isBackgroundVerdict =
-          current === 'completed' &&
-          event.type === 'verdict' &&
-          event.state === 'completed' &&
-          event.eventId.startsWith(`background-verdict-${event.exchangeId}-`);
-        if (
-          isTerminal(current) &&
-          !isWakeAfterVerdict &&
-          !isRecoveryVerdict &&
-          !isBackgroundVerdict
-        )
-          return false; // terminal except its wake row and the route verdicts it answers
-        // A `verdict` event completes an exchange whose answer is supplied by
-        // an agent session, whether its progress reached started or stayed at
-        // accepted/observed until the agent writes its verdict
-        // (F-03). That is an exchange-correlated completion, not a transport
-        // exit, so it is the one case allowed to jump to `completed` from a
-        // non-started state. Everything else must follow the strict table.
-        const isVerdictCompletion =
-          event.type === 'verdict' &&
-          event.state === 'completed' &&
-          (current === 'accepted' || current === 'observed' || current === 'started');
-        if (
-          event.state !== current &&
-          !isVerdictCompletion &&
-          !canTransition(current, event.state)
-        ) {
-          throw new Error(`illegal exchange transition ${current} -> ${event.state}`);
-        }
-      }
+      if (!canAppendToExchange(prior, event)) return false;
       const seq = existing.length > 0 ? Math.max(...existing.map((e) => e.seq)) + 1 : 1;
       const full: ExchangeEvent = { ...event, seq };
       fs.mkdirSync(path.dirname(paths.log), { recursive: true });
@@ -261,6 +265,40 @@ export interface CompactionResult {
   timedOut: string[];
 }
 
+function timeoutExpiredExchanges(
+  events: readonly ExchangeEvent[],
+  groups: Map<string, ExchangeEvent[]>,
+  states: Map<string, ExchangeState>,
+  now: number,
+  deadlineMs: number,
+): { timedOut: string[]; extra: ExchangeEvent[] } {
+  const timedOut: string[] = [];
+  const extra: ExchangeEvent[] = [];
+  let nextSeq = events.length > 0 ? Math.max(...events.map((e) => e.seq)) + 1 : 1;
+  for (const [exchangeId, evs] of groups) {
+    const state = states.get(exchangeId);
+    if (state === undefined || isTerminal(state)) continue;
+    const lastTs = Math.max(...evs.map((e) => e.ts));
+    if (now - lastTs <= deadlineMs) continue;
+    const last = evs[evs.length - 1];
+    timedOut.push(exchangeId);
+    extra.push({
+      seq: nextSeq++,
+      eventId: `timeout-${exchangeId}`, // deterministic → idempotent on replay
+      ts: now,
+      exchangeId,
+      workspace: last.workspace,
+      ...(last.conversation ? { conversation: last.conversation } : {}),
+      from: last.from,
+      ...(last.to ? { to: last.to } : {}),
+      type: 'state',
+      state: 'timeout',
+      detail: 'non-terminal deadline reached; no further event',
+    });
+  }
+  return { timedOut, extra };
+}
+
 /**
  * Compact the log to the last N terminal exchanges (plus the 24 h TTL backstop),
  * keeping every non-terminal exchange (M8). A non-terminal exchange whose latest
@@ -287,32 +325,7 @@ export function compact(
       const states = latestStates(events);
 
       // M8: give past-deadline non-terminal exchanges a terminal timeout event.
-      const timedOut: string[] = [];
-      const extra: ExchangeEvent[] = [];
-      let nextSeq = events.length > 0 ? Math.max(...events.map((e) => e.seq)) + 1 : 1;
-      for (const [exchangeId, evs] of groups) {
-        const state = states.get(exchangeId);
-        if (state === undefined || isTerminal(state)) continue;
-        const lastTs = Math.max(...evs.map((e) => e.ts));
-        if (now - lastTs > deadlineMs) {
-          timedOut.push(exchangeId);
-          extra.push({
-            seq: nextSeq++,
-            eventId: `timeout-${exchangeId}`, // deterministic → idempotent on replay
-            ts: now,
-            exchangeId,
-            workspace: evs[evs.length - 1].workspace,
-            ...(evs[evs.length - 1].conversation
-              ? { conversation: evs[evs.length - 1].conversation }
-              : {}),
-            from: evs[evs.length - 1].from,
-            ...(evs[evs.length - 1].to ? { to: evs[evs.length - 1].to } : {}),
-            type: 'state',
-            state: 'timeout',
-            detail: 'non-terminal deadline reached; no further event',
-          });
-        }
-      }
+      const { timedOut, extra } = timeoutExpiredExchanges(events, groups, states, now, deadlineMs);
 
       const allEvents = [...events, ...extra];
       const allGroups = groupByExchange(allEvents);

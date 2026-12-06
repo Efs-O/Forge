@@ -69,33 +69,7 @@ export function createAgentBridgeServer(options: AgentBridgeServerOptions): Tail
     let accepted = false;
     try {
       options.assertActive();
-      const rawAuth = req.rawHeaders.filter(
-        (_, i) => i % 2 === 0 && req.rawHeaders[i].toLowerCase() === 'authorization',
-      );
-      const rawPair = req.rawHeaders.filter(
-        (_, i) => i % 2 === 0 && req.rawHeaders[i].toLowerCase() === 'x-forge-pair-id',
-      );
-      if (
-        rawAuth.length !== 1 ||
-        rawPair.length !== 1 ||
-        !/^Bearer\s+[A-Za-z0-9_-]{43}$/iu.test(req.headers.authorization ?? '') ||
-        !bearerTokenMatches(req.headers.authorization, pairing.token) ||
-        req.headers['x-forge-pair-id'] !== pairing.pair_id
-      )
-        throw new BridgeError(401, 'unauthorized', 'Bridge pairing authentication failed.');
-      if (!req.url) throw new BridgeError(400, 'invalid_request', 'Missing bridge request URL.');
-      const url = new URL(req.url, 'http://127.0.0.1');
-      const keys = [...url.searchParams.keys()];
-      if (
-        keys.length &&
-        !(route.startsWith('GET /verdict/') && keys.length === 1 && keys[0] === 'offset')
-      )
-        throw new BridgeError(400, 'invalid_request', 'Unexpected bridge query fields.');
-      if (
-        req.method === 'GET' &&
-        (req.headers['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) > 0)
-      )
-        throw new BridgeError(400, 'invalid_request', 'GET bridge routes do not accept a body.');
+      const url = validateBridgeRequest(req, pairing, route);
       if (route === 'GET /who') {
         const value = BridgeWhoSchema.parse({
           ...common,
@@ -139,34 +113,7 @@ export function createAgentBridgeServer(options: AgentBridgeServerOptions): Tail
       options.assertActive();
       return boundedJson(res, 200, value);
     } catch (error) {
-      if (res.destroyed || res.headersSent) return;
-      // Acceptance survives any later generation/runtime failure. Never report a
-      // preaccept refusal after the durable record exists, even when dispatch throws.
-      if (route === 'POST /send' && body && typeof body === 'object') {
-        const parsedId = z.object({ request_id: BridgeId }).safeParse(body);
-        if (parsedId.success) {
-          try {
-            accepted ||= options.store.get(parsedId.data.request_id) !== undefined;
-          } catch {
-            accepted = true;
-          }
-        }
-      }
-      const known = error instanceof BridgeError ? error : undefined;
-      const status = known?.status ?? (error instanceof z.ZodError ? 400 : 500);
-      const value = BridgeErrorSchema.parse({
-        v: 1,
-        accepted: accepted || (known?.accepted ?? status === 500),
-        error: {
-          code: known?.code ?? (status === 400 ? 'invalid_request' : 'storage_error'),
-          message:
-            known?.message ??
-            (status === 400
-              ? 'Invalid bridge request.'
-              : 'Bridge storage or runtime failed; outcome may be unknown.'),
-        },
-      });
-      boundedJson(res, status, value);
+      sendBridgeErrorResponse(res, route, body, accepted, options.store, error);
     }
   };
   const listener = createTailnetListener({
@@ -189,6 +136,81 @@ export function createAgentBridgeServer(options: AgentBridgeServerOptions): Tail
   });
   return listener;
 }
+function validateBridgeRequest(
+  req: http.IncomingMessage,
+  pairing: BridgePairing,
+  route: string,
+): URL {
+  const rawAuth = req.rawHeaders.filter(
+    (_, i) => i % 2 === 0 && req.rawHeaders[i].toLowerCase() === 'authorization',
+  );
+  const rawPair = req.rawHeaders.filter(
+    (_, i) => i % 2 === 0 && req.rawHeaders[i].toLowerCase() === 'x-forge-pair-id',
+  );
+  if (
+    rawAuth.length !== 1 ||
+    rawPair.length !== 1 ||
+    !/^Bearer\s+[A-Za-z0-9_-]{43}$/iu.test(req.headers.authorization ?? '') ||
+    !bearerTokenMatches(req.headers.authorization, pairing.token) ||
+    req.headers['x-forge-pair-id'] !== pairing.pair_id
+  )
+    throw new BridgeError(401, 'unauthorized', 'Bridge pairing authentication failed.');
+  if (!req.url) throw new BridgeError(400, 'invalid_request', 'Missing bridge request URL.');
+  const url = new URL(req.url, 'http://127.0.0.1');
+  const keys = [...url.searchParams.keys()];
+  if (
+    keys.length &&
+    !(route.startsWith('GET /verdict/') && keys.length === 1 && keys[0] === 'offset')
+  )
+    throw new BridgeError(400, 'invalid_request', 'Unexpected bridge query fields.');
+  if (
+    req.method === 'GET' &&
+    (req.headers['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) > 0)
+  )
+    throw new BridgeError(400, 'invalid_request', 'GET bridge routes do not accept a body.');
+  return url;
+}
+
+function isPostSendAccepted(route: string, body: unknown, store: AgentBridgeStore): boolean {
+  if (route !== 'POST /send' || !body || typeof body !== 'object') return false;
+  const parsedId = z.object({ request_id: BridgeId }).safeParse(body);
+  if (!parsedId.success) return false;
+  try {
+    return store.get(parsedId.data.request_id) !== undefined;
+  } catch {
+    return true;
+  }
+}
+
+function sendBridgeErrorResponse(
+  res: http.ServerResponse,
+  route: string,
+  body: unknown,
+  accepted: boolean,
+  store: AgentBridgeStore,
+  error: unknown,
+): void {
+  if (res.destroyed || res.headersSent) return;
+  // Acceptance survives any later generation/runtime failure. Never report a
+  // preaccept refusal after the durable record exists, even when dispatch throws.
+  const wasAccepted = accepted || isPostSendAccepted(route, body, store);
+  const known = error instanceof BridgeError ? error : undefined;
+  const status = known?.status ?? (error instanceof z.ZodError ? 400 : 500);
+  const value = BridgeErrorSchema.parse({
+    v: 1,
+    accepted: wasAccepted || (known?.accepted ?? status === 500),
+    error: {
+      code: known?.code ?? (status === 400 ? 'invalid_request' : 'storage_error'),
+      message:
+        known?.message ??
+        (status === 400
+          ? 'Invalid bridge request.'
+          : 'Bridge storage or runtime failed; outcome may be unknown.'),
+    },
+  });
+  boundedJson(res, status, value);
+}
+
 function boundedJson(res: http.ServerResponse, status: number, value: unknown): void {
   if (Buffer.byteLength(JSON.stringify(value)) > BRIDGE_BODY_BYTES)
     throw new BridgeError(500, 'too_large', 'Bridge response exceeded 64 KiB.', true);

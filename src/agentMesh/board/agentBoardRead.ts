@@ -10,6 +10,110 @@ function renderEvent(event: AgentBoardEvent, bodyText = event.body ?? ''): strin
   return `${renderEventPrefix(event)}${body ? `\n${body}` : ''}`;
 }
 
+function fitBoardPost(
+  event: AgentBoardEvent,
+  available: number,
+  allowCut = true,
+): string | undefined {
+  const full = renderEvent(event);
+  if (full.length <= available) return full;
+  if (!allowCut || event.body === undefined) return undefined;
+  const prefix = renderEventPrefix(event);
+  const marker = (omitted: number): string =>
+    `[cut: ${omitted} more characters; read this post alone with since_seq:${event.seq - 1}]`;
+  let low = 0;
+  let high = event.body.length;
+  let best: string | undefined;
+  while (low <= high) {
+    const count = Math.floor((low + high) / 2);
+    const wrapped = `${prefix}\n${wrapUntrusted(`${event.body.slice(0, count)}${marker(event.body.length - count)}`, `Board post by ${event.from.name}`)}`;
+    if (wrapped.length <= available) {
+      best = wrapped;
+      low = count + 1;
+    } else high = count - 1;
+  }
+  return best;
+}
+
+function skippedBoardHint(
+  posts: readonly AgentBoardEvent[],
+  chosen: readonly { event: AgentBoardEvent; line: string }[],
+): string {
+  const selected = new Set(chosen.map(({ event }) => event.seq));
+  const skipped = posts.slice(1).filter((event) => !selected.has(event.seq));
+  return skipped.length
+    ? `posts ${skipped[0].seq}-${skipped[skipped.length - 1].seq} not shown; read them with since_seq:${skipped[0].seq - 1}`
+    : '';
+}
+
+function assembleRecentLines(
+  openingLine: string | undefined,
+  hint: string,
+  chosen: readonly { event: AgentBoardEvent; line: string }[],
+): string[] {
+  return [
+    ...(openingLine ? [openingLine] : []),
+    ...(hint ? [hint] : []),
+    ...chosen.map(({ line }) => line),
+  ];
+}
+
+function readRecentBoardPage(
+  posts: readonly AgentBoardEvent[],
+  budget: number,
+  footer: string,
+  remainingFor: (reservedLines: string[]) => number,
+): string[] {
+  const opening = posts[0];
+  const lastPost = posts[posts.length - 1];
+  const potentialHint =
+    posts.length > 1 && lastPost
+      ? `posts ${posts[1].seq}-${lastPost.seq} not shown; read them with since_seq:${posts[1].seq - 1}`
+      : '';
+  let openingLine = opening
+    ? fitBoardPost(opening, remainingFor(potentialHint ? [potentialHint] : []))
+    : undefined;
+  const candidates = posts.slice(1).reverse();
+  const chosen: { event: AgentBoardEvent; line: string }[] = [];
+  for (const event of candidates) {
+    const reserved = assembleRecentLines(openingLine, skippedBoardHint(posts, chosen), chosen);
+    const line = fitBoardPost(event, remainingFor(reserved));
+    if (!line) break;
+    chosen.push({ event, line });
+  }
+  let hint = skippedBoardHint(posts, chosen);
+  while (chosen.length) {
+    const assembled = assembleRecentLines(openingLine, hint, chosen);
+    if (assembled.join('\n').length + footer.length + 1 <= budget) break;
+    chosen.pop();
+    hint = skippedBoardHint(posts, chosen);
+  }
+  if (opening && !openingLine)
+    openingLine = fitBoardPost(opening, remainingFor(hint ? [hint] : []));
+  return assembleRecentLines(openingLine, hint, [...chosen].reverse());
+}
+
+function readForwardBoardPage(
+  posts: readonly AgentBoardEvent[],
+  since: number,
+  remainingFor: (reservedLines: string[]) => number,
+): string[] {
+  const forward = posts.filter((event) => event.seq > since);
+  let lastIncluded = since;
+  const lines: string[] = [];
+  for (const event of forward) {
+    const reserveMore = `more after seq ${event.seq}`;
+    const line = fitBoardPost(event, remainingFor([...lines, reserveMore]), lines.length === 0);
+    if (!line) {
+      lines.push(`more after seq ${lastIncluded}`);
+      break;
+    }
+    lines.push(line);
+    lastIncluded = event.seq;
+  }
+  return lines;
+}
+
 export function readPage(
   events: AgentBoardEvent[],
   since: number | undefined,
@@ -23,102 +127,12 @@ export function readPage(
       0,
       budget - footer.length - reservedLines.join('\n').length - (reservedLines.length ? 2 : 1),
     );
-  const fit = (event: AgentBoardEvent, available: number, allowCut = true): string | undefined => {
-    const full = renderEvent(event);
-    if (full.length <= available) return full;
-    if (!allowCut || event.body === undefined) return undefined;
-    const prefix = renderEventPrefix(event);
-    const marker = (omitted: number): string =>
-      `[cut: ${omitted} more characters; read this post alone with since_seq:${event.seq - 1}]`;
-    let low = 0;
-    let high = event.body.length;
-    let best: string | undefined;
-    while (low <= high) {
-      const count = Math.floor((low + high) / 2);
-      const wrapped = `${prefix}\n${wrapUntrusted(`${event.body.slice(0, count)}${marker(event.body.length - count)}`, `Board post by ${event.from.name}`)}`;
-      if (wrapped.length <= available) {
-        best = wrapped;
-        low = count + 1;
-      } else high = count - 1;
-    }
-    return best;
-  };
-  const joinWithinBudget = (lines: string[]): string => {
-    while (lines.length && [...lines, footer].join('\n').length > budget) lines.pop();
-    return [...lines, footer].join('\n');
-  };
-  if (since === undefined) {
-    const opening = posts[0];
-    const lastPost = posts[posts.length - 1];
-    const potentialHint =
-      posts.length > 1 && lastPost
-        ? `posts ${posts[1].seq}-${lastPost.seq} not shown; read them with since_seq:${posts[1].seq - 1}`
-        : '';
-    let openingLine = opening
-      ? fit(opening, remainingFor(potentialHint ? [potentialHint] : []))
-      : undefined;
-    const candidates = posts.slice(1).reverse();
-    const chosen: { event: AgentBoardEvent; line: string }[] = [];
-    for (const event of candidates) {
-      const selected = new Set(chosen.map(({ event: item }) => item.seq));
-      const skipped = posts.slice(1).filter((item) => !selected.has(item.seq));
-      const hint = skipped.length
-        ? `posts ${skipped[0].seq}-${skipped[skipped.length - 1].seq} not shown; read them with since_seq:${skipped[0].seq - 1}`
-        : '';
-      const reserved = [
-        ...(openingLine ? [openingLine] : []),
-        ...(hint ? [hint] : []),
-        ...chosen.map(({ line }) => line),
-      ];
-      const line = fit(event, remainingFor(reserved));
-      if (!line) break;
-      chosen.push({ event, line });
-    }
-    let selected = new Set(chosen.map(({ event }) => event.seq));
-    let skipped = posts.slice(1).filter((event) => !selected.has(event.seq));
-    let hint = skipped.length
-      ? `posts ${skipped[0].seq}-${skipped[skipped.length - 1].seq} not shown; read them with since_seq:${skipped[0].seq - 1}`
-      : '';
-    while (
-      chosen.length &&
-      [
-        ...(openingLine ? [openingLine] : []),
-        ...(hint ? [hint] : []),
-        ...chosen.map(({ line }) => line),
-      ].join('\n').length +
-        footer.length +
-        (openingLine || hint || chosen.length ? 1 : 0) >
-        budget
-    ) {
-      chosen.pop();
-      selected = new Set(chosen.map(({ event }) => event.seq));
-      skipped = posts.slice(1).filter((event) => !selected.has(event.seq));
-      hint = skipped.length
-        ? `posts ${skipped[0].seq}-${skipped[skipped.length - 1].seq} not shown; read them with since_seq:${skipped[0].seq - 1}`
-        : '';
-    }
-    if (opening && !openingLine) openingLine = fit(opening, remainingFor(hint ? [hint] : []));
-    return joinWithinBudget([
-      ...(openingLine ? [openingLine] : []),
-      ...(hint ? [hint] : []),
-      ...chosen.reverse().map(({ line }) => line),
-    ]);
-  } else {
-    const forward = posts.filter((event) => event.seq > since);
-    let lastIncluded = since;
-    const lines: string[] = [];
-    for (const event of forward) {
-      const reserveMore = `more after seq ${event.seq}`;
-      const line = fit(event, remainingFor([...lines, reserveMore]), lines.length === 0);
-      if (!line) {
-        lines.push(`more after seq ${lastIncluded}`);
-        break;
-      }
-      lines.push(line);
-      lastIncluded = event.seq;
-    }
-    return joinWithinBudget(lines);
-  }
+  const lines =
+    since === undefined
+      ? readRecentBoardPage(posts, budget, footer, remainingFor)
+      : readForwardBoardPage(posts, since, remainingFor);
+  while (lines.length && [...lines, footer].join('\n').length > budget) lines.pop();
+  return [...lines, footer].join('\n');
 }
 
 /** Render newly received wait events with thread context and a resumable cursor. */

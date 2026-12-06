@@ -19,6 +19,29 @@ import {
   type BridgeSend,
 } from './agentBridgeProtocol';
 
+async function readBoundedBridgeJson(response: Response): Promise<unknown> {
+  const reader = response.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (reader) {
+    try {
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) break;
+        size += part.value.byteLength;
+        if (size > BRIDGE_BODY_BYTES) {
+          await reader.cancel();
+          throw new Error('Bridge response exceeded 64 KiB; outcome unknown.');
+        }
+        chunks.push(part.value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+  return parseJsonValue(Buffer.concat(chunks).toString('utf8'));
+}
+
 export interface BridgeClientContext {
   config: AgentBridgeConfig;
   pairing: BridgePairing;
@@ -89,25 +112,7 @@ export class AgentBridgeClient {
           ...(encoded !== undefined ? { body: encoded } : {}),
         },
       );
-      const reader = response.body?.getReader();
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      if (reader)
-        try {
-          for (;;) {
-            const part = await reader.read();
-            if (part.done) break;
-            size += part.value.byteLength;
-            if (size > BRIDGE_BODY_BYTES) {
-              await reader.cancel();
-              throw new Error('Bridge response exceeded 64 KiB; outcome unknown.');
-            }
-            chunks.push(part.value);
-          }
-        } finally {
-          reader.releaseLock();
-        }
-      const parsed: unknown = parseJsonValue(Buffer.concat(chunks).toString('utf8'));
+      const parsed: unknown = await readBoundedBridgeJson(response);
       if (!response.ok) {
         const error = BridgeErrorSchema.parse(parsed);
         throw new BridgeError(
@@ -118,23 +123,32 @@ export class AgentBridgeClient {
         );
       }
       const result = schema.parse(parsed);
-      if (
-        result.pair_id !== context.pairing.pair_id ||
-        result.machine !== context.config.peer.machine ||
-        result.workspace_id !==
-          (result.machine === 'desktop'
-            ? context.pairing.desktop_workspace
-            : context.pairing.laptop_workspace)
-      )
-        throw new Error('Bridge response identity differs from pairing; outcome unknown.');
-      this.context();
-      if (this.deps.context()?.pairing.pair_id !== context.pairing.pair_id)
-        throw new Error('Bridge pairing changed during request; outcome unknown.');
+      this.assertResponseIdentity(result, context);
       return result;
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
     }
+  }
+  private assertResponseIdentity(
+    result: { pair_id: string; machine: string; workspace_id: string },
+    context: ReturnType<BridgeClient['context']>,
+  ): void {
+    if (
+      result.pair_id !== context.pairing.pair_id ||
+      result.machine !== context.config.peer.machine ||
+      result.workspace_id !==
+        (result.machine === 'desktop'
+          ? context.pairing.desktop_workspace
+          : context.pairing.laptop_workspace)
+    )
+      throw new Error('Bridge response identity differs from pairing; outcome unknown.');
+    this.context();
+    if (this.deps.context()?.pairing.pair_id !== context.pairing.pair_id)
+      throw new Error('Bridge pairing changed during request; outcome unknown.');
+  }
+  private async readBoundedJson(response: Response): Promise<unknown> {
+    return readBoundedBridgeJson(response);
   }
   who(signal?: AbortSignal) {
     return this.request('GET', '/who', BridgeWhoSchema, undefined, signal);
