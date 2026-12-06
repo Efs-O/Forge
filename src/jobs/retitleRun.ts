@@ -75,6 +75,19 @@ interface TitleProposal {
   blocked?: string;
 }
 
+/** The sidebar paths a retitle pass writes through. `applyAutoTitle` is optional on the
+ *  role interface; `run` proves it callable before handing the host to any step. */
+type RetitleHost = HostConversations &
+  HostActivity & {
+    applyAutoTitle(conversationId: string, title: string): boolean;
+  };
+
+/** Whether this host can write a chat title. The role interface makes the method
+ *  optional because other callers only read the sidebar. */
+function canApplyTitles(host: HostConversations & HostActivity): host is RetitleHost {
+  return typeof host.applyAutoTitle === 'function';
+}
+
 /** What one run did, for the run row and the toast. */
 interface RetitleRunOutcome {
   ok: boolean;
@@ -109,15 +122,14 @@ export class RetitleRunner {
     const startedAt = this.deps.now();
     const host = this.deps.host();
     const dirs = this.deps.dirs();
-    if (!host || !dirs || typeof host.applyAutoTitle !== 'function') {
-      await this.finish(jobFile, action, wasLate, startedAt, {
-        ok: false,
-        scanned: 0,
-        offered: 0,
-        applied: 0,
-        refused: 0,
-        sentence: 'retitle is not wired (no host facade, no storage folder for this workspace)',
-      });
+    if (!host || !dirs || !canApplyTitles(host)) {
+      await this.fail(
+        jobFile,
+        action,
+        wasLate,
+        startedAt,
+        'retitle is not wired (no host facade, no storage folder for this workspace)',
+      );
       return;
     }
 
@@ -125,14 +137,13 @@ export class RetitleRunner {
     try {
       model = action.model ?? this.deps.defaultModel() ?? '';
     } catch (err) {
-      await this.finish(jobFile, action, wasLate, startedAt, {
-        ok: false,
-        scanned: 0,
-        offered: 0,
-        applied: 0,
-        refused: 0,
-        sentence: err instanceof Error ? err.message : String(err),
-      });
+      await this.fail(
+        jobFile,
+        action,
+        wasLate,
+        startedAt,
+        err instanceof Error ? err.message : String(err),
+      );
       return;
     }
     const blocked = this.deps.cliAgentSkip?.(model, startedAt, wasLate);
@@ -146,14 +157,13 @@ export class RetitleRunner {
     }
 
     if (!this.deps.pool()) {
-      await this.finish(jobFile, action, wasLate, startedAt, {
-        ok: false,
-        scanned: 0,
-        offered: 0,
-        applied: 0,
-        refused: 0,
-        sentence: 'retitle is not wired (no backend pool)',
-      });
+      await this.fail(
+        jobFile,
+        action,
+        wasLate,
+        startedAt,
+        'retitle is not wired (no backend pool)',
+      );
       return;
     }
     const admissionReason = await this.admissionReason(model, startedAt, true);
@@ -161,15 +171,7 @@ export class RetitleRunner {
       await deferBusyTask(this.deps.store, jobFile, startedAt, wasLate, admissionReason);
       return;
     }
-    const latest = await this.deps.store.load(job.id);
-    if (
-      !latest ||
-      (!latest.job.enabled && !admission.allowDisabled) ||
-      latest.state.task_run !== null
-    )
-      return;
-    admission.onAdmitted?.();
-    this.deps.store.patchState(job.id, CLEAR_PENDING);
+    if (!(await this.claimRun(jobFile, admission))) return;
 
     // A deleted job stops here: its files are gone, so nothing is left to write.
     if (!(await this.deps.store.load(job.id))) return;
@@ -179,39 +181,17 @@ export class RetitleRunner {
     try {
       records = readRetitleRecords(dirs, { reassessIds });
     } catch (err) {
-      await this.finish(jobFile, action, wasLate, startedAt, {
-        ok: false,
-        scanned: 0,
-        offered: 0,
-        applied: 0,
-        refused: 0,
-        sentence: `could not read this workspace's chats: ${err instanceof Error ? err.message : String(err)}`,
-      });
+      await this.fail(
+        jobFile,
+        action,
+        wasLate,
+        startedAt,
+        `could not read this workspace's chats: ${err instanceof Error ? err.message : String(err)}`,
+      );
       return;
     }
 
-    const status = host.status();
-    const streaming = new Set(status.streamingConversationIds);
-    const jobConversationIds = new Set(
-      (await this.deps.store.loadAll()).flatMap((jf) =>
-        [jf.state.conversation_id, jf.state.task_run?.conversation_id].filter(
-          (id): id is string => typeof id === 'string' && id.length > 0,
-        ),
-      ),
-    );
-    const candidates = pickRetitleCandidates(
-      records.map((record) => ({
-        ...record,
-        ...(streaming.has(record.id) ? { streaming: true } : {}),
-      })),
-      {
-        now: startedAt,
-        minIdleMs: (action.min_idle_minutes ?? 60) * 60_000,
-        limit: action.max_chats,
-        jobConversationIds,
-        reassessIds,
-      },
-    );
+    const candidates = await this.pickCandidates(host, records, action, startedAt, reassessIds);
 
     if (action.dry_run) {
       await this.finish(jobFile, action, wasLate, startedAt, {
@@ -228,6 +208,146 @@ export class RetitleRunner {
       return;
     }
 
+    const pass = await this.applyTitles(
+      jobFile,
+      host,
+      candidates,
+      records,
+      model,
+      startedAt,
+      wasLate,
+    );
+    await this.reportPass(jobFile, action, wasLate, startedAt, records, candidates, pass);
+  }
+
+  /** The pass summary: what it renamed, and why it stopped early if it did. A
+   *  pass that gave up on a busy model slot was deferred to the next scheduled
+   *  time instead, so it gets no run row and the occurrence it skipped is retried. */
+  private async reportPass(
+    jobFile: JobFile,
+    action: RetitleAction,
+    wasLate: boolean,
+    startedAt: number,
+    records: readonly RetitleConversation[],
+    candidates: readonly RetitleCandidate[],
+    pass: {
+      applied: number;
+      refused: number;
+      errors: string[];
+      stopped: string | undefined;
+      deferred: boolean;
+    },
+  ): Promise<void> {
+    if (pass.deferred) return;
+    const ok = pass.errors.length === 0;
+    const tail = pass.stopped ? `, stopped early: ${pass.stopped}` : '';
+    await this.finish(jobFile, action, wasLate, startedAt, {
+      ok,
+      scanned: records.length,
+      offered: candidates.length,
+      applied: pass.applied,
+      refused: pass.refused,
+      sentence: ok
+        ? `gave ${pass.applied} of ${candidates.length} chats a new title (${records.length} chats scanned, ${pass.refused} skipped${tail})`
+        : `applied ${pass.applied} titles; ${pass.errors.length} model request(s) failed: ${pass.errors[0]}${tail}`,
+      ...(pass.errors.length ? { error: pass.errors.join('; ') } : {}),
+    });
+  }
+
+  /** A run that never got to ask the model: the same zero-count report. */
+  private async fail(
+    jobFile: JobFile,
+    action: RetitleAction,
+    wasLate: boolean,
+    startedAt: number,
+    sentence: string,
+  ): Promise<void> {
+    await this.finish(jobFile, action, wasLate, startedAt, {
+      ok: false,
+      scanned: 0,
+      offered: 0,
+      applied: 0,
+      refused: 0,
+      sentence,
+    });
+  }
+
+  /** Re-read the job after the gate's awaits and clear its pending flag: a job
+   *  deleted, disabled or claimed by another window in between never runs twice. */
+  private async claimRun(jobFile: JobFile, admission: ModelJobAdmission): Promise<boolean> {
+    const latest = await this.deps.store.load(jobFile.job.id);
+    if (
+      !latest ||
+      (!latest.job.enabled && !admission.allowDisabled) ||
+      latest.state.task_run !== null
+    ) {
+      return false;
+    }
+    admission.onAdmitted?.();
+    this.deps.store.patchState(jobFile.job.id, CLEAR_PENDING);
+    return true;
+  }
+
+  /** The conversations every job owns, so no pass renames a chat a job is using. */
+  private async jobConversationIds(): Promise<Set<string>> {
+    return new Set(
+      (await this.deps.store.loadAll()).flatMap((jf) =>
+        [jf.state.conversation_id, jf.state.task_run?.conversation_id].filter(
+          (id): id is string => typeof id === 'string' && id.length > 0,
+        ),
+      ),
+    );
+  }
+
+  /** The chats this pass may rename: idle long enough, not streaming, not a job's own
+   *  conversation, and within the action's cap. */
+  private async pickCandidates(
+    host: RetitleHost,
+    records: readonly RetitleConversation[],
+    action: RetitleAction,
+    startedAt: number,
+    reassessIds: ReadonlySet<string>,
+  ): Promise<RetitleCandidate[]> {
+    const streaming = new Set(host.status().streamingConversationIds);
+    const jobConversationIds = await this.jobConversationIds();
+    return pickRetitleCandidates(
+      records.map((record) => ({
+        ...record,
+        ...(streaming.has(record.id) ? { streaming: true } : {}),
+      })),
+      {
+        now: startedAt,
+        minIdleMs: (action.min_idle_minutes ?? 60) * 60_000,
+        limit: action.max_chats,
+        jobConversationIds,
+        reassessIds,
+      },
+    );
+  }
+
+  /** Ask the model for one title per candidate and apply it. A job deleted
+   *  mid-pass stops it, a gate refusal stops it when nothing has been applied
+   *  yet, and one dead model must not take the rest of the batch with it: the
+   *  throw used to go out of `run()` into a `void ... .finally()` in the
+   *  scheduler, so the job got no run row, no failure count and no backoff. */
+  private async applyTitles(
+    jobFile: JobFile,
+    host: RetitleHost,
+    candidates: readonly RetitleCandidate[],
+    records: readonly RetitleConversation[],
+    model: string,
+    startedAt: number,
+    wasLate: boolean,
+  ): Promise<{
+    applied: number;
+    refused: number;
+    errors: string[];
+    stopped: string | undefined;
+    /** True when the pass was deferred to the next scheduled time: the job gets
+     *  no run row, so the occurrence it skipped is retried. */
+    deferred: boolean;
+  }> {
+    const { job } = jobFile;
     let applied = 0;
     let refused = 0;
     const errors: string[] = [];
@@ -253,10 +373,6 @@ export class RetitleRunner {
       try {
         proposal = await this.proposeTitle(candidate, takenTitles, model, startedAt);
       } catch (err) {
-        // One dead model must not take the rest of the batch with it, and must
-        // not leave this run unreported: the throw went out of `run()` into a
-        // `void ... .finally()` in the scheduler, so the job got no run row,
-        // no failure count and no backoff.
         errors.push(err instanceof Error ? err.message : String(err));
         refused++;
         continue;
@@ -266,7 +382,7 @@ export class RetitleRunner {
         // unavailable during a request or duplicate-title retry.
         if (applied === 0 && errors.length === 0) {
           await deferBusyTask(this.deps.store, jobFile, startedAt, wasLate, proposal.blocked);
-          return;
+          return { applied, refused, errors, stopped: proposal.blocked, deferred: true };
         }
         stopped = proposal.blocked;
         break;
@@ -293,20 +409,7 @@ export class RetitleRunner {
         refused++;
       }
     }
-
-    const ok = errors.length === 0;
-    const tail = stopped ? `, stopped early: ${stopped}` : '';
-    await this.finish(jobFile, action, wasLate, startedAt, {
-      ok,
-      scanned: records.length,
-      offered: candidates.length,
-      applied,
-      refused,
-      sentence: ok
-        ? `gave ${applied} of ${candidates.length} chats a new title (${records.length} chats scanned, ${refused} skipped${tail})`
-        : `applied ${applied} titles; ${errors.length} model request(s) failed: ${errors[0]}${tail}`,
-      ...(errors.length ? { error: errors.join('; ') } : {}),
-    });
+    return { applied, refused, errors, stopped, deferred: false };
   }
 
   /** One title from the model, or a gate refusal when no request should start.

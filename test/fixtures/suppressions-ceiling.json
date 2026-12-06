@@ -1,6 +1,6 @@
 {
   "@typescript-eslint/no-unsafe-type-assertion": 18,
-  "complexity": 22,
+  "complexity": 21,
   "max-depth": 7,
-  "max-lines-per-function": 12
+  "max-lines-per-function": 11
 }
