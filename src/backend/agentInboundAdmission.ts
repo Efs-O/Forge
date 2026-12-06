@@ -31,82 +31,122 @@ export type InboundAdmissionDeps = Pick<
   | 'workspaceRoot'
 >;
 
+interface InboundAdmissionResult {
+  messageOptions: InboxMessageOptions;
+  target?: Extract<ChatTargetResult, { ok: true }>;
+  pendingReplyId?: string;
+  queuedBehindRunningTurn?: boolean;
+}
+
+async function resolveWorkFolderOption(
+  messageOptions: InboxMessageOptions,
+  deps: InboundAdmissionDeps,
+): Promise<InboxMessageOptions> {
+  if (messageOptions.folder === undefined) return messageOptions;
+  if (!messageOptions.newChat)
+    throw new AgentRouteHttpError(400, 'folder is only accepted with new_chat=true');
+  const root = deps.windowWorkspaceRoot?.() ?? windowWorkspaceRoot();
+  if (!root) throw new AgentRouteHttpError(400, 'An open workspace folder is required.');
+  const resolved = path.resolve(root, foldDrivePath(messageOptions.folder));
+  const checked = await validateWorkFolder(resolved, root);
+  if (!checked.ok) throw new AgentRouteHttpError(400, checked.message);
+  return { ...messageOptions, workFolder: checked.folder };
+}
+
+async function resolveInboundAgentRoute(
+  from: string,
+  sender: AgentSender,
+  messageOptions: InboxMessageOptions,
+  deps: InboundAdmissionDeps,
+  resolveInboundAgent: NonNullable<InboundAdmissionDeps['resolveInboundAgent']>,
+) {
+  const running = messageOptions.toRunning
+    ? deps.resolveChatTarget?.(from, { toRunning: true })
+    : undefined;
+  if (messageOptions.toRunning && (!running || !running.ok))
+    throw new AgentRouteHttpError(409, running?.error ?? 'Forge chat targeting is unavailable');
+  try {
+    return await resolveInboundAgent(sender, {
+      ...(messageOptions.conversationId ? { conversationId: messageOptions.conversationId } : {}),
+      ...(running?.ok ? { runningConversationId: running.conversationId } : {}),
+      ...(messageOptions.newChat ? { newChat: true } : {}),
+      ...(messageOptions.workFolder ? { workFolder: messageOptions.workFolder } : {}),
+    });
+  } catch (error) {
+    if (error instanceof InboundAgentChatNotOpenError)
+      throw new AgentRouteHttpError(404, error.message);
+    throw error;
+  }
+}
+
+async function admitLinkedSenderMessage(
+  from: string,
+  sender: AgentSender,
+  messageOptions: InboxMessageOptions,
+  deps: InboundAdmissionDeps,
+): Promise<InboundAdmissionResult> {
+  if (!deps.resolveInboundAgent || !deps.pendingReplies)
+    throw new AgentRouteHttpError(404, 'inbound agent links are unavailable in this window');
+  if (messageOptions.newChat && deps.chatCapBlockers) requireCapacity(deps, true);
+  const routed = await resolveInboundAgentRoute(
+    from,
+    sender,
+    messageOptions,
+    deps,
+    deps.resolveInboundAgent,
+  );
+  const target: Extract<ChatTargetResult, { ok: true }> = {
+    ok: true,
+    conversationId: routed.conversationId,
+    title: routed.title,
+  };
+  // A `--new` from a linked session opened its chat through `resolveInboundAgent`,
+  // which never passes `openBusChat`, so this is where it gets Clanker. Read
+  // `newChat` here: the next block is what clears it.
+  if (messageOptions.newChat) deps.armBusChat?.(routed.conversationId, from);
+  const queuedBehindRunningTurn = deps.isChatBusy?.(target.conversationId) ?? false;
+  const nextOptions: InboxMessageOptions = {
+    ...messageOptions,
+    newChat: false,
+    targetConversationId: routed.conversationId,
+    sender: routed.sender,
+  };
+  if (routed.alsoLinkedFrom)
+    deps.showAlsoLinkedNotice?.(
+      routed.alsoLinkedFrom.conversationId,
+      formatAlsoLinkedNotice(sender.kind, routed.link, routed.title),
+    );
+  const workspace = deps.workspaceRoot;
+  if (!workspace) throw new AgentRouteHttpError(500, 'workspace is unavailable');
+  const pending = deps.pendingReplies.create(
+    routed.sender,
+    routed.conversationId,
+    workspace,
+    nextOptions.collect,
+  );
+  await deps.recordPendingAccepted?.(pending);
+  deps.dropRecoveryReplyRoute?.(target.conversationId);
+  nextOptions.pendingReplyId = pending.exchangeId;
+  return {
+    messageOptions: nextOptions,
+    target,
+    pendingReplyId: pending.exchangeId,
+    queuedBehindRunningTurn,
+  };
+}
+
 export async function admitInboundMessage(options: {
   from: string;
   sender?: AgentSender;
   messageOptions: InboxMessageOptions;
   deps: InboundAdmissionDeps;
-}): Promise<{
-  messageOptions: InboxMessageOptions;
-  target?: Extract<ChatTargetResult, { ok: true }>;
-  pendingReplyId?: string;
-  queuedBehindRunningTurn?: boolean;
-}> {
+}): Promise<InboundAdmissionResult> {
   const { from, sender, deps } = options;
-  let messageOptions = options.messageOptions;
-  if (messageOptions.folder !== undefined) {
-    if (!messageOptions.newChat)
-      throw new AgentRouteHttpError(400, 'folder is only accepted with new_chat=true');
-    const root = deps.windowWorkspaceRoot?.() ?? windowWorkspaceRoot();
-    if (!root) throw new AgentRouteHttpError(400, 'An open workspace folder is required.');
-    const resolved = path.resolve(root, foldDrivePath(messageOptions.folder));
-    const checked = await validateWorkFolder(resolved, root);
-    if (!checked.ok) throw new AgentRouteHttpError(400, checked.message);
-    messageOptions = { ...messageOptions, workFolder: checked.folder };
+  let messageOptions = await resolveWorkFolderOption(options.messageOptions, deps);
+  if (sender) {
+    return admitLinkedSenderMessage(from, sender, messageOptions, deps);
   }
   let target: Extract<ChatTargetResult, { ok: true }> | undefined;
-  if (sender) {
-    if (!deps.resolveInboundAgent || !deps.pendingReplies)
-      throw new AgentRouteHttpError(404, 'inbound agent links are unavailable in this window');
-    if (messageOptions.newChat && deps.chatCapBlockers) requireCapacity(deps, true);
-    const running = messageOptions.toRunning
-      ? deps.resolveChatTarget?.(from, { toRunning: true })
-      : undefined;
-    if (messageOptions.toRunning && (!running || !running.ok))
-      throw new AgentRouteHttpError(409, running?.error ?? 'Forge chat targeting is unavailable');
-    let routed: Awaited<ReturnType<NonNullable<AgentRoutesDeps['resolveInboundAgent']>>>;
-    try {
-      routed = await deps.resolveInboundAgent(sender, {
-        ...(messageOptions.conversationId ? { conversationId: messageOptions.conversationId } : {}),
-        ...(running?.ok ? { runningConversationId: running.conversationId } : {}),
-        ...(messageOptions.newChat ? { newChat: true } : {}),
-        ...(messageOptions.workFolder ? { workFolder: messageOptions.workFolder } : {}),
-      });
-    } catch (error) {
-      if (error instanceof InboundAgentChatNotOpenError)
-        throw new AgentRouteHttpError(404, error.message);
-      throw error;
-    }
-    target = { ok: true, conversationId: routed.conversationId, title: routed.title };
-    // A `--new` from a linked session opened its chat through `resolveInboundAgent`,
-    // which never passes `openBusChat`, so this is where it gets Clanker. Read
-    // `newChat` here: the next block is what clears it.
-    if (messageOptions.newChat) deps.armBusChat?.(routed.conversationId, from);
-    const queuedBehindRunningTurn = deps.isChatBusy?.(target.conversationId) ?? false;
-    messageOptions = {
-      ...messageOptions,
-      newChat: false,
-      targetConversationId: routed.conversationId,
-      sender: routed.sender,
-    };
-    if (routed.alsoLinkedFrom)
-      deps.showAlsoLinkedNotice?.(
-        routed.alsoLinkedFrom.conversationId,
-        formatAlsoLinkedNotice(sender.kind, routed.link, routed.title),
-      );
-    const workspace = deps.workspaceRoot;
-    if (!workspace) throw new AgentRouteHttpError(500, 'workspace is unavailable');
-    const pending = deps.pendingReplies.create(
-      routed.sender,
-      routed.conversationId,
-      workspace,
-      messageOptions.collect,
-    );
-    await deps.recordPendingAccepted?.(pending);
-    deps.dropRecoveryReplyRoute?.(target.conversationId);
-    messageOptions.pendingReplyId = pending.exchangeId;
-    return { messageOptions, target, pendingReplyId: pending.exchangeId, queuedBehindRunningTurn };
-  }
   if (deps.resolveChatTarget && !messageOptions.newChat) {
     const resolved = deps.resolveChatTarget(from, {
       ...(messageOptions.conversationId ? { conversationId: messageOptions.conversationId } : {}),

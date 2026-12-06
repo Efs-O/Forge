@@ -38,6 +38,30 @@ export function mapExchangeState(
   return 'failed';
 }
 
+function buildExchangeStatusPayload(
+  events: ReturnType<typeof readEvents>,
+  eventId: string,
+  artifactPath: string,
+): Record<string, unknown> {
+  const reversed = [...events].reverse();
+  const state = reversed.find((event) => TERMINAL_STATES.has(event.state))?.state;
+  const verdictRetained = events.some((event) => event.eventId === eventId);
+  const verdictReadable = verdictRetained && fs.existsSync(artifactPath);
+  const detail = state ? reversed.find((event) => event.state === state)?.detail : undefined;
+  const result = mapExchangeState(state, verdictRetained, detail);
+  return {
+    state: result,
+    ...(result === 'failed' ? { failureState: state } : {}),
+    // Whether the full text can still be fetched. A row that still stands with
+    // no readable file means the answer is no longer retained — acknowledged,
+    // or pruned unread past 24 h — and `verdictGone` says that without naming
+    // a cause, so a caller stops reading a file that is gone.
+    hasVerdict: verdictReadable,
+    ...(verdictRetained && !verdictReadable ? { verdictGone: true } : {}),
+    ...(state && result === 'failed' ? { detail: detail ?? state } : {}),
+  };
+}
+
 export async function handleAgentExchange(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -69,24 +93,8 @@ export async function handleAgentExchange(
     !first ||
     first.from.toLowerCase() !== from.toLowerCase() ||
     first.senderSessionId !== identity.sessionId
-  )
+  ) {
     return sendJson(res, 404, { error: 'exchange unavailable for this sender' });
-  const state = [...events].reverse().find((event) => TERMINAL_STATES.has(event.state))?.state;
-  const verdictRetained = events.some((event) => event.eventId === eventId);
-  const verdictReadable = verdictRetained && fs.existsSync(artifactPath);
-  const detail = state
-    ? [...events].reverse().find((event) => event.state === state)?.detail
-    : undefined;
-  const result = mapExchangeState(state, verdictRetained, detail);
-  return sendJson(res, 200, {
-    state: result,
-    ...(result === 'failed' ? { failureState: state } : {}),
-    // Whether the full text can still be fetched. A row that still stands with
-    // no readable file means the answer is no longer retained — acknowledged,
-    // or pruned unread past 24 h — and `verdictGone` says that without naming
-    // a cause, so a caller stops reading a file that is gone.
-    hasVerdict: verdictReadable,
-    ...(verdictRetained && !verdictReadable ? { verdictGone: true } : {}),
-    ...(state && result === 'failed' ? { detail: detail ?? state } : {}),
-  });
+  }
+  return sendJson(res, 200, buildExchangeStatusPayload(events, eventId, artifactPath));
 }

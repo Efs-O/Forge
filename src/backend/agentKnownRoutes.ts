@@ -24,38 +24,49 @@ export interface AgentRouteAvailability {
   agentBusEnabled?: () => boolean;
 }
 
+const ALWAYS_KNOWN_ROUTES = new Set([
+  '/agent/message',
+  '/agent/holds-link',
+  '/agent/reply',
+  '/agent/cancel',
+  // The verdict routes depend on nothing but the bus folder: `readVerdictArtifact`
+  // and `acknowledgeVerdict` authorize the reader against the exchange's own
+  // sender (and its session id, when the caller supplied one), so a stranger
+  // gets 404 whatever this window thinks of the name. Gating them on
+  // `validateFrom` — an optional dependency neither one uses — is what made
+  // both answer `no route` in every production window (audit F1).
+  '/agent/read-verdict',
+  '/agent/ack-verdict',
+  '/agent/exchange',
+]);
+
+const PEER_ROUTES = new Set([
+  '/agent/peer/who',
+  '/agent/peer/send',
+  '/agent/peer/verdict',
+  '/agent/peer/ack',
+]);
+
+const BOARD_ROUTES = new Set(['/agent/board/post', '/agent/board/read', '/agent/board/wait-poll']);
+
+const ROUTE_AVAILABILITY_CHECKS: Record<string, (deps: AgentRouteAvailability) => boolean> = {
+  '/agent/stop': (deps) => !!deps.stopForge,
+  '/agent/reload': (deps) => !!deps.prepareReload && !!deps.reloadWindow,
+  '/agent/who': (deps) => !!deps.who,
+  '/agent/status': (deps) => !!deps.status,
+  '/agent/view': (deps) => !!deps.view,
+  '/agent/chats': (deps) => !!deps.chats,
+  '/agent/peer-view': (deps) => !!deps.peerView,
+  '/agent/send-file': (deps) => !!deps.sendFile && !!deps.validateAgentSender,
+  '/agent/remote-ask': (deps) => !!deps.remoteSession,
+  '/agent/remote-notify': (deps) => !!deps.remoteSession,
+  '/agent/notify': (deps) => !!deps.notifyOwner,
+};
+
 /** True when `route` is a path this window is wired to answer. */
 export function isKnownAgentRoute(route: string, deps: AgentRouteAvailability): boolean {
-  return (
-    (['/agent/peer/who', '/agent/peer/send', '/agent/peer/verdict', '/agent/peer/ack'].includes(
-      route,
-    ) &&
-      bridgeSurface()?.enabled() === true) ||
-    route === '/agent/message' ||
-    route === '/agent/holds-link' ||
-    route === '/agent/reply' ||
-    route === '/agent/cancel' ||
-    (route === '/agent/stop' && !!deps.stopForge) ||
-    (route === '/agent/reload' && !!deps.prepareReload && !!deps.reloadWindow) ||
-    (route === '/agent/who' && !!deps.who) ||
-    (route === '/agent/status' && !!deps.status) ||
-    (route === '/agent/view' && !!deps.view) ||
-    (route === '/agent/chats' && !!deps.chats) ||
-    (route === '/agent/peer-view' && !!deps.peerView) ||
-    (route === '/agent/send-file' && !!deps.sendFile && !!deps.validateAgentSender) ||
-    ((route === '/agent/remote-ask' || route === '/agent/remote-notify') && !!deps.remoteSession) ||
-    (route === '/agent/notify' && !!deps.notifyOwner) ||
-    (['/agent/board/post', '/agent/board/read', '/agent/board/wait-poll'].includes(route) &&
-      !!deps.board &&
-      deps.agentBusEnabled?.() !== false) ||
-    // The verdict routes depend on nothing but the bus folder: `readVerdictArtifact`
-    // and `acknowledgeVerdict` authorize the reader against the exchange's own
-    // sender (and its session id, when the caller supplied one), so a stranger
-    // gets 404 whatever this window thinks of the name. Gating them on
-    // `validateFrom` — an optional dependency neither one uses — is what made
-    // both answer `no route` in every production window (audit F1).
-    route === '/agent/read-verdict' ||
-    route === '/agent/ack-verdict' ||
-    route === '/agent/exchange'
-  );
+  if (ALWAYS_KNOWN_ROUTES.has(route)) return true;
+  if (PEER_ROUTES.has(route)) return bridgeSurface()?.enabled() === true;
+  if (BOARD_ROUTES.has(route)) return !!deps.board && deps.agentBusEnabled?.() !== false;
+  return ROUTE_AVAILABILITY_CHECKS[route]?.(deps) ?? false;
 }

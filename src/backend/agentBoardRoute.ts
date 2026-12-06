@@ -34,6 +34,123 @@ function optionalSequence(value: unknown, name: string): number | undefined {
   return parsed;
 }
 
+type BoardStore = Awaited<ReturnType<NonNullable<BoardRouteDeps['board']>['forRoot']>>;
+type BoardSender = { kind: 'cli_agent'; id: string; name: string };
+
+async function handleBoardPost(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  fields: Record<string, unknown>,
+  store: BoardStore,
+  from: BoardSender,
+  deps: BoardRouteDeps,
+): Promise<void> {
+  if (req.method !== 'POST') throw new AgentRouteHttpError(405, 'POST only');
+  const requestedThread = typeof fields['thread'] === 'string' ? fields['thread'] : undefined;
+  const title = typeof fields['title'] === 'string' ? fields['title'] : undefined;
+  const body = typeof fields['body'] === 'string' ? fields['body'] : '';
+  if (!body) throw new AgentRouteHttpError(400, 'body is required');
+  const target = typeof fields['to'] === 'string' ? fields['to'] : undefined;
+  const result = await postToAgentBoard(
+    store,
+    {
+      ...(requestedThread ? { thread: requestedThread } : {}),
+      ...(title !== undefined ? { title } : {}),
+      body,
+      ...(target ? { to: target } : {}),
+      from,
+    },
+    {
+      ...(deps.notifyOwner
+        ? { notifyOwner: (text: string) => deps.notifyOwner!('agent-board', text) }
+        : {}),
+      wake: (chatId, text) =>
+        deliverGuardedBoardWake(chatId, text, {
+          isClosed: (id) => deps.chatClosed?.(id) === true,
+          isHeld: (id) => deps.holdsChat?.(id) === true,
+          deliver: async (id, wakeText) => {
+            if (!deps.deliverBoardWake) throw new Error('chat delivery is unavailable');
+            await deps.deliverBoardWake(id, wakeText);
+          },
+        }),
+    },
+  );
+  if (!result.ok) throw new AgentRouteHttpError(400, result.error);
+  return sendJson(res, 200, {
+    seq: result.event.seq,
+    threadId: result.threadId,
+    wake: result.wake.trim() || 'not woken',
+  });
+}
+
+function handleBoardRead(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  fields: Record<string, unknown>,
+  store: BoardStore,
+): void {
+  if (req.method !== 'GET') throw new AgentRouteHttpError(405, 'GET only');
+  const threadId = typeof fields['thread'] === 'string' ? fields['thread'] : undefined;
+  const since = optionalSequence(fields['since_seq'], 'since_seq');
+  const budget = 24_000;
+  if (!threadId) return sendJson(res, 200, { text: renderThreadList(store.readThreads(), budget) });
+  const lookup = lookupAgentBoardThread(store, threadId);
+  if (lookup.kind !== 'found')
+    return sendJson(res, 200, {
+      text: agentBoardLookupMessage(lookup, threadId),
+    });
+  return sendJson(res, 200, {
+    text: renderThreadPage(lookup.thread, since, budget),
+  });
+}
+
+function handleBoardWaitPoll(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  fields: Record<string, unknown>,
+  store: BoardStore,
+  from: BoardSender,
+): void {
+  if (req.method !== 'GET') throw new AgentRouteHttpError(405, 'GET only');
+  const threadId = typeof fields['thread'] === 'string' ? fields['thread'] : undefined;
+  const own = store
+    .readEvents()
+    .filter(
+      (event) =>
+        event.board === store.board &&
+        event.from.id === from.id &&
+        (!threadId || event.threadId === threadId),
+    );
+  const suppliedAfter = optionalSequence(fields['after'], 'after');
+  const after =
+    suppliedAfter !== undefined
+      ? suppliedAfter
+      : own.length
+        ? Math.max(...own.map((event) => event.seq))
+        : Math.max(
+            0,
+            ...store
+              .readEvents()
+              .filter((event) => event.board === store.board)
+              .map((event) => event.seq),
+          );
+  const events = store
+    .readEvents()
+    .filter(
+      (event) =>
+        event.board === store.board &&
+        event.seq > after &&
+        event.from.id !== from.id &&
+        (!threadId || event.threadId === threadId),
+    );
+  const threadsById = new Map(store.readThreads().map((thread) => [thread.id, thread]));
+  return sendJson(res, 200, {
+    text: renderWaitPage(events, threadsById, 24_000, after),
+    after,
+    hasEvents: events.length > 0,
+  });
+}
+
 /** CLI-facing board endpoints. Owner writes remain panel-only and in-process. */
 export async function handleAgentBoardRoute(
   req: http.IncomingMessage,
@@ -51,108 +168,18 @@ export async function handleAgentBoardRoute(
     }
     const cwd = typeof fields['cwd'] === 'string' ? fields['cwd'] : '';
     if (!cwd) throw new AgentRouteHttpError(400, 'cwd is required');
-    const board = deps.board;
-    if (!board) throw new Error('the agent board store is unavailable');
-    const store = await board.forRoot(cwd);
-    const from = {
+    const store = await deps.board!.forRoot(cwd);
+    const from: BoardSender = {
       kind: 'cli_agent' as const,
       id: `${sender.kind}:${sender.sessionId}`,
       name: sender.kind,
     };
     if (route === '/agent/board/post') {
-      if (req.method !== 'POST') throw new AgentRouteHttpError(405, 'POST only');
-      const requestedThread = typeof fields['thread'] === 'string' ? fields['thread'] : undefined;
-      const title = typeof fields['title'] === 'string' ? fields['title'] : undefined;
-      const body = typeof fields['body'] === 'string' ? fields['body'] : '';
-      if (!body) throw new AgentRouteHttpError(400, 'body is required');
-      const target = typeof fields['to'] === 'string' ? fields['to'] : undefined;
-      const notifyOwner = deps.notifyOwner;
-      const result = await postToAgentBoard(
-        store,
-        {
-          ...(requestedThread ? { thread: requestedThread } : {}),
-          ...(title !== undefined ? { title } : {}),
-          body,
-          ...(target ? { to: target } : {}),
-          from,
-        },
-        {
-          ...(notifyOwner
-            ? { notifyOwner: (text: string) => notifyOwner('agent-board', text) }
-            : {}),
-          wake: (chatId, text) =>
-            deliverGuardedBoardWake(chatId, text, {
-              isClosed: (id) => deps.chatClosed?.(id) === true,
-              isHeld: (id) => deps.holdsChat?.(id) === true,
-              deliver: async (id, wakeText) => {
-                if (!deps.deliverBoardWake) throw new Error('chat delivery is unavailable');
-                await deps.deliverBoardWake(id, wakeText);
-              },
-            }),
-        },
-      );
-      if (!result.ok) throw new AgentRouteHttpError(400, result.error);
-      return sendJson(res, 200, {
-        seq: result.event.seq,
-        threadId: result.threadId,
-        wake: result.wake.trim() || 'not woken',
-      });
+      return await handleBoardPost(req, res, fields, store, from, deps);
     }
-    if (route === '/agent/board/read') {
-      if (req.method !== 'GET') throw new AgentRouteHttpError(405, 'GET only');
-      const threadId = typeof fields['thread'] === 'string' ? fields['thread'] : undefined;
-      const since = optionalSequence(fields['since_seq'], 'since_seq');
-      const budget = 24_000;
-      if (!threadId)
-        return sendJson(res, 200, { text: renderThreadList(store.readThreads(), budget) });
-      const lookup = lookupAgentBoardThread(store, threadId);
-      if (lookup.kind !== 'found')
-        return sendJson(res, 200, {
-          text: agentBoardLookupMessage(lookup, threadId),
-        });
-      return sendJson(res, 200, {
-        text: renderThreadPage(lookup.thread, since, budget),
-      });
-    }
+    if (route === '/agent/board/read') return handleBoardRead(req, res, fields, store);
     if (route === '/agent/board/wait-poll') {
-      if (req.method !== 'GET') throw new AgentRouteHttpError(405, 'GET only');
-      const threadId = typeof fields['thread'] === 'string' ? fields['thread'] : undefined;
-      const own = store
-        .readEvents()
-        .filter(
-          (event) =>
-            event.board === store.board &&
-            event.from.id === from.id &&
-            (!threadId || event.threadId === threadId),
-        );
-      const suppliedAfter = optionalSequence(fields['after'], 'after');
-      const after =
-        suppliedAfter !== undefined
-          ? suppliedAfter
-          : own.length
-            ? Math.max(...own.map((event) => event.seq))
-            : Math.max(
-                0,
-                ...store
-                  .readEvents()
-                  .filter((event) => event.board === store.board)
-                  .map((event) => event.seq),
-              );
-      const events = store
-        .readEvents()
-        .filter(
-          (event) =>
-            event.board === store.board &&
-            event.seq > after &&
-            event.from.id !== from.id &&
-            (!threadId || event.threadId === threadId),
-        );
-      const threadsById = new Map(store.readThreads().map((thread) => [thread.id, thread]));
-      return sendJson(res, 200, {
-        text: renderWaitPage(events, threadsById, 24_000, after),
-        after,
-        hasEvents: events.length > 0,
-      });
+      return handleBoardWaitPoll(req, res, fields, store, from);
     }
     return sendJson(res, 404, { error: `no route for ${req.method ?? 'GET'} ${route}` });
   } catch (error) {

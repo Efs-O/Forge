@@ -107,6 +107,42 @@ export interface AgentChatReadRouteDeps {
   waitingVerdicts?: (senderSessionId: string) => WaitingVerdict[];
 }
 
+async function handlePeerViewRoute(
+  res: http.ServerResponse,
+  url: URL,
+  route: '/agent/peer-view',
+  deps: AgentChatReadRouteDeps,
+  windowId: string,
+): Promise<void> {
+  // `/agent/peer-view` is token-only for the same reason `/agent/chats` is: the
+  // caller is another Forge window, not a CLI session, so it has no sender name
+  // for the read to be attributed to and no session link to check the chat
+  // against. What it holds is the bus token, which is same-machine trust — the
+  // stricter CLI rule that a `conversation_id` must belong to the caller's own
+  // session is left exactly as it was, because it lives in `/agent/view`.
+  const rawId = url.searchParams.get('conversation_id');
+  if (rawId === null) {
+    return sendJson(res, 400, { error: 'conversation_id is required: name the chat by its id' });
+  }
+  let conversationId: string;
+  try {
+    const parsed = parseReadConversationId(rawId);
+    if (parsed === undefined) throw new HttpError(400, 'conversation_id must not be empty');
+    conversationId = parsed;
+  } catch (error) {
+    if (error instanceof HttpError) return sendJson(res, error.status, { error: error.message });
+    throw error;
+  }
+  const requested = parseViewCount(url.searchParams.get('count') ?? undefined);
+  if (requested.kind === 'invalid') {
+    return sendJson(res, 400, { error: `count must be 1-${MAX_VIEW_COUNT}` });
+  }
+  const result = await deps.peerView?.(conversationId, requested.count, windowId);
+  if (!result) return sendJson(res, 404, { error: `no route for GET ${route}` });
+  if (!result.ok) return sendJson(res, result.status, { error: result.error });
+  return sendJson(res, 200, result.report);
+}
+
 /**
  * Read routes for a sender's own chat plus bus-token peer routes for listing and
  * viewing chats. Validate sender shape and configured identity separately;
@@ -131,45 +167,16 @@ export async function handleAgentChatReadRoute(
     if (!report) return sendJson(res, 404, { error: `no route for GET ${route}` });
     return sendJson(res, 200, report);
   }
-  // `/agent/peer-view` is token-only for the same reason `/agent/chats` is: the
-  // caller is another Forge window, not a CLI session, so it has no sender name
-  // for the read to be attributed to and no session link to check the chat
-  // against. What it holds is the bus token, which is same-machine trust — the
-  // stricter CLI rule that a `conversation_id` must belong to the caller's own
-  // session is left exactly as it was, because it lives in `/agent/view`.
   if (route === '/agent/peer-view') {
-    const rawId = url.searchParams.get('conversation_id');
-    if (rawId === null)
-      return sendJson(res, 400, { error: 'conversation_id is required: name the chat by its id' });
-    let conversationId: string;
-    try {
-      const parsed = parseReadConversationId(rawId);
-      if (parsed === undefined) throw new HttpError(400, 'conversation_id must not be empty');
-      conversationId = parsed;
-    } catch (error) {
-      if (error instanceof HttpError) return sendJson(res, error.status, { error: error.message });
-      throw error;
-    }
-    const requested = parseViewCount(url.searchParams.get('count') ?? undefined);
-    if (requested.kind === 'invalid')
-      return sendJson(res, 400, { error: `count must be 1-${MAX_VIEW_COUNT}` });
-    const result = await deps.peerView?.(conversationId, requested.count, windowId);
-    if (!result) return sendJson(res, 404, { error: `no route for GET ${route}` });
-    if (!result.ok) return sendJson(res, result.status, { error: result.error });
-    return sendJson(res, 200, result.report);
+    return handlePeerViewRoute(res, url, route, deps, windowId);
   }
   const from = (url.searchParams.get('from') ?? '').trim();
   const name = validateBusSenderName(from);
   if (!name.ok) return sendJson(res, 400, { error: name.error });
   let readSender: AgentSender | undefined;
-  try {
-    readSender = parseOptionalReadSender(from, url.searchParams);
-  } catch (error) {
-    if (error instanceof HttpError) return sendJson(res, error.status, { error: error.message });
-    throw error;
-  }
   let conversationId: string | undefined;
   try {
+    readSender = parseOptionalReadSender(from, url.searchParams);
     conversationId = parseReadConversationId(url.searchParams.get('conversation_id'));
   } catch (error) {
     if (error instanceof HttpError) return sendJson(res, error.status, { error: error.message });
