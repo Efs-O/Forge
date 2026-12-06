@@ -43,21 +43,8 @@ interface HistoryChatRowProps {
   onResetApprovals: (id: string) => void;
 }
 
-export function HistoryChatRow({
-  item,
-  query = '',
-  snippet,
-  renaming,
-  menuOpen,
-  onOpenMenu,
-  onStartRename,
-  onRestore,
-  onDelete,
-  onRename,
-  onResetApprovals,
-}: HistoryChatRowProps): ReactElement {
+function useHistoryMenu(menuOpen: boolean, onOpenMenu: (id: string | null) => void) {
   const menuRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   useLayoutEffect(() => {
     if (!menuOpen) return;
@@ -65,8 +52,6 @@ export function HistoryChatRow({
     const menu = menuRef.current?.querySelector<HTMLElement>('[role="menu"]');
     if (!anchor || !menu) return;
     const rect = anchor.getBoundingClientRect();
-    // The list clips overflow. Position against the viewport so the last
-    // row's actions remain clickable instead of disappearing below the list.
     menu.style.position = 'fixed';
     menu.style.right = 'auto';
     menu.style.left = `${Math.max(4, Math.min(rect.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 4))}px`;
@@ -80,8 +65,6 @@ export function HistoryChatRow({
     };
   }, [menuOpen, onOpenMenu]);
 
-  // Dismiss the menu on an outside click or Escape, the same contract the model
-  // selector uses. Without this the menu survives a click into the transcript.
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent): void => {
@@ -100,42 +83,142 @@ export function HistoryChatRow({
     };
   }, [menuOpen, onOpenMenu]);
 
+  return menuRef;
+}
+
+function HistoryChatRowEditor({
+  item,
+  onRename,
+  onStartRename,
+}: {
+  item: SessionHistoryMeta;
+  onRename: (id: string, title: string) => void;
+  onStartRename: (id: string | null) => void;
+}): ReactElement {
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (renaming) inputRef.current?.select();
-  }, [renaming]);
+    inputRef.current?.select();
+  }, []);
 
   const commit = useCallback((): void => {
     const next = inputRef.current?.value ?? '';
-    // An unchanged or blank box is a cancel, not a rename: blank would otherwise
-    // round-trip to the host only to be rejected there.
     if (next.trim() && next !== item.title) onRename(item.id, next);
     onStartRename(null);
   }, [item.id, item.title, onRename, onStartRename]);
 
-  if (renaming) {
-    return (
-      <div className="history-item-row history-item-row-editing">
-        <input
-          ref={inputRef}
-          className="history-rename-input"
-          defaultValue={item.title}
-          aria-label="Conversation title"
-          autoFocus
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              commit();
-            } else if (e.key === 'Escape') {
-              e.preventDefault();
-              onStartRename(null);
-            }
-          }}
-        />
-      </div>
-    );
-  }
+  return (
+    <div className="history-item-row history-item-row-editing">
+      <input
+        ref={inputRef}
+        className="history-rename-input"
+        defaultValue={item.title}
+        aria-label="Conversation title"
+        autoFocus
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            onStartRename(null);
+          }
+        }}
+      />
+    </div>
+  );
+}
 
+function HistoryChatRowMenu({
+  item,
+  menuOpen,
+  menuRef,
+  onOpenMenu,
+  onStartRename,
+  onDelete,
+  onResetApprovals,
+}: {
+  item: SessionHistoryMeta;
+  menuOpen: boolean;
+  menuRef: ReturnType<typeof useHistoryMenu>;
+  onOpenMenu: (id: string | null) => void;
+  onStartRename: (id: string | null) => void;
+  onDelete: (id: string) => void;
+  onResetApprovals: (id: string) => void;
+}): ReactElement {
+  return (
+    <div className="history-item-menu-wrap" ref={menuRef}>
+      <button
+        type="button"
+        className="history-item-kebab"
+        aria-label={`Actions for ${item.title}`}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        title="More actions"
+        onClick={() => onOpenMenu(menuOpen ? null : item.id)}
+      >
+        <KebabIcon />
+      </button>
+      {menuOpen && (
+        <div className="history-item-menu" role="menu">
+          <button
+            type="button"
+            role="menuitem"
+            className="history-menu-item"
+            onClick={() => {
+              onOpenMenu(null);
+              onStartRename(item.id);
+            }}
+          >
+            <RenameIcon />
+            Rename
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="history-menu-item"
+            onClick={() => {
+              onOpenMenu(null);
+              onResetApprovals(item.id);
+            }}
+          >
+            Reset approvals
+          </button>
+          <div className="history-menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            className="history-menu-item history-menu-item-danger"
+            onClick={() => {
+              onOpenMenu(null);
+              onDelete(item.id);
+            }}
+          >
+            <TrashIcon />
+            Delete…
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function HistoryChatRow({
+  item,
+  query = '',
+  snippet,
+  renaming,
+  menuOpen,
+  onOpenMenu,
+  onStartRename,
+  onRestore,
+  onDelete,
+  onRename,
+  onResetApprovals,
+}: HistoryChatRowProps): ReactElement {
+  const menuRef = useHistoryMenu(menuOpen, onOpenMenu);
+  if (renaming)
+    return <HistoryChatRowEditor item={item} onRename={onRename} onStartRename={onStartRename} />;
   const { title } = chatRowView(item);
   return (
     <div className={`history-item-row${menuOpen ? ' history-item-row-active' : ''}`}>
@@ -156,59 +239,15 @@ export function HistoryChatRow({
         </span>
         <SessionSearchPreview snippet={snippet} query={query} />
       </button>
-      <div className="history-item-menu-wrap" ref={menuRef}>
-        <button
-          type="button"
-          className="history-item-kebab"
-          aria-label={`Actions for ${item.title}`}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          title="More actions"
-          onClick={() => onOpenMenu(menuOpen ? null : item.id)}
-        >
-          <KebabIcon />
-        </button>
-        {menuOpen && (
-          <div className="history-item-menu" role="menu">
-            <button
-              type="button"
-              role="menuitem"
-              className="history-menu-item"
-              onClick={() => {
-                onOpenMenu(null);
-                onStartRename(item.id);
-              }}
-            >
-              <RenameIcon />
-              Rename
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="history-menu-item"
-              onClick={() => {
-                onOpenMenu(null);
-                onResetApprovals(item.id);
-              }}
-            >
-              Reset approvals
-            </button>
-            <div className="history-menu-sep" />
-            <button
-              type="button"
-              role="menuitem"
-              className="history-menu-item history-menu-item-danger"
-              onClick={() => {
-                onOpenMenu(null);
-                onDelete(item.id);
-              }}
-            >
-              <TrashIcon />
-              Delete…
-            </button>
-          </div>
-        )}
-      </div>
+      <HistoryChatRowMenu
+        item={item}
+        menuOpen={menuOpen}
+        menuRef={menuRef}
+        onOpenMenu={onOpenMenu}
+        onStartRename={onStartRename}
+        onDelete={onDelete}
+        onResetApprovals={onResetApprovals}
+      />
     </div>
   );
 }

@@ -727,11 +727,6 @@
       "count": 1
     }
   },
-  "webview-ui/src/components/HistoryChatRow.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "webview-ui/src/components/HistoryTabContent.tsx": {
     "max-lines-per-function": {
       "count": 1
