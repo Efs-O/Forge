@@ -167,6 +167,98 @@ export interface SearchCodeFound {
   gitignoredRoot?: string;
 }
 
+interface CrawlAccumulator {
+  matches: Map<string, SearchCodeMatch>;
+  pageLimit: number;
+  moreRemains: boolean;
+  terminatedEarly: boolean;
+}
+
+function appendRipgrepEvent(state: CrawlAccumulator, event: RipgrepEvent): boolean {
+  const data = isMatchEvent(event) ? event.data : isContextEvent(event) ? event.data : null;
+  if (!data) return false;
+
+  const filePath = data.path?.text;
+  const line = data.lines?.text;
+  const lineNumber = data.line_number;
+  if (!filePath || line === undefined || lineNumber === undefined) return false;
+
+  const normalizedPath = filePath.replace(/\\/g, '/').replace(/^\.\//, '');
+  let entry = state.matches.get(normalizedPath);
+  if (!entry) {
+    if (state.matches.size >= state.pageLimit) {
+      // A path the page has no room for: that is the only evidence this
+      // crawl is allowed to stop on. Killing at "the page is full" instead
+      // — the first line of the last file in the page — cut that file's
+      // count short and made `moreRemains` depend on how much of ripgrep's
+      // output happened to be in the buffered chunk when the kill landed,
+      // so a large tree could report "matched N files in total" for a
+      // search that had more files to page to. The last file in the page is
+      // now read to its end, and the next file's first line is what ends
+      // the crawl.
+      state.moreRemains = true;
+      state.terminatedEarly = true;
+      return true;
+    }
+    entry = {
+      path: normalizedPath,
+      snippets: [],
+      snippetMatches: [],
+      omittedSnippets: 0,
+      matchCount: 0,
+    };
+    state.matches.set(normalizedPath, entry);
+  }
+
+  const isMatchingLine = isMatchEvent(event);
+  if (isMatchingLine) entry.matchCount += 1;
+  // The per-file budget is matching lines, not stored lines. A context line
+  // rides along with the match it belongs to, and `context: 20` used to spend
+  // the whole allowance on context before the first match was reached: the
+  // answer was eight context lines, no match at all, and "(+3 more matches in
+  // this file)" that read as three extra hits (lab BUG-25).
+  if (entry.snippetMatches.filter(Boolean).length >= SNIPPETS_PER_FILE_LIMIT) {
+    if (isMatchingLine) entry.omittedSnippets += 1;
+    return false;
+  }
+  const marker = event.type === 'match' ? '>' : ' ';
+  // Cap before the dedupe check below, so two distinct cuts of the same
+  // giant line are still compared as the strings the model will receive.
+  const text = capSnippetLine(
+    line.replace(/\r?\n$/, ''),
+    isMatchEvent(event) ? event.data.submatches?.[0]?.start : undefined,
+  );
+  const snippet = `${marker} ${lineNumber}: ${text}`;
+  if (!entry.snippets.includes(snippet)) {
+    entry.snippets.push(snippet);
+    entry.snippetMatches.push(isMatchingLine);
+  }
+  return false;
+}
+
+function flushRipgrepStdout(
+  buffer: string,
+  onEvent: (event: RipgrepEvent) => void,
+  trailing = false,
+): string {
+  const lines = trailing ? [buffer] : buffer.split(/\r?\n/);
+  const remainder = trailing ? '' : (lines.pop() ?? '');
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const event = parseJsonValue(trimmed);
+      if (isRipgrepEvent(event)) onEvent(event);
+    } catch (error) {
+      const label = trailing
+        ? 'malformed trailing ripgrep JSON ignored'
+        : 'malformed ripgrep JSON line ignored';
+      log.warn(`[searchCodeCrawl] ${label}: ${describeError(error)}`);
+    }
+  }
+  return remainder;
+}
+
 export async function searchWorkspaceText(
   options: SearchCodeOptions,
   resolution: RipgrepResolution,
@@ -192,12 +284,15 @@ export async function searchWorkspaceText(
   const args = searchCodeRgArgs(options, scope);
 
   return new Promise<SearchCodeFound>((resolve, reject) => {
-    const matches = new Map<string, SearchCodeMatch>();
+    const state: CrawlAccumulator = {
+      matches: new Map<string, SearchCodeMatch>(),
+      pageLimit,
+      moreRemains: false,
+      terminatedEarly: false,
+    };
     let stdoutBuffer = '';
     let stderr = '';
     let settled = false;
-    let terminatedEarly = false;
-    let moreRemains = false;
 
     const child = spawn(resolution.command, [...(resolution.argsPrefix ?? []), ...args], {
       cwd: folder,
@@ -215,101 +310,28 @@ export async function searchWorkspaceText(
       settled = true;
       signal?.removeEventListener('abort', onAbort);
       if (result instanceof Error) reject(result);
-      else
+      else {
         resolve({
-          matches: Array.from(matches.values()),
-          moreRemains,
+          matches: Array.from(state.matches.values()),
+          moreRemains: state.moreRemains,
           rootDir: scope.rootDir,
           workspaceRoot: folder,
           skippedExcludes,
           ...(gitignoredRoot ? { gitignoredRoot } : {}),
         });
+      }
     };
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) onAbort();
 
-    const appendEvent = (event: RipgrepEvent): void => {
-      const data = isMatchEvent(event) ? event.data : isContextEvent(event) ? event.data : null;
-      if (!data) return;
-
-      const filePath = data.path?.text;
-      const line = data.lines?.text;
-      const lineNumber = data.line_number;
-      if (!filePath || line === undefined || lineNumber === undefined) return;
-
-      const normalizedPath = filePath.replace(/\\/g, '/').replace(/^\.\//, '');
-      let entry = matches.get(normalizedPath);
-      if (!entry) {
-        if (matches.size >= pageLimit) {
-          // A path the page has no room for: that is the only evidence this
-          // crawl is allowed to stop on. Killing at "the page is full" instead
-          // — the first line of the last file in the page — cut that file's
-          // count short and made `moreRemains` depend on how much of ripgrep's
-          // output happened to be in the buffered chunk when the kill landed,
-          // so a large tree could report "matched N files in total" for a
-          // search that had more files to page to. The last file in the page is
-          // now read to its end, and the next file's first line is what ends
-          // the crawl.
-          moreRemains = true;
-          terminatedEarly = true;
-          if (!child.killed) child.kill();
-          return;
-        }
-        entry = {
-          path: normalizedPath,
-          snippets: [],
-          snippetMatches: [],
-          omittedSnippets: 0,
-          matchCount: 0,
-        };
-        matches.set(normalizedPath, entry);
-      }
-
-      const isMatchingLine = isMatchEvent(event);
-      if (isMatchingLine) entry.matchCount += 1;
-      // The per-file budget is matching lines, not stored lines. A context line
-      // rides along with the match it belongs to, and `context: 20` used to spend
-      // the whole allowance on context before the first match was reached: the
-      // answer was eight context lines, no match at all, and "(+3 more matches in
-      // this file)" that read as three extra hits (lab BUG-25).
-      if (entry.snippetMatches.filter(Boolean).length >= SNIPPETS_PER_FILE_LIMIT) {
-        if (isMatchingLine) entry.omittedSnippets += 1;
-        return;
-      }
-      const marker = event.type === 'match' ? '>' : ' ';
-      // Cap before the dedupe check below, so two distinct cuts of the same
-      // giant line are still compared as the strings the model will receive.
-      const text = capSnippetLine(
-        line.replace(/\r?\n$/, ''),
-        isMatchEvent(event) ? event.data.submatches?.[0]?.start : undefined,
-      );
-      const snippet = `${marker} ${lineNumber}: ${text}`;
-      if (!entry.snippets.includes(snippet)) {
-        entry.snippets.push(snippet);
-        entry.snippetMatches.push(isMatchingLine);
-      }
-    };
-
-    const flushStdout = (): void => {
-      const lines = stdoutBuffer.split(/\r?\n/);
-      stdoutBuffer = lines.pop() ?? '';
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        try {
-          const event = parseJsonValue(trimmed);
-          if (isRipgrepEvent(event)) appendEvent(event);
-        } catch (error) {
-          log.warn(
-            `[searchCodeCrawl] malformed ripgrep JSON line ignored: ${describeError(error)}`,
-          );
-        }
+    const handleEvent = (event: RipgrepEvent): void => {
+      if (appendRipgrepEvent(state, event) && !child.killed) {
+        child.kill();
       }
     };
 
     child.stdout?.on('data', (chunk: Buffer) => {
-      stdoutBuffer += chunk.toString('utf8');
-      flushStdout();
+      stdoutBuffer = flushRipgrepStdout(stdoutBuffer + chunk.toString('utf8'), handleEvent);
     });
     child.stderr?.on('data', (chunk: Buffer) => {
       stderr += chunk.toString('utf8');
@@ -326,30 +348,19 @@ export async function searchWorkspaceText(
       );
     });
     child.once('close', (code) => {
-      flushStdout();
-      if (stdoutBuffer.trim().length > 0) {
-        try {
-          const event = parseJsonValue(stdoutBuffer.trim());
-          if (isRipgrepEvent(event)) appendEvent(event);
-        } catch (error) {
-          log.warn(
-            `[searchCodeCrawl] malformed trailing ripgrep JSON ignored: ${describeError(error)}`,
-          );
-        }
-      }
-
+      stdoutBuffer = flushRipgrepStdout(stdoutBuffer, handleEvent);
+      flushRipgrepStdout(stdoutBuffer, handleEvent, true);
       if (settled) return;
-      if (terminatedEarly || code === 0 || code === 1) {
+      if (state.terminatedEarly || code === 0 || code === 1) {
         finish({
-          matches: Array.from(matches.values()),
-          moreRemains,
+          matches: Array.from(state.matches.values()),
+          moreRemains: state.moreRemains,
           rootDir: scope.rootDir,
           workspaceRoot: folder,
           skippedExcludes,
         });
         return;
       }
-
       const detail = stderr.trim() || `ripgrep exited with code ${code}`;
       finish(new Error(`grep_search: ${detail}`));
     });

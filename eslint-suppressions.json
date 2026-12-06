@@ -1202,12 +1202,6 @@
   "src/tools/editFileTool.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
     }
   },
   "src/tools/editMatch.ts": {
@@ -1368,11 +1362,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/tools/searchCodeCrawl.ts": {
-    "max-lines-per-function": {
-      "count": 2
     }
   },
   "src/tools/searchTool.ts": {
