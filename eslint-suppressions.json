@@ -714,11 +714,6 @@
       "count": 1
     }
   },
-  "webview-ui/src/components/ToolRow.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "webview-ui/src/modelManager/App.tsx": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1

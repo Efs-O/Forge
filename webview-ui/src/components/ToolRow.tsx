@@ -32,6 +32,14 @@ function formatSize(chars: number): string {
   return chars >= 1000 ? `${(chars / 1000).toFixed(1)}k chars` : `${chars} chars`;
 }
 
+function getToolStatus(message: AppMessage): { className: string; glyph: string; label: string } {
+  if (message.toolIsError) return { className: 'is-error', glyph: '✕', label: 'failed' };
+  if (message.toolResultTotal !== undefined) {
+    return { className: 'is-ok', glyph: '✓', label: 'completed' };
+  }
+  return { className: 'is-pending', glyph: '○', label: 'running' };
+}
+
 /** Below this a result is compact enough that a size label adds little. */
 const EXPANDABLE_MIN_CHARS = 100;
 
@@ -123,6 +131,29 @@ export function ToolResultContent({
   );
 }
 
+function ToolRowBody({
+  message,
+  commandVisible,
+  detail,
+}: {
+  message: AppMessage;
+  commandVisible: boolean;
+  detail: string;
+}): React.ReactElement {
+  return (
+    <div className="tool-row-body">
+      {message.questionRecord ? (
+        <QuestionRecordReview record={message.questionRecord} />
+      ) : (
+        <ToolResultContent
+          message={message}
+          {...(commandVisible && detail ? { command: detail } : {})}
+        />
+      )}
+    </div>
+  );
+}
+
 /**
  * One line per tool call. A long result — a delegated agent's report, most of
  * all — stays behind a toggle and renders as markdown with its newlines intact,
@@ -143,11 +174,7 @@ export function ToolRow({
     result.length >= EXPANDABLE_MIN_CHARS || detail.length >= EXPANDABLE_MIN_CHARS;
   const open = choice ?? message.toolIsError === true;
   const elapsed = formatDuration(message.toolMs);
-  const status = message.toolIsError
-    ? { className: 'is-error', glyph: '✕', label: 'failed' }
-    : message.toolResultTotal !== undefined
-      ? { className: 'is-ok', glyph: '✓', label: 'completed' }
-      : { className: 'is-pending', glyph: '○', label: 'running' };
+  const status = getToolStatus(message);
   const targetRef = useRef<HTMLSpanElement>(null);
   const [commandVisible, setCommandVisible] = useState(false);
 
@@ -211,18 +238,7 @@ export function ToolRow({
         )}
       </div>
       <ToolRowThumbnails message={message} />
-      {open && (
-        <div className="tool-row-body">
-          {message.questionRecord ? (
-            <QuestionRecordReview record={message.questionRecord} />
-          ) : (
-            <ToolResultContent
-              message={message}
-              {...(commandVisible && detail ? { command: detail } : {})}
-            />
-          )}
-        </div>
-      )}
+      {open && <ToolRowBody message={message} commandVisible={commandVisible} detail={detail} />}
     </div>
   );
 }
