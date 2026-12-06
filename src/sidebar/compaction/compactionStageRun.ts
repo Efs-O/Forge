@@ -34,6 +34,8 @@ export interface SummarizeStageInput {
   midTurn: boolean;
   /** Releases the busy mark taken before the summarization began. */
   release: () => void;
+  /** Optional turn abort signal so Stop cancels summarization promptly. */
+  signal?: AbortSignal | undefined;
 }
 
 export type SummarizeStageOutcome =
@@ -71,6 +73,7 @@ export async function runSummarizeStage(
         log.info(`[compact] repo snapshot unavailable — ${errorMessage(err)}`);
       }
     }
+    input.signal?.throwIfAborted();
     const stageInput = {
       deps,
       conv,
@@ -83,7 +86,10 @@ export async function runSummarizeStage(
       repoState,
       runPrompt: async (text: string, id: string, promptOptions: PromptRunOptions) => {
         try {
-          return await deps.runPromptToMarkdown(text, id, promptOptions);
+          return await deps.runPromptToMarkdown(text, id, {
+            ...promptOptions,
+            ...(input.signal ? { signal: input.signal } : {}),
+          });
         } catch (err) {
           // Preserve the finish reason in the durable attempt record.
           if (err instanceof PromptIncompleteError)

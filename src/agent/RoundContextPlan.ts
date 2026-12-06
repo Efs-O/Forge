@@ -21,6 +21,34 @@ export interface RoundPlan {
   textDefs: ToolDefinition[];
 }
 
+/** Rejects immediately if `signal` aborts, even when `promise` ignores it. */
+async function awaitWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
+  return await new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      const reason = signal.reason;
+      if (reason instanceof Error) {
+        reject(reason);
+        return;
+      }
+      const err = new Error('The operation was aborted');
+      err.name = 'AbortError';
+      reject(err);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 /**
  * One tool-calling turn's context budget: what the next round may send, and how
  * much room it has. It measures the request, applies the mid-turn compaction
@@ -140,15 +168,21 @@ export class RoundContextPlan {
     }
     if (this.options.compactMidTurn && this.midTurnCompactions < MAX_MID_TURN_COMPACTIONS) {
       const exhausted = this.forceCompaction || this.exhaustion() !== undefined;
-      if (
-        await this.options.compactMidTurn({
-          exhausted,
-          rawUsed,
-          trimmedUsed,
-          sentForecast,
-          trimAdvanced,
-        })
-      ) {
+      const compacted = await awaitWithAbort(
+        this.options.compactMidTurn(
+          {
+            exhausted,
+            rawUsed,
+            trimmedUsed,
+            sentForecast,
+            trimAdvanced,
+          },
+          this.options.signal,
+        ),
+        this.options.signal,
+      );
+      this.options.signal.throwIfAborted();
+      if (compacted) {
         this.midTurnCompactions++;
         this.lastCompactionRound = round;
         // Room changed, so a pending retry starts a fresh (thinking-off) streak.

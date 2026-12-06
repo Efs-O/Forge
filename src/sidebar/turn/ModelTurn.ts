@@ -92,7 +92,11 @@ export interface ModelTurnContext {
   remoteReach?: (conversationId: string) => number;
   /** Reads the current workspace memory index for a new chat's first turn. */
   listMemoryLines?: () => readonly string[];
-  compactMidTurn?: (conv: ConversationRuntime, request: { exhausted: boolean }) => Promise<boolean>;
+  compactMidTurn?: (
+    conv: ConversationRuntime,
+    request: { exhausted: boolean },
+    signal?: AbortSignal,
+  ) => Promise<boolean>;
   drainTells?: (conversationId: string) => Promise<MidTurnDrainResult>;
   onTellArrived?: (conversationId: string, callback: () => void) => () => void;
   /** Routes `set_checkin` to this conversation's clock. Absent when unwired. */
@@ -221,7 +225,7 @@ export async function runModelTurn(
       ...(drainTells ? { drainTells: () => drainTells(conv.id) } : {}),
       ...buildTurnStreamHandlers({ ctx, conv, model, postC, ctrl, outputBudget }),
       getOutputRoom: outputBudget.getOutputRoom,
-      ...(compactor ? { compactMidTurn: (req) => compactor(conv, req) } : {}),
+      ...(compactor ? { compactMidTurn: (req, signal) => compactor(conv, req, signal) } : {}),
     }),
   );
   publishTurnOutcome({ ctx, conv, model, maxRounds, postC, result });

@@ -79,7 +79,11 @@ export interface TurnServices {
   /** Reads the current workspace memory index for a new chat's first turn. */
   listMemoryLines?: () => readonly string[];
   /** Compacts between two rounds of a running turn; true when it did. */
-  compactMidTurn?: (conv: ConversationRuntime, request: { exhausted: boolean }) => Promise<boolean>;
+  compactMidTurn?: (
+    conv: ConversationRuntime,
+    request: { exhausted: boolean },
+    signal?: AbortSignal,
+  ) => Promise<boolean>;
   /** Claims text tells (and queued remote requests) at the next safe tool-round gap. */
   drainTells?: (conversationId: string) => Promise<MidTurnDrainResult>;
   /** Sets a conversation's check-in from the `set_checkin` tool; undefined when

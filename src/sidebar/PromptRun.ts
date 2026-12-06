@@ -93,6 +93,8 @@ export interface PromptRunOptions {
   dispatchContactTool?: (name: string, args: Record<string, unknown>) => Promise<string>;
   /** Maximum tool rounds for an isolated prompt. Defaults to three. */
   maxContactToolRounds?: number;
+  /** Optional caller abort signal; aborting it cancels this prompt run alongside Stop. */
+  signal?: AbortSignal;
 }
 
 export class PromptIncompleteError extends Error {
@@ -392,6 +394,17 @@ function sanitizePromptOutput(
   return sanitizeText(content, strip, new Set());
 }
 
+function linkAbortSignal(signal: AbortSignal | undefined, ctrl: AbortController): () => void {
+  if (!signal) return () => undefined;
+  const onAbort = (): void => ctrl.abort(signal.reason);
+  if (signal.aborted) {
+    onAbort();
+    return () => undefined;
+  }
+  signal.addEventListener('abort', onAbort, { once: true });
+  return () => signal.removeEventListener('abort', onAbort);
+}
+
 export async function runPromptToMarkdown(
   ctx: PromptRunContext,
   text: string,
@@ -408,6 +421,7 @@ export async function runPromptToMarkdown(
   // Published before the backend wait, so a Stop during a cold load cancels
   // the run instead of letting it start once the model is up (U12-01).
   const ctrl = new AbortController();
+  const unlinkSignal = linkAbortSignal(options.signal, ctrl);
   ctx.setController(ctrl, conversationId);
   const maxToolRounds = Math.max(0, Math.min(options.maxContactToolRounds ?? 3, 3));
   try {
@@ -448,6 +462,7 @@ export async function runPromptToMarkdown(
     if (ctrl.signal.aborted && conversationId) {
       ctx.post?.({ type: 'done', conversationId, finishReason: 'cancelled' });
     }
+    unlinkSignal();
     ctx.releaseController(ctrl);
   }
 }

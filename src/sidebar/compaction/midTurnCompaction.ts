@@ -29,7 +29,11 @@ export interface MidTurnCompactionDeps {
   getConfig: () => ForgeConfig;
   /** Measured usage and per-slot window — the numbers the post-turn trigger reads. */
   snapshot: (conv: ConversationRuntime) => { used: number; max: number };
-  compact: (conversationId: string, decisionTokens?: number) => Promise<CompactionOutcome>;
+  compact: (
+    conversationId: string,
+    decisionTokens?: number,
+    signal?: AbortSignal,
+  ) => Promise<CompactionOutcome>;
 }
 
 function computeMidTurnDecision(
@@ -83,7 +87,9 @@ export async function compactMidTurn(
     sentForecast?: number | undefined;
     trimAdvanced?: boolean;
   },
+  signal?: AbortSignal,
 ): Promise<boolean> {
+  signal?.throwIfAborted();
   const auto = deps.getConfig().auto_compact;
   // `resume: false` opts out of Forge continuing a task on its own after a
   // compaction, which is exactly what compacting mid-turn does.
@@ -98,7 +104,11 @@ export async function compactMidTurn(
     return false;
   }
   logMidTurnCompaction(used, max, request, decision);
-  if ((await deps.compact(conv.id, decision.decisionTokens)) !== 'compacted') return false;
+  const outcome = signal
+    ? await deps.compact(conv.id, decision.decisionTokens, signal)
+    : await deps.compact(conv.id, decision.decisionTokens);
+  signal?.throwIfAborted();
+  if (outcome !== 'compacted') return false;
   const resumeNote = conv.compaction?.resumeNote;
   const content = resumeNote
     ? `${MID_TURN_RESUME_NUDGE}\n\n${formatCompactionResumeNote(resumeNote)}`

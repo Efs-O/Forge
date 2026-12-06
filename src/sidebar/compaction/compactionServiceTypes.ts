@@ -105,6 +105,8 @@ export interface CompactionOptions {
    * flag) and the generationStarted/done posts (which would end its bubble).
    */
   midTurn?: boolean;
+  /** Optional turn abort signal so Stop cancels mid-turn compaction immediately. */
+  signal?: AbortSignal;
   /** Internal policy signal shared with the attempt hold and durable diagnostics. */
   onFailureCategory?: (category: CompactionFailureCategory) => void;
   /** Internal: summarizer call count and provider finish reason for the attempt record. */

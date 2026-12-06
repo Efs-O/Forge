@@ -56,20 +56,22 @@ export function wireSidebarAgentLoop(options: {
     midTurnTells,
     // Keeps the ctx bar and HalluMeter bridge live per round, not frozen until the turn ends.
     onContextChanged: (convId) => requireRef(refs.budget, 'budget').onTurnContextChanged(convId),
-    compactMidTurn: (conv, request) =>
+    compactMidTurn: (conv, request, signal) =>
       compactMidTurn(
         {
           getConfig: host.getConfig,
           snapshot: (c) => requireRef(refs.budget, 'budget').snapshot(c),
-          compact: (conversationId, decisionTokens) =>
+          compact: (conversationId, decisionTokens, abortSignal) =>
             runMidTurnCompaction(
               requireRef(refs.compactionDeps, 'compactionDeps'),
               conversationId,
               decisionTokens,
+              abortSignal,
             ),
         },
         conv,
         request,
+        signal,
       ),
     // Flushed per round too: a mesh run is one turn that can last an hour, and
     // a log written only at turn end showed nothing of it while it ran.

@@ -76,13 +76,16 @@ export interface ToolCallingLoopOptions {
   ) => number | OutputRoomBudget | undefined;
   isMutatingTool?: (name: string) => boolean;
   /** Compacts between rounds; `exhausted` means the next round cannot fit. */
-  compactMidTurn?: (request: {
-    exhausted: boolean;
-    rawUsed?: number | undefined;
-    trimmedUsed?: number | undefined;
-    sentForecast?: number | undefined;
-    trimAdvanced?: boolean;
-  }) => Promise<boolean>;
+  compactMidTurn?: (
+    request: {
+      exhausted: boolean;
+      rawUsed?: number | undefined;
+      trimmedUsed?: number | undefined;
+      sentForecast?: number | undefined;
+      trimAdvanced?: boolean;
+    },
+    signal?: AbortSignal,
+  ) => Promise<boolean>;
 }
 
 export interface ToolCallingLoopResult {

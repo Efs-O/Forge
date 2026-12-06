@@ -133,7 +133,8 @@ export function buildTurnServices(d: TurnServicesAssembly): TurnServices {
         resolveConversationModel(d.getConfig(), conversationId, d.conversationLookup?.() ?? null),
       ),
     ...(d.listMemoryLines ? { listMemoryLines: d.listMemoryLines } : {}),
-    compactMidTurn: (conv, request) => d.compactMidTurn?.(conv, request) ?? Promise.resolve(false),
+    compactMidTurn: (conv, request, signal) =>
+      d.compactMidTurn?.(conv, request, signal) ?? Promise.resolve(false),
     drainTells: (id) => d.midTurnTells?.drainTells(id) ?? Promise.resolve({ messages: [] }),
     // Returning undefined is the honest answer when no tell clock is wired, and
     // `set_checkin` turns that into its refusal rather than inventing a clock.

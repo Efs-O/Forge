@@ -63,12 +63,14 @@ export function runMidTurnCompaction(
   deps: CompactionDeps,
   conversationId: string,
   decisionTokens?: number,
+  signal?: AbortSignal,
 ): Promise<CompactionOutcome> {
   return runCompaction(deps, conversationId, {
     auto: true,
     trigger: 'auto',
     midTurn: true,
     ...(decisionTokens !== undefined ? { decisionTokens } : {}),
+    ...(signal ? { signal } : {}),
   });
 }
 
@@ -85,6 +87,24 @@ export function runMidTurnCompaction(
  * for should not pop modal-ish information toasts) and applies the automatic
  * retry-after-failure policy.
  */
+function recordCompactionFailure(
+  deps: CompactionDeps,
+  conversationId: string,
+  attempt: ReturnType<typeof openCompactionAttempt>,
+  err: unknown,
+): 'failed' {
+  const category = compactionFailureCategory(err);
+  if (err instanceof PromptIncompleteError) attempt.finishReason = err.finishReason ?? 'none';
+  if (err instanceof CompactionFailure) attempt.invalidSummary = err.invalidSummary;
+  attempt.reportCategory(category);
+  deps.post({
+    type: 'error',
+    message: `Forge: compaction failed — ${errorMessage(err)}`,
+    conversationId,
+  });
+  return 'failed';
+}
+
 async function compactOnce(
   deps: CompactionDeps,
   conversationId: string,
@@ -144,7 +164,17 @@ async function compactOnce(
   });
   let outcome: CompactionOutcome = 'failed';
   try {
-    const summarized = await runSummarizeStage({ deps, conv, cut, attempt, midTurn, release });
+    options.signal?.throwIfAborted();
+    const summarized = await runSummarizeStage({
+      deps,
+      conv,
+      cut,
+      attempt,
+      midTurn,
+      release,
+      signal: options.signal,
+    });
+    options.signal?.throwIfAborted();
     if (summarized.kind === 'refused') return 'failed';
     outcome = applyCompaction({
       deps,
@@ -158,16 +188,8 @@ async function compactOnce(
     });
     return outcome;
   } catch (err) {
-    const category = compactionFailureCategory(err);
-    if (err instanceof PromptIncompleteError) attempt.finishReason = err.finishReason ?? 'none';
-    if (err instanceof CompactionFailure) attempt.invalidSummary = err.invalidSummary;
-    attempt.reportCategory(category);
-    deps.post({
-      type: 'error',
-      message: `Forge: compaction failed — ${errorMessage(err)}`,
-      conversationId: conv.id,
-    });
-    return 'failed';
+    if (options.signal?.aborted) throw err;
+    return recordCompactionFailure(deps, conv.id, attempt, err);
   } finally {
     // Every started compaction has one terminal event, including failures while
     // applying or persisting an otherwise usable summary.
