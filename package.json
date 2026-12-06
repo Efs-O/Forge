@@ -570,6 +570,7 @@
     "ci": "node scripts/ci-lock.mjs npm run ci:steps",
     "ci:steps": "node scripts/ci-static.mjs && npm run test:coverage && npm run build && npm run check:bundle && node scripts/record-ci-pass.mjs",
     "check:bundle": "node scripts/bundle-load-check.js",
+    "arch:graph": "node scripts/arch-graph.mjs",
     "check:cycles": "node scripts/check-cycles.mjs",
     "check:mocks": "node scripts/check-mocks.mjs",
     "check:owners": "node scripts/check-owners.mjs",

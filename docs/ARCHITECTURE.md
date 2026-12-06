@@ -13,6 +13,94 @@ This file covers the layers, what CI enforces, and design decisions that were
 considered and dropped. For which file owns each concern, see
 [`docs/OWNERS.md`](OWNERS.md).
 
+## Visual overview
+
+For an interactive file- and folder-level import map of the codebase, run
+`npm run arch:graph` (`scripts/arch-graph.mjs`) to generate an offline HTML
+graph at `.forge/tmp/arch-graph.html`.
+
+### End-to-end turn pipeline
+
+```mermaid
+flowchart LR
+  subgraph Inputs["Inputs"]
+    WV["Webview (webview-ui/src/)"]
+    TG["Telegram (RemoteRuntime / TelegramChannel)"]
+    BUS["Agent Bus (ControlServer / forge.sh)"]
+  end
+
+  subgraph Host["Host Pipeline"]
+    SP["SidebarProvider (src/sidebar)"]
+    SEND["SendPipeline"]
+    AL["AgentLoop"]
+    TCL["ToolCallingLoop (src/agent)"]
+  end
+
+  subgraph Model["Model Dispatch"]
+    CC["ChatClient (src/llm)"]
+    OAI["OpenAIClient"]
+    OLL["OllamaNativeClient"]
+    ENG["DirectBackend (llama-server) / Ollama / Cloud"]
+  end
+
+  subgraph Tools["Tool Execution"]
+    TD["ToolDispatch (src/sidebar/toolDispatch)"]
+    TAS["ToolApprovalService (policy.yaml)"]
+    CS["CheckpointStack (Keep/Undo)"]
+    TDIR["Tools (src/tools/*)"]
+  end
+
+  WV --> SP
+  TG --> SP
+  BUS --> SP
+  SP --> SEND --> AL --> TCL
+
+  TCL --> CC
+  CC --> OAI --> ENG
+  CC --> OLL --> ENG
+
+  TCL --> TD
+  TD --> TAS --> TDIR
+  TD --> CS --> TDIR
+```
+
+### Process & trust-boundary map
+
+```mermaid
+flowchart TB
+  subgraph VSCode["VS Code Process"]
+    EXT["Extension Host (dist/extension.js)"]
+    WEB["React Webviews (webview-ui/, Model Manager)"]
+    SEC["VS Code SecretStorage (API keys)"]
+    EXT <-->|"Typed message bridge"| WEB
+    EXT --- SEC
+  end
+
+  subgraph Trust["Host Policy"]
+    POL["~/.forge/policy.yaml (owner-only)"]
+    EXT -.->|"reads"| POL
+  end
+
+  subgraph Loopback["Loopback HTTP Servers (127.0.0.1)"]
+    CTRL["ControlServer"]
+    OPT["Optional: ModelStarterServer / CloudRelayServer / AgentBridgeServer"]
+    EXT --- CTRL
+    EXT --- OPT
+  end
+
+  subgraph Tailnet["Remote Access (opt-in)"]
+    TS["tailscale serve (tailnet ACL)"]
+    OPT <--> TS
+  end
+
+  subgraph External["External Processes"]
+    LLAMA["llama-server / sd-server"]
+    CLI["CLI agents (claude / codex / copilot / agy)"]
+    EXT <--> LLAMA
+    EXT <--> CLI
+  end
+```
+
 ## Top-level folders of `src/`
 
 | Folder | Owns |

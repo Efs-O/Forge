@@ -1170,6 +1170,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Dead-code check: knip's entry points and every ignore with its reason (`npm run check:dead`) | `knip.jsonc` |
 | Comment numbers of a folder — a report, never a gate (`npm run comment:report`) | `scripts/comment-report.mjs` |
 | Architecture overview: layers (generated from `check-cycles.mjs`), what CI guarantees, recorded decisions | `docs/ARCHITECTURE.md` (layer list: `scripts/gen-architecture-layers.mjs`, kept current by `test/unit/ArchitectureDoc.test.ts`) |
+| Interactive file- and subsystem-level import graph generator (`npm run arch:graph`) | `scripts/arch-graph.mjs` (unit test: `test/unit/ArchGraph.test.ts`) |
 | Tool-shapes baseline kit (fixture, reset, check, session measure) | `scripts/tool-shapes-bench/` |
 | Test temp containment: per-run folder + dead-run sweep     | `test/support/tempGuard.global.ts`        |
 | Test temp leak check: per-file folder, fails a leaking file | `test/support/tempGuard.setup.ts`         |
