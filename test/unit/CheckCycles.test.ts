@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildRuntimeImportGraphs,
@@ -275,5 +276,12 @@ describe('check-cycles except', () => {
     });
     expect(graphs.static.get('sidebar/compaction/x.ts')).toEqual(['sidebar/compaction/y.ts']);
     expect(findForbiddenEdges(graphs, FENCED_RULES)).toEqual([]);
+  });
+});
+
+describe('check-cycles on the real trees', () => {
+  it('the real webview tree has no runtime cycle', () => {
+    const webviewSrc = fileURLToPath(new URL('../../webview-ui/src', import.meta.url));
+    expect(findRuntimeCycles(webviewSrc)).toEqual([]);
   });
 });

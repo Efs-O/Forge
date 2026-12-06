@@ -23,6 +23,7 @@ overlaps with an existing owner, extend the owner instead.
 | Generation-event session timing                      | `src/sidebar/conversation/sessionTimerWiring.ts`      |
 | Pure transcript/usage mutations                      | `src/sidebar/transcriptMutations.ts`     |
 | Sidebar transcript activity row folding               | `webview-ui/src/activityRows.ts`          |
+| Sidebar activity step types and step messages (leaf, breaks the rows↔groups cycle) | `webview-ui/src/activityStep.ts` |
 | Sidebar message timestamp formatting                  | `webview-ui/src/messageTimestamp.ts`       |
 | Count-up seconds for in-flight labels (hook)         | `webview-ui/src/useSecondsSince.ts` |
 | Tool calls still being written (live progress rows)  | `webview-ui/src/pendingToolCalls.ts` (row: `components/PendingToolCallRow.tsx`; host message: `src/sidebar/toolCallProgress.ts`) |
