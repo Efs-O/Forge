@@ -180,9 +180,6 @@
   "src/agentMesh/mcp/forgeMeshMcp.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/agentMesh/state/codexDiscovery.ts": {
