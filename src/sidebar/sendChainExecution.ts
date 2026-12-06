@@ -82,166 +82,227 @@ export interface SendChainRequest {
   ) => Promise<ForgeRequestOutcome>;
 }
 
-export async function runSendChain({
-  deps,
-  sessionLogs,
-  conv,
-  chain,
-  selectedModel,
-  text,
-  attachments,
-  promptOptions,
-  metadata,
-  attachmentRefs,
-  initialPromptOptions,
-  send,
-}: SendChainRequest): Promise<ForgeRequestOutcome> {
-  let outcome: ForgeRequestOutcome;
-  const pendingTellBatches: TellBatch[] = [];
-  // Set when "Send now" interrupted the turn: its batches run after release.
-  let sendNowHeld = false;
-  try {
-    outcome = await deps.requestChains.run(chain, async () => {
-      const stoppedBeforeTurn = (): ForgeRequestOutcome | undefined => {
-        const kind = deps.requestChains.terminationKind(chain);
-        if (!kind) return undefined;
-        if (!promptOptions?.internal && !promptOptions?.origin && !promptOptions?.sender)
-          deps.post({ type: 'setInput', text, conversationId: conv.id });
-        deps.post({ type: 'done', finishReason: 'cancelled', conversationId: conv.id });
-        return { kind };
-      };
-      const stopped = stoppedBeforeTurn();
-      if (stopped) return stopped;
-      let nextText = text;
-      let nextAttachments = attachments;
-      // Only the FIRST request of a chain carries the files the user sent; a
-      // continuation re-sends neither the bytes nor their references.
-      let nextOptions: UserPromptOptions | undefined = attachmentRefs.length
-        ? { ...initialPromptOptions, attachmentRefs }
-        : initialPromptOptions;
-      if (!promptOptions?.internal && deps.evaluateAtAdmission) {
-        let decision: AdmissionDecision = { kind: 'proceed' };
-        try {
-          decision = await deps.evaluateAtAdmission(conv);
-        } catch (err) {
-          // The threshold-aware path reports its own failures as `blocked`; a
-          // throw here is a defect in the check, not evidence of an over-full window.
-          log.warn(`[SendPipeline] admission check failed: ${errorMessage(err)}`);
-        }
-        if (decision.kind === 'blocked') {
-          // The prompt never reached conv.messages; hand it back so it is not lost.
-          deps.post({ type: 'error', message: decision.reason, conversationId: conv.id });
-          if (!promptOptions?.origin && !promptOptions?.sender)
-            deps.post({ type: 'setInput', text, conversationId: conv.id });
-          deps.post({ type: 'done', finishReason: 'stop', conversationId: conv.id });
-          sessionLogs.logTurnEnd(conv.id, 'blocked', 0);
-          return { kind: 'failed', error: decision.reason };
-        }
-        if (!deps.requestChains.isCurrent(chain)) return { kind: 'cancelled' };
-        const stoppedAtAdmission = stoppedBeforeTurn();
-        if (stoppedAtAdmission) return stoppedAtAdmission;
-      }
-      for (;;) {
-        let turn: ForgeTurnOutcome;
-        const requestCountBeforeTurn = conv.model_request_count ?? 0;
-        try {
-          turn = await deps.agentLoop.runTurn(
-            conv,
-            selectedModel,
-            nextText,
-            nextAttachments,
-            nextOptions,
-          );
-        } finally {
-          logDetachedRejection(deps.persistSession(), 'save chat state');
-          deps.postSessionSync();
-          sessionLogs.flushSessionLog(conv.id);
-        }
-        // After the flush, so the error lands beneath the rows it followed. A
-        // failed turn writes no messages of its own, so without this the file
-        // ends on the last successful tool row and reads as a healthy turn.
-        if (turn.kind === 'failed') sessionLogs.logTurnError(conv.id, turn.error);
-        if (turn.kind === 'cancelled' || turn.kind === 'interrupted') {
-          sessionLogs.logTurnStopped(conv.id, turn.kind, turn.stopReason);
-        }
-        const end = turnEndDetails(turn);
-        const rounds = Math.max(
-          0,
-          (conv.model_request_count ?? requestCountBeforeTurn) - requestCountBeforeTurn,
-        );
-        sessionLogs.logTurnEnd(conv.id, end.outcome, rounds, end.finishReason);
-        const undelivered = deps.midTurnInbox.takeUndelivered(conv.id);
-        pendingTellBatches.push(...groupTellBatches(sendNowOrder(turn.kind, undelivered)));
-        if (pendingTellBatches.length > 0) {
-          if (turn.kind === 'cancelled' || turn.kind === 'interrupted') {
-            sendNowHeld = runsAfterStop(turn.kind, undelivered);
-            return toRequestOutcome(turn);
-          }
-          // `shift` answers `T | undefined` even though the guard above proved the
-          // queue non-empty; checking keeps that proof in the type. A queue that
-          // lied has nothing left to run, so the turn's own outcome ends the
-          // request rather than a guessed batch.
-          const nextBatch = pendingTellBatches.shift();
-          if (nextBatch === undefined) return toRequestOutcome(turn);
-          const nextCreatedAt = nextBatch.createdAt ?? Date.now();
-          if (!nextBatch.internal) {
-            deps.post({
-              type: 'userPrompt',
-              text: nextBatch.text,
-              createdAt: nextCreatedAt,
-              conversationId: conv.id,
-            });
-          }
-          deps.post({ type: 'generationStarted', conversationId: conv.id });
-          nextText = nextBatch.text;
-          nextAttachments = undefined;
-          nextOptions = {
-            ...(nextBatch.ownerAuthored ? { ownerAuthored: true } : {}),
-            ...(nextBatch.internal ? { internal: true } : {}),
-            ...(nextBatch.origin ? { origin: nextBatch.origin } : {}),
-            createdAt: nextCreatedAt,
-          };
-          continue;
-        }
-        // Context exhaustion is a failed provider turn, but it is also the one
-        // failure auto-compaction can repair. Returning here used to bypass the
-        // compaction policy entirely (most visible in background Telegram
-        // conversations). Let that failure reach the addressed post-turn
-        // policy; all other failures still retain their original outcome.
-        const recoverableContextFailure =
-          turn.kind === 'failed' && isContextExhaustionReason(turn.error);
-        if (turn.kind !== 'completed' && !recoverableContextFailure) return toRequestOutcome(turn);
-        if (deps.requestChains.isContinuationSuppressed(chain)) return toRequestOutcome(turn);
-        deps.requestChains.setStage(chain, 'evaluating');
-        const action = await deps.evaluateAfterTurn(conv, chain, turn);
-        const terminationKind = deps.requestChains.terminationKind(chain);
-        if (terminationKind) {
-          const incompleteReason = turn.kind === 'completed' ? turn.incompleteReason : undefined;
-          return {
-            kind: terminationKind,
-            ...(turn.finalText ? { finalText: turn.finalText } : {}),
-            ...(incompleteReason ? { incompleteReason } : {}),
-          };
-        }
-        if (!action) return toRequestOutcome(turn);
+interface NextTurnInputs {
+  text: string;
+  attachments: AttachmentData[] | undefined;
+  options: UserPromptOptions | undefined;
+}
 
-        deps.requestChains.setStage(chain, 'continuing');
-        deps.post({ type: 'generationStarted', conversationId: conv.id });
-        nextText = action.text;
-        nextAttachments = undefined;
-        nextOptions = action.options;
-      }
-    });
-  } catch (error) {
-    returnUndeliveredTells(deps, conv.id, pendingTellBatches);
-    if (!metadata?.suppressWorkerWake) {
-      await notifyFinalOutcome(conv.id, {
-        kind: 'failed',
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-    throw error;
+type TurnStepResult =
+  | { kind: 'done'; outcome: ForgeRequestOutcome }
+  | { kind: 'next'; inputs: NextTurnInputs };
+
+function stoppedBeforeTurn(
+  deps: SendPipelineDeps,
+  chain: RequestChainContext,
+  convId: string,
+  text: string,
+  promptOptions: UserPromptOptions | undefined,
+): ForgeRequestOutcome | undefined {
+  const kind = deps.requestChains.terminationKind(chain);
+  if (!kind) return undefined;
+  if (!promptOptions?.internal && !promptOptions?.origin && !promptOptions?.sender)
+    deps.post({ type: 'setInput', text, conversationId: convId });
+  deps.post({ type: 'done', finishReason: 'cancelled', conversationId: convId });
+  return { kind };
+}
+
+async function checkAdmissionAtEntry(
+  deps: SendPipelineDeps,
+  sessionLogs: SessionLogCoordinator,
+  conv: ConversationRuntime,
+  chain: RequestChainContext,
+  text: string,
+  promptOptions: UserPromptOptions | undefined,
+): Promise<ForgeRequestOutcome | undefined> {
+  if (promptOptions?.internal || !deps.evaluateAtAdmission) return undefined;
+  let decision: AdmissionDecision = { kind: 'proceed' };
+  try {
+    decision = await deps.evaluateAtAdmission(conv);
+  } catch (err) {
+    // The threshold-aware path reports its own failures as `blocked`; a
+    // throw here is a defect in the check, not evidence of an over-full window.
+    log.warn(`[SendPipeline] admission check failed: ${errorMessage(err)}`);
   }
+  if (decision.kind === 'blocked') {
+    // The prompt never reached conv.messages; hand it back so it is not lost.
+    deps.post({ type: 'error', message: decision.reason, conversationId: conv.id });
+    if (!promptOptions?.origin && !promptOptions?.sender)
+      deps.post({ type: 'setInput', text, conversationId: conv.id });
+    deps.post({ type: 'done', finishReason: 'stop', conversationId: conv.id });
+    sessionLogs.logTurnEnd(conv.id, 'blocked', 0);
+    return { kind: 'failed', error: decision.reason };
+  }
+  if (!deps.requestChains.isCurrent(chain)) return { kind: 'cancelled' };
+  return stoppedBeforeTurn(deps, chain, conv.id, text, promptOptions);
+}
+
+async function runSingleTurnInChain(
+  deps: SendPipelineDeps,
+  sessionLogs: SessionLogCoordinator,
+  conv: ConversationRuntime,
+  selectedModel: ModelConfig,
+  inputs: NextTurnInputs,
+): Promise<ForgeTurnOutcome> {
+  let turn: ForgeTurnOutcome;
+  const requestCountBeforeTurn = conv.model_request_count ?? 0;
+  try {
+    turn = await deps.agentLoop.runTurn(
+      conv,
+      selectedModel,
+      inputs.text,
+      inputs.attachments,
+      inputs.options,
+    );
+  } finally {
+    logDetachedRejection(deps.persistSession(), 'save chat state');
+    deps.postSessionSync();
+    sessionLogs.flushSessionLog(conv.id);
+  }
+  // After the flush, so the error lands beneath the rows it followed. A
+  // failed turn writes no messages of its own, so without this the file
+  // ends on the last successful tool row and reads as a healthy turn.
+  if (turn.kind === 'failed') sessionLogs.logTurnError(conv.id, turn.error);
+  if (turn.kind === 'cancelled' || turn.kind === 'interrupted') {
+    sessionLogs.logTurnStopped(conv.id, turn.kind, turn.stopReason);
+  }
+  const end = turnEndDetails(turn);
+  const rounds = Math.max(
+    0,
+    (conv.model_request_count ?? requestCountBeforeTurn) - requestCountBeforeTurn,
+  );
+  sessionLogs.logTurnEnd(conv.id, end.outcome, rounds, end.finishReason);
+  return turn;
+}
+
+function consumeTurnTells(
+  deps: SendPipelineDeps,
+  convId: string,
+  turn: ForgeTurnOutcome,
+  pendingTellBatches: TellBatch[],
+  setSendNowHeld: (held: boolean) => void,
+): TurnStepResult | undefined {
+  const undelivered = deps.midTurnInbox.takeUndelivered(convId);
+  pendingTellBatches.push(...groupTellBatches(sendNowOrder(turn.kind, undelivered)));
+  if (pendingTellBatches.length === 0) return undefined;
+  if (turn.kind === 'cancelled' || turn.kind === 'interrupted') {
+    setSendNowHeld(runsAfterStop(turn.kind, undelivered));
+    return { kind: 'done', outcome: toRequestOutcome(turn) };
+  }
+  // `shift` answers `T | undefined` even though the guard above proved the
+  // queue non-empty; checking keeps that proof in the type. A queue that
+  // lied has nothing left to run, so the turn's own outcome ends the
+  // request rather than a guessed batch.
+  const nextBatch = pendingTellBatches.shift();
+  if (nextBatch === undefined) return { kind: 'done', outcome: toRequestOutcome(turn) };
+  const nextCreatedAt = nextBatch.createdAt ?? Date.now();
+  if (!nextBatch.internal) {
+    deps.post({
+      type: 'userPrompt',
+      text: nextBatch.text,
+      createdAt: nextCreatedAt,
+      conversationId: convId,
+    });
+  }
+  deps.post({ type: 'generationStarted', conversationId: convId });
+  return {
+    kind: 'next',
+    inputs: {
+      text: nextBatch.text,
+      attachments: undefined,
+      options: {
+        ...(nextBatch.ownerAuthored ? { ownerAuthored: true } : {}),
+        ...(nextBatch.internal ? { internal: true } : {}),
+        ...(nextBatch.origin ? { origin: nextBatch.origin } : {}),
+        createdAt: nextCreatedAt,
+      },
+    },
+  };
+}
+
+async function evaluateContinuation(
+  deps: SendPipelineDeps,
+  conv: ConversationRuntime,
+  chain: RequestChainContext,
+  turn: ForgeTurnOutcome,
+): Promise<TurnStepResult> {
+  // Context exhaustion is a failed provider turn, but it is also the one
+  // failure auto-compaction can repair. Returning here used to bypass the
+  // compaction policy entirely (most visible in background Telegram
+  // conversations). Let that failure reach the addressed post-turn
+  // policy; all other failures still retain their original outcome.
+  const recoverableContextFailure = turn.kind === 'failed' && isContextExhaustionReason(turn.error);
+  if (turn.kind !== 'completed' && !recoverableContextFailure) {
+    return { kind: 'done', outcome: toRequestOutcome(turn) };
+  }
+  if (deps.requestChains.isContinuationSuppressed(chain)) {
+    return { kind: 'done', outcome: toRequestOutcome(turn) };
+  }
+  deps.requestChains.setStage(chain, 'evaluating');
+  const action = await deps.evaluateAfterTurn(conv, chain, turn);
+  const terminationKind = deps.requestChains.terminationKind(chain);
+  if (terminationKind) {
+    const incompleteReason = turn.kind === 'completed' ? turn.incompleteReason : undefined;
+    return {
+      kind: 'done',
+      outcome: {
+        kind: terminationKind,
+        ...(turn.finalText ? { finalText: turn.finalText } : {}),
+        ...(incompleteReason ? { incompleteReason } : {}),
+      },
+    };
+  }
+  if (!action) return { kind: 'done', outcome: toRequestOutcome(turn) };
+
+  deps.requestChains.setStage(chain, 'continuing');
+  deps.post({ type: 'generationStarted', conversationId: conv.id });
+  return {
+    kind: 'next',
+    inputs: { text: action.text, attachments: undefined, options: action.options },
+  };
+}
+
+async function executeChainLoop(
+  req: SendChainRequest,
+  pendingTellBatches: TellBatch[],
+  setSendNowHeld: (held: boolean) => void,
+): Promise<ForgeRequestOutcome> {
+  const { deps, sessionLogs, conv, chain, selectedModel, text, attachments, promptOptions } = req;
+  const stopped = stoppedBeforeTurn(deps, chain, conv.id, text, promptOptions);
+  if (stopped) return stopped;
+  const blocked = await checkAdmissionAtEntry(deps, sessionLogs, conv, chain, text, promptOptions);
+  if (blocked) return blocked;
+
+  // Only the FIRST request of a chain carries the files the user sent; a
+  // continuation re-sends neither the bytes nor their references.
+  let inputs: NextTurnInputs = {
+    text,
+    attachments,
+    options: req.attachmentRefs.length
+      ? { ...req.initialPromptOptions, attachmentRefs: req.attachmentRefs }
+      : req.initialPromptOptions,
+  };
+  for (;;) {
+    const turn = await runSingleTurnInChain(deps, sessionLogs, conv, selectedModel, inputs);
+    const tellStep = consumeTurnTells(deps, conv.id, turn, pendingTellBatches, setSendNowHeld);
+    if (tellStep) {
+      if (tellStep.kind === 'done') return tellStep.outcome;
+      inputs = tellStep.inputs;
+      continue;
+    }
+    const nextStep = await evaluateContinuation(deps, conv, chain, turn);
+    if (nextStep.kind === 'done') return nextStep.outcome;
+    inputs = nextStep.inputs;
+  }
+}
+
+async function settleAfterChainRelease(
+  req: SendChainRequest,
+  outcome: ForgeRequestOutcome,
+  pendingTellBatches: TellBatch[],
+  sendNowHeld: boolean,
+): Promise<ForgeRequestOutcome> {
+  const { deps, conv, metadata, send } = req;
   // A cancelled chain (Stop, forge.sh stop, a remote Stop) keeps its jobs
   // running and visible to `execution`; only their wake is cleared. An
   // interrupted chain is not disarmed: its steering turn still wants the notice.
@@ -299,6 +360,31 @@ export async function runSendChain({
     await notifyFinalOutcome(conv.id, followUpOutcome);
   }
   return followUpOutcome;
+}
+
+export async function runSendChain(req: SendChainRequest): Promise<ForgeRequestOutcome> {
+  const { deps, conv, chain, metadata } = req;
+  let outcome: ForgeRequestOutcome;
+  const pendingTellBatches: TellBatch[] = [];
+  // Set when "Send now" interrupted the turn: its batches run after release.
+  let sendNowHeld = false;
+  try {
+    outcome = await deps.requestChains.run(chain, () =>
+      executeChainLoop(req, pendingTellBatches, (held) => {
+        sendNowHeld = held;
+      }),
+    );
+  } catch (error) {
+    returnUndeliveredTells(deps, conv.id, pendingTellBatches);
+    if (!metadata?.suppressWorkerWake) {
+      await notifyFinalOutcome(conv.id, {
+        kind: 'failed',
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    throw error;
+  }
+  return settleAfterChainRelease(req, outcome, pendingTellBatches, sendNowHeld);
 }
 
 export async function notifyFinalOutcome(
