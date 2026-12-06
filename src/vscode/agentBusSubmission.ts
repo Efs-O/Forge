@@ -347,12 +347,10 @@ function recordUnstartedBusPrompt(
   facade.emitHostActivity?.({ conversationId, kind: 'failure', text });
 }
 
-export async function submitBusMessage(
+async function resolveSubmissionConversation(
   facade: HostConversations & HostSending & HostContext & HostActivity,
-  prompt: string,
   options: InboxMessageOptions | undefined,
-): Promise<BusTurnEnd> {
-  let conversationId: string;
+): Promise<string> {
   if (options?.newChat && !options.targetConversationId) {
     const sender = options.from;
     if (!sender) throw new Error('A sender is required to open a new bus chat.');
@@ -368,33 +366,61 @@ export async function submitBusMessage(
         `the new chat ${opened.id} was opened but could not be pinned to ${options.model}: ${opened.error}`,
       );
     }
-    conversationId = opened.id;
-  } else {
-    const target = busTarget(facade, options?.from, options?.targetConversationId);
-    conversationId = target;
-    if (target !== facade.status().activeConversationId) {
-      // The bus submit that gets here reveals the sidebar first, so the window
-      // comes forward for THIS prompt — and a sidebar that comes forward showing
-      // the chat that happened to be last on screen shows the owner nothing of the
-      // work they just asked for. Reveal and show the same chat.
-      await facade.restoreConversation(target, { activate: true });
-    }
-    if (options?.model) await facade.setConversationModel(target, options.model);
+    return opened.id;
   }
+  const target = busTarget(facade, options?.from, options?.targetConversationId);
+  if (target !== facade.status().activeConversationId) {
+    // The bus submit that gets here reveals the sidebar first, so the window
+    // comes forward for THIS prompt — and a sidebar that comes forward showing
+    // the chat that happened to be last on screen shows the owner nothing of the
+    // work they just asked for. Reveal and show the same chat.
+    await facade.restoreConversation(target, { activate: true });
+  }
+  if (options?.model) await facade.setConversationModel(target, options.model);
+  return target;
+}
+
+function mirrorInboundBusActivity(
+  facade: HostActivity,
+  conversationId: string,
+  prompt: string,
+  options: InboxMessageOptions | undefined,
+): void {
   const inbound = parseForgeInboundPrompt(prompt);
-  if (inbound || options?.sender) {
-    // The agent-bus sender cannot see the user's Telegram chat. Reuse the
-    // normal host-activity subscription so the already-addressed conversation
-    // is durably mirrored to its bound remote chats before the Forge turn runs.
-    const text = busMessageActivityText(prompt, options?.sender);
-    if (text) {
-      facade.emitHostActivity?.({
-        conversationId,
-        ...(options?.sender ? { suppressProgress: true } : {}),
-        text,
-      });
-    }
+  if (!inbound && !options?.sender) return;
+  // The agent-bus sender cannot see the user's Telegram chat. Reuse the
+  // normal host-activity subscription so the already-addressed conversation
+  // is durably mirrored to its bound remote chats before the Forge turn runs.
+  const text = busMessageActivityText(prompt, options?.sender);
+  if (!text) return;
+  facade.emitHostActivity?.({
+    conversationId,
+    ...(options?.sender ? { suppressProgress: true } : {}),
+    text,
+  });
+}
+
+function toBusTurnResult(outcome: Awaited<ReturnType<HostSending['send']>>): BusTurnEnd {
+  if (outcome.kind === 'failed') {
+    return {
+      kind: 'failed',
+      error: outcome.error,
+      ...(outcome.finalText ? { finalText: outcome.finalText } : {}),
+    };
   }
+  return {
+    kind: outcome.kind,
+    ...(outcome.finalText ? { finalText: outcome.finalText } : {}),
+  };
+}
+
+export async function submitBusMessage(
+  facade: HostConversations & HostSending & HostContext & HostActivity,
+  prompt: string,
+  options: InboxMessageOptions | undefined,
+): Promise<BusTurnEnd> {
+  const conversationId = await resolveSubmissionConversation(facade, options);
+  mirrorInboundBusActivity(facade, conversationId, prompt, options);
   // The marker lasts exactly this turn, like a job's: the conversation is
   // attended again for whoever writes in it next.
   const job =
@@ -406,13 +432,6 @@ export async function submitBusMessage(
       ? unattendedConversations.mark(conversationId, job)
       : undefined;
   let outcome: Awaited<ReturnType<HostSending['send']>>;
-  // A bus prompt is machine-authored — a chat, a job or a CLI session wrote it,
-  // not the owner — so it is never the composer's draft. Tagging it HERE is what
-  // keeps a failed backend start from pasting somebody else's prompt into the
-  // input line (`ProviderTurn` and `cloudProviderTurn` restore a prompt only
-  // when it carries no origin and no sender), and `onStarted` — which runs after
-  // the backend was acquired and the prompt committed, not before `submit` — is
-  // the only thing that can honestly answer "did the turn start?".
   let committed = false;
   const sendOptions: FacadeSendOptions = {
     ...(options?.sender ? { sender: options.sender } : { origin: { kind: 'chat' } as const }),
@@ -432,11 +451,5 @@ export async function submitBusMessage(
   }
   if (outcome.kind === 'failed' && !committed)
     recordUnstartedBusPrompt(facade, conversationId, options, prompt, outcome.error);
-  return outcome.kind === 'failed'
-    ? {
-        kind: 'failed',
-        error: outcome.error,
-        ...(outcome.finalText ? { finalText: outcome.finalText } : {}),
-      }
-    : { kind: outcome.kind, ...(outcome.finalText ? { finalText: outcome.finalText } : {}) };
+  return toBusTurnResult(outcome);
 }
