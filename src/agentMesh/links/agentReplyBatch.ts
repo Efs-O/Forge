@@ -29,8 +29,8 @@ export interface SettlementTurn {
   sender?: AgentSenderMetadata;
 }
 
-/** The answer text a turn's sender gets, whatever the batch shape. */
-function turnAnswerText(chatTitle: string, end: BusTurnEnd): string {
+/** The answer text a turn's sender gets, whatever the batch shape — shared with the single path. */
+export function turnAnswerText(chatTitle: string, end: BusTurnEnd): string {
   const finalText = end.finalText?.trim() ? end.finalText : undefined;
   return (
     finalText ??

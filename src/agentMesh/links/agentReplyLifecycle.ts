@@ -1,35 +1,25 @@
-import * as fs from 'fs';
 import * as path from 'path';
 import type { BusTurnEnd } from '../bus/agentInbox';
-import { processIsAlive } from '../bus/windowEndpoints';
 import { EXCHANGES_LOG_NAME, appendEvent, type ExchangeLogPaths } from '../state/exchangeLog';
-import { retainVerdict, verdictArtifactPath, verdictEventId } from '../state/verdictArtifact';
-import { waitingVerdictNoticeSentence, waitingVerdictsForSession } from '../state/verdictArtifact';
-import { writeFileAtomicSync } from '../../util/atomicWrite';
 import type {
   HostActivity,
   HostAgentRouting,
   HostConversations,
 } from '../../sidebar/hostFacadeRoles';
 import type { PendingAgentReply, PendingAgentReplies } from './pendingAgentReplies';
-import {
-  backgroundJobReplyRoute,
-  recoveryReplyVerdict,
-  withBackgroundJobPendingNotice,
-} from './pendingAgentReplies';
+import { backgroundJobReplyRoute } from './pendingAgentReplies';
 import type { AskAgentRuntime } from './askAgentService';
-import { deliverAgentReply } from './askAgentService';
-import {
-  makeAgentReplyBatch,
-  turnVerdictDetail,
-  turnVerdictState,
-  type SettlementTurn,
-} from './agentReplyBatch';
+import { makeAgentReplyBatch, type SettlementTurn } from './agentReplyBatch';
 import { ReplyCohorts } from './replyCohorts';
-import { agentDisplayName, agentKindSchema, type BusSenderKind } from './chatAgentLinks';
-import { getLogger } from '../../util/logger';
-
-const log = getLogger();
+import {
+  agentTurnStarted,
+  agentTurnFinished,
+  agentTurnCancelled,
+  type AgentTurnEvent,
+  type AgentAnsweredTurn,
+} from './agentTurnReplyEvents';
+import { settleRecoveryReply } from './recoveryReplySettlement';
+import { recoverPendingReplies, announceWaitingVerdicts } from './pendingReplyRecovery';
 
 /** The exchange log and its lock, beside the bus folder `root` names. */
 function busLogPaths(root: string): ExchangeLogPaths {
@@ -56,6 +46,18 @@ export async function recordAcceptedInboundReply(
   });
 }
 
+/**
+ * The inbound side of the agent bus: what each turn event does with the reply
+ * it owes its sender, plus the two start-up passes that finish work a previous
+ * window left behind.
+ *
+ * Each behaviour lives with the code that owns it — the turn events in
+ * `agentTurnReplyEvents`, the recovery-route answer in
+ * `recoveryReplySettlement`, the start-up passes in `pendingReplyRecovery`, the
+ * multi-exchange cohorts in `agentReplyBatch`. This is the composition point:
+ * it builds the exchange log paths once, owns the background-job arming the
+ * single and batch paths share, and wires each part to only what it acts on.
+ */
 export function makeAgentReplyLifecycle(options: {
   root: string;
   workspaceRoot: string;
@@ -85,260 +87,33 @@ export function makeAgentReplyLifecycle(options: {
     return true;
   };
   const handlers = {
-    onConversationTurnFinished: async (conversationId: string, end: BusTurnEnd): Promise<void> => {
-      const facade = options.getFacade();
-      const route = facade.getConversation(conversationId)?.recoveryReplyRoute;
-      if (!route) return;
-      if (route.conversationId !== conversationId) {
-        facade.setRecoveryReplyRoute(conversationId, undefined);
-        return;
-      }
-      if (options.pending.expired(route)) {
-        facade.setRecoveryReplyRoute(conversationId, undefined);
-        facade.showConversationNotice(
-          conversationId,
-          `Recovery reply route for ${agentDisplayName(route.sender.kind)} session "${route.sender.title}" expired after 24 hours.`,
-        );
-        return;
-      }
-      const conversation = facade.getConversation(conversationId);
-      const lastUserMessage = conversation?.messages
-        .slice()
-        .reverse()
-        .find((message) => message.role === 'user');
-      // A `background-job` route answers only the turn a finished job's exit
-      // notice started, and that prompt is Forge's own, so `internal` is
-      // expected there; a restart route answers the owner and never a notice.
-      const backgroundRoute = route.reason === 'background-job';
-      if (
-        !lastUserMessage ||
-        lastUserMessage.midTurn ||
-        lastUserMessage.agentSender ||
-        lastUserMessage.createdAt === undefined ||
-        lastUserMessage.createdAt <= route.createdAt ||
-        (backgroundRoute
-          ? lastUserMessage.origin?.kind !== 'background-exit'
-          : lastUserMessage.internal)
-      )
-        return;
-      const chatTitle = facade
-        .status()
-        .conversations.find((item) => item.id === conversationId)?.title;
-      if (!chatTitle) {
-        facade.setRecoveryReplyRoute(conversationId, undefined);
-        return;
-      }
-      const finalText = end.finalText?.trim() ? end.finalText : undefined;
-      const text =
-        finalText ??
-        (end.kind === 'completed'
-          ? `Forge (chat "${chatTitle}") finished without a final answer.`
-          : `Forge ${end.kind}: ${end.error ?? 'no final answer'}`);
-      let recorded = false;
-      try {
-        const linked = facade.getAgentLink(conversationId, route.sender.kind);
-        const delivered =
-          !route.collect &&
-          linked?.sessionId === route.sender.sessionId &&
-          (await deliverAgentReply(
-            options.runtime,
-            route.sender.kind,
-            linked,
-            end.kind === 'completed' && !finalText
-              ? text
-              : `Forge (chat "${chatTitle}") replied:\n\n${text}`,
-            new AbortController().signal,
-          ));
-        const existingVerdict = fs.existsSync(verdictArtifactPath(options.root, route.exchangeId));
-        if (!delivered || existingVerdict) {
-          const source = path.join(options.root, 'outbox', `${route.exchangeId}-reply.md.tmp`);
-          fs.mkdirSync(path.dirname(source), { recursive: true });
-          writeFileAtomicSync(source, `${text}\n`);
-          retainVerdict(options.root, source, route.exchangeId, existingVerdict);
-        }
-        if (!delivered && !route.collect) {
-          facade.showConversationNotice(
-            conversationId,
-            'Forge reply was not seen live; it is available with forge.sh read-verdict.',
-          );
-        }
-        const ts = Date.now();
-        const verdict = recoveryReplyVerdict(route, ts, delivered);
-        await appendEvent(logPaths, {
-          eventId: verdict.eventId,
-          ts,
-          exchangeId: route.exchangeId,
-          workspace: route.workspace,
-          conversation: route.conversationId,
-          from: route.sender.kind,
-          type: 'verdict',
-          state: 'completed',
-          detail: route.collect ? 'recovery reply retained for read-verdict' : verdict.detail,
-        });
-        recorded = true;
-      } finally {
-        if (recorded) {
-          // Keep the route while the chat still has a job running, so the next
-          // wake answers too, counting the 24 hours from this delivery. A wake
-          // the owner stopped owes nothing further, and clears it.
-          if (backgroundRoute && end.kind !== 'cancelled' && jobsRunning(conversationId))
-            facade.setRecoveryReplyRoute(conversationId, { ...route, createdAt: Date.now() });
-          else facade.setRecoveryReplyRoute(conversationId, undefined);
-        }
-      }
-    },
-    onAgentTurnStarted: (turn: {
-      pendingReplyId?: string;
-      targetConversationId?: string;
-      sender?: { kind: BusSenderKind; title: string };
-    }) => {
-      if (!turn.pendingReplyId || !turn.sender || !turn.targetConversationId) return;
-      options.pending.markRunning(turn.pendingReplyId);
-      const facade = options.getFacade();
-      const title = facade
-        .status()
-        .conversations.find((item) => item.id === turn.targetConversationId)?.title;
-      if (!title)
-        throw new Error(`Chat ${turn.targetConversationId} disappeared before its turn started.`);
-      facade.showConversationNotice(
-        turn.targetConversationId,
-        `✓ delivered to ${agentDisplayName(turn.sender.kind)} · ${turn.sender.title}`,
-      );
-    },
-    onAgentTurnFinished: async (
-      turn: {
-        pendingReplyId?: string;
-        targetConversationId?: string;
-        sender?: { kind: BusSenderKind; sessionId: string; title: string };
-      },
-      end: BusTurnEnd,
-    ) => {
-      if (!turn.pendingReplyId || !turn.sender || !turn.targetConversationId) return;
-      const facade = options.getFacade();
-      const chatTitle = facade
-        .status()
-        .conversations.find((item) => item.id === turn.targetConversationId)?.title;
-      if (!chatTitle)
-        throw new Error(`Chat ${turn.targetConversationId} disappeared before its reply finished.`);
-      const finalText = end.finalText?.trim() ? end.finalText : undefined;
-      const missingCompletedAnswer = end.kind === 'completed' && !finalText;
-      const text =
-        finalText ??
-        (end.kind === 'completed'
-          ? `Forge (chat "${chatTitle}") finished without a final answer.`
-          : `Forge ${end.kind}: ${end.error ?? 'no final answer'}`);
-      const record = options.pending.markFinished(turn.pendingReplyId, { kind: end.kind, text });
-      // Armed before the delivery: the sentence that promises the later answer
-      // goes with this reply, and a job finishing during it must find the route.
-      const armed = armBackgroundReply(record, end);
-      const linked = facade.getAgentLink(record.conversationId, record.sender.kind);
-      let delivered = false;
-      if (!record.collect && linked?.sessionId === record.sender.sessionId) {
-        const payload = missingCompletedAnswer
-          ? text
-          : `Forge (chat "${chatTitle}") replied:\n\n${text}`;
-        try {
-          delivered = await deliverAgentReply(
-            options.runtime,
-            record.sender.kind,
-            linked,
-            armed ? withBackgroundJobPendingNotice(payload) : payload,
-            new AbortController().signal,
-          );
-        } catch (error) {
-          const why = error instanceof Error ? error.message : String(error);
-          facade.showConversationNotice(record.conversationId, `✗ ${why}`);
-        }
-      }
-      if (!delivered) {
-        const source = path.join(options.root, 'outbox', `${record.exchangeId}-reply.md.tmp`);
-        fs.mkdirSync(path.dirname(source), { recursive: true });
-        writeFileAtomicSync(source, `${text}\n`);
-        retainVerdict(options.root, source, record.exchangeId);
-        if (!record.collect) {
-          // The prompt this chat answered promised the sender an automatic
-          // delivery, and for a sender on another machine nothing will make one.
-          // `forgeInboundPrompt` now refuses that promise in the prompt itself;
-          // this is the other half — the log line that says where the answer went.
-          log.warn(
-            `[agent-bus] reply ${record.exchangeId} not delivered live to ${record.sender.kind} session ${record.sender.sessionId}; kept for read-verdict`,
-          );
-          facade.showConversationNotice(
-            record.conversationId,
-            'Forge reply was not seen live; it is available with forge.sh read-verdict.',
-          );
-          facade.emitHostActivity?.({
-            conversationId: record.conversationId,
-            text: `Forge reply was not seen live by ${agentDisplayName(record.sender.kind)} (${record.sender.title}); it is available with forge.sh read-verdict.`,
-          });
-        }
-      } else {
-        facade.emitHostActivity?.({
-          conversationId: record.conversationId,
-          text: `✓ delivered to ${agentDisplayName(record.sender.kind)} (${record.sender.title})`,
-        });
-      }
-      await appendEvent(logPaths, {
-        eventId: verdictEventId(record.exchangeId),
-        ts: Date.now(),
-        exchangeId: record.exchangeId,
-        workspace: record.workspace,
-        conversation: record.conversationId,
-        from: record.sender.kind,
-        type: 'verdict',
-        // Audit F8: this said `completed` whatever the turn actually did, so a
-        // turn the user stopped read back as finished work. `cancelled` is the
-        // state the delivery machine has for it (deliveryState.ts), and it is a
-        // legal step from `accepted` and from `started`. A failed turn keeps
-        // `completed` because the machine has no `failed` state and
-        // `accepted -> crashed` is not a legal transition, so its detail is
-        // what tells the reader the truth. The same mapping the batch path
-        // writes (`turnVerdictState`/`turnVerdictDetail`), from one home.
-        state: turnVerdictState(end.kind),
-        detail:
-          record.collect && end.kind === 'completed'
-            ? 'answer retained for read-verdict'
-            : turnVerdictDetail(end, delivered),
-      });
-      options.pending.remove(record.exchangeId);
-    },
-    onAgentTurnCancelled: async (turn: {
-      pendingReplyId?: string;
-      targetConversationId?: string;
-      sender?: { kind: BusSenderKind; sessionId: string; title: string };
-    }) => {
-      if (!turn.pendingReplyId) return;
-      // The record goes first: it is what recovery would otherwise replay as a
-      // reply still owed to a message that is no longer queued.
-      options.pending.remove(turn.pendingReplyId);
-      // Audit F8: a message withdrawn with `forge.sh cancel` left its exchange
-      // at `accepted` forever and said nothing about the withdrawal, so a reader
-      // could not tell withdrawn work from work still waiting in a chat that
-      // had nothing waiting.
-      if (!turn.sender || !turn.targetConversationId) return;
-      try {
-        await appendEvent(logPaths, {
-          eventId: `cancelled-${turn.pendingReplyId}`,
-          ts: Date.now(),
-          exchangeId: turn.pendingReplyId,
-          workspace: options.workspaceRoot,
-          conversation: turn.targetConversationId,
-          from: turn.sender.kind,
-          senderSessionId: turn.sender.sessionId,
-          type: 'message',
-          state: 'cancelled',
-          detail: 'withdrawn by the sender with forge.sh cancel before it started',
-        });
-      } catch (error) {
-        // The message is already withdrawn; a log failure cannot undo it and
-        // must not hold up the queue that is moving on without it.
-        options.showWarning(
-          `Withdrawn reply ${turn.pendingReplyId} could not be recorded: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      }
-    },
+    onConversationTurnFinished: async (conversationId: string, end: BusTurnEnd): Promise<void> =>
+      settleRecoveryReply(conversationId, end, {
+        root: options.root,
+        logPaths,
+        pending: options.pending,
+        runtime: options.runtime,
+        getFacade: options.getFacade,
+        jobsRunning,
+      }),
+    onAgentTurnStarted: (turn: AgentTurnEvent): void =>
+      agentTurnStarted(turn, { pending: options.pending, getFacade: options.getFacade }),
+    onAgentTurnFinished: async (turn: AgentAnsweredTurn, end: BusTurnEnd): Promise<void> =>
+      agentTurnFinished(turn, end, {
+        root: options.root,
+        logPaths,
+        pending: options.pending,
+        runtime: options.runtime,
+        getFacade: options.getFacade,
+        armBackgroundReply,
+      }),
+    onAgentTurnCancelled: async (turn: AgentAnsweredTurn): Promise<void> =>
+      agentTurnCancelled(turn, {
+        logPaths,
+        workspaceRoot: options.workspaceRoot,
+        pending: options.pending,
+        showWarning: options.showWarning,
+      }),
   };
   const batch = makeAgentReplyBatch({
     root: options.root,
@@ -366,115 +141,21 @@ export function makeAgentReplyLifecycle(options: {
     ): Promise<void> => {
       await batch.settle(turns, end);
     },
-    recover: async (): Promise<void> => {
-      // Cohorts before the ordinary records, and their members excluded from
-      // this loop even when a cohort could not be finished here: rewriting a
-      // cohort member as "Forge restarted before answering" would throw away
-      // the answer its snapshot already holds.
-      let cohortOwned: Set<string>;
-      try {
-        cohortOwned = new Set(await batch.recoverCohorts());
-      } catch {
-        return; // Ownership could not be established; leave pending outcomes intact.
-      }
-      for (const record of options.pending.list().sort((a, b) => a.createdAt - b.createdAt)) {
-        if (record.workspace !== options.workspaceRoot) continue;
-        if (cohortOwned.has(record.exchangeId)) continue;
-        try {
-          const facade = options.getFacade();
-          const known = facade
-            .status()
-            .conversations.some((item) => item.id === record.conversationId);
-          if (!known)
-            throw new Error(`Chat "${record.conversationId}" is not known in this window.`);
-          if (options.pending.expired(record)) {
-            facade.showConversationNotice(
-              record.conversationId,
-              `Pending reply for ${agentDisplayName(record.sender.kind)} session "${record.sender.title}" expired after 24 hours.`,
-            );
-            options.pending.remove(record.exchangeId);
-            continue;
-          }
-          if ((options.isOwnerAlive ?? processIsAlive)(record.ownerPid)) continue;
-          await facade.restoreConversation(record.conversationId, { activate: false });
-          const recovered =
-            record.state === 'finished'
-              ? record
-              : options.pending.markFinished(record.exchangeId, {
-                  kind: 'failed',
-                  text: 'Forge restarted before answering.',
-                });
-          if (record.state !== 'finished') {
-            const route = {
-              exchangeId: record.exchangeId,
-              sender: record.sender,
-              conversationId: record.conversationId,
-              workspace: record.workspace,
-              createdAt: record.createdAt,
-              ...(record.collect ? { collect: true } : {}),
-            };
-            facade.setRecoveryReplyRoute(record.conversationId, route);
-            if (!record.collect)
-              facade.showConversationNotice(
-                record.conversationId,
-                `Forge restarted before answering. The next message you send in this chat will send its answer back to the ${agentDisplayName(record.sender.kind)} session "${record.sender.title}".`,
-              );
-          }
-          await handlers.onAgentTurnFinished(
-            {
-              pendingReplyId: recovered.exchangeId,
-              targetConversationId: recovered.conversationId,
-              sender: recovered.sender,
-            },
-            {
-              kind: recovered.outcome?.kind ?? 'failed',
-              ...(record.state !== 'finished' ? { error: 'Forge restarted before answering' } : {}),
-              ...(recovered.outcome?.text ? { finalText: recovered.outcome.text } : {}),
-            },
-          );
-        } catch (error) {
-          options.showWarning(
-            `Forge could not recover pending reply ${record.exchangeId}: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        }
-      }
-    },
-    /**
-     * Announce retained answers once at startup, only to the session matching the exchange's linked chat. Attempt once; the route announces the same answer when a future call arrives if startup delivery fails.
-     */
-    announceWaitingVerdicts: async (): Promise<void> => {
-      const waiting = waitingVerdictsForSession(
-        options.root,
-        undefined,
-        Date.now(),
-        (conversationId) =>
-          options
-            .getFacade()
-            .status()
-            .conversations.find((item) => item.id === conversationId)?.title,
-      );
-      for (const verdict of waiting) {
-        const kind = agentKindSchema.safeParse(verdict.from.toLowerCase());
-        // No chat recorded, or a sender alias that is not one of the three agent
-        // kinds: either way this window has nothing to hand the answer to.
-        if (!kind.success || verdict.conversationId === undefined) continue;
-        try {
-          const facade = options.getFacade();
-          const link = facade.getAgentLink(verdict.conversationId, kind.data);
-          if (link?.sessionId !== verdict.senderSessionId) continue;
-          await deliverAgentReply(
-            options.runtime,
-            kind.data,
-            link,
-            waitingVerdictNoticeSentence(verdict),
-            new AbortController().signal,
-          );
-        } catch (error) {
-          log.warn(
-            `[agent-bus] start-up notice for ${verdict.exchangeId} was not delivered: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        }
-      }
-    },
+    recover: async (): Promise<void> =>
+      recoverPendingReplies({
+        workspaceRoot: options.workspaceRoot,
+        pending: options.pending,
+        getFacade: options.getFacade,
+        isOwnerAlive: options.isOwnerAlive,
+        showWarning: options.showWarning,
+        recoverCohorts: () => batch.recoverCohorts(),
+        settleFinishedTurn: handlers.onAgentTurnFinished,
+      }),
+    announceWaitingVerdicts: async (): Promise<void> =>
+      announceWaitingVerdicts({
+        root: options.root,
+        runtime: options.runtime,
+        getFacade: options.getFacade,
+      }),
   };
 }

@@ -82,6 +82,26 @@ function authorizeRecipient(
 }
 
 /** Read never consumes the only full copy. */
+/**
+ * Move an answer's text into this exchange's verdict artifact, through the
+ * outbox tmp file the bus layout names. `replaceExisting` overwrites an
+ * artifact that is already there; without it a previous retain wins.
+ *
+ * The single-exchange lifecycle and the cohort batch both keep an undelivered
+ * answer this way, so the tmp name and the atomic move have one home.
+ */
+export function writeReplyArtifact(
+  root: string,
+  exchangeId: string,
+  answer: string,
+  replaceExisting = false,
+): string {
+  const source = path.join(root, 'outbox', `${exchangeId}-reply.md.tmp`);
+  fs.mkdirSync(path.dirname(source), { recursive: true });
+  writeFileAtomicSync(source, `${answer}\n`);
+  return retainVerdict(root, source, exchangeId, replaceExisting);
+}
+
 export function readVerdictArtifact(
   paths: BusPaths,
   exchangeId: string,

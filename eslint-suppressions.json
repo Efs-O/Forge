@@ -157,14 +157,6 @@
       "count": 1
     }
   },
-  "src/agentMesh/links/agentReplyLifecycle.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/agentMesh/links/agentTargets.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1

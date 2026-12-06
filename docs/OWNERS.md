@@ -202,7 +202,10 @@ overlaps with an existing owner, extend the owner instead.
 | Sidebar-hosted linked-agent asks + checkpoint/cancel | `src/sidebar/sidebarAgentAsk.ts` |
 | Pending background ask_agent exchanges (memory-only registry, cancel, end-of-turn notice) | `src/agentMesh/links/pendingAgentAsks.ts` |
 | VS Code panel opening + linked-agent runtime | `src/agentMesh/links/askAgentRuntime.ts` |
-| Inbound linked-agent reply and crash recovery | `src/agentMesh/links/agentReplyLifecycle.ts` |
+| Inbound linked-agent reply: the composition point for the turn events, the batch, and the start-up passes | `src/agentMesh/links/agentReplyLifecycle.ts` |
+| What each linked-agent turn event does with the reply it owes its sender (started notice, finished delivery or retain, cancelled record) | `src/agentMesh/links/agentTurnReplyEvents.ts` |
+| The recovery-reply route a finished chat turn answers, and whether that route is kept or cleared | `src/agentMesh/links/recoveryReplySettlement.ts` |
+| Start-up passes over unfinished linked-agent replies: pending recovery, and announcing retained answers | `src/agentMesh/links/pendingReplyRecovery.ts` |
 | Bounded multi-reply settlement and cohort replay | `src/agentMesh/links/agentReplyBatch.ts` |
 | Streaming/final next-message suffix grammar | `src/llm/NextSuggestionStripper.ts` |
 | Authoritative reply cohorts and atomic recovery claims | `src/agentMesh/links/replyCohorts.ts` |
