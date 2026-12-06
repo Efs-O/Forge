@@ -1239,6 +1239,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Memory-only active-chat suggestion state and stale DONE rejection | `webview-ui/src/nextSuggestionState.ts` |
 | Composer hint selection and chat-switch clearing | `webview-ui/src/components/useNextSuggestion.ts` |
 | Slash-menu keyboard precedence before composer hint acceptance | `webview-ui/src/components/slashMenuKeys.ts` |
+| Composer controls and prompt DOM | `webview-ui/src/components/inputRowView.tsx` |
 | Display-only persisted conversation message shapes | `src/sidebar/conversation/sessionDisplayTypes.ts` |
 | Read-only historical bridge and controller provenance recovery | `src/vscode/agentBridgeProvenanceRecovery.ts` |
 | Persisted agent links, recovery routing and bridge custody projections | `src/sidebar/conversation/sessionAgentState.ts` |
