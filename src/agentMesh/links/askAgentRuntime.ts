@@ -87,14 +87,33 @@ function toRunResult(result: Awaited<ReturnType<CliAgentDriver['run']>>): AskAge
   };
 }
 
+/** The limit for one headless run and the setting that named it, if any. A
+ *  caller's `waitLimitMs` wins; else `agent_bus.cli_timeout_ms`; else the
+ *  agent_links default. Read per run, so a config edit applies at once. */
+function headlessRunLimit(
+  config: ForgeConfig,
+  waitLimitMs: number | undefined,
+): { timeoutMs: number; setting?: string } {
+  if (waitLimitMs) return { timeoutMs: waitLimitMs };
+  const busLimit = config.agent_bus?.cli_timeout_ms;
+  if (busLimit) return { timeoutMs: busLimit, setting: 'agent_bus.cli_timeout_ms' };
+  return {
+    timeoutMs: config.agent_links.headless_timeout_ms,
+    setting: 'agent_links.headless_timeout_ms',
+  };
+}
+
 /** A headless run the config timeout stopped says which setting to raise. The
  *  driver's own message is unchanged for its other callers; this adds the key
  *  only when the config set the limit (a caller's `waitLimitMs` is not the key). */
-function withTimeoutSetting(result: AskAgentRunResult, fromConfig: boolean): AskAgentRunResult {
-  if (!fromConfig || result.status !== 'timed_out' || !result.error) return result;
+function withTimeoutSetting(
+  result: AskAgentRunResult,
+  setting: string | undefined,
+): AskAgentRunResult {
+  if (!setting || result.status !== 'timed_out' || !result.error) return result;
   return {
     ...result,
-    error: `${result.error.replace(/\.$/u, '')} (agent_links.headless_timeout_ms).`,
+    error: `${result.error.replace(/\.$/u, '')} (${setting}).`,
   };
 }
 
@@ -373,7 +392,7 @@ export function makeAskAgentRuntime(options: {
     }) => {
       try {
         const config = options.getConfig();
-        const timeoutMs = options.waitLimitMs || config.agent_links.headless_timeout_ms; // 0 or unset: the config
+        const limit = headlessRunLimit(config, options.waitLimitMs);
         const executable = await resolveCliExecutable(cliFor(config, agent), cliName(agent));
         signal.throwIfAborted();
         const model = headlessModel(config, agent, selectedModel);
@@ -391,10 +410,10 @@ export function makeAskAgentRuntime(options: {
           onSessionId,
           ...(model ? { model } : {}),
           ...(resolvedEffort ? { effort: resolvedEffort } : {}),
-          timeoutMs,
+          timeoutMs: limit.timeoutMs,
         });
         return withFailureFlags(
-          withTimeoutSetting(toRunResult(result), !options.waitLimitMs),
+          withTimeoutSetting(toRunResult(result), limit.setting),
           agent,
           createSessionId,
           startNew,

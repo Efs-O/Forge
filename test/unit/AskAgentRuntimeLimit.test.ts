@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeAskAgentRuntime } from '../../src/agentMesh/links/askAgentRuntime';
 import { codexThreadIsLive } from '../../src/agentMesh/links/codexThreadLiveness';
 import type { CliAgentDriver } from '../../src/cliAgents/CliAgentDriver';
-import { AgentLinksConfigSchema } from '../../src/config/agentBusSchema';
+import { AgentBusConfigSchema, AgentLinksConfigSchema } from '../../src/config/agentBusSchema';
 import type { ForgeConfig } from '../../src/config/types';
 import type { AgentLink } from '../../src/agentMesh/links/chatAgentLinks';
 
@@ -215,6 +215,89 @@ describe('ask_agent runtime wait limit', () => {
     expect(result.status).toBe('timed_out');
     expect(result.error).toBe(
       'The linked Codex thread 01a1ab00-0000-4000-8000-000000000000 did not reply before the wait limit (exchange fg-test-exchange).',
+    );
+  });
+});
+
+describe('agent_bus.cli_timeout_ms', () => {
+  const relay = {
+    agent: 'antigravity' as const,
+    link: {
+      kind: 'antigravity' as const,
+      sessionId: '22222222-2222-4222-8222-222222222222',
+      cwd: 'C:/repo',
+      title: 'Forge · antigravity',
+      linkedAt: 1,
+      lastUsedAt: 1,
+      origin: 'forge-created' as const,
+    },
+    prompt: 'review',
+    sessionTitle: 'Forge · antigravity',
+    signal: new AbortController().signal,
+    onSessionId: vi.fn(),
+  };
+
+  function relayRun(
+    busOverrides: Record<string, unknown> = {},
+    waitLimitMs?: number,
+    result: Awaited<ReturnType<CliAgentDriver['run']>> = { status: 'completed', finalText: 'ok' },
+  ) {
+    const run = vi.fn(async (_options: { timeoutMs?: number }) => result);
+    const runtime = makeAskAgentRuntime({
+      getConfig: () =>
+        ({
+          agent_bus: AgentBusConfigSchema.parse({
+            enabled: true,
+            antigravity_cli: process.execPath,
+            ...busOverrides,
+          }),
+          agent_links: AgentLinksConfigSchema.parse({}),
+        }) as ForgeConfig,
+      driver: { run } as unknown as CliAgentDriver,
+      ...(waitLimitMs ? { waitLimitMs } : {}),
+    });
+    return { run, runtime };
+  }
+
+  it('is unset by default, so the agent_links default still applies', () => {
+    expect(AgentBusConfigSchema.parse({ enabled: true })?.cli_timeout_ms).toBeUndefined();
+  });
+
+  it.each([60_000, 7_200_000])('accepts the bound %s', (value) => {
+    expect(AgentBusConfigSchema.parse({ cli_timeout_ms: value })?.cli_timeout_ms).toBe(value);
+  });
+
+  it.each([59_999, 7_200_001, 0, 1.5, -1])('rejects %s', (value) => {
+    expect(AgentBusConfigSchema.safeParse({ cli_timeout_ms: value }).success).toBe(false);
+  });
+
+  it('reaches the headless driver as timeoutMs', async () => {
+    const { run, runtime } = relayRun({ cli_timeout_ms: 7_200_000 });
+    await runtime.runHeadless(relay);
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 7_200_000 }));
+  });
+
+  it('keeps the agent_links default when unset', async () => {
+    const { run, runtime } = relayRun();
+    await runtime.runHeadless(relay);
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 2_700_000 }));
+  });
+
+  it('lets a caller wait limit win over the setting', async () => {
+    const { run, runtime } = relayRun({ cli_timeout_ms: 7_200_000 }, 30 * 60_000);
+    await runtime.runHeadless(relay);
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 30 * 60_000 }));
+  });
+
+  it('names the setting when a run times out on it', async () => {
+    const { runtime } = relayRun({ cli_timeout_ms: 600_000 }, undefined, {
+      status: 'timed_out',
+      finalText: '',
+      error: 'antigravity CLI exceeded 600000ms timeout.',
+    });
+    const result = await runtime.runHeadless(relay);
+    expect(result.error).toBe(
+      'antigravity CLI exceeded 600000ms timeout (agent_bus.cli_timeout_ms).',
     );
   });
 });

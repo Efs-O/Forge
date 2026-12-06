@@ -50,6 +50,12 @@ export const AgentBusConfigSchema = z
     /** Reasoning effort for a Forge-owned Antigravity session (`--effort`).
      *  Unset: the CLI's own default. Applies at the next creation. */
     antigravity_effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+    /** Longest one headless CLI run started by the agent bus (`ask_agent`, a
+     *  relay from `forge.sh`) may take before its CLI is stopped, in
+     *  milliseconds: 1 minute to 2 hours. Unset: `agent_links.headless_timeout_ms`
+     *  (45 minutes). A caller that passes its own wait limit still wins. Read at
+     *  the start of each run, so an edit applies to the next relay with no reload. */
+    cli_timeout_ms: z.number().int().min(60_000).max(7_200_000).optional(),
     /** Absent means true: the agent board opens beside the editor, without
      *  taking focus, when an agent starts a thread on this repository. */
     board_auto_open: z.boolean().optional(),

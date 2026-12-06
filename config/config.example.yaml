@@ -1123,6 +1123,9 @@ agent_bus:
   # copilot_model: auto
   # antigravity_model: gemini-2.5-pro
   # antigravity_effort: high   # low | medium | high | xhigh | max
+  # Longest one headless CLI run from the bus may take, in ms (60000 to 7200000).
+  # Unset = agent_links.headless_timeout_ms (45 minutes).
+  # cli_timeout_ms: 5400000
   # board_auto_open: true      # open the agent board beside the editor when an agent starts a thread
 
 # Linked agent delivery behavior. By default a linked session's panel is opened
