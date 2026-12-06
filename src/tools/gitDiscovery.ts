@@ -10,6 +10,7 @@ import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import { currentWorkFolder } from '../util/workFolderScope';
 import { isPathInside } from '../util/pathContainment';
 import { errorCode } from '../util/errorCode';
+import { errorMessage } from '../util/describeError';
 
 const execFileAsync = promisify(execFile);
 
@@ -155,11 +156,11 @@ async function probeRepoRoot(dir: string): Promise<string | ProbeFailure> {
 }
 
 function classifyProbeError(err: unknown, dir: string): ProbeFailure {
-  const error = err as NodeJS.ErrnoException & { stderr?: string | Buffer };
-  const stderr = String(error.stderr ?? '').trim();
-  const message = stderr || error.message || String(err);
+  const rawStderr = typeof err === 'object' && err !== null && 'stderr' in err ? err.stderr : '';
+  const stderr = String(rawStderr ?? '').trim();
+  const message = stderr || errorMessage(err);
 
-  if (error.code === 'ENOENT' && !stderr) {
+  if (errorCode(err) === 'ENOENT' && !stderr) {
     // execFile reports ENOENT both for a missing binary and a missing cwd.
     if (!fs.existsSync(dir)) {
       return { kind: 'invalid-location', detail: `directory does not exist: ${dir}` };
@@ -172,7 +173,7 @@ function classifyProbeError(err: unknown, dir: string): ProbeFailure {
     }
     return { kind: 'git-missing', detail: 'the git executable was not found on PATH' };
   }
-  if (error.code === 'EACCES' || /permission denied/i.test(message)) {
+  if (errorCode(err) === 'EACCES' || /permission denied/i.test(message)) {
     return { kind: 'permission', detail: message };
   }
   if (/dubious ownership|safe\.directory/i.test(message)) {

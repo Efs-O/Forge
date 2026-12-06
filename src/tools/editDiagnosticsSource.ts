@@ -73,9 +73,7 @@ export function hasDiagnosticsProvider(uri: vscode.Uri): boolean {
   if (reportedDiagnosticsUris.has(key)) return true;
 
   const languages = getLanguages();
-  const getDiagnostics = languages?.['getDiagnostics'] as
-    | ((resource: vscode.Uri) => vscode.Diagnostic[])
-    | undefined;
+  const getDiagnostics = languages?.getDiagnostics;
   try {
     if (typeof getDiagnostics === 'function' && getDiagnostics(uri).length > 0) {
       reportedDiagnosticsUris.add(key);
@@ -101,9 +99,7 @@ function pathExtension(filePath: string): string {
 function installDiagnosticsObserver(): boolean {
   if (pendingDiagnosticsSubscription) return true;
   const languages = getLanguages();
-  const onDidChange = languages?.['onDidChangeDiagnostics'] as
-    | ((listener: (event: { uris: vscode.Uri[] }) => void) => vscode.Disposable)
-    | undefined;
+  const onDidChange = languages?.onDidChangeDiagnostics;
   if (typeof onDidChange !== 'function') return false;
 
   try {
@@ -154,9 +150,9 @@ export function disposeDiagnosticsSource(): void {
 }
 
 /** VS Code's test hosts may omit the language namespace entirely. */
-function getLanguages(): Record<string, unknown> | undefined {
+function getLanguages(): typeof vscode.languages | undefined {
   try {
-    return (vscode as unknown as { languages?: Record<string, unknown> }).languages;
+    return 'languages' in vscode ? vscode.languages : undefined;
   } catch {
     return undefined;
   }
@@ -165,12 +161,8 @@ function getLanguages(): Record<string, unknown> | undefined {
 /** Returns the VS Code-backed source only when both diagnostics event and query APIs exist; otherwise the feature is a no-op. */
 export function vscodeDiagnosticsSource(): DiagnosticsSource | undefined {
   const languages = getLanguages();
-  const getDiagnostics = languages?.['getDiagnostics'] as
-    | (() => [vscode.Uri, vscode.Diagnostic[]][])
-    | undefined;
-  const onDidChange = languages?.['onDidChangeDiagnostics'] as
-    | ((listener: (event: { uris: vscode.Uri[] }) => void) => { dispose(): void })
-    | undefined;
+  const getDiagnostics = languages?.getDiagnostics;
+  const onDidChange = languages?.onDidChangeDiagnostics;
   if (typeof getDiagnostics !== 'function' || typeof onDidChange !== 'function') {
     return undefined;
   }

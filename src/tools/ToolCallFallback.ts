@@ -44,11 +44,13 @@ function typeArguments(
   definitions: readonly ToolDefinition[],
 ): Record<string, unknown> {
   const properties = definitions.find((d) => d.function.name === name)?.function.parameters
-    .properties as Record<string, { type?: unknown }> | undefined;
-  if (!properties) return args;
+    .properties;
+  if (typeof properties !== 'object' || properties === null) return args;
   const typed: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(args)) {
-    const type = properties[key]?.type;
+    const prop = Object.getOwnPropertyDescriptor(properties, key)?.value;
+    const type =
+      typeof prop === 'object' && prop !== null && 'type' in prop ? prop.type : undefined;
     typed[key] =
       typeof value === 'string' && type !== undefined && type !== 'string'
         ? parseOrKeep(value)

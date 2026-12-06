@@ -106,10 +106,12 @@ function runProjectFormatter(
   filePath: string,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
+  const cli = formatter.cli;
+  if (!cli) return Promise.resolve(undefined);
   return new Promise((resolve, reject) => {
     execFile(
       process.execPath,
-      [formatter.cli as string, '--write', filePath],
+      [cli, '--write', filePath],
       {
         cwd: formatter.projectDir,
         timeout: FORMATTER_TIMEOUT_MS,

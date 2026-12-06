@@ -64,6 +64,10 @@ async function statusBranchLine(args: Record<string, unknown>): Promise<string> 
   return `On branch ${branchName}.`;
 }
 
+function isOperation(op: unknown): op is Operation {
+  return typeof op === 'string' && Object.hasOwn(handlers, op);
+}
+
 export function makeGitReadTool(
   deps: {
     exfilTaint?: import('./exfilTaint').ExfilTaintStore;
@@ -174,7 +178,10 @@ export function makeGitReadTool(
       };
     },
     handler: async (args, context) => {
-      const operation = args['operation'] as Operation;
+      const operation = args['operation'];
+      if (!isOperation(operation)) {
+        throw new Error(`git_read: unknown operation "${String(operation)}".`);
+      }
       requireParams(operation, args);
       const result = await handlers[operation](args, context);
       if (typeof result !== 'string') return result;

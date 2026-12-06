@@ -15,6 +15,8 @@ import {
 } from './gitDiscovery';
 import { gitIdentityHint } from './commandHints';
 import { foldDrivePath } from '../util/drivePath';
+import { errorCode } from '../util/errorCode';
+import { errorMessage } from '../util/describeError';
 
 const execFileAsync = promisify(execFile);
 
@@ -175,20 +177,18 @@ export async function runGit(repo: GitRepoHandle, args: readonly string[]): Prom
     });
     return stdout;
   } catch (err) {
-    const error = err as NodeJS.ErrnoException & {
-      stdout?: string | Buffer;
-      stderr?: string | Buffer;
-    };
-    const output = [error.stderr, error.stdout]
-      .filter(
-        (value): value is string | Buffer => value !== undefined && String(value).trim() !== '',
-      )
+    const rawStderr =
+      typeof err === 'object' && err !== null && 'stderr' in err ? err.stderr : undefined;
+    const rawStdout =
+      typeof err === 'object' && err !== null && 'stdout' in err ? err.stdout : undefined;
+    const output = [rawStderr, rawStdout]
+      .filter((value) => value !== undefined && String(value).trim() !== '')
       .map((value) => String(value).trim())
       .join('\n');
     const detail =
-      error.code === 'ENOENT' && !output
+      errorCode(err) === 'ENOENT' && !output
         ? 'the git executable was not found on PATH. Install Git and make it available on PATH.'
-        : output || error.message || String(err);
+        : output || errorMessage(err);
     throw new Error(
       `git ${args[0] ?? 'command'} failed in repository "${repo.root}": ${detail}${gitIdentityHint(detail)}`,
     );

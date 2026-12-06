@@ -7,6 +7,7 @@
  */
 
 import * as vscode from 'vscode';
+import { z } from 'zod';
 import { defaultState } from '../jobs/JobStore';
 import { JobSchema, type JobFile } from '../jobs/jobSchema';
 import { exactJobIdRefusal, resolveJobRef } from '../jobs/jobRefResolver';
@@ -47,15 +48,17 @@ const UPDATABLE_KEYS = [
   'action',
 ];
 
+const partialDefinitionSchema = z.record(z.string(), z.unknown());
+
 export async function runManageJobs(
   deps: ManageJobsDeps,
   args: Record<string, unknown>,
 ): Promise<string> {
   const rawAction = args['action'];
-  if (typeof rawAction !== 'string' || !ACTIONS.includes(rawAction as Action)) {
+  const action = typeof rawAction === 'string' ? ACTIONS.find((a) => a === rawAction) : undefined;
+  if (!action) {
     throw new Error(`manage_jobs: action must be one of ${ACTIONS.join(', ')}.`);
   }
-  const action = rawAction as Action;
 
   if (action === 'list') return listJobs(deps);
 
@@ -141,11 +144,11 @@ async function listJobs(deps: ManageJobsDeps): Promise<string> {
 
 /** Create a job from a full definition. The id is generated; the name is required. */
 async function createJob(deps: ManageJobsDeps, args: Record<string, unknown>): Promise<string> {
-  const raw = args['definition'];
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+  const parsed = partialDefinitionSchema.safeParse(args['definition']);
+  if (!parsed.success || Array.isArray(args['definition'])) {
     throw new Error('manage_jobs: `create` requires an object `definition`.');
   }
-  const partial = raw as Record<string, unknown>;
+  const partial = parsed.data;
   if (typeof partial['name'] !== 'string' || !partial['name'].trim()) {
     throw new Error('manage_jobs: a new job needs a `name`.');
   }
@@ -191,11 +194,11 @@ async function updateJob(
   jobFile: JobFile,
   args: Record<string, unknown>,
 ): Promise<string> {
-  const raw = args['definition'];
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+  const parsed = partialDefinitionSchema.safeParse(args['definition']);
+  if (!parsed.success || Array.isArray(args['definition'])) {
     throw new Error('manage_jobs: `update` requires an object `definition`.');
   }
-  const partial = raw as Record<string, unknown>;
+  const partial = parsed.data;
   const unknown = Object.keys(partial).filter((key) => !UPDATABLE_KEYS.includes(key));
   if (unknown.length) throw new Error(`manage_jobs: update cannot set: ${unknown.join(', ')}.`);
   const { id, ...current } = jobFile.job;

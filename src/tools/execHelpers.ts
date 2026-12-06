@@ -41,7 +41,7 @@ export function parseExecOutputOptions(
   const readBoundedInt = (key: string, max: number): number | undefined => {
     const value = args[key];
     if (value === undefined) return undefined;
-    if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > max) {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > max) {
       const fileAlternative =
         key === 'max_output_chars'
           ? ' Redirect command output to a file and read it with read_file for a larger text result.'
@@ -50,7 +50,7 @@ export function parseExecOutputOptions(
         `background execution: ${key} must be an integer from 1 to ${max}.${fileAlternative}`,
       );
     }
-    return value as number;
+    return value;
   };
 
   const headLines = readBoundedInt('head_lines', MAX_EXEC_OUTPUT_LINES);

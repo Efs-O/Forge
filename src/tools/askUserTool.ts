@@ -193,8 +193,11 @@ function missingOptionLabelRefusal(args: Record<string, unknown>): { refusal: st
   if (Array.isArray(questions)) {
     questions.forEach((question, questionIndex) => {
       const options =
-        question !== null && typeof question === 'object' && !Array.isArray(question)
-          ? (question as Record<string, unknown>)['options']
+        question !== null &&
+        typeof question === 'object' &&
+        !Array.isArray(question) &&
+        'options' in question
+          ? question.options
           : undefined;
       if (!Array.isArray(options)) return;
       options.forEach((option, optionIndex) => {
@@ -202,7 +205,7 @@ function missingOptionLabelRefusal(args: Record<string, unknown>): { refusal: st
           option !== null &&
           typeof option === 'object' &&
           !Array.isArray(option) &&
-          (option as Record<string, unknown>)['label'] === undefined
+          (!('label' in option) || option.label === undefined)
         ) {
           paths.push(`questions[${questionIndex}].options[${optionIndex}]`);
         }

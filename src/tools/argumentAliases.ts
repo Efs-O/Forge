@@ -209,10 +209,7 @@ function findFilesFolder(value: string): string | undefined {
 }
 
 /** Folds a `find_files` folder into its workspace-root glob; applies only while the advertised schema has `pattern` and no `path`. */
-function foldFindFilesPath(
-  properties: Record<string, unknown>,
-  present: Record<string, unknown>,
-): void {
+function foldFindFilesPath(properties: object, present: Record<string, unknown>): void {
   if (!Object.hasOwn(properties, 'pattern') || Object.hasOwn(properties, 'path')) return;
   const value = present['path'];
   if (typeof value !== 'string') return;
@@ -234,7 +231,7 @@ export function applyArgumentRewrites(
   present: Record<string, unknown>,
 ): void {
   if (typeof properties !== 'object' || properties === null) return;
-  if (name === 'find_files') foldFindFilesPath(properties as Record<string, unknown>, present);
+  if (name === 'find_files') foldFindFilesPath(properties, present);
   const rewrites = ARG_REWRITES[name];
   if (!rewrites) return;
   for (const [wrong, target] of Object.entries(rewrites)) {

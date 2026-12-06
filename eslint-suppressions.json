@@ -1383,15 +1383,7 @@
       "count": 1
     }
   },
-  "src/tools/ToolCallFallback.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/ToolRegistry.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
-    },
     "complexity": {
       "count": 1
     },
@@ -1399,23 +1391,12 @@
       "count": 1
     }
   },
-  "src/tools/argumentAliases.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/askAgentTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/tools/askUserTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -1442,7 +1423,7 @@
   },
   "src/tools/builtinTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "max-lines-per-function": {
       "count": 1
@@ -1450,14 +1431,9 @@
   },
   "src/tools/codeActionTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/tools/codeIntelTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -1467,11 +1443,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/tools/editDiagnosticsSource.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 5
     }
   },
   "src/tools/editFileTool.ts": {
@@ -1488,11 +1459,6 @@
   "src/tools/editMatch.ts": {
     "complexity": {
       "count": 1
-    }
-  },
-  "src/tools/execHelpers.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
     }
   },
   "src/tools/exportDocumentTool.ts": {
@@ -1521,24 +1487,11 @@
   },
   "src/tools/formatFileTool.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
-  "src/tools/gitDiscovery.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
   "src/tools/gitReadTool.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/tools/gitRepo.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -1584,11 +1537,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/tools/jobToolActions.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
     }
   },
   "src/tools/jobTools.ts": {

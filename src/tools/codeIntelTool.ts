@@ -50,6 +50,10 @@ function validateRequired(operation: Operation, args: Record<string, unknown>): 
   throw new Error(`code_intel operation "${operation}" needs ${params}`);
 }
 
+function isOperation(op: unknown): op is Operation {
+  return typeof op === 'string' && Object.hasOwn(handlers, op);
+}
+
 export function makeCodeIntelTool(): RegisteredTool {
   return {
     definition: {
@@ -104,7 +108,10 @@ export function makeCodeIntelTool(): RegisteredTool {
     },
     permission: 'read',
     handler: async (args, context) => {
-      const operation = args['operation'] as Operation;
+      const operation = args['operation'];
+      if (!isOperation(operation)) {
+        throw new Error(`code_intel: unknown operation "${String(operation)}".`);
+      }
       validateRequired(operation, args);
       return handlers[operation](args, context);
     },

@@ -20,6 +20,10 @@ import { errorCode } from '../util/errorCode';
 /** Re-exports `makeReadFileTool` from its owner so existing registration and execution imports remain valid. */
 export { makeReadFileTool } from './readFileTool';
 
+function isVscodeUri(value: unknown): value is vscode.Uri {
+  return typeof value === 'object' && value !== null && 'fsPath' in value;
+}
+
 interface AppendFileSnapshot {
   bytes: Buffer;
   text: string | undefined;
@@ -237,8 +241,15 @@ export function makeGetEditorContextTool(): RegisteredTool {
       const tabs: string[] = [];
       for (const group of vscode.window.tabGroups?.all ?? []) {
         for (const tab of group.tabs) {
-          const input = tab.input as { uri?: vscode.Uri } | undefined;
-          if (input?.uri) tabs.push(asRelativePath(input.uri));
+          const input: unknown = tab.input;
+          if (
+            typeof input === 'object' &&
+            input !== null &&
+            'uri' in input &&
+            isVscodeUri(input.uri)
+          ) {
+            tabs.push(asRelativePath(input.uri));
+          }
         }
       }
       const unique = [...new Set(tabs)];

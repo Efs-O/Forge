@@ -43,6 +43,10 @@ import {
   numericRangeText,
 } from './toolArgumentTypes';
 import { updatePlanFieldError } from './planTools';
+
+function isDeclaredProperty(value: unknown): value is DeclaredProperty {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 /**
  * Central catalog of available tools.
  * Tools are registered with a permission tier and a strict JSON Schema.
@@ -114,10 +118,8 @@ export class ToolRegistry {
     // stripped for the same reason: `"TRUE "` is the same claim as `"true"`, and the model that
     // emitted it meant the job to run in the background. Anything else ("yes", "1") stays a refusal.
     if (typeof parameters.properties === 'object' && parameters.properties !== null) {
-      for (const [key, schema] of Object.entries(
-        parameters.properties as Record<string, DeclaredProperty>,
-      )) {
-        if (schema?.type !== 'boolean') continue;
+      for (const [key, rawSchema] of Object.entries(parameters.properties)) {
+        if (!isDeclaredProperty(rawSchema) || rawSchema.type !== 'boolean') continue;
         const value = present[key];
         if (typeof value !== 'string') continue;
         const lowercase = value.trim().toLowerCase();
@@ -153,7 +155,7 @@ export class ToolRegistry {
           name,
           unknown,
           declaredKeys,
-          advertisedProperties as Record<string, unknown>,
+          Object.fromEntries(Object.entries(advertisedProperties)),
           present,
         );
       }
@@ -175,8 +177,9 @@ export class ToolRegistry {
     }
     const properties = parameters.properties;
     if (typeof properties !== 'object' || properties === null) return undefined;
-    const declared = Object.entries(properties as Record<string, DeclaredProperty>).filter(
-      ([key]) => present[key] !== undefined,
+    const declared: [string, DeclaredProperty][] = Object.entries(properties).flatMap(
+      ([key, rawSchema]) =>
+        present[key] !== undefined && isDeclaredProperty(rawSchema) ? [[key, rawSchema]] : [],
     );
     for (const [key, schema] of declared) {
       const expected = schema?.type;

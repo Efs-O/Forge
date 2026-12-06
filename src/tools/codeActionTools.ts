@@ -38,8 +38,16 @@ function isBookkeepingOnlyCommand(command: vscode.Command | undefined): boolean 
   if (!command) return true;
   if (command.command !== '_typescript.applyCodeActionCommand') return false;
 
-  const payload = command.arguments?.[0] as { action?: { commands?: unknown } } | undefined;
-  const commands = payload?.action?.commands;
+  const payload = command.arguments?.[0];
+  const commands =
+    typeof payload === 'object' &&
+    payload !== null &&
+    'action' in payload &&
+    typeof payload.action === 'object' &&
+    payload.action !== null &&
+    'commands' in payload.action
+      ? payload.action.commands
+      : undefined;
   return commands === undefined || (Array.isArray(commands) && commands.length === 0);
 }
 
