@@ -84,81 +84,179 @@ export class SendPipeline {
     promptOptions?: UserPromptOptions,
     metadata?: SendRequestMetadata,
   ): Promise<ForgeRequestOutcome> {
+    const preflight = await this.preflightSend(conversationId, attachments);
+    if (!preflight.ok) return preflight.outcome;
+
+    const { conv, selectedModel, normalizedAttachments } = preflight;
+    const admitted = this.admitAndEcho(conv, text, normalizedAttachments, promptOptions, metadata);
+    if (!admitted.ok) return admitted.outcome;
+
+    const { chain, initialPromptOptions } = admitted;
+    const attachmentRefs = await this.saveAttachments(conv.id, normalizedAttachments);
+    // Closing or deleting the chat during either await above or the admission
+    // check below invalidates the chain; it must not reach runTurn. A Stop then
+    // only marks the chain (no turn to abort): stoppedBeforeTurn honours it.
+    if (!this.deps.requestChains.isCurrent(chain)) {
+      const outcome: ForgeRequestOutcome = { kind: 'cancelled' };
+      if (!metadata?.suppressWorkerWake) await notifyFinalOutcome(conv.id, outcome);
+      return outcome;
+    }
+    return runSendChain({
+      deps: this.deps,
+      sessionLogs: this.sessionLogs,
+      conv,
+      chain,
+      selectedModel,
+      text,
+      attachments: normalizedAttachments,
+      promptOptions,
+      metadata,
+      attachmentRefs,
+      initialPromptOptions,
+      send: (nextText, nextAttachments, nextId, nextOptions, nextMetadata) =>
+        this.send(nextText, nextAttachments, nextId, nextOptions, nextMetadata),
+    });
+  }
+
+  private refuseSend(message: string, error: string, id?: string): ForgeRequestOutcome {
+    this.deps.post({ type: 'error', message, ...(id ? { conversationId: id } : {}) });
+    return { kind: 'failed', error, finalText: '' };
+  }
+
+  private findTargetConv(conversationId?: string): ConversationRuntime | undefined {
+    return conversationId
+      ? this.deps.getSidebar().conversations.find((candidate) => candidate.id === conversationId)
+      : this.deps.getActive();
+  }
+
+  private async preflightSend(
+    conversationId: string | undefined,
+    rawAttachments: AttachmentData[] | undefined,
+  ): Promise<
+    | {
+        ok: true;
+        conv: ConversationRuntime;
+        selectedModel: ModelConfig;
+        normalizedAttachments: AttachmentData[] | undefined;
+      }
+    | { ok: false; outcome: ForgeRequestOutcome }
+  > {
     const { deps } = this;
-    const refuse = (message: string, error: string, id?: string): ForgeRequestOutcome => {
-      deps.post({ type: 'error', message, ...(id ? { conversationId: id } : {}) });
-      return { kind: 'failed', error, finalText: '' };
-    };
     const busyAgain =
       'Forge: this conversation is still generating. Cancel it before sending again.';
-    let conv = conversationId
-      ? deps.getSidebar().conversations.find((candidate) => candidate.id === conversationId)
-      : deps.getActive();
+    let conv = this.findTargetConv(conversationId);
     if (!conv) {
-      // Deliberately unaddressed: the conversation this referred to is gone, so
-      // there is no tab to route it to. The active tab is the only place the
-      // user can actually see it, and nothing is left streaming to clear.
-      return refuse(CONVERSATION_GONE_ERROR, CONVERSATION_GONE_ERROR);
+      // Deliberately unaddressed: the conversation this referred to is gone.
+      return {
+        ok: false,
+        outcome: this.refuseSend(CONVERSATION_GONE_ERROR, CONVERSATION_GONE_ERROR),
+      };
     }
     // Any sender, not only the webview, may label a text file by extension.
-    attachments = attachments?.map((a) => ({
+    const attachments = rawAttachments?.map((a) => ({
       ...a,
       mediaType: attachmentMediaType(a.name, a.mediaType),
     }));
     const attachmentError = validateAttachments(attachments);
-    if (attachmentError) return refuse(attachmentError, attachmentError, conv.id);
-    // Address every refusal: an unaddressed ERROR clears the visible tab's
-    // streaming state and strands the background tab without Stop.
+    if (attachmentError) {
+      return { ok: false, outcome: this.refuseSend(attachmentError, attachmentError, conv.id) };
+    }
+    // Address every refusal: an unaddressed ERROR clears the visible tab's streaming state.
     if (deps.agentLoop.isStreamingConv(conv.id) && !deps.agentLoop.isCancellationPending(conv.id)) {
-      return refuse(
-        'Forge: this conversation is still generating. Cancel it first or open a new tab.',
-        CONVERSATION_BUSY_ERROR,
-        conv.id,
-      );
+      return {
+        ok: false,
+        outcome: this.refuseSend(
+          'Forge: this conversation is still generating. Cancel it first or open a new tab.',
+          CONVERSATION_BUSY_ERROR,
+          conv.id,
+        ),
+      };
     }
     await deps.agentLoop.waitForCancelledTurns();
     // Everything after the await is the final preflight. No asynchronous gap
     // is allowed between these checks and the synchronous reservation below.
-    conv = conversationId
-      ? deps.getSidebar().conversations.find((candidate) => candidate.id === conversationId)
-      : deps.getActive();
-    if (!conv) return refuse(CONVERSATION_GONE_ERROR, CONVERSATION_GONE_ERROR);
-    const finalAttachmentError = validateAttachments(attachments);
-    if (finalAttachmentError) return refuse(finalAttachmentError, finalAttachmentError, conv.id);
-    if (deps.agentLoop.isStreamingConv(conv.id)) {
-      return refuse(busyAgain, CONVERSATION_BUSY_ERROR, conv.id);
+    conv = this.findTargetConv(conversationId);
+    if (!conv) {
+      return {
+        ok: false,
+        outcome: this.refuseSend(CONVERSATION_GONE_ERROR, CONVERSATION_GONE_ERROR),
+      };
     }
+    const finalAttachmentError = validateAttachments(attachments);
+    if (finalAttachmentError) {
+      return {
+        ok: false,
+        outcome: this.refuseSend(finalAttachmentError, finalAttachmentError, conv.id),
+      };
+    }
+    if (deps.agentLoop.isStreamingConv(conv.id)) {
+      return { ok: false, outcome: this.refuseSend(busyAgain, CONVERSATION_BUSY_ERROR, conv.id) };
+    }
+    const modelCheck = this.resolveSendModel(conv, attachments);
+    if (!modelCheck.ok) return modelCheck;
+    return {
+      ok: true,
+      conv,
+      selectedModel: modelCheck.selectedModel,
+      normalizedAttachments: attachments,
+    };
+  }
+
+  private resolveSendModel(
+    conv: ConversationRuntime,
+    attachments: AttachmentData[] | undefined,
+  ): { ok: true; selectedModel: ModelConfig } | { ok: false; outcome: ForgeRequestOutcome } {
+    const { deps } = this;
     const config = deps.getConfig();
     const modelName = conversationModelName(config, conv);
     if (!modelName) {
       const message = 'Forge: no active model selected. Pick a model before sending.';
       deps.events.onBackendError?.(message);
-      return refuse(message, message, conv.id);
+      return { ok: false, outcome: this.refuseSend(message, message, conv.id) };
     }
-    // Request-time resolution: active_model may carry @profile (F6). Flattens
-    // defaults + base + profile into a legacy ModelConfig for the agent loop.
+    // Request-time resolution: active_model may carry @profile (F6).
     let selectedModel: ModelConfig;
     try {
       selectedModel = resolveRequestModel(config, modelName, (m) => log.info(m));
     } catch (err) {
-      return refuse(errorMessage(err), errorMessage(err), conv.id);
+      return { ok: false, outcome: this.refuseSend(errorMessage(err), errorMessage(err), conv.id) };
     }
     const hasImage = attachments?.some((attachment) => attachment.mediaType.startsWith('image/'));
     if (hasImage && !deriveStaticCapabilities(selectedModel).includes('vision')) {
       const refusal = `Forge: model "${selectedModel.name}" is not configured for image input.`;
-      return refuse(
-        `${refusal} Choose a vision-capable model. For llama.cpp, set mmproj_path to its ` +
-          'compatible projector; for other providers, declare the vision capability only when ' +
-          'supported.',
-        refusal,
-        conv.id,
-      );
+      return {
+        ok: false,
+        outcome: this.refuseSend(
+          `${refusal} Choose a vision-capable model. For llama.cpp, set mmproj_path to its ` +
+            'compatible projector; for other providers, declare the vision capability only when ' +
+            'supported.',
+          refusal,
+          conv.id,
+        ),
+      };
     }
+    conv.active_model = modelName;
+    return { ok: true, selectedModel };
+  }
+
+  private admitAndEcho(
+    conv: ConversationRuntime,
+    text: string,
+    attachments: AttachmentData[] | undefined,
+    promptOptions: UserPromptOptions | undefined,
+    metadata: SendRequestMetadata | undefined,
+  ) {
+    const { deps } = this;
+    const busyAgain =
+      'Forge: this conversation is still generating. Cancel it before sending again.';
     const admission = deps.requestChains.reserve(conv.id, () =>
       deps.agentLoop.isStreamingConv(conv.id),
     );
     if (admission.kind === 'busy') {
-      return refuse(busyAgain, CONVERSATION_BUSY_ERROR, conv.id);
+      return {
+        ok: false as const,
+        outcome: this.refuseSend(busyAgain, CONVERSATION_BUSY_ERROR, conv.id),
+      };
     }
     const chain = deps.requestChains.accept(admission.reservation, metadata?.remoteRequestId);
     deps.onConversationActivity?.(conv.id);
@@ -169,11 +267,7 @@ export class SendPipeline {
       createdAt,
       ...(metadata?.onAdmitted ? { onStarted: metadata.onAdmitted } : {}),
     };
-    // Preserve @profile across tab switches (F6).
-    conv.active_model = modelName;
     deps.resetContextWarning(conv.id);
-    // External prompts need a bubble before generationStarted; webview sends
-    // already rendered theirs. Every sender needs generationStarted for Stop.
     if (metadata?.echoPrompt) {
       deps.post({
         type: 'userPrompt',
@@ -185,59 +279,40 @@ export class SendPipeline {
       });
     }
     deps.post({ type: 'generationStarted', conversationId: conv.id });
-    // Saved before the turn, so the reference is already on the user message the
-    // first time the transcript is persisted. A failure here must not cost the
-    // user their prompt: the turn runs without thumbnails instead.
-    let attachmentRefs: ChatAttachmentRef[] = [];
-    if (attachments?.length && deps.attachmentStore) {
-      try {
-        const saved = await deps.attachmentStore.save(conv.id, attachments);
-        attachmentRefs = saved.refs;
-        if (saved.failures.length) {
-          const names = saved.failures.map((failure) => failure.name).join(', ');
-          log.warn(`[SendPipeline] chat attachment failures: ${JSON.stringify(saved.failures)}`);
-          deps.post({
-            type: 'notice',
-            severity: 'warning',
-            message: `Some attachment thumbnails could not be saved: ${names}. The turn will continue with the attached files.`,
-            conversationId: conv.id,
-          });
-        }
-      } catch (err) {
-        const detail = err instanceof Error ? err.message : String(err);
-        const filenames = attachments.map((attachment) => attachment.name).join(', ');
-        log.warn(`[SendPipeline] chat attachments were not saved: ${detail}`);
+    return { ok: true as const, chain, initialPromptOptions };
+  }
+
+  private async saveAttachments(
+    convId: string,
+    attachments: AttachmentData[] | undefined,
+  ): Promise<ChatAttachmentRef[]> {
+    const { deps } = this;
+    if (!attachments?.length || !deps.attachmentStore) return [];
+    try {
+      const saved = await deps.attachmentStore.save(convId, attachments);
+      if (saved.failures.length) {
+        const names = saved.failures.map((failure) => failure.name).join(', ');
+        log.warn(`[SendPipeline] chat attachment failures: ${JSON.stringify(saved.failures)}`);
         deps.post({
           type: 'notice',
           severity: 'warning',
-          message: `Attachment thumbnails could not be saved: ${filenames}. The turn will continue with the attached files.`,
-          conversationId: conv.id,
+          message: `Some attachment thumbnails could not be saved: ${names}. The turn will continue with the attached files.`,
+          conversationId: convId,
         });
       }
+      return saved.refs;
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      const filenames = attachments.map((attachment) => attachment.name).join(', ');
+      log.warn(`[SendPipeline] chat attachments were not saved: ${detail}`);
+      deps.post({
+        type: 'notice',
+        severity: 'warning',
+        message: `Attachment thumbnails could not be saved: ${filenames}. The turn will continue with the attached files.`,
+        conversationId: convId,
+      });
+      return [];
     }
-    // Closing or deleting the chat during either await above or the admission
-    // check below invalidates the chain; it must not reach runTurn. A Stop then
-    // only marks the chain (no turn to abort): stoppedBeforeTurn honours it.
-    if (!deps.requestChains.isCurrent(chain)) {
-      const outcome: ForgeRequestOutcome = { kind: 'cancelled' };
-      if (!metadata?.suppressWorkerWake) await notifyFinalOutcome(conv.id, outcome);
-      return outcome;
-    }
-    return runSendChain({
-      deps,
-      sessionLogs: this.sessionLogs,
-      conv,
-      chain,
-      selectedModel,
-      text,
-      attachments,
-      promptOptions,
-      metadata,
-      attachmentRefs,
-      initialPromptOptions,
-      send: (nextText, nextAttachments, nextId, nextOptions, nextMetadata) =>
-        this.send(nextText, nextAttachments, nextId, nextOptions, nextMetadata),
-    });
   }
 
   /**

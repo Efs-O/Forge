@@ -1140,14 +1140,6 @@
       "count": 1
     }
   },
-  "src/sidebar/SendPipeline.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/sidebar/approval/ToolApprovalService.ts": {
     "complexity": {
       "count": 1
