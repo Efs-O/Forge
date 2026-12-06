@@ -22,7 +22,7 @@ import { recoveryReplyVerdict } from './pendingAgentReplies';
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
 import { agentDisplayName } from './chatAgentLinks';
-import { turnAnswerText } from './agentReplyBatch';
+import { turnAnswerText } from './agentTurnReplyEvents';
 
 /** The host this window shows the answered chat in. */
 type Facade = HostConversations & HostAgentRouting & HostActivity;

@@ -23,13 +23,25 @@ import { withBackgroundJobPendingNotice } from './pendingAgentReplies';
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
 import { agentDisplayName, type BusSenderKind } from './chatAgentLinks';
-import { turnAnswerText, turnVerdictDetail, turnVerdictState } from './agentReplyBatch';
+import { turnVerdictDetail, turnVerdictState } from '../state/deliveryState';
 import { getLogger } from '../../util/logger';
 
 const log = getLogger();
 
 /** The host this window shows the answered chat in. */
 type Facade = HostConversations & HostAgentRouting & HostActivity;
+
+/** The answer text a turn's sender gets, whatever the batch shape; the cohort
+ *  path answers with the same words, from this one home. */
+export function turnAnswerText(chatTitle: string, end: BusTurnEnd): string {
+  const finalText = end.finalText?.trim() ? end.finalText : undefined;
+  return (
+    finalText ??
+    (end.kind === 'completed'
+      ? `Forge (chat "${chatTitle}") finished without a final answer.`
+      : `Forge ${end.kind}: ${end.error ?? 'no final answer'}`)
+  );
+}
 
 /** The chat-side report for an answer that never reached its session: the log
  *  line that says where it went, the notice, and the activity row. A

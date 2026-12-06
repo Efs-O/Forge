@@ -206,7 +206,10 @@ overlaps with an existing owner, extend the owner instead.
 | What each linked-agent turn event does with the reply it owes its sender (started notice, finished delivery or retain, cancelled record) | `src/agentMesh/links/agentTurnReplyEvents.ts` |
 | The recovery-reply route a finished chat turn answers, and whether that route is kept or cleared | `src/agentMesh/links/recoveryReplySettlement.ts` |
 | Start-up passes over unfinished linked-agent replies: pending recovery, and announcing retained answers | `src/agentMesh/links/pendingReplyRecovery.ts` |
-| Bounded multi-reply settlement and cohort replay | `src/agentMesh/links/agentReplyBatch.ts` |
+| Bounded multi-reply settlement: grouping claimed exchanges and choosing the settle path | `src/agentMesh/links/agentReplyBatch.ts` |
+| One reply-cohort member made durable and readable: answer artifact, authorization row, read-back check | `src/agentMesh/links/agentReplyCohortMembers.ts` |
+| The one live send a settled reply cohort gets, and the notice that follows it | `src/agentMesh/links/agentReplyCohortDelivery.ts` |
+| The reply-cohort phase machine, its transport row, and finishing cohorts a dead window left | `src/agentMesh/links/agentReplyCohortPhases.ts` |
 | Streaming/final next-message suffix grammar | `src/llm/NextSuggestionStripper.ts` |
 | Authoritative reply cohorts and atomic recovery claims | `src/agentMesh/links/replyCohorts.ts` |
 | Durable inbound pending-reply records | `src/agentMesh/links/pendingAgentReplies.ts` |

@@ -3,6 +3,8 @@
  * Pure transition logic; `exchangeLog.ts` owns persistence.
  */
 
+import type { BusTurnEnd } from '../bus/agentInboxPrompt';
+
 export type ExchangeState =
   | 'created'
   | 'accepted'
@@ -86,4 +88,33 @@ export function deriveLatestState(
 /** The states that render as "queued" in the board UI — never "delivered". */
 export function rendersAsQueued(state: ExchangeState): boolean {
   return state === 'created' || state === 'accepted' || state === 'observed';
+}
+
+/** The board state a turn's outcome records. Shared by the single-exchange
+ *  path and the cohort batch so the two cannot report one outcome two ways.
+ *
+ *  Audit F8: this used to say `completed` whatever the turn actually did, so a
+ *  turn the user stopped read back as finished work. `cancelled` is the state
+ *  the delivery machine has for it, and it is a legal step from `accepted` and
+ *  from `started`. A failed turn keeps `completed` because the machine has no
+ *  `failed` state and `accepted -> crashed` is not a legal transition, so its
+ *  detail is what tells the reader the truth. */
+export function turnVerdictState(kind: BusTurnEnd['kind']): ExchangeState {
+  return kind === 'completed' || kind === 'failed' ? 'completed' : 'cancelled';
+}
+
+/** The detail that tells a reader whether the answer actually reached its
+ *  session, for the state `turnVerdictState` chose. */
+export function turnVerdictDetail(end: BusTurnEnd, delivered: boolean): string {
+  return end.kind === 'completed'
+    ? delivered
+      ? 'reply delivered to the live sender session'
+      : 'sender was not live; answer retained for read-verdict'
+    : end.kind === 'failed'
+      ? `turn failed (${end.error ?? 'no error given'}); ${
+          delivered ? 'delivered to the live sender session' : 'retained for read-verdict'
+        }`
+      : `turn ${end.kind} before answering; ${
+          delivered ? 'notice delivered to the live sender session' : 'retained for read-verdict'
+        }`;
 }
