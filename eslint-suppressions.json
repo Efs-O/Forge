@@ -159,14 +159,6 @@
       "count": 1
     }
   },
-  "src/agentMesh/links/askAgentRuntime.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/agentMesh/links/replyCohorts.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1

@@ -7,6 +7,7 @@ import {
   claudeSessionIsLive,
   claudeTranscriptExists,
   sendPeerMessage,
+  type ClaudeSession,
 } from '../bus/claudePeer';
 import { queueToCodex } from '../bus/codexDelivery';
 import {
@@ -24,6 +25,7 @@ import { codexMessage } from '../bus/codexDelivery';
 import type { ForgeConfig } from '../../config/types';
 import type { AgentKind, AgentLink } from './chatAgentLinks';
 import type { AskAgentRunResult, AskAgentRuntime } from './askAgentService';
+import type { AskAgentOrigin } from './liveSessionDelivery';
 
 export interface AskAgentPanelCommands {
   getCommands(): PromiseLike<string[]>;
@@ -153,6 +155,141 @@ async function queueCodexReply(
   return { status: 'completed', finalText: '' };
 }
 
+/**
+ * Ask one live Claude session, through the bus rather than the panel: the
+ * question is written before delivery so a send that never reaches the session
+ * can still be withdrawn, and the reply is read from the file the session
+ * writes back. `withdrawQuestion` runs on every exit — timeout, abort and
+ * error — so an interrupted ask leaves no question for a later reply to land
+ * on, and `clearExchange` runs only once a reply has been read.
+ */
+async function sendToLiveClaudeSession(
+  session: ClaudeSession,
+  link: AgentLink,
+  prompt: string,
+  signal: AbortSignal,
+  waitMs: number,
+  origin: AskAgentOrigin | undefined,
+  onAccepted?: () => void,
+): Promise<AskAgentRunResult> {
+  const paths = busPaths();
+  ensureBus(paths);
+  const id = newBusId();
+  writeQuestion(paths, id, link.title, prompt);
+  try {
+    await sendPeerMessage(
+      session,
+      'Forge',
+      claudeQuestion(paths.script, id, link.title, prompt, origin),
+    );
+    onAccepted?.();
+    const reply = await waitForReply(paths, id, waitMs, signal);
+    if (reply !== undefined) {
+      clearExchange(paths, id);
+      return { status: 'completed', finalText: reply };
+    }
+    withdrawQuestion(paths, id);
+    return signal.aborted
+      ? { status: 'cancelled', finalText: '', mayStillBeWorking: true }
+      : {
+          status: 'timed_out',
+          finalText: '',
+          error: `The linked Claude session ${session.sessionId} did not reply before the wait limit (exchange ${id}).`,
+        };
+  } catch (error) {
+    withdrawQuestion(paths, id);
+    return { status: 'failed', finalText: '', error: String(error) };
+  }
+}
+
+/** The model to run one headless ask on: the caller's explicit pick, else the
+ *  configured default for that agent. Claude takes none here. */
+function headlessModel(
+  config: ForgeConfig,
+  agent: AgentKind,
+  selectedModel: string | undefined,
+): string | undefined {
+  if (selectedModel) return selectedModel;
+  switch (agent) {
+    case 'codex':
+      return config.agent_bus?.codex_model;
+    case 'copilot':
+      return busConfig(config).copilot_model;
+    case 'antigravity':
+      return config.agent_bus?.antigravity_model;
+    default:
+      return undefined;
+  }
+}
+
+/** Effort for one headless ask: the caller's, else Antigravity's configured
+ *  default; no other CLI is handed an effort. */
+function headlessEffort(
+  config: ForgeConfig,
+  agent: AgentKind,
+  effort: string | undefined,
+): string | undefined {
+  return effort ?? (agent === 'antigravity' ? config.agent_bus?.antigravity_effort : undefined);
+}
+
+/** Which session the CLI runs on: an id Forge pre-created, nothing at all when
+ *  the caller asked for a new session (`startNew`, which wins over the link —
+ *  the CLI names the session and reports it back), or the linked session to
+ *  resume. A non-UUID handed to `codex exec resume` is read as a thread NAME,
+ *  so a placeholder link must never reach it. */
+function headlessSessionArgs(
+  createSessionId: string | undefined,
+  startNew: boolean | undefined,
+  link: AgentLink,
+): { createSessionId: string } | Record<string, never> | { sessionId: string } {
+  if (createSessionId) return { createSessionId };
+  if (startNew) return {};
+  return { sessionId: link.sessionId };
+}
+
+/** Turn a failed headless run into what the caller can act on: a session that
+ *  no longer exists (`sessionGone`, whichever agent ran it), or a Codex thread
+ *  another process still holds (`sessionLocked`, a resume only — a run that
+ *  starts its own session has no thread to conflict with). A gone session
+ *  outranks a writer conflict, as it did inline. */
+function withFailureFlags(
+  mapped: AskAgentRunResult,
+  agent: AgentKind,
+  createSessionId: string | undefined,
+  startNew: boolean | undefined,
+): AskAgentRunResult {
+  if (mapped.status !== 'failed') return mapped;
+  if (isGoneMessage(mapped.error ?? '')) return { ...mapped, sessionGone: true };
+  if (
+    agent === 'codex' &&
+    !createSessionId &&
+    !startNew &&
+    isWriterConflictMessage(mapped.error ?? '')
+  )
+    return { ...mapped, sessionLocked: true };
+  return mapped;
+}
+
+/** Is this machine running the Codex thread a link names? The configured Codex
+ *  CLI is handed to the probe only when one is set; otherwise it finds `codex`
+ *  on PATH. `busConfig` still throws when the bus is disabled, as it did inline. */
+async function codexLinkIsLive(getConfig: () => ForgeConfig, link: AgentLink): Promise<boolean> {
+  const codexCli = busConfig(getConfig()).codex_cli;
+  return codexThreadIsLive(link.sessionId, {
+    ...(codexCli ? { codexCli } : {}),
+    cwd: link.cwd,
+    timeoutMs: getConfig().agent_links.codex_liveness_timeout_ms,
+  });
+}
+
+/** The live-session registry entry for a linked Claude session, or `undefined`
+ *  for any other agent: only Claude keeps a per-machine registry to look in. */
+function findLiveClaudeSession(agent: AgentKind, link: AgentLink): ClaudeSession | undefined {
+  return agent === 'claude'
+    ? readClaudeSessions().find((item) => item.sessionId === link.sessionId)
+    : undefined;
+}
+
 export function makeAskAgentRuntime(options: {
   getConfig: () => ForgeConfig;
   driver?: CliAgentDriver;
@@ -176,14 +313,7 @@ export function makeAskAgentRuntime(options: {
     openPanel: open,
     isLive: async (agent, link) => {
       if (agent === 'claude') return claudeSessionIsLive(link.sessionId);
-      if (agent === 'codex') {
-        const codexCli = busConfig(options.getConfig()).codex_cli;
-        return codexThreadIsLive(link.sessionId, {
-          ...(codexCli ? { codexCli } : {}),
-          cwd: link.cwd,
-          timeoutMs: options.getConfig().agent_links.codex_liveness_timeout_ms,
-        });
-      }
+      if (agent === 'codex') return codexLinkIsLive(options.getConfig, link);
       return false;
     },
     hasLocalTranscript: (agent, link) =>
@@ -203,49 +333,18 @@ export function makeAskAgentRuntime(options: {
           onAccepted,
         );
       }
-      const session =
-        agent === 'claude'
-          ? readClaudeSessions().find((item) => item.sessionId === link.sessionId)
-          : undefined;
-      if (session) {
-        if (purpose === 'reply') {
-          await sendPeerMessage(session, 'Forge', prompt);
-          return { status: 'completed', finalText: '' };
-        }
-        const paths = busPaths();
-        ensureBus(paths);
-        const id = newBusId();
-        writeQuestion(paths, id, link.title, prompt);
-        try {
-          await sendPeerMessage(
-            session,
-            'Forge',
-            claudeQuestion(paths.script, id, link.title, prompt, origin),
-          );
-          onAccepted?.();
-          const reply = await waitForReply(paths, id, liveWaitMs, signal);
-          if (reply !== undefined) {
-            clearExchange(paths, id);
-            return { status: 'completed', finalText: reply };
-          }
-          withdrawQuestion(paths, id);
-          return signal.aborted
-            ? { status: 'cancelled', finalText: '', mayStillBeWorking: true }
-            : {
-                status: 'timed_out',
-                finalText: '',
-                error: `The linked Claude session ${session.sessionId} did not reply before the wait limit (exchange ${id}).`,
-              };
-        } catch (error) {
-          withdrawQuestion(paths, id);
-          return { status: 'failed', finalText: '', error: String(error) };
-        }
+      const session = findLiveClaudeSession(agent, link);
+      if (!session)
+        return {
+          status: 'failed',
+          finalText: '',
+          error: 'The linked live session disappeared before delivery.',
+        };
+      if (purpose === 'reply') {
+        await sendPeerMessage(session, 'Forge', prompt);
+        return { status: 'completed', finalText: '' };
       }
-      return {
-        status: 'failed',
-        finalText: '',
-        error: 'The linked live session disappeared before delivery.',
-      };
+      return sendToLiveClaudeSession(session, link, prompt, signal, liveWaitMs, origin, onAccepted);
     },
     runHeadless: async ({
       agent,
@@ -264,27 +363,9 @@ export function makeAskAgentRuntime(options: {
         const config = options.getConfig();
         const executable = await resolveCliExecutable(cliFor(config, agent), cliName(agent));
         signal.throwIfAborted();
-        const model =
-          selectedModel ??
-          (agent === 'codex'
-            ? config.agent_bus?.codex_model
-            : agent === 'copilot'
-              ? busConfig(config).copilot_model
-              : agent === 'antigravity'
-                ? config.agent_bus?.antigravity_model
-                : undefined);
-        const resolvedEffort =
-          effort ?? (agent === 'antigravity' ? config.agent_bus?.antigravity_effort : undefined);
-        // Which session the CLI runs on: an id Forge pre-created, nothing at all
-        // when the caller asked for a new session (`startNew`, which wins over
-        // the link — the CLI names the session and reports it back), or the
-        // linked session to resume. A non-UUID handed to `codex exec resume` is
-        // read as a thread NAME, so a placeholder link must never reach it.
-        const sessionArgs = createSessionId
-          ? { createSessionId }
-          : startNew
-            ? {}
-            : { sessionId: link.sessionId };
+        const model = headlessModel(config, agent, selectedModel);
+        const resolvedEffort = headlessEffort(config, agent, effort);
+        const sessionArgs = headlessSessionArgs(createSessionId, startNew, link);
         const result = await driver.run({
           cliName: cliName(agent),
           executable,
@@ -299,18 +380,7 @@ export function makeAskAgentRuntime(options: {
           ...(resolvedEffort ? { effort: resolvedEffort } : {}),
           ...(options.waitLimitMs ? { timeoutMs: options.waitLimitMs } : {}),
         });
-        const mapped = toRunResult(result);
-        if (mapped.status === 'failed' && isGoneMessage(mapped.error ?? ''))
-          return { ...mapped, sessionGone: true };
-        if (
-          mapped.status === 'failed' &&
-          agent === 'codex' &&
-          !createSessionId &&
-          !startNew &&
-          isWriterConflictMessage(mapped.error ?? '')
-        )
-          return { ...mapped, sessionLocked: true };
-        return mapped;
+        return withFailureFlags(toRunResult(result), agent, createSessionId, startNew);
       } catch (error) {
         return { status: 'failed', finalText: '', error: String(error) };
       }
