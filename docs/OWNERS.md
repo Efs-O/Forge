@@ -11,6 +11,7 @@ overlaps with an existing owner, extend the owner instead.
 | ---------------------------------------------------- | ---------------------------------------- |
 | Extension manifest + contributions                   | `package.json`                           |
 | Activation / deactivation sequencing                 | `src/extension.ts`                       |
+| Activation phase helpers (environment, memories, sidebar, runtime, config watcher) | `src/vscode/extensionActivation.ts` |
 | Webview lifecycle + message bridge entry             | `src/sidebar/SidebarProvider.ts`         |
 | SidebarProvider constructor service & panel wiring   | `src/sidebar/sidebarProviderWiring.ts`   |
 | Webview message routing                              | `src/sidebar/webviewMessageRouter.ts`    |

@@ -1,0 +1,509 @@
+import * as path from 'path';
+import * as vscode from 'vscode';
+import { SidebarProvider } from '../sidebar/SidebarProvider';
+import { openPendingLocalSetup } from '../sidebar/localSetupChat';
+import { HistoryArchive } from '../sidebar/conversation/HistoryArchive';
+import { watchWorkspaceFolders } from '../sidebar/workspaceInfo';
+import { buildStatusBarTurnEvents } from '../sidebar/statusBarTurnEvents';
+import { errorMessage } from '../util/describeError';
+import { getLogger } from '../util/logger';
+import type { RemoteRuntime } from '../remote/RemoteRuntime';
+import { setupJobs } from './jobsSetup';
+import {
+  registerExternalModelLifecycleLease,
+  setupBackendPool,
+  trackExternalModelLifecycle,
+} from './backendPoolSetup';
+import { registerActivationCommands } from './commandRegistrationSetup';
+import type { setupKeepUndo } from './keepUndoSetup';
+import { setupToolActivation } from './toolActivationSetup';
+import { wireControlServer } from './controlServerSetup';
+import { ExfilTaintStore } from '../tools/exfilTaint';
+import { LazyToolGroupState } from '../tools/lazyToolGroups';
+import { MemoryStore, memoryFolderFor, attachMemoryStore } from '../memory/memoryStore';
+import { logDetachedRejection } from '../util/detachedPromise';
+
+import type { SelfWindow } from '../agentMesh/bus/selfWindow';
+import type { TailnetServicesWiring } from './tailnetServicesSetup';
+import { wireTailnetServices } from './tailnetServicesSetup';
+import { RemoteMediaJobs } from '../media/remoteMediaJobs';
+import { activateAgentBridge } from './agentBridgeActivation';
+import type { ControlServer } from '../backend/ControlServer';
+import { wireRemoteStarter } from '../llm/RemoteStarterClient';
+import { configureRemoteWindowRoute } from '../llm/RemoteWindowRoute';
+import { thisWindowHostedElsewhere } from './remoteWindowKind';
+import { createLazyRemoteRuntime, setupRemoteRuntime } from './remoteRuntimeSetup';
+import { registerRemoteCommands } from './remoteCommands';
+import { disposeLocalLlamaFetch } from '../llm/localLlamaFetch';
+import { registerIndexWatchers } from './indexWatchers';
+import type { ForgeConfig } from '../config/types';
+import { createCheckpointStack } from './checkpointSetup';
+import { watchForgeConfig } from './configReload';
+import { TemplateEngine } from '../llm/TemplateEngine';
+import { createForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
+import { BackendStatusBar } from './BackendStatusBar';
+import { SessionTimeStatusBar } from './SessionTimeStatusBar';
+import { ServerLogFollowers } from '../backend/serverLogFollower';
+import { ModelManagerPanel } from '../sidebar/modelManager/ModelManagerPanel';
+
+export async function initializeMemoriesAndTemplates(
+  context: vscode.ExtensionContext,
+  activeConfigPath: string,
+  config: ForgeConfig,
+  getConfig: () => ForgeConfig,
+): Promise<TemplateEngine | undefined> {
+  const workspaceForMemories =
+    vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? activeConfigPath;
+  const memoryStore = await MemoryStore.migrate(
+    memoryFolderFor(workspaceForMemories),
+    context.workspaceState,
+  );
+  attachMemoryStore(context.workspaceState, memoryStore);
+  if (memoryStore.migrationFailed) {
+    void vscode.window.showErrorMessage(
+      `Forge could not move workspace memories to markdown files: ${memoryStore.migrationFailureReason ?? 'unknown migration error'}. Existing memories remain available from VS Code storage; the move will retry next load.`,
+    );
+  }
+  context.subscriptions.push(
+    vscode.commands.registerCommand('forge.showMemories', async () => {
+      try {
+        const file = memoryStore.regenerateIndex();
+        const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+        await vscode.window.showTextDocument(document);
+      } catch (error) {
+        void vscode.window.showErrorMessage(
+          `Could not open Forge memories: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }),
+  );
+  // Hosted tunnel/SSH windows use the desktop relay for key-based models; local
+  // remote kinds keep their own keychain. Configure before requests, using
+  // `remoteWindowKind.ts`'s classification; hosted windows do not bind a relay.
+  configureRemoteWindowRoute(thisWindowHostedElsewhere(), getConfig);
+
+  // ── Template engine (v0.8) ────────────────────────────────────────────────
+  const builtinDir = path.join(context.extensionPath, 'config', 'templates', 'builtin');
+  const userDirs = config.templates_dir ? [config.templates_dir] : [];
+  try {
+    return new TemplateEngine(builtinDir, userDirs);
+  } catch (err) {
+    getLogger().warn(
+      `[TemplateEngine] init failed; prompt-based turns will report the setup error: ${errorMessage(err)}`,
+    );
+    return undefined;
+  }
+}
+
+export function wireCoreSubsystems(params: {
+  context: vscode.ExtensionContext;
+  config: ForgeConfig;
+  getConfig: () => ForgeConfig;
+  activeConfigPath: string;
+  storagePath: string;
+  templateEngine: TemplateEngine | undefined;
+  requireSidebarProvider: () => SidebarProvider;
+  getRemoteRuntime: () => RemoteRuntime | undefined;
+}) {
+  const {
+    context,
+    config,
+    getConfig,
+    activeConfigPath,
+    storagePath,
+    templateEngine,
+    requireSidebarProvider,
+    getRemoteRuntime,
+  } = params;
+  const log = getLogger();
+  // ── Backend pool ──────────────────────────────────────────────────────────
+  // Created before the tool registry so the media tools' unload path and
+  // `shell`'s running-backend view can be injected.
+  const backendSetup = setupBackendPool(context, config, getConfig);
+  const { pool, externalServers, sharedRegistry, remoteLeases } = backendSetup;
+  const exfilTaint = new ExfilTaintStore();
+  const lazyToolGroups = new LazyToolGroupState();
+  // The media tools unload models through the control server, which is wired
+  // below the tool registry; the getter resolves it per call.
+  const controlServerRef: { current?: ControlServer } = {};
+  // This window's address on the agent bus, published by `setupAgentMessaging`
+  // inside `wireControlServer`, below the tool registry; `message_chat` reads it
+  // through a getter. One holder per activation, so an old activation disposing
+  // cannot clear the address a newer one published.
+  const selfWindowRef: { current?: SelfWindow | undefined } = {};
+  const toolSetup = setupToolActivation({
+    context,
+    config,
+    getConfig,
+    activeConfigPath,
+    templateEngine,
+    pool,
+    getSidebarProvider: requireSidebarProvider,
+    exfilTaint,
+    lazyToolGroups,
+    log,
+    getControlServer: () => controlServerRef.current,
+    // The media tools free GPUs through this window's lifecycle, which has to
+    // see a managed external server as loaded and refuse while any window is
+    // streaming on it (BL-031).
+    getExternals: () => ({
+      servers: externalServers,
+      holds: sharedRegistry.externalTurnHolders(),
+    }),
+    getSelfWindow: () => selfWindowRef.current,
+  });
+  const { workspaceRoot, sdServers } = toolSetup;
+  const checkpoints = createCheckpointStack(context);
+
+  const wiredControlServer = wireControlServer({
+    context,
+    pool,
+    getConfig,
+    workspaceRoot,
+    getSidebarProvider: requireSidebarProvider,
+    getRemoteRuntime,
+    selfWindow: selfWindowRef,
+  });
+  const { controlServer, recoverPendingReplies } = wiredControlServer;
+  controlServerRef.current = controlServer;
+  const tailnetServices = wireTailnetServices(
+    context,
+    getConfig,
+    pool,
+    controlServer,
+    remoteLeases,
+    // Build media jobs only in the relay-owning window, outside the listener so
+    // a listener restart cannot interrupt a render.
+    () =>
+      new RemoteMediaJobs({
+        getConfig,
+        root: path.join(storagePath, 'remote-media'),
+        secrets: context.secrets,
+        ...(sdServers ? { sdServers: () => sdServers.handles() } : {}),
+      }),
+  );
+  return {
+    backendSetup,
+    toolSetup,
+    checkpoints,
+    wiredControlServer,
+    controlServer,
+    recoverPendingReplies,
+    tailnetServices,
+  };
+}
+
+function trackSidebarLifecycle(params: {
+  context: vscode.ExtensionContext;
+  getConfig: () => ForgeConfig;
+  sidebarProvider: SidebarProvider;
+  activeTurnModels: Map<string, string>;
+  backendSetup: ReturnType<typeof setupBackendPool>;
+  toolSetup: ReturnType<typeof setupToolActivation>;
+  recoverPendingReplies: () => Promise<void>;
+}): void {
+  const {
+    context,
+    getConfig,
+    sidebarProvider,
+    activeTurnModels,
+    backendSetup,
+    toolSetup,
+    recoverPendingReplies,
+  } = params;
+  const { pool, externalServers, sharedRegistry, remoteLeases, externalLifecycleLeaseId } =
+    backendSetup;
+  const { workspaceRoot, chatAttachments } = toolSetup;
+  const log = getLogger();
+
+  context.subscriptions.push({
+    dispose: () =>
+      logDetachedRejection(sidebarProvider.dispose(), 'extension: dispose the sidebar provider'),
+  });
+  context.subscriptions.push({
+    dispose: () =>
+      logDetachedRejection(disposeLocalLlamaFetch(), 'extension: dispose the local llama fetch'),
+  });
+  trackExternalModelLifecycle({
+    pool,
+    servers: externalServers,
+    registry: sharedRegistry,
+    leaseId: externalLifecycleLeaseId,
+    isBusy: (modelName) =>
+      [...activeTurnModels.values()].includes(modelName) || remoteLeases.hasLease(modelName),
+  });
+  // The laptop side: before a request to a `remote_start` model, ask the desktop
+  // to start or load it and hold a lease, renewed only while a turn runs here.
+  wireRemoteStarter(getConfig, activeTurnModels);
+  logDetachedRejection(recoverPendingReplies(), 'extension: recover pending replies');
+  // globalStorage is shared: prune after session load and only with a workspace,
+  // since workspace-less windows share a derived id.
+  if (workspaceRoot) {
+    void Promise.resolve()
+      .then(() => chatAttachments.prune(sidebarProvider.liveConversationIds()))
+      .catch((error: unknown) =>
+        log.warn(
+          `[ChatAttachmentStore] activation prune failed: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      );
+  }
+}
+
+export function wireSidebarLifecycle(params: {
+  context: vscode.ExtensionContext;
+  config: ForgeConfig;
+  getConfig: () => ForgeConfig;
+  activeConfigPath: string;
+  templateEngine: TemplateEngine | undefined;
+  statusBar: BackendStatusBar;
+  backendSetup: ReturnType<typeof setupBackendPool>;
+  toolSetup: ReturnType<typeof setupToolActivation>;
+  checkpoints: ReturnType<typeof createCheckpointStack>;
+  codeLensProvider: ReturnType<typeof setupKeepUndo>['codeLensProvider'];
+  diffDecorations: ReturnType<typeof setupKeepUndo>['diffDecorations'];
+  sessionTimeBarRef: { current?: SessionTimeStatusBar };
+  recoverPendingReplies: () => Promise<void>;
+}): SidebarProvider {
+  const {
+    context,
+    config,
+    getConfig,
+    activeConfigPath,
+    templateEngine,
+    statusBar,
+    backendSetup,
+    toolSetup,
+    checkpoints,
+    codeLensProvider,
+    diffDecorations,
+    sessionTimeBarRef,
+    recoverPendingReplies,
+  } = params;
+  const { pool } = backendSetup;
+  const {
+    indexManager,
+    workspaceRoot,
+    cliSessions,
+    toolRegistry,
+    jobsStore,
+    userQuestions,
+    userNotifications,
+    chatAttachments,
+  } = toolSetup;
+  const forgeLoader = createForgeInstructionsLoader();
+  if (forgeLoader) context.subscriptions.push(forgeLoader);
+  const activeTurnModels = new Map<string, string>();
+  const sidebarProvider = new SidebarProvider({
+    extensionUri: context.extensionUri,
+    pool,
+    config,
+    checkpoints,
+    toolRegistry,
+    indexManager,
+    questions: userQuestions,
+    notifications: userNotifications,
+    workspaceState: context.workspaceState,
+    codeLens: codeLensProvider,
+    diffDecorations,
+    templateEngine,
+    events: buildStatusBarTurnEvents({
+      statusBar,
+      pool,
+      userNotifications,
+      activeTurnModels,
+      followSessionTime: (conversationId) => sessionTimeBarRef.current?.follow(conversationId),
+      refreshSessionTime: () => sessionTimeBarRef.current?.refresh(),
+    }),
+    forgeLoader,
+    secrets: context.secrets,
+    workspaceRoot,
+    getConfigPath: () => activeConfigPath,
+    cliSessions,
+    attachmentStore: chatAttachments,
+    historyArchive: HistoryArchive.inStorageDir(context.storageUri?.fsPath, workspaceRoot),
+    jobsStore,
+    globalState: context.globalState,
+  });
+  trackSidebarLifecycle({
+    context,
+    getConfig,
+    sidebarProvider,
+    activeTurnModels,
+    backendSetup,
+    toolSetup,
+    recoverPendingReplies,
+  });
+  return sidebarProvider;
+}
+
+export async function wireRuntimeServices(params: {
+  context: vscode.ExtensionContext;
+  getConfig: () => ForgeConfig;
+  setConfig: (next: ForgeConfig) => void;
+  activeConfigPath: string;
+  sidebarProvider: SidebarProvider;
+  checkpoints: ReturnType<typeof createCheckpointStack>;
+  controlServer: ControlServer;
+  backendSetup: ReturnType<typeof setupBackendPool>;
+  toolSetup: ReturnType<typeof setupToolActivation>;
+  sessionTimeBarRef: { current?: SessionTimeStatusBar };
+  onRemoteRuntime: (runtime: RemoteRuntime) => void;
+}) {
+  const {
+    context,
+    getConfig,
+    setConfig,
+    activeConfigPath,
+    sidebarProvider,
+    checkpoints,
+    controlServer,
+    backendSetup,
+    toolSetup,
+    sessionTimeBarRef,
+    onRemoteRuntime,
+  } = params;
+  const { workspaceRoot, workspaceId, jobsStore, indexManager } = toolSetup;
+  const log = getLogger();
+  const agentBridge = activateAgentBridge({
+    context,
+    getConfig,
+    workspaceRoot,
+    sidebar: sidebarProvider,
+    checkpoints,
+    controlServer,
+  });
+  const jobsSetup = setupJobs(
+    context,
+    getConfig,
+    workspaceId,
+    sidebarProvider,
+    jobsStore,
+    backendSetup.pool,
+  );
+  const createRemoteRuntime = (): Promise<RemoteRuntime> =>
+    setupRemoteRuntime(context, {
+      workspaceRoot,
+      workspaceId,
+      configPath: activeConfigPath,
+      isModelLoaded: (modelName) => backendSetup.pool.isLoaded(modelName),
+      getConfig,
+      setConfig,
+      sidebarProvider,
+      jobStore: jobsStore,
+    });
+  const lazyRemoteRuntime = createLazyRemoteRuntime(createRemoteRuntime, onRemoteRuntime);
+  const ensureRemoteRuntime = lazyRemoteRuntime.ensure;
+  registerRemoteCommands(context, ensureRemoteRuntime, getConfig, activeConfigPath);
+  if (getConfig().remote?.enabled === true) await ensureRemoteRuntime();
+  sidebarProvider.startConversationRetention();
+  // Resume human-only wizard steps recorded for this start; setup mode returns
+  // earlier, so a marker is consumed only after config loads.
+  void openPendingLocalSetup(context.globalState, sidebarProvider.getHostFacade()).catch(
+    (error: unknown) => {
+      const message = `Could not open the setup chat: ${error instanceof Error ? error.message : String(error)}`;
+      log.error(message, error);
+      void vscode.window.showErrorMessage(message);
+    },
+  );
+  const sessionTimeBar = new SessionTimeStatusBar((followed) =>
+    sidebarProvider.getSessionMetrics(followed),
+  );
+  sessionTimeBarRef.current = sessionTimeBar;
+  context.subscriptions.push(sessionTimeBar);
+  // Contributed in package.json since the setting was added, but read by
+  // nothing until now -- unticking the box changed no behaviour. Same shape as
+  // the `forge.logLevel` gap fixed in 0.13.0. Note the section prefix: the key
+  // asked for here is the remainder after 'forge.'.
+  const retainSidebarContext = vscode.workspace
+    .getConfiguration('forge')
+    .get<boolean>('sidebar.retainContextWhenHidden', true);
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(SidebarProvider.viewId, sidebarProvider, {
+      webviewOptions: { retainContextWhenHidden: retainSidebarContext },
+    }),
+    watchWorkspaceFolders(workspaceRoot, () => sidebarProvider.postWorkspaceInfo()),
+  );
+  registerIndexWatchers(context, indexManager);
+  return { agentBridge, jobsSetup, lazyRemoteRuntime };
+}
+
+export function registerConfigWatcherAndCommands(params: {
+  context: vscode.ExtensionContext;
+  getConfig: () => ForgeConfig;
+  setConfig: (next: ForgeConfig) => void;
+  activeConfigPath: string;
+  statusBar: BackendStatusBar;
+  templateEngine: TemplateEngine | undefined;
+  sidebarProvider: SidebarProvider;
+  wiredControlServer: ReturnType<typeof wireControlServer>;
+  tailnetServices: TailnetServicesWiring;
+  agentBridge: ReturnType<typeof activateAgentBridge>;
+  jobsSetup: ReturnType<typeof setupJobs>;
+  lazyRemoteRuntime: ReturnType<typeof createLazyRemoteRuntime>;
+  sdServers: ReturnType<typeof setupToolActivation>['sdServers'];
+  backendSetup: ReturnType<typeof setupBackendPool>;
+}): void {
+  const {
+    context,
+    getConfig,
+    setConfig,
+    activeConfigPath,
+    statusBar,
+    templateEngine,
+    sidebarProvider,
+    wiredControlServer,
+    tailnetServices,
+    agentBridge,
+    jobsSetup,
+    lazyRemoteRuntime,
+    sdServers,
+    backendSetup,
+  } = params;
+  const log = getLogger();
+  const initialConfig = getConfig();
+  log.info('[Forge] backend will start on first prompt');
+  statusBar.setStopped(initialConfig.active_model);
+  const serverLogs = new ServerLogFollowers();
+  serverLogs.apply(initialConfig);
+  context.subscriptions.push(serverLogs);
+
+  context.subscriptions.push(
+    watchForgeConfig({
+      configPath: activeConfigPath,
+      getConfig,
+      onReloaded: (next) => {
+        setConfig(next);
+        if (next.log_level) log.setLevel(next.log_level);
+        templateEngine?.reload(next.templates_dir ? [next.templates_dir] : []);
+        sidebarProvider.applyForgeConfig(next);
+        // pool.applyForgeConfig is called inside sidebarProvider.applyForgeConfig
+        wiredControlServer.applyConfig();
+        // Disabling the starter closes the listener and releases every lease.
+        tailnetServices.applyConfig();
+        agentBridge.applyConfig();
+        statusBar.setStopped(next.active_model);
+        serverLogs.apply(next);
+        sdServers?.applyForgeConfig(next);
+        ModelManagerPanel.current?.refresh();
+        // A reload can disable jobs (delete the recurring wake task) or change
+        // a schedule (re-register it). Reconcile either way.
+        jobsSetup?.onConfigReloaded();
+        lazyRemoteRuntime.onConfigReloaded(next, (err) => {
+          getLogger().error(`[remote] start failed: ${err.message}`);
+          void vscode.window.showErrorMessage(`Forge remote failed to reload: ${err.message}`);
+        });
+      },
+    }),
+  );
+
+  registerActivationCommands(context, {
+    backend: backendSetup.pool,
+    sidebar: sidebarProvider,
+    statusBar,
+    getConfig,
+    configPath: activeConfigPath,
+    setConfig,
+    controlServer: wiredControlServer.controlServer,
+  });
+  registerExternalModelLifecycleLease(context, backendSetup);
+}
