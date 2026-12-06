@@ -95,6 +95,26 @@ export interface AgentTaskDeps {
   };
 }
 
+/** One agent-task run in flight: the handles it acts through, the timing the
+ *  run row is written from, and the marker, power hold and config backup it
+ *  opens and must release on every exit path. */
+interface RunningTask {
+  jobFile: JobFile;
+  action: AgentTaskAction;
+  host: HostConversations & HostSending & HostModels & HostActivity;
+  pool: IBackendPool;
+  jobModel: string;
+  startedAt: number;
+  wasLate: boolean;
+  staleWindow?: string | undefined;
+  timing: OccurrenceTiming;
+  sharedSlots?: SharedModelSlots | undefined;
+  conversationId: string | null;
+  marker?: { dispose(): void } | undefined;
+  hold?: { dispose(): void } | undefined;
+  backupPath?: string | undefined;
+}
+
 export class AgentTaskRunner {
   private readonly deps: AgentTaskDeps;
   private readonly delivery: JobDelivery;
@@ -120,7 +140,7 @@ export class AgentTaskRunner {
     if (action?.kind !== 'agent_task') return;
 
     const startedAt = this.deps.now();
-    let timing: OccurrenceTiming = {
+    const timing: OccurrenceTiming = {
       ...resolveOccurrence(state, admission.runNow),
       admission_attempt_at: startedAt,
     };
@@ -130,21 +150,15 @@ export class AgentTaskRunner {
     const pool = this.deps.pool();
     const host = this.deps.host();
     if (!pool || !host) {
-      await this.finish(jobFile, {
+      await this.failBeforeTurn(
+        jobFile,
         action,
-        wasLate,
         startedAt,
-        outcome: {
-          kind: 'failed',
-          sentence: 'runner is not wired (no host facade or backend pool)',
-          restart: false,
-          finalText: '',
-        },
-        conversationId: null,
-        backupPath: undefined,
-        staleWindow,
+        wasLate,
         timing,
-      });
+        staleWindow,
+        'runner is not wired (no host facade or backend pool)',
+      );
       return;
     }
 
@@ -157,31 +171,106 @@ export class AgentTaskRunner {
     try {
       jobModel = action.model ?? this.deps.defaultModel() ?? '';
     } catch (err) {
-      return this.finish(jobFile, {
+      await this.failBeforeTurn(
+        jobFile,
         action,
-        wasLate,
         startedAt,
-        outcome: {
-          kind: 'failed',
-          sentence: err instanceof Error ? err.message : String(err),
-          restart: false,
-          finalText: '',
-        },
-        conversationId: null,
-        backupPath: undefined,
-        staleWindow,
+        wasLate,
         timing,
-      });
+        staleWindow,
+        err instanceof Error ? err.message : String(err),
+      );
+      return;
     }
-    const blocked = this.deps.cliAgentSkip?.(jobModel, startedAt, wasLate);
-    if (blocked) {
-      // Wait for the next scheduled time: without it the job stays due (or
-      // pending) and every 30 s tick re-runs the check and logs another skip.
-      return persistSkippedOccurrence(this.deps.store, jobFile, blocked, timing, this.deps.now());
+    const task: RunningTask = {
+      jobFile,
+      action,
+      host,
+      pool,
+      jobModel,
+      startedAt,
+      wasLate,
+      staleWindow,
+      timing,
+      conversationId: null,
+    };
+    if (await this.deferForCliAgent(task)) return;
+    if (!(await this.admitCapacity(task, admission))) return;
+    admission.onAdmitted?.();
+
+    const stopHeartbeat = startTaskRunHeartbeat(
+      this.deps.store,
+      job.id,
+      startedAt,
+      () => task.conversationId,
+      this.deps.now,
+    );
+    let outcome: AgentTaskOutcome = {
+      kind: 'failed',
+      sentence: 'unknown error',
+      restart: false,
+      finalText: '',
+    };
+    try {
+      outcome = await this.runTurn(task);
+    } catch (err) {
+      outcome = {
+        kind: 'failed',
+        sentence: errorMessage(err),
+        restart: false,
+        finalText: '',
+      };
+    } finally {
+      await this.reportAndRelease(task, outcome, stopHeartbeat);
     }
-    const status = host.status();
+  }
+
+  /** A run that never opened a conversation: the same failed-outcome report,
+   *  with no conversation and no config backup to clean up. */
+  private async failBeforeTurn(
+    jobFile: JobFile,
+    action: AgentTaskAction,
+    startedAt: number,
+    wasLate: boolean,
+    timing: OccurrenceTiming,
+    staleWindow: string | undefined,
+    sentence: string,
+  ): Promise<void> {
+    await this.finish(jobFile, {
+      action,
+      wasLate,
+      startedAt,
+      outcome: { kind: 'failed', sentence, restart: false, finalText: '' },
+      conversationId: null,
+      backupPath: undefined,
+      staleWindow,
+      timing,
+    });
+  }
+
+  /** A skipped row and a wait for the next scheduled time when this model is a
+   *  CLI agent jobs may not use. */
+  private async deferForCliAgent(task: RunningTask): Promise<boolean> {
+    const blocked = this.deps.cliAgentSkip?.(task.jobModel, task.startedAt, task.wasLate);
+    if (!blocked) return false;
+    await persistSkippedOccurrence(
+      this.deps.store,
+      task.jobFile,
+      blocked,
+      task.timing,
+      this.deps.now(),
+    );
+    return true;
+  }
+
+  /** Whether this job may start now: the GPU gate, the shared-slot and
+   *  user-quiet checks, a hold that turns up while those awaits run, and the
+   *  claim that marks `task_run` so no other window starts the same job. A
+   *  blocked job is deferred to its next scheduled time and answers false. */
+  private async admitCapacity(task: RunningTask, admission: ModelJobAdmission): Promise<boolean> {
+    const status = task.host.status();
     const gpu = this.deps.gpuGate;
-    const gpuModel = gpu?.model(jobModel);
+    const gpuModel = gpu?.model(task.jobModel);
     let sharedSlots: SharedModelSlots | undefined;
     const admissionReason = await gpuGateReason(
       {
@@ -194,211 +283,241 @@ export class AgentTaskRunner {
         ...(gpu?.probe ? { probe: gpu.probe } : {}),
         ...(gpu?.wait ? { wait: gpu.wait } : {}),
       },
-      async (slots) => {
+      (slots) => {
         sharedSlots = slots;
-        const slot = canStartNow({
-          jobModel,
-          ownConversationId: state.conversation_id,
-          pool,
-          streamingConversationIds: status.streamingConversationIds,
-          sharedSlots: slots,
-          externalHolds: this.deps.externalTurnHolds(),
-          modelDemandConversationIds: status.modelDemandConversationIds,
-          requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
-        });
-        // Only a recent conversation can hold the job back; read which ones are
-        // the jobs' own (they must not) only when there is one.
-        const recent = status.conversations.filter((c) => startedAt - c.updatedAt < USER_QUIET_MS);
-        const quiet =
-          slots || recent.length === 0
-            ? undefined
-            : userQuietGate(
-                recent,
-                new Set(
-                  (await this.deps.store.loadAll()).flatMap((jf) => jf.state.conversation_id ?? []),
-                ),
-                startedAt,
-              );
-        return !slot.start ? slot.reason : quiet;
+        return this.capacitySlotReason(task, slots, gpuModel, status);
       },
     );
     if (admissionReason !== undefined) {
-      await deferBusyTask(
-        this.deps.store,
-        jobFile,
-        startedAt,
-        wasLate,
-        admissionReason,
-        admission.runNow,
-      );
-      return;
+      await this.deferBusy(task, admission, admissionReason);
+      return false;
     }
     // The holds are read again here instead of carried from admission:
     // `gpuGateReason` awaits a GPU probe and a Strata status fetch between the
     // two, and another window's chat can take a managed server in that time.
     // This is the last read before the unload — from here to `unloadModels()`
     // every step is synchronous, so this window cannot take a hold in between.
-    // A hold that turns up late gets the same answer admission would have given:
-    // wait for the next scheduled time, rather than either cutting that chat's
-    // turn off or loading a second server beside servers nobody freed (BL-025).
-    const heldNow = blockingExternalHolds(this.deps.externalTurnHolds(), jobModel);
-    if (
-      !sharedSlots &&
-      heldNow.length > 0 &&
-      pool.loadedModelsExcept(jobModel).length > 0 &&
-      host.status().streamingConversationIds.length === 0
-    ) {
-      await deferBusyTask(
-        this.deps.store,
-        jobFile,
-        startedAt,
-        wasLate,
-        holdWaitReason(heldNow[0]),
-        admission.runNow,
-      );
-      return;
+    const holdReason = this.lateHoldReason(task, sharedSlots);
+    if (holdReason !== undefined) {
+      await this.deferBusy(task, admission, holdReason);
+      return false;
     }
-    const latest = await this.deps.store.load(job.id);
+    if (!(await this.claimTaskRun(task, admission))) return false;
+    task.sharedSlots = sharedSlots;
+    return true;
+  }
+
+  /** The shared-slot check, then the user-quiet gate: why this job may not
+   *  start even though the GPU gate let it through. */
+  private async capacitySlotReason(
+    task: RunningTask,
+    slots: SharedModelSlots | undefined,
+    gpuModel: ModelConfig | undefined,
+    status: ReturnType<HostActivity['status']>,
+  ): Promise<string | undefined> {
+    const slot = canStartNow({
+      jobModel: task.jobModel,
+      ownConversationId: task.jobFile.state.conversation_id,
+      pool: task.pool,
+      streamingConversationIds: status.streamingConversationIds,
+      sharedSlots: slots,
+      externalHolds: this.deps.externalTurnHolds(),
+      modelDemandConversationIds: status.modelDemandConversationIds,
+      requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
+    });
+    // Only a recent conversation can hold the job back; read which ones are
+    // the jobs' own (they must not) only when there is one.
+    const recent = status.conversations.filter((c) => task.startedAt - c.updatedAt < USER_QUIET_MS);
+    const quiet =
+      slots || recent.length === 0
+        ? undefined
+        : userQuietGate(
+            recent,
+            new Set(
+              (await this.deps.store.loadAll()).flatMap((jf) => jf.state.conversation_id ?? []),
+            ),
+            task.startedAt,
+          );
+    return !slot.start ? slot.reason : quiet;
+  }
+
+  /** A hold that turns up late gets the same answer admission would have
+   *  given: wait for the next scheduled time, rather than either cutting that
+   *  chat's turn off or loading a second server beside servers nobody freed
+   *  (BL-025). */
+  private lateHoldReason(
+    task: RunningTask,
+    sharedSlots: SharedModelSlots | undefined,
+  ): string | undefined {
+    if (sharedSlots) return undefined;
+    const heldNow = blockingExternalHolds(this.deps.externalTurnHolds(), task.jobModel);
+    if (heldNow.length === 0) return undefined;
+    if (task.pool.loadedModelsExcept(task.jobModel).length === 0) return undefined;
+    if (task.host.status().streamingConversationIds.length > 0) return undefined;
+    return holdWaitReason(heldNow[0]);
+  }
+
+  /** Wait for the next scheduled time instead of running now. */
+  private async deferBusy(
+    task: RunningTask,
+    admission: ModelJobAdmission,
+    reason: string,
+  ): Promise<void> {
+    await deferBusyTask(
+      this.deps.store,
+      task.jobFile,
+      task.startedAt,
+      task.wasLate,
+      reason,
+      admission.runNow,
+    );
+  }
+
+  /** Re-read the job after the gate's awaits and mark `task_run`: a job deleted,
+   *  disabled or claimed by another window in between never runs twice. */
+  private async claimTaskRun(task: RunningTask, admission: ModelJobAdmission): Promise<boolean> {
+    const latest = await this.deps.store.load(task.jobFile.job.id);
     if (
       !latest ||
       (!latest.job.enabled && !admission.allowDisabled) ||
       latest.state.task_run !== null
     ) {
-      return;
+      return false;
     }
-    timing = admittedTiming(
+    task.timing = admittedTiming(
       resolveOccurrence(latest.state, admission.runNow),
-      startedAt,
+      task.startedAt,
       this.deps.now(),
     );
-    this.deps.store.patchState(job.id, {
+    this.deps.store.patchState(task.jobFile.job.id, {
       ...CLEAR_PENDING,
       task_run: {
-        ...timing,
-        started_at: startedAt,
+        ...task.timing,
+        started_at: task.startedAt,
         conversation_id: null,
         heartbeat_at: this.deps.now(),
       },
     });
-    admission.onAdmitted?.();
+    return true;
+  }
 
-    let conversationId: string | null = null;
-    const stopHeartbeat = startTaskRunHeartbeat(
-      this.deps.store,
+  /** Steps 3-6: free the server this job needs, open its own chat, mark it
+   *  unattended and hold the machine awake, then send the prompt with the
+   *  optional `max_minutes` cap. */
+  private async runTurn(task: RunningTask): Promise<AgentTaskOutcome> {
+    const { job } = task.jobFile;
+    // Step 3: unload every other idle model, then open this job's chat. The
+    // job runs on one server; a model it had to load is released afterwards.
+    // The gate above read the machine-wide holds immediately before this, so
+    // no server a chat in any window is holding for a turn is stopped here
+    // (BL-025).
+    if (
+      !task.sharedSlots &&
+      task.pool.loadedModelsExcept(task.jobModel).length > 0 &&
+      task.host.status().streamingConversationIds.length === 0
+    ) {
+      await task.host.unloadModels();
+    }
+    if (task.jobModel && !task.pool.isLoaded(task.jobModel)) this.loadedByJobs.add(task.jobModel);
+    const resolved = await resolveJobConversation(task.host, this.deps.store, task.jobFile, false);
+    task.conversationId = resolved.conversationId;
+    this.deps.store.patchTaskRun(
       job.id,
-      startedAt,
-      () => conversationId,
-      this.deps.now,
+      { conversation_id: task.conversationId, heartbeat_at: this.deps.now() },
+      task.startedAt,
     );
-    let marker: { dispose(): void } | undefined;
-    let hold: { dispose(): void } | undefined;
-    let backupPath: string | undefined;
-    let outcome: AgentTaskOutcome = {
-      kind: 'failed',
-      sentence: 'unknown error',
-      restart: false,
-      finalText: '',
-    };
+    if (task.jobModel) await task.host.setConversationModel(task.conversationId, task.jobModel);
+
+    // Step 4: mark unattended, hold awake, and snapshot config.yaml.
+    task.marker = unattendedConversations.mark(task.conversationId, {
+      jobId: job.id,
+      jobName: job.name,
+    });
+    takeSendRefusals(task.conversationId); // a previous run's leftover must not fail this one
+    task.hold = this.deps.power.holdAwake(`agent task ${job.id}`);
+    task.backupPath = await snapshotConfig(this.deps.store, this.deps.configPath, job.id);
+
+    // Steps 5+6: send the prompt with the optional max_minutes cap.
+    const prompt = await buildAgentTaskPrompt(this.deps.store, task.jobFile, task.action);
+    const capMs =
+      task.action.max_minutes !== undefined ? task.action.max_minutes * 60_000 : undefined;
+    const sleep = this.deps.sleep ?? sleepWithAbort;
+    const { result, timedOut } = await sendWithCap(
+      task.host,
+      task.conversationId,
+      prompt,
+      capMs,
+      sleep,
+    );
+    return outcomeOf(result, timedOut);
+  }
+
+  /** Steps 7 and 9: fold the restart into the outcome, release everything the
+   *  turn opened, then write the run row and deliver the report. */
+  private async reportAndRelease(
+    task: RunningTask,
+    outcome: AgentTaskOutcome,
+    stopHeartbeat: (finished?: boolean) => void,
+  ): Promise<void> {
+    // Step 7: restart after the turn (RESTART: yes AND RESULT: ok), before the
+    // report, so the report reflects the restart outcome. It runs while the
+    // marker and hold are still active, so the machine stays awake through the
+    // restart. Never throws: a restart failure is folded into the outcome, and
+    // a bug here must not break the cleanup below.
+    let reported = outcome;
     try {
-      // Step 3: unload every other idle model, then open this job's chat. The
-      // job runs on one server; a model it had to load is released afterwards.
-      // The gate above read the machine-wide holds immediately before this, so
-      // no server a chat in any window is holding for a turn is stopped here
-      // (BL-025).
-      if (
-        !sharedSlots &&
-        pool.loadedModelsExcept(jobModel).length > 0 &&
-        host.status().streamingConversationIds.length === 0
-      ) {
-        await host.unloadModels();
-      }
-      if (jobModel && !pool.isLoaded(jobModel)) this.loadedByJobs.add(jobModel);
-      const resolved = await resolveJobConversation(host, this.deps.store, jobFile, false);
-      conversationId = resolved.conversationId;
-      this.deps.store.patchTaskRun(
-        job.id,
-        { conversation_id: conversationId, heartbeat_at: this.deps.now() },
-        startedAt,
+      reported = await restartAfterTurn(
+        {
+          host: task.host,
+          pool: task.pool,
+          configPath: this.deps.configPath,
+          backupPath: task.backupPath,
+          ...(this.deps.sleep !== undefined ? { sleep: this.deps.sleep } : {}),
+        },
+        task.jobModel,
+        reported,
       );
-      if (jobModel) await host.setConversationModel(conversationId, jobModel);
-
-      // Step 4: mark unattended, hold awake, and snapshot config.yaml.
-      marker = unattendedConversations.mark(conversationId, { jobId: job.id, jobName: job.name });
-      takeSendRefusals(conversationId); // a previous run's leftover must not fail this one
-      hold = this.deps.power.holdAwake(`agent task ${job.id}`);
-      backupPath = await snapshotConfig(this.deps.store, this.deps.configPath, job.id);
-
-      // Steps 5+6: send the prompt with the optional max_minutes cap.
-      const prompt = await buildAgentTaskPrompt(this.deps.store, jobFile, action);
-      const capMs = action.max_minutes !== undefined ? action.max_minutes * 60_000 : undefined;
-      const sleep = this.deps.sleep ?? sleepWithAbort;
-      const { result, timedOut } = await sendWithCap(host, conversationId, prompt, capMs, sleep);
-      outcome = outcomeOf(result, timedOut);
     } catch (err) {
-      outcome = {
+      // A bug in step 7 must not report the pre-restart "ok": the binary's
+      // state after a thrown restart is unknown.
+      reported = {
         kind: 'failed',
-        sentence: errorMessage(err),
+        sentence: `restart after the turn failed unexpectedly (${String(err)})`,
         restart: false,
-        finalText: '',
+        finalText: reported.finalText,
       };
+    }
+    if (task.conversationId) {
+      reported = applySendRefusals(reported, takeSendRefusals(task.conversationId));
+    }
+    // Step 9: clean up on every exit path.
+    task.marker?.dispose();
+    task.hold?.dispose();
+    // The beat stops last, and even when the two awaits below throw: it is the
+    // only thing keeping another window's scheduler from calling this run
+    // interrupted, and `finish()` releases the model and delivers the report
+    // before it clears `task_run`. Stopping the beat ahead of them let the
+    // marker age unrefreshed for exactly as long as they took, so a tick in
+    // another window reported a finished run as "interrupted" and started it a
+    // second time. A `finish()` that threw says so: the marker then stays, so
+    // recovery reports the run instead of it vanishing with no row and no
+    // notice.
+    let finished = false;
+    try {
+      await this.releaseJobModel(task.jobModel, task.host, task.pool);
+      await this.finish(task.jobFile, {
+        action: task.action,
+        wasLate: task.wasLate,
+        startedAt: task.startedAt,
+        outcome: reported,
+        conversationId: task.conversationId,
+        backupPath: task.backupPath,
+        staleWindow: task.staleWindow,
+        timing: task.timing,
+      });
+      finished = true;
     } finally {
-      // Step 7: restart after the turn (RESTART: yes AND RESULT: ok), before the
-      // report, so the report reflects the restart outcome. It runs while the
-      // marker and hold are still active, so the machine stays awake through the
-      // restart. Never throws: a restart failure is folded into the outcome, and
-      // a bug here must not break the cleanup below.
-      try {
-        outcome = await restartAfterTurn(
-          {
-            host,
-            pool,
-            configPath: this.deps.configPath,
-            backupPath,
-            ...(this.deps.sleep !== undefined ? { sleep: this.deps.sleep } : {}),
-          },
-          jobModel,
-          outcome,
-        );
-      } catch (err) {
-        // A bug in step 7 must not report the pre-restart "ok": the binary's
-        // state after a thrown restart is unknown.
-        outcome = {
-          kind: 'failed',
-          sentence: `restart after the turn failed unexpectedly (${String(err)})`,
-          restart: false,
-          finalText: outcome.finalText,
-        };
-      }
-      if (conversationId) outcome = applySendRefusals(outcome, takeSendRefusals(conversationId));
-      // Step 9: clean up on every exit path.
-      marker?.dispose();
-      hold?.dispose();
-      // The beat stops last, and even when the two awaits below throw: it is the
-      // only thing keeping another window's scheduler from calling this run
-      // interrupted, and `finish()` releases the model and delivers the report
-      // before it clears `task_run`. Stopping the beat ahead of them let the
-      // marker age unrefreshed for exactly as long as they took, so a tick in
-      // another window reported a finished run as "interrupted" and started it a
-      // second time. A `finish()` that threw says so: the marker then stays, so
-      // recovery reports the run instead of it vanishing with no row and no
-      // notice.
-      let finished = false;
-      try {
-        await this.releaseJobModel(jobModel, host, pool);
-        await this.finish(jobFile, {
-          action,
-          wasLate,
-          startedAt,
-          outcome,
-          conversationId,
-          backupPath,
-          staleWindow,
-          timing,
-        });
-        finished = true;
-      } finally {
-        stopHeartbeat(finished);
-      }
+      stopHeartbeat(finished);
     }
   }
 
