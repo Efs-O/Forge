@@ -66,10 +66,12 @@ export async function restartAfterTurn(
 
   // Acceptance #6: the failure report names BOTH binaries. The new one is in
   // the live config (what the agent pointed it at), the old in the snapshot.
-  const old = readBinaryFrom(deps.backupPath) ?? 'the previous';
-  const newBin = readBinaryFrom(deps.configPath) ?? 'the new';
-  // Both paths are needed for a restore; without either nothing is put back.
-  const hadBackup = deps.backupPath !== undefined && deps.configPath !== undefined;
+  const binaries: RestartBinaries = {
+    old: readBinaryFrom(deps.backupPath) ?? 'the previous',
+    newBin: readBinaryFrom(deps.configPath) ?? 'the new',
+    // Both paths are needed for a restore; without either nothing is put back.
+    hadBackup: deps.backupPath !== undefined && deps.configPath !== undefined,
+  };
   let result: RestartResult;
   try {
     result = await restartWithCap(deps.host, jobModel, deps.sleep);
@@ -79,29 +81,61 @@ export async function restartAfterTurn(
   if (result.ok) return outcome;
 
   if (result.running && !(await settlesWithin(result.running, RESTART_SETTLE_MS, deps.sleep))) {
-    // Still running: a second restart would race it. Put the old config back
-    // for the next load and say what state the backend may be in.
-    let restored = hadBackup ? `config.yaml was rolled back to ${old} for the next load` : '';
-    try {
-      await restoreConfig(deps.backupPath, deps.configPath);
-    } catch (err) {
-      restored = `restoring config.yaml also failed (${err instanceof Error ? err.message : String(err)})`;
-    }
-    return {
-      kind: 'failed',
-      sentence:
-        `new binary ${newBin} did not load (${result.error ?? 'unknown error'}) and its restart ` +
-        `is still running; ${restored || 'there is no snapshot to roll back to'} — check ` +
-        'the backend and llama_server.binary',
-      restart: false,
-      finalText: outcome.finalText,
-    };
+    return stillRunningOutcome(deps, outcome, binaries, result.error);
   }
+  return rollbackOutcome(deps, jobModel, outcome, binaries, result.error);
+}
 
-  // Failed restart: restore config.yaml's bytes from the snapshot, then restart
-  // once more. The restore restart is the post-check for the restored binary.
+/** The two binaries a restart failure has to name (acceptance #6), and whether a
+ *  restore is possible at all. */
+interface RestartBinaries {
+  /** The binary the pre-turn snapshot points at. */
+  old: string;
+  /** The binary the live config now points at. */
+  newBin: string;
+  /** Both paths are needed for a restore; without either nothing is put back. */
+  hadBackup: boolean;
+}
+
+/** The backend is still coming up on the new binary, so a second restart would race
+ *  it: put the old config back for the next load and say what state the backend may
+ *  be in. */
+async function stillRunningOutcome(
+  deps: RestartAfterTurnDeps,
+  outcome: AgentTaskOutcome,
+  binaries: RestartBinaries,
+  error: string | undefined,
+): Promise<AgentTaskOutcome> {
+  let restored = binaries.hadBackup
+    ? `config.yaml was rolled back to ${binaries.old} for the next load`
+    : '';
+  try {
+    await restoreConfig(deps.backupPath, deps.configPath);
+  } catch (err) {
+    restored = `restoring config.yaml also failed (${err instanceof Error ? err.message : String(err)})`;
+  }
+  return {
+    kind: 'failed',
+    sentence:
+      `new binary ${binaries.newBin} did not load (${error ?? 'unknown error'}) and its restart ` +
+      `is still running; ${restored || 'there is no snapshot to roll back to'} — check ` +
+      'the backend and llama_server.binary',
+    restart: false,
+    finalText: outcome.finalText,
+  };
+}
+
+/** Failed restart: restore config.yaml's bytes from the snapshot, then restart once
+ *  more. The restore restart is the post-check for the restored binary. */
+async function rollbackOutcome(
+  deps: RestartAfterTurnDeps,
+  jobModel: string,
+  outcome: AgentTaskOutcome,
+  binaries: RestartBinaries,
+  error: string | undefined,
+): Promise<AgentTaskOutcome> {
   let restoreOk = false;
-  let restoreError = result.error ?? 'unknown error';
+  let restoreError = error ?? 'unknown error';
   try {
     await restoreConfig(deps.backupPath, deps.configPath);
     const restoreResult = await restartWithCap(deps.host, jobModel, deps.sleep);
@@ -114,10 +148,10 @@ export async function restartAfterTurn(
     // With a snapshot the restore put the old binary back, so the new binary did
     // not take effect. Without one, nothing was restored and the retry simply
     // loaded the new binary on the second try — the honest end state is ok.
-    if (hadBackup) {
+    if (binaries.hadBackup) {
       return {
         kind: 'failed',
-        sentence: `new binary ${newBin} did not load, rolled back to ${old}`,
+        sentence: `new binary ${binaries.newBin} did not load, rolled back to ${binaries.old}`,
         restart: false,
         finalText: outcome.finalText,
       };
@@ -125,7 +159,7 @@ export async function restartAfterTurn(
     return {
       kind: 'ok',
       sentence:
-        `${outcome.sentence} (new binary ${newBin} did not load on the first try ` +
+        `${outcome.sentence} (new binary ${binaries.newBin} did not load on the first try ` +
         `but loaded on retry; no snapshot to roll back to)`,
       restart: false,
       finalText: outcome.finalText,
@@ -133,13 +167,13 @@ export async function restartAfterTurn(
   }
   // The rollback also failed to start: say so, and that the binary needs a
   // manual fix. Never swallow it.
-  const rollback = hadBackup
-    ? `the rollback to ${old}`
+  const rollback = binaries.hadBackup
+    ? `the rollback to ${binaries.old}`
     : 'the rollback (no snapshot to roll back to)';
   return {
     kind: 'failed',
     sentence:
-      `new binary ${newBin} did not load and ${rollback} also failed to start ` +
+      `new binary ${binaries.newBin} did not load and ${rollback} also failed to start ` +
       `(${restoreError}) — fix llama_server.binary manually`,
     restart: false,
     finalText: outcome.finalText,

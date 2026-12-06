@@ -153,85 +153,111 @@ export async function recoverInterruptedRuns(
     if (!fresh || !run) continue;
     if (taskRunIsLive(fresh.state, now())) continue;
     if (run.finished_row) {
-      try {
-        const row = {
-          ...run.finished_row,
-          run_id: run.finished_row.run_id ?? run.run_id ?? randomUUID(),
-        };
-        await persistRunCompletion(store, job.id, row, run.finished_state ?? {}, run);
-        cleared.add(job.id);
-      } catch (error) {
-        getLogger().warn(
-          `[AgentTask] finished run recovery for "${job.name}" failed: ${describeError(error)}`,
-        );
-      }
+      if (await recoverFinishedRow(store, job, run, run.finished_row)) cleared.add(job.id);
       continue;
     }
-    const started = new Date(run.started_at);
-    const hhmm = `${String(started.getHours()).padStart(2, '0')}:${String(started.getMinutes()).padStart(2, '0')}`;
-    // What Forge actually knows is that the beat stopped. Whether the window
-    // restarted, exited or merely stopped responding is not something a stale
-    // marker can tell, and the sentence this used to say asserted the one case
-    // that is least likely - a run whose window died mid-report leaves no
-    // `session_start` behind, so "Forge restarted" is a guess the owner cannot
-    // check against a log that says nothing of the kind.
-    const silentMin = Math.max(
-      1,
-      Math.round((now() - (run.heartbeat_at ?? run.started_at)) / 60_000),
-    );
-    const sentence =
-      `interrupted — no heartbeat for ${silentMin} min; the run's window stopped ` +
-      `responding or exited (started ${hhmm})`;
-    const backupPath = configBackupPath(store, job.id);
-    const delivered = await writeOutboxItem(
-      outboxDir,
-      job.id,
-      job.name,
-      `${sentence}; config.yaml backup kept at ${backupPath}`,
-      now(),
-    ).then(
-      () => 1,
-      (error: unknown) => {
-        getLogger().warn(
-          `[AgentTask] interrupted-run notice for "${job.name}" not delivered: ${describeError(error)}`,
-        );
-        return 0;
-      },
-    );
-    const row: RunRow = {
-      ...OccurrenceTimingSchema.parse(run),
-      run_id: run.run_id ?? randomUUID(),
-      completed_at: now(),
-      at: run.run_id ? run.started_at : now(),
-      late: false,
-      outcome: 'failed',
-      changed: false,
-      summary: sentence,
-      error: sentence,
-      delivered,
-    };
-    try {
-      await persistRunCompletion(
-        store,
-        job.id,
-        row,
-        {
-          last_run_at: now(),
-          consecutive_failures: fresh.state.consecutive_failures + 1,
-          next_due_at: nextDueWithBackoff(
-            job.schedule,
-            new Date(now()),
-            fresh.state.consecutive_failures + 1,
-          ),
-        },
-        run,
-      );
-      cleared.add(job.id);
-    } catch (error) {
-      getLogger().warn(
-        `[AgentTask] interrupted run recovery for "${job.name}" failed: ${describeError(error)}`,
-      );
-    }
+    if (await recoverInterrupted(store, outboxDir, now, job, fresh, run)) cleared.add(job.id);
   }
   return cleared;
+}
+
+/** A run whose notice was written but whose row never reached the log: finish the
+ *  write, so the owner's history still holds the run they were told about. */
+async function recoverFinishedRow(
+  store: JobStore,
+  job: JobFile['job'],
+  run: NonNullable<JobState['task_run']>,
+  finishedRow: RunRow,
+): Promise<boolean> {
+  try {
+    const row: RunRow = {
+      ...finishedRow,
+      run_id: finishedRow.run_id ?? run.run_id ?? randomUUID(),
+    };
+    await persistRunCompletion(store, job.id, row, run.finished_state ?? {}, run);
+    return true;
+  } catch (error) {
+    getLogger().warn(
+      `[AgentTask] finished run recovery for "${job.name}" failed: ${describeError(error)}`,
+    );
+    return false;
+  }
+}
+
+/** A run whose window stopped beating: one outbox notice and one failed run row, so
+ *  the owner learns of it and the job backs off. Never retries it automatically. */
+async function recoverInterrupted(
+  store: JobStore,
+  outboxDir: string,
+  now: () => number,
+  job: JobFile['job'],
+  fresh: JobFile,
+  run: NonNullable<JobState['task_run']>,
+): Promise<boolean> {
+  const started = new Date(run.started_at);
+  const hhmm = `${String(started.getHours()).padStart(2, '0')}:${String(started.getMinutes()).padStart(2, '0')}`;
+  // What Forge actually knows is that the beat stopped. Whether the window
+  // restarted, exited or merely stopped responding is not something a stale
+  // marker can tell, and the sentence this used to say asserted the one case
+  // that is least likely - a run whose window died mid-report leaves no
+  // `session_start` behind, so "Forge restarted" is a guess the owner cannot
+  // check against a log that says nothing of the kind.
+  const silentMin = Math.max(
+    1,
+    Math.round((now() - (run.heartbeat_at ?? run.started_at)) / 60_000),
+  );
+  const sentence =
+    `interrupted — no heartbeat for ${silentMin} min; the run's window stopped ` +
+    `responding or exited (started ${hhmm})`;
+  const backupPath = configBackupPath(store, job.id);
+  const delivered = await writeOutboxItem(
+    outboxDir,
+    job.id,
+    job.name,
+    `${sentence}; config.yaml backup kept at ${backupPath}`,
+    now(),
+  ).then(
+    () => 1,
+    (error: unknown) => {
+      getLogger().warn(
+        `[AgentTask] interrupted-run notice for "${job.name}" not delivered: ${describeError(error)}`,
+      );
+      return 0;
+    },
+  );
+  const row: RunRow = {
+    ...OccurrenceTimingSchema.parse(run),
+    run_id: run.run_id ?? randomUUID(),
+    completed_at: now(),
+    at: run.run_id ? run.started_at : now(),
+    late: false,
+    outcome: 'failed',
+    changed: false,
+    summary: sentence,
+    error: sentence,
+    delivered,
+  };
+  try {
+    await persistRunCompletion(
+      store,
+      job.id,
+      row,
+      {
+        last_run_at: now(),
+        consecutive_failures: fresh.state.consecutive_failures + 1,
+        next_due_at: nextDueWithBackoff(
+          job.schedule,
+          new Date(now()),
+          fresh.state.consecutive_failures + 1,
+        ),
+      },
+      run,
+    );
+    return true;
+  } catch (error) {
+    getLogger().warn(
+      `[AgentTask] interrupted run recovery for "${job.name}" failed: ${describeError(error)}`,
+    );
+    return false;
+  }
 }

@@ -71,16 +71,6 @@
       "count": 2
     }
   },
-  "src/jobs/agentTaskRestart.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/jobs/agentTaskState.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/jobs/jobsFetch.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
