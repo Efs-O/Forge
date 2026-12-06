@@ -1209,14 +1209,6 @@
       "count": 1
     }
   },
-  "src/tools/fetchTool.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/tools/fileEditTools.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 4

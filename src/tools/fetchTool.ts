@@ -1,6 +1,6 @@
 import { lookup as dnsLookup } from 'dns/promises';
 import { errorMessage } from '../util/describeError';
-import type { RegisteredTool } from './ToolRegistry';
+import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
 import { ToolApprovalRefusal } from './toolContract';
 import { htmlToText } from '../util/htmlText';
 import { defuseMarkers } from './untrustedText';
@@ -63,6 +63,125 @@ function authHint(url: string, status: number): string {
 }
 
 // ── web_fetch ─────────────────────────────────────────────────────────────────
+
+function parseFetchArgs(args: Record<string, unknown>): {
+  url: string;
+  maxChars: number;
+  httpsOnly: boolean;
+  find: string | undefined;
+} {
+  const url = stringArg(args, 'url', 'web_fetch');
+  const requestedMaxChars = args['max_chars'];
+  if (
+    requestedMaxChars !== undefined &&
+    (typeof requestedMaxChars !== 'number' ||
+      !Number.isInteger(requestedMaxChars) ||
+      requestedMaxChars < 1 ||
+      requestedMaxChars > MAX_MAX_CHARS)
+  ) {
+    throw new ToolError(
+      `web_fetch: max_chars must be an integer from 1 to ${MAX_MAX_CHARS}; received ${String(requestedMaxChars)}.`,
+    );
+  }
+  const maxChars = requestedMaxChars ?? DEFAULT_MAX_CHARS;
+  const httpsOnly = args['https_only'] === true;
+  const find = optionalStringArg(args, 'find', 'web_fetch');
+  const blocked = ssrfCheck(url);
+  if (blocked) {
+    throw new ToolError(`web_fetch: ${blocked}`);
+  }
+  if (httpsOnly && !url.toLowerCase().startsWith('https://')) {
+    throw new ToolError('web_fetch: HTTPS is required for this capability.');
+  }
+  return { url, maxChars, httpsOnly, find };
+}
+
+function formatFetchOutput(
+  hostNote: string,
+  text: string,
+  find: string | undefined,
+  maxChars: number,
+  cutNotice: string,
+): string {
+  if (find === undefined) {
+    // Say when the page was cut, or the model takes the first window for the whole page.
+    const more =
+      text.length > maxChars
+        ? `\n[showing ${String(maxChars)} of ${String(text.length)} characters; pass find to jump to a phrase]`
+        : '';
+    return `${hostNote}<UNTRUSTED_CONTENT>\n${text.slice(0, maxChars)}${more}${cutNotice}\n</UNTRUSTED_CONTENT>`;
+  }
+  const excerpt = findWindow(text, find, maxChars);
+  return `${hostNote}<UNTRUSTED_CONTENT>\n${excerpt.header}${cutNotice}\n${excerpt.text}\n</UNTRUSTED_CONTENT>`;
+}
+
+async function runWebFetch(
+  dependencies: WebFetchToolDependencies,
+  lookup: (hostname: string) => Promise<ResolvedAddress[]>,
+  pinnedFetch: PinnedFetch,
+  args: Record<string, unknown>,
+  context: ToolHandlerContext | undefined,
+): Promise<string> {
+  const { url, maxChars, httpsOnly, find } = parseFetchArgs(args);
+  // The host gate is per chat: one answered card covers the rest of this
+  // chat and nothing else. Both flags are read before the host is marked, so
+  // the note below says what the user actually approved, and an autonomous
+  // run that auto-approved the call gets the same note instead of a card.
+  const target = new URL(url);
+  const host = normalizedHostname(target);
+  const preApproved = hostMatchesList(host, allowedHostsFor(dependencies.getConfig?.()));
+  const alreadyApproved = isHostApproved(context?.conversationId, host);
+  markHostApproved(context?.conversationId, host);
+  // A host the owner put in `fetch.allowed_hosts`, or one this chat already
+  // approved, needs no note: the note exists to tell the model that a card
+  // was answered for this host and that later fetches to it are free.
+  const hostNote =
+    preApproved || alreadyApproved
+      ? ''
+      : `[host ${host} was new to this chat; approved for the rest of it]\n`;
+
+  let result: { response: Response; body: string; bytesRead: number; truncated: boolean };
+  try {
+    const checkRedirectHost = redirectGate(dependencies.getConfig?.(), context?.conversationId);
+    result = await fetchPublicPage(
+      url,
+      httpsOnly,
+      lookup,
+      pinnedFetch,
+      MAX_WEB_FETCH_BYTES,
+      context?.abortSignal,
+      async (redirectTarget) => {
+        const refusal =
+          normalizedHostname(redirectTarget) === host
+            ? undefined
+            : checkRedirectHost(redirectTarget);
+        if (!refusal) return undefined;
+        if (!context?.authorizeFetchRedirect) return refusal;
+        await context.authorizeFetchRedirect(redirectTarget.toString());
+        markHostApproved(context.conversationId, normalizedHostname(redirectTarget));
+        return undefined;
+      },
+    );
+  } catch (err) {
+    if (err instanceof ToolError || err instanceof ToolApprovalRefusal) throw err;
+    throw new ToolError(`web_fetch: network error — ${errorMessage(err)}`);
+  }
+  const { response, body: html, bytesRead, truncated } = result;
+  const cutNotice = truncated ? `\n[body cut at ${String(bytesRead)} bytes]` : '';
+  if (!response.ok) {
+    throw new ToolError(
+      `web_fetch: HTTP ${String(response.status)}${statusTextNote(response.statusText)}${
+        response.status === 404 ? NOT_FOUND_HINT : ''
+      }${authHint(url, response.status)}`,
+    );
+  }
+  // Plain text and JSON go through the same pass: stray tags are stripped
+  // whatever the content type claims. Decoding entities can rebuild the
+  // wrapper's closing tag from `&lt;/UNTRUSTED_CONTENT&gt;`, so the marker
+  // is defused after decoding, or a page could step outside its fence.
+  const text = defuseMarkers(htmlToText(html));
+  return formatFetchOutput(hostNote, text, find, maxChars, cutNotice);
+}
 
 export function makeWebFetchTool(dependencies: WebFetchToolDependencies = {}): RegisteredTool {
   const lookup = dependencies.lookup ?? ((hostname) => dnsLookup(hostname, { all: true }));
@@ -135,102 +254,7 @@ export function makeWebFetchTool(dependencies: WebFetchToolDependencies = {}): R
      *  `src/tools/exfilTaint.ts`. */
     untrustedResult: true,
     approval: approvalFor,
-    handler: async (args, context) => {
-      const url = stringArg(args, 'url', 'web_fetch');
-      const requestedMaxChars = args['max_chars'];
-      if (
-        requestedMaxChars !== undefined &&
-        (typeof requestedMaxChars !== 'number' ||
-          !Number.isInteger(requestedMaxChars) ||
-          requestedMaxChars < 1 ||
-          requestedMaxChars > MAX_MAX_CHARS)
-      ) {
-        throw new ToolError(
-          `web_fetch: max_chars must be an integer from 1 to ${MAX_MAX_CHARS}; received ${String(requestedMaxChars)}.`,
-        );
-      }
-      const maxChars = requestedMaxChars ?? DEFAULT_MAX_CHARS;
-      const httpsOnly = args['https_only'] === true;
-      const find = optionalStringArg(args, 'find', 'web_fetch');
-
-      const blocked = ssrfCheck(url);
-      if (blocked) {
-        throw new ToolError(`web_fetch: ${blocked}`);
-      }
-      if (httpsOnly && !url.toLowerCase().startsWith('https://')) {
-        throw new ToolError('web_fetch: HTTPS is required for this capability.');
-      }
-      // The host gate is per chat: one answered card covers the rest of this
-      // chat and nothing else. Both flags are read before the host is marked, so
-      // the note below says what the user actually approved, and an autonomous
-      // run that auto-approved the call gets the same note instead of a card.
-      const target = new URL(url);
-      const host = normalizedHostname(target);
-      const preApproved = hostMatchesList(host, allowedHostsFor(dependencies.getConfig?.()));
-      const alreadyApproved = isHostApproved(context?.conversationId, host);
-      markHostApproved(context?.conversationId, host);
-      // A host the owner put in `fetch.allowed_hosts`, or one this chat already
-      // approved, needs no note: the note exists to tell the model that a card
-      // was answered for this host and that later fetches to it are free.
-      const hostNote =
-        preApproved || alreadyApproved
-          ? ''
-          : `[host ${host} was new to this chat; approved for the rest of it]\n`;
-
-      let result: { response: Response; body: string; bytesRead: number; truncated: boolean };
-      try {
-        const checkRedirectHost = redirectGate(dependencies.getConfig?.(), context?.conversationId);
-        result = await fetchPublicPage(
-          url,
-          httpsOnly,
-          lookup,
-          pinnedFetch,
-          MAX_WEB_FETCH_BYTES,
-          context?.abortSignal,
-          async (redirectTarget) => {
-            const refusal =
-              normalizedHostname(redirectTarget) === host
-                ? undefined
-                : checkRedirectHost(redirectTarget);
-            if (!refusal) return undefined;
-            if (!context?.authorizeFetchRedirect) return refusal;
-            await context.authorizeFetchRedirect(redirectTarget.toString());
-            markHostApproved(context.conversationId, normalizedHostname(redirectTarget));
-            return undefined;
-          },
-        );
-      } catch (err) {
-        if (err instanceof ToolError || err instanceof ToolApprovalRefusal) throw err;
-        throw new ToolError(`web_fetch: network error — ${errorMessage(err)}`);
-      }
-      const { response, body: html, bytesRead, truncated } = result;
-      const cutNotice = truncated ? `\n[body cut at ${String(bytesRead)} bytes]` : '';
-
-      if (!response.ok) {
-        throw new ToolError(
-          `web_fetch: HTTP ${String(response.status)}${statusTextNote(response.statusText)}${
-            response.status === 404 ? NOT_FOUND_HINT : ''
-          }${authHint(url, response.status)}`,
-        );
-      }
-
-      // Plain text and JSON go through the same pass: stray tags are stripped
-      // whatever the content type claims. Decoding entities can rebuild the
-      // wrapper's closing tag from `&lt;/UNTRUSTED_CONTENT&gt;`, so the marker
-      // is defused after decoding, or a page could step outside its fence.
-      const text = defuseMarkers(htmlToText(html));
-
-      if (find === undefined) {
-        // Say when the page was cut, or the model takes the first window for the whole page.
-        const more =
-          text.length > maxChars
-            ? `\n[showing ${String(maxChars)} of ${String(text.length)} characters; pass find to jump to a phrase]`
-            : '';
-        return `${hostNote}<UNTRUSTED_CONTENT>\n${text.slice(0, maxChars)}${more}${cutNotice}\n</UNTRUSTED_CONTENT>`;
-      }
-      const excerpt = findWindow(text, find, maxChars);
-      return `${hostNote}<UNTRUSTED_CONTENT>\n${excerpt.header}${cutNotice}\n${excerpt.text}\n</UNTRUSTED_CONTENT>`;
-    },
+    handler: (args, context) => runWebFetch(dependencies, lookup, pinnedFetch, args, context),
   };
 }
 
@@ -274,6 +298,68 @@ function findWindow(
   };
 }
 
+async function resolveAndPinHop(
+  currentUrl: string,
+  hop: number,
+  httpsOnly: boolean,
+  lookup: (hostname: string) => Promise<ResolvedAddress[]>,
+  pins: Map<string, ResolvedAddress[]>,
+  signal?: AbortSignal,
+): Promise<ResolvedAddress> {
+  const parsed = parseFetchUrl(currentUrl);
+  if (typeof parsed === 'string') {
+    const prefix = hop === 0 ? '' : 'redirect target rejected — ';
+    throw new ToolError(`web_fetch: ${prefix}${parsed}`);
+  }
+  if (httpsOnly && parsed.protocol !== 'https:') {
+    throw new ToolError(
+      hop === 0
+        ? 'web_fetch: HTTPS is required for this capability.'
+        : 'web_fetch: HTTPS is required for every redirect target.',
+    );
+  }
+  const hostname = normalizedHostname(parsed);
+  const addresses = await lookup(hostname);
+  // dns.lookup cannot be cancelled; a turn stopped meanwhile ends here (U15-06).
+  signal?.throwIfAborted();
+  if (addresses.length === 0) {
+    throw new ToolError(`web_fetch: DNS lookup returned no addresses for ${hostname}.`);
+  }
+  for (const address of addresses) {
+    const blocked = blockedResolvedAddress(address);
+    if (blocked) {
+      const reason = hop > 0 ? `redirect target rejected — ${blocked}` : blocked;
+      throw new ToolError(`web_fetch: ${reason}`);
+    }
+  }
+  // The agent is pinned to every vetted address, not just `pinned`, so a
+  // blackholed DNS answer cannot hang the hop while a live one sits unused.
+  pins.set(hostname, addresses);
+  return addresses[0];
+}
+
+async function resolveRedirectTarget(
+  response: Response,
+  currentUrl: string,
+  hostGate?: (url: URL) => Promise<string | undefined>,
+): Promise<string> {
+  const location = response.headers.get('location');
+  await response.body?.cancel();
+  if (!location) throw new ToolError('web_fetch: redirect had no Location header.');
+  const redirectTarget = new URL(location, currentUrl);
+  const targetShape = parseFetchUrl(redirectTarget.toString());
+  if (typeof targetShape === 'string') {
+    throw new ToolError(`web_fetch: redirect target rejected — ${targetShape}`);
+  }
+  // An open redirect on an approved host would otherwise launder the request
+  // to any host on the internet under a card the user answered for this one
+  // (docs/plans/EXFIL_GATES_PLAN.md example 5), so an unapproved target asks
+  // through ToolDispatch before its DNS lookup or connection.
+  const notApproved = await hostGate?.(redirectTarget);
+  if (notApproved) throw new ToolError(`web_fetch: ${notApproved}`);
+  return redirectTarget.toString();
+}
+
 async function fetchPublicPage(
   url: string,
   httpsOnly: boolean,
@@ -288,36 +374,7 @@ async function fetchPublicPage(
   const agent = createPinnedAgent(pins);
   try {
     for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
-      const parsed = parseFetchUrl(currentUrl);
-      if (typeof parsed === 'string') {
-        const prefix = hop === 0 ? '' : 'redirect target rejected — ';
-        throw new ToolError(`web_fetch: ${prefix}${parsed}`);
-      }
-      if (httpsOnly && parsed.protocol !== 'https:') {
-        throw new ToolError(
-          hop === 0
-            ? 'web_fetch: HTTPS is required for this capability.'
-            : 'web_fetch: HTTPS is required for every redirect target.',
-        );
-      }
-      const hostname = normalizedHostname(parsed);
-      const addresses = await lookup(hostname);
-      // dns.lookup cannot be cancelled; a turn stopped meanwhile ends here (U15-06).
-      signal?.throwIfAborted();
-      if (addresses.length === 0) {
-        throw new ToolError(`web_fetch: DNS lookup returned no addresses for ${hostname}.`);
-      }
-      for (const address of addresses) {
-        const blocked = blockedResolvedAddress(address);
-        if (blocked) {
-          const reason = hop > 0 ? `redirect target rejected — ${blocked}` : blocked;
-          throw new ToolError(`web_fetch: ${reason}`);
-        }
-      }
-      const pinned = addresses[0];
-      // The agent is pinned to every vetted address, not just `pinned`, so a
-      // blackholed DNS answer cannot hang the hop while a live one sits unused.
-      pins.set(hostname, addresses);
+      const pinned = await resolveAndPinHop(currentUrl, hop, httpsOnly, lookup, pins, signal);
       const response = await pinnedFetch(
         currentUrl,
         pinned,
@@ -340,21 +397,7 @@ async function fetchPublicPage(
           truncated: body.truncated,
         };
       }
-      const location = response.headers.get('location');
-      await response.body?.cancel();
-      if (!location) throw new ToolError('web_fetch: redirect had no Location header.');
-      const redirectTarget = new URL(location, currentUrl);
-      const targetShape = parseFetchUrl(redirectTarget.toString());
-      if (typeof targetShape === 'string') {
-        throw new ToolError(`web_fetch: redirect target rejected — ${targetShape}`);
-      }
-      // An open redirect on an approved host would otherwise launder the request
-      // to any host on the internet under a card the user answered for this one
-      // (docs/plans/EXFIL_GATES_PLAN.md example 5), so an unapproved target asks
-      // through ToolDispatch before its DNS lookup or connection.
-      const notApproved = await hostGate?.(redirectTarget);
-      if (notApproved) throw new ToolError(`web_fetch: ${notApproved}`);
-      currentUrl = redirectTarget.toString();
+      currentUrl = await resolveRedirectTarget(response, currentUrl, hostGate);
     }
     throw new ToolError(`web_fetch: exceeded ${MAX_REDIRECT_HOPS} redirects.`);
   } finally {
