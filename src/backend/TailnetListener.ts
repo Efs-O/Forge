@@ -85,6 +85,135 @@ export function isJsonContentType(header: string | undefined): boolean {
   return /^application\/json\s*(;.*)?$/i.test((header ?? '').trim());
 }
 
+/**
+ * A streamed route: the same guards as every other route, the body cap
+ * checked against `content-length` rather than counted on the way in, and then
+ * the request handed over UNREAD. A streamed body cannot be capped by counting
+ * bytes once the handler has begun answering, so an undeclared length is the
+ * handler's problem — and what it forwards to is the desktop's own loopback
+ * model server, not a metered service.
+ */
+async function handleRawTailnetRequest(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  route: string,
+  startedAt: number,
+  bytesIn: number,
+  options: TailnetListenerOptions,
+): Promise<void> {
+  const method = req.method ?? 'GET';
+  // A streamed route is a model request, and a model request is GET or POST.
+  // Anything else stays a 404, as it was before this hook existed.
+  if (method !== 'GET' && method !== 'POST') {
+    options.onRejected?.(route, 404, startedAt, bytesIn);
+    req.resume();
+    return sendJson(res, 404, { error: `no route for ${route}` });
+  }
+  // The same content-type rule as the JSON routes: it forces a CORS preflight
+  // that a browser cannot complete, so a web page cannot post here.
+  if (method === 'POST' && !isJsonContentType(req.headers['content-type'])) {
+    options.onRejected?.(route, 415, startedAt, bytesIn);
+    req.resume();
+    return sendJson(res, 415, { error: 'content-type must be application/json' });
+  }
+  const cap = options.rawMaxBodyBytes ?? options.maxBodyBytes;
+  const declaredLength = Number(req.headers['content-length'] ?? '');
+  if (Number.isFinite(declaredLength) && declaredLength > cap) {
+    options.onRejected?.(route, 413, startedAt, bytesIn);
+    req.resume();
+    return sendJson(res, 413, { error: `body must be at most ${cap} bytes` });
+  }
+  await options.onRawRequest!(req, res, route);
+}
+
+function rejectDisallowedTailnetHeaders(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  startedAt: number,
+  bytesIn: number,
+  options: TailnetListenerOptions,
+): boolean {
+  const route = `${req.method ?? 'GET'} ${(req.url ?? '/').split('?')[0]}`;
+  if (!hostAllowed(req.headers.host)) {
+    options.onRejected?.(route, 403, startedAt, bytesIn);
+    sendJson(res, 403, {
+      error: 'Host header must be an IP address or localhost (DNS-rebinding guard)',
+    });
+    return true;
+  }
+  if (originRefused(req.headers.origin)) {
+    options.onRejected?.(route, 403, startedAt, bytesIn);
+    sendJson(res, 403, {
+      error: options.originError ?? 'Origin header is not accepted by this listener',
+    });
+    return true;
+  }
+  return false;
+}
+
+async function readTailnetJsonBody(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  route: string,
+  startedAt: number,
+  bytesIn: number,
+  options: TailnetListenerOptions,
+): Promise<Record<string, unknown> | undefined> {
+  if (!isJsonContentType(req.headers['content-type'])) {
+    options.onRejected?.(route, 415, startedAt, bytesIn);
+    sendJson(res, 415, { error: 'content-type must be application/json' });
+    return undefined;
+  }
+  const declaredLength = Number(req.headers['content-length'] ?? '');
+  if (Number.isFinite(declaredLength) && declaredLength > options.maxBodyBytes) {
+    options.onRejected?.(route, 413, startedAt, bytesIn);
+    req.resume();
+    sendJson(res, 413, {
+      error: `body must be at most ${options.maxBodyBytes} bytes`,
+    });
+    return undefined;
+  }
+  try {
+    return await readJson(req, options.maxBodyBytes);
+  } catch (error) {
+    const message = errText(error);
+    const status = /too large/i.test(message) ? 413 : 400;
+    options.onRejected?.(route, status, startedAt, bytesIn);
+    sendJson(res, status, { error: message });
+    return undefined;
+  }
+}
+
+async function handleTailnetRequest(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  options: TailnetListenerOptions,
+): Promise<void> {
+  const startedAt = Date.now();
+  const contentLength = Number(req.headers['content-length'] ?? '');
+  const bytesIn = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : 0;
+  try {
+    if (rejectDisallowedTailnetHeaders(req, res, startedAt, bytesIn, options)) return;
+    const method = req.method ?? 'GET';
+    const path = (req.url ?? '/').split('?')[0];
+    const route = `${method} ${path}`;
+    if (!options.routes.includes(route)) {
+      if (!options.onRawRequest || !options.matchRaw?.(method, path)) {
+        options.onRejected?.(route, 404, startedAt, bytesIn);
+        return sendJson(res, 404, { error: `no route for ${route}` });
+      }
+      return await handleRawTailnetRequest(req, res, route, startedAt, bytesIn, options);
+    }
+    if (method === 'GET') return await options.onRequest(req, res, route, {});
+    const body = await readTailnetJsonBody(req, res, route, startedAt, bytesIn, options);
+    if (!body) return;
+    await options.onRequest(req, res, route, body);
+  } catch (error) {
+    if (!res.headersSent) sendJson(res, 500, { error: errText(error) });
+    else res.destroy(error instanceof Error ? error : undefined);
+  }
+}
+
 /** One loopback-only listener pattern for services exposed by `tailscale serve`. */
 export function createTailnetListener(options: TailnetListenerOptions): TailnetListener {
   let server: http.Server | null = null;
@@ -101,117 +230,13 @@ export function createTailnetListener(options: TailnetListenerOptions): TailnetL
     options.onClose?.();
   };
 
-  /**
-   * A streamed route: the same guards as every other route, the body cap
-   * checked against `content-length` rather than counted on the way in, and then
-   * the request handed over UNREAD. A streamed body cannot be capped by counting
-   * bytes once the handler has begun answering, so an undeclared length is the
-   * handler's problem — and what it forwards to is the desktop's own loopback
-   * model server, not a metered service.
-   */
-  const handleRaw = async (
-    req: http.IncomingMessage,
-    res: http.ServerResponse,
-    route: string,
-    startedAt: number,
-    bytesIn: number,
-    onRawRequest: NonNullable<TailnetListenerOptions['onRawRequest']>,
-  ): Promise<void> => {
-    const method = req.method ?? 'GET';
-    // A streamed route is a model request, and a model request is GET or POST.
-    // Anything else stays a 404, as it was before this hook existed.
-    if (method !== 'GET' && method !== 'POST') {
-      options.onRejected?.(route, 404, startedAt, bytesIn);
-      req.resume();
-      return sendJson(res, 404, { error: `no route for ${route}` });
-    }
-    // The same content-type rule as the JSON routes: it forces a CORS preflight
-    // that a browser cannot complete, so a web page cannot post here.
-    if (method === 'POST' && !isJsonContentType(req.headers['content-type'])) {
-      options.onRejected?.(route, 415, startedAt, bytesIn);
-      req.resume();
-      return sendJson(res, 415, { error: 'content-type must be application/json' });
-    }
-    const cap = options.rawMaxBodyBytes ?? options.maxBodyBytes;
-    const declaredLength = Number(req.headers['content-length'] ?? '');
-    if (Number.isFinite(declaredLength) && declaredLength > cap) {
-      options.onRejected?.(route, 413, startedAt, bytesIn);
-      req.resume();
-      return sendJson(res, 413, { error: `body must be at most ${cap} bytes` });
-    }
-    await onRawRequest(req, res, route);
-  };
-
-  const handle = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
-    const startedAt = Date.now();
-    const contentLength = Number(req.headers['content-length'] ?? '');
-    const bytesIn = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : 0;
-    try {
-      if (!hostAllowed(req.headers.host)) {
-        options.onRejected?.(
-          `${req.method ?? 'GET'} ${(req.url ?? '/').split('?')[0]}`,
-          403,
-          startedAt,
-          bytesIn,
-        );
-        return sendJson(res, 403, {
-          error: 'Host header must be an IP address or localhost (DNS-rebinding guard)',
-        });
-      }
-      if (originRefused(req.headers.origin)) {
-        options.onRejected?.(
-          `${req.method ?? 'GET'} ${(req.url ?? '/').split('?')[0]}`,
-          403,
-          startedAt,
-          bytesIn,
-        );
-        return sendJson(res, 403, {
-          error: options.originError ?? 'Origin header is not accepted by this listener',
-        });
-      }
-      const method = req.method ?? 'GET';
-      const path = (req.url ?? '/').split('?')[0];
-      const route = `${method} ${path}`;
-      if (!options.routes.includes(route)) {
-        if (!options.onRawRequest || !options.matchRaw?.(method, path)) {
-          options.onRejected?.(route, 404, startedAt, bytesIn);
-          return sendJson(res, 404, { error: `no route for ${route}` });
-        }
-        return await handleRaw(req, res, route, startedAt, bytesIn, options.onRawRequest);
-      }
-      if (method === 'GET') return await options.onRequest(req, res, route, {});
-      if (!isJsonContentType(req.headers['content-type'])) {
-        options.onRejected?.(route, 415, startedAt, bytesIn);
-        return sendJson(res, 415, { error: 'content-type must be application/json' });
-      }
-      const declaredLength = Number(req.headers['content-length'] ?? '');
-      if (Number.isFinite(declaredLength) && declaredLength > options.maxBodyBytes) {
-        options.onRejected?.(route, 413, startedAt, bytesIn);
-        req.resume();
-        return sendJson(res, 413, {
-          error: `body must be at most ${options.maxBodyBytes} bytes`,
-        });
-      }
-      let body: Record<string, unknown>;
-      try {
-        body = await readJson(req, options.maxBodyBytes);
-      } catch (error) {
-        const message = errText(error);
-        const status = /too large/i.test(message) ? 413 : 400;
-        options.onRejected?.(route, status, startedAt, bytesIn);
-        return sendJson(res, status, { error: message });
-      }
-      await options.onRequest(req, res, route, body);
-    } catch (error) {
-      if (!res.headersSent) sendJson(res, 500, { error: errText(error) });
-      else res.destroy(error instanceof Error ? error : undefined);
-    }
-  };
-
   const bind = (): void => {
     if (disposed || server || rebindTimer) return;
     const next = http.createServer((req, res) =>
-      logDetachedRejection(handle(req, res), 'backend: serve a tailnet request'),
+      logDetachedRejection(
+        handleTailnetRequest(req, res, options),
+        'backend: serve a tailnet request',
+      ),
     );
     if (options.requestTimeoutMs !== undefined) next.requestTimeout = options.requestTimeoutMs;
     if (options.headersTimeoutMs !== undefined) next.headersTimeout = options.headersTimeoutMs;
