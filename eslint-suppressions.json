@@ -1,15 +1,4 @@
 {
-  "src/agent/ToolCallingLoop.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/approval/approvalKey.ts": {
     "complexity": {
       "count": 1
@@ -199,11 +188,6 @@
     },
     "max-lines-per-function": {
       "count": 2
-    }
-  },
-  "src/extension.ts": {
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/jobs/JobScheduler.ts": {
@@ -612,61 +596,6 @@
   },
   "src/voice/WhisperServerProcess.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/vscode/agentBridgeActivation.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/vscode/agentBridgeReplyDelivery.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/agentBridgeWindowRuntime.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/agentBusSubmission.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/vscode/agentMessagingSetup.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/agentRouteDeps.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/editorCommands.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/jobsSetup.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/vscode/nativeCommands.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/remoteCommands.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/vscode/remoteRuntimeSetup.ts": {
-    "max-lines-per-function": {
       "count": 1
     }
   },
