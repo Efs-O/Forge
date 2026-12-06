@@ -13,7 +13,7 @@ import { removeExcludeLine, type NoteExcludeTarget } from './agentNoteGit';
 import { SKILL_MARKER_FILE } from './agentSkillInstall';
 import { writeFileAtomicSync, type AtomicWriteOptions } from '../../util/atomicWrite';
 import { describeError, errorMessage } from '../../util/describeError';
-import { parseJson } from '../../util/jsonInput';
+import { isJsonObject, parseJson } from '../../util/jsonInput';
 import { errorCode } from '../../util/errorCode';
 
 /** One recorded file: where it is, whether Forge created it, and — when Forge
@@ -97,6 +97,33 @@ export function readNoteFiles(registryPath: string): NoteFileRecord[] {
   }
 }
 
+/** What `recordNoteFiles` may act on: the records, or the reason it must not write. */
+type RegistryRead = { ok: true; records: NoteFileRecord[] } | { ok: false; reason: string };
+
+/** The registry as a write is allowed to see it. Unlike `readNoteFiles`, a read
+ *  that fails (a locked file, EACCES, EPERM) or a registry a newer Forge build
+ *  wrote (`version` above this build's) is a refusal: the write that follows
+ *  would replace records this build cannot see. A missing file, or a folder in
+ *  its place, holds no records. Anything else `parseRegistry` rejects reads as
+ *  empty, as it always has. */
+function readRegistryForRecord(registryPath: string): RegistryRead {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(registryPath, 'utf8');
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === 'ENOENT' || code === 'EISDIR') return { ok: true, records: [] };
+    return { ok: false, reason: errorMessage(error) };
+  }
+  const json = parseJson(raw);
+  if (json.ok && isJsonObject(json.value) && typeof json.value.version === 'number') {
+    const version = json.value.version;
+    if (version > REGISTRY_VERSION)
+      return { ok: false, reason: `written by a newer Forge (registry version ${version})` };
+  }
+  return { ok: true, records: parseRegistry(raw) ?? [] };
+}
+
 /** The statuses that mean "a section or an import file of ours is in there".
  *  `skipped` (a symlink, a file that appeared under us) and `error` say nothing
  *  Forge would act on, so they are not recorded. */
@@ -104,13 +131,17 @@ const RECORDED_STATUSES = new Set(['created', 'appended', 'replaced', 'unchanged
 
 /** Register files and preserve each file's original `created` and exclude ownership flags.
  * Return write failure for the caller to report; `retryBudgetMs` bounds this write's retry window.
+ * Refuses rather than overwrites a registry it could not read or that a newer Forge build wrote:
+ * it returns the reason and writes nothing, so the earlier records survive.
  */
 export function recordNoteFiles(
   registryPath: string,
   results: readonly { path: string; status: string; exclude?: NoteExcludeTarget }[],
   retryBudgetMs?: number,
 ): string | undefined {
-  const existing = readNoteFiles(registryPath);
+  const read = readRegistryForRecord(registryPath);
+  if (!read.ok) return `could not read agent note files in ${registryPath}: ${read.reason}`;
+  const existing = read.records;
   const byPath = new Map(existing.map((record) => [record.path, record]));
   for (const result of results) {
     if (!RECORDED_STATUSES.has(result.status)) continue;

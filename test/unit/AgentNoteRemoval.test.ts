@@ -14,7 +14,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AGENTS_MD_IMPORT_FILE_CONTENT,
   AGENT_NOTE_START,
@@ -30,6 +30,24 @@ import {
   removeWorkspaceAgentNotes,
 } from '../../src/agentMesh/bus/agentNoteRemoval';
 import { runUninstall } from '../../src/uninstall';
+
+/** Makes one file's read fail with a chosen code. `vi.spyOn(fs, 'readFileSync')`
+ *  cannot do it: the `fs` namespace is not configurable here ("Cannot redefine
+ *  property"). So the module is wrapped instead, and every other read goes
+ *  straight to the real function. */
+const readFault = vi.hoisted(() => ({ file: undefined as string | undefined, code: 'EBUSY' }));
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  const readFileSync = ((file: fs.PathOrFileDescriptor, options?: unknown) => {
+    if (readFault.file !== undefined && file === readFault.file) {
+      throw Object.assign(new Error(`${readFault.code}: injected read failure`), {
+        code: readFault.code,
+      });
+    }
+    return actual.readFileSync(file, options as BufferEncoding);
+  }) as typeof actual.readFileSync;
+  return { ...actual, readFileSync };
+});
 
 const facts: AgentMeshNoteFacts = {
   busDir: 'C:/Users/tester/.forge/agent-bus',
@@ -86,14 +104,54 @@ describe('the registry of files Forge wrote the note into', () => {
     expect(fs.existsSync(registry)).toBe(false);
   });
 
-  it('reads a torn or foreign registry as empty, and the next record rebuilds it', () => {
-    for (const torn of ['{ "version": 1, "files":', JSON.stringify({ version: 9, files: [] })]) {
-      write(registry, torn);
-      expect(readNoteFiles(registry)).toEqual([]);
-    }
+  it('reads a torn registry as empty, and the next record rebuilds it', () => {
+    write(registry, '{ "version": 1, "files":');
+    expect(readNoteFiles(registry)).toEqual([]);
     const target = path.resolve(path.join(home, 'AGENTS.md'));
     recordNoteFiles(registry, [{ path: target, status: 'created' }]);
     expect(readNoteFiles(registry)).toEqual([{ path: target, created: true }]);
+  });
+
+  it('reads a newer build’s registry as empty, but a record refuses to replace it', () => {
+    const newer = JSON.stringify({ version: 9, files: [] });
+    write(registry, newer);
+    expect(readNoteFiles(registry)).toEqual([]);
+    const target = path.resolve(path.join(home, 'AGENTS.md'));
+    expect(recordNoteFiles(registry, [{ path: target, status: 'created' }])).toMatch(
+      /^could not read agent note files in .*newer Forge \(registry version 9\)/,
+    );
+    expect(fs.readFileSync(registry, 'utf8')).toBe(newer);
+  });
+
+  it('refuses to replace a newer registry that holds records, and leaves its bytes alone', () => {
+    const newer = `${JSON.stringify(
+      { version: 2, files: [{ path: '/a/AGENTS.md', created: true, from_next_build: true }] },
+      null,
+      2,
+    )}\n`;
+    write(registry, newer);
+    const target = path.resolve(path.join(home, 'AGENTS.md'));
+    expect(recordNoteFiles(registry, [{ path: target, status: 'created' }])).toMatch(
+      /^could not read agent note files in .*newer Forge \(registry version 2\)/,
+    );
+    expect(fs.readFileSync(registry, 'utf8')).toBe(newer);
+  });
+
+  it('refuses to replace a registry it could not read, and writes nothing', () => {
+    const content = `${JSON.stringify({ version: 1, files: [{ path: '/a/AGENTS.md', created: true }] })}\n`;
+    write(registry, content);
+    const target = path.resolve(path.join(home, 'AGENTS.md'));
+    readFault.file = registry;
+    readFault.code = 'EBUSY';
+    let error: string | undefined;
+    try {
+      error = recordNoteFiles(registry, [{ path: target, status: 'created' }]);
+    } finally {
+      readFault.file = undefined;
+    }
+    expect(error?.startsWith('could not read agent note files in ')).toBe(true);
+    expect(error).toContain('EBUSY');
+    expect(fs.readFileSync(registry, 'utf8')).toBe(content);
   });
 
   it('reads a registry that is JSON but not this shape as empty too', () => {
