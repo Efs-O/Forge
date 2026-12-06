@@ -102,60 +102,87 @@ export interface WebviewActions {
   historyPanelSize: (size: HistoryPanelSize | null) => void;
 }
 
-export function routeWebviewMessage(actions: WebviewActions, msg: WebviewToHost): void {
-  const reportError = (err: Error): void => actions.post({ type: 'error', message: err.message });
+function handleWebviewReady(actions: WebviewActions): void {
+  actions.postModels();
+  const activityViewNotice = actions.postActivityView();
+  actions.postSessionSync();
+  if (activityViewNotice) actions.post({ type: 'notice', message: activityViewNotice });
+  // Without this the bar reads 0 until the next turn completes, and the
+  // context warning cannot fire on the first turn after a window reload.
+  actions.postTokenBudget();
+  // Which root the tools will aim at, before the first turn rather than after.
+  actions.postWorkspaceInfo();
+  if (actions.isBackendReady()) actions.post({ type: 'ready' });
+  // Every open chat's own state, off included: a reloaded webview starts with no
+  // flags, and posting only the armed ones would leave a chat that was armed
+  // before the reload showing armed after it, with nothing to clear it.
+  for (const state of actions.getClankerStates()) {
+    actions.post({ type: 'clankerChanged', ...state });
+  }
+  // The chip is host state the webview cannot derive. Without this a reload
+  // shows no chip until the next transport or pairing change, which on a
+  // stable setup is never.
+  actions.post({ type: 'remoteStatus', ...actions.getRemoteStatus() });
+  // A reloaded webview starts empty while the agent still waits on these;
+  // without the re-post the turn hangs on a card nobody can see.
+  for (const question of actions.pendingQuestions()) {
+    actions.post(buildQuestionMessage(question));
+  }
+  const approval = actions.pendingApproval();
+  if (approval) actions.post(buildApprovalRequestMessage(approval));
+}
 
+function routeLifecycleAndPanelMessage(actions: WebviewActions, msg: WebviewToHost): boolean {
   switch (msg.type) {
     case 'webviewReady':
-      actions.postModels();
-      {
-        const activityViewNotice = actions.postActivityView();
-        actions.postSessionSync();
-        if (activityViewNotice) actions.post({ type: 'notice', message: activityViewNotice });
-      }
-      // Without this the bar reads 0 until the next turn completes, and the
-      // context warning cannot fire on the first turn after a window reload.
-      actions.postTokenBudget();
-      // Which root the tools will aim at, before the first turn rather than after.
-      actions.postWorkspaceInfo();
-      if (actions.isBackendReady()) actions.post({ type: 'ready' });
-      // Every open chat's own state, off included: a reloaded webview starts with no
-      // flags, and posting only the armed ones would leave a chat that was armed
-      // before the reload showing armed after it, with nothing to clear it.
-      for (const state of actions.getClankerStates()) {
-        actions.post({ type: 'clankerChanged', ...state });
-      }
-      // The chip is host state the webview cannot derive. Without this a reload
-      // shows no chip until the next transport or pairing change, which on a
-      // stable setup is never.
-      actions.post({ type: 'remoteStatus', ...actions.getRemoteStatus() });
-      // A reloaded webview starts empty while the agent still waits on these;
-      // without the re-post the turn hangs on a card nobody can see.
-      for (const question of actions.pendingQuestions()) {
-        actions.post(buildQuestionMessage(question));
-      }
-      {
-        const approval = actions.pendingApproval();
-        if (approval) actions.post(buildApprovalRequestMessage(approval));
-      }
-      break;
-
+      handleWebviewReady(actions);
+      return true;
     case 'queuedConversationIds':
       actions.queuedConversationIds(msg.ids);
-      break;
-
+      return true;
     case 'draftBearingConversationIds':
       actions.draftBearingConversationIds(msg.ids);
-      break;
-
+      return true;
     case 'setConversationKeepOpen':
       actions.setConversationKeepOpen(msg.id, msg.keepOpen);
-      break;
+      return true;
+    case 'webviewDiagnostic':
+      actions.recordWebviewDiagnostic(msg);
+      return true;
+    case 'jobsPanelOpened':
+      actions.jobsPanelOpened(msg.panelId);
+      return true;
+    case 'jobsPanelClosed':
+      actions.jobsPanelClosed(msg.panelId);
+      actions.sessionSearchClosed(msg.panelId);
+      return true;
+    case 'sessionSearchQuery':
+      actions.sessionSearchQuery(msg);
+      return true;
+    case 'openJob':
+      // The bridge reports its own failures to the panel that clicked, so a
+      // deleted job or a refused discuss leaves the panel open with the reason.
+      actions.openJob(msg.panelId, msg.id);
+      return true;
+    case 'historyPanelSize':
+      // One message per resize, not one per pointer move: the webview sends at
+      // the end of a drag, on a grip key press, or on a reset.
+      actions.historyPanelSize(msg.size);
+      return true;
+    default:
+      return false;
+  }
+}
 
+function routeTurnAndToolMessage(
+  actions: WebviewActions,
+  msg: WebviewToHost,
+  reportError: (err: Error) => void,
+): boolean {
+  switch (msg.type) {
     case 'send':
       actions.send(msg.text, msg.attachments, msg.conversationId, msg.tellId, msg.createdAt, true);
-      break;
-
+      return true;
     case 'cancelTell':
       if (!actions.cancelTell(msg.conversationId, msg.tellId)) {
         actions.post({
@@ -163,8 +190,7 @@ export function routeWebviewMessage(actions: WebviewActions, msg: WebviewToHost)
           message: 'Forge: that message had already reached the running turn.',
         });
       }
-      break;
-
+      return true;
     case 'sendQueuedNow':
       if (!actions.sendQueuedNow(msg.conversationId, msg.tellId)) {
         actions.post({
@@ -172,16 +198,13 @@ export function routeWebviewMessage(actions: WebviewActions, msg: WebviewToHost)
           message: 'Forge: that message had already reached the running turn.',
         });
       }
-      break;
-
+      return true;
     case 'cancel':
       actions.cancel();
-      break;
-
+      return true;
     case 'switchModel':
       void actions.switchModel(msg.name).catch(reportError);
-      break;
-
+      return true;
     case 'undo':
       void actions
         .undo()
@@ -192,101 +215,72 @@ export function routeWebviewMessage(actions: WebviewActions, msg: WebviewToHost)
           }),
         )
         .catch(reportError);
-      break;
-
+      return true;
     case 'keep':
       void actions.keep().catch(reportError);
-      break;
-
+      return true;
     case 'reviewCheckpoint':
       void actions.reviewCheckpoint().catch(reportError);
-      break;
-
-    case 'newChat':
-    case 'newConversation':
-      actions.newConversation();
-      break;
-
-    case 'switchConversation':
-      actions.switchConversation(msg.id);
-      break;
-
-    case 'closeConversation':
-      actions.closeConversation(msg.id);
-      break;
-
-    case 'restoreConversation':
-      actions.restoreConversation(msg.id);
-      break;
-
-    case 'deleteConversation':
-      actions.deleteConversation(msg.id);
-      break;
-
-    case 'renameConversation':
-      actions.renameConversation(msg.id, msg.title);
-      break;
-
-    case 'resetApprovals':
-      actions.resetApprovals(msg.conversationId);
-      break;
-
-    case 'runSlashCommand':
-      actions.runSlashCommand(msg.commandId, msg);
-      break;
-
+      return true;
+    case 'confirmResponse':
+      actions.resolveConfirmation(msg.id, msg.decision, 'webview');
+      return true;
+    case 'questionResponse':
+      if (msg.kind === 'answer') actions.answerQuestion(msg.id, msg.answer);
+      else actions.skipQuestion(msg.id);
+      return true;
     case 'openFile':
       void actions
         .openFile(msg.path, msg.line, msg.beside)
         .catch((err: Error) =>
           actions.post({ type: 'error', message: `Could not open ${msg.path}: ${err.message}` }),
         );
-      break;
-
+      return true;
     case 'openAttachment':
       void actions
         .openAttachment(msg.relativePath)
         .catch((err: Error) =>
           actions.post({ type: 'error', message: `Could not open attachment: ${err.message}` }),
         );
-      break;
+      return true;
+    default:
+      return false;
+  }
+}
 
-    case 'confirmResponse':
-      actions.resolveConfirmation(msg.id, msg.decision, 'webview');
+function routeConversationAndSlashMessage(actions: WebviewActions, msg: WebviewToHost): void {
+  switch (msg.type) {
+    case 'newChat':
+    case 'newConversation':
+      actions.newConversation();
       break;
-
-    case 'questionResponse':
-      if (msg.kind === 'answer') actions.answerQuestion(msg.id, msg.answer);
-      else actions.skipQuestion(msg.id);
+    case 'switchConversation':
+      actions.switchConversation(msg.id);
       break;
-
-    case 'webviewDiagnostic':
-      actions.recordWebviewDiagnostic(msg);
+    case 'closeConversation':
+      actions.closeConversation(msg.id);
       break;
-
-    case 'jobsPanelOpened':
-      actions.jobsPanelOpened(msg.panelId);
+    case 'restoreConversation':
+      actions.restoreConversation(msg.id);
       break;
-
-    case 'jobsPanelClosed':
-      actions.jobsPanelClosed(msg.panelId);
-      actions.sessionSearchClosed(msg.panelId);
+    case 'deleteConversation':
+      actions.deleteConversation(msg.id);
       break;
-
-    case 'sessionSearchQuery':
-      actions.sessionSearchQuery(msg);
+    case 'renameConversation':
+      actions.renameConversation(msg.id, msg.title);
       break;
-
-    case 'openJob':
-      // The bridge reports its own failures to the panel that clicked, so a
-      // deleted job or a refused discuss leaves the panel open with the reason.
-      actions.openJob(msg.panelId, msg.id);
+    case 'resetApprovals':
+      actions.resetApprovals(msg.conversationId);
       break;
-
-    case 'historyPanelSize':
-      // One message per resize, not one per pointer move: the webview sends at
-      // the end of a drag, on a grip key press, or on a reset.
-      actions.historyPanelSize(msg.size);
+    case 'runSlashCommand':
+      actions.runSlashCommand(msg.commandId, msg);
       break;
   }
+}
+
+export function routeWebviewMessage(actions: WebviewActions, msg: WebviewToHost): void {
+  const reportError = (err: Error): void => actions.post({ type: 'error', message: err.message });
+  if (routeLifecycleAndPanelMessage(actions, msg)) return;
+  if (routeTurnAndToolMessage(actions, msg, reportError)) return;
+  routeConversationAndSlashMessage(actions, msg);
 }

@@ -1257,14 +1257,6 @@
       "count": 1
     }
   },
-  "src/sidebar/webviewMessageRouter.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/skills/catalog.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
