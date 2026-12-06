@@ -73,131 +73,149 @@ function itemKey(item: ActivityGroupItem): string {
   return stepMessages(item.step)[0].id;
 }
 
-function ActivityGroupView({
+function GroupToggleLabel({
+  live,
+  summary,
+  activeCount,
+}: {
+  live: boolean;
+  summary: ReturnType<typeof summarizeGroup>;
+  activeCount: number;
+}): React.ReactElement {
+  return (
+    <span className="activity-group-label">
+      {live ? (
+        'Working'
+      ) : (
+        <>
+          <span className="activity-group-count">{summary.toolCalls}</span>{' '}
+          <span className="activity-group-word">
+            tool {summary.toolCalls === 1 ? 'call' : 'calls'}
+          </span>
+        </>
+      )}
+      {live && (
+        <>
+          {' · '}
+          <span className="activity-group-count">{activeCount}</span>{' '}
+          <span className="activity-group-word">{activeCount === 1 ? 'call' : 'calls'}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+function GroupToggleSummary({
+  summary,
+  unrecovered,
+  imageCount,
+}: {
+  summary: ReturnType<typeof summarizeGroup>;
+  unrecovered: number;
+  imageCount: number;
+}): React.ReactElement {
+  return (
+    <>
+      {summary.failed > 0 && (
+        <span className={`activity-group-failed${unrecovered === 0 ? ' is-recovered' : ''}`}>
+          {unrecovered > 0 ? `${unrecovered} failed` : `${summary.failed} failed, recovered`}
+        </span>
+      )}
+      {summary.editCount > 0 && (
+        <>
+          <span className="activity-group-edit-stats">
+            · ✎ {summary.editCount}
+            {summary.added > 0 && (
+              <span className="diff-stat diff-stat-added"> +{summary.added}</span>
+            )}
+            {summary.removed > 0 && (
+              <span className="diff-stat diff-stat-removed"> −{summary.removed}</span>
+            )}
+          </span>
+          <span className="activity-group-edits">{summary.fileLabel}</span>
+        </>
+      )}
+      {imageCount > 0 && (
+        <span className="activity-group-images">
+          · {imageCount} {imageCount === 1 ? 'image' : 'images'}
+        </span>
+      )}
+      {summary.retries > 0 && (
+        <span className="activity-group-retry">
+          [{summary.retries} {summary.retries === 1 ? 'retry' : 'retries'}]
+        </span>
+      )}
+    </>
+  );
+}
+
+function GroupToggle({
   items,
   live,
-  pendingCalls = [],
-  disclosureId,
-}: ActivityGroupProps): React.ReactElement {
-  const firstId =
-    groupMessages(items)[0]?.id ??
-    pendingCalls[0]?.toolCallId ??
-    `pending-${pendingCalls[0]?.index ?? 0}`;
-  // Every disclosure choice below keys on this, not on `firstId`: the group at
-  // the window's top edge is handed an id that does not move with the window.
-  const disclosureKey = disclosureId ?? firstId;
-  const [choice, setChoice] = useDisclosure('group', disclosureKey);
-  const [, refreshGaps] = React.useState(0);
-  const summary = summarizeGroup(items);
-  const recovered = recoveredFailures(items);
-  const unrecovered = Math.max(0, summary.failed - recovered.size);
-  const opened = new Set(
-    items.flatMap((item) => (stepRevealed(item.step) ? [stepMessages(item.step)[0].id] : [])),
-  );
-  const initialItems = visibleGroupItems(items, recovered, new Set(), opened);
-  const revealed = new Set(
-    initialItems.flatMap((item) =>
-      item.kind === 'gap' && readDisclosure('gap', `${disclosureKey}:${item.firstStepId}`) === true
-        ? [item.firstStepId]
-        : [],
-    ),
-  );
-  const visibleItems = visibleGroupItems(items, recovered, revealed, opened);
-  const imageCount = groupImages(items).length;
-  // An explicitly opened call keeps the group open on remount.
-  const openedItem = items.some((item) => item.kind === 'step' && stepRevealed(item.step));
-  const expanded = choice ?? openedItem;
-  const status = unrecovered > 0 ? '✕' : summary.pending ? '○' : '✓';
-  const recordedTools = live
-    ? items.flatMap((item) => item.step.attempts.flatMap((attempt) => attempt.tools))
-    : [];
-  const recorded =
-    recordedTools
-      .filter((tool) => tool.toolResultTotal === undefined && !tool.toolIsError)
-      .at(-1) ?? recordedTools.at(-1);
-  const writing = pendingCalls.at(-1);
-  const recordedLabel = recorded ? toolNameAndDetail(recorded) : undefined;
-  const activeCount = summary.toolCalls + pendingCalls.length;
-  const activeName = writing
-    ? pendingCalls.length > 1
-      ? `${pendingCalls.length} calls running`
-      : writing.toolName
-    : recordedLabel?.name;
-  const activeTarget = displayDetail(
-    writing?.target ?? recorded?.toolTarget ?? recordedLabel?.detail ?? '',
-  );
-  const activePending = Boolean(
-    writing || (recorded && recorded.toolResultTotal === undefined && !recorded.toolIsError),
-  );
-  const activeFailed = Boolean(!writing && recorded?.toolIsError);
-
+  expanded,
+  summary,
+  activeCount,
+  unrecovered,
+  status,
+  imageCount,
+  onToggle,
+}: {
+  items: ActivityGroupItem[];
+  live: boolean;
+  expanded: boolean;
+  summary: ReturnType<typeof summarizeGroup>;
+  activeCount: number;
+  unrecovered: number;
+  status: string;
+  imageCount: number;
+  onToggle: () => void;
+}): React.ReactElement {
   return (
-    <section className={`activity-group${expanded ? ' activity-group-open' : ''}`}>
-      <button
-        className={`activity-group-toggle${unrecovered > 0 ? ' has-failure' : ''}`}
-        type="button"
-        disabled={items.length === 0}
-        onClick={() => setChoice(!expanded)}
-        aria-expanded={expanded}
+    <button
+      className={`activity-group-toggle${unrecovered > 0 ? ' has-failure' : ''}`}
+      type="button"
+      disabled={items.length === 0}
+      onClick={onToggle}
+      aria-expanded={expanded}
+    >
+      <span className="activity-group-chevron">
+        {items.length > 0 && <Chevron expanded={expanded} />}
+      </span>
+      <span
+        className={`activity-group-status${unrecovered > 0 ? ' is-failed' : live ? ' is-live' : ''}`}
       >
-        <span className="activity-group-chevron">
-          {items.length > 0 && <Chevron expanded={expanded} />}
-        </span>
-        <span
-          className={`activity-group-status${unrecovered > 0 ? ' is-failed' : live ? ' is-live' : ''}`}
-        >
-          {live && unrecovered === 0 ? '●' : status}
-        </span>
-        <span className="activity-group-label">
-          {live ? (
-            'Working'
-          ) : (
-            <>
-              <span className="activity-group-count">{summary.toolCalls}</span>{' '}
-              <span className="activity-group-word">
-                tool {summary.toolCalls === 1 ? 'call' : 'calls'}
-              </span>
-            </>
-          )}
-          {live && (
-            <>
-              {' · '}
-              <span className="activity-group-count">{activeCount}</span>{' '}
-              <span className="activity-group-word">{activeCount === 1 ? 'call' : 'calls'}</span>
-            </>
-          )}
-        </span>
-        {summary.failed > 0 && (
-          <span className={`activity-group-failed${unrecovered === 0 ? ' is-recovered' : ''}`}>
-            {unrecovered > 0 ? `${unrecovered} failed` : `${summary.failed} failed, recovered`}
-          </span>
-        )}
-        {summary.editCount > 0 && (
-          <>
-            <span className="activity-group-edit-stats">
-              · ✎ {summary.editCount}
-              {summary.added > 0 && (
-                <span className="diff-stat diff-stat-added"> +{summary.added}</span>
-              )}
-              {summary.removed > 0 && (
-                <span className="diff-stat diff-stat-removed"> −{summary.removed}</span>
-              )}
-            </span>
-            <span className="activity-group-edits">{summary.fileLabel}</span>
-          </>
-        )}
-        {imageCount > 0 && (
-          <span className="activity-group-images">
-            · {imageCount} {imageCount === 1 ? 'image' : 'images'}
-          </span>
-        )}
-        {summary.retries > 0 && (
-          <span className="activity-group-retry">
-            [{summary.retries} {summary.retries === 1 ? 'retry' : 'retries'}]
-          </span>
-        )}
-      </button>
-      {!expanded && <GroupImageStrip items={items} onMore={() => setChoice(true)} />}
+        {live && unrecovered === 0 ? '●' : status}
+      </span>
+      <GroupToggleLabel live={live} summary={summary} activeCount={activeCount} />
+      <GroupToggleSummary summary={summary} unrecovered={unrecovered} imageCount={imageCount} />
+    </button>
+  );
+}
+
+function CollapsedGroupDetails({
+  items,
+  expanded,
+  live,
+  activeName,
+  activeTarget,
+  activePending,
+  activeFailed,
+  pendingCalls,
+  onOpen,
+}: {
+  items: ActivityGroupItem[];
+  expanded: boolean;
+  live: boolean;
+  activeName: string | undefined;
+  activeTarget: string;
+  activePending: boolean;
+  activeFailed: boolean;
+  pendingCalls: readonly PendingToolCall[];
+  onOpen: () => void;
+}): React.ReactElement {
+  return (
+    <>
+      {!expanded && <GroupImageStrip items={items} onMore={onOpen} />}
       {!expanded && live && activeName && (
         <div className="activity-group-pending" role="status">
           <span
@@ -221,22 +239,150 @@ function ActivityGroupView({
           )}
         </div>
       )}
+    </>
+  );
+}
+
+function ExpandedGroupBody({
+  groupId,
+  items,
+  onRefresh,
+}: {
+  groupId: string;
+  items: VisibleGroupItem[];
+  onRefresh: () => void;
+}): React.ReactElement {
+  return (
+    <div className="activity-group-body">
+      {items.map((item) => {
+        if (item.kind === 'gap') {
+          return (
+            <GroupGapButton
+              key={`gap-${item.firstStepId}`}
+              groupId={groupId}
+              gap={item}
+              onReveal={onRefresh}
+            />
+          );
+        }
+        return <ActivityRow key={itemKey(item)} step={item.step} />;
+      })}
+    </div>
+  );
+}
+
+function visibleItemsForGroup(
+  items: ActivityGroupItem[],
+  recovered: ReadonlySet<string>,
+  disclosureKey: string,
+): VisibleGroupItem[] {
+  const opened = new Set(
+    items.flatMap((item) => (stepRevealed(item.step) ? [stepMessages(item.step)[0].id] : [])),
+  );
+  const initialItems = visibleGroupItems(items, recovered, new Set(), opened);
+  const revealed = new Set(
+    initialItems.flatMap((item) =>
+      item.kind === 'gap' && readDisclosure('gap', `${disclosureKey}:${item.firstStepId}`) === true
+        ? [item.firstStepId]
+        : [],
+    ),
+  );
+  return visibleGroupItems(items, recovered, revealed, opened);
+}
+
+function activeCallDetails(
+  items: ActivityGroupItem[],
+  live: boolean,
+  pendingCalls: readonly PendingToolCall[],
+) {
+  const recordedTools = live
+    ? items.flatMap((item) => item.step.attempts.flatMap((attempt) => attempt.tools))
+    : [];
+  const recorded =
+    recordedTools
+      .filter((tool) => tool.toolResultTotal === undefined && !tool.toolIsError)
+      .at(-1) ?? recordedTools.at(-1);
+  const writing = pendingCalls.at(-1);
+  const recordedLabel = recorded ? toolNameAndDetail(recorded) : undefined;
+  const activeName = writing
+    ? pendingCalls.length > 1
+      ? `${pendingCalls.length} calls running`
+      : writing.toolName
+    : recordedLabel?.name;
+  const activeTarget = displayDetail(
+    writing?.target ?? recorded?.toolTarget ?? recordedLabel?.detail ?? '',
+  );
+  return {
+    activeName,
+    activeTarget,
+    activePending: Boolean(
+      writing || (recorded && recorded.toolResultTotal === undefined && !recorded.toolIsError),
+    ),
+    activeFailed: Boolean(!writing && recorded?.toolIsError),
+  };
+}
+
+function ActivityGroupView({
+  items,
+  live,
+  pendingCalls = [],
+  disclosureId,
+}: ActivityGroupProps): React.ReactElement {
+  const firstId =
+    groupMessages(items)[0]?.id ??
+    pendingCalls[0]?.toolCallId ??
+    `pending-${pendingCalls[0]?.index ?? 0}`;
+  // Every disclosure choice below keys on this, not on `firstId`: the group at
+  // the window's top edge is handed an id that does not move with the window.
+  const disclosureKey = disclosureId ?? firstId;
+  const [choice, setChoice] = useDisclosure('group', disclosureKey);
+  const [, refreshGaps] = React.useState(0);
+  const summary = summarizeGroup(items);
+  const recovered = recoveredFailures(items);
+  const unrecovered = Math.max(0, summary.failed - recovered.size);
+  const visibleItems = visibleItemsForGroup(items, recovered, disclosureKey);
+  const imageCount = groupImages(items).length;
+  // An explicitly opened call keeps the group open on remount.
+  const openedItem = items.some((item) => item.kind === 'step' && stepRevealed(item.step));
+  const expanded = choice ?? openedItem;
+  const status = unrecovered > 0 ? '✕' : summary.pending ? '○' : '✓';
+  const { activeName, activeTarget, activePending, activeFailed } = activeCallDetails(
+    items,
+    live,
+    pendingCalls,
+  );
+  const activeCount = summary.toolCalls + pendingCalls.length;
+
+  return (
+    <section className={`activity-group${expanded ? ' activity-group-open' : ''}`}>
+      <GroupToggle
+        items={items}
+        live={live}
+        expanded={expanded}
+        summary={summary}
+        activeCount={activeCount}
+        unrecovered={unrecovered}
+        status={status}
+        imageCount={imageCount}
+        onToggle={() => setChoice(!expanded)}
+      />
+      <CollapsedGroupDetails
+        items={items}
+        expanded={expanded}
+        live={live}
+        activeName={activeName}
+        activeTarget={activeTarget}
+        activePending={activePending}
+        activeFailed={activeFailed}
+        pendingCalls={pendingCalls}
+        onOpen={() => setChoice(true)}
+      />
       {expanded && (
-        <div className="activity-group-body">
-          {visibleItems.map((item: VisibleGroupItem) => {
-            if (item.kind === 'gap') {
-              return (
-                <GroupGapButton
-                  key={`gap-${item.firstStepId}`}
-                  groupId={disclosureKey}
-                  gap={item}
-                  onReveal={() => refreshGaps((version) => version + 1)}
-                />
-              );
-            }
-            return <ActivityRow key={itemKey(item)} step={item.step} />;
-          })}
-        </div>
+        <ExpandedGroupBody
+          groupId={disclosureKey}
+          items={visibleItems}
+          onRefresh={() => refreshGaps((version) => version + 1)}
+        />
       )}
     </section>
   );
