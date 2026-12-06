@@ -30,6 +30,54 @@ export interface PendingPrompts {
   reconcileSessionSync: (messagesById: SessionSyncMsg['messagesById']) => void;
 }
 
+function useTellPromptActions(
+  setQueuedPrompts: React.Dispatch<React.SetStateAction<QueuedPrompt[]>>,
+  activeConversationIdRef: React.MutableRefObject<string>,
+): Pick<PendingPrompts, 'clearTellPrompts' | 'reconcileSessionSync'> {
+  const clearTellPrompts = useCallback((conversationId?: string) => {
+    const targetId = conversationId ?? activeConversationIdRef.current;
+    setQueuedPrompts((current) =>
+      current.filter((prompt) => !prompt.tell || prompt.conversationId !== targetId),
+    );
+  }, []);
+
+  const reconcileSessionSync = useCallback((messagesById: SessionSyncMsg['messagesById']) => {
+    setQueuedPrompts((current) =>
+      current.filter(
+        (prompt) =>
+          !prompt.tell ||
+          !messagesById[prompt.conversationId]?.some(
+            (row) => row.role === 'user' && row.midTurn && row.content === prompt.text,
+          ),
+      ),
+    );
+  }, []);
+
+  return { clearTellPrompts, reconcileSessionSync };
+}
+
+function useCancelQueuedPrompt(
+  queuedPrompts: QueuedPrompt[],
+  setQueuedPrompts: React.Dispatch<React.SetStateAction<QueuedPrompt[]>>,
+): (id: string) => void {
+  return useCallback(
+    (id: string) => {
+      const prompt = queuedPrompts.find((candidate) => candidate.id === id);
+      // A tell already sits in the host inbox; withdraw it there too. If the
+      // turn has read it, the host says so and the bubble stays.
+      if (prompt?.tell) {
+        vscode.postMessage({
+          type: 'cancelTell',
+          conversationId: prompt.conversationId,
+          tellId: prompt.id,
+        });
+      }
+      setQueuedPrompts((current) => current.filter((candidate) => candidate.id !== id));
+    },
+    [queuedPrompts],
+  );
+}
+
 /** Owns the local queue and the inbox-backed text tells shown by the sidebar. */
 export function usePendingPrompts({
   dispatch,
@@ -40,6 +88,11 @@ export function usePendingPrompts({
   const [queuedPrompts, setQueuedPrompts] = useState<QueuedPrompt[]>([]);
   const activeConversationIdRef = useRef(activeConversationId);
   activeConversationIdRef.current = activeConversationId;
+  const { clearTellPrompts, reconcileSessionSync } = useTellPromptActions(
+    setQueuedPrompts,
+    activeConversationIdRef,
+  );
+  const cancelQueuedPrompt = useCancelQueuedPrompt(queuedPrompts, setQueuedPrompts);
 
   const postPrompt = useCallback(
     (prompt: QueuedPrompt) => {
@@ -96,23 +149,6 @@ export function usePendingPrompts({
     postPrompt(next);
   }, [postPrompt, queuedPrompts, streamingIds]);
 
-  const cancelQueuedPrompt = useCallback(
-    (id: string) => {
-      const prompt = queuedPrompts.find((candidate) => candidate.id === id);
-      // A tell already sits in the host inbox; withdraw it there too. If the
-      // turn has read it, the host says so and the bubble stays.
-      if (prompt?.tell) {
-        vscode.postMessage({
-          type: 'cancelTell',
-          conversationId: prompt.conversationId,
-          tellId: prompt.id,
-        });
-      }
-      setQueuedPrompts((current) => current.filter((candidate) => candidate.id !== id));
-    },
-    [queuedPrompts],
-  );
-
   // The host interrupts the turn. A tell is held there and comes back as the
   // next turn's bubble, which retires the chip; an attachment chip flushes
   // through the effect above once the interrupted turn ends.
@@ -133,25 +169,6 @@ export function usePendingPrompts({
     },
     [queuedPrompts],
   );
-
-  const clearTellPrompts = useCallback((conversationId?: string) => {
-    const targetId = conversationId ?? activeConversationIdRef.current;
-    setQueuedPrompts((current) =>
-      current.filter((prompt) => !prompt.tell || prompt.conversationId !== targetId),
-    );
-  }, []);
-
-  const reconcileSessionSync = useCallback((messagesById: SessionSyncMsg['messagesById']) => {
-    setQueuedPrompts((current) =>
-      current.filter(
-        (prompt) =>
-          !prompt.tell ||
-          !messagesById[prompt.conversationId]?.some(
-            (row) => row.role === 'user' && row.midTurn && row.content === prompt.text,
-          ),
-      ),
-    );
-  }, []);
 
   return {
     queuedPrompts,
