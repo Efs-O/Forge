@@ -27,19 +27,19 @@ export interface AutoAnswerDeps {
 /** `'needs-card'` means no automated answer is allowed for this call: open one. */
 export type AutoAnswer = Promise<ToolApprovalOutcome> | 'needs-card';
 
-export function answerBeforeCard(
+function answerUnattendedCall(
   toolName: string,
-  detail: string,
   dangerous: boolean,
-  conversationId: string | undefined,
+  conversationId: string,
   options: ToolApprovalCallOptions | undefined,
-  deps: AutoAnswerDeps,
+  deps: Pick<AutoAnswerDeps, 'unattended' | 'exfilTaint'>,
 ): AutoAnswer {
-  const { unattended, clankerEnabled, autoApproved, exfilTaint } = deps;
-  if (conversationId && unattended.has(conversationId) && options?.policyAllowPath) {
+  const { unattended, exfilTaint } = deps;
+  const job = unattended.jobMeta(conversationId) !== undefined;
+  if (options?.policyAllowPath) {
     return Promise.reject(
       new ToolApprovalPolicyDenied(toolName, {
-        job: unattended.jobMeta(conversationId) !== undefined,
+        job,
         allowPath: options.policyAllowPath,
         ...(options.policyApprovalKey ? { approvalKey: options.policyApprovalKey } : {}),
         ...(options.softDenial ? { soft: true } : {}),
@@ -49,31 +49,37 @@ export function answerBeforeCard(
   }
   /* An unattended taint gate requires an owner. Refuse before the dangerous-call
    * branch below can approve it without a card nobody is there to answer. */
-  if (options?.gateKind === 'taintGate' && conversationId && unattended.has(conversationId)) {
+  if (options?.gateKind === 'taintGate') {
     return Promise.reject(
       new ToolApprovalPolicyDenied(toolName, {
-        job: unattended.jobMeta(conversationId) !== undefined,
+        job,
         ...unattendedTaintGateDetails(options, conversationId, exfilTaint),
       }),
     );
   }
+  if (dangerous) {
+    return Promise.reject(
+      new ToolApprovalPolicyDenied(toolName, {
+        job,
+        ...(options?.cardReason ? { why: options.cardReason } : {}),
+        ...(options?.alternative ? { alternative: options.alternative } : {}),
+      }),
+    );
+  }
+  return Promise.resolve('approved');
+}
+
+export function answerBeforeCard(
+  toolName: string,
+  detail: string,
+  dangerous: boolean,
+  conversationId: string | undefined,
+  options: ToolApprovalCallOptions | undefined,
+  deps: AutoAnswerDeps,
+): AutoAnswer {
+  const { unattended, clankerEnabled, autoApproved } = deps;
   if (conversationId && unattended.has(conversationId)) {
-    if (dangerous) {
-      const job = unattended.jobMeta(conversationId) !== undefined;
-      // Nothing here can answer it, so refuse at once — naming the pattern and
-      // the alternative — and let the run carry on. A deny-list command
-      // (`gateKind: 'denyList'`) lands here too, refused whatever an
-      // automated answer would have said, with the tool it should use in
-      // `options.alternative`.
-      return Promise.reject(
-        new ToolApprovalPolicyDenied(toolName, {
-          job,
-          ...(options?.cardReason ? { why: options.cardReason } : {}),
-          ...(options?.alternative ? { alternative: options.alternative } : {}),
-        }),
-      );
-    }
-    return Promise.resolve('approved');
+    return answerUnattendedCall(toolName, dangerous, conversationId, options, deps);
   }
   /* Only a deny-list rule with a sanctioned alternative may redirect in Clanker; all other deny-list stops stay owner-gated, and unattended refusals return earlier. */
   if (conversationId && clankerEnabled && options?.clankerRedirect === true && options.denyRule) {
@@ -85,8 +91,7 @@ export function answerBeforeCard(
     );
   }
   /* Clanker covers every remaining call except deny-listed destructive shell
-   * commands, Forge guard files, and secret reads followed by egress. Dangerous
-   * alone is not a stop; the owner wall runs earlier and deny-list gates are tagged. */
+   * commands, Forge guard files, and secret reads followed by egress. */
   if (
     conversationId &&
     options?.clankerStop !== true &&

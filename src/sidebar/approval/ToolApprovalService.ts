@@ -216,30 +216,18 @@ export class ToolApprovalService {
       );
     }
     return new Promise<ToolApprovalOutcome>((resolve) => {
-      const timeoutMinutes = this.getTimeoutMinutes();
-      // A gate no automated answer is allowed for is marked as waiting for the
-      // owner when it opens, not after five minutes of waiting for something
-      // that was never going to arrive.
       const ownerOnly = options?.gateKind === 'taintGate';
-      const pending: PendingApproval = {
-        id: `confirm-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      const pending = this.buildPendingApproval({
         toolName,
         detail,
         dangerous,
-        resolve,
-        ...(conversationId ? { conversationId } : {}),
-        ...(signal ? { signal } : {}),
-        ...(ownerOnly ? { waitingForOwner: true } : {}),
-        ...(options?.cardReason ? { cardReason: options.cardReason } : {}),
-        ...(options?.allowForChat ? { allowForChat: options.allowForChat } : {}),
-        ...(options?.alwaysInProject ? { alwaysInProject: options.alwaysInProject } : {}),
+        conversationId,
+        signal,
         carryKey,
-        ...(timeoutMinutes !== undefined ? { timeoutMinutes } : {}),
-        ...(options?.grant ? { grant: options.grant } : {}),
-      };
-      // The timer starts when the card is shown, not when it is queued: a card
-      // sitting behind another one the owner never saw used to expire unseen, so
-      // the first unanswered card of a batch could silently swallow the rest.
+        options,
+        ownerOnly,
+        resolve,
+      });
       if (signal) {
         pending.abortListener = () => this.cancel(pending.id);
         signal.addEventListener('abort', pending.abortListener, { once: true });
@@ -247,8 +235,7 @@ export class ToolApprovalService {
       this.queue.push(pending);
       if (pending.conversationId) this.onApprovalStart?.(pending.conversationId);
       if (this.active) {
-        // The card in front of this one, plus any queued before it. This call's own
-        // entry is already in the queue, so the length is exactly the count to name.
+        // The card in front of this one, plus any queued before it.
         const behind = this.queue.length;
         this.post({
           type: 'notice',
@@ -261,6 +248,47 @@ export class ToolApprovalService {
       this.pump();
       if (ownerOnly) this.announceWaitingForOwner(pending);
     });
+  }
+
+  private buildPendingApproval(args: {
+    toolName: string;
+    detail: string;
+    dangerous: boolean;
+    conversationId: string | undefined;
+    signal: AbortSignal | undefined;
+    carryKey: string;
+    options: ToolApprovalCallOptions | undefined;
+    ownerOnly: boolean;
+    resolve: (outcome: ToolApprovalOutcome) => void;
+  }): PendingApproval {
+    const {
+      toolName,
+      detail,
+      dangerous,
+      conversationId,
+      signal,
+      carryKey,
+      options,
+      ownerOnly,
+      resolve,
+    } = args;
+    const timeoutMinutes = this.getTimeoutMinutes();
+    return {
+      id: `confirm-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      toolName,
+      detail,
+      dangerous,
+      resolve,
+      ...(conversationId ? { conversationId } : {}),
+      ...(signal ? { signal } : {}),
+      ...(ownerOnly ? { waitingForOwner: true } : {}),
+      ...(options?.cardReason ? { cardReason: options.cardReason } : {}),
+      ...(options?.allowForChat ? { allowForChat: options.allowForChat } : {}),
+      ...(options?.alwaysInProject ? { alwaysInProject: options.alwaysInProject } : {}),
+      carryKey,
+      ...(timeoutMinutes !== undefined ? { timeoutMinutes } : {}),
+      ...(options?.grant ? { grant: options.grant } : {}),
+    };
   }
 
   /** Resolve every surface through one queue. Rule decisions store only the keys

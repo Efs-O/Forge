@@ -1132,26 +1132,6 @@
       "count": 1
     }
   },
-  "src/sidebar/approval/ToolApprovalService.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/sidebar/approval/approvalAutoAnswer.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/sidebar/approval/approvalCallOptions.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/sidebar/approval/toolApprovalEvaluation.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/sidebar/compaction/compactionPrompt.ts": {
     "complexity": {
       "count": 1

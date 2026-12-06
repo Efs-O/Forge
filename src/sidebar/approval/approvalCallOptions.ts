@@ -6,6 +6,33 @@ import type { ExitKind, UntrustedExitVerdict } from './untrustedExitPolicy';
 import type { ToolApprovalCallOptions } from './toolApprovalOutcome';
 import type { ChatRuleDecision } from './chatRuleApproval';
 
+function isClankerStopped(
+  metadata: ToolApprovalMetadata | undefined,
+  gateKind: ToolApprovalCallOptions['gateKind'],
+  exitVerdict: UntrustedExitVerdict,
+  reachesOut: ExitKind,
+): boolean {
+  return (
+    metadata?.clankerStop === true ||
+    gateKind === 'denyList' ||
+    metadata?.secretReadTaint === true ||
+    (exitVerdict.flaggedBy === 'secret' && reachesOut !== 'none')
+  );
+}
+
+function applyChatRuleOptions(
+  options: ToolApprovalCallOptions,
+  chatRule: ChatRuleDecision | undefined,
+): void {
+  if (chatRule?.kind === 'offer') {
+    options.allowForChat = chatRule.offer;
+    if (chatRule.alwaysInProject !== undefined) options.alwaysInProject = chatRule.alwaysInProject;
+  } else if (chatRule?.kind === 'policy-denied') {
+    options.policyAllowPath = chatRule.allowPath;
+    options.policyApprovalKey = chatRule.key;
+  }
+}
+
 /** Build options for one gated call; omit fields the caller left undefined.
  * An undefined offer means no key is available, no owner is present, or a rule answered already.
  */
@@ -24,22 +51,8 @@ export function approvalCallOptions(
   if (alternative !== undefined) options.alternative = alternative;
   if (metadata?.denyRule !== undefined) options.denyRule = metadata.denyRule;
   if (metadata?.clankerRedirect === true) options.clankerRedirect = true;
-  if (
-    metadata?.clankerStop === true ||
-    gateKind === 'denyList' ||
-    metadata?.secretReadTaint === true ||
-    (exitVerdict.flaggedBy === 'secret' && reachesOut !== 'none')
-  ) {
-    options.clankerStop = true;
-  }
-  if (chatRule?.kind === 'offer') {
-    options.allowForChat = chatRule.offer;
-    if (chatRule.alwaysInProject !== undefined) options.alwaysInProject = chatRule.alwaysInProject;
-  }
-  if (chatRule?.kind === 'policy-denied') {
-    options.policyAllowPath = chatRule.allowPath;
-    options.policyApprovalKey = chatRule.key;
-  }
+  if (isClankerStopped(metadata, gateKind, exitVerdict, reachesOut)) options.clankerStop = true;
+  applyChatRuleOptions(options, chatRule);
   if (metadata?.softDenial === true) options.softDenial = true;
   return options;
 }

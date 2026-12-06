@@ -95,6 +95,21 @@ export async function readToolApprovalMetadata(
   }
 }
 
+function resolveApprovalMetadata(
+  reg: RegisteredTool,
+  context: ToolDispatchRoundContext,
+  cached: Extract<CachedToolApproval, { kind: 'value' }>,
+  mutationPaths: readonly string[],
+) {
+  const unattendedGate =
+    reg.unattendedGate !== undefined &&
+    context.convId !== undefined &&
+    unattendedConversations.has(context.convId)
+      ? reg.unattendedGate
+      : undefined;
+  return skillWriteGate(cached.metadata ?? unattendedGate, mutationPaths);
+}
+
 /** Shared by the serial path and parallel-read preflight so the gate cannot drift. */
 export function evaluateToolApproval(
   tc: ToolCall,
@@ -107,20 +122,7 @@ export function evaluateToolApproval(
   if (cached.kind === 'error') throw cached.error;
   const rawMutationPaths = reg.mutation?.paths(args) ?? [];
   const mutationPaths = rawMutationPaths.map((filePath) => resolveWorkspacePath(filePath));
-  // Read from the resolved paths: a skill file spelled `~/.forge/skills/...` or
-  // relative to the workspace is the same write the tool is about to make.
-  const approvalMetadata = skillWriteGate(
-    // A tool that declares `unattendedGate` has no card anywhere else: the gate is
-    // for a run nobody is in, and the tool's own gate answers that call first when
-    // it raised one. An attended chat sees no metadata and no card, exactly as before.
-    cached.metadata ??
-      (reg.unattendedGate !== undefined &&
-      context.convId !== undefined &&
-      unattendedConversations.has(context.convId)
-        ? reg.unattendedGate
-        : undefined),
-    mutationPaths,
-  );
+  const approvalMetadata = resolveApprovalMetadata(reg, context, cached, mutationPaths);
   const isDangerous =
     approvalMetadata?.dangerous ?? (tc.function.name === 'delete_file' && isDangerousDelete(args));
   const outsideMutationPaths = outsideWorkspaceMutationPaths(mutationPaths);
