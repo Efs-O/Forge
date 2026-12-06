@@ -16,6 +16,22 @@ function normalizeCacheType(value: number | string): string {
   }
 }
 
+function appendOptionalLlamaArgs(
+  args: string[],
+  model: ModelConfig,
+  server: LlamaServerConfig,
+): void {
+  if (server.extra_llama_server_args) args.push(...server.extra_llama_server_args);
+  if (server.n_threads && server.n_threads > 0) {
+    args.push('--threads', String(server.n_threads));
+  }
+  if (server.n_threads_batch && server.n_threads_batch > 0) {
+    args.push('--threads-batch', String(server.n_threads_batch));
+  }
+  if (model.mmproj_path) args.push('--mmproj', model.mmproj_path);
+  if (model.extra_llama_server_args) args.push(...model.extra_llama_server_args);
+}
+
 /**
  * TS port of llamabridge continue_llamacpp_bridge/llama_server.py _compose_cmd.
  * Composes the argv array for child_process.spawn — never a shell string.
@@ -65,24 +81,7 @@ export function composeLlamaServerArgs(
   const flash = model.flash_attn ?? server.flash_attn_default ?? true;
   args.push('--flash-attn', flash ? 'on' : 'off');
 
-  if (server.extra_llama_server_args) {
-    args.push(...server.extra_llama_server_args);
-  }
-
-  if (server.n_threads && server.n_threads > 0) {
-    args.push('--threads', String(server.n_threads));
-  }
-  if (server.n_threads_batch && server.n_threads_batch > 0) {
-    args.push('--threads-batch', String(server.n_threads_batch));
-  }
-
-  if (model.mmproj_path) {
-    args.push('--mmproj', model.mmproj_path);
-  }
-
-  if (model.extra_llama_server_args) {
-    args.push(...model.extra_llama_server_args);
-  }
+  appendOptionalLlamaArgs(args, model, server);
 
   const metricsFlags = args.filter((arg) => arg === '--metrics').length;
   if (metricsFlags > 1) {

@@ -210,6 +210,55 @@ interface RowCounts {
   turnsMissing: number;
 }
 
+function recordInDayRow(
+  row: Record<string, unknown>,
+  timestampMs: number,
+  counts: CountedRows,
+  previousUsage: UsageTotals,
+  lastRequestAtMs: number,
+  contextLimitFor: (model: string) => number | null,
+): { previousUsage: UsageTotals; lastRequestAtMs: number } {
+  if (row['role'] === 'tool') {
+    counts.tool_calls += 1;
+    if (typeof row['content'] === 'string' && isFailureResult(row['content'])) {
+      counts.tool_failures += 1;
+    }
+  }
+  const type = row['type'];
+  if (type === 'usage') {
+    const totals = usageTotals(row);
+    const delta = usageDelta(previousUsage, totals);
+    counts.requests += delta.requests;
+    counts.input_tokens += delta.input;
+    counts.output_tokens += delta.output;
+    // Only a single-request delta is one prompt's size; a flush covering
+    // several requests holds their sum, which is not a context reading.
+    const model = typeof row['model'] === 'string' ? row['model'] : '';
+    let nextLastRequestAtMs = lastRequestAtMs;
+    if (delta.requests === 1 && timestampMs > lastRequestAtMs) {
+      nextLastRequestAtMs = timestampMs;
+      counts.last_request = {
+        model,
+        input_tokens: delta.input,
+        context_limit: model ? contextLimitFor(model) : null,
+        at: Math.floor(timestampMs / 1_000),
+      };
+    }
+    return { previousUsage: totals, lastRequestAtMs: nextLastRequestAtMs };
+  }
+  if (type === 'compaction') {
+    counts.compactions += 1;
+  } else if (type === 'compaction_attempt') {
+    if (row['phase'] === 'suppressed') counts.compactions_suppressed += 1;
+    else if (row['phase'] === 'finished' && row['outcome'] !== 'compacted') {
+      counts.compaction_attempts_failed += 1;
+    }
+  } else if (type === 'turn_error') {
+    counts.turn_errors += 1;
+  }
+  return { previousUsage, lastRequestAtMs };
+}
+
 function countRows(
   rows: Array<Record<string, unknown>>,
   day: string | undefined,
@@ -233,41 +282,16 @@ function countRows(
       if (type === 'usage') previousUsage = usageTotals(row);
       continue;
     }
-    if (row['role'] === 'tool') {
-      counts.tool_calls += 1;
-      if (typeof row['content'] === 'string' && isFailureResult(row['content'])) {
-        counts.tool_failures += 1;
-      }
-    }
-    if (type === 'usage') {
-      const totals = usageTotals(row);
-      const delta = usageDelta(previousUsage, totals);
-      previousUsage = totals;
-      counts.requests += delta.requests;
-      counts.input_tokens += delta.input;
-      counts.output_tokens += delta.output;
-      // Only a single-request delta is one prompt's size; a flush covering
-      // several requests holds their sum, which is not a context reading.
-      const model = typeof row['model'] === 'string' ? row['model'] : '';
-      if (delta.requests === 1 && timestampMs > lastRequestAtMs) {
-        lastRequestAtMs = timestampMs;
-        counts.last_request = {
-          model,
-          input_tokens: delta.input,
-          context_limit: model ? contextLimitFor(model) : null,
-          at: Math.floor(timestampMs / 1_000),
-        };
-      }
-    } else if (type === 'compaction') {
-      counts.compactions += 1;
-    } else if (type === 'compaction_attempt') {
-      if (row['phase'] === 'suppressed') counts.compactions_suppressed += 1;
-      else if (row['phase'] === 'finished' && row['outcome'] !== 'compacted') {
-        counts.compaction_attempts_failed += 1;
-      }
-    } else if (type === 'turn_error') {
-      counts.turn_errors += 1;
-    }
+    const updated = recordInDayRow(
+      row,
+      timestampMs,
+      counts,
+      previousUsage,
+      lastRequestAtMs,
+      contextLimitFor,
+    );
+    previousUsage = updated.previousUsage;
+    lastRequestAtMs = updated.lastRequestAtMs;
   }
   return { counts, lastRequestAtMs, turnsMissing: walk.missing };
 }

@@ -202,23 +202,12 @@ export class DirectBackend implements BackendController {
     log.info(`[DirectBackend] switched to llama.cpp model ${modelName}`);
   }
 
-  private async startLlamaServer(model: ModelConfig): Promise<void> {
-    // A model may override the global binary (e.g. a patched llama.cpp fork for
-    // one model). Absent = the shared llama_server.binary, so every other model
-    // and the default are unchanged.
-    const binary = model.llama_server_binary ?? this.config.llama_server.binary;
-    if (!binary) {
-      throw new Error(
-        'llama_server.binary is not configured. Set llama_server.binary in config.yaml to point to your llama-server executable.',
-      );
-    }
-
+  private async tryAdoptExistingServer(baseUrl: string, model: ModelConfig): Promise<boolean> {
     // If a server is already running on this port (e.g. another VS Code window),
     // adopt it instead of spawning a second process and doubling VRAM usage.
     // Adoption MUST be model-aware: every window computes the same fixed port
     // set, so a healthy server on this port may be serving a DIFFERENT model.
     // Adopting it blindly would silently answer requests with the wrong model.
-    const baseUrl = `http://${this.host}:${this.port}`;
     const existing = await probeHttp(baseUrl);
     if (existing.ok) {
       const served = await probeServedModel(baseUrl);
@@ -247,7 +236,7 @@ export class DirectBackend implements BackendController {
       adopted.show(true);
       this.adoptedServer = true;
       this.startAdoptedMonitor();
-      return;
+      return true;
     }
 
     // A non-Forge HTTP service on the configured port is not a cold
@@ -261,6 +250,22 @@ export class DirectBackend implements BackendController {
           `returned HTTP ${status}${detail}. Stop that service or configure a free llama-server port.`,
       );
     }
+    return false;
+  }
+
+  private async startLlamaServer(model: ModelConfig): Promise<void> {
+    // A model may override the global binary (e.g. a patched llama.cpp fork for
+    // one model). Absent = the shared llama_server.binary, so every other model
+    // and the default are unchanged.
+    const binary = model.llama_server_binary ?? this.config.llama_server.binary;
+    if (!binary) {
+      throw new Error(
+        'llama_server.binary is not configured. Set llama_server.binary in config.yaml to point to your llama-server executable.',
+      );
+    }
+
+    const baseUrl = `http://${this.host}:${this.port}`;
+    if (await this.tryAdoptExistingServer(baseUrl, model)) return;
 
     // Fail fast with the real cause when a configured file is absent. Otherwise
     // llama-server just exits with code 1 and the user only sees a generic

@@ -266,41 +266,7 @@ export class ExternalTurnHolds {
         break;
       } catch (error) {
         if (errorCode(error) !== 'EEXIST') throw error;
-        try {
-          const checked = LockOwnerSchema.safeParse(
-            parseJsonValue(fs.readFileSync(ownerFile, 'utf8')),
-          );
-          if (!checked.success) {
-            log.warn(
-              `[turn-holds] lock owner record ${ownerFile} did not parse: ${describeError(checked.error)}`,
-            );
-          }
-          const owner = checked.success ? checked.data : {};
-          if (typeof owner.pid === 'number' && !this.isAlive(owner.pid)) {
-            fs.rmSync(lock, { recursive: true, force: true });
-          } else if (this.now() - fs.statSync(lock).mtimeMs > 10_000) {
-            // A crashed writer may die between mkdir and writing owner.json.
-            if (owner.pid === undefined) fs.rmSync(lock, { recursive: true, force: true });
-          }
-        } catch (error) {
-          // A partially-created lock is reclaimed after the stale threshold: no
-          // owner record yet (ENOENT) or an unreadable one is that case. Anything
-          // else is logged, because it is not the shape this reclaim expects.
-          if (errorCode(error) !== 'ENOENT') {
-            log.warn(
-              `[turn-holds] could not check the lock owner ${ownerFile}: ${describeError(error)}`,
-            );
-          }
-          try {
-            if (this.now() - fs.statSync(lock).mtimeMs > 10_000)
-              fs.rmSync(lock, { recursive: true, force: true });
-          } catch (cleanupError) {
-            // Another window removed it first.
-            if (errorCode(cleanupError) !== 'ENOENT') {
-              log.warn(`[turn-holds] could not reclaim ${lock}: ${describeError(cleanupError)}`);
-            }
-          }
-        }
+        this.reclaimStaleLockIfDead(lock, ownerFile);
         if (this.now() >= deadline)
           throw new Error(
             'Timed out waiting for managed-server turn holds: another window is holding them ' +
@@ -327,6 +293,42 @@ export class ExternalTurnHolds {
         // The lock may already have been reclaimed after a host interruption.
         if (errorCode(error) !== 'ENOENT') {
           log.warn(`[turn-holds] could not release ${lock}: ${describeError(error)}`);
+        }
+      }
+    }
+  }
+
+  private reclaimStaleLockIfDead(lock: string, ownerFile: string): void {
+    try {
+      const checked = LockOwnerSchema.safeParse(parseJsonValue(fs.readFileSync(ownerFile, 'utf8')));
+      if (!checked.success) {
+        log.warn(
+          `[turn-holds] lock owner record ${ownerFile} did not parse: ${describeError(checked.error)}`,
+        );
+      }
+      const owner = checked.success ? checked.data : {};
+      if (typeof owner.pid === 'number' && !this.isAlive(owner.pid)) {
+        fs.rmSync(lock, { recursive: true, force: true });
+      } else if (this.now() - fs.statSync(lock).mtimeMs > 10_000 && owner.pid === undefined) {
+        // A crashed writer may die between mkdir and writing owner.json.
+        fs.rmSync(lock, { recursive: true, force: true });
+      }
+    } catch (error) {
+      // A partially-created lock is reclaimed after the stale threshold: no
+      // owner record yet (ENOENT) or an unreadable one is that case. Anything
+      // else is logged, because it is not the shape this reclaim expects.
+      if (errorCode(error) !== 'ENOENT') {
+        log.warn(
+          `[turn-holds] could not check the lock owner ${ownerFile}: ${describeError(error)}`,
+        );
+      }
+      try {
+        if (this.now() - fs.statSync(lock).mtimeMs > 10_000)
+          fs.rmSync(lock, { recursive: true, force: true });
+      } catch (cleanupError) {
+        // Another window removed it first.
+        if (errorCode(cleanupError) !== 'ENOENT') {
+          log.warn(`[turn-holds] could not reclaim ${lock}: ${describeError(cleanupError)}`);
         }
       }
     }

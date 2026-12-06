@@ -264,6 +264,78 @@ interface UnloadBody {
  *  `EnsureResult`, or the teardown body. */
 export type UnloadModelResult = EnsureResult | { status: number; body: UnloadBody };
 
+function validateUnloadRequest(
+  ctx: ModelLifecycleContext,
+  requested: string,
+  stop: unknown,
+):
+  | {
+      ok: true;
+      model: string;
+      known: NonNullable<ReturnType<typeof knownModel>>;
+      stopRequested: boolean;
+    }
+  | { ok: false; result: UnloadModelResult } {
+  // `stop` arrives as JSON, so it is validated where the shared teardown lives —
+  // both `POST /unload` (:8799) and the starter's own unload pass it through.
+  if (stop !== undefined && typeof stop !== 'boolean') {
+    return { ok: false, result: { status: 400, body: { error: 'stop must be a boolean' } } };
+  }
+  const stopRequested = stop === true;
+  const resolved = ctx.resolveBase(requested);
+  if (!('name' in resolved)) return { ok: false, result: resolved };
+  const model = resolved.name;
+  const known = knownModel(ctx.config, model);
+  if (!known) {
+    return {
+      ok: false,
+      result: { status: 404, body: { error: `unknown model "${requested}" — not in config` } },
+    };
+  }
+  if (stopRequested && !isManagedExternalModel(known)) {
+    return {
+      ok: false,
+      result: {
+        status: 400,
+        body: {
+          error: `"${model}" is not a managed engine; stop applies only to engines Forge starts`,
+        },
+      },
+    };
+  }
+  // unload_path: a local server Forge does not spawn but can unload (Strata).
+  if (isCloudProvider(known.provider) && !known.unload_path) {
+    return {
+      ok: false,
+      result: {
+        status: 422,
+        body: { error: `"${model}" is a cloud-provider model — nothing local to unload` },
+      },
+    };
+  }
+  // A sidebar turn, delegation hold or remote lease is using it: releasing would
+  // stop work in flight, and no `/release` clears that — the turn has to end.
+  if (ctx.pool.isBusy(model)) {
+    return {
+      ok: false,
+      result: {
+        status: 409,
+        body: { error: `"${model}" is in use by a chat turn — wait for it to end` },
+      },
+    };
+  }
+  if ((ctx.holds.get(model) ?? 0) > 0) {
+    return {
+      ok: false,
+      result: {
+        status: 409,
+        body: { error: `"${model}" has active holds — POST /release them first` },
+      },
+    };
+  }
+  return { ok: true, model, known, stopRequested };
+}
+
 /** Eager teardown (POST /unload): refuses while holds exist; otherwise stops
  *  the backend and frees its VRAM/slot. `release` stays pure bookkeeping.
  *
@@ -277,48 +349,9 @@ export async function unloadModel(
   requested: string,
   stop: unknown = false,
 ): Promise<UnloadModelResult> {
-  // `stop` arrives as JSON, so it is validated where the shared teardown lives —
-  // both `POST /unload` (:8799) and the starter's own unload pass it through.
-  if (stop !== undefined && typeof stop !== 'boolean') {
-    return { status: 400, body: { error: 'stop must be a boolean' } };
-  }
-  const stopRequested = stop === true;
-  const resolved = ctx.resolveBase(requested);
-  if (!('name' in resolved)) return resolved;
-  const model = resolved.name;
-  const known = knownModel(ctx.config, model);
-  if (!known) {
-    return { status: 404, body: { error: `unknown model "${requested}" — not in config` } };
-  }
-  if (stopRequested && !isManagedExternalModel(known)) {
-    return {
-      status: 400,
-      body: {
-        error: `"${model}" is not a managed engine; stop applies only to engines Forge starts`,
-      },
-    };
-  }
-  // unload_path: a local server Forge does not spawn but can unload (Strata).
-  if (isCloudProvider(known.provider) && !known.unload_path) {
-    return {
-      status: 422,
-      body: { error: `"${model}" is a cloud-provider model — nothing local to unload` },
-    };
-  }
-  // A sidebar turn, delegation hold or remote lease is using it: releasing would
-  // stop work in flight, and no `/release` clears that — the turn has to end.
-  if (ctx.pool.isBusy(model)) {
-    return {
-      status: 409,
-      body: { error: `"${model}" is in use by a chat turn — wait for it to end` },
-    };
-  }
-  if ((ctx.holds.get(model) ?? 0) > 0) {
-    return {
-      status: 409,
-      body: { error: `"${model}" has active holds — POST /release them first` },
-    };
-  }
+  const checked = validateUnloadRequest(ctx, requested, stop);
+  if (!checked.ok) return checked.result;
+  const { model, known, stopRequested } = checked;
   const wasLoaded = ctx.pool.isLoaded(model);
   const willStop = stopRequested && !!known.stop_command?.length;
   // Read BEFORE the release: `stopAfterUnload` skips the stop when nothing is

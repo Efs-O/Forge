@@ -117,6 +117,34 @@ export class EmbeddingBackend implements vscode.Disposable {
     }
   }
 
+  private async tryAdoptHealthyServer(
+    baseUrl: string,
+    port: number,
+    modelPath: string,
+    signature: string | null,
+  ): Promise<boolean> {
+    if (!(await probeHealthy(baseUrl))) return false;
+    const servedModel = await probeServedModel(baseUrl);
+    if (!servedModel) {
+      throw new Error(
+        `Embedding endpoint ${baseUrl} is already in use, but Forge could not verify its model. ` +
+          'Stop the existing server or configure embeddings.port to an unused port.',
+      );
+    }
+    if (!embeddingModelMatches(servedModel, modelPath)) {
+      throw new Error(
+        `Embedding endpoint ${baseUrl} serves "${servedModel}", not the configured model "${modelPath}". ` +
+          'Stop the existing server or configure embeddings.port to an unused port.',
+      );
+    }
+    this.ready = true;
+    this.ownsProcess = false;
+    this.currentSignature = signature;
+    this.output ??= vscode.window.createOutputChannel('Forge - embeddings');
+    this.output.appendLine(`[Forge] Adopted existing embedding server on port ${port}.`);
+    return true;
+  }
+
   private async startInternal(): Promise<void> {
     const cfg = this.config.embeddings;
     const binary = this.config.llama_server.binary;
@@ -146,27 +174,7 @@ export class EmbeddingBackend implements vscode.Disposable {
     const host = this.config.llama_server.host ?? '127.0.0.1';
     const port = cfg.port ?? 8091;
     const baseUrl = `http://${host}:${port}`;
-    if (await probeHealthy(baseUrl)) {
-      const servedModel = await probeServedModel(baseUrl);
-      if (!servedModel) {
-        throw new Error(
-          `Embedding endpoint ${baseUrl} is already in use, but Forge could not verify its model. ` +
-            'Stop the existing server or configure embeddings.port to an unused port.',
-        );
-      }
-      if (!embeddingModelMatches(servedModel, cfg.model_path)) {
-        throw new Error(
-          `Embedding endpoint ${baseUrl} serves "${servedModel}", not the configured model "${cfg.model_path}". ` +
-            'Stop the existing server or configure embeddings.port to an unused port.',
-        );
-      }
-      this.ready = true;
-      this.ownsProcess = false;
-      this.currentSignature = signature;
-      this.output ??= vscode.window.createOutputChannel('Forge - embeddings');
-      this.output.appendLine(`[Forge] Adopted existing embedding server on port ${port}.`);
-      return;
-    }
+    if (await this.tryAdoptHealthyServer(baseUrl, port, cfg.model_path, signature)) return;
 
     const args = composeEmbeddingServerArgs(this.config);
     this.startAbort = new AbortController();

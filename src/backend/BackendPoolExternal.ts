@@ -250,6 +250,38 @@ export async function stopOwnedSlots(ctx: ExternalCoordinationContext): Promise<
   });
 }
 
+async function releaseOwnedSlot(
+  key: string,
+  slot: NonNullable<ReturnType<ExternalCoordinationContext['slots']['get']>>,
+  ctx: ExternalCoordinationContext,
+): Promise<void> {
+  const runtimeKey = ctx.runtimeKey(key);
+  // A model whose server is not a llama-server has no shared runtime to drain,
+  // count borrowers for, or unown (see BackendPool.runtimeKey).
+  const shared = ctx.sharedRuntimeEnabled && runtimeKey !== undefined;
+  const draining = shared && runtimeKey ? ctx.registry.beginDraining(runtimeKey) : false;
+  if (shared && runtimeKey && ctx.registry.hasBorrowers(runtimeKey)) {
+    if (draining && runtimeKey) ctx.registry.resumeBorrowing(runtimeKey);
+    throw new Error(
+      `Cannot unload "${key}": another Forge workspace is using this shared runtime.`,
+    );
+  }
+  try {
+    // A start that failed nobody awaited must not stop the unload; the error
+    // is reported here so it cannot vanish.
+    if (slot.starting)
+      await slot.starting.catch((error: unknown) =>
+        log.warn(`[BackendPool] the abandoned start failed: ${describeError(error)}`),
+      );
+    await slot.backend.stop();
+    ctx.freeSlot(key, slot);
+    if (shared && runtimeKey) ctx.registry.removeOwner(runtimeKey);
+  } catch (error) {
+    if (draining && runtimeKey) ctx.registry.resumeBorrowing(runtimeKey);
+    throw error;
+  }
+}
+
 /**
  * Free one model's backend, whichever kind it is: a managed external is
  * unloaded (`stopExternal` also runs its stop_command), an Ollama client is
@@ -292,33 +324,7 @@ export async function releaseModelBackend(
       return;
     }
     const slot = ctx.slots.get(key);
-    if (slot) {
-      const runtimeKey = ctx.runtimeKey(key);
-      // A model whose server is not a llama-server has no shared runtime to drain,
-      // count borrowers for, or unown (see BackendPool.runtimeKey).
-      const shared = ctx.sharedRuntimeEnabled && runtimeKey !== undefined;
-      const draining = shared && runtimeKey ? ctx.registry.beginDraining(runtimeKey) : false;
-      if (shared && runtimeKey && ctx.registry.hasBorrowers(runtimeKey)) {
-        if (draining && runtimeKey) ctx.registry.resumeBorrowing(runtimeKey);
-        throw new Error(
-          `Cannot unload "${key}": another Forge workspace is using this shared runtime.`,
-        );
-      }
-      try {
-        // A start that failed nobody awaited must not stop the unload; the error
-        // is reported here so it cannot vanish.
-        if (slot.starting)
-          await slot.starting.catch((error: unknown) =>
-            log.warn(`[BackendPool] the abandoned start failed: ${describeError(error)}`),
-          );
-        await slot.backend.stop();
-        ctx.freeSlot(key, slot);
-        if (shared && runtimeKey) ctx.registry.removeOwner(runtimeKey);
-      } catch (error) {
-        if (draining && runtimeKey) ctx.registry.resumeBorrowing(runtimeKey);
-        throw error;
-      }
-    }
+    if (slot) await releaseOwnedSlot(key, slot, ctx);
   }
   log.info(`[BackendPool] released: ${key}`);
 }

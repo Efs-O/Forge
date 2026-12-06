@@ -373,54 +373,61 @@ export class ControlServer implements vscode.Disposable {
       ) {
         return sendJson(res, 415, { error: 'Content-Type must be application/json' });
       }
-      if (method === 'GET' && path === '/stats') {
-        return sendJson(res, 200, this.stats.build());
-      }
-      if (method === 'GET' && path === '/models') {
-        const catalog = this.modelCatalog();
-        if (new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('fresh') === '1') {
-          await addReachability(catalog, this.config, this.probeReachable);
-        }
-        return sendJson(res, 200, catalog);
-      }
-      if (method === 'POST' && path === '/ensure') {
-        const model = requireModel(await readJson(req));
-        if (!model) return sendJson(res, 400, { error: 'model is required' });
-        const result = await this.serialize(() =>
-          ensureModelLoaded(this.lifecycleContext(), model),
-        );
-        return sendJson(res, result.status, result.body);
-      }
-      if (method === 'POST' && path === '/release') {
-        const model = requireModel(await readJson(req));
-        if (!model) return sendJson(res, 400, { error: 'model is required' });
-        const resolved = this.resolveBase(model);
-        if (!('name' in resolved)) return sendJson(res, resolved.status, resolved.body);
-        const released = await this.serialize(async () =>
-          releaseHold(this.lifecycleContext(), resolved.name),
-        );
-        return sendJson(res, 200, { released });
-      }
-      if (method === 'POST' && path === '/unload') {
-        const body = await readJson(req);
-        const model = requireModel(body);
-        if (!model) return sendJson(res, 400, { error: 'model is required' });
-        const result = await this.unloadModel(model, body['stop']);
-        return sendJson(res, result.status, result.body);
-      }
-      if (method === 'POST' && path === '/chat') {
-        // Not serialized: /chat neither loads nor evicts a local backend, so it
-        // must run concurrently rather than block behind /ensure or /release.
-        const { status, body } = await handleChat(
-          this.chatProxy,
-          await readJson(req, CHAT_BODY_BYTES),
-        );
-        return sendJson(res, status, body);
-      }
-      return sendJson(res, 404, { error: `no route for ${method} ${path}` });
+      return await this.dispatchControlRoute(req, res, method, path);
     } catch (err) {
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
     }
+  }
+
+  private async dispatchControlRoute(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    method: string,
+    path: string,
+  ): Promise<void> {
+    if (method === 'GET' && path === '/stats') {
+      return sendJson(res, 200, this.stats.build());
+    }
+    if (method === 'GET' && path === '/models') {
+      const catalog = this.modelCatalog();
+      if (new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('fresh') === '1') {
+        await addReachability(catalog, this.config, this.probeReachable);
+      }
+      return sendJson(res, 200, catalog);
+    }
+    if (method === 'POST' && path === '/ensure') {
+      const model = requireModel(await readJson(req));
+      if (!model) return sendJson(res, 400, { error: 'model is required' });
+      const result = await this.serialize(() => ensureModelLoaded(this.lifecycleContext(), model));
+      return sendJson(res, result.status, result.body);
+    }
+    if (method === 'POST' && path === '/release') {
+      const model = requireModel(await readJson(req));
+      if (!model) return sendJson(res, 400, { error: 'model is required' });
+      const resolved = this.resolveBase(model);
+      if (!('name' in resolved)) return sendJson(res, resolved.status, resolved.body);
+      const released = await this.serialize(async () =>
+        releaseHold(this.lifecycleContext(), resolved.name),
+      );
+      return sendJson(res, 200, { released });
+    }
+    if (method === 'POST' && path === '/unload') {
+      const body = await readJson(req);
+      const model = requireModel(body);
+      if (!model) return sendJson(res, 400, { error: 'model is required' });
+      const result = await this.unloadModel(model, body['stop']);
+      return sendJson(res, result.status, result.body);
+    }
+    if (method === 'POST' && path === '/chat') {
+      // Not serialized: /chat neither loads nor evicts a local backend, so it
+      // must run concurrently rather than block behind /ensure or /release.
+      const { status, body } = await handleChat(
+        this.chatProxy,
+        await readJson(req, CHAT_BODY_BYTES),
+      );
+      return sendJson(res, status, body);
+    }
+    return sendJson(res, 404, { error: `no route for ${method} ${path}` });
   }
 
   private modelCatalog(): Pick<ControlStatus, 'contractVersion' | 'catalogVersion' | 'models'> {
