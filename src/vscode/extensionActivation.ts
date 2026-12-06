@@ -20,7 +20,6 @@ import { setupToolActivation } from './toolActivationSetup';
 import { wireControlServer } from './controlServerSetup';
 import type { ExfilTaintStore } from '../tools/exfilTaint';
 import type { LazyToolGroupState } from '../tools/lazyToolGroups';
-import type { createLazyRemoteRuntime } from './remoteRuntimeSetup';
 import { MemoryStore, memoryFolderFor, attachMemoryStore } from '../memory/memoryStore';
 import { logDetachedRejection } from '../util/detachedPromise';
 
@@ -381,7 +380,7 @@ export function wireRuntimeAndWatchers(params: {
   });
 }
 
-export function wireRuntimeServices(params: {
+function wireRuntimeServices(params: {
   context: vscode.ExtensionContext;
   getConfig: () => ForgeConfig;
   sidebarProvider: SidebarProvider;
@@ -440,7 +439,7 @@ export function wireRuntimeServices(params: {
   return { agentBridge, jobsSetup };
 }
 
-export function registerConfigWatcherAndCommands(params: {
+function registerConfigWatcherAndCommands(params: {
   context: vscode.ExtensionContext;
   getConfig: () => ForgeConfig;
   setConfig: (next: ForgeConfig) => void;
