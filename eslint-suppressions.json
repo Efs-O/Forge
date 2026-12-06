@@ -682,26 +682,6 @@
       "count": 1
     }
   },
-  "src/util/atomicWrite.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/util/logger.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/util/webviewMessageBoundary.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/util/windowsJobKeeper.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/voice/SpeechLexicon.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1

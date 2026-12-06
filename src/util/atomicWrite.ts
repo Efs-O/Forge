@@ -130,12 +130,12 @@ function contentionGiveUpError(
   cause: unknown,
   budgetMs: number = RENAME_BUDGET_MS,
 ): Error {
-  const errno = cause as NodeJS.ErrnoException;
-  const code = errno.code ?? 'EPERM';
+  const code = errorCode(cause) ?? 'EPERM';
   // The errno's own sentence stays at the front, because `AtomicWrite.test.ts` and
   // any caller that matches on the text expect `operation not permitted` to be
   // there, and an agent that read only the guidance would lose what the OS said.
-  const original = errno.message ?? `${code}: operation not permitted`;
+  const original =
+    cause instanceof Error && cause.message ? cause.message : `${code}: operation not permitted`;
   const holders = windowsFileHolders(target);
   const error = new Error(
     `${original} — rename onto ${target} was retried for ${budgetMs} ms and gave up; ${

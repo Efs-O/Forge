@@ -19,7 +19,7 @@ const log = getLogger();
 /** Whether a write to the keeper failed only because its stdin is already
  *  closed — the normal shape of a keeper that has just exited or been quit. */
 function isClosedStreamError(error: unknown): boolean {
-  const code = (error as { code?: string }).code;
+  const code = errorCode(error);
   return (
     code === 'EPIPE' ||
     code === 'ENOTCONN' ||

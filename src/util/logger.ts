@@ -9,6 +9,9 @@ const LEVELS: Record<LogLevel, number> = {
   error: 4,
 };
 
+/** Whether a settings string names a level; the settings UI can hold any string. */
+const isLogLevel = (value: string): value is LogLevel => value in LEVELS;
+
 class Logger {
   private created: vscode.OutputChannel | undefined;
   private level: LogLevel = 'info';
@@ -73,7 +76,7 @@ export const logger = new Logger();
  */
 export function initLogger(_context: unknown): void {
   const setting = vscode.workspace.getConfiguration('forge').get<string>('logLevel');
-  if (setting && setting in LEVELS) logger.setLevel(setting as LogLevel);
+  if (setting && isLogLevel(setting)) logger.setLevel(setting);
 }
 
 export function getLogger(): Logger {

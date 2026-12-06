@@ -14,6 +14,7 @@
  * act on.
  */
 import { z } from 'zod';
+import { isJsonObject } from './jsonInput';
 import { getLogger } from './logger';
 
 const log = getLogger();
@@ -60,7 +61,7 @@ function malformedWebviewMessageLine(
   raw: unknown,
   error: z.ZodError,
 ): string {
-  const candidate: unknown = (raw as { type?: unknown } | null | undefined)?.type;
+  const candidate: unknown = isJsonObject(raw) ? raw.type : undefined;
   const type = typeof candidate === 'string' ? candidate : '?';
   const issue = firstNamedIssue(error.issues);
   const path = issue && issue.path.length > 0 ? issue.path.join('.') : '(root)';
