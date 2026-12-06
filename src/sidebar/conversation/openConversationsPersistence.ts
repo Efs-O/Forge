@@ -122,51 +122,18 @@ interface SignatureExtras {
   bridgeDeliveries: unknown;
 }
 
-/**
- * Open chats add in-place fields to history's signature: the compaction
- * revision/summary size, model, most recent input size and last message shape.
- * Other persisted metadata is included too, so a save cannot skip it.
- */
-function signatureFor(conversation: SignatureInput, extras: SignatureExtras): string {
-  const {
-    displayDiffs,
-    displayQuestionRecords,
-    displayNotices,
-    forgeInstructionsPin,
-    codingTipsPin,
-    recoveryReplyRoute,
-    bridgeMarker,
-    bridgeSessionIds,
-    bridgeDeliveries,
-  } = extras;
-  const historySignature = `${conversation.updatedAt}:${conversation.title}:${conversation.messages.length}:${JSON.stringify(conversation.agentLinks ?? {})}:${JSON.stringify(recoveryReplyRoute ?? null)}`;
-  const compaction = conversation.compaction;
-  return JSON.stringify([
-    historySignature,
-    conversation.id,
-    conversation.createdAt,
-    conversation.retention_activity_at ?? null,
-    conversation.keep_open ?? false,
+function compactionSignatureFields(compaction: SignatureInput['compaction']): unknown[] {
+  return [
     compaction?.summary.length ?? null,
     compaction?.generation ?? null,
     compaction?.fromIndex ?? null,
     compaction?.memoryKeys ?? null,
     compaction?.resumeNote ?? null,
-    conversation.opened_by ?? null,
-    conversation.workFolder ?? null,
-    conversation.active_model ?? null,
-    conversation.last_input_tokens ?? null,
-    lastContentLength(conversation),
-    lastToolCallCount(conversation),
-    lastAssistantSuggestion(conversation),
-    bridgeMarker ?? null,
-    bridgeSessionIds ?? null,
-    bridgeDeliveries ?? null,
-    conversation.cli_sessions ?? null,
-    conversation.plan ?? null,
-    displayDiffs ?? null,
-    displayQuestionRecords ?? null,
-    displayNotices ?? null,
+  ];
+}
+
+function usageAndGateSignatureFields(conversation: SignatureInput): unknown[] {
+  return [
     conversation.active_time_ms ?? null,
     conversation.active_started_at ?? null,
     conversation.input_tokens ?? null,
@@ -174,27 +141,52 @@ function signatureFor(conversation: SignatureInput, extras: SignatureExtras): st
     conversation.last_output_tokens ?? null,
     conversation.model_request_count ?? null,
     conversation.tool_call_count ?? null,
-    forgeInstructionsPin ?? null,
-    codingTipsPin ?? null,
     conversation.title_source ?? null,
     conversation.origin_agent ?? null,
-    // The untrusted-content flag is part of the signature because it is a fact
-    // about the chat that can change without any message changing: the stamp is
-    // written at the start of a turn from the stored value, the live mark and the
-    // transcript, and a save that skipped it would let a reload forget that a page
-    // was read — which is exactly the failure phase 4 exists to close.
     conversation.untrusted_since_ms ?? null,
-    // The chat's approval rules are in the signature because they are a fact about
-    // what this chat may do that can change with no message changing: an "Allow for
-    // this chat" click, `/clear` or Reset rewrites it in place, and a save that
-    // skipped it would let a reload forget an approval the owner made — or keep one
-    // the owner just cleared.
     conversation.approval_rules ?? null,
-    // Clanker is in the signature for the same reason and the same size: it is a
-    // fact about what this chat is allowed to do, it is written on the chat's own
-    // record by a toggle that changes no message, and a save that skipped it would
-    // let a reload forget which chat the owner armed — or keep one they cleared.
     conversation.clanker ?? null,
+  ];
+}
+
+function extrasSignatureFields(extras: SignatureExtras): unknown[] {
+  return [
+    extras.bridgeMarker ?? null,
+    extras.bridgeSessionIds ?? null,
+    extras.bridgeDeliveries ?? null,
+    extras.displayDiffs ?? null,
+    extras.displayQuestionRecords ?? null,
+    extras.displayNotices ?? null,
+    extras.forgeInstructionsPin ?? null,
+    extras.codingTipsPin ?? null,
+  ];
+}
+
+/**
+ * Open chats add in-place fields to history's signature: the compaction
+ * revision/summary size, model, most recent input size and last message shape.
+ * Other persisted metadata is included too, so a save cannot skip it.
+ */
+function signatureFor(conversation: SignatureInput, extras: SignatureExtras): string {
+  const historySignature = `${conversation.updatedAt}:${conversation.title}:${conversation.messages.length}:${JSON.stringify(conversation.agentLinks ?? {})}:${JSON.stringify(extras.recoveryReplyRoute ?? null)}`;
+  return JSON.stringify([
+    historySignature,
+    conversation.id,
+    conversation.createdAt,
+    conversation.retention_activity_at ?? null,
+    conversation.keep_open ?? false,
+    ...compactionSignatureFields(conversation.compaction),
+    conversation.opened_by ?? null,
+    conversation.workFolder ?? null,
+    conversation.active_model ?? null,
+    conversation.last_input_tokens ?? null,
+    lastContentLength(conversation),
+    lastToolCallCount(conversation),
+    lastAssistantSuggestion(conversation),
+    conversation.cli_sessions ?? null,
+    conversation.plan ?? null,
+    ...extrasSignatureFields(extras),
+    ...usageAndGateSignatureFields(conversation),
   ]);
 }
 
@@ -293,22 +285,7 @@ export class OpenConversationsPersistence {
 
   /** Load v2 by order, then recover full v1 chats written by a downgraded build. */
   load(workspaceState: Memento): OpenConversationsLoad {
-    const rawV1 = workspaceState.get<unknown>(SESSION_KEY_V1);
-    const parsedV1 = sidebarSessionPersistedSchema.safeParse(rawV1);
-    const v1 = parsedV1.success ? parsedV1.data : undefined;
-    if (rawV1 !== undefined && !parsedV1.success) {
-      log.error(
-        `[sessionPersistence] invalid ${SESSION_KEY_V1}; keeping a quarantine copy: ${parsedV1.error.message}`,
-      );
-      logDetachedRejection(
-        persistMemento(workspaceState, SESSION_KEY_V1_CORRUPT, {
-          quarantinedAt: Date.now(),
-          value: rawV1,
-        }),
-        'sidebar: quarantine a corrupt open-tab record',
-      );
-    }
-
+    const { v1, v1NeedsShrink } = this.loadV1State(workspaceState);
     const rawV2 = workspaceState.get<unknown>(OPEN_CONVERSATIONS_KEY_V2);
     const parsedV2 = openConversationsV2Schema().safeParse(rawV2);
     if (rawV2 !== undefined && !parsedV2.success) {
@@ -318,44 +295,10 @@ export class OpenConversationsPersistence {
     const disk = this.bodies?.load(persistedOpenConversationSignature) ?? [];
     const diskById = new Map(disk.map((body) => [body.id, body]));
     this.forceMigrationIds = new Set();
-    this.needsV1Shrink = rawV1 === undefined || !parsedV1.success || !isMinimalV1(v1);
+    this.needsV1Shrink = v1NeedsShrink;
 
     if (parsedV2.success) {
-      const value = parsedV2.data;
-      const order = uniqueInOrder(value.order);
-      const inlineById = this.inlineById(value.inline);
-      const open = new Map<string, ConversationPersisted>();
-      for (const id of order) {
-        const body = newerInline(inlineById.get(id), diskById.get(id));
-        if (!body) {
-          log.error(`[openConversationsPersistence] missing body for open conversation ${id}`);
-          continue;
-        }
-        open.set(id, body);
-      }
-
-      // A v1 chat a downgraded build wrote or continued (the shrink had not
-      // committed yet) wins over an older v2 body of the same id.
-      for (const body of v1?.conversations ?? []) {
-        if (body.messages.length === 0) continue;
-        const current = open.get(body.id);
-        if (current && body.updatedAt <= current.updatedAt) continue;
-        open.set(body.id, body);
-        this.forceMigrationIds.add(body.id);
-        this.needsV1Shrink = true;
-        inlineById.delete(body.id);
-      }
-
-      const activeId = open.has(value.activeConversationId)
-        ? value.activeConversationId
-        : open.keys().next().value;
-      return {
-        hasSession: true,
-        conversations: [...open.values()],
-        ...(activeId ? { activeConversationId: activeId } : {}),
-        ...(v1 ? { v1 } : {}),
-        inlineHistory: [...inlineById.values()].filter((body) => !open.has(body.id)),
-      };
+      return this.mergeV2Load(parsedV2.data, diskById, v1);
     }
 
     if (v1 && v1.conversations.length > 0) {
@@ -375,6 +318,68 @@ export class OpenConversationsPersistence {
       conversations: [],
       ...(v1 ? { v1 } : {}),
       inlineHistory: [],
+    };
+  }
+
+  private loadV1State(workspaceState: Memento): {
+    v1: SidebarSessionPersisted | undefined;
+    v1NeedsShrink: boolean;
+  } {
+    const rawV1 = workspaceState.get<unknown>(SESSION_KEY_V1);
+    const parsedV1 = sidebarSessionPersistedSchema.safeParse(rawV1);
+    const v1 = parsedV1.success ? parsedV1.data : undefined;
+    if (rawV1 !== undefined && !parsedV1.success) {
+      log.error(
+        `[sessionPersistence] invalid ${SESSION_KEY_V1}; keeping a quarantine copy: ${parsedV1.error.message}`,
+      );
+      logDetachedRejection(
+        persistMemento(workspaceState, SESSION_KEY_V1_CORRUPT, {
+          quarantinedAt: Date.now(),
+          value: rawV1,
+        }),
+        'sidebar: quarantine a corrupt open-tab record',
+      );
+    }
+    return { v1, v1NeedsShrink: rawV1 === undefined || !parsedV1.success || !isMinimalV1(v1) };
+  }
+
+  private mergeV2Load(
+    value: ReturnType<ReturnType<typeof openConversationsV2Schema>['parse']>,
+    diskById: Map<string, ConversationPersisted>,
+    v1: SidebarSessionPersisted | undefined,
+  ): OpenConversationsLoad {
+    const order = uniqueInOrder(value.order);
+    const inlineById = this.inlineById(value.inline);
+    const open = new Map<string, ConversationPersisted>();
+    for (const id of order) {
+      const body = newerInline(inlineById.get(id), diskById.get(id));
+      if (!body) {
+        log.error(`[openConversationsPersistence] missing body for open conversation ${id}`);
+        continue;
+      }
+      open.set(id, body);
+    }
+
+    // A v1 chat a downgraded build wrote or continued wins over an older v2 body.
+    for (const body of v1?.conversations ?? []) {
+      if (body.messages.length === 0) continue;
+      const current = open.get(body.id);
+      if (current && body.updatedAt <= current.updatedAt) continue;
+      open.set(body.id, body);
+      this.forceMigrationIds.add(body.id);
+      this.needsV1Shrink = true;
+      inlineById.delete(body.id);
+    }
+
+    const activeId = open.has(value.activeConversationId)
+      ? value.activeConversationId
+      : open.keys().next().value;
+    return {
+      hasSession: true,
+      conversations: [...open.values()],
+      ...(activeId ? { activeConversationId: activeId } : {}),
+      ...(v1 ? { v1 } : {}),
+      inlineHistory: [...inlineById.values()].filter((body) => !open.has(body.id)),
     };
   }
 

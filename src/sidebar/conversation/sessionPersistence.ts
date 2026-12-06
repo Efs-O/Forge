@@ -132,19 +132,8 @@ export function createDefaultSession(): SidebarRuntime {
   };
 }
 
-export function persistedToRuntime(p: ConversationPersisted): ConversationRuntime {
-  const conversation: ConversationRuntime = {
-    id: p.id,
-    title: p.title,
-    createdAt: p.createdAt,
-    updatedAt: p.updatedAt,
-    ...persistedRetentionState(p),
-    messages: repairInterruptedToolCalls(chatMessagesFromSlim(p.messages)),
-    ...readAgentState(p),
-    ...(p.opened_by !== undefined ? { opened_by: p.opened_by } : {}),
-    ...(p.workFolder !== undefined ? { workFolder: p.workFolder } : {}),
-    ...(p.active_model !== undefined ? { active_model: p.active_model } : {}),
-    ...(p.cli_sessions !== undefined ? { cli_sessions: { ...p.cli_sessions } } : {}),
+function persistedDisplayAndPins(p: ConversationPersisted): Partial<ConversationRuntime> {
+  return {
     ...(p.compaction !== undefined ? { compaction: copyCompaction(p.compaction) } : {}),
     ...(p.plan !== undefined
       ? { plan: { ...p.plan, items: p.plan.items.map((i) => ({ ...i })) } }
@@ -162,6 +151,11 @@ export function persistedToRuntime(p: ConversationPersisted): ConversationRuntim
     ...(p.display_notices !== undefined
       ? { displayNotices: p.display_notices.map((notice) => ({ ...notice })) }
       : {}),
+  };
+}
+
+function persistedUsageAndGateState(p: ConversationPersisted): Partial<ConversationRuntime> {
+  return {
     ...(p.active_time_ms !== undefined ? { active_time_ms: p.active_time_ms } : {}),
     ...(p.active_started_at !== undefined ? { active_started_at: p.active_started_at } : {}),
     ...(p.input_tokens !== undefined ? { input_tokens: p.input_tokens } : {}),
@@ -178,6 +172,24 @@ export function persistedToRuntime(p: ConversationPersisted): ConversationRuntim
         ? { clanker: p.clanker }
         : {}),
   };
+}
+
+export function persistedToRuntime(p: ConversationPersisted): ConversationRuntime {
+  const conversation: ConversationRuntime = {
+    id: p.id,
+    title: p.title,
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+    ...persistedRetentionState(p),
+    messages: repairInterruptedToolCalls(chatMessagesFromSlim(p.messages)),
+    ...readAgentState(p),
+    ...(p.opened_by !== undefined ? { opened_by: p.opened_by } : {}),
+    ...(p.workFolder !== undefined ? { workFolder: p.workFolder } : {}),
+    ...(p.active_model !== undefined ? { active_model: p.active_model } : {}),
+    ...(p.cli_sessions !== undefined ? { cli_sessions: { ...p.cli_sessions } } : {}),
+    ...persistedDisplayAndPins(p),
+    ...persistedUsageAndGateState(p),
+  };
   // Older builds saved before clearing usage. With the cut at the transcript
   // end, no later model response could have measured the compacted context.
   if (p.compaction?.fromIndex === p.messages.length) opResetReportedContext(conversation);
@@ -189,23 +201,8 @@ export function persistedToRuntime(p: ConversationPersisted): ConversationRuntim
  *  `compactionLedger.ts` and the archive tests keep one import path. */
 export { TOOL_INTERRUPTED_RESULT } from './interruptedToolCalls';
 
-function conversationToPersisted(c: ConversationRuntime): ConversationPersisted {
+function runtimeDisplayAndPins(c: ConversationRuntime): Partial<ConversationPersisted> {
   return {
-    id: c.id,
-    title: c.title,
-    // Who started the chat, when a bus prompt did. It has to travel with the
-    // record: the sessions panel badges a chat from it, and the overflow
-    // archive's index row is built from this same object.
-    ...(c.origin_agent !== undefined ? { origin_agent: c.origin_agent } : {}),
-    createdAt: c.createdAt,
-    updatedAt: c.updatedAt,
-    ...runtimeRetentionState(c),
-    messages: slimPersistMessages(c.messages),
-    ...writeAgentState(c),
-    ...(c.opened_by !== undefined ? { opened_by: c.opened_by } : {}),
-    ...(c.workFolder !== undefined ? { workFolder: c.workFolder } : {}),
-    ...(c.active_model !== undefined ? { active_model: c.active_model } : {}),
-    ...(c.cli_sessions !== undefined ? { cli_sessions: { ...c.cli_sessions } } : {}),
     ...(c.compaction !== undefined ? { compaction: copyCompaction(c.compaction) } : {}),
     ...(c.plan !== undefined
       ? { plan: { ...c.plan, items: c.plan.items.map((i) => ({ ...i })) } }
@@ -223,6 +220,11 @@ function conversationToPersisted(c: ConversationRuntime): ConversationPersisted 
     ...(c.displayNotices !== undefined
       ? { display_notices: c.displayNotices.map((notice) => ({ ...notice })) }
       : {}),
+  };
+}
+
+function runtimeUsageAndGateState(c: ConversationRuntime): Partial<ConversationPersisted> {
+  return {
     ...(c.active_time_ms !== undefined ? { active_time_ms: c.active_time_ms } : {}),
     ...(c.active_started_at !== undefined ? { active_started_at: c.active_started_at } : {}),
     ...(c.input_tokens !== undefined ? { input_tokens: c.input_tokens } : {}),
@@ -234,6 +236,26 @@ function conversationToPersisted(c: ConversationRuntime): ConversationPersisted 
     ...(c.untrusted_since_ms !== undefined ? { untrusted_since_ms: c.untrusted_since_ms } : {}),
     ...(c.approval_rules !== undefined ? { approval_rules: [...(c.approval_rules ?? [])] } : {}),
     ...(c.clanker !== undefined ? { clanker: c.clanker } : {}),
+  };
+}
+
+function conversationToPersisted(c: ConversationRuntime): ConversationPersisted {
+  return {
+    id: c.id,
+    title: c.title,
+    // Who started the chat, when a bus prompt did.
+    ...(c.origin_agent !== undefined ? { origin_agent: c.origin_agent } : {}),
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+    ...runtimeRetentionState(c),
+    messages: slimPersistMessages(c.messages),
+    ...writeAgentState(c),
+    ...(c.opened_by !== undefined ? { opened_by: c.opened_by } : {}),
+    ...(c.workFolder !== undefined ? { workFolder: c.workFolder } : {}),
+    ...(c.active_model !== undefined ? { active_model: c.active_model } : {}),
+    ...(c.cli_sessions !== undefined ? { cli_sessions: { ...c.cli_sessions } } : {}),
+    ...runtimeDisplayAndPins(c),
+    ...runtimeUsageAndGateState(c),
   };
 }
 

@@ -67,45 +67,53 @@ export const slimMsgSchema = z.object({
 });
 export type SlimPersistMessage = z.infer<typeof slimMsgSchema>;
 
+function slimTimingAndOriginMeta(m: ChatMessage): Partial<SlimPersistMessage> {
+  return {
+    ...(typeof m.createdAt === 'number' ? { createdAt: m.createdAt } : {}),
+    ...(typeof m.reasoningMs === 'number' ? { reasoningMs: m.reasoningMs } : {}),
+    ...(typeof m.toolMs === 'number' ? { toolMs: m.toolMs } : {}),
+    ...(typeof m.stampedAt === 'number' ? { stampedAt: m.stampedAt } : {}),
+    ...(typeof m.turnContext === 'string' ? { turnContext: m.turnContext } : {}),
+    ...(m.internal ? { internal: true } : {}),
+    ...(m.midTurn ? { midTurn: true } : {}),
+    ...(m.agentSender ? { agentSender: m.agentSender } : {}),
+    ...(m.origin ? { origin: m.origin } : {}),
+    ...(m.attachments?.length ? { attachments: m.attachments } : {}),
+  };
+}
+
+function toSlimPersistMessage(m: ChatMessage): SlimPersistMessage | undefined {
+  if (m.role !== 'user' && m.role !== 'assistant' && m.role !== 'tool') return undefined;
+  const persistedText = typeof m.content === 'string' ? m.content : textContent(m.content);
+  const hasText = typeof persistedText === 'string';
+  const hasToolCalls = Array.isArray(m.tool_calls) && m.tool_calls.length > 0;
+  const hasReasoning =
+    m.role === 'assistant' && typeof m.reasoning === 'string' && m.reasoning.length > 0;
+  // An assistant turn with tool_calls or reasoning-only turn may have content: null.
+  if (!hasText && !hasToolCalls && !hasReasoning) return undefined;
+  return {
+    role: m.role,
+    content: hasText ? persistedText : null,
+    ...(m.role === 'assistant' && m.nextSuggestion ? { nextSuggestion: m.nextSuggestion } : {}),
+    ...(typeof m.reasoning === 'string' && m.reasoning.length > 0
+      ? { reasoning: m.reasoning }
+      : {}),
+    ...(hasToolCalls ? { tool_calls: m.tool_calls } : {}),
+    ...(typeof m.tool_call_id === 'string' ? { tool_call_id: m.tool_call_id } : {}),
+    ...(typeof m.name === 'string' ? { name: m.name } : {}),
+    ...slimTimingAndOriginMeta(m),
+  };
+}
+
 /** Persist tool calls/results and text content so restored conversations retain actions and requests.
  * Drop system prompts and image bytes; preserve a notice when an attachment is no longer available.
  */
 export function slimPersistMessages(messages: ChatMessage[]): SlimPersistMessage[] {
   const out: SlimPersistMessage[] = [];
-  // One implementation of image-part replacement, shared with the model-facing
-  // strip in ModelTurn. The reason picks the note, and `persist` is the only one
-  // that may claim the pixels are actually gone.
+  // One implementation of image-part replacement, shared with ModelTurn.
   for (const m of stripImageParts(messages, { reason: 'persist' })) {
-    if (m.role !== 'user' && m.role !== 'assistant' && m.role !== 'tool') continue;
-    const persistedText = typeof m.content === 'string' ? m.content : textContent(m.content);
-    const hasText = typeof persistedText === 'string';
-    const hasToolCalls = Array.isArray(m.tool_calls) && m.tool_calls.length > 0;
-    const hasReasoning =
-      m.role === 'assistant' && typeof m.reasoning === 'string' && m.reasoning.length > 0;
-    // An assistant turn with tool_calls legitimately has content: null.
-    // A reasoning-only turn may also have content: null, and must survive reload.
-    if (!hasText && !hasToolCalls && !hasReasoning) continue;
-    out.push({
-      role: m.role,
-      content: hasText ? persistedText : null,
-      ...(typeof m.createdAt === 'number' ? { createdAt: m.createdAt } : {}),
-      ...(m.role === 'assistant' && m.nextSuggestion ? { nextSuggestion: m.nextSuggestion } : {}),
-      ...(typeof m.reasoning === 'string' && m.reasoning.length > 0
-        ? { reasoning: m.reasoning }
-        : {}),
-      ...(typeof m.reasoningMs === 'number' ? { reasoningMs: m.reasoningMs } : {}),
-      ...(typeof m.toolMs === 'number' ? { toolMs: m.toolMs } : {}),
-      ...(typeof m.stampedAt === 'number' ? { stampedAt: m.stampedAt } : {}),
-      ...(typeof m.turnContext === 'string' ? { turnContext: m.turnContext } : {}),
-      ...(hasToolCalls ? { tool_calls: m.tool_calls } : {}),
-      ...(typeof m.tool_call_id === 'string' ? { tool_call_id: m.tool_call_id } : {}),
-      ...(typeof m.name === 'string' ? { name: m.name } : {}),
-      ...(m.internal ? { internal: true } : {}),
-      ...(m.midTurn ? { midTurn: true } : {}),
-      ...(m.agentSender ? { agentSender: m.agentSender } : {}),
-      ...(m.origin ? { origin: m.origin } : {}),
-      ...(m.attachments?.length ? { attachments: m.attachments } : {}),
-    });
+    const slim = toSlimPersistMessage(m);
+    if (slim) out.push(slim);
   }
   return out;
 }
