@@ -34,11 +34,6 @@
       "count": 1
     }
   },
-  "src/documents/pdf.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/documents/pdfRenderer.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2

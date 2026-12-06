@@ -57,6 +57,118 @@ function pagePrinted(page: number, text: string): string {
 /** A page range the document cannot answer; it goes out unwrapped, not as a parse error. */
 class PdfPageRangeError extends Error {}
 
+/** The parsed document, typed through pdf.js's own module so this file does not
+ *  pin one version's class name. */
+type PdfDocument = import('pdfjs-dist/legacy/build/pdf.mjs').PDFDocumentProxy;
+
+/** The pages the caller asked for, checked against what the document holds. */
+function checkedRange(options: PdfReadOptions, numPages: number): PdfPageRange {
+  const first = options.pages?.first ?? 1;
+  const last = options.pages?.last ?? numPages;
+  if (first < 1 || last > numPages || last < first) {
+    throw new PdfPageRangeError(
+      `PDF pages ${first}-${last} are outside this document's 1-${numPages} range.`,
+    );
+  }
+  return { first, last };
+}
+
+/** What one pass over the requested pages produced. */
+interface PageCollect {
+  pages: ExtractedPdfPage[];
+  /** The last page this pass actually read; `first - 1` when it read none. */
+  parsedLast: number;
+  cutPage: { page: number; keptChars: number } | undefined;
+  stoppedByCap: boolean;
+}
+
+/**
+ * Read the requested pages, stopping where the character budget runs out. The
+ * budget is the size of the printed result, so a page that would not fit ends
+ * the parse and the continuation note directs the next read; only the very first
+ * page is ever truncated, so the answer is never empty.
+ */
+async function collectPages(
+  document: PdfDocument,
+  first: number,
+  last: number,
+  bodyBudget: number | undefined,
+  abortSignal: AbortSignal | undefined,
+): Promise<PageCollect> {
+  const pages: ExtractedPdfPage[] = [];
+  let parsedLast = first - 1;
+  let cutPage: { page: number; keptChars: number } | undefined;
+  /** Exact length of what `readPdf` will print for the pages kept, note excluded. */
+  let printedChars = 0;
+  let stoppedByCap = false;
+  for (let page = first; page <= last; page++) {
+    if (abortSignal?.aborted) throw new Error('PDF parsing cancelled.');
+    const content = await (await document.getPage(page)).getTextContent();
+    const text = content.items
+      .map((item) => ('str' in item ? item.str : ''))
+      .join(' ')
+      .trim();
+    const separator = pages.length === 0 ? 0 : 1;
+    const printed = pagePrinted(page, text).length;
+    if (bodyBudget !== undefined && printedChars + separator + printed > bodyBudget) {
+      stoppedByCap = true;
+      // Omit pages that do not fit so the note can direct the next read; truncate only the first page to avoid an empty answer.
+      const headerLength = `--- page ${page} ---\n`.length;
+      if (pages.length === 0 && bodyBudget > headerLength) {
+        const body = pageBody(page, text).slice(0, bodyBudget - headerLength);
+        pages.push({ page, text: body });
+        cutPage = { page, keptChars: body.length };
+        parsedLast = page;
+      }
+      break;
+    }
+    printedChars += separator + printed;
+    pages.push({ page, text });
+    parsedLast = page;
+  }
+  return { pages, parsedLast, cutPage, stoppedByCap };
+}
+
+/** The parsed pages, plus every page the document holds that this parse did not
+ *  read — those outside the requested range, or the tail the budget cut. */
+function documentResult(
+  collected: PageCollect,
+  numPages: number,
+  first: number,
+): ExtractedPdfDocument {
+  const notRead: PdfPageRange[] = [];
+  if (first > 1) notRead.push({ first: 1, last: first - 1 });
+  if (collected.parsedLast < numPages)
+    notRead.push({ first: collected.parsedLast + 1, last: numPages });
+  return {
+    pages: collected.pages,
+    numPages,
+    ...(notRead.length ? { notRead } : {}),
+    ...(collected.stoppedByCap ? { stoppedByCap: true } : {}),
+    ...(collected.cutPage ? { cutPage: collected.cutPage } : {}),
+  };
+}
+
+function isPasswordException(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    error.name === 'PasswordException'
+  );
+}
+
+/** The error a failed parse becomes: a cancelled read, an encrypted PDF, or a
+ *  parse error quoting what pdf.js said. A page-range refusal is not a parse
+ *  failure and goes out unchanged. */
+function pdfFailure(error: unknown, abortSignal: AbortSignal | undefined): Error {
+  if (error instanceof PdfPageRangeError) return error;
+  if (abortSignal?.aborted) return new Error('PDF parsing cancelled.');
+  if (isPasswordException(error))
+    return new Error('PDF is encrypted; encrypted PDFs are unsupported.');
+  return new Error(`PDF parse error: ${error instanceof Error ? error.message : String(error)}`);
+}
+
 export async function extractPdfPages(
   bytes: Uint8Array,
   abortSignal?: AbortSignal,
@@ -73,75 +185,20 @@ export async function extractPdfPages(
     logDetachedRejection(loading.destroy(), 'documents: close a parsed PDF document');
   };
   abortSignal?.addEventListener('abort', onAbort, { once: true });
-  let document: Awaited<typeof loading.promise> | undefined;
+  let document: PdfDocument | undefined;
   try {
     document = await loading.promise;
     const numPages = document.numPages;
-    const first = options.pages?.first ?? 1;
-    const last = options.pages?.last ?? numPages;
-    if (first < 1 || last > numPages || last < first) {
-      throw new PdfPageRangeError(
-        `PDF pages ${first}-${last} are outside this document's 1-${numPages} range.`,
-      );
-    }
-    const pages: ExtractedPdfPage[] = [];
-    let parsedLast = first - 1;
-    let cutPage: { page: number; keptChars: number } | undefined;
-    /** Exact length of what `readPdf` will print for the pages kept, note excluded. */
-    let printedChars = 0;
-    let stoppedByCap = false;
+    const { first, last } = checkedRange(options, numPages);
     // Reserve room for the trailing note before accepting pages, so the cap includes the full result.
     const bodyBudget =
       options.maxTextChars === undefined
         ? undefined
         : options.maxTextChars - OMISSION_NOTE_RESERVE_CHARS;
-    for (let page = first; page <= last; page++) {
-      if (abortSignal?.aborted) throw new Error('PDF parsing cancelled.');
-      const content = await (await document.getPage(page)).getTextContent();
-      const text = content.items
-        .map((item) => ('str' in item ? item.str : ''))
-        .join(' ')
-        .trim();
-      const separator = pages.length === 0 ? 0 : 1;
-      const printed = pagePrinted(page, text).length;
-      if (bodyBudget !== undefined && printedChars + separator + printed > bodyBudget) {
-        stoppedByCap = true;
-        // Omit pages that do not fit so the note can direct the next read; truncate only the first page to avoid an empty answer.
-        const headerLength = `--- page ${page} ---\n`.length;
-        if (pages.length === 0 && bodyBudget > headerLength) {
-          const body = pageBody(page, text).slice(0, bodyBudget - headerLength);
-          pages.push({ page, text: body });
-          cutPage = { page, keptChars: body.length };
-          parsedLast = page;
-        }
-        break;
-      }
-      printedChars += separator + printed;
-      pages.push({ page, text });
-      parsedLast = page;
-    }
-    const notRead: PdfPageRange[] = [];
-    if (first > 1) notRead.push({ first: 1, last: first - 1 });
-    if (parsedLast < numPages) notRead.push({ first: parsedLast + 1, last: numPages });
-    return {
-      pages,
-      numPages,
-      ...(notRead.length ? { notRead } : {}),
-      ...(stoppedByCap ? { stoppedByCap: true } : {}),
-      ...(cutPage ? { cutPage } : {}),
-    };
+    const collected = await collectPages(document, first, last, bodyBudget, abortSignal);
+    return documentResult(collected, numPages, first);
   } catch (error) {
-    if (error instanceof PdfPageRangeError) throw error;
-    if (abortSignal?.aborted) throw new Error('PDF parsing cancelled.');
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'name' in error &&
-      error.name === 'PasswordException'
-    )
-      throw new Error('PDF is encrypted; encrypted PDFs are unsupported.');
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`PDF parse error: ${message}`);
+    throw pdfFailure(error, abortSignal);
   } finally {
     if (document) await document.destroy();
     else await loading.destroy();
