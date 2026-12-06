@@ -108,7 +108,7 @@ const ExchangeEventSchema = z
     workspace: z.string(),
     from: z.string(),
     type: z.string(),
-    state: z.string(),
+    state: z.custom<ExchangeState>((v) => typeof v === 'string'),
   })
   .passthrough();
 
@@ -117,10 +117,7 @@ function parseEventLine(line: string): ExchangeEvent | undefined {
   const json = parseJson(line);
   if (!json.ok) return undefined; // torn or malformed: dropped on read (tolerant parse)
   const parsed = ExchangeEventSchema.safeParse(json.value);
-  // The assertion widens `state` from `string` to `ExchangeState` and re-adds
-  // the keys the row carried beyond the required set; every field a reader
-  // dereferences has been checked to be there and of the right type.
-  return parsed.success ? (parsed.data as ExchangeEvent) : undefined;
+  return parsed.success ? parsed.data : undefined;
 }
 
 /**
@@ -187,7 +184,8 @@ export function appendEvent(
       // exchange back to a live one.
       const prior = existing.filter((e) => e.exchangeId === event.exchangeId);
       if (prior.length > 0) {
-        const current = deriveLatestState(prior) as ExchangeState;
+        const current = deriveLatestState(prior);
+        if (current === undefined) throw new Error(`Missing derived state for ${event.exchangeId}`);
         const isWakeAfterVerdict =
           event.type === 'wake' &&
           event.eventId === `wake-${event.exchangeId}` &&
@@ -324,7 +322,8 @@ export function compact(
       const terminal: { id: string; lastTs: number }[] = [];
       for (const [id, s] of allStates) {
         if (isTerminal(s)) {
-          const evs = allGroups.get(id) as ExchangeEvent[];
+          const evs = allGroups.get(id);
+          if (!evs) continue;
           terminal.push({ id, lastTs: Math.max(...evs.map((e) => e.ts)) });
         }
       }

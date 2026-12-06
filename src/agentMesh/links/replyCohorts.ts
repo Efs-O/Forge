@@ -77,7 +77,15 @@ export type ReplyCohort = Omit<z.infer<typeof replyCohortSchema>, 'end'> & { end
 
 /** Shape parse plus the rules a shape parse cannot state. */
 export function assertReplyCohort(value: unknown): ReplyCohort {
-  const cohort = replyCohortSchema.parse(value) as ReplyCohort;
+  const parsed = replyCohortSchema.parse(value);
+  const cohort: ReplyCohort = {
+    ...parsed,
+    end: {
+      kind: parsed.end.kind,
+      ...(parsed.end.error !== undefined ? { error: parsed.end.error } : {}),
+      ...(parsed.end.finalText !== undefined ? { finalText: parsed.end.finalText } : {}),
+    },
+  };
   const seen = new Set<string>();
   for (const member of cohort.members) {
     if (seen.has(member.exchangeId))

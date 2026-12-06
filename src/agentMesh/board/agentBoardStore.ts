@@ -68,7 +68,13 @@ function parseEvent(line: string, file: string): AgentBoardEvent | undefined {
     log.warn(`[agentBoard] line in ${file} is not a board event and was ignored`);
     return undefined;
   }
-  return parsed.data as AgentBoardEvent;
+  const { title, body, to, ...rest } = parsed.data;
+  return {
+    ...rest,
+    ...(title !== undefined ? { title } : {}),
+    ...(body !== undefined ? { body } : {}),
+    ...(to !== undefined ? { to } : {}),
+  };
 }
 
 // serialising chain: board writes run one at a time per host, whatever chat posts.

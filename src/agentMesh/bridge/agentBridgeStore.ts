@@ -55,7 +55,11 @@ export class AgentBridgeStore {
   private file(kind: 'records' | 'outgoing', id: string): string {
     return path.join(this.directory, kind, `${BridgeId.parse(id)}.json`);
   }
-  private read<T>(kind: 'records' | 'outgoing', id: string, schema: z.ZodType<T>): T | undefined {
+  private read<T extends { id: string; pair_id: string }>(
+    kind: 'records' | 'outgoing',
+    id: string,
+    schema: z.ZodType<T>,
+  ): T | undefined {
     let raw: string;
     try {
       raw = fs.readFileSync(this.file(kind, id), 'utf8');
@@ -64,8 +68,7 @@ export class AgentBridgeStore {
       throw e;
     }
     const r = schema.parse(parseJsonValue(raw));
-    const identity = r as { id: string; pair_id: string };
-    if (identity.id !== id || identity.pair_id !== this.pairId)
+    if (r.id !== id || r.pair_id !== this.pairId)
       throw new Error('Bridge record filename/pair mismatch.');
     return r;
   }

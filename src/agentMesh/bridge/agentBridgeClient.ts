@@ -52,7 +52,7 @@ export class AgentBridgeClient {
       );
     return value;
   }
-  private async request<T>(
+  private async request<T extends { pair_id: string; machine: string; workspace_id: string }>(
     method: string,
     route: string,
     schema: z.ZodType<T>,
@@ -118,12 +118,11 @@ export class AgentBridgeClient {
         );
       }
       const result = schema.parse(parsed);
-      const identity = result as { pair_id: string; machine: string; workspace_id: string };
       if (
-        identity.pair_id !== context.pairing.pair_id ||
-        identity.machine !== context.config.peer!.machine ||
-        identity.workspace_id !==
-          (identity.machine === 'desktop'
+        result.pair_id !== context.pairing.pair_id ||
+        result.machine !== context.config.peer!.machine ||
+        result.workspace_id !==
+          (result.machine === 'desktop'
             ? context.pairing.desktop_workspace
             : context.pairing.laptop_workspace)
       )

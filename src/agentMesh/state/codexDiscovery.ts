@@ -14,6 +14,25 @@ import {
 } from '../../cliAgents/jsonRpcStdio';
 import { logDetachedRejection } from '../../util/detachedPromise';
 
+const ThreadReadResultSchema = z.object({
+  thread: z.object({ id: z.string() }),
+});
+
+const ThreadListResultSchema = z.object({
+  next_cursor: z.unknown().optional(),
+  nextCursor: z.unknown().optional(),
+  cursor: z.unknown().optional(),
+  data: z.array(z.unknown()).optional(),
+});
+
+const DiscoveredThreadItemSchema = z.object({
+  id: z.string(),
+  cwd: z.string(),
+  name: z.unknown().optional(),
+  preview: z.unknown().optional(),
+  updatedAt: z.unknown().optional(),
+});
+
 /** Discovers live Codex threads through a short-lived app-server using `thread/list` or `thread/read`. This independent path does not block the existing Forge-owned Codex flow. */
 
 export interface DiscoveredThread {
@@ -125,14 +144,7 @@ export class CodexDiscovery {
     return this.withServer(async () => {
       try {
         const result = await this.request('thread/read', { threadId });
-        const value =
-          result && typeof result === 'object' ? (result as Record<string, unknown>) : undefined;
-        const thread = value?.['thread'];
-        if (
-          thread &&
-          typeof thread === 'object' &&
-          typeof (thread as Record<string, unknown>)['id'] === 'string'
-        ) {
+        if (ThreadReadResultSchema.safeParse(result).success) {
           return true;
         }
         // Only -32600 means the thread is gone; any other answer is unknown.
@@ -215,29 +227,27 @@ export class CodexDiscovery {
 
   /** The next-page cursor from a `thread/list` response, when present. */
   private nextCursor(result: unknown): string | undefined {
-    const value =
-      result && typeof result === 'object' ? (result as Record<string, unknown>) : undefined;
-    if (!value) return undefined;
-    const next = value['next_cursor'] ?? value['nextCursor'] ?? value['cursor'];
+    const parsed = ThreadListResultSchema.safeParse(result);
+    if (!parsed.success) return undefined;
+    const next = parsed.data.next_cursor ?? parsed.data.nextCursor ?? parsed.data.cursor;
     return typeof next === 'string' && next ? next : undefined;
   }
 
   private parseThreads(result: unknown): DiscoveredThread[] {
-    const value =
-      result && typeof result === 'object' ? (result as Record<string, unknown>) : undefined;
-    const data = value?.['data'];
-    if (!Array.isArray(data)) return [];
+    const parsed = ThreadListResultSchema.safeParse(result);
+    const data = parsed.success ? parsed.data.data : undefined;
+    if (!data) return [];
     const out: DiscoveredThread[] = [];
     for (const raw of data) {
-      if (!raw || typeof raw !== 'object') continue;
-      const t = raw as Record<string, unknown>;
-      if (typeof t['id'] !== 'string' || typeof t['cwd'] !== 'string') continue;
+      const item = DiscoveredThreadItemSchema.safeParse(raw);
+      if (!item.success) continue;
+      const t = item.data;
       out.push({
-        id: t['id'],
-        cwd: t['cwd'],
-        ...(typeof t['name'] === 'string' ? { name: t['name'] } : {}),
-        ...(typeof t['preview'] === 'string' ? { preview: t['preview'] } : {}),
-        ...(typeof t['updatedAt'] === 'number' ? { updatedAt: t['updatedAt'] } : {}),
+        id: t.id,
+        cwd: t.cwd,
+        ...(typeof t.name === 'string' ? { name: t.name } : {}),
+        ...(typeof t.preview === 'string' ? { preview: t.preview } : {}),
+        ...(typeof t.updatedAt === 'number' ? { updatedAt: t.updatedAt } : {}),
       });
     }
     return out;

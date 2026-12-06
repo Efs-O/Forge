@@ -1,4 +1,5 @@
 import { AgentInbox, type InboxMessageOptions } from '../bus/agentInbox';
+import type { AdmissionSettle } from './agentAdmissionReceipt';
 import type { MidTurnTellDrain } from '../../agent/MidTurnTellDrain';
 import type {
   HostActivity,
@@ -11,7 +12,7 @@ import type { ForgeRequestOutcome } from '../../sidebar/turn/turnOutcome';
 import { subscribeConversationSettled } from '../../chat/workerChatWake';
 import { submitBusMessage } from '../../vscode/agentBusSubmission';
 
-interface BridgeInboxOptions extends InboxMessageOptions {
+interface BridgeMeta {
   finishBridge?(outcome: ForgeRequestOutcome): void;
   internalBridgeReply?: boolean;
 }
@@ -25,7 +26,8 @@ interface Pending {
 export class AgentBridgeNativeInbox {
   private readonly inbox: AgentInbox;
   private readonly pending = new Set<Pending>();
-  private readonly claimed = new Map<string, BridgeInboxOptions[]>();
+  private readonly claimed = new Map<string, BridgeMeta[]>();
+  private readonly bridgeMeta = new WeakMap<AdmissionSettle, BridgeMeta>();
   private readonly subscription: { dispose(): void };
   private disposed = false;
   constructor(
@@ -48,8 +50,8 @@ export class AgentBridgeNativeInbox {
       laneOf: target,
       warn: (message) => reportError(new Error(message)),
       submit: async (prompt, options) => {
-        const bridge = options as BridgeInboxOptions;
-        const end = bridge.internalBridgeReply
+        const bridge = options?.onAdmission ? this.bridgeMeta.get(options.onAdmission) : undefined;
+        const end = bridge?.internalBridgeReply
           ? await this.sendReply(target(options), prompt, () =>
               options?.onAdmission?.({ kind: 'admitted' }),
             )
@@ -64,7 +66,7 @@ export class AgentBridgeNativeInbox {
             : end.kind === 'completed'
               ? { kind: 'completed', finalText: end.finalText ?? '' }
               : { kind: end.kind, ...(end.finalText ? { finalText: end.finalText } : {}) };
-        bridge.finishBridge?.(outcome);
+        bridge?.finishBridge?.(outcome);
         return end;
       },
     });
@@ -73,7 +75,12 @@ export class AgentBridgeNativeInbox {
       async (conversationId) => {
         if (this.disposed) return { messages: [] };
         const claimed = this.inbox.claimMidTurn(conversationId, target, { unattended: false });
-        const items = claimed.map((item) => item.options as BridgeInboxOptions);
+        const items = claimed.flatMap((item) => {
+          const meta = item.options?.onAdmission
+            ? this.bridgeMeta.get(item.options.onAdmission)
+            : undefined;
+          return meta ? [meta] : [];
+        });
         this.claimed.set(conversationId, [...(this.claimed.get(conversationId) ?? []), ...items]);
         return {
           messages: claimed.map((item) => ({
@@ -117,21 +124,24 @@ export class AgentBridgeNativeInbox {
         },
       };
       this.pending.add(pending);
-      const options: BridgeInboxOptions = {
-        targetConversationId: conversationId,
+      const onAdmission: AdmissionSettle = (admission) => {
+        if (settled) return;
+        if (admission.kind === 'admitted') {
+          pending.admitted = true;
+          hooks.onStarted?.();
+        } else if (admission.kind === 'claimed') {
+          pending.admitted = true;
+          hooks.onClaimed?.();
+        } else if (admission.kind === 'refused')
+          pending.finish({ kind: 'failed', error: admission.error });
+      };
+      this.bridgeMeta.set(onAdmission, {
         ...(hooks.internal ? { internalBridgeReply: true } : {}),
         finishBridge: pending.finish,
-        onAdmission: (admission) => {
-          if (settled) return;
-          if (admission.kind === 'admitted') {
-            pending.admitted = true;
-            hooks.onStarted?.();
-          } else if (admission.kind === 'claimed') {
-            pending.admitted = true;
-            hooks.onClaimed?.();
-          } else if (admission.kind === 'refused')
-            pending.finish({ kind: 'failed', error: admission.error });
-        },
+      });
+      const options: InboxMessageOptions = {
+        targetConversationId: conversationId,
+        onAdmission,
       };
       try {
         const accepted = this.inbox.accept(text, 'bridge', false, options);

@@ -142,10 +142,10 @@ export function createAgentBridgeServer(options: AgentBridgeServerOptions): Tail
       // Acceptance survives any later generation/runtime failure. Never report a
       // preaccept refusal after the durable record exists, even when dispatch throws.
       if (route === 'POST /send' && body && typeof body === 'object') {
-        const id = BridgeId.safeParse((body as Record<string, unknown>)['request_id']);
-        if (id.success) {
+        const parsedId = z.object({ request_id: BridgeId }).safeParse(body);
+        if (parsedId.success) {
           try {
-            accepted ||= options.store.get(id.data) !== undefined;
+            accepted ||= options.store.get(parsedId.data.request_id) !== undefined;
           } catch {
             accepted = true;
           }

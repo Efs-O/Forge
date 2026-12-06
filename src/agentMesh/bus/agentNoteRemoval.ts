@@ -246,9 +246,10 @@ function remainingRecords(
   results: readonly NoteRemovalResult[],
 ): NoteFileRecord[] {
   const statuses = new Map(results.map((result) => [result.path, result.status] as const));
-  return records.filter(
-    (record) => !SPENT_STATUSES.has(statuses.get(record.path) as NoteRemovalStatus),
-  );
+  return records.filter((record) => {
+    const status = statuses.get(record.path);
+    return status === undefined || !SPENT_STATUSES.has(status);
+  });
 }
 
 /**

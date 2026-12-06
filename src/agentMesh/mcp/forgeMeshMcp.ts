@@ -50,16 +50,19 @@ type BusRunOptions = {
   busScriptPath: string;
 };
 
+const codexTurnMetaSchema = z.object({
+  'x-codex-turn-metadata': z
+    .object({ session_id: z.string().min(1).optional() })
+    .passthrough()
+    .optional(),
+});
+
 export function callerIdentity(env: NodeJS.ProcessEnv, meta: unknown): CallerIdentity | undefined {
   const claude = env['CLAUDE_CODE_SESSION_ID'];
   if (claude) return { kind: 'claude', sessionId: claude, missing: 'CLAUDE_CODE_SESSION_ID' };
-  const record = typeof meta === 'object' && meta !== null ? (meta as Record<string, unknown>) : {};
-  const codexTurn = record['x-codex-turn-metadata'];
-  const codex =
-    typeof codexTurn === 'object' && codexTurn !== null
-      ? (codexTurn as Record<string, unknown>)['session_id']
-      : undefined;
-  if (typeof codex === 'string' && codex.length > 0)
+  const parsed = codexTurnMetaSchema.safeParse(meta);
+  const codex = parsed.success ? parsed.data['x-codex-turn-metadata']?.session_id : undefined;
+  if (codex)
     return { kind: 'codex', sessionId: codex, missing: 'x-codex-turn-metadata.session_id' };
   return undefined;
 }

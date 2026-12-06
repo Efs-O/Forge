@@ -75,6 +75,12 @@ function firstLine(text: string): string {
   return '';
 }
 
+function readStreamText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (Buffer.isBuffer(value)) return value.toString('utf8');
+  return '';
+}
+
 /** Run `git -C <root> <args>` and report what it said. Never throws: the
  *  caller's answer for a git that is not there is a skip reason, not a crash
  *  during activation. */
@@ -88,22 +94,21 @@ function runGit(root: string, args: readonly string[]): GitRun {
     });
     return { status: 0, stdout };
   } catch (error) {
-    const run = error as NodeJS.ErrnoException & {
-      status?: number | null;
-      stdout?: string | Buffer;
-      stderr?: string | Buffer;
-    };
+    const record = typeof error === 'object' && error !== null ? error : undefined;
+    const status = record && 'status' in record ? record.status : undefined;
     // A number is git's own exit code: it ran and answered. Anything else means
     // the process never gave one — `ENOENT` (no git on PATH) or a killed timeout.
-    if (typeof run.status === 'number') {
-      return { status: run.status, stdout: typeof run.stdout === 'string' ? run.stdout : '' };
+    if (typeof status === 'number') {
+      const stdout = record && 'stdout' in record ? record.stdout : undefined;
+      return { status, stdout: typeof stdout === 'string' ? stdout : '' };
     }
-    const raw = run.stderr;
-    const stderr = typeof raw === 'string' ? raw : (raw?.toString('utf8') ?? '');
+    const stderr = record && 'stderr' in record ? readStreamText(record.stderr) : '';
+    const message =
+      record && 'message' in record && typeof record.message === 'string' ? record.message : '';
     return {
       status: -1,
       stdout: '',
-      failed: firstLine(stderr) || firstLine(run.message ?? '') || 'git did not run',
+      failed: firstLine(stderr) || firstLine(message) || 'git did not run',
     };
   }
 }
