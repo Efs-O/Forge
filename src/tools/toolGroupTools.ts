@@ -105,13 +105,16 @@ function withResultSchemas(
   const withSchema = offered.filter((name) => catalog.has(name));
   const refused = offered.filter((name) => !catalog.has(name));
   const lines = withSchema
-    .map((name) => {
-      const def = catalog.get(name)!;
-      return JSON.stringify({
-        name: def.function.name,
-        description: def.function.description,
-        parameters: def.function.parameters,
-      });
+    .flatMap((name) => {
+      const def = catalog.get(name);
+      if (!def) return [];
+      return [
+        JSON.stringify({
+          name: def.function.name,
+          description: def.function.description,
+          parameters: def.function.parameters,
+        }),
+      ];
     })
     .join('\n');
   return [

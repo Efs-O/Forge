@@ -391,9 +391,18 @@ function parseOperations(value: unknown): LineEditOperation[] {
     const suppliedEnd = hasEnd
       ? requireInteger(record['end_line'], `operation ${index + 1} end_line`)
       : undefined;
+    const startLine =
+      suppliedStart ??
+      (suppliedEnd !== undefined ? suppliedEnd - expectedLines.length + 1 : undefined);
+    const endLine =
+      suppliedEnd ??
+      (suppliedStart !== undefined ? suppliedStart + expectedLines.length - 1 : undefined);
+    if (startLine === undefined || endLine === undefined) {
+      throw new Error(`apply_line_edits: operation ${index + 1} is missing start_line or end_line`);
+    }
     return {
-      start_line: suppliedStart ?? suppliedEnd! - expectedLines.length + 1,
-      end_line: suppliedEnd ?? suppliedStart! + expectedLines.length - 1,
+      start_line: startLine,
+      end_line: endLine,
       expected_text: expectedText,
       replacement_text: replacementText,
     };

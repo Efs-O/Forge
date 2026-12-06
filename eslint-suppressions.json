@@ -1399,11 +1399,6 @@
       "count": 1
     }
   },
-  "src/tools/agentBoardTools.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
   "src/tools/argumentAliases.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -1446,9 +1441,6 @@
     }
   },
   "src/tools/builtinTools.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     },
@@ -1494,9 +1486,6 @@
     }
   },
   "src/tools/editMatch.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
     "complexity": {
       "count": 1
     }
@@ -1541,9 +1530,6 @@
     }
   },
   "src/tools/gitReadTool.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     },
@@ -1712,9 +1698,6 @@
     }
   },
   "src/tools/readFileTool.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     }
@@ -1826,9 +1809,6 @@
     }
   },
   "src/tools/structuredEditTool.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 4
     },
@@ -1844,11 +1824,6 @@
   "src/tools/toolErrorText.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
-    }
-  },
-  "src/tools/toolGroupTools.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/tools/toolResultTools.ts": {

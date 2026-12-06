@@ -51,6 +51,13 @@ function readAppendSnapshot(filePath: string): AppendFileSnapshot {
   }
 }
 
+function requireAppendSnapshot<T>(snapshot: T | undefined): T {
+  if (!snapshot) {
+    throw new Error('write_file: append snapshot missing.');
+  }
+  return snapshot;
+}
+
 export function makeWriteFileTool(
   extraRoots: () => readonly string[] = () => [],
   lengthWarning: FileLengthWarningGetter = () => undefined,
@@ -126,7 +133,7 @@ export function makeWriteFileTool(
         // Preserve append semantics while using the same lock-aware atomic save
         // path as overwrite. The decoded text chooses EOL; the original bytes
         // remain untouched, including when the file is not valid UTF-8.
-        const snapshot = appendSnapshot!;
+        const snapshot = requireAppendSnapshot(appendSnapshot);
         const appended = Buffer.concat([snapshot.bytes, Buffer.from(converted.content, 'utf8')]);
         guardTipsWrite(filePath, appended.toString('utf8'), snapshot.text ?? '');
         let contentionNote = '';

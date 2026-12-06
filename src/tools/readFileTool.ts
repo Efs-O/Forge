@@ -133,8 +133,8 @@ export function makeReadFileTool(deps: ReadFileDeps = {}): RegisteredTool {
     permission: 'read',
     approval: (args) => {
       const rawPath = args['file_path'];
-      if (typeof rawPath !== 'string' || secretPatternOf(rawPath) === undefined) return undefined;
-      const pattern = secretPatternOf(rawPath)!;
+      const pattern = typeof rawPath === 'string' ? secretPatternOf(rawPath) : undefined;
+      if (typeof rawPath !== 'string' || pattern === undefined) return undefined;
       // A single secret file is a file a chat rule can name, so this card can
       // be answered once for it; a path with no stable key stays unkeyable.
       const approvalKey = secretApprovalKeyFor(rawPath, resolveWorkspacePath, deps);

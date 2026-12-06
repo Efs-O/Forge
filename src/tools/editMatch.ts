@@ -129,7 +129,7 @@ export function findIndentShiftedMatch(
 
   const newLines = newStr.replace(/\r\n?/gu, '\n').split('\n');
   const indents = [...window.map((span) => span.text), ...needle, ...newLines]
-    .map((line) => /^[ \t]*/u.exec(line)![0])
+    .map((line) => leadingIndent(line))
     .join('');
   const kind = indents[0];
   if (kind !== undefined && [...indents].some((ch) => ch !== kind)) return undefined;
@@ -154,7 +154,7 @@ export function findIndentShiftedMatch(
     .join('\n');
 
   const index = window[0].start;
-  const end = trailingNewline ? spans[start + needle.length].start : window.at(-1)!.end;
+  const end = trailingNewline ? spans[start + needle.length].start : window[window.length - 1].end;
   return { index, length: end - index, newStr: shifted, line: start + 1, shift };
 }
 
@@ -178,8 +178,16 @@ function lineSpans(content: string): LineSpan[] {
   return spans;
 }
 
+function leadingIndent(line: string): string {
+  const match = /^[ \t]*/u.exec(line);
+  if (!match) {
+    throw new Error('leadingIndent: regex failed to match.');
+  }
+  return match[0];
+}
+
 function indentWidth(line: string): number {
-  return /^[ \t]*/u.exec(line)![0].length;
+  return leadingIndent(line).length;
 }
 
 /** The line ending the file mostly uses, so inserted text matches its neighbours. */

@@ -69,6 +69,7 @@ export function makeAgentBoardTools(options: AgentBoardToolOptions): RegisteredT
         id: senderId,
         name: options.getChatTitle?.(senderId) || senderId,
       };
+      const wake = options.wake;
       const result = await postToAgentBoard(
         store,
         {
@@ -79,9 +80,7 @@ export function makeAgentBoardTools(options: AgentBoardToolOptions): RegisteredT
           from,
         },
         {
-          ...(options.wake
-            ? { wake: (target: string, text: string) => options.wake!(target, text, context) }
-            : {}),
+          ...(wake ? { wake: (target: string, text: string) => wake(target, text, context) } : {}),
           ...(options.notifyOwner ? { notifyOwner: options.notifyOwner } : {}),
         },
       );
