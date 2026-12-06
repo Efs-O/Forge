@@ -135,13 +135,18 @@ export function shellWakePlan(
 }
 
 /** What the child process sees: the bundled ripgrep and (on Windows) Git Bash on
- *  PATH, the conversation this call belongs to, and no interactive git prompts. */
+ *  PATH, the conversation this call belongs to, and no interactive git prompts.
+ *  It also says how the call runs, so a script can tell it: `FORGE_SHELL_TIMEOUT_MS`
+ *  is the call's kill timer (only when a number is passed) and `FORGE_SHELL_BACKGROUND=1`
+ *  marks a detached run (only when `background` is true). The CI-hold wait reads both. */
 export function shellEnvironment(input: {
   env?: NodeJS.ProcessEnv | undefined;
   ripgrepDir?: (() => string | undefined) | undefined;
   platform: NodeJS.Platform;
   gitBash: () => string | undefined;
   conversationId: string | undefined;
+  timeoutMs?: number | undefined;
+  background?: boolean | undefined;
 }): NodeJS.ProcessEnv {
   return {
     ...withPathEntry(
@@ -150,6 +155,10 @@ export function shellEnvironment(input: {
       'prepend',
     ),
     ...(input.conversationId ? { FORGE_CONVERSATION_ID: input.conversationId } : {}),
+    ...(typeof input.timeoutMs === 'number'
+      ? { FORGE_SHELL_TIMEOUT_MS: String(input.timeoutMs) }
+      : {}),
+    ...(input.background === true ? { FORGE_SHELL_BACKGROUND: '1' } : {}),
     GIT_TERMINAL_PROMPT: '0',
   };
 }

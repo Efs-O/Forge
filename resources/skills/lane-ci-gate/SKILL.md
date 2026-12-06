@@ -77,7 +77,8 @@ Forge tells you the call you were in was cancelled. Then:
    the lock is free, for at most 9 minutes. It uses no model work.
 3. On `STILL HELD`: run the same command again as your next tool call, with no
    other work in between.
-4. On `go ahead`: re-run the call that was interrupted if it is still needed, and
+4. On `NOT HOLDING`: run the same command again, in the foreground with shell timeout 600000, as your next tool call.
+5. On `go ahead`: re-run the call that was interrupted if it is still needed, and
    continue your task.
 
 Never start your own gate while you hold, and never delete the lock file. The

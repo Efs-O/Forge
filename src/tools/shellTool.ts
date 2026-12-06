@@ -205,6 +205,11 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
         platform,
         gitBash,
         conversationId: context?.conversationId,
+        background: plan.background,
+        // Same rule as the kill timer below: a background call without a named
+        // timeout tells its child nothing, and the wait then uses its own limit.
+        timeoutMs:
+          plan.background && typeof args['timeout'] !== 'number' ? undefined : plan.timeout,
       });
       if (plan.background)
         return runShellInBackground({

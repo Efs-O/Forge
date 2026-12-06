@@ -1,5 +1,14 @@
 // Lanes: block (without model work) until no gate holds the machine CI lock.
-// Usage: node "<this skill folder>/scripts/wait-ci-free.mjs" [maxMinutes=9] [--lock <path>]
+// Usage: node "<this skill folder>/scripts/wait-ci-free.mjs" [maxMinutes=9] [--lock <path>] [--grace-ms <n>]
+//
+// Forge's shell tool tells the child how it runs: FORGE_SHELL_BACKGROUND=1 for a
+// detached run, FORGE_SHELL_TIMEOUT_MS for the call's kill timer.
+// - Background: the chat was not holding (a wait run detached returns at once and
+//   the chat keeps working), so the script prints NOT HOLDING and exits without
+//   waiting; the chat runs it again in the foreground.
+// - Foreground with a shell timeout: the wait stops 15 s before that timeout, so
+//   it prints its own STILL HELD line instead of being killed by the shell.
+// Without either variable (a plain terminal, or Claude Code) it waits as before.
 //
 // The default stays under the 10-minute foreground limit of Forge's shell tool
 // (600,000 ms): a longer shell timeout makes the tool run the wait in the
@@ -8,7 +17,8 @@
 // calls this again.
 //
 // A steer arrives before the steering chat's gate takes the lock, so a free
-// lock at the start is not trusted: wait up to GRACE_MS for it to appear.
+// lock at the start is not trusted: wait up to the grace period (90 s, or
+// --grace-ms for tests, never longer than the limit) for it to appear.
 //
 // The lock path comes from --lock, then FORGE_CI_LOCK_PATH, then the OS temp
 // folder, so a repo whose CI lock script writes it elsewhere can be waited on
@@ -17,12 +27,27 @@ import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const NOT_HOLDING =
+  'NOT HOLDING: this wait ran in the background, so you were not on hold. Run it again now ' +
+  'as a foreground call with shell timeout 600000 and no run_in_background, and do no other work first.';
+
+if (process.env.FORGE_SHELL_BACKGROUND === '1') {
+  console.log(NOT_HOLDING);
+  process.exit(0);
+}
+
 const args = process.argv.slice(2);
 let lockArg;
+let graceArg;
 const positional = [];
 for (let index = 0; index < args.length; index += 1) {
   if (args[index] === '--lock') {
     lockArg = args[index + 1];
+    index += 1;
+    continue;
+  }
+  if (args[index] === '--grace-ms') {
+    graceArg = Number(args[index + 1]);
     index += 1;
     continue;
   }
@@ -35,8 +60,17 @@ const lockPath =
   join(tmpdir(), 'forge-ci.lock');
 // A non-numeric limit would compare false forever, so it falls back to the default.
 const maxMinutes = Number(positional[0] ?? 9);
-const maxMs = (Number.isFinite(maxMinutes) ? maxMinutes : 9) * 60_000;
+let maxMs = (Number.isFinite(maxMinutes) ? maxMinutes : 9) * 60_000;
+// The shell's kill timer ends the call, so stop 15 s before it, with a 5 s floor.
+const shellTimeout = Number(process.env.FORGE_SHELL_TIMEOUT_MS);
+if (Number.isFinite(shellTimeout) && shellTimeout > 0)
+  maxMs = Math.min(maxMs, Math.max(5_000, shellTimeout - 15_000));
 const GRACE_MS = 90_000;
+const graceMs = Math.min(
+  Number.isFinite(graceArg) && graceArg >= 0 ? graceArg : GRACE_MS,
+  maxMs,
+);
+const graceSeconds = Number((graceMs / 1000).toFixed(1));
 const start = Date.now();
 
 function pidAlive(pid) {
@@ -87,8 +121,8 @@ function check() {
     console.log(`ci lock free after ${minutes()} min: go ahead`);
     process.exit(0);
   }
-  if (Date.now() - start > GRACE_MS) {
-    console.log('ci lock free (no gate took it within 90 s): go ahead');
+  if (Date.now() - start > graceMs) {
+    console.log(`ci lock free (no gate took it within ${graceSeconds} s): go ahead`);
     process.exit(0);
   }
 }
