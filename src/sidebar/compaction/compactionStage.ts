@@ -75,16 +75,11 @@ export type CompactionStageResult =
       repairedSections: string[];
     };
 
-export async function runCompactionStage(
+function buildCompactionHostContext(
   input: CompactionStageInput,
-): Promise<CompactionStageResult> {
-  const { deps, conv, pending, split, beforeChars, modelMax, thinkingTokens } = input;
-  // Derived from the snapshot, NOT from conv.messages.length after the await.
-  // Reading the length afterwards put every message appended during the
-  // summarization behind the cut: absent from the summary (snapshotted before)
-  // and sliced away by applyCompactionWindow — visible in the transcript,
-  // invisible to the model.
-  const fromIndex = input.from + split.tailStart;
+  fromIndex: number,
+): CompactionHostContext {
+  const { deps, conv, pending, split } = input;
   const hostContext = new CompactionHostContext({
     previous: conv.compaction,
     pending,
@@ -94,28 +89,19 @@ export async function runCompactionStage(
     memoryKeys: deps.listMemoryKeys?.() ?? [],
   });
   if (input.repoState !== undefined) hostContext.optional.repoState = input.repoState;
-  const firstRequestExtra = hostContext.firstRequestExtraChars;
-  const budgetAt = (ratio?: number): CompactionBudget =>
-    withFirstRequestAllowance(
-      compactionBudget(
-        reportedContextTokens(conv),
-        beforeChars,
-        modelMax,
-        thinkingTokens,
-        ratio,
-        modelMax,
-      ),
-      firstRequestExtra,
-    );
-  let budget = budgetAt();
-  const tailChars = pending
-    .slice(split.tailStart)
-    .reduce((sum, message) => sum + messageCostChars(message), 0);
+  return hostContext;
+}
 
-  // If even an empty summary cannot shrink this window, skip the model call.
+async function fitStageHostBlock(
+  input: CompactionStageInput,
+  hostContext: CompactionHostContext,
+  budgetAt: (ratio?: number) => CompactionBudget,
+  fitBudget: CompactionBudget,
+  tailChars: number,
+) {
+  const { deps, conv } = input;
   const counter = deps.tokenCountMode?.(conv) ?? (deps.countTokens ? 'count_tokens' : 'estimate');
   const tokenCountEndpoint = deps.tokenCountEndpoint?.(conv);
-  const fitBudget = budget;
   const hostFit = await fitCompactionHostBlock({
     optional: hostContext.optional,
     budget: fitBudget,
@@ -135,9 +121,6 @@ export async function runCompactionStage(
     floorMode: input.floorMode,
     render: () => hostContext.render(conv.messages, tailChars),
   });
-  // Host fitting learns the measured chars/token ratio when token_count is
-  // available. Recompute every allowance from that one ratio, not H alone.
-  budget = budgetAt(hostFit.charsPerToken);
   input.onHostFields({
     hostChars: hostFit.hostChars,
     hostMaxChars: hostFit.hostMaxChars,
@@ -146,8 +129,40 @@ export async function runCompactionStage(
     components: hostFit.components,
     shed: hostFit.shed,
   });
-  if (hostFit.shed.length > 0)
+  if (hostFit.shed.length > 0) {
     log.info(`[compact] shed host facts to fit: ${hostFit.shed.join(', ')}`);
+  }
+  return hostFit;
+}
+
+export async function runCompactionStage(
+  input: CompactionStageInput,
+): Promise<CompactionStageResult> {
+  const { deps, conv, pending, split, beforeChars, modelMax, thinkingTokens } = input;
+  // Derived from the snapshot, NOT from conv.messages.length after the await.
+  const fromIndex = input.from + split.tailStart;
+  const hostContext = buildCompactionHostContext(input, fromIndex);
+  const firstRequestExtra = hostContext.firstRequestExtraChars;
+  const budgetAt = (ratio?: number): CompactionBudget =>
+    withFirstRequestAllowance(
+      compactionBudget(
+        reportedContextTokens(conv),
+        beforeChars,
+        modelMax,
+        thinkingTokens,
+        ratio,
+        modelMax,
+      ),
+      firstRequestExtra,
+    );
+  const tailChars = pending
+    .slice(split.tailStart)
+    .reduce((sum, message) => sum + messageCostChars(message), 0);
+
+  const hostFit = await fitStageHostBlock(input, hostContext, budgetAt, budgetAt(), tailChars);
+  // Host fitting learns the measured chars/token ratio when token_count is
+  // available. Recompute every allowance from that one ratio, not H alone.
+  const budget = budgetAt(hostFit.charsPerToken);
   const floorChars = hostFit.floorChars;
   if (beforeChars >= MIN_WINDOW_CHARS_FOR_FIT_GUARD && floorChars >= beforeChars) {
     log.info(
