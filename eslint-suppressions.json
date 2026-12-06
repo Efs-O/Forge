@@ -57,9 +57,6 @@
     }
   },
   "src/backend/ControlServer.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -71,11 +68,6 @@
   },
   "src/backend/EmbeddingBackend.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/backend/ExternalModelResidencyProbe.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   },
@@ -92,16 +84,6 @@
   "src/backend/LlamaServerArgs.ts": {
     "complexity": {
       "count": 1
-    }
-  },
-  "src/backend/ModelCapabilities.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/backend/ModelStarterEnsure.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "src/backend/ModelStarterServer.ts": {
@@ -137,9 +119,6 @@
     }
   },
   "src/backend/agentExchangeRoute.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -177,16 +156,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/backend/agentWhoText.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/backend/controlHttp.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
     }
   },
   "src/backend/controlStats.ts": {

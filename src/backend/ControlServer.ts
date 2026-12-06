@@ -290,8 +290,11 @@ export class ControlServer implements vscode.Disposable {
     return this.serialize(async () => {
       const resolved = this.resolveBase(model);
       if (!('name' in resolved)) {
-        const body = resolved.body as { error: string; candidates?: string[] };
-        throw new AmbiguousModelError(model, body.candidates ?? []);
+        // The ambiguity refusal is the only EnsureResult body that carries
+        // `candidates` — the success body has none, so the key proves the branch.
+        const body = resolved.body;
+        const candidates = 'candidates' in body ? body.candidates : undefined;
+        throw new AmbiguousModelError(model, candidates ?? []);
       }
       return releaseHold(this.lifecycleContext(), resolved.name);
     });

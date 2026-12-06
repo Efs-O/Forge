@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { errorCode } from '../util/errorCode';
 import { readResponseJson } from '../util/jsonInput';
 import { StrataStatusSchema } from './strataStatus';
 
@@ -193,6 +194,5 @@ async function readJson(
 }
 
 export function isConnectionRefused(error: unknown): boolean {
-  const cause = error instanceof Error ? (error as Error & { cause?: unknown }).cause : undefined;
-  return (cause as { code?: string } | undefined)?.code === 'ECONNREFUSED';
+  return error instanceof Error && errorCode(error.cause) === 'ECONNREFUSED';
 }

@@ -1,6 +1,6 @@
 import type { ModelConfig } from '../config/types';
 import { z } from 'zod';
-import { readResponseJson } from '../util/jsonInput';
+import { isJsonObject, readResponseJson } from '../util/jsonInput';
 
 export interface RuntimeModelCapabilities {
   source: 'runtime' | 'heuristic' | 'unknown';
@@ -70,8 +70,8 @@ function containsHint(value: unknown, hints: readonly string[]): boolean {
   }
   if (typeof value === 'boolean') return value;
   if (Array.isArray(value)) return value.some((entry) => containsHint(entry, hints));
-  if (value && typeof value === 'object') {
-    return Object.entries(value as Record<string, unknown>).some(([key, entry]) => {
+  if (isJsonObject(value)) {
+    return Object.entries(value).some(([key, entry]) => {
       const lowerKey = key.toLowerCase();
       return hints.some((hint) => lowerKey.includes(hint))
         ? Boolean(entry ?? true)

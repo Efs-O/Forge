@@ -9,6 +9,10 @@ import { sendJson } from './controlHttp';
 import { allowed, sessionIdentity } from './agentVerdictRoute';
 
 export type ExchangeReadState = 'running' | 'completed' | 'failed';
+/** `state` here is any string read from the exchange log, so the terminal set is
+ *  widened from the delivery-state union to compare against it: a state the log
+ *  holds that the union does not know is the defect this function raises for. */
+const knownTerminalStates: ReadonlySet<string> = TERMINAL_STATES;
 /**
  * `verdictRetained` is the exchange log's `verdict-<id>` row: proof an answer
  * was written for this exchange. It is deliberately not "the file is still
@@ -26,7 +30,7 @@ export function mapExchangeState(
   detail?: string,
 ): ExchangeReadState {
   if (!state) return 'running';
-  if (!TERMINAL_STATES.has(state as never))
+  if (!knownTerminalStates.has(state))
     throw new Error(`unmapped terminal exchange state: ${state}`);
   if (state === 'completed' && verdictRetained && !detail?.startsWith('turn failed ('))
     return 'completed';

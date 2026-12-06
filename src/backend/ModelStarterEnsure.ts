@@ -267,14 +267,21 @@ export async function ensureForRemote(deps: {
         const result = await ensureModelLoaded(ctx, model);
         if (result.status !== 200) return ensureRefusalToOutcome(result, pool);
         holdTaken = true;
-        const loadedPort = portFromBaseUrl((result.body as { baseUrl: string }).baseUrl);
+        // A 200 carries the baseUrl the model now answers on; one that does not
+        // is refused the same way an unreadable port has always been.
+        const body = result.body;
+        if (!('baseUrl' in body)) {
+          return {
+            status: 502,
+            body: { error: `"${model}" loaded but the response carried no baseUrl` },
+          };
+        }
+        const loadedPort = portFromBaseUrl(body.baseUrl);
         if (loadedPort === null) {
           return {
             status: 502,
             body: {
-              error: `"${model}" loaded but its port could not be read from ${String(
-                (result.body as { baseUrl: string }).baseUrl,
-              )}`,
+              error: `"${model}" loaded but its port could not be read from ${body.baseUrl}`,
             },
           };
         }

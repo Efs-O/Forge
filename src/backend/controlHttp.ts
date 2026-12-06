@@ -1,6 +1,8 @@
+import { z } from 'zod';
 import type * as http from 'http';
 import type { ChatMessage, ToolDefinition } from '../llm/types';
 import { ProxyError, type ChatProxyFn } from '../llm/ControlChatProxy';
+import { isJsonObject } from '../util/jsonInput';
 import { errText } from './httpJson';
 export { errText, readJson, sendJson, bearerTokenMatches } from './httpJson';
 
@@ -42,22 +44,30 @@ interface ParsedChatRequest {
 
 const REASONING_EFFORTS = ['xhigh', 'high', 'medium', 'low', 'none'] as const;
 
+/** Chat bodies cross an HTTP boundary, so the message array is validated by a
+ *  schema rather than asserted: every entry must be an object with a known
+ *  `role`, and `content` — when the client leaves it out, `null`, the wire
+ *  convention for a tool-call-only turn — must be a string, an array of parts,
+ *  or null. Every other key is forwarded untouched, which is also what lets the
+ *  parsed value reach `ChatMessage[]` without an assertion. */
+const chatMessagesSchema = z.array(
+  z
+    .object({
+      role: z.enum(['system', 'user', 'assistant', 'tool']),
+      content: z.union([z.string(), z.array(z.any()), z.null()]).default(null),
+    })
+    .catchall(z.any()),
+);
+
 /** Minimal structural check — tools must be function-typed with a name, never a
  *  free-form blob (CLAUDE.md hard stop). Unknown-shaped entries reject the body. */
 function isToolDefinitionArray(value: unknown): value is ToolDefinition[] {
-  return (
-    Array.isArray(value) &&
-    value.every((t) => {
-      if (typeof t !== 'object' || t === null) return false;
-      const fn = (t as { type?: unknown; function?: unknown }).function;
-      return (
-        (t as { type?: unknown }).type === 'function' &&
-        typeof fn === 'object' &&
-        fn !== null &&
-        typeof (fn as { name?: unknown }).name === 'string'
-      );
-    })
-  );
+  if (!Array.isArray(value)) return false;
+  return value.every((entry: unknown) => {
+    if (!isJsonObject(entry) || entry['type'] !== 'function') return false;
+    const fn = entry['function'];
+    return isJsonObject(fn) && typeof fn['name'] === 'string';
+  });
 }
 
 /** Validate a POST /chat body. Returns the parsed request or an error string
@@ -69,14 +79,14 @@ function parseChatRequest(body: Record<string, unknown>): ParsedChatRequest | st
   if (!Array.isArray(messages) || messages.length === 0) {
     return 'messages must be a non-empty array';
   }
-  const out: ParsedChatRequest = { model, messages: messages as ChatMessage[] };
+  const parsedMessages = chatMessagesSchema.safeParse(messages);
+  if (!parsedMessages.success) return 'messages must be objects with role and content';
+  const out: ParsedChatRequest = { model, messages: parsedMessages.data };
   for (const k of ['temperature', 'top_p', 'max_tokens'] as const) {
     if (typeof body[k] === 'number') out[k] = body[k];
   }
-  const effort = body['reasoning_effort'];
-  if (typeof effort === 'string' && (REASONING_EFFORTS as readonly string[]).includes(effort)) {
-    out.reasoning_effort = effort as 'xhigh' | 'high' | 'medium' | 'low' | 'none';
-  }
+  const effort = REASONING_EFFORTS.find((allowed) => allowed === body['reasoning_effort']);
+  if (effort !== undefined) out.reasoning_effort = effort;
   const stop = body['stop'];
   if (
     typeof stop === 'string' ||
