@@ -11,14 +11,22 @@ function errorDetailFor(obj: Record<string, unknown>, status: unknown): string {
 
 /**
  * One-shot Antigravity CLI (`agy`) adapter used to create or resume a linked
- * session. Invokes `agy -p <task> --output-format json` (plus `--resume`,
- * `--model`, `--effort` when configured) and parses the single JSON object:
+ * session. Invokes `agy -p <task> --output-format json
+ * --dangerously-skip-permissions` (plus `--resume`, `--model`, `--effort` when
+ * configured) and parses the single JSON object:
  * `{"conversation_id":"<uuid>","status":"SUCCESS","response":"..."}`.
+ *
+ * `--dangerously-skip-permissions` and no `--sandbox`: a print-mode run has
+ * nobody to answer a permission prompt, and without the flag agy's terminal is
+ * restricted, so `forge.sh` (the bus and the board) cannot even start its shell
+ * (measured 2026-12-07: exit 1, "InitializeDefaultDrives ... failed", with
+ * neither flag and with `--sandbox`; exit 0 with this flag alone). Antigravity
+ * then runs unrestricted, as the Claude and Codex adapters do.
  */
 export const antigravityAdapter: CliAdapter = {
   name: 'antigravity',
   buildArgs(task, options) {
-    const args = ['-p', task, '--output-format', 'json'];
+    const args = ['-p', task, '--output-format', 'json', '--dangerously-skip-permissions'];
     if (options?.sessionId) args.push('--resume', options.sessionId);
     if (options?.model) args.push('--model', options.model);
     if (options?.effort) args.push('--effort', options.effort);

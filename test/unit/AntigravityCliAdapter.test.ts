@@ -47,12 +47,13 @@ describe('antigravityAdapter', () => {
     expect(inferCliAgentName('/usr/local/bin/antigravity')).toBe('antigravity');
   });
 
-  it('builds one-shot argv with -p, --output-format json, and optional --resume/--model/--effort', () => {
+  it('builds one-shot argv with -p, --output-format json, the permission flag, never --sandbox, and optional --resume/--model/--effort', () => {
     expect(antigravityAdapter.buildArgs('reply with only: ok')).toEqual([
       '-p',
       'reply with only: ok',
       '--output-format',
       'json',
+      '--dangerously-skip-permissions',
     ]);
 
     expect(
@@ -66,6 +67,7 @@ describe('antigravityAdapter', () => {
       'follow up',
       '--output-format',
       'json',
+      '--dangerously-skip-permissions',
       '--resume',
       '4392d5af-5b38-44de-b7e7-d97655d407f1',
       '--model',

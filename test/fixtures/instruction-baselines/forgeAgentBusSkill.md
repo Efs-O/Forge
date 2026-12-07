@@ -93,9 +93,15 @@ can raise it in config), and the linked Forge chat then shows
 The work it had done is lost. A job that can run longer (an audit, a plan review, a large refactor) does not
 go through the relay: run that agent's own CLI directly as a background command, with
 the brief in a file and its result written to a file the brief names, then read that
-file. Antigravity: `agy -p <brief> --model <model> --sandbox
---dangerously-skip-permissions --add-dir <repo> --log-file <log>`; Codex: `codex exec`
-with the prompt on stdin, in its own worktree.
+file. Antigravity: `agy --model <model> --dangerously-skip-permissions --add-dir <repo>
+--log-file <log> --output-format json -p="<prompt>"`, flags first and the prompt
+attached to `-p=`; Codex: `codex exec` with the prompt on stdin, in its own worktree.
+
+Never pass `--sandbox` to `agy`, and never leave out `--dangerously-skip-permissions`:
+either way its terminal is restricted and `forge.sh` fails at once (`InitializeDefaultDrives
+... failed`), so that run can use neither the bus nor the board. When `agy` is not on
+PATH on Windows, it is at `$LOCALAPPDATA/agy/bin/agy.exe`. Tell it in the prompt to
+run `forge.sh` through Git Bash.
 
 ## Cross-machine agent bridge
 

@@ -21,7 +21,9 @@ work back to one coordinator. Work one agent settles alone needs no thread.
 - `board_post` with `thread` adds a post to it; without `thread` it starts one, and
   `title` is then required. `body` holds the post.
 - `to` names who the post is addressed to: a participant id, a Forge chat id, or
-  `owner`. Forge wakes what it names, and the reply says whether it woke.
+  `owner`. Forge wakes a Forge chat and notifies the owner, and the reply says
+  whether it did. A CLI agent (Claude, Codex, Copilot, Antigravity) is never started
+  by a post: ask it with `ask_agent` and name the thread id in the question.
 
 ## Waiting
 

@@ -6,7 +6,19 @@
 invalid or non-positive PIDs instead of treating them as live windows.
 First-run trust switches now use typed per-key setters instead of untyped
 casts, lowering accepted lint exceptions from 18 to 16 without hydrating
-default policy keys onto configs.
+default policy keys onto configs. An Antigravity agent that Forge starts
+through the relay (`forge.sh send ... antigravity`, `ask_agent`) can now run
+shell commands, so it can message Forge and post to the agent board: Forge
+starts it with `--dangerously-skip-permissions`, as it already starts Claude
+and Codex unrestricted. Before, its terminal was restricted and every
+`forge.sh` call failed.
+
+**Changed.** The `forge-board` and `forge-agent-bus` skills now say that a
+board post never starts a CLI agent, and give the command that brings one
+onto a thread. The Antigravity command no longer carries `--sandbox`, which
+blocked the bus and the board. (Shipped in 0.17.252 without a line: the
+headless relay timeout is a setting, `agent_links.headless_timeout_ms`, 45
+minutes by default.)
 
 ## 0.17.252
 
