@@ -39,7 +39,8 @@ describe('arch-graph', () => {
       'src/llm/client.ts': "export const ping = () => 'ok';\n",
       'src/config/types.ts': 'export interface Config { ok: boolean; }\n',
       'src/ambient.d.ts': 'declare const __DEV__: boolean;\n',
-      'webview-ui/src/App.tsx': "import { Panel } from './components/Panel';\nexport const App = () => Panel;\n",
+      'webview-ui/src/App.tsx':
+        "import { Panel } from './components/Panel';\nexport const App = () => Panel;\n",
       'webview-ui/src/components/Panel.tsx': 'export const Panel = null;\n',
     });
 
