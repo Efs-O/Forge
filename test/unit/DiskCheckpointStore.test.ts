@@ -231,6 +231,52 @@ describe('disk-backed workspace checkpoints', { timeout: 20_000 }, () => {
     expect(stack.canUndo('partial-conversation')).toBe(false);
   });
 
+  it('removes the checkpoint it restored, not the newest one on the stack', async () => {
+    const { root, stack } = fixture();
+    const first = path.join(root, 'first.txt');
+    const second = path.join(root, 'second.txt');
+    fs.writeFileSync(first, 'first-before');
+    fs.writeFileSync(second, 'second-before');
+    const firstTurn = stack.beginTurn('turn-race-a', 'race-conversation');
+    const captureA = await firstTurn.prepareWorkspace(root, new AbortController().signal);
+    fs.writeFileSync(first, 'first-after');
+    await captureA.finish();
+    stack.commitTurn(firstTurn);
+
+    // Undo reads the top of the stack, then waits for the disk. A turn that
+    // finishes inside that window must not become the entry Undo removes.
+    const undoing = stack.undo('race-conversation');
+    const secondTurn = stack.beginTurn('turn-race-b', 'race-conversation');
+    secondTurn.snapshotBefore(second);
+    fs.writeFileSync(second, 'second-after');
+    stack.commitTurn(secondTurn);
+    await undoing;
+
+    expect(fs.readFileSync(first, 'utf8')).toBe('first-before');
+    expect(fs.readFileSync(second, 'utf8')).toBe('second-after');
+    expect(stack.depth('race-conversation')).toBe(1);
+    await stack.undo('race-conversation');
+    expect(fs.readFileSync(second, 'utf8')).toBe('second-before');
+  });
+
+  it('refuses a second Undo or Keep for a conversation while one is in flight', async () => {
+    const { root, stack } = fixture();
+    const target = path.join(root, 'target.txt');
+    fs.writeFileSync(target, 'before');
+    const turn = stack.beginTurn('turn-inflight', 'inflight-conversation');
+    const capture = await turn.prepareWorkspace(root, new AbortController().signal);
+    fs.writeFileSync(target, 'after');
+    await capture.finish();
+    stack.commitTurn(turn);
+
+    const undoing = stack.undo('inflight-conversation');
+    await expect(stack.undo('inflight-conversation')).rejects.toThrow(/already running/i);
+    await expect(stack.keep('inflight-conversation')).rejects.toThrow(/already running/i);
+    await undoing;
+    expect(fs.readFileSync(target, 'utf8')).toBe('before');
+    expect(stack.canUndo('inflight-conversation')).toBe(false);
+  });
+
   it('restores directory symlink targets without following them into the checkpoint', async () => {
     const { root, stack } = fixture();
     const firstTarget = path.join(root, 'target-one');

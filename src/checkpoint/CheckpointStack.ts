@@ -161,6 +161,11 @@ export class CheckpointSession {
 /** Per-conversation Keep/Undo stacks. Whole-workspace CLI snapshots are disk-backed. */
 export class CheckpointStack {
   private readonly stacks = new Map<string, Checkpoint[]>();
+  /** Conversations whose Keep/Undo is running. Undo reads the top of a stack,
+   *  waits for disk I/O, and then removes the entry it restored, so a second
+   *  action on the same conversation in that window would remove a different
+   *  checkpoint and lose its undo. */
+  private readonly inFlight = new Set<string>();
   private legacySession: CheckpointSession | null = null;
   private readonly diskStore: DiskCheckpointStore;
   private readonly externalCliRollbackEnabled: boolean;
@@ -224,6 +229,27 @@ export class CheckpointStack {
   }
 
   async undo(conversationId = DEFAULT_CONVERSATION_ID): Promise<string[]> {
+    this.reserveConversation(conversationId);
+    try {
+      return await this.undoTop(conversationId);
+    } finally {
+      this.inFlight.delete(conversationId);
+    }
+  }
+
+  /** Refuse a second Keep or Undo for a conversation whose first is still
+   *  running; the caller above always releases the reservation. */
+  private reserveConversation(conversationId: string): void {
+    if (this.inFlight.has(conversationId)) {
+      throw new Error(
+        `CheckpointStack: another Undo or Keep for conversation ${conversationId} is already running`,
+      );
+    }
+    this.inFlight.add(conversationId);
+  }
+
+  /** One pass of Undo over the newest checkpoint of one conversation. */
+  private async undoTop(conversationId: string): Promise<string[]> {
     const stack = this.stackFor(conversationId);
     const checkpoint = stack.at(-1);
     if (!checkpoint) throw new Error('CheckpointStack: nothing to undo');
@@ -277,7 +303,10 @@ export class CheckpointStack {
         'CheckpointStack: Undo was incomplete; recovery data retained',
       );
     }
-    stack.pop();
+    // Remove the checkpoint this Undo actually restored. `pop` would take the
+    // newest entry, which a turn that committed while Undo waited has added.
+    const position = stack.lastIndexOf(checkpoint);
+    if (position >= 0) stack.splice(position, 1);
     for (const reference of checkpoint.diskSnapshots) {
       try {
         await this.diskStore.discard(reference);
@@ -292,17 +321,22 @@ export class CheckpointStack {
   }
 
   async keep(conversationId = DEFAULT_CONVERSATION_ID): Promise<void> {
-    const stack = this.stackFor(conversationId);
-    const checkpoint = stack.pop();
-    if (!checkpoint) throw new Error('CheckpointStack: nothing to keep');
-    for (const reference of checkpoint.diskSnapshots) {
-      try {
-        await this.diskStore.discard(reference);
-      } catch (err) {
-        log.error(`[CheckpointStack] kept changes but cleanup failed: ${errorMessage(err)}`);
+    this.reserveConversation(conversationId);
+    try {
+      const stack = this.stackFor(conversationId);
+      const checkpoint = stack.pop();
+      if (!checkpoint) throw new Error('CheckpointStack: nothing to keep');
+      for (const reference of checkpoint.diskSnapshots) {
+        try {
+          await this.diskStore.discard(reference);
+        } catch (err) {
+          log.error(`[CheckpointStack] kept changes but cleanup failed: ${errorMessage(err)}`);
+        }
       }
+      log.debug(`[CheckpointStack] kept conversation=${conversationId}, depth=${stack.length}`);
+    } finally {
+      this.inFlight.delete(conversationId);
     }
-    log.debug(`[CheckpointStack] kept conversation=${conversationId}, depth=${stack.length}`);
   }
 
   readSnapshotContent(filePath: string): string | null | undefined {
