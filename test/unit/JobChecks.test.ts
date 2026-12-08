@@ -44,6 +44,16 @@ describe('assetMatches', () => {
     );
     expect(assetMatches('llama-b10910-bin-macos-arm64.zip', '*win-cuda-13.3-x64.zip')).toBe(false);
   });
+  /**
+   * Only `*` is a wildcard in a `asset_pattern`. A `?` that reached the regex
+   * unescaped made the character before it optional and itself a wildcard, so
+   * `a?.zip` also matched `a.zip` and `.zip` — an asset the owner never named.
+   */
+  it('treats ? in the pattern as a literal file-name character', () => {
+    expect(assetMatches('a?.zip', 'a?.zip')).toBe(true);
+    expect(assetMatches('a.zip', 'a?.zip')).toBe(false);
+    expect(assetMatches('.zip', 'a?.zip')).toBe(false);
+  });
   it('an undefined pattern matches everything', () => {
     expect(assetMatches('anything.zip', undefined)).toBe(true);
   });

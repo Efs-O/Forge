@@ -7,10 +7,11 @@ import { parseJsonValue } from '../../util/jsonInput';
  * Release observations include tag, publish time, matching asset names/digests, and bounded body.
  */
 
-/** Match an asset file name against a `*`-glob pattern (e.g. `*win-cuda-13.3-x64.zip`). */
+/** Match an asset file name against a `*`-glob pattern (e.g. `*win-cuda-13.3-x64.zip`).
+ *  `*` is the only wildcard: every other regex character, `?` included, is literal. */
 export function assetMatches(name: string, pattern: string | undefined): boolean {
   if (!pattern) return true;
-  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  const escaped = pattern.replace(/[.+^${}()|[\]\\?]/g, '\\$&').replace(/\*/g, '.*');
   return new RegExp(`^${escaped}$`).test(name);
 }
 
