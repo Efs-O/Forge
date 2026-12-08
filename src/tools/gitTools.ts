@@ -18,6 +18,7 @@ import {
   type GitRepoHandle,
 } from './gitRepo';
 import { optionalStringArg, optionalStringArrayArg, stringArg, stringArrayArg } from './toolArgs';
+import { foldDrivePath } from '../util/drivePath';
 
 const cwdParameter = {
   type: 'string',
@@ -29,7 +30,13 @@ function workFolderGitRefusal(args: Record<string, unknown>): string | undefined
   const rawCwd = typeof args['cwd'] === 'string' ? args['cwd'] : undefined;
   const cwd = rawCwd?.trim();
   const root = defaultWorkspaceRoot();
-  const cwdPath = cwd && root ? path.resolve(root, cwd) : undefined;
+  // Fold the Git Bash spelling before resolving, exactly as `resolveGitRequest`
+  // does for the write itself: `path.resolve(root, '/n/x')` answers `<root-drive>:\n\x`,
+  // which is inside neither the window root nor the work folder, so
+  // `workFolderPathRefusal` fails open and the write lands in the other agent's
+  // folder after all. The fold has to precede the resolve; the guard's own fold
+  // of what it is handed cannot undo one.
+  const cwdPath = cwd && root ? path.resolve(root, foldDrivePath(cwd)) : undefined;
   if (cwd) {
     const refusal = workFolderPathRefusal(rawCwd ?? '', cwdPath);
     if (refusal) return refusal;
@@ -39,7 +46,7 @@ function workFolderGitRefusal(args: Record<string, unknown>): string | undefined
     for (const candidate of paths) {
       if (typeof candidate !== 'string') continue;
       const trimmed = candidate.trim();
-      const resolved = path.resolve(cwdPath ?? root ?? process.cwd(), trimmed);
+      const resolved = path.resolve(cwdPath ?? root ?? process.cwd(), foldDrivePath(trimmed));
       const refusal = workFolderPathRefusal(candidate, resolved);
       if (refusal) return refusal;
     }

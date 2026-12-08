@@ -264,6 +264,44 @@ describe('work-folder write refusal', () => {
       });
     },
   );
+
+  it.skipIf(process.platform !== 'win32')(
+    'folds a /drive cwd and paths entry before guarding a git write',
+    async () => {
+      const toBash = (value: string): string =>
+        `/${value[0]!.toLowerCase()}${value.slice(2).replace(/\\/gu, '/')}`;
+      const bashWindowRoot = toBash(windowRoot);
+      const bashWindowFile = `${bashWindowRoot}/window.txt`;
+      const bashWorkFolder = toBash(workFolder);
+      const windowRefusal = (supplied: string): string =>
+        `Error: This chat works in ${workFolder}; ${supplied} is in the window's folder, which belongs to another agent.`;
+      await runInWorkFolder(workFolder, async () => {
+        // Without the fold, `path.resolve(windowRoot, '/c/…')` answers
+        // `<drive>:\c\…`: inside neither root, so the guard failed open and the
+        // write ran in the other agent's folder.
+        expect(makeCommitTool().refuseBeforeApproval?.({ message: 'x', cwd: bashWindowRoot })).toBe(
+          windowRefusal(bashWindowRoot),
+        );
+        expect(
+          makeBranchTool().refuseBeforeApproval?.({
+            action: 'create',
+            name: 'x',
+            cwd: bashWindowRoot,
+          }),
+        ).toBe(windowRefusal(bashWindowRoot));
+        expect(makeStageTool().refuseBeforeApproval?.({ paths: [bashWindowFile] })).toBe(
+          windowRefusal(bashWindowFile),
+        );
+        // A spelling that names this chat's own work folder stays allowed.
+        expect(
+          makeCommitTool().refuseBeforeApproval?.({ message: 'x', cwd: bashWorkFolder }),
+        ).toBeUndefined();
+        expect(
+          makeStageTool().refuseBeforeApproval?.({ paths: [`${bashWorkFolder}/work.txt`] }),
+        ).toBeUndefined();
+      });
+    },
+  );
 });
 
 describe('tools workspace read guard', () => {
