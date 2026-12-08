@@ -54,6 +54,7 @@ function answer(chunks: string[], reason: string | null = 'stop', reasoning = ''
     h: StreamHandlers,
     _signal?: AbortSignal,
     _apiKey?: string,
+    _laneLabel?: string,
   ) => {
     if (reasoning) {
       if (!h.onReasoning) throw new Error('reasoning callback is required for this fixture');

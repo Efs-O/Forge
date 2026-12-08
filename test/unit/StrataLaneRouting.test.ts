@@ -16,7 +16,7 @@ import { streamModelChatCompletion } from '../../src/llm/ChatClient';
 import type { ChatCompletionRequest } from '../../src/llm/types';
 
 const { streamChatCompletion, streamOllamaChatCompletion } = vi.hoisted(() => ({
-  streamChatCompletion: vi.fn(async () => undefined),
+  streamChatCompletion: vi.fn(async (..._args: unknown[]) => undefined),
   streamOllamaChatCompletion: vi.fn(async () => undefined),
 }));
 
@@ -133,7 +133,7 @@ describe('the chat label a request carries', () => {
   it('keeps the sender stricter than the reader about where the engine runs', () => {
     // Reading another machine's numbers leaks nothing, so the Monitor still reads
     // them; sending it a chat title is what the sender refuses to do off this box.
-    const tailnet = { stats: 'strata', endpoint: 'http://100.64.12.3:8091/v1' };
+    const tailnet = { stats: 'strata' as const, endpoint: 'http://100.64.12.3:8091/v1' };
     expect(isStrataEngine(tailnet)).toBe(true);
     expect(isLocalStrataEngine(tailnet)).toBe(false);
     expect(isLocalStrataEngine({ stats: 'strata', endpoint: 'http://127.0.0.1:8091/v1' })).toBe(
