@@ -288,6 +288,29 @@ describe('AgentLoop', () => {
     expect(conv.messages[0]?.internal).toBeUndefined();
   });
 
+  it('names the chat behind a turn, and follows the name it takes at turn start', async () => {
+    completeTurnImmediately();
+    const config = makeConfig();
+    const loop = makeLoop(makePool(), config);
+
+    // A chat that already has a name a person chose: the label is that name, not
+    // the prompt text.
+    const titled = makeConversation();
+    titled.title = 'Forge Monitor lane';
+    titled.title_source = 'user';
+    await loop.runTurn(titled, config.models[0]!, 'a real prompt');
+    // The label is built from the conversation this turn is running, not from
+    // anything module-wide: two chats turning at once cannot cross-label.
+    expect(titled.title).toBe('Forge Monitor lane');
+    expect(streamModelChatCompletion.mock.calls.at(-1)?.[6]).toBe('Forge Monitor lane');
+
+    // A chat named by the line it opens with: the name it just took, not its id.
+    const fresh = makeConversation();
+    await loop.runTurn(fresh, config.models[0]!, 'Names this chat');
+    expect(fresh.title).toBe('Names this chat');
+    expect(streamModelChatCompletion.mock.calls.at(-1)?.[6]).toBe('Names this chat');
+  });
+
   it('announces the turn on the progress bus before anything it says (audit F4)', async () => {
     completeTurnImmediately();
     const conv = makeConversation();
