@@ -439,8 +439,10 @@ function render(m) {
   const last = (m.requests || [])[0];
   // Forge: the chats ("lanes") the client named in X-Strata-Lane, as /metrics lists
   // them: each one's kept drafts and speed. An older server sends no `lanes`, and the
-  // page then stays exactly as it was.
+  // page then stays exactly as it was. Letters go out first, so every part of this
+  // reading that shows a chat shows the same one.
   monitorLanes = Array.isArray(m.lanes) ? m.lanes : [];
+  assignLaneLetters();
   renderMonitor(live, hw, st, eng, h, last, m.requests || [],
     m.monitor_totals || m.totals, m.requests_kept, m.forge, m.ups, m.monitor_totals_reset, m.batch_drafts);
   renderConvCache(m.conversation_cache);
@@ -500,10 +502,51 @@ function renderTotals(t) {
 // Forge: the chats ("lanes") the client named in X-Strata-Lane, newest first, one
 // object per chat. `render` fills it from each reading.
 let monitorLanes = [];
-const laneShort = (name) => name.length > 22 ? `${name.slice(0, 21)}…` : name;
-function laneDraftLines(lanes) {
-  return lanes.filter((l) => l.drafts_offered > 0)
-    .map((l) => ({name: l.lane, value: 100 * l.drafts_accepted / l.drafts_offered, lane: l}));
+// Forge: a chat is shown by a letter, never by its title: the titles are long, and
+// listing every chat the server has ever seen under a card read as clutter. A, B ...
+// in the order the page first sees a chat, then A2, B2 ... A chat keeps its letter
+// while it is current — still generating or reading, or its `last` is under ten
+// minutes old — and when it stops being current the letter goes back in the pool for
+// the next new chat.
+const LANE_CURRENT_S = 600;
+const laneLetters = new Map();          // chat name -> {letter, slot}, in slot order
+const LANE_TAG_COLORS = 6;              // lane-tag--0 .. --5, from the page's own tokens
+const laneIsCurrent = (l) => l.state === "generating" || l.state === "reading"
+  || (Number.isFinite(Number(l.last)) && Date.now() / 1000 - Number(l.last) < LANE_CURRENT_S);
+const laneSlotLetter = (slot) => slot < 26
+  ? String.fromCharCode(65 + slot) : `${String.fromCharCode(65 + (slot % 26))}${Math.floor(slot / 26) + 1}`;
+const laneLetterSlot = (letter) => (Number(letter.slice(1)) || 1) * 26 - 26 + (letter.charCodeAt(0) - 65);
+const laneTagClass = (letter) => `lane-tag lane-tag--${laneLetterSlot(letter) % LANE_TAG_COLORS}`;
+const laneLetterFor = (name) => (typeof name === "string" && laneLetters.has(name) ? laneLetters.get(name).letter : null);
+function assignLaneLetters() {
+  for (const name of [...laneLetters.keys()]) {
+    if (!monitorLanes.some((l) => l.lane === name && laneIsCurrent(l))) laneLetters.delete(name);
+  }
+  const used = new Set([...laneLetters.values()].map((e) => e.slot));
+  for (const l of monitorLanes) {
+    if (typeof l.lane !== "string" || !l.lane || laneLetters.has(l.lane) || !laneIsCurrent(l)) continue;
+    let slot = 0;
+    while (used.has(slot)) slot++;
+    used.add(slot);
+    laneLetters.set(l.lane, {letter: laneSlotLetter(slot), slot});
+  }
+}
+// Forge: the one line above the request table: each current chat that has drafts, in
+// letter order, as its kept share. While two or more chats are generating, each entry
+// carries that chat's own speed too. Hidden below two current chats.
+function renderLaneLine() {
+  const line = $("lane-line");
+  const current = monitorLanes
+    .filter((l) => typeof l.lane === "string" && laneLetters.has(l.lane))
+    .map((l) => ({lane: l, ...laneLetters.get(l.lane)}))
+    .sort((a, b) => a.slot - b.slot);
+  const generating = monitorLanes.filter((l) => l.state === "generating" && l.tok_s != null).length;
+  const parts = current.filter(({lane}) => Number(lane.drafts_offered) > 0).map(({lane, letter}) =>
+    `${letter} ${fmt(pct(lane.drafts_accepted, lane.drafts_offered), 1)}%`
+    + (generating >= 2 && lane.state === "generating" && lane.tok_s != null ? ` · ${fmt(lane.tok_s, 1)} t/s` : ""));
+  const show = current.length >= 2 && parts.length > 0;
+  line.hidden = !show;
+  line.textContent = show ? parts.join(" · ") : "";
 }
 
 function setStat(key, value, unit, sub, values, max, options = {}) {
@@ -584,14 +627,6 @@ function renderStats(eng, hw, st, h, requests, totals, forge, ups, totalsReset, 
   const specValue = requestSpecValue == null && parallelRun
     ? pct(batchDrafts.last.accepted, batchDrafts.last.offered) : requestSpecValue;
   const specSince = pct(acceptedTotal, offeredTotal);
-  const laneDrafts = laneDraftLines(monitorLanes);
-  const sinceWord = totalsReset ? "clear" : "start";
-  if (!noRequests && laneDrafts.length >= 2) {      // Forge: two or more chats: each one's own kept share
-    setStat("speculation", specSince == null ? null : fmt(specSince, 1), "%",
-      laneDrafts.map((l) => `${laneShort(l.name)} ${fmt(l.value, 1)}%`).join(" · "), specSeries, 100,
-      {hidden: !specEnabled, subTitle: [`All chats since ${sinceWord}: ${specSince == null ? "–" : fmt(specSince, 1) + "%"}`]
-        .concat(laneDrafts.map((l) => `${l.name}: ${fmt(l.value, 1)}% (${fmt(l.lane.drafts_accepted)} of ${fmt(l.lane.drafts_offered)} draft tokens kept, ${fmt(l.lane.requests)} requests)`)).join(String.fromCharCode(10))});
-  } else
   setStat("speculation", noRequests || specValue == null ? null : fmt(specValue, 1), "%",
     noRequests ? "" : parallelRun ? specSince == null ? "parallel run" :
       `parallel run · since ${totalsReset ? "clear" : "start"} ${fmt(specSince, 1)}%`
@@ -812,9 +847,7 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   const readTokens = totals ? totals.prompt_tokens - (totals.reused || 0) : 0;
   const avgPrefill = totals && totals.prompt_ms > 0 && readTokens > 0 ? readTokens / (totals.prompt_ms / 1000) : null;
   const speed = live.state === "generating" ? live.tok_s : avgDecode != null ? avgDecode : last ? last.decode_tok_s : null;
-  const laneSpeeds = monitorLanes.filter((l) => l.state === "generating" && l.tok_s != null);
   setMetric("speed", speed == null ? null : fmt(speed, 1), "t/s",
-            laneSpeeds.length >= 2 ? laneSpeeds.map((l) => `${laneShort(l.lane)} ${fmt(l.tok_s, 1)}`).join(" · ") :
             live.state === "generating" ? "Decode now" : avgDecode != null ? "Decode · run average" : last ? "Decode last request" : "Decode");
   const prefill = live.state !== "idle" ? live.prefill_tok_s_mean
                 : avgPrefill != null ? avgPrefill : last && last.prompt_ms > 0 ? Math.max(0, last.prompt_tokens - (last.reused || 0)) / (last.prompt_ms / 1000) : null;
@@ -941,7 +974,7 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   const body = $("req-body");
   const visibleRequests = reqClearedAfter == null ? requests : requests.filter((r) => r.time > reqClearedAfter);
   if (!visibleRequests.length) {
-    body.innerHTML = `<tr><td colspan="11" class="muted">${reqClearedAfter == null ? "No requests yet" : "Cleared. New requests will appear here (refresh to see all)"}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="10" class="muted">${reqClearedAfter == null ? "No requests yet" : "Cleared. New requests will appear here (refresh to see all)"}</td></tr>`;
   } else {
     const badge = {stop: ["", "Done"], length: ["", "Max tokens"], cancel: ["st-badge--queued", "Stopped"],
                    disconnect: ["st-badge--queued", "Closed"], error: ["st-badge--error", "Error"],
@@ -961,17 +994,19 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
         ? "Drafts in parallel runs are counted per run, not per request: see the Speculation card."
         : drafts === "–" ? "No draft tokens offered"
         : `${fmt(r.drafts_accepted)} accepted / ${fmt(r.drafts_offered)} offered`;
-      return `<tr><td>${esc(t)}</td><td class="lane-col" title="${esc(r.lane || "")}">${r.lane ? esc(laneShort(r.lane)) : "–"}</td><td><span class="st-badge ${cls}">${esc(text)}</span>${proj}</td><td class="num">${fmt(r.prompt_tokens)}</td>
+      // Forge: the chat's letter, as a small coloured tag before the figure. A row whose
+      // chat is not current (or that the server gave no chat for) shows the figure alone.
+      const letter = laneLetterFor(r.lane);
+      const laneTag = letter ? `<span class="${laneTagClass(letter)}">${letter}</span> ` : "";
+      return `<tr><td>${esc(t)}</td><td><span class="st-badge ${cls}">${esc(text)}</span>${proj}</td><td class="num">${fmt(r.prompt_tokens)}</td>
         <td class="num">${fmt(r.reused)}</td>
         <td class="num" title="time spent reading the new prompt tokens">${prefill}</td>
         <td class="num">${fmt(r.output_tokens)}</td><td class="num">${fmt(r.decode_tok_s, 1)}</td>
-        <td class="num" title="${draftTitle}">${drafts}</td>
+        <td class="num" title="${draftTitle}">${laneTag}${drafts}</td>
         <td class="num">${hit}</td><td class="num">${fmt(r.duration_s, 1)} s</td></tr>`;
     }).join("");
   }
-  // Forge: the Chat column stays out of the table while no visible row names a chat,
-  // so a page fed by a server that has no lanes looks exactly as it did.
-  $("req-wrap").classList.toggle("no-lanes", !visibleRequests.some((r) => r.lane));
+  renderLaneLine();   // Forge: the per-chat line above the table, hidden below two chats
   const all = $("req-all");
   kept = reqClearedAfter == null ? (kept == null ? requests.length : kept) : visibleRequests.length;
   all.hidden = kept <= 12;

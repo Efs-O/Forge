@@ -92,11 +92,22 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   padding-inline: 8px;
 }
 /* Ours: the VRAM-hit cell carries a "+N% PCIe" note that may wrap. */
-/* Forge: the Chat column sits after Time, so the VRAM-hit cell is the tenth. */
-#req-wrap .st-table td:nth-child(10) .muted { display: block; }
-/* Forge: while no row names a chat, the column stays out of the table. */
-#req-wrap.no-lanes .lane-col { display: none; }
-#req-wrap .lane-col { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#req-wrap .st-table td:nth-child(9) .muted { display: block; }
+/* Forge: each chat ("lane") the server names is shown by a letter tag, never by its
+   title — the titles are long, and listing every chat under a card read as clutter.
+   One colour per letter, from the page's own tokens; nothing new is a hex value. */
+.lane-tag { --lane-color: var(--st-ink-muted); display: inline-block; padding: 0 3px;
+  border-radius: var(--st-r-pill); font-weight: var(--st-fw-bold); line-height: 1.3;
+  color: var(--lane-color); background: color-mix(in srgb, var(--lane-color) 15%, transparent); }
+.lane-tag--0 { --lane-color: var(--st-accent); }
+.lane-tag--1 { --lane-color: var(--st-info); }
+.lane-tag--2 { --lane-color: var(--st-warn); }
+.lane-tag--3 { --lane-color: var(--st-danger); }
+.lane-tag--4 { --lane-color: var(--st-focus); }
+.lane-tag--5 { --lane-color: var(--st-icon); }
+/* Forge: the one line above the table: each current chat's letter and kept share. */
+.lane-line { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lane-line[hidden] { display: none; }
 .req-head { display: flex; align-items: center; justify-content: space-between; gap: var(--st-s-2); }
 .req-actions { display: flex; align-items: center; gap: var(--st-s-2); }
 .table-wrap.all { max-height: 420px; overflow-y: auto; }

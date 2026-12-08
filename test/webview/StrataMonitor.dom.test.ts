@@ -192,6 +192,7 @@ function llamaDocument(): MetricsDocument {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   document.documentElement.innerHTML = '';
 });
@@ -244,6 +245,36 @@ const TWO_LANES: MetricsDocument = {
     },
   ],
 };
+
+/** The page's clock for the chat ("lane") tests, so "ten minutes ago" is a fixed number. */
+const NOW_MS = 1_795_519_920_000;
+
+/** `lanes` is not a declared field on MetricsDocument, so each entry needs a cast. */
+const laneEntries = (): Record<string, unknown>[] => TWO_LANES.lanes as Record<string, unknown>[];
+
+/** One chat current: the other has no entry in `lanes`, so only this one is. */
+const ONE_LANE: MetricsDocument = {
+  ...TWO_LANES,
+  requests: [TWO_LANES.requests?.[1] as Record<string, unknown>],
+  lanes: [laneEntries()[1]],
+};
+
+/** Fix the page's clock, so the ten-minute line is a number rather than a wait. */
+function fixClock(nowMs = NOW_MS): void {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(nowMs);
+}
+
+/** The chat letters shown as tags in the request table, in row order. */
+const laneTags = (): string[] =>
+  [...document.querySelectorAll('#req-body .lane-tag')].map((tag) => tag.textContent ?? '');
+
+/** The Drafts cell — the eighth column — of the nth rendered request row. */
+const draftsCell = (row: number): string | undefined =>
+  document.querySelectorAll('#req-body tr')[row]?.querySelector('td:nth-child(8)')?.textContent;
+
+const laneLine = (): HTMLElement | undefined =>
+  document.getElementById('lane-line') as HTMLElement | undefined;
 
 describe('the vendored Monitor page', () => {
   it('asks the host for the first reading, and carries the Forge header', () => {
@@ -333,38 +364,125 @@ describe('the vendored Monitor page', () => {
     ).toBe('–');
   });
 
-  it('names the chat on each row and one figure per chat on the cards', () => {
+  it('gives each current chat a letter, in the order the page first sees it', () => {
+    fixClock();
+    const page = loadPage();
+    // The page sees one chat first, so that chat is A.
+    page.run(ONE_LANE);
+    expect(laneTags()).toEqual(['A']);
+    expect(draftsCell(0)).toBe(`A ${oneDecimal(25)}%`);
+    // The second chat arrives later and takes the next letter; the first keeps its own.
+    page.run(TWO_LANES);
+    expect(laneTags()).toEqual(['B', 'A']);
+    expect(draftsCell(0)).toBe(`B ${oneDecimal(75)}%`);
+    expect(draftsCell(1)).toBe(`A ${oneDecimal(25)}%`);
+    // The tag is a small coloured element, chosen by letter.
+    const tag = document.querySelector('#req-body .lane-tag');
+    expect(tag?.className).toBe('lane-tag lane-tag--1');
+    // The table itself is back to the ten columns it had before any of this.
+    const header = [...document.querySelectorAll('#req-wrap thead th')];
+    expect(header).toHaveLength(10);
+    expect(header.map((cell) => cell.textContent)).not.toContain('Chat');
+    expect(document.querySelectorAll('#req-body tr')[0]?.querySelectorAll('td')).toHaveLength(10);
+  });
+
+  it('never shows a chat title, only its letter', () => {
+    fixClock();
     const page = loadPage();
     page.run(TWO_LANES);
-    // The Chat column: each row's own chat, the long name cut for the cell and kept
-    // whole in the tooltip.
-    const laneCells = [...document.querySelectorAll('#req-body tr td.lane-col')];
-    expect(laneCells.map((cell) => cell.textContent)).toEqual([
-      'Forge Monitor',
-      'w3-err-errorMessage-l…',
-    ]);
-    expect(laneCells[1]?.getAttribute('title')).toBe('w3-err-errorMessage-lane');
-    expect(document.getElementById('req-wrap')?.classList.contains('no-lanes')).toBe(false);
-    // Speculation: the run's share stays the figure, and every chat's own kept share
-    // goes under it, with the counts in the tooltip.
-    expect(text('sv-speculation')).toBe(`${oneDecimal((35 / 60) * 100)}%`);
-    expect(text('ss-speculation')).toBe(
-      `Forge Monitor ${oneDecimal(75)}% · w3-err-errorMessage-l… ${oneDecimal(25)}%`,
+    expect(laneTags()).toEqual(['A', 'B']);
+    for (const name of ['Forge Monitor', 'w3-err-errorMessage-lane']) {
+      expect(document.body.textContent).not.toContain(name);
+      for (const el of [...document.querySelectorAll('[title]')]) {
+        expect(el.getAttribute('title'), `title of ${el.className}`).not.toContain(name);
+      }
+    }
+  });
+
+  it('lists the chats in one line above the table, and hides it with only one chat', () => {
+    fixClock();
+    const page = loadPage();
+    page.run(TWO_LANES);
+    const line = laneLine();
+    expect(line?.hidden).toBe(false);
+    // Letter order; each chat generating now carries its own speed, since two are.
+    expect(line?.textContent).toBe(
+      `A ${oneDecimal(75)}% · ${oneDecimal(42.5)} t/s · B ${oneDecimal(25)}% · ${oneDecimal(31.5)} t/s`,
     );
-    expect(document.getElementById('ss-speculation')?.title).toContain(
-      `w3-err-errorMessage-lane: ${oneDecimal(25)}% (5 of 20 draft tokens kept, 2 requests)`,
-    );
-    // Speed: each chat generating right now gets its own number.
-    expect(text('ms-speed')).toBe(
-      `Forge Monitor ${oneDecimal(42.5)} · w3-err-errorMessage-l… ${oneDecimal(31.5)}`,
+    // One chat current: the line goes away. The chat that stayed current keeps its own
+    // letter — nothing is renumbered under the owner's eyes — and the letter the other
+    // chat freed waits for the next chat the page has never seen.
+    page.run(ONE_LANE);
+    expect(laneLine()?.hidden).toBe(true);
+    expect(laneLine()?.textContent).toBe('');
+    expect(laneTags()).toEqual(['B']);
+  });
+
+  it('frees the letter of a chat idle past ten minutes, and hands it to the next one', () => {
+    fixClock();
+    const page = loadPage();
+    page.run(TWO_LANES);
+    expect(laneTags()).toEqual(['A', 'B']);
+    // Eleven minutes on: Forge Monitor is past the ten-minute line, so it loses A,
+    // w3-err keeps B, and the chat the page sees for the first time takes the freed A.
+    vi.setSystemTime(NOW_MS + 11 * 60_000);
+    page.run({
+      ...TWO_LANES,
+      lanes: [
+        {
+          ...laneEntries()[0],
+          state: 'idle',
+          tok_s: null,
+          last: NOW_MS / 1000 - 11 * 60,
+        },
+        {
+          ...laneEntries()[1],
+          last: NOW_MS / 1000 + 11 * 60,
+        },
+        {
+          lane: 'lane-echo',
+          requests: 1,
+          output_tokens: 50,
+          drafts_offered: 20,
+          drafts_accepted: 19,
+          decode_ms: 1000,
+          decode_tok_s: 50,
+          last: NOW_MS / 1000 + 11 * 60,
+          state: 'generating',
+          tok_s: 50,
+        },
+      ],
+    });
+    // The idle chat's row keeps the figure alone; the current ones keep their tags.
+    expect(laneTags()).toEqual(['B']);
+    expect(draftsCell(0)).toBe(`${oneDecimal(75)}%`);
+    expect(draftsCell(1)).toBe(`B ${oneDecimal(25)}%`);
+    // The line above the table lists the two current chats in letter order.
+    expect(laneLine()?.textContent).toBe(
+      `A ${oneDecimal((19 / 20) * 100)}% · ${oneDecimal(50)} t/s · ` +
+        `B ${oneDecimal(25)}% · ${oneDecimal(31.5)} t/s`,
     );
   });
 
-  it('hides the Chat column and keeps one figure for all when the server sends no lanes', () => {
+  it('keeps one overall figure on the Speculation and Speed cards', () => {
+    fixClock();
+    const page = loadPage();
+    page.run(TWO_LANES);
+    expect(text('sv-speculation')).toBe(`${oneDecimal(75)}%`);
+    expect(text('ss-speculation')).toBe(`since start ${oneDecimal((35 / 60) * 100)}%`);
+    expect(document.getElementById('ss-speculation')?.title).toBe('');
+    expect(text('ms-speed')).toBe('Decode now');
+  });
+
+  it('renders as before when the server sends no lanes and no lane', () => {
     const page = loadPage();
     page.run(STRATA_DOCUMENT);
-    expect(document.getElementById('req-wrap')?.classList.contains('no-lanes')).toBe(true);
-    expect(document.querySelector('#req-body tr td.lane-col')?.textContent).toBe('–');
+    expect(document.querySelectorAll('#req-body .lane-tag')).toHaveLength(0);
+    expect(document.querySelectorAll('#req-wrap .lane-col')).toHaveLength(0);
+    expect(draftsCell(0)).toBe(`${oneDecimal(75)}%`);
+    expect(laneLine()?.hidden).toBe(true);
+    expect(laneLine()?.textContent).toBe('');
+    expect(document.querySelector('#req-body tr')?.querySelectorAll('td')).toHaveLength(10);
     // The cards say exactly what they said before any of this existed.
     expect(text('ss-speculation')).toBe(`since start ${oneDecimal(75)}%`);
     expect(text('ms-speed')).toBe('Decode now');

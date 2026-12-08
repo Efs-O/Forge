@@ -60,16 +60,21 @@ its place in the file:
    when there is no reading and `hardware_static.psutil` is false. Strata already hides
    `all-power`, `cpu-temp`, `forge`, `ups` and `speculation` by the same mechanism.
    Nothing is ever shown as a made-up zero.
-7. **Per-chat ("lane") figures** (ported from Strata's own `web-lanes.diff` for
+7. **Per-chat ("lane") letters** (ported from Strata's own `web-lanes.diff` for
    `serve-0.2.28-fix4`). A server that is told which chat a request came from — Forge
    sends `X-Strata-Lane` from `src/llm/strataLane.ts` — answers with a `lanes` list and
-   a `lane` on every request row. `render` keeps that list; the request table gains a
-   `Chat` column after `Time`, hidden while no visible row names a chat, and with two or
-   more chats the Speculation card's small line lists each chat's kept share (tooltip:
-   the counts) and the Speed card's lists each generating chat's speed. A server that
-   sends neither field renders exactly as before. The same change to `monitor.css` moves
-   the VRAM-hit column rule from `nth-child(9)` to `nth-child(10)`, because the new
-   column shifts the table.
+   a `lane` on every request row. `render` keeps that list and gives each chat it can see
+   is current a letter: `A`, `B` ... in the order the page first sees it, then `A2`, `B2`
+   ... A chat is current while it is generating or reading, or its `lanes[].last` is under
+   ten minutes old; once it stops being current its letter goes back in the pool for the
+   next new chat. The chat's title is never shown, not even as a tooltip. The letter
+   appears as a small coloured tag (`lane-tag`, colours from the existing tokens) before
+   the figure in the `Drafts` cell of that chat's rows, and once above the table beside
+   the Clear and Show-all buttons: one entry per current chat that has drafts, in letter
+   order (`A 86.4%`), each chat generating now carrying its own speed too while two or
+   more are (`A 86.4% · 32.1 t/s`). That line is hidden below two current chats, and the
+   Speculation and Speed cards keep their single overall figure and their old small line.
+   A server that sends neither field renders exactly as before.
 
 `monitor.css` — the rules that made Strata's `.view--monitor` the scroll area are applied
 to `.monitor`, because this panel has no tab strip; `.monitor-credit` is new. A compact
