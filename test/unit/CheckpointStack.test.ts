@@ -63,6 +63,28 @@ describe('CheckpointStack', () => {
     expect(fs.existsSync(destination)).toBe(false);
   });
 
+  it('counts a path already back to its original state as restored, not as a conflict', async () => {
+    const first = path.join(root, 'first.txt');
+    const second = path.join(root, 'second.txt');
+    fs.writeFileSync(first, 'first-before');
+    fs.writeFileSync(second, 'second-before');
+    const session = checkpoints.beginTurn('turn-partial');
+    session.snapshotBefore(first);
+    session.snapshotBefore(second);
+    fs.writeFileSync(first, 'first-after');
+    fs.writeFileSync(second, 'second-after');
+    checkpoints.commitTurn(session);
+
+    // Exactly the state an interrupted Undo leaves behind: the first path is
+    // already back to what the turn found, so it no longer matches the
+    // post-turn fingerprint, and comparing that alone would refuse Undo for good.
+    fs.writeFileSync(first, 'first-before');
+    await checkpoints.undo();
+    expect(fs.readFileSync(first, 'utf8')).toBe('first-before');
+    expect(fs.readFileSync(second, 'utf8')).toBe('second-before');
+    expect(checkpoints.canUndo()).toBe(false);
+  });
+
   it('retains the original state when the same file is snapshotted repeatedly', async () => {
     const target = path.join(root, 'repeat.txt');
     fs.writeFileSync(target, 'original');

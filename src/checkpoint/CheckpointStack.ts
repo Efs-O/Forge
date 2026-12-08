@@ -14,6 +14,7 @@ import { evictBeyondDepth, snapshotContents } from './checkpointHistory';
 import {
   captureMemoryState,
   fingerprintMemoryState,
+  memoryStateMatchesDisk,
   restoreMemoryState,
   type MemorySnapshotState,
 } from './MemoryCheckpointState';
@@ -225,20 +226,11 @@ export class CheckpointStack {
     if (!checkpoint) throw new Error('CheckpointStack: nothing to undo');
 
     const restored: string[] = [];
-    const failures: Error[] = [];
-    for (const snapshot of checkpoint.snapshots) {
-      if (!snapshot.afterFingerprint) {
-        failures.push(
-          new Error(`Checkpoint for ${snapshot.filePath} has no conflict metadata; Undo refused.`),
-        );
-      } else if (fingerprintMemoryState(snapshot.filePath) !== snapshot.afterFingerprint) {
-        failures.push(
-          new Error(
-            `Workspace changed after checkpoint ${checkpoint.turnId}: ${snapshot.filePath}. Undo refused.`,
-          ),
-        );
-      }
-    }
+    // Paths an earlier Undo attempt already put back. They no longer match the
+    // post-turn fingerprint, so comparing only that would refuse the retry for
+    // good and leave the checkpoint stuck under Keep.
+    const { alreadyRestored, conflicts } = classifyMemorySnapshots(checkpoint);
+    const failures: Error[] = [...conflicts];
     for (const reference of checkpoint.diskSnapshots) {
       try {
         await this.diskStore.assertCurrent(reference);
@@ -250,6 +242,10 @@ export class CheckpointStack {
       throw new AggregateError(failures, 'CheckpointStack: Undo refused because workspace changed');
     }
     for (const snapshot of checkpoint.snapshots) {
+      if (alreadyRestored.has(snapshot.filePath)) {
+        restored.push(snapshot.filePath);
+        continue;
+      }
       try {
         restoreMemoryState(snapshot.filePath, snapshot.originalState);
         restored.push(snapshot.filePath);
@@ -349,6 +345,34 @@ export class CheckpointStack {
     this.stacks.set(conversationId, created);
     return created;
   }
+}
+
+/** Split out of `undo`: every memory snapshot is either untouched since the
+ *  turn, already restored by an earlier attempt, or a real conflict. */
+function classifyMemorySnapshots(checkpoint: Checkpoint): {
+  alreadyRestored: Set<string>;
+  conflicts: Error[];
+} {
+  const alreadyRestored = new Set<string>();
+  const conflicts: Error[] = [];
+  for (const snapshot of checkpoint.snapshots) {
+    if (!snapshot.afterFingerprint) {
+      conflicts.push(
+        new Error(`Checkpoint for ${snapshot.filePath} has no conflict metadata; Undo refused.`),
+      );
+    } else if (fingerprintMemoryState(snapshot.filePath) === snapshot.afterFingerprint) {
+      continue;
+    } else if (memoryStateMatchesDisk(snapshot.filePath, snapshot.originalState)) {
+      alreadyRestored.add(snapshot.filePath);
+    } else {
+      conflicts.push(
+        new Error(
+          `Workspace changed after checkpoint ${checkpoint.turnId}: ${snapshot.filePath}. Undo refused.`,
+        ),
+      );
+    }
+  }
+  return { alreadyRestored, conflicts };
 }
 
 function disabledWorkspaceCapture(): WorkspaceCheckpointCapture {

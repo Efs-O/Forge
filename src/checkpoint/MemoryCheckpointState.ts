@@ -100,6 +100,63 @@ export function fingerprintMemoryState(target: string): string {
   return hash.digest('hex');
 }
 
+function lstatOrNull(target: string): fs.Stats | undefined {
+  try {
+    return fs.lstatSync(target);
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+function fileContentMatches(target: string, stat: fs.Stats, content: Buffer): boolean {
+  return stat.isFile() && stat.size === content.length && fs.readFileSync(target).equals(content);
+}
+
+function leafStateMatchesDisk(target: string, state: MemoryLeafState): boolean {
+  const stat = lstatOrNull(target);
+  if (!stat) return false;
+  if (state.kind === 'directory') return stat.isDirectory();
+  if (state.kind === 'symlink') {
+    return stat.isSymbolicLink() && fs.readlinkSync(target) === state.target;
+  }
+  return fileContentMatches(target, stat, state.content);
+}
+
+function collectRecordedPaths(directory: string, relativeDirectory: string, into: Set<string>) {
+  for (const name of fs.readdirSync(directory)) {
+    const relativePath = relativeDirectory ? `${relativeDirectory}${path.sep}${name}` : name;
+    into.add(relativePath);
+    if (lstatOrNull(path.join(directory, name))?.isDirectory()) {
+      collectRecordedPaths(path.join(directory, name), relativePath, into);
+    }
+  }
+}
+
+/** Does the path on disk already hold exactly what this snapshot recorded?
+ *  Undo needs it to tell "an earlier attempt already put this back" from a real
+ *  conflict: a restored path no longer matches the post-turn fingerprint, so
+ *  comparing that alone would refuse Undo for the checkpoint forever. */
+export function memoryStateMatchesDisk(target: string, state: MemorySnapshotState): boolean {
+  const stat = lstatOrNull(target);
+  if (state.kind === 'missing') return stat === undefined;
+  if (!stat) return false;
+  if (state.kind === 'symlink') {
+    return stat.isSymbolicLink() && fs.readlinkSync(target) === state.target;
+  }
+  if (state.kind === 'file') return fileContentMatches(target, stat, state.content);
+  if (!stat.isDirectory()) return false;
+  for (const entry of state.entries) {
+    if (!leafStateMatchesDisk(path.join(target, entry.relativePath), entry.state)) return false;
+  }
+  // A path the turn created inside a snapshotted directory is only undone by
+  // removing it, so an extra entry means the directory is not back yet.
+  const recorded = new Set(state.entries.map((entry) => entry.relativePath));
+  const onDisk = new Set<string>();
+  collectRecordedPaths(target, '', onDisk);
+  return [...onDisk].every((relativePath) => recorded.has(relativePath));
+}
+
 export function restoreMemoryState(target: string, state: MemorySnapshotState): void {
   if (state.kind === 'missing') {
     if (fs.existsSync(target)) fs.rmSync(target, { recursive: true, force: true });
