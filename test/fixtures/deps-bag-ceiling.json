@@ -118,7 +118,7 @@
     "SystemReportDeps": 4,
     "TelegramContactServiceDeps": 9,
     "TelegramGroupDeps": 6,
-    "ToolDispatchDeps": 9,
+    "ToolDispatchDeps": 8,
     "UpdateAllAgentNotesCommandDeps": 1,
     "UpscaleImageDeps": 7,
     "VerdictRouteDeps": 3,
