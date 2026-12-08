@@ -326,14 +326,23 @@ export class MemoryStore {
   }
 
   regenerateIndex(memories: StoredMemory[] = this.parsedFiles().memories): string {
+    const indexFile = path.join(this.directory, 'MEMORY.md');
+    // A legacy store still answers reads from the Memento, and its folder holds
+    // only what a failed migration got through writing, so an index built from
+    // this scan lists nothing - or only part - of what the user actually has.
+    // Writing it puts a misleading index beside memories that are not in that
+    // folder at all. The path still comes back, so `forge.showMemories` opens
+    // an empty document instead of failing, and the next load retries the move
+    // and writes the real index then.
+    if (this.fallbackToMemento) return indexFile;
     const body = [
       INDEX_HEADER,
       ...memories.map(
         ({ key, description, fileName }) => `- [${key}](${fileName}) — ${description}`,
       ),
     ];
-    this.writeAtomic(path.join(this.directory, 'MEMORY.md'), `${body.join('\n')}\n`);
-    return path.join(this.directory, 'MEMORY.md');
+    this.writeAtomic(indexFile, `${body.join('\n')}\n`);
+    return indexFile;
   }
 
   listResult(): string {

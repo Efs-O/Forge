@@ -486,4 +486,21 @@ describe('workspace markdown memories', () => {
     expect(await makeRecallTool(m.state).handler({ key: 'abc' })).toBe('lower again');
     expect(fs.readFileSync(path.join(m.directory, 'MEMORY.md'), 'utf8')).toContain('[abc](abc.md)');
   });
+
+  it('writes no index file when the migration fell back to the Memento', async () => {
+    const m = memory({ [KEYS_INDEX]: ['alpha'], [`${KEY_PREFIX}alpha`]: 'untouched' });
+    const store = await MemoryStore.migrate(m.directory, m.state, () => {
+      throw new Error('disk full');
+    });
+    m.attach(store);
+    expect(store.migrationFailed).toBe(true);
+    // `forge.showMemories` calls regenerateIndex() on whatever migrate returned.
+    // Its default scan finds the folder the failed move left empty, so this
+    // wrote an index that lists nothing beside memories still held in the
+    // Memento - a misleading index the user would open and trust.
+    store.regenerateIndex();
+    expect(fs.existsSync(path.join(m.directory, 'MEMORY.md'))).toBe(false);
+    expect(store.read('alpha')?.value).toBe('untouched');
+    expect(await makeRecallTool(m.state).handler({ key: 'alpha' })).toBe('untouched');
+  });
 });
