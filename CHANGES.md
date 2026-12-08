@@ -1,5 +1,17 @@
 # Forge — Recent Changes
 
+## 0.17.257
+
+**Changed.** The Strata Monitor shows each chat as a letter (A, B, C…) in the
+Drafts column of the request table, and one line above the table lists the
+current chats with their kept share (`A 86.4% · B 82.1%`). Chat titles are no
+longer shown, and the Chat column and the per-chat lines under the Speculation
+and Speed cards are gone.
+
+**Fixed.** Moving old memories to files no longer hides them, or writes old
+values over newer ones on the next start, when removing the old entries fails
+part-way.
+
 ## 0.17.256
 
 **Fixed.** Taking the agent bus off, or uninstalling Forge, no longer deletes the
