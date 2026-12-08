@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DOWNLOAD_STALL_TIMEOUT_MS,
   FETCH_TIMEOUT_MS,
   JobsFetchRefusedError,
   MAX_ETAG_CACHE_ENTRIES,
@@ -10,6 +11,7 @@ import {
   jobsFetch,
 } from '../../src/jobs/jobsFetch';
 import { githubReleaseCheck } from '../../src/jobs/checks/github';
+import { abortableSleep } from '../../src/util/abortableSleep';
 
 const realFetch = globalThis.fetch;
 
@@ -283,7 +285,7 @@ describe('jobsFetch time limit', () => {
     }
   });
 
-  it('passes a time limit to the download fetch, so a stalled asset cannot hang a tick', async () => {
+  it('passes a time limit to the download request, so a connection that never answers cannot hang a tick', async () => {
     const signals: (AbortSignal | undefined)[] = [];
     (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(
       (_url: string, init: { signal?: AbortSignal }) => {
@@ -312,6 +314,36 @@ function bodyResponse(bytes: Uint8Array): Response {
     },
   });
   return new Response(stream, { status: 200 });
+}
+
+/** A 200 response that streams one chunk and then goes quiet forever. */
+function bodyThenQuiet(first: Uint8Array): Response {
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(first);
+      },
+    }),
+    { status: 200 },
+  );
+}
+
+/** A 200 response that trickles `count` chunks `gapMs` apart, then closes. */
+function bodyTrickle(chunk: Uint8Array, count: number, gapMs: number): Response {
+  let sent = 0;
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (sent++ >= count) {
+          controller.close();
+          return;
+        }
+        await abortableSleep(gapMs);
+        controller.enqueue(chunk);
+      },
+    }),
+    { status: 200 },
+  );
 }
 
 describe('jobsDownloadBinary (D5 redirect re-gate + byte cap)', () => {
@@ -378,5 +410,88 @@ describe('jobsDownloadBinary (D5 redirect re-gate + byte cap)', () => {
         maxBytes: 512,
       }),
     ).rejects.toThrow(/exceeded 512 bytes/);
+  });
+});
+
+/**
+ * The limit that protects a download is the gap between bytes, not the time in
+ * total: `DEFAULT_MAX_DOWNLOAD_BYTES` allows 2 GiB, which a slow line streams
+ * for longer than any fixed budget while the job is perfectly healthy. A
+ * stalled connection is the failure that matters, because `JobScheduler.tick`
+ * holds `this.running` until `runJob` returns and every later tick returns
+ * early while it is set.
+ */
+describe('jobsDownloadBinary time limits (a stall, not a total)', () => {
+  let dest: string;
+  beforeEach(() => {
+    dest = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'forge-dl-stall-')), 'asset.zip');
+  });
+  afterEach(() => {
+    fs.rmSync(path.dirname(dest), { recursive: true, force: true });
+  });
+
+  it('fails a download whose response never arrives, naming the response limit', async () => {
+    vi.useFakeTimers();
+    try {
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+        (_url: string, init: { signal?: AbortSignal }) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new Error('signal aborted')));
+          }),
+      );
+      const pending = jobsDownloadBinary('https://api.github.com/a.zip', dest, {
+        allowedHosts: ['api.github.com'],
+      });
+      const settled = expect(pending).rejects.toThrow(/did not answer within \d+ ms/);
+      await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS + 1);
+      await settled;
+      // The response timer is gone even though the download failed.
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails a body that stops sending bytes, naming the stall limit', async () => {
+    vi.useFakeTimers();
+    try {
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+        bodyThenQuiet(new TextEncoder().encode('zipdata')),
+      );
+      const pending = jobsDownloadBinary('https://api.github.com/a.zip', dest, {
+        allowedHosts: ['api.github.com'],
+      });
+      // Attach the handler before advancing the clock, so the rejection is
+      // never briefly unhandled.
+      const settled = expect(pending).rejects.toThrow(
+        new RegExp(`sent no data for ${DOWNLOAD_STALL_TIMEOUT_MS} ms`),
+      );
+      await vi.advanceTimersByTimeAsync(DOWNLOAD_STALL_TIMEOUT_MS + 1);
+      await settled;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps streaming while bytes arrive, for longer in total than the stall limit', async () => {
+    vi.useFakeTimers();
+    try {
+      // 4 chunks a little under the stall limit apart: 220 s of streaming, well
+      // past one stall window, but never quiet for a whole window.
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+        bodyTrickle(new TextEncoder().encode('data'), 4, DOWNLOAD_STALL_TIMEOUT_MS - 5_000),
+      );
+      const pending = jobsDownloadBinary('https://api.github.com/a.zip', dest, {
+        allowedHosts: ['api.github.com'],
+      });
+      await vi.runAllTimersAsync();
+      expect(await pending).toBe(16);
+      expect(fs.readFileSync(dest, 'utf8')).toBe('data'.repeat(4));
+      // A finished download leaves no timer behind.
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

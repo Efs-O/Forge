@@ -71,11 +71,21 @@ const MAX_REDIRECT_HOPS = 10;
  * Time limits for a job's network operation. `JobScheduler.tick` keeps
  * `this.running` set until `runJob` returns and every later tick returns early
  * while it is set, so one request that is accepted but never answered used to
- * stop every job in every window, silently. A download gets more time than an
- * API read because a release asset is tens of MB.
+ * stop every job in every window, silently. An API read gets this whole budget
+ * for its response and body; a download reuses it for the response only and
+ * guards its body by bytes instead — see `DOWNLOAD_STALL_TIMEOUT_MS`.
  */
 export const FETCH_TIMEOUT_MS = 30_000;
-const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * How long a download may go without a byte arriving before the connection is
+ * treated as dead. Deliberately NOT a limit on the download's total time:
+ * `DEFAULT_MAX_DOWNLOAD_BYTES` allows 2 GiB, and a slow line streaming an asset
+ * that big is healthy yet cannot finish inside any fixed budget — a total limit
+ * failed it every run and the job backed off for good. The rearmed gap between
+ * chunks is what catches the real failure, a stalled connection.
+ */
+export const DOWNLOAD_STALL_TIMEOUT_MS = 60_000;
 
 /**
  * Bound one job network operation by wall-clock time, including the body read.
@@ -335,29 +345,34 @@ export async function jobsDownloadBinary(
   destPath: string,
   options: JobsDownloadOptions,
 ): Promise<number> {
-  return await withJobTimeout('download', DOWNLOAD_TIMEOUT_MS, async (signal) => {
-    const maxBytes = options.maxBytes ?? DEFAULT_MAX_DOWNLOAD_BYTES;
-    const { response, host } = await fetchGated(
-      url,
-      options.allowedHosts,
-      { 'User-Agent': 'forge-llm-job' },
-      'download',
-      signal,
-    );
-    if (!response.ok) {
-      throw new Error(`Forge: job download from ${host} failed with HTTP ${response.status}`);
-    }
-    const body = response.body;
-    if (!body) throw new Error(`Forge: job download from ${host} had no body`);
-    return await streamBodyToFile(body, destPath, maxBytes);
-  });
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_DOWNLOAD_BYTES;
+  // The response must START within the budget (across every redirect hop); the
+  // body is then bounded by the stall limit, not by total time.
+  const { response, host } = await withJobTimeout('download', FETCH_TIMEOUT_MS, (signal) =>
+    fetchGated(url, options.allowedHosts, { 'User-Agent': 'forge-llm-job' }, 'download', signal),
+  );
+  if (!response.ok) {
+    throw new Error(`Forge: job download from ${host} failed with HTTP ${response.status}`);
+  }
+  const body = response.body;
+  if (!body) throw new Error(`Forge: job download from ${host} had no body`);
+  return await streamBodyToFile(body, destPath, maxBytes, DOWNLOAD_STALL_TIMEOUT_MS);
 }
 
-/** Stream a web `ReadableStream` body to a file, enforcing a byte cap. */
+/**
+ * Stream a web `ReadableStream` body to a file, enforcing a byte cap and a
+ * stall limit. The stall timer is armed before the first byte and rearmed by
+ * every chunk (and by every `drain`, which is write-side backpressure rather
+ * than a quiet server), so it fails a connection that stops sending without
+ * limiting how long a healthy one may stream. It is cleared on every exit path,
+ * including once the body has ended: from then on only the local file flush is
+ * outstanding, and that reports failure through its own `error` event.
+ */
 async function streamBodyToFile(
   body: ReadableStream<Uint8Array>,
   destPath: string,
   maxBytes: number,
+  stallMs: number,
 ): Promise<number> {
   // The assertion bridges the DOM-lib `ReadableStream` a fetch body carries to
   // Node's `Readable.fromWeb`: `tsconfig.json` (no DOM lib) reads it as a no-op,
@@ -367,12 +382,30 @@ async function streamBodyToFile(
   const out = createWriteStream(destPath);
   let written = 0;
   await new Promise<void>((resolve, reject) => {
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    const stopStall = (): void => {
+      if (stallTimer !== undefined) {
+        clearTimeout(stallTimer);
+        stallTimer = undefined;
+      }
+    };
     const fail = (err: Error): void => {
+      stopStall();
+      // Destroying the Node stream cancels the web body, so the connection is
+      // released rather than left streaming into a file nobody reads.
       nodeStream.destroy();
       out.destroy();
       reject(err);
     };
+    const armStall = (): void => {
+      stopStall();
+      stallTimer = setTimeout(
+        () => fail(new Error(`Forge: job download sent no data for ${stallMs} ms`)),
+        stallMs,
+      );
+    };
     nodeStream.on('data', (chunk: Buffer) => {
+      armStall();
       written += chunk.length;
       if (written > maxBytes) {
         fail(new Error(`Forge: job download exceeded ${maxBytes} bytes`));
@@ -380,11 +413,21 @@ async function streamBodyToFile(
       }
       if (!out.write(chunk)) nodeStream.pause();
     });
-    out.on('drain', () => nodeStream.resume());
-    nodeStream.on('end', () => out.end());
+    out.on('drain', () => {
+      armStall();
+      nodeStream.resume();
+    });
+    nodeStream.on('end', () => {
+      stopStall();
+      out.end();
+    });
     nodeStream.on('error', (err) => fail(err instanceof Error ? err : new Error(String(err))));
     out.on('error', (err) => fail(err instanceof Error ? err : new Error(String(err))));
-    out.on('finish', () => resolve());
+    out.on('finish', () => {
+      stopStall();
+      resolve();
+    });
+    armStall();
   });
   return written;
 }
