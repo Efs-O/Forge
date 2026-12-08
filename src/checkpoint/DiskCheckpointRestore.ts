@@ -41,6 +41,48 @@ async function isExistingDirectory(target: string): Promise<boolean> {
   }
 }
 
+async function lstatOrNull(target: string): Promise<fs.Stats | undefined> {
+  try {
+    return await fs.promises.lstat(target);
+  } catch (err) {
+    if (errorCode(err) === 'ENOENT') return undefined;
+    throw err;
+  }
+}
+
+/** Options for the two operations that compare the workspace against a
+ *  checkpoint. `tolerateOwnRestoreState` is set only when retrying a restore
+ *  this checkpoint already started, so its own half-finished work is not read
+ *  as a user edit. */
+export interface DiskCheckpointConflictOptions {
+  tolerateOwnRestoreState?: boolean;
+}
+
+/** Could this checkpoint's own restore have produced the current state of the
+ *  path? Deleting it is the first step of restoring a created path or a file,
+ *  and writing the stored bytes back is the last one, so either is where an
+ *  interrupted restore sits. Anything else is somebody else's change. */
+async function restoreCouldHaveProducedState(
+  manifest: CommittedCheckpointManifest,
+  relativePath: string,
+  target: string,
+): Promise<boolean> {
+  const stat = await lstatOrNull(target);
+  if (!stat) {
+    return (
+      manifest.createdPaths.includes(relativePath) ||
+      manifest.originalEntries.some(
+        (entry) => entry.relativePath === relativePath && entry.kind === 'file',
+      )
+    );
+  }
+  const entry = manifest.originalEntries.find(
+    (candidate) => candidate.relativePath === relativePath,
+  );
+  if (!entry || entry.kind !== 'file' || !stat.isFile()) return false;
+  return stat.size === entry.size && (await hashCheckpointFile(target)) === entry.sha256;
+}
+
 interface StagedCheckpointBlobs {
   directory: string;
   byPath: Map<string, string>;
@@ -86,12 +128,15 @@ async function stageCheckpointBlobs(
   }
 }
 
-export async function restoreDiskCheckpoint(reference: DiskCheckpointReference): Promise<string[]> {
+export async function restoreDiskCheckpoint(
+  reference: DiskCheckpointReference,
+  options: DiskCheckpointConflictOptions = {},
+): Promise<string[]> {
   const manifest = parseCommittedManifest(
     await fs.promises.readFile(reference.manifestPath, 'utf8'),
   );
   const root = path.resolve(reference.workspaceRoot);
-  await assertDiskCheckpointCurrent(reference, manifest);
+  await assertDiskCheckpointCurrent(reference, manifest, options);
   if (path.resolve(manifest.workspaceRoot) !== root)
     throw new Error('Checkpoint workspace mismatch');
   const staged = await stageCheckpointBlobs(reference, root, manifest.originalEntries);
@@ -132,6 +177,7 @@ export async function restoreDiskCheckpoint(reference: DiskCheckpointReference):
 export async function assertDiskCheckpointCurrent(
   reference: DiskCheckpointReference,
   parsedManifest?: ReturnType<typeof parseCommittedManifest>,
+  options: DiskCheckpointConflictOptions = {},
 ): Promise<void> {
   const manifest =
     parsedManifest ??
@@ -144,11 +190,16 @@ export async function assertDiskCheckpointCurrent(
     throw new Error('Checkpoint workspace mismatch');
   for (const postcondition of manifest.postconditions) {
     const target = resolveWorkspaceTarget(root, postcondition.relativePath);
-    if (fingerprintMemoryState(target) !== postcondition.fingerprint) {
-      throw new Error(
-        `Workspace changed after checkpoint ${manifest.turnId}: ${postcondition.relativePath}. Undo refused.`,
-      );
+    if (fingerprintMemoryState(target) === postcondition.fingerprint) continue;
+    if (
+      options.tolerateOwnRestoreState &&
+      (await restoreCouldHaveProducedState(manifest, postcondition.relativePath, target))
+    ) {
+      continue;
     }
+    throw new Error(
+      `Workspace changed after checkpoint ${manifest.turnId}: ${postcondition.relativePath}. Undo refused.`,
+    );
   }
 }
 

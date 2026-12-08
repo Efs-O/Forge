@@ -33,6 +33,9 @@ export interface Checkpoint {
   snapshots: FileSnapshot[];
   diskSnapshots: DiskCheckpointReference[];
   createdAt: number;
+  /** True once an Undo has begun restoring this checkpoint. A retry then
+   *  tolerates the half-restored states that restore itself produced. */
+  restoreAttempted?: boolean;
 }
 
 export interface WorkspaceCheckpointCapture {
@@ -231,9 +234,12 @@ export class CheckpointStack {
     // good and leave the checkpoint stuck under Keep.
     const { alreadyRestored, conflicts } = classifyMemorySnapshots(checkpoint);
     const failures: Error[] = [...conflicts];
+    // A retry after a partial restore: the states this checkpoint's own restore
+    // produced must not read as a change the user made after the turn.
+    const resuming = checkpoint.restoreAttempted === true;
     for (const reference of checkpoint.diskSnapshots) {
       try {
-        await this.diskStore.assertCurrent(reference);
+        await this.diskStore.assertCurrent(reference, { tolerateOwnRestoreState: resuming });
       } catch (err) {
         failures.push(err instanceof Error ? err : new Error(String(err)));
       }
@@ -241,6 +247,7 @@ export class CheckpointStack {
     if (failures.length > 0) {
       throw new AggregateError(failures, 'CheckpointStack: Undo refused because workspace changed');
     }
+    checkpoint.restoreAttempted = true;
     for (const snapshot of checkpoint.snapshots) {
       if (alreadyRestored.has(snapshot.filePath)) {
         restored.push(snapshot.filePath);
@@ -256,7 +263,9 @@ export class CheckpointStack {
     }
     for (const reference of checkpoint.diskSnapshots) {
       try {
-        restored.push(...(await this.diskStore.restore(reference)));
+        restored.push(
+          ...(await this.diskStore.restore(reference, { tolerateOwnRestoreState: resuming })),
+        );
       } catch (err) {
         failures.push(err instanceof Error ? err : new Error(String(err)));
         log.error(`[CheckpointStack] disk undo failed: ${errorMessage(err)}`);

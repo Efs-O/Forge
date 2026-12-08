@@ -37,6 +37,7 @@ import {
   assertDiskCheckpointCurrent,
   discardDiskCheckpoint,
   restoreDiskCheckpoint,
+  type DiskCheckpointConflictOptions,
 } from './DiskCheckpointRestore';
 import { reportExistingCheckpointRecoveryData } from './CheckpointRecovery';
 import { fingerprintMemoryState } from './MemoryCheckpointState';
@@ -283,12 +284,18 @@ export class DiskCheckpointStore {
     }
   }
 
-  restore(reference: DiskCheckpointReference): Promise<string[]> {
-    return restoreDiskCheckpoint(reference);
+  restore(
+    reference: DiskCheckpointReference,
+    options: DiskCheckpointConflictOptions = {},
+  ): Promise<string[]> {
+    return restoreDiskCheckpoint(reference, options);
   }
 
-  assertCurrent(reference: DiskCheckpointReference): Promise<void> {
-    return assertDiskCheckpointCurrent(reference);
+  assertCurrent(
+    reference: DiskCheckpointReference,
+    options: DiskCheckpointConflictOptions = {},
+  ): Promise<void> {
+    return assertDiskCheckpointCurrent(reference, undefined, options);
   }
 
   discard(reference: DiskCheckpointReference): Promise<void> {

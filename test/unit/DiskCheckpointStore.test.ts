@@ -188,6 +188,49 @@ describe('disk-backed workspace checkpoints', { timeout: 20_000 }, () => {
     expect(fs.readFileSync(target, 'utf8')).toBe('after');
   });
 
+  it('retries a disk Undo whose first attempt restored part of the workspace', async () => {
+    const { root, stack } = fixture();
+    const first = path.join(root, 'a-first.txt');
+    const second = path.join(root, 'b-second.txt');
+    fs.writeFileSync(first, 'first-before');
+    fs.writeFileSync(second, 'second-before');
+    const checkpoint = stack.beginTurn('turn-partial-disk', 'partial-conversation');
+    const capture = await checkpoint.prepareWorkspace(root, new AbortController().signal);
+    fs.writeFileSync(first, 'first-after');
+    fs.writeFileSync(second, 'second-after');
+    await capture.finish();
+    stack.commitTurn(checkpoint);
+
+    // The second file's replace fails, as it does on a contended or full disk:
+    // the first is already back, so the retry must not be refused as a conflict.
+    const realCopyFile = fs.promises.copyFile.bind(fs.promises);
+    let blockRemaining = true;
+    const copySpy = vi
+      .spyOn(fs.promises, 'copyFile')
+      .mockImplementation(
+        async (
+          source: Parameters<typeof fs.promises.copyFile>[0],
+          destination: Parameters<typeof fs.promises.copyFile>[1],
+        ) => {
+          if (blockRemaining && path.basename(String(destination)) === 'b-second.txt') {
+            blockRemaining = false;
+            throw Object.assign(new Error('mock: no space left on device'), { code: 'ENOSPC' });
+          }
+          return realCopyFile(source, destination);
+        },
+      );
+    await expect(stack.undo('partial-conversation')).rejects.toThrow(/Undo was incomplete/);
+    expect(fs.readFileSync(first, 'utf8')).toBe('first-before');
+    // The failed attempt got as far as deleting the second file: partial state.
+    expect(fs.existsSync(second)).toBe(false);
+    expect(stack.canUndo('partial-conversation')).toBe(true);
+    copySpy.mockRestore();
+
+    await stack.undo('partial-conversation');
+    expect(fs.readFileSync(second, 'utf8')).toBe('second-before');
+    expect(stack.canUndo('partial-conversation')).toBe(false);
+  });
+
   it('restores directory symlink targets without following them into the checkpoint', async () => {
     const { root, stack } = fixture();
     const firstTarget = path.join(root, 'target-one');
