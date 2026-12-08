@@ -168,14 +168,14 @@ export async function restoreDiskCheckpoint(
     for (const relativePath of [...manifest.createdPaths].sort((a, b) => b.length - a.length)) {
       await removeCheckpointTarget(await resolveWorkspaceTarget(root, relativePath));
     }
-    const directories = manifest.originalEntries
-      .filter((entry) => entry.kind === 'directory')
-      .sort((a, b) => a.relativePath.length - b.relativePath.length);
+    // Folders are created first, but without their recorded modes: a folder
+    // stored read-only would refuse the files this same restore still has to
+    // write inside it.
+    const directories = manifest.originalEntries.filter((entry) => entry.kind === 'directory');
     for (const entry of directories) {
       const target = await resolveWorkspaceTarget(root, entry.relativePath);
       if (!(await isExistingDirectory(target))) await removeCheckpointTarget(target);
       await fs.promises.mkdir(target, { recursive: true });
-      await fs.promises.chmod(target, entry.mode);
     }
     for (const entry of manifest.originalEntries.filter(
       (candidate) => candidate.kind !== 'directory',
@@ -191,6 +191,12 @@ export async function restoreDiskCheckpoint(
       if (!blob) throw new Error(`Checkpoint blob missing for ${entry.relativePath}`);
       await fs.promises.copyFile(blob, target);
       await fs.promises.chmod(target, entry.mode);
+    }
+    // Directory modes go on last, deepest first, so a folder is made read-only
+    // only once everything it has to hold is already in place.
+    directories.sort((a, b) => b.relativePath.length - a.relativePath.length);
+    for (const entry of directories) {
+      await fs.promises.chmod(await resolveWorkspaceTarget(root, entry.relativePath), entry.mode);
     }
   } finally {
     await fs.promises.rm(staged.directory, { recursive: true, force: true });

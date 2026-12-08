@@ -304,6 +304,44 @@ describe('disk-backed workspace checkpoints', { timeout: 20_000 }, () => {
     expect(fs.lstatSync(linked).isSymbolicLink()).toBe(true);
   });
 
+  it('writes directory contents before applying the recorded directory mode', async () => {
+    const { root, stack } = fixture();
+    const dir = path.join(root, 'readonly-dir');
+    const inside = path.join(dir, 'file.txt');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(inside, 'before');
+    fs.chmodSync(dir, 0o555);
+    const checkpoint = stack.beginTurn('turn-dir-mode', 'mode-conversation');
+    const capture = await checkpoint.prepareWorkspace(root, new AbortController().signal);
+    // The turn made the folder writable and changed the file inside it, so the
+    // restore has to put the read-only mode back after writing the file.
+    fs.chmodSync(dir, 0o755);
+    fs.writeFileSync(inside, 'after');
+    await capture.finish();
+    stack.commitTurn(checkpoint);
+
+    const events: string[] = [];
+    const realChmod = fs.promises.chmod.bind(fs.promises);
+    const realCopyFile = fs.promises.copyFile.bind(fs.promises);
+    vi.spyOn(fs.promises, 'chmod').mockImplementation(async (target, mode) => {
+      events.push(`chmod:${path.basename(String(target))}`);
+      return realChmod(target, mode);
+    });
+    vi.spyOn(fs.promises, 'copyFile').mockImplementation(async (source, destination) => {
+      events.push(`copy:${path.basename(String(destination))}`);
+      return realCopyFile(source, destination);
+    });
+
+    await stack.undo('mode-conversation');
+
+    const copyIndex = events.indexOf('copy:file.txt');
+    const chmodIndex = events.indexOf('chmod:readonly-dir');
+    expect(copyIndex).toBeGreaterThanOrEqual(0);
+    expect(chmodIndex).toBeGreaterThan(copyIndex);
+    expect(fs.readFileSync(inside, 'utf8')).toBe('before');
+    fs.chmodSync(dir, 0o755);
+  });
+
   it('restores directory symlink targets without following them into the checkpoint', async () => {
     const { root, stack } = fixture();
     const firstTarget = path.join(root, 'target-one');
