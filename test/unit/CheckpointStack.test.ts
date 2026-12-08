@@ -85,6 +85,62 @@ describe('CheckpointStack', () => {
     expect(checkpoints.canUndo()).toBe(false);
   });
 
+  it('does not destroy a dangling symlink it snapshotted', async () => {
+    const target = path.join(root, 'target-dir');
+    const link = path.join(root, 'linked');
+    fs.mkdirSync(target);
+    // A junction on Windows, a directory symlink elsewhere. Both dangle once
+    // the target is gone, and fs.existsSync follows the link while lstat does
+    // not, so the snapshot must be taken with lstat.
+    fs.symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+    fs.rmSync(target, { recursive: true });
+
+    const session = checkpoints.beginTurn('turn-dangling-link');
+    session.snapshotBefore(link);
+    fs.unlinkSync(link);
+    fs.writeFileSync(link, 'a real file now');
+    checkpoints.commitTurn(session);
+
+    const undoFailure = await checkpoints.undo().then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    let recorded: fs.Stats | undefined;
+    try {
+      recorded = fs.lstatSync(link);
+    } catch {
+      recorded = undefined;
+    }
+    // A path that existed before the turn must never be destroyed by Undo.
+    // Recreating a dangling link needs a privilege the Windows host usually
+    // lacks, so there Undo refuses; what it must not do is delete the path.
+    expect(recorded).toBeDefined();
+    if (process.platform !== 'win32') {
+      expect(undoFailure).toBeUndefined();
+      expect(recorded?.isSymbolicLink()).toBe(true);
+    }
+  });
+
+  it('removes a dangling symlink the turn created', async () => {
+    const link = path.join(root, 'created-link');
+    const gone = path.join(root, 'gone-dir');
+    const session = checkpoints.beginTurn('turn-created-link');
+    session.snapshotBefore(link);
+    fs.mkdirSync(gone);
+    fs.symlinkSync(gone, link, process.platform === 'win32' ? 'junction' : 'dir');
+    fs.rmSync(gone, { recursive: true });
+    checkpoints.commitTurn(session);
+
+    await checkpoints.undo();
+    let stillThere = true;
+    try {
+      fs.lstatSync(link);
+    } catch {
+      stillThere = false;
+    }
+    expect(stillThere).toBe(false);
+  });
+
   it('retains the original state when the same file is snapshotted repeatedly', async () => {
     const target = path.join(root, 'repeat.txt');
     fs.writeFileSync(target, 'original');

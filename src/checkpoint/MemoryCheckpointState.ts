@@ -5,10 +5,20 @@ import { assertCheckpointWithinLimits, type CheckpointLimits } from './Checkpoin
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { errorCode } from '../util/errorCode';
 
+type MemorySymlinkState = {
+  kind: 'symlink';
+  target: string;
+  /** The kind the link has to be created as to look like the one that was
+   *  there. Windows needs it: a directory link is a junction there, and a link
+   *  created without the type is a file link, which needs a privilege the
+   *  extension host usually lacks. */
+  linkType: 'file' | 'dir' | 'junction';
+};
+
 type MemoryLeafState =
   | { kind: 'file'; content: Buffer }
   | { kind: 'directory' }
-  | { kind: 'symlink'; target: string };
+  | MemorySymlinkState;
 
 interface MemoryDirectoryEntry {
   relativePath: string;
@@ -19,12 +29,31 @@ export type MemorySnapshotState =
   | { kind: 'missing' }
   | { kind: 'file'; content: Buffer }
   | { kind: 'directory'; entries: MemoryDirectoryEntry[] }
-  | { kind: 'symlink'; target: string };
+  | MemorySymlinkState;
+
+/** The type a link must be recreated as. A link whose target cannot be
+ *  resolved is treated as a file link, the same guess CheckpointInventory
+ *  makes for a dangling one. */
+function captureSymlinkState(link: string): MemorySymlinkState {
+  let targetIsDirectory = false;
+  try {
+    targetIsDirectory = fs.statSync(link).isDirectory();
+  } catch {
+    targetIsDirectory = false;
+  }
+  return {
+    kind: 'symlink',
+    target: fs.readlinkSync(link),
+    linkType: targetIsDirectory ? (process.platform === 'win32' ? 'junction' : 'dir') : 'file',
+  };
+}
 
 export function captureMemoryState(target: string, limits?: CheckpointLimits): MemorySnapshotState {
-  if (!fs.existsSync(target)) return { kind: 'missing' };
-  const stat = fs.lstatSync(target);
-  if (stat.isSymbolicLink()) return { kind: 'symlink', target: fs.readlinkSync(target) };
+  // lstat, not existsSync: a link to a missing target still exists as a link,
+  // and its snapshot has to restore the link instead of deleting it.
+  const stat = lstatOrNull(target);
+  if (!stat) return { kind: 'missing' };
+  if (stat.isSymbolicLink()) return captureSymlinkState(target);
   if (stat.isFile()) {
     if (limits) assertCheckpointWithinLimits({ totalBytes: stat.size, fileCount: 1 }, limits);
     return { kind: 'file', content: fs.readFileSync(target) };
@@ -46,10 +75,7 @@ export function captureMemoryState(target: string, limits?: CheckpointLimits): M
         entries.push({ relativePath, state: { kind: 'directory' } });
         walk(absolute, relativePath);
       } else if (entryStat.isSymbolicLink()) {
-        entries.push({
-          relativePath,
-          state: { kind: 'symlink', target: fs.readlinkSync(absolute) },
-        });
+        entries.push({ relativePath, state: captureSymlinkState(absolute) });
       } else if (entryStat.isFile()) {
         totalBytes += entryStat.size;
         fileCount += 1;
@@ -159,7 +185,13 @@ export function memoryStateMatchesDisk(target: string, state: MemorySnapshotStat
 
 export function restoreMemoryState(target: string, state: MemorySnapshotState): void {
   if (state.kind === 'missing') {
-    if (fs.existsSync(target)) fs.rmSync(target, { recursive: true, force: true });
+    const stat = lstatOrNull(target);
+    if (!stat) return;
+    // An existing link is unlinked, not removed recursively: fs.rmSync answers
+    // success and leaves a dangling junction in place on Windows, so the link
+    // the turn created would survive Undo.
+    if (stat.isSymbolicLink()) fs.unlinkSync(target);
+    else fs.rmSync(target, { recursive: true, force: true });
     return;
   }
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -173,7 +205,7 @@ export function restoreMemoryState(target: string, state: MemorySnapshotState): 
       `.${path.basename(target)}.forge-link-${process.pid}-${Date.now()}`,
     );
     try {
-      fs.symlinkSync(state.target, stagingLink);
+      fs.symlinkSync(state.target, stagingLink, state.linkType);
       fs.renameSync(stagingLink, target);
     } catch (error) {
       if (fs.existsSync(stagingLink)) fs.rmSync(stagingLink, { force: true });
@@ -192,7 +224,8 @@ export function restoreMemoryState(target: string, state: MemorySnapshotState): 
       const destination = path.join(staging, entry.relativePath);
       fs.mkdirSync(path.dirname(destination), { recursive: true });
       if (entry.state.kind === 'directory') fs.mkdirSync(destination, { recursive: true });
-      else if (entry.state.kind === 'symlink') fs.symlinkSync(entry.state.target, destination);
+      else if (entry.state.kind === 'symlink')
+        fs.symlinkSync(entry.state.target, destination, entry.state.linkType);
       else writeFileAtomicSync(destination, entry.state.content);
     }
   } catch (error) {
@@ -201,16 +234,19 @@ export function restoreMemoryState(target: string, state: MemorySnapshotState): 
   }
 
   const backup = `${staging}.previous`;
-  const hadTarget = fs.existsSync(target);
+  // lstat, so a dangling link sitting at the target is moved aside instead of
+  // colliding with the rename of the staged directory.
+  const hadTarget = lstatOrNull(target) !== undefined;
   try {
     if (hadTarget) fs.renameSync(target, backup);
     fs.renameSync(staging, target);
   } catch (error) {
     try {
-      if (hadTarget && fs.existsSync(backup) && !fs.existsSync(target))
-        fs.renameSync(backup, target);
+      // lstat again: the backup can be a link, and existsSync would call a
+      // dangling one nothing and leave the moved-aside state behind.
+      if (hadTarget && lstatOrNull(backup) && !lstatOrNull(target)) fs.renameSync(backup, target);
     } finally {
-      if (fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
+      if (lstatOrNull(staging)) fs.rmSync(staging, { recursive: true, force: true });
     }
     throw error;
   }
