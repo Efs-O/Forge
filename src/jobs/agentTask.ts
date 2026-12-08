@@ -522,9 +522,9 @@ export class AgentTaskRunner {
   }
 
   /**
-   * Release a model that a job loaded, once no conversation streams. Jobs
-   * sharing it (same tick, same model) leave it for the last one out. A model
-   * that was already resident when the job started is never released.
+   * Release a model that a job loaded, once no conversation streams. A model
+   * that was already resident when the job started is never released, and a job
+   * still mid-turn keeps it loaded because its own conversation streams.
    */
   private async releaseJobModel(
     jobModel: string,
@@ -532,8 +532,12 @@ export class AgentTaskRunner {
     pool: IBackendPool,
   ): Promise<void> {
     if (!this.loadedByJobs.has(jobModel)) return;
-    if (host.status().streamingConversationIds.length > 0) return;
+    // Ownership ends with this run, whether or not the release happens. A run
+    // that found the model already resident never adds it, so an entry left
+    // here would have that later run release a model it does not own — under
+    // whatever chat is using it.
     this.loadedByJobs.delete(jobModel);
+    if (host.status().streamingConversationIds.length > 0) return;
     if (!pool.isLoaded(jobModel)) return;
     try {
       await pool.release(jobModel);

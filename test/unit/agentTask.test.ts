@@ -1368,6 +1368,47 @@ describe('AgentTaskRunner', () => {
     expect(release).not.toHaveBeenCalled();
   });
 
+  /**
+   * Ownership of a model a job loaded must not outlive the run that took it. A
+   * release skipped because a chat was streaming used to leave the entry behind,
+   * and the next run — which found the model resident and so never owned it —
+   * then released it under whatever chat was using it.
+   */
+  it('does not hand a model a later run never loaded to the pool to release', async () => {
+    const job = baseJob({
+      action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' },
+    });
+    await store.saveJob(job);
+    const loaded: string[] = [];
+    pool = fakePool(loaded, 1);
+    const release = vi.fn(async () => undefined);
+    Object.assign(pool, { release });
+    const streaming: string[] = [];
+    host = fakeHost(streaming, { kind: 'completed', finalText: 'RESULT: ok' });
+    let sends = 0;
+    vi.mocked(host.send).mockImplementation(async () => {
+      sends++;
+      if (sends === 1) {
+        loaded.push('qwen');
+        // A user chat starts as the first run's turn ends, so that run cannot
+        // release the model it loaded.
+        streaming.push('user-chat');
+      }
+      return { kind: 'completed', finalText: 'RESULT: ok' };
+    });
+    const runner = new AgentTaskRunner(makeDeps());
+
+    await runner.run({ job, state: JobStateSchema.parse({}) }, false);
+    // The first run owns the model but leaves it loaded while the chat streams.
+    expect(release).not.toHaveBeenCalled();
+
+    streaming.length = 0;
+    await runner.run({ job, state: JobStateSchema.parse({}) }, false);
+    // The second run never loaded it, so the entry the first run left behind
+    // must not make this one release a model a chat may still be using.
+    expect(release).not.toHaveBeenCalled();
+  });
+
   it('defers instead of unloading a managed server another window is holding', async () => {
     const job = baseJob({
       action: { kind: 'agent_task', task: 't', report: 'always', model: 'qwen@main' },
