@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type {
   AgentBoardHostToPanel,
@@ -9,12 +9,8 @@ import type { AgentBoardThread } from '../../../src/agentMesh/board/agentBoardSt
 import { formatActivity, participants, postCount, stateBadgeClass, whoClass } from './boardView';
 import { PostView } from './PostView';
 import { ThreadHeader } from './ThreadHeader';
+import { clampLeft, LEFT_DEFAULT, useAgentBoardDivider } from './useDivider';
 import './style.css';
-
-/** The thread list's width in px, and the range the divider clamps it to. */
-const LEFT_MIN = 200;
-const LEFT_MAX = 520;
-const LEFT_DEFAULT = 300;
 
 /** What the panel keeps for itself across a webview reload. */
 interface BoardPanelState {
@@ -27,10 +23,6 @@ declare function acquireVsCodeApi(): {
   setState(state: BoardPanelState): void;
 };
 const vscode = acquireVsCodeApi();
-
-function clampLeft(value: number): number {
-  return Math.min(LEFT_MAX, Math.max(LEFT_MIN, Math.round(value)));
-}
 
 function NewThreadForm({
   writable,
@@ -274,29 +266,6 @@ function useAgentBoardThreads(
   return { threads, selected, writable, choices };
 }
 
-function useAgentBoardDivider(leftWidth: number, setLeftWidth: (width: number) => void) {
-  const draggedWidth = useRef(leftWidth);
-  return (event: React.MouseEvent<HTMLDivElement>): void => {
-    event.preventDefault();
-    const handle = event.currentTarget;
-    handle.classList.add('ab-drag');
-    document.body.classList.add('ab-dragging');
-    const move = (moveEvent: MouseEvent): void => {
-      draggedWidth.current = clampLeft(moveEvent.clientX);
-      setLeftWidth(draggedWidth.current);
-    };
-    const stop = (): void => {
-      handle.classList.remove('ab-drag');
-      document.body.classList.remove('ab-dragging');
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', stop);
-      vscode.setState({ leftWidth: draggedWidth.current });
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', stop);
-  };
-}
-
 interface AgentBoardRootStyle extends React.CSSProperties {
   '--ab-left': string;
 }
@@ -309,7 +278,8 @@ function AgentBoard(): React.ReactElement {
     panel.to,
     panel.setTo,
   );
-  const startDrag = useAgentBoardDivider(panel.leftWidth, panel.setLeftWidth);
+  const saveLeftWidth = (width: number): void => vscode.setState({ leftWidth: width });
+  const divider = useAgentBoardDivider(panel.leftWidth, panel.setLeftWidth, saveLeftWidth);
 
   if (panel.board && !panel.board.workspaceAvailable)
     return <main className="ab-empty">Open a workspace folder to view its agent board.</main>;
@@ -360,7 +330,11 @@ function AgentBoard(): React.ReactElement {
         role="separator"
         aria-orientation="vertical"
         title="Drag to resize"
-        onMouseDown={startDrag}
+        onPointerDown={divider.start}
+        onPointerMove={divider.move}
+        onPointerUp={divider.finish}
+        onPointerCancel={divider.finish}
+        onLostPointerCapture={divider.finish}
       />
       <ThreadDetail
         selected={selected}

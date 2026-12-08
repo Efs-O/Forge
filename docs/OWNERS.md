@@ -372,6 +372,7 @@ overlaps with an existing owner, extend the owner instead.
 | Agent board panel webview view helpers: author colour key, author labels, participants, post count, activity time | `webview-ui/src/agentBoard/boardView.ts` |
 | Agent board panel webview one post: author colour bar and name, body | `webview-ui/src/agentBoard/PostView.tsx` |
 | Agent board panel webview thread header: title, state badge, participants line | `webview-ui/src/agentBoard/ThreadHeader.tsx` |
+| Agent board panel webview divider drag: pointer capture, width clamp, save on up, cancel or lost capture | `webview-ui/src/agentBoard/useDivider.ts` |
 | Monitor panel lifecycle and visibility polling  | `src/monitor/MonitorPanel.ts`                  |
 | Monitor panel HTML/CSP builder (inlines the sprite) | `src/monitor/monitorHtml.ts`               |
 | Monitor reading: poll and cancellation          | `src/monitor/monitorPollers.ts`                |

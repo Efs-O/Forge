@@ -21,7 +21,7 @@ button { cursor: pointer; } button:disabled { opacity: .55; cursor: default; }
 .ab-left { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--vscode-panel-border); }
 /* The divider is 5px of dead-wide grip next to the list's border, so it is easy
    to hit. It only shows itself when the mouse is on it or being dragged. */
-.ab-divider { cursor: col-resize; }
+.ab-divider { cursor: col-resize; touch-action: none; }
 .ab-divider:hover, .ab-divider.ab-drag { background: var(--vscode-focusBorder, var(--vscode-panel-border)); }
 body.ab-dragging, body.ab-dragging * { user-select: none; cursor: col-resize; }
 .ab-new { display: grid; gap: 7px; padding: 12px; border-bottom: 1px solid var(--vscode-panel-border); }
