@@ -500,6 +500,45 @@ describe('workspace markdown memories', () => {
     expect(fs.readFileSync(path.join(m.directory, 'MEMORY.md'), 'utf8')).toContain('[abc](abc.md)');
   });
 
+  it("keeps another memory's file when the written key's old copy sat on its name", async () => {
+    const m = memory();
+    const store = await MemoryStore.migrate(m.directory, m.state);
+    m.attach(store);
+    fs.mkdirSync(m.directory, { recursive: true });
+    // A hand-renamed file: the bytes answering to key `a` sit at the very name
+    // key `b` wants, while `b` itself lives under `bee.md`. Writing `a` moves
+    // that `a` copy aside to a `.bak` and renames `b` onto `b.md` - the name
+    // the old copy held - so deleting that name after the loop drops memory
+    // `b` and the index it just wrote points at a file that is gone.
+    for (const [fileName, key, body] of [
+      ['b.md', 'a', 'the old a copy'],
+      ['bee.md', 'b', 'b own bytes'],
+    ] as const) {
+      fs.writeFileSync(
+        path.join(m.directory, fileName),
+        `---\nname: ${key}\ndescription: hand placed ${key}\nupdated: 2026-01-01T00:00:00.000Z\n---\n\n${body}`,
+      );
+    }
+
+    await store.remember('a', 'the new a note', 'new a desc');
+
+    expect(store.read('a')?.value).toBe('the new a note');
+    expect(store.read('b')?.value).toBe('b own bytes');
+    expect(await makeRecallTool(m.state).handler({ key: 'b' })).toBe('b own bytes');
+    const files = fs.readdirSync(m.directory).sort();
+    expect(files.filter((name) => name.endsWith('.md'))).toEqual(['MEMORY.md', 'a.md', 'b.md']);
+    // Nothing else went missing: the superseded copy survives as one backup.
+    const backups = files.filter((name) => name.endsWith('.bak'));
+    expect(backups).toHaveLength(1);
+    expect(fs.readFileSync(path.join(m.directory, backups[0]!), 'utf8')).toContain(
+      'the old a copy',
+    );
+    expect(fs.readFileSync(path.join(m.directory, 'b.md'), 'utf8')).toContain('b own bytes');
+    const index = fs.readFileSync(path.join(m.directory, 'MEMORY.md'), 'utf8');
+    expect(index).toContain('[a](a.md)');
+    expect(index).toContain('[b](b.md)');
+  });
+
   it('writes no index file when the migration fell back to the Memento', async () => {
     const m = memory({ [KEYS_INDEX]: ['alpha'], [`${KEY_PREFIX}alpha`]: 'untouched' });
     const store = await MemoryStore.migrate(m.directory, m.state, () => {

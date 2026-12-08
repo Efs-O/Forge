@@ -208,6 +208,26 @@ export class MemoryStore {
     return scan.fileKeys.get(fileName) !== key;
   }
 
+  /** Drop the written key's own previous file when its name form changed. That
+   *  name is still this key's alone only when this write neither emptied it
+   *  (`freed`: quarantined or renamed away) nor let another memory move onto it
+   *  (`named` claims every name the write leaves behind). A hand-renamed copy
+   *  answering to this key can be the very name another memory wants: the loop
+   *  above moved it aside and renamed that memory onto it, so deleting the name
+   *  there would drop that other memory and point the fresh index at a file
+   *  that no longer exists. */
+  private dropSuperseded(
+    superseded: StoredMemory | undefined,
+    written: StoredMemory,
+    named: readonly StoredMemory[],
+    freed: ReadonlySet<string>,
+  ): void {
+    if (!superseded || superseded.fileName === written.fileName) return;
+    if (freed.has(superseded.fileName)) return;
+    if (named.some((entry) => entry.fileName === superseded.fileName)) return;
+    removeMemoryFile(path.join(this.directory, superseded.fileName));
+  }
+
   list(): StoredMemory[] {
     return this.fallbackToMemento ? legacyEntries(this.state) : this.parsedFiles().memories;
   }
@@ -303,9 +323,8 @@ export class MemoryStore {
     // The key's own file under a name this write moved away from: the new bytes
     // now sit at `written.fileName`, so a leftover second file answering to the
     // same key makes `parsedFiles` hide BOTH copies and the write reads back absent.
-    if (superseded && superseded.fileName !== written.fileName) {
-      removeMemoryFile(path.join(this.directory, superseded.fileName));
-    }
+    // The helper deletes it only while that name is still this key's alone.
+    this.dropSuperseded(superseded, written, named, freed);
     this.quarantineCopies(duplicates, key, written.fileName, freed);
     named.sort(compareMemories);
     this.regenerateIndex(named);
