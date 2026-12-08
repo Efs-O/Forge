@@ -196,6 +196,10 @@ export class JobDelivery {
         continue;
       }
       if (state.summary_retry_at !== null && now < state.summary_retry_at) continue;
+      // A summary is a model turn, so the idle gate is read again for each one:
+      // a chat that started streaming since the pass began takes the GPU back,
+      // and the remaining jobs keep their pending flag for the next idle tick.
+      if (this.deps.busy() !== undefined) return;
       let summary: string;
       try {
         summary = await this.summarizeChange(job, state.last_observation ?? '');

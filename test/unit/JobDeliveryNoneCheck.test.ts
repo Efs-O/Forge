@@ -206,6 +206,50 @@ describe('a job deleted while its summary is being written', () => {
   });
 });
 
+/**
+ * A pending summary is a model turn, and the idle gate opened the pass. It used
+ * to be read once, before the loop, so a chat that started streaming while the
+ * first summary was in flight did not stop the second, and the pass kept taking
+ * the GPU from a live conversation.
+ */
+describe('a chat that starts streaming between two pending summaries', () => {
+  it('summarizes only the first job and leaves the rest for the next idle tick', async () => {
+    const jobA = jobOf(watchingCheck, summarizeOn);
+    const jobB = { ...jobA, id: 'lane-2', name: 'lane 2' } as unknown as Job;
+    const state = { ...pending };
+    const store = {
+      load: async () => ({ job: jobA, state }),
+      loadAll: async () => [
+        { job: jobA, state },
+        { job: jobB, state },
+      ],
+      patchState: (_id: string, _patch: Record<string, unknown>) => undefined,
+    };
+    const prompts: string[] = [];
+    let streaming = false;
+    const d = new JobDelivery({
+      store: store as never,
+      outboxDir,
+      notifyLocal: (text: string) => toasts.push(text),
+      // Idle when the pass starts; the owner's chat begins while the first
+      // summary is being written.
+      busy: () => (streaming ? 'a chat is streaming' : undefined),
+      summarize: async (prompt: string) => {
+        prompts.push(prompt);
+        streaming = true;
+        return 'a finished summary';
+      },
+      now: () => Date.parse('2026-11-13T12:00:00Z'),
+    });
+
+    await d.processPendingSummaries();
+
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain('lane 1');
+    expect(toasts).toEqual(['Job "lane 1": a finished summary']);
+  });
+});
+
 describe('a check that does observe something', () => {
   it('still delivers its summary when it changed', async () => {
     const job = jobOf(watchingCheck, notifyOn);
