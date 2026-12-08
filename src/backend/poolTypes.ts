@@ -8,7 +8,7 @@ import type { BackendController } from './BackendController';
 import type { ForgeConfig } from '../config/types';
 import type { DelegationCheck, DelegationHold } from './DelegationGate';
 import type { BackendProcess } from '../system/SystemReport';
-import type { ExternalTurnLease } from './SharedRuntimeRegistry';
+import type { ExternalTurnLease, ExternalTurnWait } from './SharedRuntimeRegistry';
 
 export interface IBackendPool {
   acquire(modelName: string): Promise<BackendController>;
@@ -21,6 +21,7 @@ export interface IBackendPool {
     modelName: string,
     conversationId: string,
     title: string,
+    wait?: ExternalTurnWait,
   ): Promise<ExternalTurnLease>;
   /** Read-only capacity query: would delegating from `primaryModel` to
    *  `targetModel` be possible without evicting any loaded backend? Never

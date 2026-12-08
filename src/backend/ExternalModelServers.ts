@@ -14,6 +14,7 @@ import {
   probeExternalModelResidency,
   probeExternalResidencyEndpoints,
   readServedModelIds,
+  readServerPlaces,
   selectorResidency,
   type ExternalResidency,
   type ExternalResidencyCandidate,
@@ -32,6 +33,9 @@ import { ResidencyPublisher } from './externalResidencyPublication';
 export { START_POLL_MS, START_TIMEOUT_MS } from './externalServerProcess';
 
 const log = getLogger();
+
+/** How long a managed server's places answer is reused before it is read again. */
+const PLACES_CACHE_MS = 30_000;
 
 /** How long an unload POST may take; Strata answers once the GPU is free. */
 const UNLOAD_TIMEOUT_MS = 60_000;
@@ -69,6 +73,10 @@ export class ExternalModelServers {
   /** Publishes the machine-wide residency-change token when THIS window changes a
    *  managed server's residency (BL-032); a probe observation never publishes. */
   private readonly residencyPublisher = new ResidencyPublisher();
+  /** Per endpoint origin: the places answer and when it was read (`placesOf`). */
+  private readonly placesCache = new Map<string, { places: number | undefined; readAt: number }>();
+  /** Bumped on every start or stop, so a read in flight across one is not cached. */
+  private placesEpoch = 0;
 
   constructor(
     private readonly getConfig: () => ForgeConfig,
@@ -124,6 +132,41 @@ export class ExternalModelServers {
       endpointB !== undefined &&
       new URL(endpointA).origin === new URL(endpointB).origin
     );
+  }
+
+  /**
+   * How many chats the managed server runs at once, as the server reports it
+   * (`readServerPlaces`). Undefined when unknown, which means no limit. The answer is
+   * cached per endpoint origin for `PLACES_CACHE_MS`, and dropped when Forge starts or
+   * stops that server. Callers must await this OUTSIDE the machine-wide turn-hold lock.
+   */
+  async placesOf(name: string): Promise<number | undefined> {
+    const model = this.managed(name);
+    if (!model?.endpoint) return undefined;
+    const origin = new URL(model.endpoint).origin;
+    const cached = this.placesCache.get(origin);
+    if (cached && Date.now() - cached.readAt < PLACES_CACHE_MS) return cached.places;
+    const epoch = this.placesEpoch;
+    let places: number | undefined;
+    try {
+      const token = model.api_key_secret ? await this.secret(model.api_key_secret) : undefined;
+      places = await readServerPlaces(model.endpoint, token, this.fetchImpl);
+    } catch (error) {
+      log.debug(`[ExternalModelServers] places read for "${name}" failed: ${describeError(error)}`);
+    }
+    if (places === undefined) {
+      log.debug(`[ExternalModelServers] "${name}" did not report its places; no chat limit`);
+    }
+    // A start or stop that landed while this read was in flight must not be cached over.
+    if (epoch === this.placesEpoch) this.placesCache.set(origin, { places, readAt: Date.now() });
+    return places;
+  }
+
+  /** Forget the places answer for `name`'s server: it is starting or stopping. */
+  private forgetPlaces(name: string): void {
+    const endpoint = this.managed(name)?.endpoint;
+    if (endpoint) this.placesCache.delete(new URL(endpoint).origin);
+    this.placesEpoch += 1;
   }
 
   managedNames(): string[] {
@@ -304,7 +347,9 @@ export class ExternalModelServers {
     const model = this.managed(name);
     if (!model?.stop_command || !model.endpoint) return;
     if (!(await probeHttp(model.endpoint)).reachable) return;
+    this.forgetPlaces(name);
     await stopServerAndAwaitPort(this.spawnImpl, model, 'after explicit unload');
+    this.forgetPlaces(name);
   }
 
   /**
@@ -315,7 +360,9 @@ export class ExternalModelServers {
   async ensureStarted(name: string): Promise<void> {
     const pending = this.starting.get(name);
     if (pending) return pending;
+    this.forgetPlaces(name);
     const start = this.startOnce(name).finally(() => {
+      this.forgetPlaces(name);
       // Only drop OUR entry: a retry that began while this one unwound owns
       // the map by then, and deleting it would let a third caller double-start.
       if (this.starting.get(name) === start) this.starting.delete(name);
@@ -387,7 +434,9 @@ export class ExternalModelServers {
         `stopping it to start "${name}"`,
     );
     const generation = this.activityGeneration.get(owner.name) ?? 0;
+    this.forgetPlaces(owner.name);
     await stopServerAndAwaitPort(this.spawnImpl, owner.model, 'to free its port');
+    this.forgetPlaces(owner.name);
     this.markUnloadedUnlessReused(owner.name, generation, 'port handover');
     return true;
   }
@@ -442,6 +491,7 @@ export class ExternalModelServers {
         log.info(`[ExternalModelServers] skipped stop "${model.name}": busy in this window`);
         continue;
       }
+      this.forgetPlaces(model.name);
       const watcher = this.launchStop(model, options.leaseDir);
       try {
         await this.unload(model.name);

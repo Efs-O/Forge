@@ -639,6 +639,13 @@ re-processing. Answers stay correct; you lose the cache speedup.
 what the token counter is really measuring, and why `max_simultaneous_models`
 is not the setting for this.
 
+A managed server (an `openai-compatible` entry with `unload_path`, such as Strata)
+can run several chats at once. Forge reads how many it can run from the server
+itself (the metrics page of Strata, the props page of llama.cpp). A chat that starts while
+every place is taken waits, shows `Waiting for a free place on ...` in the chat,
+and starts by itself when a place frees. If the server does not report its places,
+there is no limit, as before.
+
 ## Quick Start
 
 ### 1. Install the extension

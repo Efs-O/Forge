@@ -174,13 +174,14 @@ async function readJson(
   url: string,
   headers: Record<string, string>,
   fetchImpl: typeof fetch,
+  timeoutMs = 2_000,
 ): Promise<JsonReadResult> {
   let response: Response;
   try {
     response = await fetchImpl(url, {
       method: 'GET',
       headers,
-      signal: AbortSignal.timeout(2_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     return isConnectionRefused(error) ? { state: 'connection-refused' } : { state: 'unknown' };
@@ -191,6 +192,44 @@ async function readJson(
   } catch {
     return { state: 'unknown' };
   }
+}
+
+/** Strata's `/metrics`: an `engine` object, with `batch_slots` when it runs several chats. */
+const StrataPlacesSchema = z.object({
+  engine: z.object({ batch_slots: z.number().int().nonnegative().optional() }),
+});
+
+/** llama.cpp's `/props`: `total_slots` is the number of chats it serves at once. */
+const LlamaPropsPlacesSchema = z.object({ total_slots: z.number().int().positive() });
+
+/**
+ * How many chats the server at `endpoint` runs at once, read from the server itself:
+ * `GET /metrics` (Strata: `engine.batch_slots`, or 1 when `engine` is there with no
+ * positive `batch_slots`), then `GET /props` (llama.cpp: `total_slots`). Undefined
+ * when neither answers in that shape within 2 s in total; the caller then applies no
+ * limit. Read-only, and it never loads or starts anything.
+ */
+export async function readServerPlaces(
+  endpoint: string,
+  token: string | undefined,
+  fetchImpl: typeof fetch,
+): Promise<number | undefined> {
+  const base = endpoint.replace(/\/+$/, '');
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  const started = Date.now();
+  const metrics = await readJson(`${base}/metrics`, headers, fetchImpl);
+  if (metrics.state === 'ok') {
+    const parsed = StrataPlacesSchema.safeParse(metrics.body);
+    if (parsed.success) {
+      const slots = parsed.data.engine.batch_slots;
+      return slots !== undefined && slots > 0 ? slots : 1;
+    }
+  }
+  const remaining = Math.max(1, 2_000 - (Date.now() - started));
+  const props = await readJson(`${base}/props`, headers, fetchImpl, remaining);
+  if (props.state !== 'ok') return undefined;
+  const parsedProps = LlamaPropsPlacesSchema.safeParse(props.body);
+  return parsedProps.success ? parsedProps.data.total_slots : undefined;
 }
 
 export function isConnectionRefused(error: unknown): boolean {

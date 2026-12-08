@@ -14,6 +14,7 @@ import {
   SharedRuntimeRegistry,
   sharedRuntimeKey,
   type ExternalTurnLease,
+  type ExternalTurnWait,
 } from './SharedRuntimeRegistry';
 import { acquireOllamaSlot, borrowSharedRuntime, settleAll } from './poolAcquisition';
 import { claimPort, freeSlot, mostRecentSlot } from './poolSlots';
@@ -140,12 +141,29 @@ export class BackendPool implements IBackendPool {
     );
   }
 
-  acquireExternalTurnHold(model: string, chat: string, title: string): Promise<ExternalTurnLease> {
+  async acquireExternalTurnHold(
+    model: string,
+    chat: string,
+    title: string,
+    wait: ExternalTurnWait = {},
+  ): Promise<ExternalTurnLease> {
     const key = this.poolKey(model);
-    const shares = this.external?.isManaged(key) ? sharesGpusWith(this.external, key) : undefined;
-    return shares
-      ? this.sharedRegistry.acquireExternalTurnHold(key, chat, title, shares)
-      : Promise.resolve({ release: () => undefined });
+    const external = this.external;
+    const shares = external?.isManaged(key) ? sharesGpusWith(external, key) : undefined;
+    if (!external || !shares) return { release: () => undefined };
+    // The server's places are read BEFORE the machine-wide lock: the read is a network
+    // wait, and the lock is the only thing another window's turn waits on (see
+    // `prepareExternalForRequest`). Unknown places means no limit for this turn.
+    const places = await external.placesOf(key);
+    const limit =
+      places === undefined
+        ? undefined
+        : {
+            ...wait,
+            places,
+            sameServer: (other: string) => external.sameEndpointOrigin(key, other),
+          };
+    return this.sharedRegistry.acquireExternalTurnHold(key, chat, title, shares, limit);
   }
 
   /** `key` must already be a pool key. `allowEvict: false` never evicts —

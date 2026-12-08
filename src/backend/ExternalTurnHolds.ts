@@ -8,6 +8,12 @@ import { describeError } from '../util/describeError';
 import { writeFileAtomicSync } from '../util/atomicWrite';
 import { parseJsonValue } from '../util/jsonInput';
 import { errorCode } from '../util/errorCode';
+import {
+  chatsUsingServer,
+  delayUnlessCancelled,
+  EXTERNAL_HOLD_CANCELLED,
+  type ExternalTurnLimit,
+} from './ExternalTurnHoldLimit';
 
 const log = getLogger();
 
@@ -46,6 +52,12 @@ export interface ExternalTurnLease {
 
 const EXTERNAL_HOLD_TTL_MS = 90_000;
 const EXTERNAL_HOLD_REFRESH_MS = 15_000;
+/** How often a turn waiting for a free place re-checks the holds. */
+const EXTERNAL_HOLD_WAIT_RECHECK_MS = 1_000;
+
+function secondsSince(now: number, since: number): string {
+  return ((now - since) / 1000).toFixed(1);
+}
 
 /**
  * Machine-wide turn holds over managed external servers: one JSON record per
@@ -81,21 +93,66 @@ export class ExternalTurnHolds {
     conversationId: string,
     title: string,
     shares: (otherModel: string) => boolean,
+    limit?: ExternalTurnLimit,
   ): Promise<ExternalTurnLease> {
     const id = `${process.pid}-${crypto.randomUUID()}`;
     const file = this.externalHoldPath(id);
-    await this.withExternalTurnHoldLock(async () => {
-      const conflict = this.externalTurnHolders().find((h) => h.model !== model && shares(h.model));
-      if (conflict) throw externalHoldConflict(conflict, model);
-      this.writeExternalHold(file, {
-        id,
-        model,
-        pid: process.pid,
-        conversationId,
-        title,
-        expiresAt: this.now() + EXTERNAL_HOLD_TTL_MS,
-      });
-    });
+    let waitedSince: number | undefined;
+    let shownKey: string | undefined;
+    try {
+      for (;;) {
+        // The places check and the claim are one section under the lock. When the
+        // server is full the lock is released before any wait, so other windows
+        // are never held up by this one (their deadline is 5 s).
+        const full = await this.withExternalTurnHoldLock(async () => {
+          const holders = this.externalTurnHolders();
+          const conflict = holders.find((h) => h.model !== model && shares(h.model));
+          if (conflict) throw externalHoldConflict(conflict, model);
+          if (limit) {
+            if (limit.signal?.aborted) throw new Error(EXTERNAL_HOLD_CANCELLED);
+            const others = chatsUsingServer(holders, model, conversationId, limit.sameServer);
+            if (others.length >= limit.places) return others;
+          }
+          this.writeExternalHold(file, {
+            id,
+            model,
+            pid: process.pid,
+            conversationId,
+            title,
+            expiresAt: this.now() + EXTERNAL_HOLD_TTL_MS,
+          });
+          return undefined;
+        });
+        if (!full || !limit) break;
+        if (waitedSince === undefined) {
+          waitedSince = this.now();
+          log.info(
+            `[turn-holds] chat '${title}' waits for a free place on ${model}: ` +
+              `${full.length} other chat(s) use its ${limit.places} place(s)`,
+          );
+        }
+        const key = full.map((h) => `${h.conversationId}\n${h.title}`).join('\n');
+        if (key !== shownKey) {
+          shownKey = key;
+          limit.onBlocked?.({ running: full, places: limit.places });
+        }
+        await delayUnlessCancelled(EXTERNAL_HOLD_WAIT_RECHECK_MS, limit.signal);
+      }
+    } catch (error) {
+      if (waitedSince !== undefined) {
+        log.info(
+          `[turn-holds] chat '${title}' stopped waiting for ${model} after ` +
+            `${secondsSince(this.now(), waitedSince)} s: ${describeError(error)}`,
+        );
+      }
+      throw error;
+    }
+    if (waitedSince !== undefined) {
+      log.info(
+        `[turn-holds] chat '${title}' got a place on ${model} after ` +
+          `${secondsSince(this.now(), waitedSince)} s`,
+      );
+    }
     return this.holdLease(id, file);
   }
 

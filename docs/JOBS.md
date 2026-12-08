@@ -28,8 +28,6 @@ jobs:
   allowed_hosts:
     - api.github.com
     - objects.githubusercontent.com
-  # How many jobs may run at once. 1 is safe for a single GPU.
-  max_concurrent: 2
   # May a job drive a CLI agent (Claude Code / Codex) on your subscription?
   # The wizard sets true; when false, approving the card on a CLI-agent job sets it.
   allow_cli_agents: true
@@ -43,8 +41,11 @@ jobs:
   `llamacpp_update` job needs `api.github.com` (release metadata) **and**
   `objects.githubusercontent.com` (the CDN the asset download 302-redirects
   to — the gate is re-checked at every redirect hop).
-- `max_concurrent` 1–8. The scheduler runs at most this many jobs at once,
-  including agent turns that continue after the scheduling tick ends.
+- `max_concurrent` 1–8, optional (default 2). How many job *checks* run side by
+  side in one scheduler pass: the quick part with no model in it (is the job due,
+  is there a new release). It does not limit model work: agent tasks run one at a
+  time whatever this says, and how many chats a model server takes at once is read
+  from the server itself (see "managed server" in the README). Most setups leave it out.
 - `allow_cli_agents` controls whether a job may run a CLI agent (Claude Code /
   Codex) unattended, on your own subscription and its usage limits. The
   setup wizard writes `true`; a `jobs:` block without the key means `false`.

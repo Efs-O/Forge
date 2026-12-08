@@ -1,6 +1,7 @@
 import type { TurnLifecycle } from './TurnLifecycle';
 import type { IBackendPool } from '../../backend/poolTypes';
 import type { HostToWebview } from '../messageBridge';
+import type { ExternalTurnHold } from '../../backend/SharedRuntimeRegistry';
 
 const RESUME_RETRY_MS = 250;
 const RESUME_NOTICE_MS = 500;
@@ -31,14 +32,45 @@ export function resumeWaitMessages(
   };
 }
 
+/** The notice for a turn waiting for one of a server's places. */
+export function waitingForPlaceMessage(
+  modelName: string,
+  running: readonly ExternalTurnHold[],
+  places: number,
+): string {
+  const titles = running.map((hold) => `'${hold.title}'`);
+  const list =
+    titles.length <= 1
+      ? titles.join('')
+      : `${titles.slice(0, -1).join(', ')} and ${titles[titles.length - 1]}`;
+  const verb = running.length === 1 ? 'is running' : 'are running';
+  const placeWord = places === 1 ? 'place' : 'places';
+  return `Waiting for a free place on ${modelName}: ${list} ${verb} (the server has ${places} ${placeWord}).`;
+}
+
+/** Take the managed server's hold for this turn. While the server's places are full the
+ *  wait is shown in the chat (`backendStarting`), and `ready` follows once the place is
+ *  taken. A cancelled turn ends the wait at once and leaves no hold behind. */
 export function acquireExternalHold(
   pool: IBackendPool,
   modelName: string,
   conversationId: string,
   title: string,
   signal: AbortSignal,
+  post?: (msg: HostToWebview) => void,
 ): Promise<{ release(): void } | undefined> {
-  const pending = pool.acquireExternalTurnHold?.(modelName, conversationId, title);
+  let waitShown = false;
+  const pending = pool.acquireExternalTurnHold?.(modelName, conversationId, title, {
+    signal,
+    onBlocked: ({ running, places }) => {
+      waitShown = true;
+      post?.({
+        type: 'backendStarting',
+        conversationId,
+        message: waitingForPlaceMessage(modelName, running, places),
+      });
+    },
+  });
   if (!pending) return Promise.resolve(undefined);
   if (signal.aborted) {
     void pending.then(
@@ -62,6 +94,7 @@ export function acquireExternalHold(
           return;
         }
         settled = true;
+        if (waitShown) post?.({ type: 'ready', conversationId });
         resolve(lease);
       },
       (error: unknown) => {

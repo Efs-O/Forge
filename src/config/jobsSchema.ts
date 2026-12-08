@@ -32,7 +32,8 @@ export const JobsConfigSchema = z
       .optional(),
     /** Outbound fetch gate. A job fetches only from a host in this list. */
     allowed_hosts: z.array(z.string().min(1)).default([]),
-    /** How many jobs may run at once. 1 is safe for a single GPU. */
+    /** How many job checks (the part with no model in it) run side by side in one
+     *  scheduler pass. Model work is one job at a time whatever this says. */
     max_concurrent: z.number().int().min(1).max(8).default(2),
     /** Let an unattended job drive a CLI agent (Claude Code / Codex) on the user's seat. */
     allow_cli_agents: z.boolean().default(false),

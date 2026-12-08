@@ -41,7 +41,14 @@ async function prepareCloudTarget(
   const convId = conv.id;
   let externalHold: { release(): void } | undefined;
   try {
-    externalHold = await acquireExternalHold(ctx.pool, model.name, convId, conv.title, ctrl.signal);
+    externalHold = await acquireExternalHold(
+      ctx.pool,
+      model.name,
+      convId,
+      conv.title,
+      ctrl.signal,
+      postC,
+    );
     const { baseUrl, apiKey } = await resolveCloudRequestTarget(
       model,
       ctx.secrets,
@@ -107,6 +114,7 @@ async function runCloudQuestionWait<T>(
               convId,
               conv.title,
               ctrl.signal,
+              postC,
             );
             const target = await resolveCloudRequestTarget(
               model,

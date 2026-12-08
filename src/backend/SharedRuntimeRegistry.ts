@@ -51,6 +51,8 @@ const SharedRuntimeRecordSchema = z.object({
 
 export type { ExternalTurnHold, ExternalTurnLease } from './ExternalTurnHolds';
 export { externalHoldConflict } from './ExternalTurnHolds';
+export type { ExternalTurnLimit, ExternalTurnWait } from './ExternalTurnHoldLimit';
+import type { ExternalTurnLimit } from './ExternalTurnHoldLimit';
 
 /** Local, machine-wide discovery plus per-client lease files for llama.cpp. */
 export class SharedRuntimeRegistry {
@@ -265,8 +267,9 @@ export class SharedRuntimeRegistry {
     conversationId: string,
     title: string,
     shares: (otherModel: string) => boolean,
+    limit?: ExternalTurnLimit,
   ): Promise<ExternalTurnLease> {
-    return this.holds.acquireExternalTurnHold(model, conversationId, title, shares);
+    return this.holds.acquireExternalTurnHold(model, conversationId, title, shares, limit);
   }
 
   claimExternalTurnHold(model: string, conversationId: string, title: string): ExternalTurnLease {
