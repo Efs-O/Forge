@@ -91,9 +91,9 @@ async function sentHeaders(lane?: string): Promise<Record<string, string>> {
 
 describe('the Strata chat label', () => {
   it('is the chat title, cut to 40 characters', () => {
-    expect(strataLaneLabel({ id: '156e5e25-1111-2222-3333-444455556666', title: 'Forge Monitor' })).toBe(
-      'Forge Monitor',
-    );
+    expect(
+      strataLaneLabel({ id: '156e5e25-1111-2222-3333-444455556666', title: 'Forge Monitor' }),
+    ).toBe('Forge Monitor');
     const long = 'x'.repeat(60);
     expect(strataLaneLabel({ id: '156e5e25-1111-2222-3333-444455556666', title: long })).toBe(
       'x'.repeat(40),
@@ -132,7 +132,13 @@ describe('the Strata chat label', () => {
       nativeTools: true,
       laneLabel: 'Forge Monitor',
     } as unknown as ToolCallingLoopOptions;
-    await streamOnce(options, request, () => {}, () => {}, []);
+    await streamOnce(
+      options,
+      request,
+      () => {},
+      () => {},
+      [],
+    );
     expect(streamModelChatCompletion).toHaveBeenLastCalledWith(
       'http://127.0.0.1:8080',
       request,
@@ -155,7 +161,13 @@ describe('the Strata chat label', () => {
       maxRounds: 2,
       nativeTools: true,
     } as unknown as ToolCallingLoopOptions;
-    await streamOnce(options, request, () => {}, () => {}, []);
+    await streamOnce(
+      options,
+      request,
+      () => {},
+      () => {},
+      [],
+    );
     expect(streamModelChatCompletion).toHaveBeenLastCalledWith(
       'http://127.0.0.1:8080',
       request,

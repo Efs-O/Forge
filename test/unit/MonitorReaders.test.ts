@@ -60,10 +60,15 @@ describe('Monitor readers', () => {
       engine: { model: 'm', max_context: 8192 },
       live: { state: 'idle', tok_s: null },
       requests: [
-        { time: 1, finish: 'stop' },
-        { time: 2, finish: 'stop' },
+        { time: 1, finish: 'stop', lane: 'Forge Monitor' },
+        { time: 2, finish: 'stop', lane: null },
       ],
       requests_kept: 2,
+      // A fix4 server names the chat behind each request (`lane`) and lists them
+      // newest first (`lanes`); the page reads both, so nothing may drop them here.
+      lanes: [
+        { lane: 'Forge Monitor', requests: 1, drafts_offered: 40, state: 'idle', tok_s: null },
+      ],
       hardware: { gpu_util: 12 },
       history: { tok_s: [1, 2] },
       ups: { 'ups.status': 'OL' },

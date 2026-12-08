@@ -60,6 +60,16 @@ its place in the file:
    when there is no reading and `hardware_static.psutil` is false. Strata already hides
    `all-power`, `cpu-temp`, `forge`, `ups` and `speculation` by the same mechanism.
    Nothing is ever shown as a made-up zero.
+7. **Per-chat ("lane") figures** (ported from Strata's own `web-lanes.diff` for
+   `serve-0.2.28-fix4`). A server that is told which chat a request came from — Forge
+   sends `X-Strata-Lane` from `src/llm/strataLane.ts` — answers with a `lanes` list and
+   a `lane` on every request row. `render` keeps that list; the request table gains a
+   `Chat` column after `Time`, hidden while no visible row names a chat, and with two or
+   more chats the Speculation card's small line lists each chat's kept share (tooltip:
+   the counts) and the Speed card's lists each generating chat's speed. A server that
+   sends neither field renders exactly as before. The same change to `monitor.css` moves
+   the VRAM-hit column rule from `nth-child(9)` to `nth-child(10)`, because the new
+   column shifts the table.
 
 `monitor.css` — the rules that made Strata's `.view--monitor` the scroll area are applied
 to `.monitor`, because this panel has no tab strip; `.monitor-credit` is new. A compact

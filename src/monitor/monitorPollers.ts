@@ -11,8 +11,10 @@ import type { MetricsDocument } from './monitorTypes';
 import { NOTHING_LOADED } from './monitorTypes';
 import { logDetachedRejection } from '../util/detachedPromise';
 
-/** How often the panel's reading is refreshed, as in Strata's own poll loop. */
-const ENGINE_POLL_MS = 2000;
+/** How often the panel's reading is refreshed: Strata's own page asks once a second.
+ *  A reading that outlives its tick cannot stack a second one on the same source —
+ *  `run` returns while the previous one of that kind is still in flight. */
+const ENGINE_POLL_MS = 1000;
 /** The readings that are not needed at the speed of the numbers beside them. */
 const SLOW_POLL_MS = 5000;
 

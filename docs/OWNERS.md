@@ -613,6 +613,7 @@ overlaps with an existing owner, extend the owner instead.
 | Concern                                      | Owner                                        |
 | -------------------------------------------- | -------------------------------------------- |
 | Unified chat dispatch (llama.cpp + Ollama)   | `src/llm/ChatClient.ts`                      |
+| The chat label a local Strata engine is told about (`X-Strata-Lane`): header name, label shape, and the test for which endpoint understands it | `src/llm/strataLane.ts` |
 | Cloud provider registry + base URLs          | `src/llm/CloudProviders.ts`                  |
 | Cloud request URL + secret resolution        | `src/llm/CloudRequestResolver.ts`            |
 | Key-based cloud models in a VS Code Remote window: the desktop-relay rule, the 2 s `/v1/models` probe and its four messages | `src/llm/RemoteWindowRoute.ts` |

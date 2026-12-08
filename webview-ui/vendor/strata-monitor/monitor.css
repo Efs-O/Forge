@@ -92,7 +92,11 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   padding-inline: 8px;
 }
 /* Ours: the VRAM-hit cell carries a "+N% PCIe" note that may wrap. */
-#req-wrap .st-table td:nth-child(9) .muted { display: block; }
+/* Forge: the Chat column sits after Time, so the VRAM-hit cell is the tenth. */
+#req-wrap .st-table td:nth-child(10) .muted { display: block; }
+/* Forge: while no row names a chat, the column stays out of the table. */
+#req-wrap.no-lanes .lane-col { display: none; }
+#req-wrap .lane-col { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .req-head { display: flex; align-items: center; justify-content: space-between; gap: var(--st-s-2); }
 .req-actions { display: flex; align-items: center; gap: var(--st-s-2); }
 .table-wrap.all { max-height: 420px; overflow-y: auto; }

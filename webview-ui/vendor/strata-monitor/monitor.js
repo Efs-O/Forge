@@ -437,6 +437,10 @@ function render(m) {
   }
   const live = m.live || {}, hw = m.hardware || {}, st = m.hardware_static || {}, eng = m.engine || {}, h = m.history || {};
   const last = (m.requests || [])[0];
+  // Forge: the chats ("lanes") the client named in X-Strata-Lane, as /metrics lists
+  // them: each one's kept drafts and speed. An older server sends no `lanes`, and the
+  // page then stays exactly as it was.
+  monitorLanes = Array.isArray(m.lanes) ? m.lanes : [];
   renderMonitor(live, hw, st, eng, h, last, m.requests || [],
     m.monitor_totals || m.totals, m.requests_kept, m.forge, m.ups, m.monitor_totals_reset, m.batch_drafts);
   renderConvCache(m.conversation_cache);
@@ -493,6 +497,15 @@ function renderTotals(t) {
   return `Since ${since}: ${fmt(t.requests)} requests · ${fmt(read)} prompt tokens read${pSpeed} (${fmt(t.reused)} reused) · ` +
          `${fmt(t.output_tokens)} written${oSpeed}`;
 }
+// Forge: the chats ("lanes") the client named in X-Strata-Lane, newest first, one
+// object per chat. `render` fills it from each reading.
+let monitorLanes = [];
+const laneShort = (name) => name.length > 22 ? `${name.slice(0, 21)}…` : name;
+function laneDraftLines(lanes) {
+  return lanes.filter((l) => l.drafts_offered > 0)
+    .map((l) => ({name: l.lane, value: 100 * l.drafts_accepted / l.drafts_offered, lane: l}));
+}
+
 function setStat(key, value, unit, sub, values, max, options = {}) {
   $(`sv-${key}`).innerHTML = options.mutedValue
     ? `<span class="stats-empty-value">${esc(options.mutedValue)}</span>`
@@ -571,6 +584,14 @@ function renderStats(eng, hw, st, h, requests, totals, forge, ups, totalsReset, 
   const specValue = requestSpecValue == null && parallelRun
     ? pct(batchDrafts.last.accepted, batchDrafts.last.offered) : requestSpecValue;
   const specSince = pct(acceptedTotal, offeredTotal);
+  const laneDrafts = laneDraftLines(monitorLanes);
+  const sinceWord = totalsReset ? "clear" : "start";
+  if (!noRequests && laneDrafts.length >= 2) {      // Forge: two or more chats: each one's own kept share
+    setStat("speculation", specSince == null ? null : fmt(specSince, 1), "%",
+      laneDrafts.map((l) => `${laneShort(l.name)} ${fmt(l.value, 1)}%`).join(" · "), specSeries, 100,
+      {hidden: !specEnabled, subTitle: [`All chats since ${sinceWord}: ${specSince == null ? "–" : fmt(specSince, 1) + "%"}`]
+        .concat(laneDrafts.map((l) => `${l.name}: ${fmt(l.value, 1)}% (${fmt(l.lane.drafts_accepted)} of ${fmt(l.lane.drafts_offered)} draft tokens kept, ${fmt(l.lane.requests)} requests)`)).join(String.fromCharCode(10))});
+  } else
   setStat("speculation", noRequests || specValue == null ? null : fmt(specValue, 1), "%",
     noRequests ? "" : parallelRun ? specSince == null ? "parallel run" :
       `parallel run · since ${totalsReset ? "clear" : "start"} ${fmt(specSince, 1)}%`
@@ -791,7 +812,9 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   const readTokens = totals ? totals.prompt_tokens - (totals.reused || 0) : 0;
   const avgPrefill = totals && totals.prompt_ms > 0 && readTokens > 0 ? readTokens / (totals.prompt_ms / 1000) : null;
   const speed = live.state === "generating" ? live.tok_s : avgDecode != null ? avgDecode : last ? last.decode_tok_s : null;
+  const laneSpeeds = monitorLanes.filter((l) => l.state === "generating" && l.tok_s != null);
   setMetric("speed", speed == null ? null : fmt(speed, 1), "t/s",
+            laneSpeeds.length >= 2 ? laneSpeeds.map((l) => `${laneShort(l.lane)} ${fmt(l.tok_s, 1)}`).join(" · ") :
             live.state === "generating" ? "Decode now" : avgDecode != null ? "Decode · run average" : last ? "Decode last request" : "Decode");
   const prefill = live.state !== "idle" ? live.prefill_tok_s_mean
                 : avgPrefill != null ? avgPrefill : last && last.prompt_ms > 0 ? Math.max(0, last.prompt_tokens - (last.reused || 0)) / (last.prompt_ms / 1000) : null;
@@ -918,7 +941,7 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   const body = $("req-body");
   const visibleRequests = reqClearedAfter == null ? requests : requests.filter((r) => r.time > reqClearedAfter);
   if (!visibleRequests.length) {
-    body.innerHTML = `<tr><td colspan="10" class="muted">${reqClearedAfter == null ? "No requests yet" : "Cleared. New requests will appear here (refresh to see all)"}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="11" class="muted">${reqClearedAfter == null ? "No requests yet" : "Cleared. New requests will appear here (refresh to see all)"}</td></tr>`;
   } else {
     const badge = {stop: ["", "Done"], length: ["", "Max tokens"], cancel: ["st-badge--queued", "Stopped"],
                    disconnect: ["st-badge--queued", "Closed"], error: ["st-badge--error", "Error"],
@@ -938,7 +961,7 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
         ? "Drafts in parallel runs are counted per run, not per request: see the Speculation card."
         : drafts === "–" ? "No draft tokens offered"
         : `${fmt(r.drafts_accepted)} accepted / ${fmt(r.drafts_offered)} offered`;
-      return `<tr><td>${esc(t)}</td><td><span class="st-badge ${cls}">${esc(text)}</span>${proj}</td><td class="num">${fmt(r.prompt_tokens)}</td>
+      return `<tr><td>${esc(t)}</td><td class="lane-col" title="${esc(r.lane || "")}">${r.lane ? esc(laneShort(r.lane)) : "–"}</td><td><span class="st-badge ${cls}">${esc(text)}</span>${proj}</td><td class="num">${fmt(r.prompt_tokens)}</td>
         <td class="num">${fmt(r.reused)}</td>
         <td class="num" title="time spent reading the new prompt tokens">${prefill}</td>
         <td class="num">${fmt(r.output_tokens)}</td><td class="num">${fmt(r.decode_tok_s, 1)}</td>
@@ -946,6 +969,9 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
         <td class="num">${hit}</td><td class="num">${fmt(r.duration_s, 1)} s</td></tr>`;
     }).join("");
   }
+  // Forge: the Chat column stays out of the table while no visible row names a chat,
+  // so a page fed by a server that has no lanes looks exactly as it did.
+  $("req-wrap").classList.toggle("no-lanes", !visibleRequests.some((r) => r.lane));
   const all = $("req-all");
   kept = reqClearedAfter == null ? (kept == null ? requests.length : kept) : visibleRequests.length;
   all.hidden = kept <= 12;

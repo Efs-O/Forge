@@ -196,6 +196,55 @@ afterEach(() => {
   document.documentElement.innerHTML = '';
 });
 
+/** The same reading from a server that names the chats ("lanes") behind the requests. */
+const TWO_LANES: MetricsDocument = {
+  ...STRATA_DOCUMENT,
+  requests: [
+    { ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>), lane: 'Forge Monitor' },
+    {
+      ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>),
+      time: 1795519918,
+      lane: 'w3-err-errorMessage-lane',
+      drafts_offered: 20,
+      drafts_accepted: 5,
+    },
+  ],
+  totals: {
+    ...STRATA_DOCUMENT.totals,
+    requests: 2,
+    drafts_offered: 60,
+    drafts_accepted: 35,
+  },
+  lanes: [
+    {
+      lane: 'Forge Monitor',
+      requests: 1,
+      output_tokens: 200,
+      drafts_offered: 40,
+      drafts_accepted: 30,
+      decode_ms: 4700,
+      decode_tok_s: 42.5,
+      last: 1795519920,
+      state: 'generating',
+      tok_s: 42.5,
+      generated: 12,
+    },
+    {
+      lane: 'w3-err-errorMessage-lane',
+      requests: 2,
+      output_tokens: 300,
+      drafts_offered: 20,
+      drafts_accepted: 5,
+      decode_ms: 6000,
+      decode_tok_s: 50,
+      last: 1795519918,
+      state: 'generating',
+      tok_s: 31.5,
+      generated: 8,
+    },
+  ],
+};
+
 describe('the vendored Monitor page', () => {
   it('asks the host for the first reading, and carries the Forge header', () => {
     const { sent } = loadPage();
@@ -282,6 +331,43 @@ describe('the vendored Monitor page', () => {
     expect(
       document.querySelector('#req-body td[title="No draft tokens offered"]')?.textContent,
     ).toBe('–');
+  });
+
+  it('names the chat on each row and one figure per chat on the cards', () => {
+    const page = loadPage();
+    page.run(TWO_LANES);
+    // The Chat column: each row's own chat, the long name cut for the cell and kept
+    // whole in the tooltip.
+    const laneCells = [...document.querySelectorAll('#req-body tr td.lane-col')];
+    expect(laneCells.map((cell) => cell.textContent)).toEqual([
+      'Forge Monitor',
+      'w3-err-errorMessage-l…',
+    ]);
+    expect(laneCells[1]?.getAttribute('title')).toBe('w3-err-errorMessage-lane');
+    expect(document.getElementById('req-wrap')?.classList.contains('no-lanes')).toBe(false);
+    // Speculation: the run's share stays the figure, and every chat's own kept share
+    // goes under it, with the counts in the tooltip.
+    expect(text('sv-speculation')).toBe(`${oneDecimal((35 / 60) * 100)}%`);
+    expect(text('ss-speculation')).toBe(
+      `Forge Monitor ${oneDecimal(75)}% · w3-err-errorMessage-l… ${oneDecimal(25)}%`,
+    );
+    expect(document.getElementById('ss-speculation')?.title).toContain(
+      `w3-err-errorMessage-lane: ${oneDecimal(25)}% (5 of 20 draft tokens kept, 2 requests)`,
+    );
+    // Speed: each chat generating right now gets its own number.
+    expect(text('ms-speed')).toBe(
+      `Forge Monitor ${oneDecimal(42.5)} · w3-err-errorMessage-l… ${oneDecimal(31.5)}`,
+    );
+  });
+
+  it('hides the Chat column and keeps one figure for all when the server sends no lanes', () => {
+    const page = loadPage();
+    page.run(STRATA_DOCUMENT);
+    expect(document.getElementById('req-wrap')?.classList.contains('no-lanes')).toBe(true);
+    expect(document.querySelector('#req-body tr td.lane-col')?.textContent).toBe('–');
+    // The cards say exactly what they said before any of this existed.
+    expect(text('ss-speculation')).toBe(`since start ${oneDecimal(75)}%`);
+    expect(text('ms-speed')).toBe('Decode now');
   });
 
   it('a llama.cpp reading fills what Forge can measure and hides what it cannot', () => {
