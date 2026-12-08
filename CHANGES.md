@@ -1,5 +1,14 @@
 # Forge — Recent Changes
 
+## 0.17.256
+
+**Fixed.** Taking the agent bus off, or uninstalling Forge, no longer deletes the
+record of which files Forge wrote its instruction note into when that record
+could not be read — a locked `~/.forge`, or a file a newer Forge wrote. The
+cleanup now says so and leaves the record where it is, instead of emptying it and
+leaving note files, `CLAUDE.md` files Forge created, installed skills and their
+`.git/info/exclude` lines behind with nothing left to point at them (BL-064).
+
 ## 0.17.255
 
 **Fixed.** A chat working in a git work folder can no longer write into the
