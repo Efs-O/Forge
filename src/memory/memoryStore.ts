@@ -225,6 +225,12 @@ export class MemoryStore {
     // the index rendered below excludes them exactly as a second scan would have. That scan also
     // carries the folder's names and keys: all the loop below needs about what is on disk.
     const { memories: files, duplicates, names, fileKeys } = this.parsedFiles();
+    // The key's own previous file. `all` below carries a fresh entry for `key`
+    // instead of the scanned one, so nothing in this loop moves that name out of
+    // the way, and a leftover second file for the same key makes parsedFiles
+    // hide BOTH copies - the memory just written then reads back absent until
+    // another write of the key heals it.
+    const superseded = files.find((memory) => memory.key === key);
     const all = [
       ...files.filter((memory) => memory.key !== key),
       { key, description: desc, value, fileName: '', updated },
@@ -274,6 +280,12 @@ export class MemoryStore {
       named.push(entry);
     }
     if (!written) throw new Error(`Writing memory "${key}" produced no store entry`);
+    // The key's own file under a name this write moved away from: the new bytes
+    // now sit at `written.fileName`, so a leftover second file answering to the
+    // same key makes `parsedFiles` hide BOTH copies and the write reads back absent.
+    if (superseded && superseded.fileName !== written.fileName) {
+      fs.rmSync(path.join(this.directory, superseded.fileName), { force: true });
+    }
     this.quarantineCopies(duplicates, key, written.fileName, freed);
     named.sort(compareMemories);
     this.regenerateIndex(named);

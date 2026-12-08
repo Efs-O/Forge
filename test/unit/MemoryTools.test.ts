@@ -462,4 +462,28 @@ describe('workspace markdown memories', () => {
     expect(keys).toEqual(['MEMORY', 'Memory', 'memory']);
     expect(await makeRecallTool(m.state).handler({ key: 'memory' })).toBe('value for memory');
   });
+
+  it('leaves one file for a key whose file name form changes between writes', async () => {
+    const m = memory();
+    const store = await MemoryStore.migrate(m.directory, m.state);
+    m.attach(store);
+    const remember = makeRememberTool(m.state);
+    await remember.handler({ key: 'ABC', value: 'upper', description: 'upper desc' });
+    await remember.handler({ key: 'abc', value: 'lower', description: 'lower desc' });
+    expect(fs.readdirSync(m.directory).sort()).toEqual([
+      'MEMORY.md',
+      'abc-b5d404.md',
+      'abc-ba7816.md',
+    ]);
+    expect(store.forget('ABC')).toBe(true);
+    await remember.handler({ key: 'abc', value: 'lower again', description: 'lower desc' });
+    // Nothing case-collides with `abc` now, so this write moved it to `abc.md`
+    // and left the hashed copy behind: two files for one key, and parsedFiles
+    // hides both - the memory just written read back absent until the next
+    // write of the same key healed it.
+    expect(fs.readdirSync(m.directory).sort()).toEqual(['MEMORY.md', 'abc.md']);
+    expect(store.read('abc')?.value).toBe('lower again');
+    expect(await makeRecallTool(m.state).handler({ key: 'abc' })).toBe('lower again');
+    expect(fs.readFileSync(path.join(m.directory, 'MEMORY.md'), 'utf8')).toContain('[abc](abc.md)');
+  });
 });
