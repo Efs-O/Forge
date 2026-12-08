@@ -245,7 +245,7 @@ async function recordHealthyRun(
     last_ok_at: now.getTime(),
     last_observation: result.observation,
     consecutive_failures: 0,
-    next_due_at: nextDue(job.schedule, now).getTime(),
+    next_due_at: nextDue(fresh.job.schedule, now).getTime(),
     summary_pending: nextSummaryPending,
   });
 }
