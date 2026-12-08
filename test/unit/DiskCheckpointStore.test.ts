@@ -277,6 +277,33 @@ describe('disk-backed workspace checkpoints', { timeout: 20_000 }, () => {
     expect(stack.canUndo('inflight-conversation')).toBe(false);
   });
 
+  it('refuses to restore through a folder the turn replaced with a link out of the workspace', async () => {
+    const { root, stack } = fixture();
+    const outside = path.join(path.dirname(root), 'outside');
+    const linked = path.join(root, 'linked');
+    const inside = path.join(linked, 'file.txt');
+    fs.mkdirSync(linked);
+    fs.writeFileSync(inside, 'before');
+    const checkpoint = stack.beginTurn('turn-escape', 'escape-conversation');
+    const capture = await checkpoint.prepareWorkspace(root, new AbortController().signal);
+
+    // The turn deletes the folder and leaves a link to somewhere else in its
+    // place. Restoring file.txt by path text alone would write it into that
+    // other directory, outside the workspace.
+    fs.rmSync(linked, { recursive: true });
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, linked, process.platform === 'win32' ? 'junction' : 'dir');
+    await capture.finish();
+    stack.commitTurn(checkpoint);
+
+    const refusal = await stack.undo('escape-conversation').catch((err: unknown) => err);
+    expect(refusal).toBeInstanceOf(AggregateError);
+    const reasons = (refusal as AggregateError).errors.map((reason) => String(reason)).join('\n');
+    expect(reasons).toContain('out of the workspace');
+    expect(fs.existsSync(path.join(outside, 'file.txt'))).toBe(false);
+    expect(fs.lstatSync(linked).isSymbolicLink()).toBe(true);
+  });
+
   it('restores directory symlink targets without following them into the checkpoint', async () => {
     const { root, stack } = fixture();
     const firstTarget = path.join(root, 'target-one');

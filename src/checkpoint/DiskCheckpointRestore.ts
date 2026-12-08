@@ -11,11 +11,35 @@ import {
 import { fingerprintMemoryState } from './MemoryCheckpointState';
 import { errorCode } from '../util/errorCode';
 
-function resolveWorkspaceTarget(root: string, relativePath: string): string {
+/** Refuse a target whose path text sits inside the workspace but whose real
+ *  route does not: a folder the turn replaced with a link to somewhere else
+ *  would take the restore's writes with it. Every ancestor below the root is
+ *  checked, and a link is allowed only when where it really leads is still
+ *  inside the workspace. */
+async function assertNoEscapingLink(root: string, target: string): Promise<void> {
+  const resolvedRoot = path.resolve(root);
+  let ancestor = path.dirname(target);
+  while (path.resolve(ancestor) !== resolvedRoot) {
+    const stat = await lstatOrNull(ancestor);
+    if (stat?.isSymbolicLink()) {
+      const realRoot = await fs.promises.realpath(resolvedRoot);
+      const resolved = await fs.promises.realpath(ancestor).catch(() => undefined);
+      if (resolved === undefined || !isPathInside(realRoot, resolved)) {
+        throw new Error(
+          `Checkpoint target ${path.basename(target)} passes through ${path.basename(ancestor)}, a link out of the workspace`,
+        );
+      }
+    }
+    ancestor = path.dirname(ancestor);
+  }
+}
+
+async function resolveWorkspaceTarget(root: string, relativePath: string): Promise<string> {
   const target = path.resolve(root, fromManifestPath(relativePath));
   if (target === root || !isPathInside(root, target)) {
     throw new Error('Checkpoint target escapes workspace');
   }
+  await assertNoEscapingLink(root, target);
   return target;
 }
 
@@ -142,13 +166,13 @@ export async function restoreDiskCheckpoint(
   const staged = await stageCheckpointBlobs(reference, root, manifest.originalEntries);
   try {
     for (const relativePath of [...manifest.createdPaths].sort((a, b) => b.length - a.length)) {
-      await removeCheckpointTarget(resolveWorkspaceTarget(root, relativePath));
+      await removeCheckpointTarget(await resolveWorkspaceTarget(root, relativePath));
     }
     const directories = manifest.originalEntries
       .filter((entry) => entry.kind === 'directory')
       .sort((a, b) => a.relativePath.length - b.relativePath.length);
     for (const entry of directories) {
-      const target = resolveWorkspaceTarget(root, entry.relativePath);
+      const target = await resolveWorkspaceTarget(root, entry.relativePath);
       if (!(await isExistingDirectory(target))) await removeCheckpointTarget(target);
       await fs.promises.mkdir(target, { recursive: true });
       await fs.promises.chmod(target, entry.mode);
@@ -156,7 +180,7 @@ export async function restoreDiskCheckpoint(
     for (const entry of manifest.originalEntries.filter(
       (candidate) => candidate.kind !== 'directory',
     )) {
-      const target = resolveWorkspaceTarget(root, entry.relativePath);
+      const target = await resolveWorkspaceTarget(root, entry.relativePath);
       await removeCheckpointTarget(target);
       await fs.promises.mkdir(path.dirname(target), { recursive: true });
       if (entry.kind === 'symlink') {
@@ -189,7 +213,7 @@ export async function assertDiskCheckpointCurrent(
   if (path.resolve(manifest.workspaceRoot) !== root)
     throw new Error('Checkpoint workspace mismatch');
   for (const postcondition of manifest.postconditions) {
-    const target = resolveWorkspaceTarget(root, postcondition.relativePath);
+    const target = await resolveWorkspaceTarget(root, postcondition.relativePath);
     if (fingerprintMemoryState(target) === postcondition.fingerprint) continue;
     if (
       options.tolerateOwnRestoreState &&
