@@ -22,8 +22,13 @@ import { clipMirroredPrompt } from '../chat/mirroredPrompt';
 import type { ChatRef } from './chatMessageResolver';
 
 const HOUR_MS = 60 * 60 * 1000;
+/** The steer hour, in one place: `pruneMessageChatWindow` forgets steers older
+ *  than this, and `messageChatSteer` quotes `nextAllowedAt(steersAt, …)` with
+ *  this same value, so the cutoff that admits a steer and the time the refusal
+ *  names cannot drift apart again (BL-060). */
+export const MESSAGE_CHAT_STEER_WINDOW_MS = HOUR_MS;
 /** The send/wake/new-chat counters count a 30-minute window, not
- *  an hour; `HOUR_MS` stays for the steer cadence, which keeps its hour. */
+ *  an hour; the steer hour above is the one counter that keeps it. */
 export const MESSAGE_CHAT_WINDOW_MS = 30 * 60 * 1000;
 export const MESSAGE_CHAT_WINDOW_MINUTES = 30;
 const MESSAGE_CHAT_SENDS_PER_WINDOW = 30;
@@ -127,7 +132,11 @@ export interface MessageChatActionContext {
   ) => string;
 }
 
-export function nextAllowedAt(times: number[], windowMs: number = HOUR_MS): number {
+/** The time the next call earns its slot, from the oldest timestamp still inside
+ *  the window. The window is required: the 30-minute counters and the steer hour
+ *  differ, and a default here is what let BL-060's refusal quote an hour for a
+ *  counter that pruned at 30 minutes. */
+export function nextAllowedAt(times: number[], windowMs: number): number {
   return Math.min(...times) + windowMs;
 }
 
@@ -140,7 +149,9 @@ export function pruneMessageChatWindow(window: MessageChatWindow, now: number): 
   window.sentAt = window.sentAt.filter((at) => at > cutoff);
   window.wakesAt = window.wakesAt.filter((at) => at > cutoff);
   window.newChatsAt = window.newChatsAt.filter((at) => at > cutoff);
-  window.steersAt = window.steersAt.filter((at) => at > cutoff);
+  // Steers count an hour, not this 30-minute window: pruning them here let 24
+  // steers through per hour while the refusal said "per-hour".
+  window.steersAt = window.steersAt.filter((at) => at > now - MESSAGE_CHAT_STEER_WINDOW_MS);
   window.unclaimed = window.unclaimed.filter((entry) => entry.at > cutoff);
 }
 

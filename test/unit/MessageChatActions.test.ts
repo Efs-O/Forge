@@ -597,6 +597,37 @@ describe('message_chat new and steer actions', () => {
     expect(rig.sidebar.deliverChatMessage).toHaveBeenCalledTimes(12);
   });
 
+  it('counts the steer cap over a full hour, not the 30-minute send window', async () => {
+    // BL-060: the prune cutoff for steers was the 30-minute window, so 24 steers
+    // passed per hour and the refusal named a time 30 minutes too late.
+    let at = Date.parse('2026-10-24T10:00:00.000Z');
+    const allowed = Array.from({ length: 12 }, (_, index) => `target-${index + 1}`);
+    const rig = makeRig({ actions: { steer: true }, targets: [...allowed, 'late-one'] });
+    const tool = makeMessageChatTool({
+      getSidebar: () => rig.sidebar,
+      getConfig: rig.getConfig,
+      now: () => at,
+    });
+    for (const id of allowed) {
+      await tool.handler({ action: 'steer', to: id, message: 'Check this.' }, context());
+    }
+    at += 31 * 60 * 1000;
+    const refusal = String(
+      await tool.handler({ action: 'steer', to: 'late-one', message: 'Thirteen.' }, context()),
+    );
+    expect(refusal).toContain('12-steer-per-hour limit');
+    expect(/allowed at (\d{4}-\d{2}-\d{2}T[\d:.]+Z)/u.exec(refusal)?.[1]).toBe(
+      '2026-10-24T11:00:00.000Z',
+    );
+    expect(rig.sidebar.deliverChatMessage).toHaveBeenCalledTimes(12);
+    at += 30 * 60 * 1000; // 61 minutes past the first steer
+    const later = String(
+      await tool.handler({ action: 'steer', to: 'late-one', message: 'Sixty-one.' }, context()),
+    );
+    expect(later).not.toContain('12-steer-per-hour limit');
+    expect(rig.sidebar.deliverChatMessage).toHaveBeenCalledTimes(13);
+  });
+
   it('enforces the global two-minute target gap', async () => {
     let at = Date.parse('2026-10-24T10:00:00.000Z');
     const rig = makeRig({ actions: { steer: true } });

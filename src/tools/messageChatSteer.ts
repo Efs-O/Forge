@@ -20,6 +20,7 @@ import {
   formatDeliveryResult,
   markUnclaimedSend,
   messageChatSendLimit,
+  MESSAGE_CHAT_STEER_WINDOW_MS,
   nextAllowedAt,
   pruneMessageChatWindow,
   recordAction,
@@ -34,9 +35,6 @@ import {
  *  each gate it runs, and a lane runs more than three gates an hour. The
  *  per-target gap and the loop guard below still stop a ping-pong. */
 const MESSAGE_CHAT_STEERS_PER_HOUR = 12;
-/** Steer keeps the full hour: the cadence `lastSteerByTarget` enforces is a
- *  per-target hour, independent of the 30-minute send/wake window. */
-const HOUR_MS = 60 * 60 * 1000;
 const MESSAGE_CHAT_STEER_TARGET_GAP_MS = 2 * 60 * 1000;
 
 export interface SteerContext extends MessageChatActionContext {
@@ -81,15 +79,17 @@ function checkSteerGuards(
   pruneMessageChatWindow(window, at);
   const sendLimit = messageChatSendLimit(window, true);
   if (sendLimit) return { refusal: input.refuse(sendLimit) };
+  // `pruneMessageChatWindow` forgets steers older than the hour, so this count is
+  // a true per-hour count, and the refusal below quotes the same hour.
   if (window.steersAt.length >= MESSAGE_CHAT_STEERS_PER_HOUR) {
     return {
       refusal: input.refuse(
-        `Error: the ${MESSAGE_CHAT_STEERS_PER_HOUR}-steer-per-hour limit for this chat was reached; the next steer is allowed at ${atText(nextAllowedAt(window.steersAt))}.`,
+        `Error: the ${MESSAGE_CHAT_STEERS_PER_HOUR}-steer-per-hour limit for this chat was reached; the next steer is allowed at ${atText(nextAllowedAt(window.steersAt, MESSAGE_CHAT_STEER_WINDOW_MS))}.`,
       ),
     };
   }
   for (const [id, previousAt] of lastSteerByTarget) {
-    if (at - previousAt >= HOUR_MS) lastSteerByTarget.delete(id);
+    if (at - previousAt >= MESSAGE_CHAT_STEER_WINDOW_MS) lastSteerByTarget.delete(id);
   }
   const previous = lastSteerByTarget.get(target.id);
   if (previous !== undefined && at - previous < MESSAGE_CHAT_STEER_TARGET_GAP_MS) {
