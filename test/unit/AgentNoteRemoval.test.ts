@@ -236,6 +236,73 @@ describe('a registry Forge cannot write', () => {
   });
 });
 
+describe('a registry Forge cannot read', () => {
+  // BL-064: the record path refuses rather than overwrite a registry it could not
+  // read (055bd324). The two removals must refuse too — rewriting from an empty
+  // list deleted the map, orphaning every file it named.
+  const recorded = `${JSON.stringify(
+    { version: 1, files: [{ path: '/a/AGENTS.md', created: true }] },
+    null,
+    2,
+  )}\n`;
+  beforeEach(() => {
+    write(registry, recorded);
+    readFault.file = registry;
+    readFault.code = 'EBUSY';
+  });
+  afterEach(() => {
+    readFault.file = undefined;
+  });
+
+  it('refuses a recorded-notes removal and leaves the registry', () => {
+    const results = removeRecordedAgentNotes(registry);
+    readFault.file = undefined;
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ path: registry, status: 'registry-error' });
+    expect(results[0]?.reason).toContain('nothing the registry records was removed');
+    expect(results[0]?.reason).toContain('EBUSY');
+    expect(fs.readFileSync(registry, 'utf8')).toBe(recorded);
+  });
+
+  it('still takes the note out of the workspace file, and leaves the registry', () => {
+    const repo = path.join(home, 'repo');
+    const agents = write(path.join(repo, 'AGENTS.md'), `own\n\n${note}\n`);
+    const results = removeWorkspaceAgentNotes([repo], registry);
+    readFault.file = undefined;
+    expect(fs.readFileSync(agents, 'utf8')).toBe('own\n');
+    expect(results.at(-1)).toMatchObject({ path: registry, status: 'registry-error' });
+    expect(results.at(-1)?.reason).toContain('this workspace’s files were cleaned');
+    expect(results.at(-1)?.reason).toContain('EBUSY');
+    expect(fs.readFileSync(registry, 'utf8')).toBe(recorded);
+  });
+
+  it('leaves a newer build’s registry alone in both removals', () => {
+    const newer = `${JSON.stringify(
+      { version: 2, files: [{ path: '/a/AGENTS.md', created: true, from_next_build: true }] },
+      null,
+      2,
+    )}\n`;
+    fs.writeFileSync(registry, newer);
+    readFault.file = undefined;
+    const recordedResults = removeRecordedAgentNotes(registry);
+    expect(recordedResults).toHaveLength(1);
+    expect(recordedResults[0]?.reason).toContain('newer Forge');
+    expect(fs.readFileSync(registry, 'utf8')).toBe(newer);
+    const workspaceResults = removeWorkspaceAgentNotes([path.join(home, 'repo')], registry);
+    expect(workspaceResults.at(-1)?.reason).toContain('newer Forge');
+    expect(fs.readFileSync(registry, 'utf8')).toBe(newer);
+  });
+
+  it('still deletes a torn registry once nothing is left to keep', () => {
+    // The documented tolerance stays: a torn file holds no records this build can
+    // use, so removing it is right; only a read that failed is a refusal.
+    fs.writeFileSync(registry, '{ "version": 1, "files":');
+    readFault.file = undefined;
+    expect(removeRecordedAgentNotes(registry)).toEqual([]);
+    expect(fs.existsSync(registry)).toBe(false);
+  });
+});
+
 describe('taking the note out of one file', () => {
   it('leaves the owner text byte for byte and drops the blank line above the section', () => {
     const filePath = write(path.join(home, 'AGENTS.md'), `own\n\n${note}\n`);

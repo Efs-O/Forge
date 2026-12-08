@@ -100,13 +100,14 @@ export function readNoteFiles(registryPath: string): NoteFileRecord[] {
 /** What `recordNoteFiles` may act on: the records, or the reason it must not write. */
 type RegistryRead = { ok: true; records: NoteFileRecord[] } | { ok: false; reason: string };
 
-/** The registry as a write is allowed to see it. Unlike `readNoteFiles`, a read
- *  that fails (a locked file, EACCES, EPERM) or a registry a newer Forge build
- *  wrote (`version` above this build's) is a refusal: the write that follows
- *  would replace records this build cannot see. A missing file, or a folder in
- *  its place, holds no records. Anything else `parseRegistry` rejects reads as
- *  empty, as it always has. */
-function readRegistryForRecord(registryPath: string): RegistryRead {
+/** The registry as a change to it is allowed to see it — a record, or either
+ *  removal. Unlike `readNoteFiles`, a read that fails (a locked file, EACCES,
+ *  EPERM) or a registry a newer Forge build wrote (`version` above this build's)
+ *  is a refusal: the write that follows would replace records this build cannot
+ *  see, and the removal that follows would delete the map that names the files
+ *  still to clean. A missing file, or a folder in its place, holds no records.
+ *  Anything else `parseRegistry` rejects reads as empty, as it always has. */
+function readRegistryForChange(registryPath: string): RegistryRead {
   let raw: string;
   try {
     raw = fs.readFileSync(registryPath, 'utf8');
@@ -139,7 +140,7 @@ export function recordNoteFiles(
   results: readonly { path: string; status: string; exclude?: NoteExcludeTarget }[],
   retryBudgetMs?: number,
 ): string | undefined {
-  const read = readRegistryForRecord(registryPath);
+  const read = readRegistryForChange(registryPath);
   if (!read.ok) return `could not read agent note files in ${registryPath}: ${read.reason}`;
   const existing = read.records;
   const byPath = new Map(existing.map((record) => [record.path, record]));
@@ -250,6 +251,20 @@ export function removeNoteFromFile(filePath: string, created: boolean): NoteRemo
 /** Outcomes that mean the registry entry is spent, whether or not the file went. */
 const SPENT_STATUSES = new Set<NoteRemovalStatus>(['removed', 'deleted', 'skill-removed', 'none']);
 
+/** What a removal returns when the registry could not be read: the records are
+ *  unknown, so nothing named in them was touched, and the map is left for a
+ *  later run. Deleting it would orphan every file in it — other workspaces'
+ *  note files, the user-wide skills, and each file's exclude line — for good.
+ *  `did` says what this call still managed without the records, because the two
+ *  removals manage different things. */
+function registryReadRefusal(registryPath: string, reason: string, did: string): NoteRemovalResult {
+  return {
+    path: registryPath,
+    status: 'registry-error',
+    reason: `${did}; the registry was left as it is: ${reason}`,
+  };
+}
+
 /** Rewrite the registry with `kept`, or remove the file when nothing is kept.
  *  A failure comes back as a `registry-error` result for the caller to report.
  *  `retryBudgetMs` is the removal path's copy of the same option `recordNoteFiles`
@@ -313,13 +328,16 @@ function withExcludeRemovals(
 
 /** Remove Forge sections from workspace instructions; delete only files the registry says Forge created.
  * `retryBudgetMs` applies only to the final registry rewrite.
+ * A registry this build could not read (or that a newer build wrote) is left as it is: the note
+ * sections still come out of the workspace files, but nothing recorded in that registry is touched.
  */
 export function removeWorkspaceAgentNotes(
   roots: readonly string[],
   registryPath: string,
   retryBudgetMs?: number,
 ): NoteRemovalResult[] {
-  const records = readNoteFiles(registryPath);
+  const read = readRegistryForChange(registryPath);
+  const records = read.ok ? read.records : [];
   const createdByPath = new Map(records.map((record) => [record.path, record.created]));
   const results = withExcludeRemovals(
     roots.flatMap((root) =>
@@ -332,18 +350,33 @@ export function removeWorkspaceAgentNotes(
   );
   return [
     ...results,
-    ...rewriteRegistry(registryPath, remainingRecords(records, results), retryBudgetMs),
+    ...(read.ok
+      ? rewriteRegistry(registryPath, remainingRecords(records, results), retryBudgetMs)
+      : [
+          registryReadRefusal(
+            registryPath,
+            read.reason,
+            'this workspace’s files were cleaned, but nothing else the registry records was touched',
+          ),
+        ]),
   ];
 }
 
 /** Remove Forge sections from registered files, including user-wide copies.
  * Keep inaccessible files in the registry with their refusal reason; budget applies only to registry rewrite.
+ * A registry that could not be read, or that a newer build wrote, answers with that reason alone and
+ * is left on disk, so its records still name the files a later run can clean.
  */
 export function removeRecordedAgentNotes(
   registryPath: string,
   retryBudgetMs?: number,
 ): NoteRemovalResult[] {
-  const records = readNoteFiles(registryPath);
+  const read = readRegistryForChange(registryPath);
+  if (!read.ok)
+    return [
+      registryReadRefusal(registryPath, read.reason, 'nothing the registry records was removed'),
+    ];
+  const records = read.records;
   const results = withExcludeRemovals(
     records.map((record) => removeNoteFromFile(record.path, record.created)),
     records,
