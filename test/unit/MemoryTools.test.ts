@@ -188,6 +188,55 @@ describe('workspace markdown memories', () => {
     expect(store.read('alpha')?.value).toBe('untouched');
   });
 
+  it('keeps every migrated memory readable when an old-entry removal fails', async () => {
+    const m = memory({
+      [KEYS_INDEX]: ['a', 'b', 'c'],
+      [DESCRIPTIONS_INDEX]: { a: 'desc a' },
+      [`${KEY_PREFIX}a`]: 'value a',
+      [`${KEY_PREFIX}b`]: 'value b',
+      [`${KEY_PREFIX}c`]: 'value c',
+    });
+    // The files are already written and verified when the SECOND removal throws.
+    // Falling back to the Memento then hides `a` - its old entry is gone - while
+    // its file is fine on disk.
+    m.failNext(2);
+    const store = await MemoryStore.migrate(m.directory, m.state);
+    m.attach(store);
+    expect(store.migrationFailed).toBe(false);
+    expect(store.read('a')?.value).toBe('value a');
+    expect(store.read('b')?.value).toBe('value b');
+    expect(store.read('c')?.value).toBe('value c');
+  });
+
+  it('lets the file win on the next migrate, then clears the leftover old entries', async () => {
+    const m = memory({
+      [KEYS_INDEX]: ['a', 'b', 'c'],
+      [DESCRIPTIONS_INDEX]: { a: 'desc a' },
+      [`${KEY_PREFIX}a`]: 'value a',
+      [`${KEY_PREFIX}b`]: 'value b',
+      [`${KEY_PREFIX}c`]: 'value c',
+    });
+    m.failNext(2);
+    const store = await MemoryStore.migrate(m.directory, m.state);
+    m.attach(store);
+    // The user rewrites this memory while its old value still sits in the Memento
+    // because the removal failed. The next start must not write that old value
+    // back over what the user just saved, so the file's bytes win.
+    store.write('b', 'the value the user wrote', 'user value');
+    expect(store.read('b')?.value).toBe('the value the user wrote');
+    const retried = await MemoryStore.migrate(m.directory, m.state);
+    expect(retried.migrationFailed).toBe(false);
+    expect(retried.read('b')?.value).toBe('the value the user wrote');
+    expect(retried.read('a')?.value).toBe('value a');
+    expect(retried.read('c')?.value).toBe('value c');
+    // Every old entry is now gone, so nothing can overwrite a file again.
+    expect(m.data.get(KEYS_INDEX)).toBeUndefined();
+    expect(m.data.get(DESCRIPTIONS_INDEX)).toBeUndefined();
+    expect(m.data.get(`${KEY_PREFIX}a`)).toBeUndefined();
+    expect(m.data.get(`${KEY_PREFIX}b`)).toBeUndefined();
+    expect(m.data.get(`${KEY_PREFIX}c`)).toBeUndefined();
+  });
+
   it('preserves values byte-for-byte, allows unsafe legacy keys, and derives descriptions', async () => {
     const m = memory({
       [KEYS_INDEX]: ['legacy key / old'],

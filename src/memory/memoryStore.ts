@@ -98,26 +98,31 @@ export class MemoryStore {
       });
     }
     if (entries.length === 0) return store;
+    // Part one: write every memory file, then read it back. A failure here really
+    // is a migration failure - nothing is verified, so the store keeps reading
+    // the Memento. A key that already has a file memory keeps that file: an
+    // earlier start wrote it and the user may have edited it since, so the old
+    // Memento value must not land over newer bytes, and it is not compared
+    // against the file either. Its old entry is still removed in part two.
+    const verified: { key: string; value: string }[] = [];
     try {
       const migrationTime = Date.now();
-      for (const [index, entry] of entries.entries())
+      for (const [index, entry] of entries.entries()) {
+        if (store.read(entry.key)) continue;
         store.write(
           entry.key,
           entry.value,
           entry.description,
           new Date(migrationTime + index).toISOString(),
         );
-      for (const entry of entries) {
+        verified.push(entry);
+      }
+      for (const entry of verified) {
         const readBack = store.read(entry.key);
         if (!readBack || readBack.key !== entry.key || readBack.value !== entry.value) {
           throw new Error(`Verification failed for memory "${entry.key}"`);
         }
       }
-      for (const entry of entries) await state.update(KEY_PREFIX + entry.key, undefined);
-      await state.update(KEYS_INDEX, undefined);
-      await state.update(DESCRIPTIONS_INDEX, undefined);
-      store.regenerateIndex();
-      return store;
     } catch (error) {
       return new MemoryStore(
         directory,
@@ -126,6 +131,24 @@ export class MemoryStore {
         error instanceof Error ? error.message : String(error),
       );
     }
+    // Part two: remove the old entries. The files are verified at this point, so a
+    // storage failure here is NOT a migration failure and must not put the store
+    // into fallback mode: reads would go back to the Memento, where the keys
+    // already removed are missing, so those memories vanish for this session
+    // even though their files are fine; and the next start would write the
+    // surviving old values over files the user has edited in between. The
+    // leftovers are simply left for the next start to remove.
+    try {
+      for (const entry of entries) await state.update(KEY_PREFIX + entry.key, undefined);
+      await state.update(KEYS_INDEX, undefined);
+      await state.update(DESCRIPTIONS_INDEX, undefined);
+    } catch (error) {
+      getLogger().warn(
+        `memory: old entries stay in the Memento after a migration: ${describeError(error)}`,
+      );
+    }
+    store.regenerateIndex();
+    return store;
   }
 
   private parsedFiles(): {
