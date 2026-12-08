@@ -12,6 +12,7 @@ import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import { StreamWatchdog } from './streamWatchdog';
 import { createStallProbe } from './stallProbe';
 import { toWireRequest } from './wireRequest';
+import { STRATA_LANE_HEADER } from './strataLane';
 import {
   createRequestClientClock,
   createRequestStatsReporter,
@@ -498,6 +499,10 @@ export async function streamChatCompletion(
   signal?: AbortSignal,
   apiKey?: string,
   fetchImpl: (url: string, init: RequestInit) => Promise<Response> = fetch,
+  /** The chat this request came from, for a local Strata engine's Monitor page.
+   *  `ChatClient` only hands one over for such an engine; every other endpoint
+   *  receives no header, because a chat title is private. */
+  strataLane?: string,
 ): Promise<void> {
   const requestId = ++requestSequence;
   const startedAt = Date.now();
@@ -514,6 +519,10 @@ export async function streamChatCompletion(
   );
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+  // A local Strata engine learns which chat this request came from, so its Monitor
+  // page can label each row and report one figure per chat. Percent-encoded: a
+  // title is free-form text and a header value may not carry it raw.
+  if (strataLane) headers[STRATA_LANE_HEADER] = encodeURIComponent(strataLane);
   const counters = { readCount: 0, bytesRead: 0 };
   const session = createOpenAIStreamSession({
     model: request.model,

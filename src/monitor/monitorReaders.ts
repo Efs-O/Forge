@@ -3,6 +3,7 @@ import type { ForgeConfig, ModelConfig } from '../config/types';
 import type { IBackendPool } from '../backend/BackendPool';
 import type { ControlStats } from '../backend/controlStats';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
+import { isStrataEngine } from '../llm/strataLane';
 import { readStrataMetrics } from './strataStats';
 import { readLlamaStats } from './llamaServerStats';
 import { readLhmCpuStats } from './lhmCpuStats';
@@ -73,7 +74,7 @@ class MonitorSourceReaders {
   async engineReading(signal: AbortSignal): Promise<MetricsDocument | undefined> {
     const model = this.sources.shown();
     if (!model) return NOTHING_LOADED;
-    if (isStrataModel(model) && model.endpoint) {
+    if (isStrataEngine(model) && model.endpoint) {
       return this.strataReading(model, model.endpoint, signal);
     }
     if (!isLlamaModel(model)) {
@@ -196,7 +197,7 @@ class MonitorSourceReaders {
   /** The Strata endpoint whose totals a Clear has to reset, or undefined when the
    *  shown model keeps its totals here. */
   strataEndpoint(model: ModelConfig): string | undefined {
-    return isStrataModel(model) ? model.endpoint : undefined;
+    return isStrataEngine(model) ? model.endpoint : undefined;
   }
 
   /** Remember that a Clear could not reset the totals, for the next reading. */
@@ -245,10 +246,6 @@ class MonitorSourceReaders {
 
 export function createMonitorReaders(sources: MonitorReaderSources): MonitorSourceReaders {
   return new MonitorSourceReaders(sources);
-}
-
-function isStrataModel(model: ModelConfig): boolean {
-  return model.stats === 'strata' && !!model.endpoint;
 }
 
 /** A Forge-spawned llama-server, or an external engine declared as `stats: llama`.

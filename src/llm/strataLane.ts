@@ -1,0 +1,50 @@
+/**
+ * The chat label a request to a local Strata engine carries.
+ *
+ * One Strata server can serve two Forge chats at once, and its Monitor page could
+ * not tell them apart: every request row was unlabelled and the draft and speed
+ * figures were one number for both. The server therefore accepts a chat label on
+ * the request (`X-Strata-Lane`, percent-encoded because a title is free-form text)
+ * and reports per-chat figures back on `GET /metrics`.
+ *
+ * Only a Strata engine is asked. Any other endpoint would receive a chat title,
+ * which is private, so the test for "does this endpoint understand the header"
+ * lives here once and both the sender and the Monitor read the same one.
+ */
+import type { ModelConfig } from '../config/types';
+import { isUntitled } from '../chat/conversationTitle';
+
+/** The request header that names the chat a Strata request came from. */
+export const STRATA_LANE_HEADER = 'X-Strata-Lane';
+
+/** How much of a title a label keeps. The server keeps 48 characters and drops
+ *  control characters; 40 is what every other short form of a title uses here. */
+const LANE_TITLE_MAX = 40;
+
+/** How much of the conversation id names a chat that has no title yet. */
+const LANE_ID_MAX = 8;
+
+/**
+ * Whether `model` is served by a local Strata engine — the same test the Monitor
+ * uses to pick its Strata reader (`src/monitor/monitorReaders.ts`), so the header
+ * and the page agree on which engine understands `X-Strata-Lane`.
+ */
+export function isStrataEngine(
+  model: Pick<ModelConfig, 'stats' | 'endpoint'> | undefined,
+): boolean {
+  return !!model && model.stats === 'strata' && !!model.endpoint;
+}
+
+/**
+ * The label for one chat: its title, cut to 40 characters, or `Chat <first 8 of
+ * the conversation id>` while it has no title yet. Made per request from what the
+ * conversation already holds — nothing stores it, and a rename is picked up by the
+ * next request.
+ */
+export function strataLaneLabel(conversation: { id: string; title: string }): string {
+  const title = conversation.title.trim();
+  if (!title || isUntitled(title)) {
+    return `Chat ${conversation.id.slice(0, LANE_ID_MAX)}`;
+  }
+  return title.length > LANE_TITLE_MAX ? title.slice(0, LANE_TITLE_MAX) : title;
+}

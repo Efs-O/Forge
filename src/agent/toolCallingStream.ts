@@ -65,6 +65,7 @@ export async function streamOnce(
       },
       options.signal,
       options.getApiKey?.() ?? options.apiKey,
+      options.laneLabel,
     ).catch(reject);
   });
 }

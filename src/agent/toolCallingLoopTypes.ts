@@ -25,6 +25,10 @@ export interface ToolCallingLoopOptions {
   signal: AbortSignal;
   apiKey?: string;
   getApiKey?: () => string | undefined;
+  /** This chat's name, for a local Strata engine's Monitor page. `ChatClient`
+   *  decides whether the endpoint understands it, so the label travels with the
+   *  request and nothing else reads it. Absent: no label is sent. */
+  laneLabel?: string;
   maxRounds: number;
   /** The model's `writeChunkLimit`; truncation recovery stays under it. */
   writeChunkLimit?: number;

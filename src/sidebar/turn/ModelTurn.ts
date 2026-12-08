@@ -12,6 +12,7 @@ import type { ConversationRuntime } from '../conversation/sessionTypes';
 import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
 import type { RuntimeModelCapabilities } from '../../backend/ModelCapabilities';
 import type { TemplateEngine } from '../../llm/TemplateEngine';
+import { strataLaneLabel } from '../../llm/strataLane';
 import {
   loadForgeInstructionsForRoot,
   type ForgeInstructionsSource,
@@ -214,6 +215,9 @@ export async function runModelTurn(
       stripThinkingChannels: facts.stripThinkingChannels,
       ...(apiKey ? { apiKey } : {}),
       ...(getApiKey ? { getApiKey } : {}),
+      // Which chat this round came from, so one Strata engine serving two chats can
+      // label its request rows and report one figure per chat.
+      laneLabel: strataLaneLabel(conv),
       prepareMessages,
       dispatchToolCalls,
       // An owner approval card that timed out unanswered ends this turn: the

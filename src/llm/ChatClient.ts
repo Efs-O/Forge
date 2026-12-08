@@ -3,6 +3,7 @@ import { streamChatCompletion, type StreamHandlers } from './OpenAIClient';
 import { localLlamaFetch } from './localLlamaFetch';
 import { streamOllamaChatCompletion } from './OllamaNativeClient';
 import type { ChatCompletionRequest } from './types';
+import { isStrataEngine } from './strataLane';
 
 /** `provider: cli` models use the dedicated sidebar CLI-agent path. Reaching
  * this HTTP router is an internal routing error. */
@@ -21,6 +22,11 @@ export async function streamModelChatCompletion(
   handlers: StreamHandlers,
   signal?: AbortSignal,
   apiKey?: string,
+  /** The chat this request came from. Sent only to a local Strata engine: this
+   *  router is the place that knows which endpoint a model answers, and a chat
+   *  title is private, so a cloud provider, Ollama or any other endpoint gets
+   *  nothing. Requests with no chat (titles, summaries, jobs) pass none. */
+  laneLabel?: string,
 ): Promise<void> {
   if (model?.provider === 'cli') {
     handlers.onError(new Error(CLI_MODEL_CHAT_ERROR));
@@ -43,5 +49,7 @@ export async function streamModelChatCompletion(
     signal,
     apiKey,
     local ? localLlamaFetch : undefined,
+    // The label reaches a Strata engine and nowhere else.
+    isStrataEngine(model) ? laneLabel : undefined,
   );
 }
