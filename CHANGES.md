@@ -1,5 +1,23 @@
 # Forge — Recent Changes
 
+## 0.17.255
+
+**Fixed.** A chat working in a git work folder can no longer write into the
+window's own folder just because it named it the way Git Bash spells it
+(`/n/…`): the work-folder guard resolved that spelling before judging it, which
+put the path inside neither folder, so nothing was refused and the commit,
+stage or branch landed in another agent's tree (BL-063). A `render_html_to_image`
+preview no longer throws away every frame it already captured when one of the
+page's own timers throws: the throw is recorded as a page error, the virtual
+clock keeps stepping, and the result says a page timer threw so later frames may
+show stale state (BL-062). The `message_chat` steer cap now counts the hour its
+own message names; steers used to be forgotten after 30 minutes, so up to 24
+steers an hour passed and the refusal quoted a next-allowed time half an hour
+late (BL-060). Dragging the agent board's divider no longer sticks when the drag
+ends any way other than a plain mouse release — the width is saved and the
+resizing cursor cleared on pointer cancel and on lost pointer capture too
+(BL-061).
+
 ## 0.17.253
 
 **Fixed.** The deferred server-stop watcher now ignores lease files with
