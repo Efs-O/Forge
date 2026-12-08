@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type * as vscode from 'vscode';
 import { workspaceIdFor } from '../remote/RemoteWorkspaceHandoff';
-import { writeFileAtomicSync } from '../util/atomicWrite';
+import { renameContendedSync, retryContendedSync, writeFileAtomicSync } from '../util/atomicWrite';
 import {
   descriptionFor,
   hashedName,
@@ -24,6 +24,7 @@ import {
   legacyRemember,
 } from './memoryLegacyMemento';
 import { describeError } from '../util/describeError';
+import { errorCode } from '../util/errorCode';
 import { isJsonObject } from '../util/jsonInput';
 import { getLogger } from '../util/logger';
 
@@ -37,6 +38,22 @@ export function memoryFolderFor(workspaceRoot: string, home = os.homedir()): str
 function atomicWrite(filePath: string, content: string): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   writeFileAtomicSync(filePath, content);
+}
+
+/** Remove a memory file. A viewer, an indexer or antivirus briefly holding the
+ *  file makes Windows answer EPERM/EBUSY/EACCES transiently, so the delete goes
+ *  through the retry `atomicWrite.ts` already owns rather than a second loop
+ *  here. A file that is already gone is the outcome `forget` wants - another
+ *  window's forget, or a cleanup, can remove it between this store's scan and
+ *  its delete - so ENOENT is not an error, and every other code still reaches
+ *  the caller. */
+function removeMemoryFile(filePath: string): void {
+  try {
+    retryContendedSync(() => fs.unlinkSync(filePath), filePath, `delete of ${filePath}`);
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return;
+    throw error;
+  }
 }
 
 export class MemoryStore {
@@ -169,7 +186,10 @@ export class MemoryStore {
 
   /** Quarantine without overwriting prior backups; a random suffix keeps concurrent heals from losing bytes. */
   private quarantineCopy(fileName: string): void {
-    fs.renameSync(
+    // Contention, not a permission problem: the backup lands as soon as the
+    // reader lets go, and the bytes this quarantine protects must not be lost
+    // to a tool error the user would then retry blindly.
+    renameContendedSync(
       path.join(this.directory, fileName),
       path.join(this.directory, `${fileName}.forge-duplicate-${randomUUID()}.bak`),
     );
@@ -266,7 +286,7 @@ export class MemoryStore {
         freed.add(fileName);
       }
       if (memory.key !== key && memory.fileName !== fileName) {
-        fs.renameSync(path.join(this.directory, memory.fileName), target);
+        renameContendedSync(path.join(this.directory, memory.fileName), target);
         if (memory.fileName) freed.add(memory.fileName);
       }
       const entry: StoredMemory = { ...memory, fileName };
@@ -284,7 +304,7 @@ export class MemoryStore {
     // now sit at `written.fileName`, so a leftover second file answering to the
     // same key makes `parsedFiles` hide BOTH copies and the write reads back absent.
     if (superseded && superseded.fileName !== written.fileName) {
-      fs.rmSync(path.join(this.directory, superseded.fileName), { force: true });
+      removeMemoryFile(path.join(this.directory, superseded.fileName));
     }
     this.quarantineCopies(duplicates, key, written.fileName, freed);
     named.sort(compareMemories);
@@ -300,7 +320,7 @@ export class MemoryStore {
     // key has to clear every copy of it, or the next `remember` poisons it again.
     const copies = duplicates.filter((entry) => entry.key === key);
     if (!memory && copies.length === 0) return false;
-    if (memory) fs.unlinkSync(path.join(this.directory, memory.fileName));
+    if (memory) removeMemoryFile(path.join(this.directory, memory.fileName));
     copies.forEach((copy) => this.quarantineCopy(copy.fileName));
     this.regenerateIndex(memories.filter((entry) => entry !== memory));
     return true;

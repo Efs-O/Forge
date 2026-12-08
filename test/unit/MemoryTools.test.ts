@@ -16,6 +16,12 @@ import {
 } from '../../src/tools/memoryTools';
 
 const KEY_PREFIX = 'forge.memory.';
+// Spreading the real module makes the namespace configurable, so these tests
+// can `vi.spyOn(fs, 'renameSync' | 'unlinkSync')` and watch the OS refuse a
+// contended call (the pattern `AtomicWriteContention.test.ts` uses).
+vi.mock('fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('fs')>()),
+}));
 const KEYS_INDEX = `${KEY_PREFIX}__keys__`;
 const DESCRIPTIONS_INDEX = `${KEY_PREFIX}__descriptions__`;
 let root: string;
@@ -45,6 +51,13 @@ function memory(initial: Record<string, unknown> = {}) {
       failAt = calls + offset;
     },
   };
+}
+
+/** A Node system error carrying the errno the OS hands a contended file call. */
+function contendedError(code: string, message: string): NodeJS.ErrnoException {
+  const error = new Error(message) as NodeJS.ErrnoException;
+  error.code = code;
+  return error;
 }
 
 beforeEach(() => {
@@ -502,5 +515,84 @@ describe('workspace markdown memories', () => {
     expect(fs.existsSync(path.join(m.directory, 'MEMORY.md'))).toBe(false);
     expect(store.read('alpha')?.value).toBe('untouched');
     expect(await makeRecallTool(m.state).handler({ key: 'alpha' })).toBe('untouched');
+  });
+
+  it('retries a rename the OS refuses while another handle still has the file', async () => {
+    const m = memory();
+    const store = await MemoryStore.migrate(m.directory, m.state);
+    m.attach(store);
+    await store.remember('ABC', 'upper', 'upper desc');
+    const renameSync = fs.renameSync;
+    let refused = 0;
+    // fs' own signature hands `PathLike`; the store only ever passes strings,
+    // so the implementation narrows it before comparing names.
+    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      const fromPath = String(from);
+      if (fromPath.endsWith('ABC.md') && refused === 0) {
+        refused += 1;
+        throw contendedError('EBUSY', `rename: '${fromPath}' resource busy`);
+      }
+      renameSync(from, to);
+    });
+    // `remember('abc')` renames `ABC.md` onto its hashed name. The first
+    // attempt is the transient EBUSY a reader on Windows raises, and the
+    // memory must still land instead of the tool reporting EBUSY for a file
+    // the store was free to move a moment later.
+    await store.remember('abc', 'lower', 'lower desc');
+    vi.restoreAllMocks();
+    expect(refused).toBe(1);
+    expect(store.list().map(({ fileName }) => fileName)).toEqual([
+      'abc-b5d404.md',
+      'abc-ba7816.md',
+    ]);
+    expect(store.read('abc')?.value).toBe('lower');
+  });
+
+  it('retries a delete the OS refuses while a viewer still has the file open', async () => {
+    const m = memory();
+    const store = await MemoryStore.migrate(m.directory, m.state);
+    m.attach(store);
+    await store.remember('sticky-key', 'value one');
+    const unlinkSync = fs.unlinkSync;
+    let refused = 0;
+    vi.spyOn(fs, 'unlinkSync').mockImplementation((target) => {
+      const targetPath = String(target);
+      if (targetPath.endsWith('sticky-key.md') && refused === 0) {
+        refused += 1;
+        throw contendedError('EPERM', `unlink: operation not permitted '${targetPath}'`);
+      }
+      unlinkSync(target);
+    });
+    expect(store.forget('sticky-key')).toBe(true);
+    vi.restoreAllMocks();
+    expect(refused).toBe(1);
+    expect(store.read('sticky-key')).toBeUndefined();
+  });
+
+  it('forgets a memory file another process removed between the scan and the delete', async () => {
+    const m = memory();
+    const store = await MemoryStore.migrate(m.directory, m.state);
+    m.attach(store);
+    await store.remember('gone-first', 'value one');
+    const unlinkSync = fs.unlinkSync;
+    let alreadyGone = 0;
+    vi.spyOn(fs, 'unlinkSync').mockImplementation((target) => {
+      const targetPath = String(target);
+      if (targetPath.endsWith('gone-first.md') && alreadyGone === 0) {
+        alreadyGone += 1;
+        // What the other window's own `forget` did: the file is off disk now,
+        // so this store's delete is already done and ENOENT is the outcome.
+        fs.rmSync(target, { force: true });
+        throw contendedError('ENOENT', `unlink: no such file or directory '${targetPath}'`);
+      }
+      unlinkSync(target);
+    });
+    expect(store.forget('gone-first')).toBe(true);
+    vi.restoreAllMocks();
+    expect(alreadyGone).toBe(1);
+    expect(store.read('gone-first')).toBeUndefined();
+    expect(fs.readdirSync(m.directory)).toEqual(['MEMORY.md']);
+    const indexAfterForget = fs.readFileSync(path.join(m.directory, 'MEMORY.md'), 'utf8');
+    expect(indexAfterForget).not.toContain('gone-first');
   });
 });

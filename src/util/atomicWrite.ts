@@ -129,6 +129,7 @@ function contentionGiveUpError(
   target: string,
   cause: unknown,
   budgetMs: number = RENAME_BUDGET_MS,
+  activity: string = `rename onto ${target}`,
 ): Error {
   const code = errorCode(cause) ?? 'EPERM';
   // The errno's own sentence stays at the front, because `AtomicWrite.test.ts` and
@@ -138,7 +139,7 @@ function contentionGiveUpError(
     cause instanceof Error && cause.message ? cause.message : `${code}: operation not permitted`;
   const holders = windowsFileHolders(target);
   const error = new Error(
-    `${original} — rename onto ${target} was retried for ${budgetMs} ms and gave up; ${
+    `${original} — ${activity} was retried for ${budgetMs} ms and gave up; ${
       holders ? `held by ${holders}` : 'holder not identified'
     }. ` +
       'Most likely another process — an editor, watcher, a running script or antivirus — still ' +
@@ -212,11 +213,12 @@ function retryDelay(
   elapsed: number,
   attempt: number,
   budgetMs: number = RENAME_BUDGET_MS,
+  activity: string = `rename onto ${target}`,
 ): number | undefined {
   if (!CONTENDED.has(errorCode(error) ?? '')) return undefined;
   if (elapsed >= budgetMs) {
     contentionListener?.(
-      `[atomicWrite] rename onto ${target} still blocked after ${elapsed} ms (${attempt} retries); giving up`,
+      `[atomicWrite] ${activity} still blocked after ${elapsed} ms (${attempt} retries); giving up`,
     );
     return undefined;
   }
@@ -225,11 +227,49 @@ function retryDelay(
   return Math.min(maxBackoffMs, RENAME_BASE_BACKOFF_MS * 2 ** attempt, budgetMs - elapsed);
 }
 
-function reportContended(target: string, elapsed: number, attempt: number): void {
+function reportContended(
+  target: string,
+  elapsed: number,
+  attempt: number,
+  activity: string = `rename onto ${target}`,
+): void {
   if (attempt > 0)
     contentionListener?.(
-      `[atomicWrite] rename onto ${target} was blocked for ${elapsed} ms (${attempt} retries) before it succeeded`,
+      `[atomicWrite] ${activity} was blocked for ${elapsed} ms (${attempt} retries) before it succeeded`,
     );
+}
+
+/**
+ * Run one file operation against `target`, retrying the transient Windows
+ * EPERM/EBUSY/EACCES a concurrent reader raises while it briefly still has the
+ * file open. One loop for every contended file operation - the atomic writer's
+ * rename, a plain rename, a delete - so no caller writes a second one. `activity`
+ * names what was attempted, so a delete that gives up never talks about a
+ * rename, in the message the user reads or in the log line. `now` and `sleep`
+ * are injectable so the retry can be tested without holding a real file open
+ * across processes; `budgetMs` is the same window the async writer takes.
+ */
+export function retryContendedSync(
+  operation: () => void,
+  target: string,
+  activity: string,
+  now: () => number = Date.now,
+  sleep: (ms: number) => void = sleepSync,
+  budgetMs: number = RENAME_BUDGET_MS,
+): void {
+  const startedAt = now();
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      operation();
+      reportContended(target, now() - startedAt, attempt, activity);
+      return;
+    } catch (error) {
+      const delay = retryDelay(error, target, now() - startedAt, attempt, budgetMs, activity);
+      if (delay === undefined)
+        throw isContended(error) ? contentionGiveUpError(target, error, budgetMs, activity) : error;
+      sleep(delay);
+    }
+  }
 }
 
 /**
@@ -249,19 +289,14 @@ export function renameContendedSync(
   sleep: (ms: number) => void = sleepSync,
   budgetMs: number = RENAME_BUDGET_MS,
 ): void {
-  const startedAt = now();
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      rename(temporary, target);
-      reportContended(target, now() - startedAt, attempt);
-      return;
-    } catch (error) {
-      const delay = retryDelay(error, target, now() - startedAt, attempt, budgetMs);
-      if (delay === undefined)
-        throw isContended(error) ? contentionGiveUpError(target, error, budgetMs) : error;
-      sleep(delay);
-    }
-  }
+  retryContendedSync(
+    () => rename(temporary, target),
+    target,
+    `rename onto ${target}`,
+    now,
+    sleep,
+    budgetMs,
+  );
 }
 
 function abortError(): Error {
