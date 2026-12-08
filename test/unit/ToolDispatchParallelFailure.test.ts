@@ -9,7 +9,6 @@ import {
 } from '../../src/sidebar/toolDispatch/ToolDispatchParallel';
 import type { ToolDispatchRoundContext } from '../../src/sidebar/toolDispatch/toolDispatchTypes';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
-import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
@@ -102,16 +101,6 @@ describe('ToolDispatch parallel read failure handling', () => {
     requestApproval = vi.fn<ToolDispatchDeps['requestApproval']>().mockResolvedValue('approved');
     dispatch = new ToolDispatch({
       toolRegistry,
-      checkpoints: {
-        snapshotBefore: vi.fn(),
-        readSnapshotContent: vi.fn(),
-        beginTurn: vi.fn(),
-        commitTurn: vi.fn(),
-        undo: vi.fn(),
-        keep: vi.fn(),
-        depth: vi.fn().mockReturnValue(0),
-        canUndo: vi.fn().mockReturnValue(false),
-      } as unknown as CheckpointStack,
       codeLens: {
         markPending: vi.fn(),
         clearPending: vi.fn(),

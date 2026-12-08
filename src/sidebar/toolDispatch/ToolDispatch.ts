@@ -3,7 +3,6 @@ import type { HostToWebview } from '../messageBridge';
 import { isExistingDirectory, readCallDiffBase } from './callDiffBase';
 import { postFileDiff } from './postFileDiff';
 import type { ChatMessage, ToolCall } from '../../llm/types';
-import type { CheckpointStack } from '../../checkpoint/CheckpointStack';
 import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../KeepUndoCodeLens';
 import type { RegisteredTool, ToolHandlerResult } from '../../tools/ToolRegistry';
@@ -70,11 +69,12 @@ interface InternalToolDispatchOptions {
   effects?: ToolDispatchEffects;
 }
 
-/** What a `ToolDispatch` is built from: the registry and checkpoint stack it
- *  writes through, the approval route, and the two display hooks. */
+/** What a `ToolDispatch` is built from: the registry it dispatches through, the
+ *  approval route, and the two display hooks. Snapshots are not here: a round
+ *  carries the `CheckpointSession` its own turn opened, so a call can never
+ *  snapshot into another conversation's Undo entry. */
 export interface ToolDispatchDeps {
   toolRegistry: ToolRegistry;
-  checkpoints: CheckpointStack;
   codeLens: KeepUndoCodeLensProvider;
   failureTracker: ToolFailureTracker;
   post: (msg: HostToWebview) => void;
@@ -106,7 +106,6 @@ type DispatchRound = ToolDispatchRoundContext & {
 
 export class ToolDispatch {
   private readonly toolRegistry: ToolRegistry;
-  private readonly checkpoints: CheckpointStack;
   private readonly codeLens: KeepUndoCodeLensProvider;
   private readonly failureTracker: ToolFailureTracker;
   private readonly post: (msg: HostToWebview) => void;
@@ -118,7 +117,6 @@ export class ToolDispatch {
 
   constructor(deps: ToolDispatchDeps) {
     this.toolRegistry = deps.toolRegistry;
-    this.checkpoints = deps.checkpoints;
     this.codeLens = deps.codeLens;
     this.failureTracker = deps.failureTracker;
     this.post = deps.post;
@@ -446,7 +444,9 @@ export class ToolDispatch {
     round: DispatchRound,
   ): void {
     this.codeLens.markPending(mutationPaths);
-    if (!reg.mutation?.showDiff) return;
+    // The before-content of a diff comes from this round's session. Without one
+    // there is nothing to diff against, so only the undo lens is offered.
+    if (!reg.mutation?.showDiff || !checkpoint) return;
     // Rendering a diff happens AFTER the mutation succeeded, so a
     // failure here is a display problem, not a tool failure. Letting it
     // escape reported a completed `move_file` as EISDIR and charged the
@@ -457,7 +457,7 @@ export class ToolDispatch {
         this.applyDiffDecorations(resolved, checkpoint);
         postFileDiff(
           this.post,
-          checkpoint ?? this.checkpoints,
+          checkpoint,
           resolved,
           callBase,
           round.convId,
@@ -538,16 +538,13 @@ export class ToolDispatch {
   }
 
   private snapshotPaths(paths: string[], checkpoint?: CheckpointSession): void {
-    for (const filePath of paths) {
-      if (checkpoint) checkpoint.snapshotBefore(filePath);
-      else this.checkpoints.snapshotBefore(filePath);
-    }
+    // A round with no session is a dispatch outside a turn: nothing is
+    // snapshotted, rather than written into whichever turn last opened one.
+    for (const filePath of paths) checkpoint?.snapshotBefore(filePath);
   }
 
-  private applyDiffDecorations(resolvedPath: string, checkpoint?: CheckpointSession): void {
-    const beforeContent = checkpoint
-      ? checkpoint.readSnapshotContent(resolvedPath)
-      : this.checkpoints.readSnapshotContent(resolvedPath);
+  private applyDiffDecorations(resolvedPath: string, checkpoint: CheckpointSession): void {
+    const beforeContent = checkpoint.readSnapshotContent(resolvedPath);
     if (beforeContent === undefined) return;
     if (isExistingDirectory(resolvedPath)) return;
 

@@ -30,7 +30,6 @@ import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalServ
 import { createChatRuleApproval } from '../../src/sidebar/approval/chatRuleApproval';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
-import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
@@ -104,10 +103,6 @@ function harness(options: { clanker?: boolean } = {}) {
 
   const dispatch = new ToolDispatch({
     toolRegistry: registry,
-    checkpoints: {
-      snapshotBefore: vi.fn(),
-      readSnapshotContent: vi.fn(),
-    } as unknown as CheckpointStack,
     codeLens: {
       markPending: vi.fn(),
       clearPending: vi.fn(),

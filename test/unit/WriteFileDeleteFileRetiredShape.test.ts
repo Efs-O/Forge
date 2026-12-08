@@ -153,23 +153,23 @@ describe('the new shape works everywhere the old one did', () => {
     const absolute = path.join(root, 'note.txt');
     fs.writeFileSync(absolute, 'first\n', 'utf8');
     const checkpoints = new CheckpointStack();
-    checkpoints.beginTurn('write-file-turn');
+    const session = checkpoints.beginTurn('write-file-turn');
     // The dispatch snapshots `mutation.paths`, so a rename that left it reading
     // `path` would snapshot nothing and this Undo would restore nothing.
-    checkpoints.snapshotBefore(
+    session.snapshotBefore(
       resolveWorkspacePath(makeWriteFileTool().mutation!.paths({ file_path: 'note.txt' })[0]!),
     );
     await makeWriteFileTool().handler({ file_path: 'note.txt', content: 'second\n' });
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
     expect(fs.readFileSync(absolute, 'utf8')).toBe('second\n');
     expect(await checkpoints.undo()).toEqual([absolute]);
     expect(fs.readFileSync(absolute, 'utf8')).toBe('first\n');
 
     const kept = new CheckpointStack();
-    kept.beginTurn('write-file-keep');
-    kept.snapshotBefore(absolute);
+    const keptSession = kept.beginTurn('write-file-keep');
+    keptSession.snapshotBefore(absolute);
     await makeWriteFileTool().handler({ file_path: 'note.txt', content: 'third\n' });
-    kept.commitTurn();
+    kept.commitTurn(keptSession);
     // void: keep() only discards the on-disk snapshots; the file is already written.
     void kept.keep();
     expect(fs.readFileSync(absolute, 'utf8')).toBe('third\n');
@@ -243,15 +243,15 @@ describe('the new shape works everywhere the old one did', () => {
     const file = path.join(root, 'one.txt');
     fs.writeFileSync(file, 'one', 'utf8');
     const checkpoints = new CheckpointStack();
-    checkpoints.beginTurn('delete-file-turn');
-    checkpoints.snapshotBefore(
+    const session = checkpoints.beginTurn('delete-file-turn');
+    session.snapshotBefore(
       resolveWorkspacePath(makeDeleteFileTool().mutation!.paths({ path: 'one.txt' })[0]!),
     );
     expect(await makeDeleteFileTool().handler({ path: 'one.txt' })).toBe(
       `Moved to recycle bin: one.txt`,
     );
     expect(fs.existsSync(file)).toBe(false);
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
     expect(await checkpoints.undo()).toEqual([file]);
     expect(fs.existsSync(file)).toBe(true);
 
@@ -259,13 +259,13 @@ describe('the new shape works everywhere the old one did', () => {
     fs.mkdirSync(path.join(folder, 'inner'), { recursive: true });
     fs.writeFileSync(path.join(folder, 'inner', 'deep.txt'), 'deep', 'utf8');
     const folderCheckpoints = new CheckpointStack();
-    folderCheckpoints.beginTurn('delete-folder-turn');
-    folderCheckpoints.snapshotBefore(resolveWorkspacePath(folder));
+    const folderSession = folderCheckpoints.beginTurn('delete-folder-turn');
+    folderSession.snapshotBefore(resolveWorkspacePath(folder));
     expect(await makeDeleteFileTool().handler({ path: 'tree', recursive: true })).toBe(
       'Moved to recycle bin: tree',
     );
     expect(fs.existsSync(folder)).toBe(false);
-    folderCheckpoints.commitTurn();
+    folderCheckpoints.commitTurn(folderSession);
     expect(await folderCheckpoints.undo()).toEqual([folder]);
     expect(fs.readFileSync(path.join(folder, 'inner', 'deep.txt'), 'utf8')).toBe('deep');
   });

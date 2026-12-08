@@ -12,7 +12,6 @@ import { MemoryStore, attachMemoryStore } from '../../src/memory/memoryStore';
 import { makeRememberTool } from '../../src/tools/memoryTools';
 import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
-import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
@@ -71,7 +70,6 @@ let root: string;
 let state: vscode.Memento;
 let store: MemoryStore;
 let registry: ToolRegistry;
-let checkpoints: CheckpointStack;
 let failureTracker: ToolFailureTracker;
 let post: ToolDispatchDeps['post'];
 let requestApproval: ReturnType<typeof vi.fn<ToolDispatchDeps['requestApproval']>>;
@@ -84,7 +82,6 @@ function dispatchWith(config: unknown, clankerMode?: () => boolean): ToolDispatc
   });
   return new ToolDispatch({
     toolRegistry: registry,
-    checkpoints,
     codeLens: {
       markPending: vi.fn(),
       clearPending: vi.fn(),
@@ -140,11 +137,6 @@ beforeEach(async () => {
 
   registry = createTestToolRegistry();
   registry.register(makeRememberTool(state));
-  checkpoints = {
-    snapshotBefore: vi.fn(),
-    beginTurn: vi.fn(),
-    commitTurn: vi.fn(),
-  } as unknown as CheckpointStack;
   failureTracker = {
     recordNativeParseFailure: vi.fn(),
     reset: vi.fn(),

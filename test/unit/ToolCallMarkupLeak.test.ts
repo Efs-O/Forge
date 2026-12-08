@@ -2,7 +2,6 @@ import { createTestToolRegistry } from '../support/testToolRegistry';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
-import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
@@ -75,7 +74,6 @@ describe('a tool call whose value swallowed a parameter block', () => {
     } as unknown as ToolFailureTracker;
     dispatch = new ToolDispatch({
       toolRegistry: registry,
-      checkpoints: {} as CheckpointStack,
       codeLens: {
         markPending: vi.fn(),
         clearPending: vi.fn(),

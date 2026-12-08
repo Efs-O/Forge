@@ -12,7 +12,6 @@ import { preflightToolCall } from '../../src/sidebar/toolDispatch/toolCallPrefli
 import type { ToolBudget } from '../../src/tools/ToolBudget';
 import type { RegisteredTool, ToolPermission } from '../../src/tools/ToolRegistry';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
-import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
@@ -69,7 +68,6 @@ function tool(name: string, handler = vi.fn(async () => 'called')): RegisteredTo
 function createDispatch(registry: ToolRegistry): ToolDispatch {
   return new ToolDispatch({
     toolRegistry: registry,
-    checkpoints: {} as CheckpointStack,
     codeLens: {} as KeepUndoCodeLensProvider,
     failureTracker: { record: vi.fn(), reset: vi.fn() } as unknown as ToolFailureTracker,
     post: vi.fn(),

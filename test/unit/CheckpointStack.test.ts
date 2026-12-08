@@ -3,15 +3,17 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CheckpointStack, MAX_CHECKPOINT_DEPTH } from '../../src/checkpoint/CheckpointStack';
+import type { CheckpointSession } from '../../src/checkpoint/CheckpointStack';
 
 describe('CheckpointStack', () => {
   let root: string;
   let checkpoints: CheckpointStack;
+  let session: CheckpointSession;
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-checkpoint-'));
     checkpoints = new CheckpointStack();
-    checkpoints.beginTurn('turn-1');
+    session = checkpoints.beginTurn('turn-1');
   });
 
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -20,19 +22,19 @@ describe('CheckpointStack', () => {
     const target = path.join(root, 'asset.bin');
     const original = Buffer.from([0, 255, 1, 254]);
     fs.writeFileSync(target, original);
-    checkpoints.snapshotBefore(target);
+    session.snapshotBefore(target);
     fs.writeFileSync(target, Buffer.from([9]));
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
     await checkpoints.undo();
     expect(fs.readFileSync(target)).toEqual(original);
   });
 
   it('removes a directory created during the turn', async () => {
     const target = path.join(root, 'new', 'nested');
-    checkpoints.snapshotBefore(target);
+    session.snapshotBefore(target);
     fs.mkdirSync(target, { recursive: true });
     fs.writeFileSync(path.join(target, 'file.txt'), 'new');
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
     await checkpoints.undo();
     expect(fs.existsSync(target)).toBe(false);
   });
@@ -42,9 +44,9 @@ describe('CheckpointStack', () => {
     fs.mkdirSync(path.join(target, 'empty'), { recursive: true });
     fs.mkdirSync(path.join(target, 'nested'), { recursive: true });
     fs.writeFileSync(path.join(target, 'nested', 'text.txt'), 'before');
-    checkpoints.snapshotBefore(target);
+    session.snapshotBefore(target);
     fs.rmSync(target, { recursive: true });
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
     await checkpoints.undo();
     expect(fs.readFileSync(path.join(target, 'nested', 'text.txt'), 'utf8')).toBe('before');
     expect(fs.statSync(path.join(target, 'empty')).isDirectory()).toBe(true);
@@ -54,10 +56,10 @@ describe('CheckpointStack', () => {
     const source = path.join(root, 'source.txt');
     const destination = path.join(root, 'destination.txt');
     fs.writeFileSync(source, 'source');
-    checkpoints.snapshotBefore(source);
-    checkpoints.snapshotBefore(destination);
+    session.snapshotBefore(source);
+    session.snapshotBefore(destination);
     fs.renameSync(source, destination);
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
     await checkpoints.undo();
     expect(fs.readFileSync(source, 'utf8')).toBe('source');
     expect(fs.existsSync(destination)).toBe(false);
@@ -162,11 +164,11 @@ describe('CheckpointStack', () => {
   it('retains the original state when the same file is snapshotted repeatedly', async () => {
     const target = path.join(root, 'repeat.txt');
     fs.writeFileSync(target, 'original');
-    checkpoints.snapshotBefore(target);
+    session.snapshotBefore(target);
     fs.writeFileSync(target, 'first write');
-    checkpoints.snapshotBefore(target);
+    session.snapshotBefore(target);
     fs.writeFileSync(target, 'second write');
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
     await checkpoints.undo();
     expect(fs.readFileSync(target, 'utf8')).toBe('original');
   });
@@ -174,16 +176,16 @@ describe('CheckpointStack', () => {
   it('keeps exactly the most recent completed turn', async () => {
     const first = path.join(root, 'first.txt');
     fs.writeFileSync(first, 'before first');
-    checkpoints.snapshotBefore(first);
+    session.snapshotBefore(first);
     fs.writeFileSync(first, 'after first');
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
 
-    checkpoints.beginTurn('turn-2');
+    session = checkpoints.beginTurn('turn-2');
     const second = path.join(root, 'second.txt');
     fs.writeFileSync(second, 'before second');
-    checkpoints.snapshotBefore(second);
+    session.snapshotBefore(second);
     fs.writeFileSync(second, 'after second');
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
 
     await checkpoints.keep();
     await checkpoints.undo();
@@ -195,10 +197,10 @@ describe('CheckpointStack', () => {
     const target = path.join(root, 'native-tool.txt');
     fs.writeFileSync(target, 'before');
     checkpoints = new CheckpointStack({ externalCliRollbackEnabled: false });
-    checkpoints.beginTurn('native-turn');
-    checkpoints.snapshotBefore(target);
+    session = checkpoints.beginTurn('native-turn');
+    session.snapshotBefore(target);
     fs.writeFileSync(target, 'after');
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
 
     expect(checkpoints.canUndo()).toBe(true);
     await checkpoints.undo();
@@ -209,10 +211,10 @@ describe('CheckpointStack', () => {
     const target = path.join(root, 'churn.txt');
     fs.writeFileSync(target, 'v0');
     for (let i = 0; i < MAX_CHECKPOINT_DEPTH + 5; i++) {
-      checkpoints.beginTurn(`turn-${i}`);
-      checkpoints.snapshotBefore(target);
+      session = checkpoints.beginTurn(`turn-${i}`);
+      session.snapshotBefore(target);
       fs.writeFileSync(target, `v${i + 1}`);
-      checkpoints.commitTurn();
+      checkpoints.commitTurn(session);
     }
 
     expect(checkpoints.depth()).toBe(MAX_CHECKPOINT_DEPTH);
@@ -224,12 +226,12 @@ describe('CheckpointStack', () => {
     const created = path.join(root, 'created.txt');
     fs.writeFileSync(existing, 'before');
 
-    checkpoints.beginTurn('review-turn');
-    checkpoints.snapshotBefore(existing);
+    session = checkpoints.beginTurn('review-turn');
+    session.snapshotBefore(existing);
     fs.writeFileSync(existing, 'after');
-    checkpoints.snapshotBefore(created);
+    session.snapshotBefore(created);
     fs.writeFileSync(created, 'new file');
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
 
     const pending = checkpoints.pendingSnapshots();
     expect(pending).toEqual(

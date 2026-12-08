@@ -33,7 +33,6 @@ import {
 } from '../../src/sidebar/approval/chatRuleApproval';
 import { GateEventLog, type GateEventRow } from '../../src/sidebar/gateEventLog';
 import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
-import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
@@ -166,10 +165,6 @@ function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32
   const requestApproval = vi.fn().mockResolvedValue('approved');
   const dispatch = new ToolDispatch({
     toolRegistry: registry,
-    checkpoints: {
-      snapshotBefore: vi.fn(),
-      readSnapshotContent: vi.fn(),
-    } as unknown as CheckpointStack,
     codeLens: { markPending: vi.fn() } as unknown as KeepUndoCodeLensProvider,
     failureTracker: {
       recordNativeParseFailure: vi.fn(),

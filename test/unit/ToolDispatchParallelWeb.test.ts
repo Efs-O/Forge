@@ -7,7 +7,6 @@ import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import { buildWebFetchGroup } from '../../src/sidebar/toolDispatch/toolDispatchWebGroup';
 import type { ToolDispatchModelContext } from '../../src/sidebar/toolDispatch/toolDispatchTypes';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
-import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
@@ -85,16 +84,6 @@ function makeHarness(): Harness {
   );
   const dispatch = new ToolDispatch({
     toolRegistry: registry,
-    checkpoints: {
-      snapshotBefore: vi.fn(),
-      readSnapshotContent: vi.fn(),
-      beginTurn: vi.fn(),
-      commitTurn: vi.fn(),
-      undo: vi.fn(),
-      keep: vi.fn(),
-      depth: vi.fn().mockReturnValue(0),
-      canUndo: vi.fn().mockReturnValue(false),
-    } as unknown as CheckpointStack,
     codeLens: {
       markPending: vi.fn(),
       clearPending: vi.fn(),

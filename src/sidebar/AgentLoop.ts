@@ -197,7 +197,6 @@ export class AgentLoop {
     const {
       getConfig,
       toolRegistry,
-      checkpoints,
       codeLens,
       diffDecorations,
       failureTracker,
@@ -241,7 +240,6 @@ export class AgentLoop {
     });
     const toolDispatch = new ToolDispatch({
       toolRegistry,
-      checkpoints,
       codeLens,
       failureTracker,
       post,

@@ -175,7 +175,6 @@ export class CheckpointStack {
    *  action on the same conversation in that window would remove a different
    *  checkpoint and lose its undo. */
   private readonly inFlight = new Set<string>();
-  private legacySession: CheckpointSession | null = null;
   private readonly diskStore: DiskCheckpointStore;
   private readonly externalCliRollbackEnabled: boolean;
   private readonly limits: CheckpointLimits;
@@ -198,18 +197,14 @@ export class CheckpointStack {
       this.diskStore,
       this.externalCliRollbackEnabled,
     );
-    this.legacySession = session;
     return session;
   }
 
-  snapshotBefore(filePath: string): void {
-    if (!this.legacySession) throw new Error('CheckpointStack: no active turn');
-    this.legacySession.snapshotBefore(filePath);
-  }
-
-  commitTurn(session: CheckpointSession | null = this.legacySession): void {
-    session?.commit();
-    if (this.legacySession === session) this.legacySession = null;
+  /** Commit one session, the caller's own. A stack has no current turn of its
+   *  own: two conversations can be turning at once, and a slot shared between
+   *  them would snapshot a call into the other conversation's Undo entry. */
+  commitTurn(session: CheckpointSession): void {
+    session.commit();
   }
 
   private commitSession(session: CheckpointSession): void {
@@ -348,10 +343,6 @@ export class CheckpointStack {
     }
   }
 
-  readSnapshotContent(filePath: string): string | null | undefined {
-    return this.legacySession?.readSnapshotContent(filePath);
-  }
-
   /**
    * Pre-turn contents of the files the newest checkpoint covers, for review
    * without consuming it. `null` content means the file did not exist before.
@@ -387,7 +378,6 @@ export class CheckpointStack {
     for (const conversationId of [...this.stacks.keys()]) {
       await this.disposeConversation(conversationId);
     }
-    this.legacySession = null;
   }
 
   private stackFor(conversationId: string): Checkpoint[] {

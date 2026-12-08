@@ -102,13 +102,13 @@ describe('edit_file one edit per call', () => {
   it('keeps and undoes through the path the dispatch snapshots from mutation.paths', async () => {
     const absolute = path.join(root, file);
     const checkpoints = new CheckpointStack();
-    checkpoints.beginTurn('edit-file-turn');
+    const session = checkpoints.beginTurn('edit-file-turn');
     // The dispatch snapshots what the tool declares it will write. A rename that
     // left `mutation.paths` reading the old key would snapshot nothing, and this
     // Undo would restore nothing.
     // The dispatcher resolves `mutation.paths` through `resolveWorkspacePath`
     // before snapshotting (`toolApprovalEvaluation.ts`), so the test does the same.
-    checkpoints.snapshotBefore(
+    session.snapshotBefore(
       resolveWorkspacePath(makeEditFileTool().mutation!.paths({ file_path: file })[0]!),
     );
     await makeEditFileTool().handler({
@@ -116,20 +116,20 @@ describe('edit_file one edit per call', () => {
       old_string: 'const b = 2;',
       new_string: 'const b = 22;',
     });
-    checkpoints.commitTurn();
+    checkpoints.commitTurn(session);
     expect(read()).toContain('const b = 22;');
     expect(await checkpoints.undo()).toEqual([absolute]);
     expect(read()).toBe(original);
 
     const kept = new CheckpointStack();
-    kept.beginTurn('edit-file-keep');
-    kept.snapshotBefore(absolute);
+    const keptSession = kept.beginTurn('edit-file-keep');
+    keptSession.snapshotBefore(absolute);
     await makeEditFileTool().handler({
       file_path: file,
       old_string: 'const c = 3;',
       new_string: 'const c = 33;',
     });
-    kept.commitTurn();
+    kept.commitTurn(keptSession);
     // void: keep() only discards the on-disk snapshots; the file is already written.
     void kept.keep();
     expect(read()).toContain('const c = 33;');

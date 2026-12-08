@@ -64,7 +64,6 @@ import { MidTurnTellDrain } from '../../src/agent/MidTurnTellDrain';
 import { ElapsedTimeNote } from '../../src/agent/elapsedTimeNote';
 import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
 import { ToolRegistry, type ToolPermission } from '../../src/tools/ToolRegistry';
-import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
@@ -458,10 +457,6 @@ describe('the dispatch wiring', () => {
   }
 
   function makeDispatch(registry: ToolRegistry): ToolDispatch {
-    const checkpoints = {
-      snapshotBefore: vi.fn(),
-      readSnapshotContent: vi.fn(),
-    } as unknown as CheckpointStack;
     const codeLens = { markPending: vi.fn() } as unknown as KeepUndoCodeLensProvider;
     const failureTracker = {
       recordNativeParseFailure: vi.fn(),
@@ -471,7 +466,6 @@ describe('the dispatch wiring', () => {
     const diffDecorations = { apply: vi.fn() } as unknown as DiffDecorations;
     return new ToolDispatch({
       toolRegistry: registry,
-      checkpoints,
       codeLens,
       failureTracker,
       post: vi.fn(),

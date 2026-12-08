@@ -1,7 +1,6 @@
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
-import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
@@ -70,7 +69,6 @@ function tool(
 function createDispatch(registry: ToolRegistry): ToolDispatch {
   return new ToolDispatch({
     toolRegistry: registry,
-    checkpoints: {} as CheckpointStack,
     codeLens: {} as KeepUndoCodeLensProvider,
     failureTracker: { record: vi.fn(), reset: vi.fn() } as unknown as ToolFailureTracker,
     post: vi.fn(),

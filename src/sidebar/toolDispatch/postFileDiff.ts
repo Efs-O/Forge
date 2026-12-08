@@ -13,8 +13,7 @@ export function postFileDiff(
   /** Where the card goes: `ToolDispatch`'s own `post`, or the buffered one a
    *  parallel-read round uses. */
   post: (msg: HostToWebview) => void,
-  /** Whichever snapshot set this call belongs to — the turn's checkpoint, or the
-   *  stack when there is none. Both expose `readSnapshotContent`. */
+  /** This round's turn session, the only snapshot set a call can belong to. */
   snapshots: Pick<CheckpointSession, 'readSnapshotContent'>,
   resolvedPath: string,
   callBase: Map<string, string | null> | undefined,

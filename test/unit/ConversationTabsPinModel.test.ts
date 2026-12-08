@@ -307,7 +307,7 @@ describe('ConversationTabs checkpoint survival', () => {
     // both, so the disk dir is asserted too.
     const session = checkpoints.beginTurn('turn-1', 'tab0');
     const capture = await session.prepareWorkspace(cliWorkspace, new AbortController().signal);
-    checkpoints.snapshotBefore(file);
+    session.snapshotBefore(file);
     fs.writeFileSync(file, 'after');
     fs.writeFileSync(cliFile, 'after');
     await capture.finish();

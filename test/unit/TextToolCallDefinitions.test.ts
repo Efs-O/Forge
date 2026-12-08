@@ -22,7 +22,6 @@ import type { ModelConfig } from '../../src/config/types';
 import type { ToolDefinition } from '../../src/llm/types';
 import { WORK_FOLDER_EXCLUDED_TOOLS } from '../../src/util/workFolderScope';
 import { ToolDispatch } from '../../src/sidebar/toolDispatch/ToolDispatch';
-import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLens';
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
@@ -145,7 +144,6 @@ describe('buildTextCallDefinitions', () => {
 
     const dispatch = new ToolDispatch({
       toolRegistry: registry,
-      checkpoints: {} as CheckpointStack,
       codeLens: {} as KeepUndoCodeLensProvider,
       failureTracker: {
         record: () => undefined,
