@@ -3,7 +3,7 @@ import { streamChatCompletion, type StreamHandlers } from './OpenAIClient';
 import { localLlamaFetch } from './localLlamaFetch';
 import { streamOllamaChatCompletion } from './OllamaNativeClient';
 import type { ChatCompletionRequest } from './types';
-import { isStrataEngine } from './strataLane';
+import { isLocalStrataEngine } from './strataLane';
 
 /** `provider: cli` models use the dedicated sidebar CLI-agent path. Reaching
  * this HTTP router is an internal routing error. */
@@ -49,7 +49,7 @@ export async function streamModelChatCompletion(
     signal,
     apiKey,
     local ? localLlamaFetch : undefined,
-    // The label reaches a Strata engine and nowhere else.
-    isStrataEngine(model) ? laneLabel : undefined,
+    // The label reaches a Strata engine on this machine and nowhere else.
+    isLocalStrataEngine(model) ? laneLabel : undefined,
   );
 }

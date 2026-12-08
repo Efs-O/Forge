@@ -1,15 +1,17 @@
 /**
  * Which endpoint the chat label may reach.
  *
- * A chat title is private, so `X-Strata-Lane` belongs only on a request to a local
- * Strata engine — the one endpoint that knows the header and reports per-chat figures
- * back. `ChatClient` is where the endpoint is known, so this file pins its gate:
- * Strata yes, cloud provider no, Ollama no (a different client entirely), no chat no.
- * The header itself is the other file's half (`StrataLaneHeader.test.ts`).
+ * A chat title is private, so `X-Strata-Lane` belongs only on a request to a Strata
+ * engine running on THIS machine — the one endpoint that knows the header and reports
+ * per-chat figures back, and the only one close enough to be told a name. `ChatClient`
+ * is where the endpoint is known, so this file pins its gate: local Strata yes, a
+ * Strata engine on another host no, cloud provider no, Ollama no (a different client
+ * entirely), no chat no. The header itself is the other file's half
+ * (`StrataLaneHeader.test.ts`).
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { ModelConfig } from '../../src/config/types';
-import { isStrataEngine } from '../../src/llm/strataLane';
+import { isLocalStrataEngine, isStrataEngine } from '../../src/llm/strataLane';
 import { streamModelChatCompletion } from '../../src/llm/ChatClient';
 import type { ChatCompletionRequest } from '../../src/llm/types';
 
@@ -46,6 +48,19 @@ const plainExternalModel = {
   provider: 'openai-compatible',
   endpoint: 'http://127.0.0.1:9091/v1',
 } as unknown as ModelConfig;
+/** A Strata engine addressed on the tailnet rather than on this machine. */
+const strataOnAnotherHost = {
+  name: 'strata-tailnet',
+  provider: 'openai-compatible',
+  endpoint: 'http://100.64.12.3:8091/v1',
+  stats: 'strata',
+} as unknown as ModelConfig;
+const strataOnLocalhost = {
+  name: 'strata-localhost',
+  provider: 'openai-compatible',
+  endpoint: 'http://localhost:8091/v1',
+  stats: 'strata',
+} as unknown as ModelConfig;
 const ollamaModel = { name: 'llama-demo', provider: 'ollama' } as unknown as ModelConfig;
 
 /** The label `ChatClient` handed the OpenAI-compatible client, or undefined. */
@@ -76,6 +91,16 @@ describe('the chat label a request carries', () => {
     await expect(laneSentTo(plainExternalModel, 'Forge Monitor')).resolves.toBeUndefined();
   });
 
+  it('names nothing to a Strata engine that runs on another machine', async () => {
+    // A chat title is private: a Tailscale or LAN Strata server gets the request,
+    // not the name of the chat that made it.
+    await expect(laneSentTo(strataOnAnotherHost, 'Forge Monitor')).resolves.toBeUndefined();
+  });
+
+  it('names the chat to a Strata engine addressed as localhost', async () => {
+    await expect(laneSentTo(strataOnLocalhost, 'Forge Monitor')).resolves.toBe('Forge Monitor');
+  });
+
   it('names nothing to a request with no chat behind it', async () => {
     await expect(laneSentTo(strataModel, undefined)).resolves.toBeUndefined();
   });
@@ -103,5 +128,25 @@ describe('the chat label a request carries', () => {
     expect(isStrataEngine({ stats: 'strata', endpoint: undefined })).toBe(false);
     expect(isStrataEngine({ stats: 'llama', endpoint: 'http://127.0.0.1:8080/v1' })).toBe(false);
     expect(isStrataEngine(undefined)).toBe(false);
+  });
+
+  it('keeps the sender stricter than the reader about where the engine runs', () => {
+    // Reading another machine's numbers leaks nothing, so the Monitor still reads
+    // them; sending it a chat title is what the sender refuses to do off this box.
+    const tailnet = { stats: 'strata', endpoint: 'http://100.64.12.3:8091/v1' };
+    expect(isStrataEngine(tailnet)).toBe(true);
+    expect(isLocalStrataEngine(tailnet)).toBe(false);
+    expect(isLocalStrataEngine({ stats: 'strata', endpoint: 'http://127.0.0.1:8091/v1' })).toBe(
+      true,
+    );
+    expect(isLocalStrataEngine({ stats: 'strata', endpoint: 'http://localhost:8091/v1' })).toBe(
+      true,
+    );
+    expect(isLocalStrataEngine({ stats: 'strata', endpoint: 'http://[::1]:8091/v1' })).toBe(true);
+    expect(isLocalStrataEngine({ stats: 'strata', endpoint: undefined })).toBe(false);
+    expect(isLocalStrataEngine({ stats: 'llama', endpoint: 'http://127.0.0.1:8080/v1' })).toBe(
+      false,
+    );
+    expect(isLocalStrataEngine(undefined)).toBe(false);
   });
 });

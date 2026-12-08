@@ -13,6 +13,7 @@
  */
 import type { ModelConfig } from '../config/types';
 import { isUntitled } from '../chat/conversationTitle';
+import { endpointHostOf, isLoopbackHost } from '../config/policyYamlNodes';
 
 /** The request header that names the chat a Strata request came from. */
 export const STRATA_LANE_HEADER = 'X-Strata-Lane';
@@ -33,6 +34,19 @@ export function isStrataEngine(
   model: Pick<ModelConfig, 'stats' | 'endpoint'> | undefined,
 ): boolean {
   return !!model && model.stats === 'strata' && !!model.endpoint;
+}
+
+/**
+ * Whether a request may carry the label: a Strata engine whose endpoint is THIS
+ * machine. The sender's gate is stricter than `isStrataEngine` on purpose — reading
+ * another host's numbers leaks nothing, but a chat title sent to a Tailscale or LAN
+ * Strata server travels further than this machine should send it.
+ */
+export function isLocalStrataEngine(
+  model: Pick<ModelConfig, 'stats' | 'endpoint'> | undefined,
+): boolean {
+  if (!isStrataEngine(model)) return false;
+  return isLoopbackHost(endpointHostOf(model?.endpoint) ?? '');
 }
 
 /**
