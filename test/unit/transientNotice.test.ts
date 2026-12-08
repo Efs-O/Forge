@@ -3,6 +3,7 @@ import {
   ProgressLocation,
   fireWindowFocus,
   progressNotices,
+  rejectNextProgressNotice,
   window,
   windowStateListenerCount,
   type FakeProgressNotice,
@@ -124,6 +125,28 @@ describe('showTransientNotice', () => {
     const notice = showTransientNotice('cancelled');
     lastNotice().cancel();
     await expectGone(notice, lastNotice(), listenersBefore);
+  });
+
+  it('a withProgress that rejects still settles closed, timer and listener gone', async () => {
+    const listenersBefore = windowStateListenerCount();
+    const timersBefore = vi.getTimerCount();
+    const mark = progressNotices.length;
+    rejectNextProgressNotice(new Error('the notification could not be shown'));
+    const notice = showTransientNotice('rejected progress');
+    // Raised as usual first: the listener is registered and the 10 s timer is
+    // already running when the promise comes back rejected.
+    expect(windowStateListenerCount()).toBe(listenersBefore + 1);
+    expect(vi.getTimerCount()).toBe(timersBefore + 1);
+    await expect(notice.closed).resolves.toBeUndefined();
+    expect(windowStateListenerCount()).toBe(listenersBefore);
+    expect(vi.getTimerCount()).toBe(timersBefore);
+    expect(pendingSince(mark)).toHaveLength(0);
+    // Nothing is left to fire: a long advance changes nothing further, and a
+    // late dispose() is still safe.
+    await vi.advanceTimersByTimeAsync(TRANSIENT_NOTICE_MS);
+    expect(pendingSince(mark)).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(timersBefore);
+    expect(() => notice.dispose()).not.toThrow();
   });
 
   it('dispose() twice does not throw', () => {

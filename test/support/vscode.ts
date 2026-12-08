@@ -181,6 +181,16 @@ export interface FakeProgressNotice {
  *  by `pending`; every test disposes what it opened, which settles its task. */
 export const progressNotices: FakeProgressNotice[] = [];
 
+let nextProgressNoticeRejection: Error | undefined;
+
+/** Make the next `withProgress` call reject with `error` instead of showing a
+ *  notice: the way VS Code can answer a notification it never managed to show.
+ *  The notice is still recorded, already closed, and the task never runs, so
+ *  the caller is left holding a timer and a listener of its own. */
+export function rejectNextProgressNotice(error: Error): void {
+  nextProgressNoticeRejection = error;
+}
+
 function openProgressNotice(
   options: { location: number; title: string; cancellable?: boolean },
   task: (
@@ -191,6 +201,8 @@ function openProgressNotice(
     },
   ) => Promise<unknown>,
 ): Promise<unknown> {
+  const rejection = nextProgressNoticeRejection;
+  nextProgressNoticeRejection = undefined;
   let pending = true;
   let requestCancel: () => void = () => undefined;
   const token = {
@@ -207,6 +219,10 @@ function openProgressNotice(
     },
     cancel: () => requestCancel(),
   });
+  if (rejection !== undefined) {
+    pending = false;
+    return Promise.reject(rejection);
+  }
   return task({ report: () => undefined }, token).then(
     (value) => {
       pending = false;

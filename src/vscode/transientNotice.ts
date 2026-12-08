@@ -84,14 +84,18 @@ export function showTransientNotice(text: string, ms = TRANSIENT_NOTICE_MS): Tra
     if (state.focused) startTimer();
     else clearTimer();
   });
-  // The task's promise is not left floating: a rejection is logged, and
-  // `closed` settles either way. `withProgress` answers `PromiseLike`, so it
-  // becomes a real promise before it reaches the detached-promise helper.
+  // The task's promise is not left floating, and either way it is an ending:
+  // `settle()` clears the timer and drops both listeners before `closed`
+  // settles. A rejection matters most here — VS Code can answer a notification
+  // it never showed, in which case the task below never ran and nothing else
+  // would take the timer away. The error is re-thrown so the detached-promise
+  // helper logs it. `withProgress` answers `PromiseLike`, so it becomes a real
+  // promise before it reaches that helper.
   logDetachedRejection(
     Promise.resolve(notice).then(
-      () => finish(),
+      () => settle(),
       (error: unknown) => {
-        finish();
+        settle();
         throw error;
       },
     ),
