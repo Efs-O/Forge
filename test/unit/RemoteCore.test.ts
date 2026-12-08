@@ -14,6 +14,7 @@ import type { RemoteControllerOptions } from '../../src/remote/remoteControllerO
 import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
 import { RemoteRequestStore, remoteDedupKey } from '../../src/remote/RemoteRequestStore';
 import { RemoteLeaseError, RemoteTransportLease } from '../../src/remote/RemoteTransportLease';
+import { FileLeaseHeldError } from '../../src/util/FileLease';
 import type { RemoteInboundEvent, RemoteRequestRecord } from '../../src/remote/types';
 import type { CompactionOutcome } from '../../src/sidebar/compaction/CompactionService';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
@@ -309,16 +310,22 @@ describe('remote configuration and lease', () => {
       heartbeatMs: 60_000,
       onLost: vi.fn(),
     });
-    await expect(
-      RemoteTransportLease.acquire({
-        directory,
-        key: 'telegram-account',
-        workspaceId: 'w2',
-        instanceId: 'two',
-        heartbeatMs: 60_000,
-        onLost: vi.fn(),
-      }),
-    ).rejects.toBeInstanceOf(RemoteLeaseError);
+    const refused = await RemoteTransportLease.acquire({
+      directory,
+      key: 'telegram-account',
+      workspaceId: 'w2',
+      instanceId: 'two',
+      heartbeatMs: 60_000,
+      onLost: vi.fn(),
+    }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    // A real held lease through the real lease path is the held subclass, so a
+    // later re-wrap of the error — which would send the second window back to a
+    // red error — fails here instead of going unnoticed.
+    expect(refused).toBeInstanceOf(FileLeaseHeldError);
+    expect(refused).toBeInstanceOf(RemoteLeaseError);
     expect(await first.verify()).toBe(true);
     await first.release();
     const second = await RemoteTransportLease.acquire({

@@ -29,6 +29,13 @@ type LeaseRecord = z.infer<typeof LeaseSchema>;
 
 export class FileLeaseError extends Error {}
 
+/** Somebody else holds the lease right now. Two windows are a normal setup, so
+ *  the caller that reports this to the owner says which window is serving
+ *  rather than raising a failure; every other lease problem (a stale record
+ *  that could not be reclaimed, a reload reservation) stays a plain
+ *  `FileLeaseError`, which is what this is, so no `instanceof` check changes. */
+export class FileLeaseHeldError extends FileLeaseError {}
+
 /** The life of a lease sign: a record that has not written itself for this long
  *  is nobody's any more, and any window may reclaim it. `acquire` and `isHeld`
  *  read the same number, so a window that peeks before it tries is never looking
@@ -82,7 +89,7 @@ export class FileLease {
       // hold the lease, U19-04); once stale, it is reclaimed like any other.
       const existing = await FileLease.readOrUndefined(filePath);
       if (Date.now() - (await FileLease.lastSignMs(filePath, existing)) <= staleAfterMs) {
-        throw new FileLeaseError(
+        throw new FileLeaseHeldError(
           `Forge lease "${options.key}" is already owned by another window.`,
         );
       }
@@ -92,7 +99,7 @@ export class FileLease {
         const moved = await FileLease.readOrUndefined(stalePath);
         if ((existing && moved?.token !== existing.token) || (!existing && moved !== undefined)) {
           await fs.rename(stalePath, filePath);
-          throw new FileLeaseError(
+          throw new FileLeaseHeldError(
             `Forge lease "${options.key}" is already owned by another window.`,
           );
         }

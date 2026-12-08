@@ -7,7 +7,7 @@ import { buildStatusBarTurnEvents } from '../sidebar/statusBarTurnEvents';
 import { errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import type { RemoteRuntime } from '../remote/RemoteRuntime';
-import type { createLazyRemoteRuntime } from './remoteRuntimeSetup';
+import { type createLazyRemoteRuntime, reportRemoteStartFailure } from './remoteRuntimeSetup';
 import { setupJobs } from './jobsSetup';
 import {
   registerExternalModelLifecycleLease,
@@ -501,8 +501,7 @@ function registerConfigWatcherAndCommands(params: {
         // a schedule (re-register it). Reconcile either way.
         jobsSetup?.onConfigReloaded();
         lazyRemoteRuntime.onConfigReloaded(next, (err) => {
-          getLogger().error(`[remote] start failed: ${err.message}`);
-          void vscode.window.showErrorMessage(`Forge remote failed to reload: ${err.message}`);
+          reportRemoteStartFailure(err, 'reload');
         });
       },
     }),

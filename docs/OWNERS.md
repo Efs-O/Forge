@@ -69,7 +69,7 @@ overlaps with an existing owner, extend the owner instead.
 | Transcript notes for what the user did to the last turn (Undo, stop) | `src/sidebar/turn/turnEndNotes.ts` |
 | A tab's model VRAM release (switch, close, `/unloadModel`) | `src/sidebar/conversation/TabModelRelease.ts` |
 | Chat-cap refusal wording (`chatCapMessage`) | `src/sidebar/conversation/sessionTypes.ts` |
-| Hidden conversation notifications                    | `src/sidebar/hiddenChatAlerts.ts`        |
+| Hidden conversation notifications (the finish notice's `command:` link target is registered here, not in `contributes.commands`, because the reveal order it needs lives here) | `src/sidebar/hiddenChatAlerts.ts` |
 | Background process exit notice + end-of-turn still-running notice text | `src/sidebar/backgroundExitNotice.ts` |
 | Shared typed/background/tool prompt delivery router | `src/sidebar/backgroundExitNotice.ts` |
 | Tool-authored prompt entry into the shared router | `src/sidebar/SidebarProvider.ts` |
@@ -977,6 +977,7 @@ overlaps with an existing owner, extend the owner instead.
 | Sidebar/panel + Keep/Undo commands   | `src/vscode/sidebarCommands.ts`  |
 | Config bootstrap (first load, setup fallback) | `src/vscode/configBootstrap.ts` |
 | Remote runtime setup (channels, config setters, wake relay) | `src/vscode/remoteRuntimeSetup.ts` |
+| A notification that closes itself after 10 s of window focus (`showTransientNotice`) | `src/vscode/transientNotice.ts` |
 | Shared VS Code window reload command (Telegram and agent bus) | `src/vscode/windowReload.ts` |
 | Which VS Code remote kinds mean this window is hosted on another computer's behalf (`tunnel`, `ssh-remote`) | `src/vscode/remoteWindowKind.ts` |
 | Workspace bootstrap (session migration, FORGE.md, the agent note, the four desktop-bridge commands) | `src/vscode/workspaceBootstrap.ts` |

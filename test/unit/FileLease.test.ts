@@ -9,6 +9,9 @@ const renameRace = vi.hoisted(() => ({
   delayed: false,
   entered: undefined as (() => void) | undefined,
   release: undefined as (() => void) | undefined,
+  /** A path whose rename fails with a real EPERM, so a test can reach the
+   *  stale-recovery catch without racing a second window for it. */
+  throwOn: '',
 }));
 
 vi.mock('fs/promises', async (importOriginal) => {
@@ -16,6 +19,12 @@ vi.mock('fs/promises', async (importOriginal) => {
   return {
     ...actual,
     rename: async (oldPath: string, newPath: string) => {
+      if (renameRace.throwOn === oldPath) {
+        throw Object.assign(
+          new Error(`EPERM: operation not permitted, rename '${oldPath}' -> '${newPath}'`),
+          { code: 'EPERM' },
+        );
+      }
       if (oldPath === renameRace.leasePath && !renameRace.delayed) {
         renameRace.delayed = true;
         renameRace.entered?.();
@@ -28,7 +37,7 @@ vi.mock('fs/promises', async (importOriginal) => {
   };
 });
 
-import { FileLease } from '../../src/util/FileLease';
+import { FileLease, FileLeaseError, FileLeaseHeldError } from '../../src/util/FileLease';
 
 describe('FileLease stale recovery', () => {
   let directory: string | undefined;
@@ -38,6 +47,7 @@ describe('FileLease stale recovery', () => {
     renameRace.delayed = false;
     renameRace.entered = undefined;
     renameRace.release = undefined;
+    renameRace.throwOn = '';
     if (directory) await fs.rm(directory, { recursive: true, force: true });
     directory = undefined;
   });
@@ -82,8 +92,16 @@ describe('FileLease stale recovery', () => {
     const acquired = outcomes.flatMap((outcome) =>
       outcome.status === 'fulfilled' ? [outcome.value] : [],
     );
+    const refused = outcomes.flatMap((outcome) =>
+      outcome.status === 'rejected' ? [outcome.reason] : [],
+    );
     expect(acquired).toHaveLength(1);
-    expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toHaveLength(1);
+    expect(refused).toHaveLength(1);
+    // The loser was refused because the other window holds the lease, so it is
+    // the held subclass: the second window reports that as "the other window is
+    // serving", not as a remote start failure.
+    expect(refused[0]).toBeInstanceOf(FileLeaseHeldError);
+    expect(refused[0]).toBeInstanceOf(FileLeaseError);
     expect(await acquired[0]?.verify()).toBe(true);
     await acquired[0]?.release();
   });
@@ -110,6 +128,75 @@ describe('FileLease stale recovery', () => {
     const lease = await FileLease.acquire(options);
     expect(await lease.verify()).toBe(true);
     await lease.release();
+  });
+});
+
+describe('FileLease.acquire error classes', () => {
+  let directory: string | undefined;
+
+  afterEach(async () => {
+    renameRace.throwOn = '';
+    if (directory) await fs.rm(directory, { recursive: true, force: true });
+    directory = undefined;
+  });
+
+  const options = () => ({
+    directory: directory as string,
+    key: 'shared',
+    workspaceId: 'workspace',
+    instanceId: 'second',
+    heartbeatMs: 60_000,
+    onLost: () => {},
+  });
+
+  /** A lease record as `acquire` would have written it, at a chosen heartbeat. */
+  async function writeLease(heartbeatAt: number): Promise<void> {
+    await fs.writeFile(
+      path.join(directory as string, 'shared.lease.json'),
+      JSON.stringify({
+        version: 1,
+        key: 'shared',
+        token: randomUUID(),
+        pid: 1,
+        processStartedAt: 0,
+        instanceId: 'serving-window',
+        workspaceId: 'workspace',
+        heartbeatAt,
+      }),
+    );
+  }
+
+  /** The second window's remote start answers this one with "Telegram stays
+   *  connected in the other window", so it has to be tellable from every other
+   *  lease problem. */
+  it('a lease another window is still signing rejects with the held subclass', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-classes-'));
+    await writeLease(Date.now());
+    const failure = await FileLease.acquire(options()).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(FileLeaseHeldError);
+    expect(failure).toBeInstanceOf(FileLeaseError);
+    expect(String(failure)).toContain('already owned by another window');
+  });
+
+  /** Stale recovery that fails is not "somebody else holds it": this window
+   *  could not reclaim the record, and the owner has to see the difference. */
+  it('a stale lease whose recovery itself fails is a plain FileLeaseError', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-classes-'));
+    await writeLease(0);
+    renameRace.throwOn = path.join(directory, 'shared.lease.json');
+    const failure = await FileLease.acquire({
+      ...options(),
+      staleAfterMs: 1,
+    }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(FileLeaseError);
+    expect(failure).not.toBeInstanceOf(FileLeaseHeldError);
+    expect(String(failure)).toContain('could not safely recover a stale lease');
   });
 });
 

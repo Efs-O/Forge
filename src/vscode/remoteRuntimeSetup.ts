@@ -31,9 +31,34 @@ import {
   writeReloadReservation,
 } from '../remote/remoteReloadReservation';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { FileLeaseHeldError } from '../util/FileLease';
+import { showTransientNotice } from './transientNotice';
 
 const log = getLogger();
 const RELOAD_NOTICE_KEY = 'forge.remote.telegramReloadNotice';
+
+/**
+ * Report a remote start or reload that did not happen, from the two places
+ * that can fail this way (the first start here, a config reload in
+ * `extensionActivation.ts` — the placement of the second call is pinned by a
+ * test, so a site cannot quietly move back to its own popup).
+ *
+ * A refused lease is not a failure: another window already serves Telegram, and
+ * two windows are a normal setup. That one gets a notice that closes itself
+ * after 10 s and never reaches the bell list. Everything else — no bot token, a
+ * network failure, a reload reservation, a stale lease that could not be
+ * reclaimed — is still the red error it has always been, with the same text.
+ */
+export function reportRemoteStartFailure(err: unknown, verb: 'start' | 'reload'): void {
+  if (err instanceof FileLeaseHeldError) {
+    log.info('[remote] Telegram is connected in another Forge window');
+    showTransientNotice('Telegram stays connected in the other Forge window.');
+    return;
+  }
+  const message = errorMessage(err);
+  log.error(`[remote] start failed: ${message}`);
+  void vscode.window.showErrorMessage(`Forge remote failed to ${verb}: ${message}`);
+}
 
 /** Hold the remote runtime until the remote flag is enabled. A failed create
  *  clears the hold so a later config reload can retry. */
@@ -418,9 +443,7 @@ export async function setupRemoteRuntime(
   sidebarProvider.tellDrain.registerSource('remote', (id) => remoteRuntime.claimMidTurnTell(id));
   await startWakeRelay(context, deps.getConfig(), sidebarProvider.getHostFacade());
   await remoteRuntime.applyConfig(deps.getConfig()).catch((err) => {
-    const message = errorMessage(err);
-    log.error(`[remote] start failed: ${message}`);
-    void vscode.window.showErrorMessage(`Forge remote failed to start: ${message}`);
+    reportRemoteStartFailure(err, 'start');
   });
   await deliverReloadNotice();
   await publishRemoteStatus();

@@ -1,5 +1,12 @@
 import * as vscode from 'vscode';
-import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import {
+  invokeRegisteredCommand,
+  isCommandRegistered,
+  ProgressLocation,
+  progressNotices,
+  type FakeProgressNotice,
+} from '../support/vscode';
 import { HiddenChatAlerts } from '../../src/sidebar/hiddenChatAlerts';
 import type { ToolApprovalSink } from '../../src/sidebar/approval/toolApprovalEvents';
 import type { UserQuestionSink } from '../../src/sidebar/UserQuestionService';
@@ -51,12 +58,22 @@ function fixture(onFinished?: GenerationFinished) {
     },
     sidebar: () => ({
       activeConversationId: active,
-      conversations: [{ id: 'background', title: 'Fix the lease' }],
+      // More than one chat, because the finish notice lists the chats that
+      // finished: one conversation would make every list case a single-chat
+      // case. `gone` (used below) is deliberately NOT in this list — a chat
+      // this window does not have open.
+      conversations: [
+        { id: 'background', title: 'Fix the lease' },
+        { id: 'other', title: 'Other chat' },
+        { id: 'brackets', title: 'a [b] c' },
+        { id: 'placeholder', title: 'Untitled chat' },
+      ],
     }),
     view: () => ({ visible }) as vscode.WebviewView,
     switchConversation: switchChat,
     windowFocused: () => focused,
   });
+  const noticesFrom = progressNotices.length;
   return {
     alerts,
     events,
@@ -72,6 +89,14 @@ function fixture(onFinished?: GenerationFinished) {
     setFocused: (value: boolean) => {
       focused = value;
     },
+    /** Every notice THIS test opened, oldest first: the fake keeps the earlier
+     *  tests' notices as well and has no reset hook. */
+    notices: () => progressNotices.slice(noticesFrom),
+    /** Of those, the ones still on screen. */
+    pendingNotices: () => progressNotices.slice(noticesFrom).filter((notice) => notice.pending),
+    /** The notice opened most recently — in a sequential test file, this test's
+     *  last one. */
+    lastNotice: (): FakeProgressNotice | undefined => progressNotices[progressNotices.length - 1],
   };
 }
 
@@ -102,7 +127,10 @@ describe('HiddenChatAlerts', () => {
     state.events.onGenerationFinished?.('model', 'background', undefined, 'completed');
     state.events.onTurnFailed?.('background', 'backend stopped');
     state.approval().requested(approvalEvent('background'));
-    expect(toast).toHaveBeenCalledTimes(3);
+    // The finish alert is the self-closing notice now, so the popup count is
+    // the failure and the approval only — and the finish still happened.
+    expect(toast).toHaveBeenCalledTimes(2);
+    expect(state.pendingNotices()).toHaveLength(1);
     state.alerts.dispose();
   });
 
@@ -115,7 +143,9 @@ describe('HiddenChatAlerts', () => {
     now.mockReturnValue(70_000);
     state.events.onGenerationFinished?.('model', 'long', undefined, 'completed');
     state.events.onTurnFailed?.(undefined, 'backend stopped');
-    expect(toast).toHaveBeenCalledTimes(2);
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(state.pendingNotices()).toHaveLength(1);
+    expect(state.lastNotice()?.options.title).toBe('A Forge chat finished a long-running turn.');
     state.alerts.dispose();
   });
 
@@ -297,6 +327,217 @@ describe('HiddenChatAlerts', () => {
     state.events.onGenerationFinished?.('model', undefined, undefined, 'completed');
     state.events.onGenerationStarted?.('model', 'running');
     expect(toast).not.toHaveBeenCalled();
+    // The same suppression applies to the self-closing finish notice: a turn
+    // under the threshold, or one with no chat to name, opens nothing.
+    expect(state.notices()).toHaveLength(0);
     state.alerts.dispose();
+  });
+
+  /**
+   * The finish alert is the one that closes itself: a popup nobody saw sits in
+   * the bell list until someone opens it, and several lanes finishing while the
+   * owner works elsewhere leaves one popup per chat. These cases watch the
+   * notice's own 10 s, so they run on fake timers — and `Date` is faked with
+   * them, which is how the 60 s turn threshold gets waited out too.
+   */
+  describe('the finished-turn notice', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    /** Start turns and wait out the 60 s threshold without finishing any of
+     *  them, so a later finish reads as long-running with no notice open yet. */
+    async function runLongTurns(state: ReturnType<typeof fixture>, ids: string[]): Promise<void> {
+      for (const id of ids) state.events.onGenerationStarted?.('model', id);
+      await vi.advanceTimersByTimeAsync(60_000);
+    }
+
+    /** Finish a turn whose 60 s has already been waited out, then settle the
+     *  microtasks the notice's `closed` chain runs on, so a pending count read
+     *  straight afterwards is the real one. */
+    async function finishTurn(state: ReturnType<typeof fixture>, id: string): Promise<void> {
+      state.events.onGenerationFinished?.('model', id, undefined, 'completed');
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    /** The command link a notice uses for one chat: `command:` plus the id in a
+     *  JSON array, percent-encoded so the target holds no space and no `)`. */
+    function link(id: string): string {
+      return `command:forge.openChat?${encodeURIComponent(JSON.stringify([id]))}`;
+    }
+
+    it('names the chat, links to it, and opens no ordinary popup', async () => {
+      const state = fixture();
+      const toast = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
+      await runLongTurns(state, ['background']);
+      await finishTurn(state, 'background');
+      expect(toast).not.toHaveBeenCalled();
+      expect(state.pendingNotices()).toHaveLength(1);
+      expect(state.lastNotice()?.options).toEqual({
+        location: ProgressLocation.Notification,
+        cancellable: true,
+        title:
+          'Forge chat "Fix the lease" finished a long-running turn. ' +
+          '[Open chat](command:forge.openChat?%5B%22background%22%5D)',
+      });
+      state.alerts.dispose();
+    });
+
+    it('a chat this window does not have open gets no link at all', async () => {
+      const state = fixture();
+      await runLongTurns(state, ['gone']);
+      await finishTurn(state, 'gone');
+      expect(state.lastNotice()?.options.title).toBe('A Forge chat finished a long-running turn.');
+      state.alerts.dispose();
+    });
+
+    it('a square bracket in a title reads as a parenthesis', async () => {
+      const state = fixture();
+      await runLongTurns(state, ['brackets']);
+      await finishTurn(state, 'brackets');
+      expect(state.lastNotice()?.options.title).toBe(
+        'Forge chat "a (b) c" finished a long-running turn. ' +
+          '[Open chat](command:forge.openChat?%5B%22brackets%22%5D)',
+      );
+      state.alerts.dispose();
+    });
+
+    it('an open chat still carrying the placeholder title reads as that title', async () => {
+      const state = fixture();
+      await runLongTurns(state, ['placeholder']);
+      await finishTurn(state, 'placeholder');
+      expect(state.lastNotice()?.options.title).toBe(
+        'Forge chat "Untitled chat" finished a long-running turn. ' +
+          '[Open chat](command:forge.openChat?%5B%22placeholder%22%5D)',
+      );
+      state.alerts.dispose();
+    });
+
+    /** The point of the list: the second finish replaces one popup with one
+     *  that names both chats, instead of opening a second popup. */
+    it('two chats finishing inside 10 s leave one notice that lists both', async () => {
+      const state = fixture();
+      await runLongTurns(state, ['background', 'other']);
+      await finishTurn(state, 'background');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await finishTurn(state, 'other');
+      expect(state.pendingNotices()).toHaveLength(1);
+      expect(state.notices()).toHaveLength(2);
+      expect(state.lastNotice()?.options.title).toBe(
+        `2 Forge chats finished a long-running turn: [Fix the lease](${link('background')}), ` +
+          `[Other chat](${link('other')})`,
+      );
+      state.alerts.dispose();
+    });
+
+    /** A chat this window cannot name still counts, so the count and the names
+     *  in the list agree. */
+    it('a third chat this window does not have open is named Untitled chat', async () => {
+      const state = fixture();
+      // Finish order is background, the chat not open here, then other, so the
+      // list reads exactly as the plan's example.
+      await runLongTurns(state, ['background', 'gone', 'other']);
+      await finishTurn(state, 'background');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await finishTurn(state, 'gone');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await finishTurn(state, 'other');
+      expect(state.pendingNotices()).toHaveLength(1);
+      expect(state.lastNotice()?.options.title).toBe(
+        `3 Forge chats finished a long-running turn: [Fix the lease](${link('background')}), ` +
+          'Untitled chat, ' +
+          `[Other chat](${link('other')})`,
+      );
+      state.alerts.dispose();
+    });
+
+    /** The defect the current-notice rule is about: a notice disposed to make
+     *  way for a newer one must not empty the list the newer one is naming. */
+    it('the same chat finishing twice is listed once, and a disposed notice does not empty the list', async () => {
+      const state = fixture();
+      // `Date.now` is driven directly in this case: waiting the 60 s threshold
+      // out on the fake clock would also fire the notice's own 10 s, and all
+      // four finishes have to fall inside one notice's life.
+      const now = vi.spyOn(Date, 'now');
+      now.mockReturnValue(0);
+      for (const id of ['background', 'other', 'gone']) {
+        state.events.onGenerationStarted?.('model', id);
+      }
+      now.mockReturnValue(60_000);
+      await finishTurn(state, 'background');
+      await finishTurn(state, 'gone');
+      await finishTurn(state, 'other');
+      // The same chat's second turn: a finish clears the start record, so it
+      // has to be started again, and the list must still name it once.
+      now.mockReturnValue(61_000);
+      state.events.onGenerationStarted?.('model', 'background');
+      now.mockReturnValue(121_000);
+      await finishTurn(state, 'background');
+      expect(state.notices()).toHaveLength(4);
+      expect(state.pendingNotices()).toHaveLength(1);
+      expect(state.lastNotice()?.options.title).toBe(
+        `3 Forge chats finished a long-running turn: [Fix the lease](${link('background')}), ` +
+          'Untitled chat, ' +
+          `[Other chat](${link('other')})`,
+      );
+      state.alerts.dispose();
+    });
+
+    it('after the current notice closes itself, the next finish lists one chat again', async () => {
+      const state = fixture();
+      await runLongTurns(state, ['background', 'other']);
+      await finishTurn(state, 'background');
+      await finishTurn(state, 'other');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(state.pendingNotices()).toHaveLength(0);
+      // A second round: the list was emptied with the notice that closed, so
+      // this finish names one chat, not two.
+      await runLongTurns(state, ['other']);
+      await finishTurn(state, 'other');
+      expect(state.lastNotice()?.options.title).toBe(
+        'Forge chat "Other chat" finished a long-running turn. ' +
+          '[Open chat](command:forge.openChat?%5B%22other%22%5D)',
+      );
+      state.alerts.dispose();
+    });
+
+    it('the Open chat link shows that chat and drops it from the next notice', async () => {
+      const state = fixture();
+      const command = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
+      await runLongTurns(state, ['background', 'other']);
+      await finishTurn(state, 'background');
+      expect(isCommandRegistered('forge.openChat')).toBe(true);
+      invokeRegisteredCommand('forge.openChat', 'background');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(command).toHaveBeenCalledWith('workbench.view.extension.forge-sidebar');
+      expect(state.switchChat).toHaveBeenCalledWith('background');
+      await finishTurn(state, 'other');
+      expect(state.lastNotice()?.options.title).toBe(
+        'Forge chat "Other chat" finished a long-running turn. ' +
+          '[Open chat](command:forge.openChat?%5B%22other%22%5D)',
+      );
+      state.alerts.dispose();
+    });
+
+    it('the link does nothing for a number, no argument, or a chat not open here', () => {
+      const state = fixture();
+      const command = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
+      invokeRegisteredCommand('forge.openChat', 42);
+      invokeRegisteredCommand('forge.openChat');
+      invokeRegisteredCommand('forge.openChat', 'gone');
+      expect(command).not.toHaveBeenCalled();
+      expect(state.switchChat).not.toHaveBeenCalled();
+      state.alerts.dispose();
+    });
+
+    it('dispose() drops the command and the notice', async () => {
+      const state = fixture();
+      await runLongTurns(state, ['background']);
+      await finishTurn(state, 'background');
+      expect(state.pendingNotices()).toHaveLength(1);
+      state.alerts.dispose();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(isCommandRegistered('forge.openChat')).toBe(false);
+      expect(state.pendingNotices()).toHaveLength(0);
+    });
   });
 });

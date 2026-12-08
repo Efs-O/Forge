@@ -146,7 +146,93 @@ export const window = {
   createTerminal: () => ({ show: () => undefined, sendText: () => undefined }),
   createInputBox: () => makeQuickInput(),
   createQuickPick: () => makeQuickInput(),
+  withProgress: (
+    options: { location: number; title: string; cancellable?: boolean },
+    task: (
+      report: { report(value: { message?: string; title?: string }): void },
+      token: {
+        readonly isCancellationRequested: boolean;
+        onCancellationRequested(handler: () => void): { dispose(): void };
+      },
+    ) => Promise<unknown>,
+  ): Promise<unknown> => openProgressNotice(options, task),
+  onDidChangeWindowState(listener: (state: { focused: boolean }) => void): { dispose(): void } {
+    windowStateListeners.push(listener);
+    return {
+      dispose: () => {
+        const index = windowStateListeners.indexOf(listener);
+        if (index >= 0) windowStateListeners.splice(index, 1);
+      },
+    };
+  },
 };
+
+/** One `withProgress` call as the fake ran it. A test reads `options` for the
+ *  title and location, `pending` for whether its notice is still on screen,
+ *  and calls `cancel()` the way the owner's X does. */
+export interface FakeProgressNotice {
+  readonly options: { location: number; title: string; cancellable?: boolean };
+  readonly pending: boolean;
+  cancel(): void;
+}
+
+/** Every notice any test in this file has opened, oldest first. The fake has no
+ *  reset hook, so a test that counts takes its slice of this list and filters
+ *  by `pending`; every test disposes what it opened, which settles its task. */
+export const progressNotices: FakeProgressNotice[] = [];
+
+function openProgressNotice(
+  options: { location: number; title: string; cancellable?: boolean },
+  task: (
+    report: { report(value: { message?: string; title?: string }): void },
+    token: {
+      readonly isCancellationRequested: boolean;
+      onCancellationRequested(handler: () => void): { dispose(): void };
+    },
+  ) => Promise<unknown>,
+): Promise<unknown> {
+  let pending = true;
+  let requestCancel: () => void = () => undefined;
+  const token = {
+    isCancellationRequested: false,
+    onCancellationRequested(handler: () => void) {
+      requestCancel = handler;
+      return { dispose: () => undefined };
+    },
+  };
+  progressNotices.push({
+    options,
+    get pending(): boolean {
+      return pending;
+    },
+    cancel: () => requestCancel(),
+  });
+  return task({ report: () => undefined }, token).then(
+    (value) => {
+      pending = false;
+      return value;
+    },
+    (error: unknown) => {
+      pending = false;
+      throw error;
+    },
+  );
+}
+
+const windowStateListeners: Array<(state: { focused: boolean }) => void> = [];
+
+/** How many window-state listeners are registered right now: a notice that
+ *  closed on its timer must leave none behind. */
+export function windowStateListenerCount(): number {
+  return windowStateListeners.length;
+}
+
+/** Move the fake window's focus, the way VS Code does: the state first, then
+ *  every listener with that state as the argument. */
+export function fireWindowFocus(focused: boolean): void {
+  window.state.focused = focused;
+  for (const listener of [...windowStateListeners]) listener({ ...window.state });
+}
 
 /**
  * Minimal fake of a VS Code quick input. Tests drive it by calling the
@@ -272,6 +358,10 @@ export const Uri = {
   parse: (value: string) => ({ fsPath: value, toString: () => value }),
 };
 
+/** Mirrors the real enum's values; `Notification` is the one a self-closing
+ *  notice passes, the only notification an extension can close itself. */
+export const ProgressLocation = { Window: 0, Notification: 1 } as const;
+
 /** Mirrors the real enum's values; `Beside` is the one Forge passes. */
 export const ViewColumn = { Active: -1, Beside: -2, One: 1, Two: 2, Three: 3 } as const;
 
@@ -292,9 +382,36 @@ export class Range {
   }
 }
 
+const commandHandlers = new Map<string, (...args: unknown[]) => unknown>();
+
 export const commands = {
   executeCommand: async (): Promise<unknown> => undefined,
+  registerCommand(id: string, handler: (...args: unknown[]) => unknown): { dispose(): void } {
+    // Registering an id again replaces it: a test file builds one owner of the
+    // command per test, and the previous owner has usually disposed already.
+    commandHandlers.set(id, handler);
+    return {
+      dispose: () => {
+        if (commandHandlers.get(id) === handler) commandHandlers.delete(id);
+      },
+    };
+  },
 };
+
+/** Whether the fake still holds this command — what a test reads after
+ *  `dispose()` to check the registration went away with its owner. */
+export function isCommandRegistered(id: string): boolean {
+  return commandHandlers.has(id);
+}
+
+/** Run the registered handler the way clicking a link in a notice does. Throws
+ *  when nothing registers the id, so a test expecting the command to be gone
+ *  fails instead of passing silently. */
+export function invokeRegisteredCommand(id: string, ...args: unknown[]): unknown {
+  const handler = commandHandlers.get(id);
+  if (!handler) throw new Error(`no command registered: ${id}`);
+  return handler(...args);
+}
 
 export class WorkspaceEdit {
   readonly edits: Array<[{ fsPath: string }, unknown]> = [];
