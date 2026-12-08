@@ -170,9 +170,13 @@ export async function restoreDiskCheckpoint(
     }
     // Folders are created first, but without their recorded modes: a folder
     // stored read-only would refuse the files this same restore still has to
-    // write inside it.
+    // write inside it. Shortest path first, because the manifest promises no
+    // order: a parent has to exist - and any file that took its place be
+    // removed - before a folder under it can be made.
     const directories = manifest.originalEntries.filter((entry) => entry.kind === 'directory');
-    for (const entry of directories) {
+    for (const entry of [...directories].sort(
+      (a, b) => a.relativePath.length - b.relativePath.length,
+    )) {
       const target = await resolveWorkspaceTarget(root, entry.relativePath);
       if (!(await isExistingDirectory(target))) await removeCheckpointTarget(target);
       await fs.promises.mkdir(target, { recursive: true });

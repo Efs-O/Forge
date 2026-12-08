@@ -342,6 +342,46 @@ describe('disk-backed workspace checkpoints', { timeout: 20_000 }, () => {
     fs.chmodSync(dir, 0o755);
   });
 
+  it('creates a parent folder before a child folder the manifest lists first', async () => {
+    const { root, storage, stack } = fixture();
+    const parent = path.join(root, 'a');
+    const child = path.join(parent, 'b');
+    const inner = path.join(child, 'inner.txt');
+    fs.mkdirSync(child, { recursive: true });
+    fs.writeFileSync(inner, 'before');
+
+    const checkpoint = stack.beginTurn('turn-folder-order', 'order-conversation');
+    const capture = await checkpoint.prepareWorkspace(root, new AbortController().signal);
+    // The turn replaced the folder `a` with a file of the same name.
+    fs.rmSync(parent, { recursive: true });
+    fs.writeFileSync(parent, 'now a file');
+    await capture.finish();
+    stack.commitTurn(checkpoint);
+
+    // The capture walks a folder before what is inside it, but the manifest
+    // promises no such order, so this rewrites it to list `a/b` before `a`.
+    // Creating the child first would try to mkdir under a file and stop there.
+    const checkpointDir = fs.readdirSync(storage)[0]!;
+    const manifestPath = path.join(storage, checkpointDir, 'manifest.committed.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+      originalEntries: Array<{ kind: string; relativePath: string }>;
+    };
+    const folders = manifest.originalEntries
+      .filter((entry) => entry.kind === 'directory')
+      .reverse();
+    expect(folders.map((entry) => entry.relativePath)).toEqual(['a/b', 'a']);
+    manifest.originalEntries = [
+      ...folders,
+      ...manifest.originalEntries.filter((entry) => entry.kind !== 'directory'),
+    ];
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+
+    await stack.undo('order-conversation');
+
+    expect(fs.statSync(parent).isDirectory()).toBe(true);
+    expect(fs.readFileSync(inner, 'utf8')).toBe('before');
+  });
+
   it('restores directory symlink targets without following them into the checkpoint', async () => {
     const { root, stack } = fixture();
     const firstTarget = path.join(root, 'target-one');
