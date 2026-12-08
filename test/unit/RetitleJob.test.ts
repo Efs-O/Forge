@@ -780,6 +780,32 @@ describe('RetitleRunner', () => {
     expect(state.last_ok_at).toBeNull();
   });
 
+  /**
+   * The run row is the durable record that a run happened. `recordHealthyRun`
+   * and `persistRunCompletion` both append it before the state moves on; retitle
+   * wrote the state first, so a window that died (or an append that failed)
+   * between the two left a rescheduled job with no row — a run that vanished
+   * without a trace and was never retried.
+   */
+  it('appends the run row before it reschedules the job', async () => {
+    const order: string[] = [];
+    const realAppendRun = store.appendRun.bind(store);
+    const realPatchState = store.patchState.bind(store);
+    vi.spyOn(store, 'appendRun').mockImplementation(async (...args) => {
+      order.push('appendRun');
+      return realAppendRun(...args);
+    });
+    vi.spyOn(store, 'patchState').mockImplementation((...args) => {
+      order.push('patchState');
+      return realPatchState(...args);
+    });
+    const runner = new RetitleRunner(deps());
+
+    await runner.run(await savedJobFile(), false);
+
+    expect(order.slice(-2)).toEqual(['appendRun', 'patchState']);
+  });
+
   it('a turn starting partway through stops the pass instead of burning the GPU', async () => {
     // The admission gate is checked once, before the scan. Without a check in
     // the loop a batch of twelve keeps asking after the owner started a turn,

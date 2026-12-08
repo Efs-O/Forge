@@ -546,13 +546,6 @@ export class RetitleRunner {
     const nextDueAt = outcome.ok
       ? nextDue(job.schedule, new Date(now)).getTime()
       : nextDueWithBackoff(job.schedule, new Date(now), consecutive);
-    this.deps.store.patchState(job.id, {
-      ...CLEAR_PENDING,
-      last_run_at: now,
-      ...(outcome.ok ? { last_ok_at: now, last_observation: jobFile.state.last_observation } : {}),
-      next_due_at: nextDueAt,
-      consecutive_failures: consecutive,
-    });
     const row: RunRow = {
       at: startedAt,
       late: wasLate,
@@ -562,6 +555,16 @@ export class RetitleRunner {
       ...(outcome.error ? { error: outcome.error } : {}),
       delivered,
     };
+    // The row lands before the state moves on, as it does for every other run:
+    // it is the durable record that this run happened. Patching first and losing
+    // the append retired the job with no row and nothing to retry.
     await this.deps.store.appendRun(job.id, row);
+    this.deps.store.patchState(job.id, {
+      ...CLEAR_PENDING,
+      last_run_at: now,
+      ...(outcome.ok ? { last_ok_at: now, last_observation: jobFile.state.last_observation } : {}),
+      next_due_at: nextDueAt,
+      consecutive_failures: consecutive,
+    });
   }
 }
