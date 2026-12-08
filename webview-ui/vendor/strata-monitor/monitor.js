@@ -532,8 +532,11 @@ function assignLaneLetters() {
   }
 }
 // Forge: the one line above the request table: each current chat that has drafts, in
-// letter order, as its kept share. While two or more chats are generating, each entry
-// carries that chat's own speed too. Hidden below two current chats.
+// letter order, as its kept share. Each chat is its own .lane-entry, spaced by CSS, and
+// its letter is the same coloured tag the rows use. While two or more chats are
+// generating, each entry carries that chat's own speed too. Hidden below two current
+// chats. Only the letter and fmt's numbers go into the HTML, both made here, so nothing
+// the server sent is written unescaped.
 function renderLaneLine() {
   const line = $("lane-line");
   const current = monitorLanes
@@ -542,11 +545,13 @@ function renderLaneLine() {
     .sort((a, b) => a.slot - b.slot);
   const generating = monitorLanes.filter((l) => l.state === "generating" && l.tok_s != null).length;
   const parts = current.filter(({lane}) => Number(lane.drafts_offered) > 0).map(({lane, letter}) =>
-    `${letter} ${fmt(pct(lane.drafts_accepted, lane.drafts_offered), 1)}%`
-    + (generating >= 2 && lane.state === "generating" && lane.tok_s != null ? ` · ${fmt(lane.tok_s, 1)} t/s` : ""));
+    `<span class="lane-entry"><span class="${laneTagClass(letter)}">${letter}</span> `
+    + `${fmt(pct(lane.drafts_accepted, lane.drafts_offered), 1)}%`
+    + (generating >= 2 && lane.state === "generating" && lane.tok_s != null ? ` · ${fmt(lane.tok_s, 1)} t/s` : "")
+    + "</span>");
   const show = current.length >= 2 && parts.length > 0;
   line.hidden = !show;
-  line.textContent = show ? parts.join(" · ") : "";
+  line.innerHTML = show ? parts.join("") : "";
 }
 
 function setStat(key, value, unit, sub, values, max, options = {}) {

@@ -276,6 +276,10 @@ const draftsCell = (row: number): string | undefined =>
 const laneLine = (): HTMLElement | undefined =>
   document.getElementById('lane-line') as HTMLElement | undefined;
 
+/** Each chat's own entry in the line above the table, in letter order. */
+const laneLineEntries = (): HTMLElement[] =>
+  [...document.querySelectorAll('#lane-line .lane-entry')] as HTMLElement[];
+
 describe('the vendored Monitor page', () => {
   it('asks the host for the first reading, and carries the Forge header', () => {
     const { sent } = loadPage();
@@ -405,10 +409,20 @@ describe('the vendored Monitor page', () => {
     page.run(TWO_LANES);
     const line = laneLine();
     expect(line?.hidden).toBe(false);
-    // Letter order; each chat generating now carries its own speed, since two are.
-    expect(line?.textContent).toBe(
-      `A ${oneDecimal(75)}% · ${oneDecimal(42.5)} t/s · B ${oneDecimal(25)}% · ${oneDecimal(31.5)} t/s`,
-    );
+    // Letter order, one entry per chat, each carrying its own speed since two are.
+    expect(laneLineEntries().map((entry) => entry.textContent)).toEqual([
+      `A ${oneDecimal(75)}% · ${oneDecimal(42.5)} t/s`,
+      `B ${oneDecimal(25)}% · ${oneDecimal(31.5)} t/s`,
+    ]);
+    // Each entry's letter is the same coloured tag the page gives that chat in its
+    // rows: A and B carry the same colour class in the line as in the table.
+    expect(laneLineEntries().map((entry) => entry.querySelector('.lane-tag')?.className)).toEqual([
+      'lane-tag lane-tag--0',
+      'lane-tag lane-tag--1',
+    ]);
+    expect(
+      [...document.querySelectorAll('#req-body .lane-tag')].map((tag) => tag.className),
+    ).toEqual(['lane-tag lane-tag--0', 'lane-tag lane-tag--1']);
     // One chat current: the line goes away. The chat that stayed current keeps its own
     // letter — nothing is renumbered under the owner's eyes — and the letter the other
     // chat freed waits for the next chat the page has never seen.
@@ -458,10 +472,10 @@ describe('the vendored Monitor page', () => {
     expect(draftsCell(0)).toBe(`${oneDecimal(75)}%`);
     expect(draftsCell(1)).toBe(`B ${oneDecimal(25)}%`);
     // The line above the table lists the two current chats in letter order.
-    expect(laneLine()?.textContent).toBe(
-      `A ${oneDecimal((19 / 20) * 100)}% · ${oneDecimal(50)} t/s · ` +
-        `B ${oneDecimal(25)}% · ${oneDecimal(31.5)} t/s`,
-    );
+    expect(laneLineEntries().map((entry) => entry.textContent)).toEqual([
+      `A ${oneDecimal((19 / 20) * 100)}% · ${oneDecimal(50)} t/s`,
+      `B ${oneDecimal(25)}% · ${oneDecimal(31.5)} t/s`,
+    ]);
   });
 
   it('keeps one overall figure on the Speculation and Speed cards', () => {

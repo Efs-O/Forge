@@ -70,9 +70,10 @@ its place in the file:
    next new chat. The chat's title is never shown, not even as a tooltip. The letter
    appears as a small coloured tag (`lane-tag`, colours from the existing tokens) before
    the figure in the `Drafts` cell of that chat's rows, and once above the table beside
-   the Clear and Show-all buttons: one entry per current chat that has drafts, in letter
-   order (`A 86.4%`), each chat generating now carrying its own speed too while two or
-   more are (`A 86.4% · 32.1 t/s`). That line is hidden below two current chats, and the
+   the Clear and Show-all buttons: one `.lane-entry` per current chat that has drafts, in
+   letter order, each starting with that chat's own tag and spaced by `gap` rather than a
+   separator (`A 86.4%`), carrying its own speed too while two or more chats are
+   generating (`A 86.4% · 32.1 t/s`). That line is hidden below two current chats, and the
    Speculation and Speed cards keep their single overall figure and their old small line.
    A server that sends neither field renders exactly as before.
 

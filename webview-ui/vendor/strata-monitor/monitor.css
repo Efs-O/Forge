@@ -105,8 +105,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .lane-tag--3 { --lane-color: var(--st-danger); }
 .lane-tag--4 { --lane-color: var(--st-focus); }
 .lane-tag--5 { --lane-color: var(--st-icon); }
-/* Forge: the one line above the table: each current chat's letter and kept share. */
-.lane-line { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Forge: the one line above the table: each current chat's letter tag and kept share,
+   one .lane-entry per chat, spaced by gap rather than a separator character. */
+.lane-line { display: inline-flex; align-items: baseline; gap: var(--st-s-3);
+  white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lane-line[hidden] { display: none; }
 .req-head { display: flex; align-items: center; justify-content: space-between; gap: var(--st-s-2); }
 .req-actions { display: flex; align-items: center; gap: var(--st-s-2); }
