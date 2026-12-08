@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  FETCH_TIMEOUT_MS,
   JobsFetchRefusedError,
   MAX_ETAG_CACHE_ENTRIES,
   jobsDownloadBinary,
@@ -250,6 +251,55 @@ describe('jobsFetch (D5 host gate)', () => {
         etagCache: new Map(),
       }),
     ).rejects.toThrow(/403/);
+  });
+});
+
+/**
+ * `JobScheduler.tick` keeps `this.running` set until `runJob` returns, and every
+ * later tick returns early while it is set. A request that is accepted but never
+ * answered therefore used to stop every job in every window, silently.
+ */
+describe('jobsFetch time limit', () => {
+  it('fails with a clear message when the server never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+        (_url: string, init: { signal?: AbortSignal }) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new Error('signal aborted')));
+          }),
+      );
+      const pending = jobsFetch('https://api.github.com/repo', {
+        allowedHosts: ['api.github.com'],
+        etagCache: new Map(),
+      });
+      // Attach the handler before advancing the clock, so the timeout rejection
+      // is never briefly unhandled.
+      const settled = expect(pending).rejects.toThrow(/did not answer within \d+ ms/);
+      await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS + 1);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('passes a time limit to the download fetch, so a stalled asset cannot hang a tick', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+      (_url: string, init: { signal?: AbortSignal }) => {
+        signals.push(init?.signal);
+        return Promise.resolve(bodyResponse(new TextEncoder().encode('zipdata')));
+      },
+    );
+    const dest = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'forge-dl-timeout-')), 'a.zip');
+    try {
+      await jobsDownloadBinary('https://api.github.com/a.zip', dest, {
+        allowedHosts: ['api.github.com'],
+      });
+      expect(signals[0]).toBeInstanceOf(AbortSignal);
+    } finally {
+      fs.rmSync(path.dirname(dest), { recursive: true, force: true });
+    }
   });
 });
 

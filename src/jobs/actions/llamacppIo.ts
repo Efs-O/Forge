@@ -99,28 +99,42 @@ export function sha256File(filePath: string): Promise<string> {
  * Extract a zip into a directory using PowerShell's `Expand-Archive` (Windows).
  * The llama.cpp release zips extract flat (no nested top-level folder), so the
  * `llama-server.exe` lands directly in `destDir`.
+ *
+ * The child is bounded by `EXTRACT_TIMEOUT_MS` through `runCommand`: a
+ * PowerShell that never returns used to hold `JobScheduler.tick` open forever,
+ * exactly like a request that is accepted but never answered.
  */
-export function extractZip(zipPath: string, destDir: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const quote = (s: string): string => `'${s.replace(/'/g, "''")}'`;
-    const command = `Expand-Archive -LiteralPath ${quote(zipPath)} -DestinationPath ${quote(
-      destDir,
-    )} -Force`;
-    const proc = spawn(
-      'powershell',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
-      { shell: false, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
+export const EXTRACT_TIMEOUT_MS = 120_000;
+
+/** The command runner `extractZip` uses, injectable so the timeout path is testable. */
+export type CommandRunner = (
+  binary: string,
+  args: string[],
+  timeoutMs: number,
+) => Promise<CommandResult>;
+
+export async function extractZip(
+  zipPath: string,
+  destDir: string,
+  run: CommandRunner = runCommand,
+): Promise<void> {
+  const quote = (s: string): string => `'${s.replace(/'/g, "''")}'`;
+  const command = `Expand-Archive -LiteralPath ${quote(zipPath)} -DestinationPath ${quote(
+    destDir,
+  )} -Force`;
+  const result = await run(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
+    EXTRACT_TIMEOUT_MS,
+  );
+  if (result.code === null) {
+    throw new Error(
+      `Forge: job extract timed out after ${EXTRACT_TIMEOUT_MS}ms: ${result.stderr.slice(0, 300)}`,
     );
-    let stderr = '';
-    proc.stderr?.on('data', (d: Buffer) => {
-      stderr += d.toString();
-    });
-    proc.on('error', reject);
-    proc.on('exit', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`Expand-Archive failed (code ${code}): ${stderr.slice(0, 300)}`));
-    });
-  });
+  }
+  if (result.code !== 0) {
+    throw new Error(`Expand-Archive failed (code ${result.code}): ${result.stderr.slice(0, 300)}`);
+  }
 }
 
 /**

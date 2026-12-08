@@ -1,9 +1,15 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
-import { makeSetBinary, sha256File } from '../../src/jobs/actions/llamacppIo';
+import {
+  EXTRACT_TIMEOUT_MS,
+  extractZip,
+  makeSetBinary,
+  runCommand,
+  sha256File,
+} from '../../src/jobs/actions/llamacppIo';
 import { loadConfig } from '../../src/config/ConfigLoader';
 
 let tempRoot: string | undefined;
@@ -90,5 +96,38 @@ describe('llamacpp IO security and persistence', () => {
       cloud_relay: { models: ['gone-model'] },
     });
     expect(loadConfig(tempRoot).llama_server.binary).toBe('new.exe');
+  });
+});
+
+/**
+ * `JobScheduler.tick` keeps `this.running` set until `runJob` returns, and every
+ * later tick returns early while it is set. A child that never exits therefore
+ * used to stop every job in every window, silently.
+ */
+describe('llamacpp IO time limits', () => {
+  it('fails the run with a clear message when Expand-Archive never returns', async () => {
+    const seen: { binary: string; args: string[]; timeoutMs: number }[] = [];
+    await expect(
+      extractZip('/tmp/a.zip', '/tmp/out', async (binary, args, timeoutMs) => {
+        seen.push({ binary, args, timeoutMs });
+        return { code: null, stdout: '', stderr: `\n[timeout after ${timeoutMs}ms]` };
+      }),
+    ).rejects.toThrow(/timed out after \d+ms/);
+    // The bound is the shared extract limit, and it reaches the child.
+    expect(seen[0]?.binary).toBe('powershell');
+    expect(seen[0]?.timeoutMs).toBe(EXTRACT_TIMEOUT_MS);
+  });
+
+  it('kills a child that never exits instead of waiting for it', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = runCommand(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], 50);
+      await vi.advanceTimersByTimeAsync(50);
+      const result = await pending;
+      expect(result.code).toBeNull();
+      expect(result.stderr).toContain('[timeout after 50ms]');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

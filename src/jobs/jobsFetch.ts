@@ -67,6 +67,42 @@ export class JobsFetchRefusedError extends Error {
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 const MAX_REDIRECT_HOPS = 10;
 
+/**
+ * Time limits for a job's network operation. `JobScheduler.tick` keeps
+ * `this.running` set until `runJob` returns and every later tick returns early
+ * while it is set, so one request that is accepted but never answered used to
+ * stop every job in every window, silently. A download gets more time than an
+ * API read because a release asset is tens of MB.
+ */
+export const FETCH_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * Bound one job network operation by wall-clock time, including the body read.
+ * On a timeout the operation fails with a message naming the limit, rather than
+ * leaving the scheduler's tick open forever.
+ */
+async function withJobTimeout<T>(
+  what: string,
+  timeoutMs: number,
+  run: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await run(controller.signal);
+  } catch (err) {
+    // The abort is ours, so report the limit rather than the bare abort error
+    // the fetch or the stream hands back.
+    if (controller.signal.aborted) {
+      throw new Error(`Forge: job ${what} did not answer within ${timeoutMs} ms`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Cap on ETag cache entries. The map is shared by every job for the
  *  scheduler's lifetime, and a key can change on every run (the issue check's
  *  comments URL carries the comment count), so without a cap it grows forever.
@@ -114,11 +150,12 @@ async function fetchGated(
   allowedHosts: readonly string[],
   headers: Record<string, string>,
   what: string,
+  signal: AbortSignal,
 ): Promise<{ response: Response; host: string }> {
   let currentUrl = url;
   for (let hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
     const host = gateHost(currentUrl, allowedHosts, what);
-    const response = await fetch(currentUrl, { redirect: 'manual', headers });
+    const response = await fetch(currentUrl, { redirect: 'manual', headers, signal });
     if (response.status >= 300 && response.status < 400 && response.status !== 304) {
       const location = response.headers.get('location');
       if (!location) {
@@ -137,6 +174,17 @@ async function fetchGated(
  * `JobsFetchRefusedError` when the host is not allowed.
  */
 export async function jobsFetch(url: string, options: JobsFetchOptions): Promise<JobsFetchResult> {
+  return await withJobTimeout('fetch', FETCH_TIMEOUT_MS, (signal) =>
+    jobsFetchOnce(url, options, signal),
+  );
+}
+
+/** The fetch-and-read pass for one URL, including the 304 retry. */
+async function jobsFetchOnce(
+  url: string,
+  options: JobsFetchOptions,
+  signal: AbortSignal,
+): Promise<JobsFetchResult> {
   const headers: Record<string, string> = {
     'User-Agent': 'forge-llm-job',
     Accept: 'application/vnd.github+json',
@@ -147,7 +195,7 @@ export async function jobsFetch(url: string, options: JobsFetchOptions): Promise
   if (cached) headers['If-None-Match'] = cached.etag;
 
   // Gated at every hop, not only on `url` — see `fetchGated`.
-  const { response, host } = await fetchGated(url, options.allowedHosts, headers, 'fetch');
+  const { response, host } = await fetchGated(url, options.allowedHosts, headers, 'fetch', signal);
 
   if (response.status === 304) {
     if (cached && typeof cached.body === 'string') {
@@ -157,7 +205,7 @@ export async function jobsFetch(url: string, options: JobsFetchOptions): Promise
     // Retry once unconditionally so every check sees a fresh payload.
     const freshHeaders = { ...headers };
     delete freshHeaders['If-None-Match'];
-    const fresh = await fetchGated(url, options.allowedHosts, freshHeaders, 'fetch');
+    const fresh = await fetchGated(url, options.allowedHosts, freshHeaders, 'fetch', signal);
     if (!fresh.response.ok) {
       throw new Error(
         `Forge: job fetch from ${fresh.host} failed with HTTP ${fresh.response.status}`,
@@ -287,19 +335,22 @@ export async function jobsDownloadBinary(
   destPath: string,
   options: JobsDownloadOptions,
 ): Promise<number> {
-  const maxBytes = options.maxBytes ?? DEFAULT_MAX_DOWNLOAD_BYTES;
-  const { response, host } = await fetchGated(
-    url,
-    options.allowedHosts,
-    { 'User-Agent': 'forge-llm-job' },
-    'download',
-  );
-  if (!response.ok) {
-    throw new Error(`Forge: job download from ${host} failed with HTTP ${response.status}`);
-  }
-  const body = response.body;
-  if (!body) throw new Error(`Forge: job download from ${host} had no body`);
-  return await streamBodyToFile(body, destPath, maxBytes);
+  return await withJobTimeout('download', DOWNLOAD_TIMEOUT_MS, async (signal) => {
+    const maxBytes = options.maxBytes ?? DEFAULT_MAX_DOWNLOAD_BYTES;
+    const { response, host } = await fetchGated(
+      url,
+      options.allowedHosts,
+      { 'User-Agent': 'forge-llm-job' },
+      'download',
+      signal,
+    );
+    if (!response.ok) {
+      throw new Error(`Forge: job download from ${host} failed with HTTP ${response.status}`);
+    }
+    const body = response.body;
+    if (!body) throw new Error(`Forge: job download from ${host} had no body`);
+    return await streamBodyToFile(body, destPath, maxBytes);
+  });
 }
 
 /** Stream a web `ReadableStream` body to a file, enforcing a byte cap. */
