@@ -128,7 +128,16 @@ export class CheckpointSession {
   commit(): void {
     if (this.committed) return;
     for (const snapshot of this.pendingSnapshots) {
-      snapshot.afterFingerprint = fingerprintMemoryState(snapshot.filePath);
+      try {
+        snapshot.afterFingerprint = fingerprintMemoryState(snapshot.filePath);
+      } catch (err) {
+        // One path the host cannot read back must not cost the whole turn its
+        // Undo entry. That snapshot keeps no conflict metadata, which makes
+        // Undo refuse for the path alone and say which one it was.
+        log.warn(
+          `[CheckpointStack] could not record the post-turn state of ${snapshot.filePath}: ${errorMessage(err)}. Undo will refuse for this path.`,
+        );
+      }
     }
     this.committed = true;
     this.onCommit(this);
