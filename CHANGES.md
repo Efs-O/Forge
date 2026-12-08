@@ -1,5 +1,11 @@
 # Forge — Recent Changes
 
+## 0.17.258
+
+**Changed.** The Strata Monitor's per-chat line above the request table shows
+each chat's letter as the same coloured tag the rows use, with clear space
+between chats.
+
 ## 0.17.257
 
 **Changed.** The Strata Monitor shows each chat as a letter (A, B, C…) in the
