@@ -417,6 +417,41 @@ describe('JobStore setEnabled', () => {
     expect(after.state.next_due_at).toBe(5);
   });
 
+  /**
+   * Pause and resume take a `JobFile` the caller loaded earlier, and a pause can
+   * be in flight while the owner saves an edit from another window. Writing the
+   * caller's copy back used to undo that edit — name, schedule and any other
+   * field the pause never touched.
+   */
+  it('keeps an edit another window saved while the pause was in flight', async () => {
+    await store.saveJob(job({ name: 'before', schedule: daily }));
+    const stale = (await store.load('disk'))!;
+    await store.saveJob({
+      ...stale.job,
+      name: 'after',
+      schedule: { kind: 'interval', minutes: 45 },
+    });
+
+    await store.setEnabled(stale, false, now);
+
+    const after = (await store.load('disk'))!;
+    expect(after.job.enabled).toBe(false);
+    expect(after.job.name).toBe('after');
+    expect(after.job.schedule).toEqual({ kind: 'interval', minutes: 45 });
+  });
+
+  it("resumes on the schedule that is saved, not the caller's stale copy", async () => {
+    await store.saveJob(job({ enabled: false, schedule: { kind: 'interval', minutes: 45 } }));
+    const stale = (await store.load('disk'))!;
+    await store.saveJob({ ...stale.job, schedule: daily });
+
+    await store.setEnabled(stale, true, now);
+
+    const after = (await store.load('disk'))!;
+    expect(after.job.enabled).toBe(true);
+    expect(after.state.next_due_at).toBe(new Date(2026, 9, 2, 8, 0).getTime());
+  });
+
   it('a resume whose state write loses to another window leaves the job paused', async () => {
     // The 2026-11-22 `strata-update` resume: Windows refused the state rename
     // (`EPERM … held by 30544 Visual Studio Code`) after the definition had

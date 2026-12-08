@@ -214,15 +214,24 @@ export class JobStore {
    * so a failure there leaves nothing half-applied.
    */
   async setEnabled(jobFile: JobFile, enabled: boolean, now: Date = new Date()): Promise<void> {
+    const id = jobFile.job.id;
+    // The caller's copy can predate an edit saved while this pause or resume was
+    // in flight — from another window, the panel, or the job tool — so it is
+    // re-read here and only `enabled` and `updated_at` are written. A definition
+    // that vanished meanwhile (deleted in any window) is left alone: there is
+    // nothing to pause, and writing it back would revive the file `delete()`
+    // removed.
+    const current = await this.load(id);
+    if (!current) return;
     if (enabled) {
-      const due = (await this.readState(jobFile.job.id)).next_due_at;
+      const due = (await this.readState(id)).next_due_at;
       if (due === null || due <= now.getTime()) {
-        this.patchState(jobFile.job.id, {
-          next_due_at: nextDue(jobFile.job.schedule, now).getTime(),
+        this.patchState(id, {
+          next_due_at: nextDue(current.job.schedule, now).getTime(),
         });
       }
     }
-    await this.saveJob({ ...jobFile.job, enabled, updated_at: now.getTime() });
+    await this.saveJob({ ...current.job, enabled, updated_at: now.getTime() });
   }
 
   /** A gone definition means `delete()` ran (any window): writes must not revive its artifacts. */
