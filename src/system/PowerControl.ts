@@ -227,6 +227,32 @@ function holdAwakeScript(): string {
   ].join('\n');
 }
 
+/**
+ * The wake hold for one job run, or the reason it could not be taken: a host
+ * that cannot hold awake (anything but Windows) still runs the job, and the
+ * caller writes the reason into the run row. Shared by the scheduler's bounded
+ * run and an agent-task turn, which wants the hold for the whole turn rather
+ * than by `job.wake`.
+ */
+export function acquireWakeHold(
+  power: PowerControl,
+  label: string,
+  holdWanted = true,
+): {
+  hold?: HoldHandle | undefined;
+  holdError?: string | undefined;
+} {
+  if (!holdWanted) return {};
+  try {
+    return { hold: power.holdAwake(label) };
+  } catch (err) {
+    if (!(err instanceof PowerControlUnsupportedError)) throw err;
+    return {
+      holdError: `wake hold unsupported: ${err.message}; this run continued without a hold`,
+    };
+  }
+}
+
 export class PowerControl {
   private assertWindows(): void {
     if (process.platform !== 'win32') throw new PowerControlUnsupportedError();

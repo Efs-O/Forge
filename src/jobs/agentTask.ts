@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import type { JobStore } from './JobStore';
 import { startTaskRunHeartbeat, snapshotConfig } from './agentTaskState';
-import type { PowerControl } from '../system/PowerControl';
+import { acquireWakeHold, type PowerControl } from '../system/PowerControl';
 import type {
   HostActivity,
   HostConversations,
@@ -434,7 +434,10 @@ export class AgentTaskRunner {
       jobName: job.name,
     });
     takeSendRefusals(task.conversationId); // a previous run's leftover must not fail this one
-    task.hold = this.deps.power.holdAwake(`agent task ${job.id}`);
+    // A host that cannot hold awake (anything but Windows) still runs the turn;
+    // the reason goes into the run, as it does for a scheduled run.
+    const wake = acquireWakeHold(this.deps.power, `agent task ${job.id}`);
+    task.hold = wake.hold;
     task.backupPath = await snapshotConfig(this.deps.store, this.deps.configPath, job.id);
 
     // Steps 5+6: send the prompt with the optional max_minutes cap.
@@ -449,7 +452,9 @@ export class AgentTaskRunner {
       capMs,
       sleep,
     );
-    return outcomeOf(result, timedOut);
+    const outcome = outcomeOf(result, timedOut);
+    if (wake.holdError) return { ...outcome, sentence: `${outcome.sentence}; ${wake.holdError}` };
+    return outcome;
   }
 
   /** Steps 7 and 9: fold the restart into the outcome, release everything the

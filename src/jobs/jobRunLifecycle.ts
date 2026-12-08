@@ -19,7 +19,7 @@ import { describeError, errorMessage } from '../util/describeError';
 import { nextDueWithBackoff, BACKOFF_THRESHOLD } from './backoff';
 import {
   shouldSleepIfIdle,
-  PowerControlUnsupportedError,
+  acquireWakeHold,
   type PowerControl,
   type SleepIfIdleInput,
 } from '../system/PowerControl';
@@ -91,7 +91,7 @@ export async function executeScheduledJob(
   const wasLate = isResume && state.next_due_at !== null && state.next_due_at < now.getTime();
   let hold: ReturnType<PowerControl['holdAwake']> | undefined;
   try {
-    const wake = acquireWakeHold(job, deps);
+    const wake = acquireWakeHold(deps.power, `job ${job.id}`, job.wake);
     hold = wake.hold;
     const pendingTask =
       state.task_pending && (job.action?.kind === 'agent_task' || job.action?.kind === 'retitle');
@@ -117,26 +117,6 @@ export async function executeScheduledJob(
     await recordFailedRun(jobFile, wasLate, now, errorMessage(err), deps);
   } finally {
     hold?.dispose();
-  }
-}
-
-/** The wake hold, or the reason it could not be taken: a machine that cannot hold
- *  awake still runs the job, and says so in the run row. */
-function acquireWakeHold(
-  job: Job,
-  deps: ScheduledJobRunDeps,
-): {
-  hold?: ReturnType<PowerControl['holdAwake']> | undefined;
-  holdError?: string | undefined;
-} {
-  if (!job.wake) return {};
-  try {
-    return { hold: deps.power.holdAwake(`job ${job.id}`) };
-  } catch (err) {
-    if (!(err instanceof PowerControlUnsupportedError)) throw err;
-    return {
-      holdError: `wake hold unsupported: ${err.message}; this run continued without a hold`,
-    };
   }
 }
 

@@ -34,6 +34,7 @@ import { JobSchema, JobStateSchema, type Job, type JobFile } from '../../src/job
 import { jobDefaultModel } from '../../src/config/jobsSchema';
 import type { ForgeConfig } from '../../src/config/types';
 import type { PowerControl } from '../../src/system/PowerControl';
+import { PowerControlUnsupportedError } from '../../src/system/PowerControl';
 import type { IBackendPool } from '../../src/backend/poolTypes';
 import { userQuietGate, USER_QUIET_MS, deferBusyTask } from '../../src/jobs/agentTaskAdmission';
 import { ChatCapacityError, type ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
@@ -1407,6 +1408,35 @@ describe('AgentTaskRunner', () => {
     // The second run never loaded it, so the entry the first run left behind
     // must not make this one release a model a chat may still be using.
     expect(release).not.toHaveBeenCalled();
+  });
+
+  /**
+   * `holdAwake` throws `PowerControlUnsupportedError` on a host that cannot hold
+   * awake (macOS, Linux), and the scheduler starts on any platform. The call in
+   * `runTurn` was bare, so an agent task there failed with that error instead of
+   * running without a hold — which is what a scheduled run on the same machine
+   * does, through `acquireWakeHold`.
+   */
+  it('runs without a wake hold where holding is unsupported, and says so in the run row', async () => {
+    const job = baseJob({ action: { kind: 'agent_task', task: 't', report: 'always' } });
+    await store.saveJob(job);
+    const runner = new AgentTaskRunner(
+      makeDeps({
+        power: {
+          holdAwake: () => {
+            throw new PowerControlUnsupportedError();
+          },
+          setScheduledWakes: async () => undefined,
+        } as unknown as PowerControl,
+      }),
+    );
+
+    await runner.run({ job, state: JobStateSchema.parse({}) }, false);
+
+    const runs = await store.readRuns('agent-task');
+    expect(runs[0]!.outcome).toBe('ok');
+    expect(runs[0]!.summary).toContain('wake hold unsupported');
+    expect(runs[0]!.summary).toContain('continued without a hold');
   });
 
   it('defers instead of unloading a managed server another window is holding', async () => {
