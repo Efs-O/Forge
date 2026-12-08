@@ -57,6 +57,10 @@ export interface PreviewResult {
   blocked: string[];
   consoleLines: string[];
   consoleDropped: number;
+  /** How many times one of the page's own timers threw while the virtual clock
+   *  was being advanced. The clock keeps stepping after one, so every requested
+   *  frame is still captured; a frame after a throw may repeat an earlier state. */
+  clockAdvanceErrors: number;
 }
 
 type RenderBrowserHandle = Parameters<Parameters<typeof withRenderBrowser>[2]>[0];
@@ -135,6 +139,7 @@ function createPreviewLogCollector() {
     }
   };
   return {
+    record,
     attach(page: PreviewPage): void {
       page.on('pageerror', (err) => record(err.message || String(err)));
       page.on('console', (msg) => {
@@ -169,13 +174,38 @@ function createPreviewLogCollector() {
   };
 }
 
-async function stepPageTime(page: PreviewPage, durationMs: number): Promise<void> {
+/** Playwright prefixes a timer's own exception with this when `clock.runFor`
+ *  rejects. Dropping it lets the message merge with the `pageerror` copy of the
+ *  same throw, rather than showing the page's bug twice under two spellings. */
+const CLOCK_RUN_FOR_PREFIX = 'clock.runFor: ';
+
+function clockThrowMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.startsWith(CLOCK_RUN_FOR_PREFIX)
+    ? message.slice(CLOCK_RUN_FOR_PREFIX.length)
+    : message;
+}
+
+async function stepPageTime(
+  page: PreviewPage,
+  durationMs: number,
+  onAdvanceError: (message: string) => void,
+): Promise<void> {
   let left = durationMs;
   while (left > 0) {
     const step = Math.min(PREVIEW_CLOCK_STEP_MS, left);
     // Playwright's wait is host-side real time; the page clock stays paused here.
     await page.waitForTimeout(step);
-    await page.clock.runFor(step);
+    try {
+      await page.clock.runFor(step);
+    } catch (error) {
+      // A page timer whose callback throws rejects `clock.runFor`. The page is
+      // alive and its other timers and rAF callbacks still run, so the capture
+      // keeps stepping rather than freezing the clock for every later frame, and
+      // the throw goes to the page-error collector like any other page error.
+      // A timer that throws every tick is simply reported every step.
+      onAdvanceError(clockThrowMessage(error));
+    }
     left -= step;
   }
 }
@@ -183,13 +213,14 @@ async function stepPageTime(page: PreviewPage, durationMs: number): Promise<void
 async function capturePreviewTimeline(
   page: PreviewPage,
   request: PreviewRequest,
+  onAdvanceError: (message: string) => void,
 ): Promise<PreviewResult['frames']> {
   // Focus the game target before sending keys; `setContent` leaves no element focused, while window listeners still receive bubbled events.
   if (request.keys.length > 0) await page.evaluate(FOCUS_GAME_TARGET);
   for (const { key, holdMs } of request.keys) {
     await page.keyboard.down(key);
     try {
-      await stepPageTime(page, holdMs);
+      await stepPageTime(page, holdMs, onAdvanceError);
     } finally {
       await page.keyboard.up(key);
     }
@@ -198,7 +229,7 @@ async function capturePreviewTimeline(
   let elapsed = 0;
   for (const timeMs of request.frames) {
     const wait = Math.max(0, timeMs - elapsed);
-    if (wait > 0) await stepPageTime(page, wait);
+    if (wait > 0) await stepPageTime(page, wait, onAdvanceError);
     frames.push({ timeMs, png: await page.screenshot({ type: 'png' }) });
     elapsed = timeMs;
   }
@@ -230,6 +261,7 @@ export async function renderPreview(
       const blocked = new Map<string, string>();
       await installPreviewRoutes(context, request, blocked);
       const logs = createPreviewLogCollector();
+      const clockAdvance = { errors: 0 };
       try {
         const page = await context.newPage();
         logs.attach(page);
@@ -237,9 +269,13 @@ export async function renderPreview(
         // `performance.getEntries*()` returns `[]`.
         await page.clock.pauseAt(PREVIEW_CLOCK_ORIGIN);
         await page.goto(`${PREVIEW_ORIGIN}/`, { waitUntil: 'load' });
-        const frames = await capturePreviewTimeline(page, request);
+        const frames = await capturePreviewTimeline(page, request, (message) => {
+          clockAdvance.errors += 1;
+          logs.record(message);
+        });
         return {
           frames,
+          clockAdvanceErrors: clockAdvance.errors,
           ...logs.finish(),
           blocked: [...blocked].map(([origin, reason]) => `${origin} (${reason})`),
         };

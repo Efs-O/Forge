@@ -106,6 +106,11 @@ export async function runPreview(
       lines.push(`- … ${result.suppressedErrorCount} more error event(s) not shown`);
     }
   }
+  if (result.clockAdvanceErrors > 0) {
+    lines.push(
+      `A page timer threw while the virtual clock was advanced (${result.clockAdvanceErrors} time(s)); the clock kept stepping, so frames after the throw may repeat an earlier state.`,
+    );
+  }
   if (result.blocked.length > 0) {
     lines.push(`Requests that did not load: ${result.blocked.join('; ')}`);
   }

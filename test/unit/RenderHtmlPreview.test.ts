@@ -360,6 +360,31 @@ describe('render_html_to_image preview: result', () => {
     expect(result).toContain('Console output (1 lines, capped at 4000 characters):');
   });
 
+  it('keeps stepping the clock when a page timer throws, and returns every frame', async () => {
+    // BL-062: Playwright rejects `clock.runFor` when one of the page's own
+    // timers throws. One bad timer must not lose the whole capture.
+    renderFake.clockRunForError = 'boom in timer';
+    const { tool } = rig();
+    const result = await tool.handler(
+      { mode: 'preview', path: await writePage(), frames: [0, 100, 300] },
+      context({ isVisionModel: true }),
+    );
+    const text = (result as MultimodalToolResult).text;
+    // The clock kept stepping after the first throw: every step ran.
+    expect(renderFake.clockRunForCalls).toEqual([...pageTimeSteps(100), ...pageTimeSteps(200)]);
+    expect(
+      (result as MultimodalToolResult).content.filter((part) => part.type === 'image_url'),
+    ).toHaveLength(3);
+    // Recorded through the page-error collector with the Playwright prefix
+    // stripped, so all 20 throws merge into one line.
+    expect(text).toContain('Page errors (20):');
+    expect(text).toContain('- boom in timer (x20)');
+    expect(text).not.toContain('clock.runFor:');
+    expect(text).toContain(
+      'A page timer threw while the virtual clock was advanced (20 time(s)); the clock kept stepping, so frames after the throw may repeat an earlier state.',
+    );
+  });
+
   it('deduplicates repeated errors while preserving the total event count', async () => {
     renderFake.consoleErrors = [
       ...Array.from({ length: 363 }, () => 'drawIndexed: index out of range'),

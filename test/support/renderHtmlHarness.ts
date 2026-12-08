@@ -59,6 +59,12 @@ export interface RenderFake {
   png: Buffer;
   launchError: string | undefined;
   screenshotError: string | undefined;
+  /**
+   * When set, every `clock.runFor` rejects with `clock.runFor: <this>`, the
+   * shape Playwright answers when one of the page's own timers throws while the
+   * virtual clock advances (see BL-062).
+   */
+  clockRunForError: string | undefined;
 }
 
 interface FakeRoute {
@@ -103,6 +109,7 @@ export const renderFake: RenderFake = {
   png: Buffer.alloc(0),
   launchError: undefined,
   screenshotError: undefined,
+  clockRunForError: undefined,
 };
 
 export function resetRenderFake(): void {
@@ -135,6 +142,7 @@ export function resetRenderFake(): void {
   renderFake.png = pngWith(1024, 1024);
   renderFake.launchError = undefined;
   renderFake.screenshotError = undefined;
+  renderFake.clockRunForError = undefined;
 }
 
 /** The stub module `getPlaywright()` is mocked to return. */
@@ -196,6 +204,9 @@ export function fakePlaywright(): {
               },
               runFor: async (ticks: number | string) => {
                 renderFake.clockRunForCalls.push(Number(ticks));
+                if (renderFake.clockRunForError) {
+                  throw new Error(`clock.runFor: ${renderFake.clockRunForError}`);
+                }
               },
             },
             keyboard: {
