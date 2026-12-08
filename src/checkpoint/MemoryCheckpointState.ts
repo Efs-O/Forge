@@ -183,15 +183,20 @@ export function memoryStateMatchesDisk(target: string, state: MemorySnapshotStat
   return [...onDisk].every((relativePath) => recorded.has(relativePath));
 }
 
+/** Remove whatever sits at the path, unliking a link first. fs.rmSync answers
+ *  success and leaves a dangling junction in place on Windows, and without
+ *  `recursive` it refuses any link at all with "Path is a directory", which
+ *  would mask the error the caller is about to report. */
+function removeExisting(target: string): void {
+  const stat = lstatOrNull(target);
+  if (!stat) return;
+  if (stat.isSymbolicLink()) fs.unlinkSync(target);
+  else fs.rmSync(target, { recursive: true, force: true });
+}
+
 export function restoreMemoryState(target: string, state: MemorySnapshotState): void {
   if (state.kind === 'missing') {
-    const stat = lstatOrNull(target);
-    if (!stat) return;
-    // An existing link is unlinked, not removed recursively: fs.rmSync answers
-    // success and leaves a dangling junction in place on Windows, so the link
-    // the turn created would survive Undo.
-    if (stat.isSymbolicLink()) fs.unlinkSync(target);
-    else fs.rmSync(target, { recursive: true, force: true });
+    removeExisting(target);
     return;
   }
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -206,9 +211,13 @@ export function restoreMemoryState(target: string, state: MemorySnapshotState): 
     );
     try {
       fs.symlinkSync(state.target, stagingLink, state.linkType);
+      // Whatever the turn left at the target goes first: renaming a link onto a
+      // non-empty directory fails on every platform, and onto an existing link
+      // fails on Windows.
+      removeExisting(target);
       fs.renameSync(stagingLink, target);
     } catch (error) {
-      if (fs.existsSync(stagingLink)) fs.rmSync(stagingLink, { force: true });
+      removeExisting(stagingLink);
       throw error;
     }
     return;

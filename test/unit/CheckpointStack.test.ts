@@ -141,6 +141,24 @@ describe('CheckpointStack', () => {
     expect(stillThere).toBe(false);
   });
 
+  it('restores a symlink the turn replaced with a directory', async () => {
+    const target = path.join(root, 'target-dir');
+    const link = path.join(root, 'linked');
+    fs.mkdirSync(target);
+    fs.symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+    const session = checkpoints.beginTurn('turn-link-to-dir');
+    session.snapshotBefore(link);
+    fs.unlinkSync(link);
+    fs.mkdirSync(link);
+    fs.writeFileSync(path.join(link, 'inner.txt'), 'created during the turn');
+    checkpoints.commitTurn(session);
+
+    await checkpoints.undo();
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(fs.realpathSync(link)).toBe(fs.realpathSync(target));
+    expect(fs.existsSync(path.join(link, 'inner.txt'))).toBe(false);
+  });
+
   it('retains the original state when the same file is snapshotted repeatedly', async () => {
     const target = path.join(root, 'repeat.txt');
     fs.writeFileSync(target, 'original');
