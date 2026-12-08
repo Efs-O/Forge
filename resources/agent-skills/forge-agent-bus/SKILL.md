@@ -88,6 +88,23 @@ WSL, whose `$HOME` is not the profile holding this folder.
    model id, so Forge may reuse the engine already running: check which engine
    is serving before you trust the results.
 
+## Isolated worktrees for parallel or feature lanes
+
+When running two side-by-side lanes in the same repo (or isolating a single lane
+off `main`), put the lane in its own git worktree and branch instead of sharing
+the main checkout:
+
+1. Create the worktree and branch first:
+   `git worktree add -b <branch> <worktree-path> <base>` (and install local
+   dependencies if the repo needs them, e.g. `npm ci`).
+2. Start the lane from the main checkout with `--folder`:
+   `forge.sh say <me> --new --folder <worktree-path> [--model "<name>"] <brief-file>`.
+   The chat opens in the existing Forge window and works only inside `<worktree-path>`.
+3. Never run two editing lanes in the same checkout — one lane's build/test gate
+   or uncommitted edits will collide with the other's.
+4. After the lane finishes, the supervisor merges its branch and removes the
+   worktree (`git worktree remove <worktree-path>`).
+
 ## Long jobs for a CLI agent
 
 A relayed CLI agent run (`send <me> codex|copilot|antigravity`) is stopped at the
