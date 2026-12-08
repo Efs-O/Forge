@@ -1,5 +1,17 @@
 # Forge — Recent Changes
 
+## 0.17.259
+
+**Added.** A chat now waits its turn when a local model server is full. Forge
+reads how many chats a managed server (Strata, llama.cpp) can run at once from
+the server itself; a chat that would be one too many shows `Waiting for a free
+place on ...` with the chats that are running, and starts by itself when one of
+them finishes. Stop ends the wait. There is no setting: the number is the one the
+server was started with. A server that does not report it has no limit, as before.
+
+**Changed.** `docs/JOBS.md` now says what `jobs.max_concurrent` really does: it
+caps job checks per scheduler pass, not model work.
+
 ## 0.17.258
 
 **Changed.** The Strata Monitor's per-chat line above the request table shows
