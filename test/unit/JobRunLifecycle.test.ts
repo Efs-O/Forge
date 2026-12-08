@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { executeScheduledJob, type ScheduledJobRunDeps } from '../../src/jobs/jobRunLifecycle';
-import { JobStateSchema, type Job, type JobFile } from '../../src/jobs/jobSchema';
+import { JobStateSchema, type Job, type JobFile, type RunRow } from '../../src/jobs/jobSchema';
 import type { JobStore } from '../../src/jobs/JobStore';
 import type { JobDelivery } from '../../src/jobs/JobDelivery';
 import type { PowerControl } from '../../src/system/PowerControl';
@@ -52,11 +52,14 @@ function jobOf(overrides: Partial<Job> = {}): Job {
 function storeOf(
   liveJob: Job,
   patches: Array<Record<string, unknown>>,
+  rows: RunRow[] = [],
   state = JobStateSchema.parse({}),
 ): JobStore {
   return {
     load: async () => ({ job: liveJob, state }),
-    appendRun: async () => undefined,
+    appendRun: async (_id: string, row: RunRow) => {
+      rows.push(row);
+    },
     patchState: (_id: string, patch: Record<string, unknown>) => {
       patches.push(patch);
     },
@@ -82,5 +85,54 @@ describe('the reschedule after a healthy run', () => {
     );
 
     expect(patches.at(-1)?.next_due_at).toBe(CHECKED_AT.getTime() + 60 * 60_000);
+  });
+
+  /**
+   * The check succeeded; only the notice failed. That throw used to reach the
+   * outer catch, so the run was recorded as failed, the job backed off, and the
+   * new observation was never saved — the change sat behind a "run failed" row
+   * until something else happened to move it.
+   */
+  it('keeps the run ok when delivery throws, and leaves the change for the next run', async () => {
+    const job = jobOf();
+    const patches: Array<Record<string, unknown>> = [];
+    const rows: RunRow[] = [];
+    let backoffs = 0;
+    const deps = makeDeps(storeOf(job, patches, rows), {
+      delivery: {
+        deliverForChange: async () => {
+          throw new Error('outbox write failed');
+        },
+        liveCheckTarget: async () => undefined,
+        deliver: async () => undefined,
+      } as unknown as JobDelivery,
+      runCheck: async () => ({
+        observation: 'free space dropped',
+        changed: true,
+        summary: 'free space dropped',
+      }),
+      applyBackoff: async () => {
+        backoffs++;
+      },
+    });
+
+    await executeScheduledJob(
+      { job, state: JobStateSchema.parse({}) } as JobFile,
+      false,
+      false,
+      deps,
+    );
+
+    expect(rows[0]).toMatchObject({
+      outcome: 'ok',
+      changed: true,
+      summary: 'free space dropped; could not deliver the notice (outbox write failed)',
+      error: 'could not deliver the notice (outbox write failed)',
+    });
+    expect(backoffs).toBe(0);
+    // The observation the notice could not carry is not saved over the old one,
+    // so the next run still sees the change and delivers it.
+    expect(patches.at(-1)).not.toHaveProperty('last_observation');
+    expect(patches.at(-1)).toMatchObject({ consecutive_failures: 0 });
   });
 });

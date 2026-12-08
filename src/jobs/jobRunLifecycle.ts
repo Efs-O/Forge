@@ -190,40 +190,54 @@ async function recordHealthyRun(
   // mid-check is reported as it now reads, not as it read when the run began.
   const fresh = await deps.store.load(job.id);
   if (!fresh) return;
-  const change = await deps.delivery.deliverForChange(fresh.job, result);
-  let delivered = change.delivered;
-  if (
-    state.consecutive_failures >= BACKOFF_THRESHOLD &&
-    job.action?.kind !== 'agent_task' &&
-    job.action?.kind !== 'retitle'
-  ) {
-    // A fact about the CHECK, so it goes only where check notifications are
-    // still wanted (`check: none` delivers nothing; an action report does not
-    // ask, and is delivered under `action.report` regardless).
-    const checkTarget = await deps.delivery.liveCheckTarget(job.id);
-    if (checkTarget) {
-      await deps.delivery.deliver(
-        checkTarget,
-        `recovered after ${state.consecutive_failures} consecutive failures`,
-      );
-      delivered++;
+  let delivered = 0;
+  let deliveryError: string | undefined;
+  let nextSummaryPending = state.summary_pending;
+  try {
+    const change = await deps.delivery.deliverForChange(fresh.job, result);
+    delivered = change.delivered;
+    if (
+      state.consecutive_failures >= BACKOFF_THRESHOLD &&
+      job.action?.kind !== 'agent_task' &&
+      job.action?.kind !== 'retitle'
+    ) {
+      // A fact about the CHECK, so it goes only where check notifications are
+      // still wanted (`check: none` delivers nothing; an action report does not
+      // ask, and is delivered under `action.report` regardless).
+      const checkTarget = await deps.delivery.liveCheckTarget(job.id);
+      if (checkTarget) {
+        await deps.delivery.deliver(
+          checkTarget,
+          `recovered after ${state.consecutive_failures} consecutive failures`,
+        );
+        delivered++;
+      }
     }
+    if (result.changed) nextSummaryPending = change.summaryPending;
+  } catch (err) {
+    // The check itself succeeded, so the run stays `ok` and the job does not
+    // back off: only the notice failed. It is named in the row below, and the
+    // new observation is deliberately not saved (see the patch), so the next
+    // run still sees the change and delivers what this one could not.
+    deliveryError = `could not deliver the notice (${errorMessage(err)})`;
   }
-  const nextSummaryPending = result.changed ? change.summaryPending : state.summary_pending;
+  const notes = [holdError, deliveryError].filter((note): note is string => note !== undefined);
   const row: RunRow = {
     at: now.getTime(),
     late: wasLate,
     outcome: 'ok',
     changed: result.changed,
-    summary: holdError ? `${result.summary}; ${holdError}` : result.summary,
+    summary: notes.length > 0 ? `${result.summary}; ${notes.join('; ')}` : result.summary,
     delivered,
-    ...(holdError ? { error: holdError } : {}),
+    ...(notes.length > 0 ? { error: notes.join('; ') } : {}),
   };
   await deps.store.appendRun(job.id, row);
   deps.store.patchState(job.id, {
     last_run_at: now.getTime(),
     last_ok_at: now.getTime(),
-    last_observation: result.observation,
+    // A change whose notice never left keeps the old observation, so the next
+    // run compares against what was last delivered and reports it again.
+    ...(deliveryError === undefined ? { last_observation: result.observation } : {}),
     consecutive_failures: 0,
     next_due_at: nextDue(fresh.job.schedule, now).getTime(),
     summary_pending: nextSummaryPending,
