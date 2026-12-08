@@ -1,3 +1,4 @@
+import { fakeCheckpointSession } from '../support/toolDispatchRoundContext';
 import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * The "file changed since you read it" reminder (`event_reminders.file_changed`).
@@ -148,7 +149,7 @@ async function reminder(convId = CONV): Promise<string | undefined> {
 const dispatchDefaults = {
   convId: undefined,
   signal: undefined,
-  checkpoint: undefined,
+  checkpoint: fakeCheckpointSession(),
   budget: undefined,
   recordFileDiff: undefined,
   unavailableTools: undefined,

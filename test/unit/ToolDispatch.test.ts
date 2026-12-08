@@ -130,8 +130,11 @@ describe('ToolDispatch', () => {
   /** Production rounds always carry the session their own turn opened: a
    *  dispatch snapshots into that session, never into a stack-level current
    *  turn, so the fake session below is where these tests read snapshots. */
-  function roundContext(allowed: Parameters<typeof toolDispatchRoundContext>[0]) {
-    return toolDispatchRoundContext(allowed, { checkpoint });
+  function roundContext(
+    allowed: Parameters<typeof toolDispatchRoundContext>[0],
+    overrides?: Parameters<typeof toolDispatchRoundContext>[1],
+  ) {
+    return toolDispatchRoundContext(allowed, { checkpoint, ...overrides });
   }
 
   beforeEach(() => {
@@ -1783,6 +1786,71 @@ describe('ToolDispatch', () => {
     });
 
     expect(checkpoint.snapshotBefore).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses a file-changing call whose round carries no session', async () => {
+    // With no session there is nothing to snapshot, so the write would land with
+    // no Undo and nothing to say so. The call has to fail before it runs.
+    const target = path.join(WS, 'forge-no-session-write.txt');
+    const handler = vi.fn(async () => {
+      fs.writeFileSync(target, 'written');
+      return 'written';
+    });
+    toolRegistry.register({
+      definition: {
+        type: 'function',
+        function: {
+          name: 'write_file',
+          description: 'Write a file',
+          parameters: { type: 'object' },
+        },
+      },
+      permission: 'write',
+      mutation: { paths: (args) => [args['file_path'] as string] },
+      handler,
+    });
+    const messages: Array<{ role: string; content: string }> = [];
+
+    try {
+      await dispatch.dispatch(
+        [makeToolCall('write_file', { file_path: 'forge-no-session-write.txt' })],
+        {
+          ...roundContext(allowed, { checkpoint: undefined }),
+          messages: messages as never,
+        },
+      );
+    } finally {
+      fs.rmSync(target, { force: true });
+    }
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(fs.existsSync(target)).toBe(false);
+    expect(messages.at(-1)?.content).toMatch(/no checkpoint session/u);
+  });
+
+  it('still runs a read-only call whose round carries no session', async () => {
+    const handler = vi.fn().mockResolvedValue('file contents here');
+    toolRegistry.register({
+      definition: {
+        type: 'function',
+        function: {
+          name: 'read_file',
+          description: 'Read a file',
+          parameters: { type: 'object' },
+        },
+      },
+      permission: 'read',
+      handler,
+    });
+    const messages: Array<{ role: string; content: string }> = [];
+
+    await dispatch.dispatch([makeToolCall('read_file', { file_path: 'test.txt' })], {
+      ...roundContext(allowed, { checkpoint: undefined }),
+      messages: messages as never,
+    });
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(messages.at(-1)?.content).toBe('file contents here');
   });
 
   it('posts result summary to webview', async () => {

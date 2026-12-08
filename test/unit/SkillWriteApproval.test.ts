@@ -1,3 +1,4 @@
+import { fakeCheckpointSession } from '../support/toolDispatchRoundContext';
 import { createTestToolRegistry } from '../support/testToolRegistry';
 /**
  * A write into `~/.forge/skills` asks the owner on every call, in every mode.
@@ -188,7 +189,7 @@ beforeEach(() => {
 const dispatchDefaults = {
   convId: undefined,
   signal: undefined,
-  checkpoint: undefined,
+  checkpoint: fakeCheckpointSession(),
   budget: undefined,
   recordFileDiff: undefined,
   unavailableTools: undefined,

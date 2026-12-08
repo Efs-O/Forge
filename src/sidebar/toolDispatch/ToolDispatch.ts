@@ -251,6 +251,16 @@ export class ToolDispatch {
       args = pre.args;
       const handlerArgs = pre.args;
       const reg = pre.reg;
+      // A call that changes files needs this round's checkpoint session: with no
+      // session there is nothing to snapshot, so the write would land with no
+      // Undo and nothing to say so. Refuse before the approval card opens, so a
+      // call that cannot run never asks the owner to approve it.
+      if (reg.mutation && !checkpoint) {
+        throw new Error(
+          `${tc.function.name} changes files, but this tool round has no checkpoint session to ` +
+            'snapshot into. Nothing was written.',
+        );
+      }
       const jsonArgRepairs = pre.repairs;
       // The queue writes the owner's answer time into this box; the call's own
       // result then says a human was asked and what the wait cost (BUG-14).

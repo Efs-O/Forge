@@ -1,3 +1,4 @@
+import { fakeCheckpointSession } from '../support/toolDispatchRoundContext';
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
@@ -47,7 +48,7 @@ function parserMessage(raw: string): string {
 const dispatchDefaults = {
   convId: undefined,
   signal: undefined,
-  checkpoint: undefined,
+  checkpoint: fakeCheckpointSession(),
   budget: undefined,
   recordFileDiff: undefined,
   unavailableTools: undefined,
