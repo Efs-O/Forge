@@ -7,9 +7,11 @@
  * the request (`X-Strata-Lane`, percent-encoded because a title is free-form text)
  * and reports per-chat figures back on `GET /metrics`.
  *
- * Only a Strata engine is asked. Any other endpoint would receive a chat title,
- * which is private, so the test for "does this endpoint understand the header"
- * lives here once and both the sender and the Monitor read the same one.
+ * Only a Strata engine on THIS machine is asked. Any other endpoint would receive
+ * a chat title, which is private, so the tests for "does this endpoint understand
+ * the header" and "is it ours" live here once: the Monitor reads the looser
+ * `isStrataEngine` (reading another host's numbers leaks nothing) and the sender
+ * reads the stricter `isLocalStrataEngine`.
  */
 import type { ModelConfig } from '../config/types';
 import { isUntitled } from '../chat/conversationTitle';
