@@ -320,7 +320,11 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // 2026-12-10: 69,452 (+84) after `steer` said a steer to an idle chat in another window is
 // queued there and read when that chat next runs, instead of promising it starts a turn
 // (TOOL_BUGS_FIX_PLAN.md F1). 1,148 chars of headroom left under the 70,600 ceiling.
-const MEASURED_CHARS = 69_540;
+// 2026-12-10: 69,657 (+117) after the shell description said a grep given several -e
+// patterns inside a pipeline aborts with exit 134, so the model writes one pattern instead
+// of hitting it (TOOL_BUGS_FIX_PLAN.md F9, measured in 908c87b4). 943 chars of headroom
+// left under the 70,600 ceiling.
+const MEASURED_CHARS = 69_657;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

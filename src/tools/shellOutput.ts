@@ -11,14 +11,16 @@ export const SHELL_OUTPUT_CAP = 30_000;
 export const SHELL_OUTPUT_HEAD = 10_000;
 export const SHELL_OUTPUT_TAIL = 20_000;
 
-/** 134 is SIGABRT. A pipeline killed by Git Bash's own job control exits this
- *  way before its listing prints — other things can abort for other reasons, so
- *  the note names the possibility, not the cause. Shared because both the
- *  foreground result and the background wake notice need the same words. */
+/** 134 is SIGABRT. Measured 2026-12-10 (`ShellPipelineJobKeeper.test.ts`): Git
+ *  Bash aborts a `grep` that is a pipeline stage given two or more `-e`
+ *  patterns, and the job object Forge puts children in does not change the
+ *  code. Other things can abort for other reasons, so the note names what was
+ *  measured and the fix. Shared because both the foreground result and the
+ *  background wake notice need the same words. */
 const SIGABRT_EXIT = 134;
 export function sigabrtNote(code: number | null): string {
   return code === SIGABRT_EXIT
-    ? 'exit 134 is SIGABRT — a pipeline killed by Git Bash job control exits this way, so any output above may be partial. Use find_files / grep_search instead of piping a listing.'
+    ? "exit 134 is SIGABRT, so any output above may be partial. Git Bash aborts grep this way when it is a pipeline stage given several -e patterns: use one pattern (grep -E 'a|b'), or find_files / grep_search."
     : '';
 }
 const SHELL_OUTPUT_TTL_MS = 24 * 60 * 60 * 1000;

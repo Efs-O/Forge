@@ -111,24 +111,23 @@ maybe('a Git Bash pipeline: the job object is not what changes its exit code', (
     const on = await runThroughForeground(PIPE_COMMAND, true);
     const off = await runThroughForeground(PIPE_COMMAND, false);
     const throughTool = await runThroughShellTool(PIPE_COMMAND);
-    console.log(
-      `F9 multi-e → keeper ON exit ${String(on.code)} | keeper OFF exit ${String(off.code)} | shell tool exit ${String(throughTool)}\n` +
-        `  stderr: ${JSON.stringify(off.text.slice(0, 200))}`,
-    );
-    expect(on.code, `keeper ON: ${on.text}`).toBe(off.code);
-    expect(throughTool, 'the shell tool answered a different code than the spawn path').toBe(
-      on.code,
-    );
+    // The three exit codes ride along in the failure message: a divergence
+    // prints its own measurement, so the run needs no console line.
+    const measured =
+      `keeper ON exit ${String(on.code)} | keeper OFF exit ${String(off.code)} | ` +
+      `shell tool exit ${String(throughTool)} | stderr ${JSON.stringify(off.text.slice(0, 200))}`;
+    expect(on.code, `${measured}\nkeeper ON: ${on.text}`).toBe(off.code);
+    expect(
+      throughTool,
+      `the shell tool answered a different code than the spawn path: ${measured}`,
+    ).toBe(on.code);
   }, 90_000);
 
   it('the same listing through a one-pattern grep runs clean, so the arms are not vacuous', async () => {
     const on = await runThroughForeground(SINGLE_PATTERN, true);
     const off = await runThroughForeground(SINGLE_PATTERN, false);
-    console.log(
-      `F9 single-pattern → keeper ON exit ${String(on.code)} | keeper OFF exit ${String(off.code)}`,
-    );
-    expect(on.code, on.text).toBe(0);
-    expect(off.code, off.text).toBe(0);
+    expect(on.code, `keeper ON exit ${String(on.code)}: ${on.text}`).toBe(0);
+    expect(off.code, `keeper OFF exit ${String(off.code)}: ${off.text}`).toBe(0);
     expect(on.text).toContain('.test.ts');
   }, 90_000);
 });
