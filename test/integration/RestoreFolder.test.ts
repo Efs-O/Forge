@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeRestoreFileTool } from '../../src/tools/gitTools';
+import { describeRestoreCard } from '../../src/tools/restoreFolderCounts';
 import type { RegisteredTool, ToolApprovalMetadata } from '../../src/tools/ToolRegistry';
 
 /**
@@ -105,6 +106,36 @@ describe('restore_file with a folder path', () => {
         'src (folder: 3 tracked files, 3 with uncommitted changes)\n' +
         'Any uncommitted changes to these paths are discarded.',
     );
+  });
+
+  // A folder git cannot answer for — outside any repository, or a git that never
+  // returns inside `CARD_GIT_TIMEOUT_MS` — still reads as a folder, so the owner
+  // is still asked; only the two counts are missing.
+  it('shows a folder with no counts when git cannot answer', () => {
+    const outside = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(os.tmpdir(), 'forge-restore-norepo-')),
+    );
+    try {
+      fs.mkdirSync(path.join(outside, 'plain'));
+      const approval = syncApproval(makeRestoreFileTool().approval, {
+        paths: ['plain'],
+        cwd: outside,
+      });
+      expect(approval.detail).toBe(
+        'About to overwrite from git HEAD:\nplain (folder)\n' +
+          'Any uncommitted changes to these paths are discarded.',
+      );
+      expect(approval.clankerStop).toBe(true);
+      // The card's own flag, which is what that stop is built from.
+      expect(describeRestoreCard('HEAD', ['plain'], outside)).toEqual({
+        detail:
+          'About to overwrite from git HEAD:\nplain (folder)\n' +
+          'Any uncommitted changes to these paths are discarded.',
+        folder: true,
+      });
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it('leaves a single-file card as it was and Clanker answering it', async () => {

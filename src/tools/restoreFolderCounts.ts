@@ -27,12 +27,24 @@ export interface RestoreCard {
   folder: boolean;
 }
 
+/**
+ * How long one git call may take before the card gives up on the counts, in ms.
+ * The card is built synchronously on the extension host's only thread, so an
+ * unbounded git (a stuck credential helper, a network drive, a huge repository)
+ * would freeze the host with nothing the owner could do about it.
+ */
+const CARD_GIT_TIMEOUT_MS = 5_000;
+
 function runGitForCard(repoRoot: string, args: readonly string[], maxBuffer: number): string {
   return execFileSync('git', [...args], {
     cwd: repoRoot,
     encoding: 'utf8',
     windowsHide: true,
     maxBuffer,
+    timeout: CARD_GIT_TIMEOUT_MS,
+    // No inherited stdin: a child that reads it could sit there forever, and the
+    // card has no thread to spare. Same shape as the other sync git call in src.
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
 }
 
