@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorCode } from '../../src/util/errorCode';
+import { errorCode, isMissingPath } from '../../src/util/errorCode';
 
 describe('errorCode', () => {
   it('returns the string code of an Error that carries one', () => {
@@ -41,5 +41,18 @@ describe('errorCode', () => {
       errno: -21,
     });
     expect(errorCode(err)).toBe('EISDIR');
+  });
+});
+
+describe('isMissingPath', () => {
+  it('reads ENOENT and the POSIX ENOTDIR (a path under a file) as missing', () => {
+    expect(isMissingPath({ code: 'ENOENT' })).toBe(true);
+    expect(isMissingPath({ code: 'ENOTDIR' })).toBe(true);
+  });
+
+  it('keeps every other failure a failure', () => {
+    expect(isMissingPath({ code: 'EACCES' })).toBe(false);
+    expect(isMissingPath({ code: 'EPERM' })).toBe(false);
+    expect(isMissingPath(new Error('no code'))).toBe(false);
   });
 });

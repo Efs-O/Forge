@@ -19,3 +19,13 @@ export function errorCode(err: unknown): string | undefined {
     ? err.code
     : undefined;
 }
+
+/**
+ * True when a filesystem call failed because the path does not exist. POSIX
+ * reports a path under a file (`a/b` where `a` is a file) as `ENOTDIR`, where
+ * Windows reports `ENOENT`; both mean "nothing is there".
+ */
+export function isMissingPath(err: unknown): boolean {
+  const code = errorCode(err);
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}

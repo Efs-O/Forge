@@ -9,7 +9,7 @@ import {
   parseCommittedManifest,
 } from './CheckpointManifest';
 import { fingerprintMemoryState } from './MemoryCheckpointState';
-import { errorCode } from '../util/errorCode';
+import { isMissingPath } from '../util/errorCode';
 
 /** Refuse a target whose path text sits inside the workspace but whose real
  *  route does not: a folder the turn replaced with a link to somewhere else
@@ -48,7 +48,7 @@ async function removeCheckpointTarget(target: string): Promise<void> {
   try {
     stat = await fs.promises.lstat(target);
   } catch (err) {
-    if (errorCode(err) === 'ENOENT') return;
+    if (isMissingPath(err)) return;
     throw err;
   }
   if (stat.isSymbolicLink()) await fs.promises.unlink(target);
@@ -60,7 +60,7 @@ async function isExistingDirectory(target: string): Promise<boolean> {
     const stat = await fs.promises.lstat(target);
     return stat.isDirectory() && !stat.isSymbolicLink();
   } catch (err) {
-    if (errorCode(err) === 'ENOENT') return false;
+    if (isMissingPath(err)) return false;
     throw err;
   }
 }
@@ -69,7 +69,7 @@ async function lstatOrNull(target: string): Promise<fs.Stats | undefined> {
   try {
     return await fs.promises.lstat(target);
   } catch (err) {
-    if (errorCode(err) === 'ENOENT') return undefined;
+    if (isMissingPath(err)) return undefined;
     throw err;
   }
 }

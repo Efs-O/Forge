@@ -3,7 +3,7 @@ import * as path from 'path';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { fromManifestPath, toManifestPath } from './CheckpointManifest';
-import { errorCode } from '../util/errorCode';
+import { errorCode, isMissingPath } from '../util/errorCode';
 
 const log = getLogger();
 
@@ -115,7 +115,7 @@ async function walkTarget(
   try {
     stat = await fs.promises.lstat(absolute);
   } catch (err) {
-    if (errorCode(err) === 'ENOENT') return;
+    if (isMissingPath(err)) return;
     throw err;
   }
   const relativePath = toManifestPath(path.relative(root, absolute));
