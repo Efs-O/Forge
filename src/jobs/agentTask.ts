@@ -77,6 +77,10 @@ export interface AgentTaskDeps {
     config: () => GpuGateConfig | undefined;
     model: (name: string) => ModelConfig | undefined;
     loadedModels: () => readonly ModelConfig[];
+    /** The model a chat that pins none runs on (`config.active_model`): the
+     *  slot check needs it to work out which model server each running chat is
+     *  on, so a job on one engine does not wait for chats on another. */
+    activeModel?: () => string | undefined;
     signal?: () => AbortSignal;
     probe?: (signal?: AbortSignal) => Promise<GpuInfo[]>;
     wait?: (ms: number, signal?: AbortSignal) => Promise<void>;

@@ -29,6 +29,7 @@ import type { AgentSender, AgentSenderMetadata } from '../agentMesh/links/chatAg
 import type {
   InboundAgentSelection,
   InboundAgentTarget,
+  InboundChatRoomCheck,
 } from '../agentMesh/links/inboundAgentRouting';
 import {
   PendingAgentReplies,
@@ -100,6 +101,7 @@ export interface AgentInboundAdmissionDeps {
   resolveInboundAgent?: (
     sender: AgentSender,
     selection: InboundAgentSelection,
+    requireRoom?: InboundChatRoomCheck,
   ) => Promise<InboundAgentTarget>;
   showAlsoLinkedNotice?: (conversationId: string, message: string) => void;
   pendingReplies?: PendingAgentReplies;
@@ -110,13 +112,22 @@ export interface AgentInboundAdmissionDeps {
   /** Resolve the Forge chat that will receive an accepted agent message. */
   resolveChatTarget?: (from: string, selection: ChatTargetSelection) => ChatTargetResult;
   /**
-   * Why a `--new` message could not open a chat, as counts per reason; EMPTY
-   * when one can be opened. Asked BEFORE the message is accepted, because the
-   * 202 is the last thing the caller can see: without the pre-flight an
-   * undeliverable `--new` is accepted, then silently dropped in `drain()`.
-   * Absent ⇒ no pre-flight (the failure is only reported afterwards).
+   * Why this agent action may not start a turn right now, each reason as the
+   * whole sentence the sender reads: the open-tab cap for a `--new`, and the
+   * model server already running as many chats as it serves at once
+   * (`agentMesh/bus/laneCap.ts`). EMPTY when the action may proceed. Asked
+   * BEFORE the message is accepted, because the 202 is the last thing the
+   * caller can see: without the pre-flight an undeliverable `--new` is
+   * accepted, then silently dropped in `drain()`. A chat that is already
+   * running (`targetConversationId`) only queues, so it answers EMPTY for that
+   * chat. Absent ⇒ no pre-flight (the failure is only reported afterwards).
    */
-  chatCapBlockers?: (options?: { activate?: boolean }) => string[];
+  chatCapBlockers?: (options?: {
+    activate?: boolean;
+    newChat?: boolean;
+    targetConversationId?: string;
+    model?: string;
+  }) => string[] | Promise<string[]>;
   /**
    * `--new`: open, pin, arm Clanker, and name the chat now, so the 202 can name the chat its
    * message will run in, and a pin that fails can be answered 409 with that

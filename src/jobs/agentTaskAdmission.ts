@@ -8,6 +8,7 @@ import type { ExternalTurnHold } from '../backend/SharedRuntimeRegistry';
 import type { ModelConfig } from '../config/types';
 import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import { gpuGateReason } from './gpuIdleGate';
+import { modelDemandOnSameServer } from '../agentMesh/bus/laneCap';
 // Type-only on purpose: `agentTask.ts` imports this module at runtime, so a
 // plain import of `AgentTaskDeps` back would be a real cycle
 // (`scripts/check-cycles.mjs` skips type-only imports).
@@ -44,8 +45,32 @@ export interface StartNowOptions {
   /** Streaming remains true during ask_user, but that wait has no model demand.
    *  Defaults to `streamingConversationIds`. */
   modelDemandConversationIds?: readonly string[] | undefined;
+  /** Only the chats running on THIS job model's server count against its
+   *  serving slots; absent means every model-demand chat counts. A job on the
+   *  3060 model must not wait because two chats are running on the df2 engine
+   *  (docs/plans/LANE_CAP_PLAN.md rev 2). The "another model is in use" wait
+   *  above is deliberately not scoped: it still waits out a chat on any other
+   *  loaded model. */
+  sameServerModelDemandConversationIds?: readonly string[] | undefined;
   /** Do not infer a shared server's spare slots from config if its status is unknown. */
   requireVerifiedSharedSlots?: boolean;
+}
+
+/** The two running-chat lists the slot check reads, from the one the caller
+ *  supplies: every chat with model demand (the "another model is in use" wait,
+ *  which is deliberately not scoped to a server), and the subset of those that
+ *  run on the job model's own server (the serving-slot gate). A caller that
+ *  cannot tell which server a chat is on supplies no scoped list, and gets the
+ *  conservative answer: every chat counts. */
+function demandLists(options: StartNowOptions): {
+  modelDemand: readonly string[];
+  sameServerDemand: readonly string[];
+} {
+  const modelDemand = options.modelDemandConversationIds ?? options.streamingConversationIds;
+  return {
+    modelDemand,
+    sameServerDemand: options.sameServerModelDemandConversationIds ?? modelDemand,
+  };
 }
 
 /**
@@ -63,10 +88,10 @@ export function canStartNow(options: StartNowOptions): { start: boolean; reason:
     externalHolds,
     requireVerifiedSharedSlots,
   } = options;
-  const modelDemandConversationIds = options.modelDemandConversationIds ?? streamingConversationIds;
+  const { modelDemand, sameServerDemand } = demandLists(options);
   const streaming = sharedSlots
-    ? Math.max(sharedSlots.inFlight, modelDemandConversationIds.length)
-    : modelDemandConversationIds.length;
+    ? Math.max(sharedSlots.inFlight, sameServerDemand.length)
+    : sameServerDemand.length;
   const others = pool.loadedModelsExcept(jobModel);
 
   // Hard wait: its own chat is busy (two turns in one conversation interleave).
@@ -74,7 +99,7 @@ export function canStartNow(options: StartNowOptions): { start: boolean; reason:
     return { start: false, reason: 'its own conversation is streaming' };
   }
   // Do not unload another model during a chat turn or load a job model beside it.
-  if (others.length > 0 && modelDemandConversationIds.length > 0) {
+  if (others.length > 0 && modelDemand.length > 0) {
     return { start: false, reason: `another model (${others.join(', ')}) is in use` };
   }
   // Hard wait: a chat is holding a managed server this job would have to
@@ -91,10 +116,12 @@ export function canStartNow(options: StartNowOptions): { start: boolean; reason:
   }
   const baseModel = jobModel.split('@')[0];
   const sameModelHeld = externalHolds?.some((hold) => hold.model === baseModel) ?? false;
+  // Scoped like the slot count below: a chat on another model's server does not
+  // make this job's serving capacity unverifiable, so it must not defer it.
   if (
     requireVerifiedSharedSlots &&
     !sharedSlots &&
-    (modelDemandConversationIds.length > 0 || sameModelHeld)
+    (sameServerDemand.length > 0 || sameModelHeld)
   ) {
     return {
       start: false,
@@ -305,6 +332,19 @@ async function capacitySlotReason(
   gpuModel: ModelConfig | undefined,
   status: ReturnType<HostActivity['status']>,
 ): Promise<string | undefined> {
+  // The slot count is per model server: two chats on the df2 engine leave a job
+  // on the 3060 model alone. Without the gate's model resolution there is
+  // nothing to scope the count by, so it counts every chat, as it always did.
+  const gate = deps.gpuGate;
+  const sameServerDemand = gate
+    ? modelDemandOnSameServer({
+        resolveModel: gate.model,
+        conversations: status.conversations,
+        ids: status.modelDemandConversationIds,
+        model: task.jobModel,
+        defaultModel: gate.activeModel?.(),
+      })
+    : status.modelDemandConversationIds;
   const slot = canStartNow({
     jobModel: task.jobModel,
     ownConversationId: task.jobFile.state.conversation_id,
@@ -313,6 +353,7 @@ async function capacitySlotReason(
     sharedSlots: slots,
     externalHolds: deps.externalTurnHolds(),
     modelDemandConversationIds: status.modelDemandConversationIds,
+    sameServerModelDemandConversationIds: sameServerDemand,
     requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
   });
   // Only a recent conversation can hold the job back; read which ones are

@@ -39,7 +39,40 @@ import { newChatLoadRefusal } from './messageChatApproval';
 import { localSend } from './messageChatLocalSend';
 import { peerNew, peerSend, peerSteer, peerView } from './messageChatPeerActions';
 import type { PeerContext } from './messageChatPeers';
+import { laneCapRefusal } from '../agentMesh/bus/laneCap';
 import type { MessageChatCall, MessageChatRequest, MessageChatUniverse } from './messageChatCall';
+
+/** The model a message to (or opening of) a chat would run on: that chat's own
+ *  model, this window's active model when the chat pins none, and nothing when
+ *  neither says — which means there is no server to charge. */
+function chatModel(call: MessageChatCall, model?: string): string | undefined {
+  return model ?? call.getConfig?.().active_model ?? undefined;
+}
+
+/** The running-chat cap for an action that would start a turn in this window:
+ *  the refusal when the model's server already runs as many chats as it serves
+ *  at once (`agentMesh/bus/laneCap.ts`), else undefined. A target that is
+ *  already running only queues, so it is let through without asking the peers.
+ *  A chat opened in another window is checked by that window's own admission
+ *  route, so a `window:` `new` never pays for a read here. */
+async function laneRoomRefusal(
+  call: MessageChatCall,
+  model: string | undefined,
+  targetId?: string,
+): Promise<string | undefined> {
+  const config = call.getConfig?.();
+  if (!config || model === undefined) return undefined;
+  const refusal = await laneCapRefusal({
+    config,
+    model,
+    local: call.status,
+    peerContext: call.peerContext(),
+    discover: call.listPeers,
+    ...(call.signal ? { signal: call.signal } : {}),
+    ...(targetId === undefined ? {} : { targetId }),
+  });
+  return refusal ? `Error: ${refusal}` : undefined;
+}
 
 /** Only id references are portable across windows; tabs and titles are local. */
 function peerOf(call: MessageChatCall, ref: string | undefined): Promise<PeerTarget> {
@@ -229,6 +262,8 @@ export async function runMessageChatNewAction(call: MessageChatCall): Promise<st
       ...(pinModel ? { pinModel } : {}),
     });
   }
+  const laneRefusal = await laneRoomRefusal(call, chatModel(call, pinModel));
+  if (laneRefusal) return laneRefusal;
   return call.actions.createNewChat({
     ...call.base,
     message: workerMessage,
@@ -263,6 +298,12 @@ export async function runMessageChatSteerAction(call: MessageChatCall): Promise<
       });
     return await unmatchedPeerRefusal(call, peer);
   }
+  const steerLaneRefusal = await laneRoomRefusal(
+    call,
+    chatModel(call, resolution.chat.model),
+    resolution.chat.id,
+  );
+  if (steerLaneRefusal) return steerLaneRefusal;
   return call.actions.steer({
     ...call.base,
     message: steerMessage,
@@ -297,6 +338,12 @@ export async function runMessageChatSendAction(call: MessageChatCall): Promise<s
       );
     return call.say(await unmatchedPeerRefusal(call, peer));
   }
+  const sendLaneRefusal = await laneRoomRefusal(
+    call,
+    chatModel(call, resolution.chat.model),
+    resolution.chat.id,
+  );
+  if (sendLaneRefusal) return call.say(sendLaneRefusal);
   return await localSend({
     ...call.base,
     message: call.parsed.message,

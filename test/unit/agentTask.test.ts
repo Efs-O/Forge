@@ -299,6 +299,36 @@ describe('canStartNow', () => {
     ).toMatchObject({ start: false });
   });
 
+  it('does not count chats on another model server against its own slots (lane-cap rev 2)', () => {
+    // Two chats run on the df2 engine; this job wants the 3060 model, whose own
+    // server has one slot and is idle. The scoped list is what says so.
+    const pool = fakePool(['qwen'], 1);
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: ['df2-chat-1', 'df2-chat-2'],
+        modelDemandConversationIds: ['df2-chat-1', 'df2-chat-2'],
+        sameServerModelDemandConversationIds: [],
+      }),
+    ).toMatchObject({ start: true });
+  });
+
+  it('waits when the chats on its OWN server fill its slots', () => {
+    const pool = fakePool(['qwen'], 1);
+    expect(
+      canStartNow({
+        jobModel: 'qwen',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: ['df2-chat-1', 'qwen-chat'],
+        modelDemandConversationIds: ['df2-chat-1', 'qwen-chat'],
+        sameServerModelDemandConversationIds: ['qwen-chat'],
+      }),
+    ).toMatchObject({ start: false, reason: 'all 1 parallel slot(s) are streaming' });
+  });
+
   it('uses verified external serving slots across Forge windows', () => {
     const pool = fakePool([], 1);
     expect(
@@ -346,6 +376,25 @@ describe('canStartNow', () => {
         sharedSlots: { capacity: 2, inFlight: 1 },
         externalHolds: [],
         modelDemandConversationIds: ['live-chat'],
+        requireVerifiedSharedSlots: true,
+      }),
+    ).toMatchObject({ start: true });
+  });
+
+  it('is not held by the verified-slots check when the active turns are on another server', () => {
+    // A cold 3060 Strata job: its own server answers nothing, so `sharedSlots`
+    // is undefined and its capacity has to come from config. Two chats run on
+    // the df2 engine — none on this job's server — so there is no serving
+    // capacity here that a live turn could make unverifiable.
+    const pool = fakePool(['strata'], 2);
+    expect(
+      canStartNow({
+        jobModel: 'strata',
+        ownConversationId: null,
+        pool,
+        streamingConversationIds: ['df2-chat-1', 'df2-chat-2'],
+        modelDemandConversationIds: ['df2-chat-1', 'df2-chat-2'],
+        sameServerModelDemandConversationIds: [],
         requireVerifiedSharedSlots: true,
       }),
     ).toMatchObject({ start: true });

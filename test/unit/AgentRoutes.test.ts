@@ -693,8 +693,12 @@ describe('routes', () => {
       token: TOKEN,
       configuredModels: () => ['alpha', 'beta'],
       chatCapBlockers: (options) => {
-        expect(options).toEqual({ activate: true });
-        return ['7 running a turn', '5 bound to a remote chat'];
+        // A `--new` asks for both: the tab it needs, and the model its chat would
+        // run on, so the answer can charge the new chat to that model's server.
+        expect(options).toEqual({ activate: true, newChat: true });
+        return [
+          'Forge cannot open a new chat — 7 running a turn, 5 bound to a remote chat. Close or archive a chat in that window, then send again. This message was not queued.',
+        ];
       },
     });
     routes.setEnabled(true);
@@ -812,7 +816,9 @@ describe('routes', () => {
       inbox: stubInbox(),
       token: TOKEN,
       configuredModels: () => ['alpha', 'beta'],
-      chatCapBlockers: () => ['7 running a turn'],
+      chatCapBlockers: () => [
+        'Forge cannot open a new chat — 7 running a turn. Close or archive a chat in that window, then send again. This message was not queued.',
+      ],
       openBusChat: async () => {
         opened++;
         return { ok: true, id: 'x', title: 'x' };

@@ -268,6 +268,18 @@ function createPendingReplyRecovery(
   };
 }
 
+/** A board wake goes into the chat like any message; a refused delivery throws. */
+function boardWakeDelivery(
+  getSidebar: () => SidebarMessagingTarget,
+): (conversationId: string, text: string) => Promise<void> {
+  return (conversationId, text) =>
+    getSidebar()
+      .deliverChatMessage(text, conversationId)
+      .then((result) => {
+        if (result.kind === 'refused') throw new Error(result.error);
+      });
+}
+
 /** Mount inbox and agent messaging; defer sidebar-dependent recovery until the provider is available. */
 export function setupAgentMessaging(
   context: vscode.ExtensionContext,
@@ -347,14 +359,10 @@ export function setupAgentMessaging(
       pendingReplies,
       askRuntime,
       getRemoteRuntime,
+      getSelfWindow: () => selfWindow.current,
       rememberClaudeReopen: (sessionId) => rememberClaudeReopen(context.workspaceState, sessionId),
       isFocused: () => vscode.window.state.focused,
-      deliverBoardWake: (conversationId, text) =>
-        getSidebar()
-          .deliverChatMessage(text, conversationId)
-          .then((result) => {
-            if (result.kind === 'refused') throw new Error(result.error);
-          }),
+      deliverBoardWake: boardWakeDelivery(getSidebar),
     }),
     senderIsLive: (sender) =>
       sender.kind === 'claude' ? claudeSessionIsLive(sender.sessionId) : sender.kind === 'codex',

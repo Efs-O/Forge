@@ -29,6 +29,7 @@ import type { AgentLink, AgentSender, AgentKind } from '../agentMesh/links/chatA
 import type {
   InboundAgentSelection,
   InboundAgentTarget,
+  InboundChatRoomCheck,
 } from '../agentMesh/links/inboundAgentRouting';
 import type { StructuredAnswer } from '../util/questionAnswers';
 import type { RecoveryReplyRoute } from '../agentMesh/links/pendingAgentReplies';
@@ -121,6 +122,7 @@ export interface HostAgentRouting {
   routeInboundAgent(
     sender: AgentSender,
     selection: InboundAgentSelection,
+    requireRoom?: InboundChatRoomCheck,
   ): Promise<InboundAgentTarget>;
   getAgentLink(conversationId: string, kind: AgentKind): AgentLink | undefined;
   askAgent: AskAgentFacadeHandler;

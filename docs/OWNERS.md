@@ -243,6 +243,8 @@ overlaps with an existing owner, extend the owner instead.
 | `message_chat` cross-window send/steer/new/view | `src/tools/messageChatPeerActions.ts` |
 | Bounded peer HTTP transport (one deadline, uncertain answers) | `src/agentMesh/bus/peerHttp.ts` |
 | This window's own bus identity (window id, bus root) | `src/agentMesh/bus/selfWindow.ts` |
+| Running-chat cap per model server (count the chats one model server runs, its capacity from Strata or `n_parallel`, refusal text) | `src/agentMesh/bus/laneCap.ts` |
+| The agent routes' one capacity pre-flight (tab cap for a `--new`, then the running-chat cap for the model the action runs on) | `src/vscode/agentBusCapacity.ts` |
 | `AgentRoutesDeps` + `AgentRelayResult` (the route dependency contract) | `src/backend/agentRoutesDeps.ts` |
 | Copilot one-shot CLI argv and output parsing | `src/cliAgents/adapters/copilotAdapter.ts` |
 | Antigravity (`agy`) one-shot CLI argv and JSON output parsing | `src/cliAgents/adapters/antigravityAdapter.ts` |

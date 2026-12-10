@@ -2,6 +2,7 @@ import type { AgentSender } from '../agentMesh/links/chatAgentLinks';
 import {
   formatAlsoLinkedNotice,
   InboundAgentChatNotOpenError,
+  type InboundChatChoice,
 } from '../agentMesh/links/inboundAgentRouting';
 import type { InboxMessageOptions, ChatTargetResult } from '../agentMesh/bus/agentInbox';
 import type { AgentRoutesDeps } from './agentRoutesDeps';
@@ -13,8 +14,8 @@ import { foldDrivePath } from '../util/drivePath';
 
 /** What inbound admission reads: the chat-targeting and chat-opening handles,
  *  the pending-reply record a linked sender's message earns, the busy check the
- *  receipt wording depends on, and the notices around them. `requireCapacity`
- *  below takes only the one member it reads. */
+ *  receipt wording depends on, and the notices around them. `requireRoom` below
+ *  takes only the one member it reads. */
 export type InboundAdmissionDeps = Pick<
   AgentRoutesDeps,
   | 'armBusChat'
@@ -66,17 +67,48 @@ async function resolveInboundAgentRoute(
   if (messageOptions.toRunning && (!running || !running.ok))
     throw new AgentRouteHttpError(409, running?.error ?? 'Forge chat targeting is unavailable');
   try {
-    return await resolveInboundAgent(sender, {
-      ...(messageOptions.conversationId ? { conversationId: messageOptions.conversationId } : {}),
-      ...(running?.ok ? { runningConversationId: running.conversationId } : {}),
-      ...(messageOptions.newChat ? { newChat: true } : {}),
-      ...(messageOptions.workFolder ? { workFolder: messageOptions.workFolder } : {}),
-    });
+    return await resolveInboundAgent(
+      sender,
+      {
+        ...(messageOptions.conversationId ? { conversationId: messageOptions.conversationId } : {}),
+        ...(running?.ok ? { runningConversationId: running.conversationId } : {}),
+        ...(messageOptions.newChat ? { newChat: true } : {}),
+        ...(messageOptions.workFolder ? { workFolder: messageOptions.workFolder } : {}),
+      },
+      // The room question travels WITH the routing: the router asks it for the
+      // chat it has settled on, right before it creates, restores, links or
+      // persists anything. Checking here instead would be after those side
+      // effects, and the refusal says "Nothing was opened or queued".
+      (chat) => requireRoom(deps, roomQuestion(messageOptions, chat)),
+    );
   } catch (error) {
     if (error instanceof InboundAgentChatNotOpenError)
       throw new AgentRouteHttpError(404, error.message);
     throw error;
   }
+}
+
+/** What may start a turn right now, as one side asks it: a chat that will be
+ *  created, or the chat the routing chose. */
+interface RoomQuestion {
+  activate?: boolean;
+  newChat?: boolean;
+  targetConversationId?: string;
+  model?: string;
+}
+
+/** The room question for one chat. A chat that will be created needs a tab, and
+ *  charges the model `--model` names (or this window's active model). An
+ *  existing chat charges the model `--model` switches it to, else the model it
+ *  pins: `resolveSubmissionConversation` applies `--model` to the target before
+ *  the turn starts, so counting the chat's own model would let a full server
+ *  take a third turn, and would refuse a switch to a server with room. */
+function roomQuestion(messageOptions: InboxMessageOptions, chat: InboundChatChoice): RoomQuestion {
+  if (chat.newChat) return newChatRoom(messageOptions);
+  return {
+    targetConversationId: chat.conversationId,
+    ...(messageOptions.model ? { model: messageOptions.model } : {}),
+  };
 }
 
 async function admitLinkedSenderMessage(
@@ -87,7 +119,10 @@ async function admitLinkedSenderMessage(
 ): Promise<InboundAdmissionResult> {
   if (!deps.resolveInboundAgent || !deps.pendingReplies)
     throw new AgentRouteHttpError(404, 'inbound agent links are unavailable in this window');
-  if (messageOptions.newChat && deps.chatCapBlockers) requireCapacity(deps, true);
+  // No room check here: `resolveInboundAgentRoute` carries one into the routing,
+  // which asks it before it opens, restores or links a chat. A `--new` is not
+  // special any more — a routing that opens a chat without `--new` (an active
+  // chat that already links another session of this kind) is charged the same.
   const routed = await resolveInboundAgentRoute(
     from,
     sender,
@@ -154,11 +189,15 @@ export async function admitInboundMessage(options: {
     });
     if (!resolved.ok) throw new AgentRouteHttpError(resolved.status ?? 404, resolved.error);
     target = resolved;
+    await requireRoom(
+      deps,
+      roomQuestion(messageOptions, { conversationId: target.conversationId }),
+    );
     messageOptions = { ...messageOptions, targetConversationId: target.conversationId };
   } else if (messageOptions.conversationId || messageOptions.toRunning) {
     throw new AgentRouteHttpError(400, 'Forge chat targeting is unavailable in this window');
   }
-  if (messageOptions.newChat && deps.chatCapBlockers) requireCapacity(deps, true);
+  if (messageOptions.newChat) await requireRoom(deps, newChatRoom(messageOptions));
   // A `--new` that this window can open right now: doing it here is what lets
   // the 202 name the chat, and lets a pin failure answer 409 with that chat's
   // id while nothing was queued — the same order `message_chat action=new` uses
@@ -188,11 +227,31 @@ export async function admitInboundMessage(options: {
   return { messageOptions, ...(target ? { target } : {}) };
 }
 
-function requireCapacity(deps: Pick<AgentRoutesDeps, 'chatCapBlockers'>, activate: boolean): void {
-  const blockers = deps.chatCapBlockers?.({ activate }) ?? [];
-  if (blockers.length > 0)
-    throw new AgentRouteHttpError(
-      409,
-      `Forge cannot open a new chat — ${blockers.join(', ')}. Close or archive a chat in that window, then send again. This message was not queued.`,
-    );
+/** The room question for a `--new`: the tab it needs, and the model its chat
+ *  would run on, so the answer can charge the new chat to that model's server. */
+function newChatRoom(messageOptions: InboxMessageOptions): {
+  activate: true;
+  newChat: true;
+  model?: string;
+} {
+  return {
+    activate: true,
+    newChat: true,
+    ...(messageOptions.model ? { model: messageOptions.model } : {}),
+  };
+}
+
+/** Refuse an agent action that cannot get a chat to run in: the window is out
+ *  of tabs, or the model server the turn would run on already runs as many
+ *  chats as it serves at once (`agentMesh/bus/laneCap.ts`). Each blocker is the
+ *  whole sentence the sender reads, so nothing here wraps it. A chat that is
+ *  already running only queues behind its turn, so it asks for room by id and
+ *  the answer comes back empty. */
+async function requireRoom(
+  deps: Pick<AgentRoutesDeps, 'chatCapBlockers'>,
+  options: RoomQuestion,
+): Promise<void> {
+  if (!deps.chatCapBlockers) return;
+  const blockers = await deps.chatCapBlockers(options);
+  if (blockers.length > 0) throw new AgentRouteHttpError(409, blockers.join(' '));
 }

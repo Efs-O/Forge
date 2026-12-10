@@ -65,6 +65,9 @@ describe('a sender chat and Clanker', () => {
     expect(state.resolveInboundAgent).toHaveBeenCalledWith(
       sender,
       expect.objectContaining({ newChat: true }),
+      // The room check travels with the selection: the routing asks it for the
+      // chat it settles on, before it opens, restores, links or persists.
+      expect.any(Function),
     );
     expect(admitted.target?.conversationId).toBe('chat-opened-by-new');
   });

@@ -47,6 +47,9 @@ function hostStatus(
     ],
     requestChains: [],
     streamingConversationIds: options.running ?? [],
+    // A streaming chat has model demand unless it is parked on a question, and
+    // the running-chat cap counts demand, not streaming.
+    modelDemandConversationIds: options.running ?? [],
   });
 }
 
@@ -837,5 +840,77 @@ describe('message_chat tool contract and handler', () => {
     await expect(tool.handler({ action: 'list' }, context())).resolves.toContain(
       'Open it and retry',
     );
+  });
+});
+
+describe('message_chat and the per-model-server running-chat cap', () => {
+  /** The sender chat and `running` both run on `strata-flash`, whose entry says
+   *  the engine serves two chats at once, so a third one is refused. */
+  const capConfig = {
+    active_model: 'strata-flash',
+    llama_server: { n_parallel: 4 },
+    permissions: { chats: { new_chat: true, steer: true } },
+    models: [
+      {
+        name: 'strata-flash',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8091/v1',
+        n_parallel: 2,
+      },
+      {
+        name: 'other-engine',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8094/v1',
+        n_parallel: 2,
+      },
+    ],
+  } as ForgeConfig;
+
+  const capRefusal =
+    'Error: The model server for strata-flash (http://127.0.0.1:8091) is already running 2 chats, ' +
+    'as many as it serves at once (2): "Sender" (sender), "Bug hunt" (running). ' +
+    'Nothing was opened or queued; send again when one of them finishes.';
+
+  function capped(running = ['sender', 'running']) {
+    const sidebar = makeSidebar(hostStatus({ running }));
+    const tool = makeMessageChatTool({ getSidebar: () => sidebar, getConfig: () => capConfig });
+    return { tool, sidebar };
+  }
+
+  it('refuses new at the cap and opens no chat', async () => {
+    const { tool, sidebar } = capped();
+    const result = await tool.handler({ action: 'new', message: 'Start here.' }, context());
+    expect(result).toBe(capRefusal);
+    expect(sidebar.createConversation).not.toHaveBeenCalled();
+  });
+
+  it('refuses a send to an idle chat at the cap and delivers nothing', async () => {
+    const { tool, sidebar } = capped();
+    const result = String(
+      await tool.handler({ action: 'send', to: 'idle', message: 'Review this.' }, context()),
+    );
+    expect(result).toBe(capRefusal);
+    expect(sidebar.deliverChatMessage).not.toHaveBeenCalled();
+  });
+
+  it('refuses a steer to an idle chat at the cap and interrupts nothing', async () => {
+    const { tool, sidebar } = capped();
+    const result = String(
+      await tool.handler({ action: 'steer', to: 'idle', message: 'Stop and do this.' }, context()),
+    );
+    expect(result).toBe(capRefusal);
+    expect(sidebar.deliverChatMessage).not.toHaveBeenCalled();
+  });
+
+  it('still delivers a send to a chat that is already running', async () => {
+    const { tool, sidebar } = capped();
+    await tool.handler({ action: 'send', to: 'running', message: 'One more thing.' }, context());
+    expect(sidebar.deliverChatMessage).toHaveBeenCalledOnce();
+  });
+
+  it('opens a new chat while the server has a slot free', async () => {
+    const { tool, sidebar } = capped(['sender']);
+    await tool.handler({ action: 'new', message: 'Start here.' }, context());
+    expect(sidebar.createConversation).toHaveBeenCalledOnce();
   });
 });

@@ -223,20 +223,23 @@ function buildSessionStateMethods(
     getModelDemandConversationIds: () => agentLoop.getModelDemandIds(),
     getSessionActiveMs: (conversation) => agentLoop.getSessionActiveMs(conversation),
     capBlockers: (options) => tabs.capBlockers(options),
-    routeInboundAgent: async (sender, selection) => {
-      const result = resolveInboundAgentTarget({
-        sidebar: deps.getSidebar(),
-        sender,
-        selection,
-        ...(deps.workspaceRoot ? { workspaceRoot: deps.workspaceRoot } : {}),
-        createChat: () =>
-          tabs.create({
-            activate: false,
-            ...(selection.workFolder ? { workFolder: selection.workFolder } : {}),
-          }),
-        restoreChat: (id) => tabs.restore(id, { activate: true }),
-        persist: deps.persistSession,
-      });
+    routeInboundAgent: async (sender, selection, requireRoom) => {
+      const result = await resolveInboundAgentTarget(
+        {
+          sidebar: deps.getSidebar(),
+          sender,
+          selection,
+          ...(deps.workspaceRoot ? { workspaceRoot: deps.workspaceRoot } : {}),
+          createChat: () =>
+            tabs.create({
+              activate: false,
+              ...(selection.workFolder ? { workFolder: selection.workFolder } : {}),
+            }),
+          restoreChat: (id) => tabs.restore(id, { activate: true }),
+          persist: deps.persistSession,
+        },
+        requireRoom,
+      );
       deps.postSessionSync();
       return result;
     },

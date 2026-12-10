@@ -27,6 +27,8 @@ import type { RemoteRuntime } from '../remote/RemoteRuntime';
 import { executeWindowReloadCommand } from './windowReload';
 import { MAX_VIEW_COUNT, parseViewCount } from '../remote/RemoteTranscriptView';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
+import { capacityBlockers } from './agentBusCapacity';
+import type { SelfWindow } from '../agentMesh/bus/selfWindow';
 import {
   busModelIds,
   exchangeConversationFromLedger,
@@ -63,6 +65,8 @@ export interface AgentRouteDepsHosts {
   reloadWindow?(): Promise<void>;
   isFocused(): boolean;
   deliverBoardWake?: (conversationId: string, text: string) => Promise<void>;
+  /** This window's bus address, for counting the peer windows' running chats. */
+  getSelfWindow?: () => SelfWindow | undefined;
 }
 
 /** The window's own link holder for a session id, proven against the facade —
@@ -300,6 +304,10 @@ function buildChatsReport(hosts: AgentRouteDepsHosts, windowId: string): ChatsRe
   const report = (refs: ReturnType<typeof chatRefs>, closed: boolean): ChatsReport['chats'] =>
     refs.map((chat) => {
       const epoch = epochs.get(chat.id);
+      // A chat that pins none runs on this window's active model, and a peer
+      // counting its chats has to be told that: without it an unpinned running
+      // chat would charge no server, and the running-chat cap would miss it.
+      const model = chat.model ?? hosts.getConfig().active_model ?? undefined;
       return {
         id: chat.id,
         title: chat.title,
@@ -307,7 +315,7 @@ function buildChatsReport(hosts: AgentRouteDepsHosts, windowId: string): ChatsRe
         closed,
         awaitingApproval: !closed && blocksApproval(chat.id),
         ...(epoch === undefined ? {} : { userIntentEpoch: epoch }),
-        ...(chat.model ? { model: chat.model } : {}),
+        ...(model ? { model } : {}),
       };
     });
   return {
@@ -494,7 +502,8 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
         .conversations.some(
           (conversation) => conversation.id === conversationId && !conversation.archived,
         ),
-    resolveInboundAgent: (sender, selection) => getFacade().routeInboundAgent(sender, selection),
+    resolveInboundAgent: (sender, selection, requireRoom) =>
+      getFacade().routeInboundAgent(sender, selection, requireRoom),
     showAlsoLinkedNotice: (conversationId, message) =>
       getFacade().showConversationNotice(conversationId, message),
     dropRecoveryReplyRoute: (conversationId) =>
@@ -546,10 +555,10 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
       prepareReloadRoute(hosts, from, conversationId, force),
     ...(rememberClaudeReopen ? { rememberClaudeReopen } : {}),
     reloadWindow: hosts.reloadWindow ?? executeWindowReloadCommand,
-    // A `--new` message needs a tab to exist. Ask the sidebar NOW whether one
-    // could be opened, so the route can answer 409 with the reasons instead of
-    // answering 202 and dropping the message in `drain()`.
-    chatCapBlockers: (options) => getFacade().chatCapBlockers(options),
+    // The one capacity pre-flight both gates share: a `--new` needs a tab to
+    // exist, and any of these actions needs a model server with a free serving
+    // slot. See `agentBusCapacity.ts`.
+    chatCapBlockers: (options) => capacityBlockers(hosts, options),
     // A `--new` opens its chat here, so the 202 can name it and a pin failure
     // can be answered 409 with that id. Same `openBusChat` the drain calls, so
     // a bus `--new` and a `message_chat new` cannot race each other's pin.

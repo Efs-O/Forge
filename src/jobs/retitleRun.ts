@@ -19,6 +19,7 @@ import type { JobStore } from './JobStore';
 import type { IBackendPool } from '../backend/poolTypes';
 import type { ExternalTurnHold } from '../backend/SharedRuntimeRegistry';
 import { supportsSharedModelSlots } from '../backend/strataStatus';
+import { modelDemandOnSameServer } from '../agentMesh/bus/laneCap';
 import { canStartNow } from './agentTaskAdmission';
 import {
   buildRetitleRequest,
@@ -63,6 +64,9 @@ export interface RetitleDeps {
     config: () => GpuGateConfig | undefined;
     model: (name: string) => ModelConfig | undefined;
     loadedModels: () => readonly ModelConfig[];
+    /** The model a chat that pins none runs on (`config.active_model`): scopes
+     *  the slot check to this model's server. */
+    activeModel?: () => string | undefined;
     signal?: () => AbortSignal;
     probe?: (signal?: AbortSignal) => Promise<GpuInfo[]>;
     wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -491,6 +495,18 @@ export class RetitleRunner {
       },
       async (slots) => {
         const status = host.status();
+        // The slot count is per model server, exactly as the agent-task runner
+        // scopes it: chats running on another engine leave this pass alone.
+        const gate = this.deps.gpuGate;
+        const sameServerDemand = gate
+          ? modelDemandOnSameServer({
+              resolveModel: gate.model,
+              conversations: status.conversations,
+              ids: status.modelDemandConversationIds,
+              model,
+              defaultModel: gate.activeModel?.(),
+            })
+          : status.modelDemandConversationIds;
         const admission = canStartNow({
           jobModel: model,
           ownConversationId: null,
@@ -499,6 +515,7 @@ export class RetitleRunner {
           sharedSlots: slots,
           externalHolds: this.deps.externalTurnHolds(),
           modelDemandConversationIds: status.modelDemandConversationIds,
+          sameServerModelDemandConversationIds: sameServerDemand,
           requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
         });
         if (!admission.start) return admission.reason;

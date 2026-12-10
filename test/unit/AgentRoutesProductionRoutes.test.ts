@@ -247,10 +247,15 @@ describe('the routes a production window registers', () => {
     status: () => ({
       activeConversationId: runningNewChat ? 'new-chat' : 'c1',
       streamingConversationIds: idleForTarget ? [] : [runningNewChat ? 'new-chat' : 'c1'],
+      // What the running-chat cap counts: live model requests and tools, minus a
+      // chat parked on a question. Same chats here — this fake never parks one.
+      modelDemandConversationIds: idleForTarget ? [] : [runningNewChat ? 'new-chat' : 'c1'],
       conversations: twoClaudeChats
         ? [
             { id: 'claude-a', title: 'Untitled A', updatedAt: 2, activeModel: 'alpha' },
-            { id: 'claude-b', title: 'Untitled B', updatedAt: 3, activeModel: 'alpha' },
+            // Pins nothing: what a peer has to be told is this window's active
+            // model, or the running-chat cap would charge this chat to no server.
+            { id: 'claude-b', title: 'Untitled B', updatedAt: 3, activeModel: null },
             ...(archivedReadChat
               ? [
                   {
@@ -349,6 +354,7 @@ describe('the routes a production window registers', () => {
         ({
           models: [{ name: 'alpha' }],
           profiles: {},
+          active_model: 'alpha',
           agent_bus: { enabled: true },
         }) as ForgeConfig,
       workspaceRoot: workspace,

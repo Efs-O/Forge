@@ -56,6 +56,19 @@ export interface InboundAgentRoutingDeps {
   persist(): void;
 }
 
+/** The chat the routing has settled on, before anything is done to it: the chat
+ *  the message will run in, or `newChat` when a chat will be created for it. */
+export type InboundChatChoice =
+  | { conversationId: string; newChat?: undefined }
+  | { newChat: true; conversationId?: undefined };
+
+/** Asked to let the message into that chat BEFORE the routing touches anything,
+ *  and it throws to refuse. The refusal an agent gets says "Nothing was opened
+ *  or queued", so the check has to run before this function creates, restores,
+ *  links or persists a chat — otherwise a refusal leaves an orphan chat behind.
+ *  Absent means no check: an owner-facing caller never refuses. */
+export type InboundChatRoomCheck = (chat: InboundChatChoice) => Promise<void>;
+
 function conversations(sidebar: SidebarRuntime): ConversationRuntime[] {
   return [...sidebar.conversations, ...sidebar.history];
 }
@@ -105,7 +118,10 @@ function makeTarget(
   };
 }
 
-export function resolveInboundAgentTarget(deps: InboundAgentRoutingDeps): InboundAgentTarget {
+export async function resolveInboundAgentTarget(
+  deps: InboundAgentRoutingDeps,
+  requireRoom?: InboundChatRoomCheck,
+): Promise<InboundAgentTarget> {
   const { sidebar, sender, selection } = deps;
   const all = conversations(sidebar);
   const ownedIds = chatsForSession(sender.sessionId);
@@ -121,60 +137,114 @@ export function resolveInboundAgentTarget(deps: InboundAgentRoutingDeps): Inboun
   if (ownedIds.length > 0 && !owner)
     throw new Error(`The linked chat "${ownedIds[0]}" for ${sender.kind} is unavailable.`);
 
-  if (selection.newChat) {
-    const chat = requireChat(deps.createChat(), 'a new chat');
-    const linked = owner
-      ? addChatForSession(owner, chat, sender.kind)
-      : linkNewSender(sender, chat, deps.workspaceRoot);
-    deps.persist();
-    return makeTarget(
-      chat,
-      sender,
-      linked,
-      owner ? { conversationId: owner.id, title: owner.title } : undefined,
-    );
-  }
-
+  if (selection.newChat) return routeToNewChat(deps, requireRoom, owner);
   const requestedId = selection.conversationId ?? selection.runningConversationId;
-  if (requestedId) {
-    const selected = byId(sidebar, requestedId);
-    if (!selected) throw new InboundAgentChatNotOpenError(requestedId);
-    const existing = get(selected, sender.kind);
-    // The one thing still refused: this chat is somebody else's link of this
-    // kind. Being linked to a different chat of the same session is not a
-    // reason to refuse — that is the whole point of `--to` after `say --new`.
-    if (existing && existing.sessionId !== sender.sessionId)
-      throw new Error(`Chat "${selected.title}" already links a different ${sender.kind} session.`);
-    const chat = sidebar.conversations.some((item) => item.id === selected.id)
-      ? selected
-      : requireChat(deps.restoreChat(selected.id), `chat "${selected.title}"`);
-    const linked = existing
-      ? touch(chat, sender.kind)
-      : linkNewSender(sender, chat, deps.workspaceRoot);
-    // Both paths changed this chat's link: `touch` makes it the chat the
-    // session addresses next, and a fresh link has to be saved to survive.
-    deps.persist();
-    return makeTarget(chat, sender, linked);
-  }
+  if (requestedId) return routeToRequestedChat(deps, requireRoom, requestedId);
+  if (owner) return routeToOwnersChat(deps, requireRoom, owner);
+  return routeToActiveChat(deps, requireRoom);
+}
 
-  if (owner) {
-    const chat = sidebar.conversations.some((item) => item.id === owner.id)
-      ? owner
-      : requireChat(deps.restoreChat(owner.id), `chat "${owner.title}"`);
-    const linked = get(chat, sender.kind);
+/** `--new`: a chat of this session's own, keeping the one it was addressing
+ *  linked as well. */
+async function routeToNewChat(
+  deps: InboundAgentRoutingDeps,
+  requireRoom: InboundChatRoomCheck | undefined,
+  owner: ConversationRuntime | undefined,
+): Promise<InboundAgentTarget> {
+  const { sender } = deps;
+  // The chat does not exist yet, so the room is asked before it is opened.
+  await requireRoom?.({ newChat: true });
+  const chat = requireChat(deps.createChat(), 'a new chat');
+  const linked = owner
+    ? addChatForSession(owner, chat, sender.kind)
+    : linkNewSender(sender, chat, deps.workspaceRoot);
+  deps.persist();
+  return makeTarget(
+    chat,
+    sender,
+    linked,
+    owner ? { conversationId: owner.id, title: owner.title } : undefined,
+  );
+}
+
+/** `--to <chat>` (or `--to-running`): use the chat asked for, linking it to
+ *  this session when nothing else of its kind already does. */
+async function routeToRequestedChat(
+  deps: InboundAgentRoutingDeps,
+  requireRoom: InboundChatRoomCheck | undefined,
+  requestedId: string,
+): Promise<InboundAgentTarget> {
+  const { sidebar, sender } = deps;
+  const selected = byId(sidebar, requestedId);
+  if (!selected) throw new InboundAgentChatNotOpenError(requestedId);
+  const existing = get(selected, sender.kind);
+  // The one thing still refused: this chat is somebody else's link of this
+  // kind. Being linked to a different chat of the same session is not a
+  // reason to refuse — that is the whole point of `--to` after `say --new`.
+  if (existing && existing.sessionId !== sender.sessionId)
+    throw new Error(`Chat "${selected.title}" already links a different ${sender.kind} session.`);
+  // Asked after the two refusals above (a chat that does not exist, or is
+  // somebody else's link, is a routing error, not a full server) and before
+  // the restore and the link below, which are the first state this changes.
+  await requireRoom?.({ conversationId: selected.id });
+  const chat = sidebar.conversations.some((item) => item.id === selected.id)
+    ? selected
+    : requireChat(deps.restoreChat(selected.id), `chat "${selected.title}"`);
+  const linked = existing
+    ? touch(chat, sender.kind)
+    : linkNewSender(sender, chat, deps.workspaceRoot);
+  // Both paths changed this chat's link: `touch` makes it the chat the
+  // session addresses next, and a fresh link has to be saved to survive.
+  deps.persist();
+  return makeTarget(chat, sender, linked);
+}
+
+/** No `--new`, no `--to`, and this session has a chat: the message goes back
+ *  where it came from, restoring it first when it is archived. */
+async function routeToOwnersChat(
+  deps: InboundAgentRoutingDeps,
+  requireRoom: InboundChatRoomCheck | undefined,
+  owner: ConversationRuntime,
+): Promise<InboundAgentTarget> {
+  const { sidebar, sender } = deps;
+  if (sidebar.conversations.some((item) => item.id === owner.id)) {
+    const linked = get(owner, sender.kind);
     if (!linked || linked.sessionId !== sender.sessionId)
       throw new Error(`The link for ${sender.kind} session ${sender.sessionId} changed.`);
-    return makeTarget(chat, sender, linked);
+    // Nothing here changes state, but the message still needs a chat it may
+    // run in, so the room is asked before the chat is handed over.
+    await requireRoom?.({ conversationId: owner.id });
+    return makeTarget(owner, sender, linked);
   }
+  // Restoring an archived chat is a side effect: asked first, so a refusal
+  // leaves the chat archived, the way it says it does.
+  await requireRoom?.({ conversationId: owner.id });
+  const chat = requireChat(deps.restoreChat(owner.id), `chat "${owner.title}"`);
+  const linked = get(chat, sender.kind);
+  if (!linked || linked.sessionId !== sender.sessionId)
+    throw new Error(`The link for ${sender.kind} session ${sender.sessionId} changed.`);
+  return makeTarget(chat, sender, linked);
+}
 
+/** First message from this session, and no chat of its own yet: it takes the
+ *  active chat, or a new one when the active chat already links another session
+ *  of this kind. */
+async function routeToActiveChat(
+  deps: InboundAgentRoutingDeps,
+  requireRoom: InboundChatRoomCheck | undefined,
+): Promise<InboundAgentTarget> {
+  const { sidebar, sender } = deps;
   const active = byId(sidebar, sidebar.activeConversationId);
   if (!active) throw new Error('Forge has no active chat for this message.');
   if (!get(active, sender.kind)) {
+    await requireRoom?.({ conversationId: active.id });
     const linked = linkNewSender(sender, active, deps.workspaceRoot);
     deps.persist();
     return makeTarget(active, sender, linked);
   }
-
+  // The active chat already links a session of this kind, so this session needs
+  // a chat of its own: asked before it is created, as `--new` is.
+  await requireRoom?.({ newChat: true });
   const chat = requireChat(deps.createChat(), 'a new chat for this session');
   const linked = linkNewSender(sender, chat, deps.workspaceRoot);
   deps.persist();

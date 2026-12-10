@@ -336,6 +336,7 @@ describe('AgentTaskRunner GPU admission', () => {
       status: () => ({
         conversations: [],
         streamingConversationIds: [],
+        modelDemandConversationIds: [],
       }),
       createConversation,
       send: vi.fn(),

@@ -73,6 +73,7 @@ function buildSharedJobRunnerDeps(
           return model ? [model] : [];
         });
       },
+      activeModel: () => getConfig().active_model ?? undefined,
     },
     cliAgentSkip: (model: string, at: number, late: boolean) =>
       cliAgentSkip(getConfig(), model, at, late),
