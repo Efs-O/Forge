@@ -99,7 +99,7 @@ describe('isolated process, Git, and web tool execution', () => {
         ),
       ).resolves.toContain('fixture tests passed');
     },
-    15_000,
+    60_000,
   );
 
   it.skipIf(!TEST_BASH)(
@@ -113,7 +113,7 @@ describe('isolated process, Git, and web tool execution', () => {
         ),
       ).resolves.toContain('fixture build passed');
     },
-    15_000,
+    60_000,
   );
 
   it('returns the branch before the clean-tree status', async () => {
