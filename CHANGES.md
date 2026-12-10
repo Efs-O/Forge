@@ -1,5 +1,39 @@
 # Forge — Recent Changes
 
+## 0.17.261
+
+**Added.** A model server takes no more agent-started chats than it serves at
+once. An agent that opens a chat (`forge.sh say --new`), messages an idle chat,
+or uses `message_chat` new, send or steer while the model's server already runs
+as many chats as it serves is refused before anything is opened or queued, and
+the refusal names the running chats. The number is the one Strata reports while
+it runs, else the model's `n_parallel`; chats in every open Forge window count.
+A message to a chat that is already running still queues, cloud and CLI models
+are not capped, and the owner's own chats are never refused. Scheduled jobs now
+count only the chats on their own model server, so a job on one GPU no longer
+waits for chats running on another.
+
+**Fixed.** A turn checkpoint that could not find a file it had snapshotted
+(BL-069). One error-code check still compared a raw `ENOENT`, so a file deleted
+during the turn made restore fail instead of treating the file as gone. It now
+uses the shared missing-path check like the rest of the checkpoint code.
+
+**Fixed.** A background shell job running past 24 hours (BL-072). The clean-up
+dropped its execution record while the job still ran, so its output and status
+were lost. A record is now expired only after its owning window is known to be
+dead, and a window recognizes its own records by process id and start time, so
+a reused pid no longer makes a dead window's record look like this window's.
+
+**Fixed.** A message from the cross-machine bridge to a chat that was in the
+middle of a request chain (BL-070). The bridge inbox treated that chat as idle
+and delivered at once; it now uses the same running-chat check as the rest of
+the mesh and queues.
+
+**Changed.** The shell tool warns before a `grep` with several `-e` patterns in
+a Git Bash pipeline. Git Bash aborts that grep (exit 134); the tool description
+and the abort note now say to use one `grep -E 'a|b'` pattern instead, and
+shipped tip 53 names that cause.
+
 ## 0.17.260
 
 **Fixed.** A chat whose title's 40th character is an emoji (BL-066). A request to
