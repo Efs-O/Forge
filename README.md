@@ -615,6 +615,42 @@ SecretStorage under the name you set as `api_key_secret`).
 
 This is opt-in. Nothing uses a cloud provider unless you configure a model that points to one and provide its token through VS Code SecretStorage.
 
+## Local engine: StrataForge
+
+The author runs Forge's local lanes on **[StrataForge](https://github.com/Efs-O/StrataForge)**, a fork of
+[Strata by Niko1221](https://github.com/Niko1221/Strata). It adds DFlash2 drafting per slot when two chats share one server,
+plus drafter and parser fixes. Its DFlash2 drafters are on Hugging Face at
+**[Efso/StrataForge](https://huggingface.co/Efso/StrataForge)**. They were tuned on Forge sessions, first for Qwen3.8 Flash-Next
+and then for Qwen4-35B-A3B; the StrataForge README has the build steps, flags and numbers.
+
+Forge talks to it as an `openai-compatible` server. The model entry the author uses for the two-chat Flash-Next lane, to copy into
+`.forge/config.yaml` (change the port and model name to match your server profile):
+
+```yaml
+  - name: strata-flashnext-unsloth-iq2xs-multi df2
+    display_name: Qwen Flash-Next Q2 Multi DF2 :8091
+    provider: openai-compatible
+    token_count: count_tokens
+    endpoint: http://127.0.0.1:8091
+    model: qwen3.8-flash-next-unsloth-v3.1-ud-iq2_xs
+    num_ctx: 262144
+    capabilities: [tool-call, long-context, vision]
+    sampling: { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0 }
+    engine: strata-flashnext-engine
+```
+
+To let Forge start and stop the server, and to read its figures in the Monitor, add an engine to `~/.forge/policy.yaml`:
+
+```yaml
+engines:
+  strata-flashnext-engine:
+    start_command: [ "<your start script>", "{num_ctx}" ]
+    stop_command: [ "<your stop script>" ]
+    unload_path: /unload
+    stats: strata
+    gpus: [0, 1]
+```
+
 ## Sharing one llama-server across windows
 
 Opt-in, off unless you enable it:
