@@ -67,6 +67,12 @@ function powershellEncodedCommand(script: string): string {
  * per-file folder, which its temp guard then fails for the whole file. The
  * folder is removed as soon as the child is gone; the helper's own prune is only
  * the backstop for a process that died mid-probe.
+ *
+ * The scratch stays silent here: this module sits in the `vscode:uninstall`
+ * bundle graph (through `atomicWrite`), whose build fails on any `vscode`
+ * import — so it may not reach `./logger`, not even through a dynamic import.
+ * A folder it cannot remove is the next start's to prune; the job-keeper
+ * caller, outside that graph, reports through `[ps-scratch]`.
  */
 export function windowsFileHolders(target: string): string | undefined {
   if (process.platform !== 'win32') return undefined;

@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { ChildProcess, spawn } from 'child_process';
 import { powershellScratch, type PowershellScratch } from './powershellScratchDir';
@@ -89,8 +90,19 @@ function keeperInvocation(scratchDir: string | undefined): { file: string; args:
  *  in the spirit of `~/.forge/tool-usage/`: `powershellScratchDir` owns that
  *  folder and the day-old pruning. The folder is removed when the keeper exits
  *  — while it runs, the assembly inside is loaded and locked. */
+/** A scratch folder Forge could not remove: the same dynamic-import shape as
+ *  `reportKeeperProblem`, so the cause is named without this module's graph
+ *  gaining a logger dependency it cannot always satisfy. */
+function reportScratchProblem(message: string): void {
+  void import('./logger')
+    .then(({ getLogger }) => getLogger().warn(`[ps-scratch] ${message}`))
+    .catch(() => {
+      /* No channel and no report; the folder is the next start's to prune. */
+    });
+}
+
 function keeperScratch(): PowershellScratch {
-  return powershellScratch('job-keeper');
+  return powershellScratch('job-keeper', os.homedir(), reportScratchProblem);
 }
 
 const jobs = new Map<number, string>();

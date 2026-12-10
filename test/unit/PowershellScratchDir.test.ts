@@ -1,9 +1,25 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { powershellScratch } from '../../src/util/powershellScratchDir';
 import { windowsFileHolders } from '../../src/util/windowsFileHolders';
+
+// The owner/ACL probe spawns PowerShell; the unit test never does. The real
+// `spawn`/`spawnSync` stay intact for the windowsFileHolders tests below.
+const execFileMock = vi.hoisted(() => vi.fn());
+vi.mock('child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('child_process')>()),
+  execFile: execFileMock,
+}));
+
+// The same pass-through shape `AtomicWrite.test.ts` uses: an ESM namespace is
+// not configurable, so `vi.spyOn(fs, 'rmSync')` only works after this factory
+// hands the module back as a plain object.
+vi.mock('fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('fs')>()),
+}));
 
 const IS_WINDOWS = process.platform === 'win32';
 /** .NET's CodeDom names each scratch file after eight random lowercase
@@ -76,6 +92,199 @@ describe('powershellScratch', () => {
     const scratch = powershellScratch('rm-probe', inTheWay);
     expect(scratch.env).toEqual({});
     expect(() => scratch.dispose()).not.toThrow();
+  });
+});
+
+describe('powershellScratch failure reporting', () => {
+  beforeEach(() => {
+    execFileMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A `ps-*` folder the prune will try to remove: 25 h old against 24 h. */
+  function staleFolder(root: string, name: string): string {
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir, { recursive: true });
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    fs.utimesSync(dir, old, old);
+    return dir;
+  }
+
+  function errno(code: string): Error {
+    return Object.assign(new Error(`simulated ${code}`), { code });
+  }
+
+  it('stays silent without a reporter, exactly as before', () => {
+    const root = path.join(home, '.forge', 'rm-probe');
+    fs.mkdirSync(root, { recursive: true });
+    staleFolder(root, 'ps-1-old');
+    const rm = vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+      throw errno('EPERM');
+    });
+
+    const scratch = powershellScratch('rm-probe', home);
+
+    expect(() => scratch.dispose()).not.toThrow();
+    expect(rm).toHaveBeenCalled();
+    // No reporter: no owner probe either — the spawn would log to nothing.
+    expect(execFileMock).not.toHaveBeenCalled();
+  });
+
+  it('reports a prune failure with the operation, the folder, the code and the times', () => {
+    const root = path.join(home, '.forge', 'rm-probe');
+    fs.mkdirSync(root, { recursive: true });
+    const stale = staleFolder(root, 'ps-1-old');
+    vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+      throw errno('EPERM');
+    });
+    execFileMock.mockImplementation((_file, _args, _options, callback) => {
+      callback(null, 'Owner: NT AUTHORITY\\SYSTEM');
+    });
+
+    const messages: string[] = [];
+    powershellScratch('rm-probe', home, (message) => messages.push(message));
+
+    expect(messages).toHaveLength(2); // the failure line, then the owner line
+    expect(messages[0]).toContain('prune');
+    expect(messages[0]).toContain('ps-1-old');
+    expect(messages[0]).toContain(stale);
+    expect(messages[0]).toContain('EPERM');
+    expect(messages[0]).toContain('birthtime');
+    expect(messages[0]).toContain('mtime');
+    expect(messages[1]).toContain('Owner');
+    expect(execFileMock).toHaveBeenCalledTimes(1);
+    expect(execFileMock.mock.calls[0]?.[0]).toBe('powershell.exe');
+    const args = execFileMock.mock.calls[0]?.[1] as string[];
+    expect(args).toContain('-Command');
+    // The folder path reaches the script as a single-quoted PowerShell literal.
+    expect(args.join(' ')).toContain(`'${stale}'`);
+  });
+
+  it('reports a dispose failure with the operation name, and never probes for it', () => {
+    const messages: string[] = [];
+    const scratch = powershellScratch('rm-probe', home, (message) => messages.push(message));
+    vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+      throw errno('EPERM');
+    });
+
+    scratch.dispose();
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('dispose');
+    expect(messages[0]).toContain('EPERM');
+    expect(messages[0]).toContain(scratch.env.TEMP);
+    expect(execFileMock).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet for a folder that is already gone (ENOENT)', () => {
+    const root = path.join(home, '.forge', 'rm-probe');
+    fs.mkdirSync(root, { recursive: true });
+    staleFolder(root, 'ps-2-old');
+    vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+      throw errno('ENOENT');
+    });
+
+    const messages: string[] = [];
+    powershellScratch('rm-probe', home, (message) => messages.push(message));
+
+    expect(messages).toEqual([]);
+    expect(execFileMock).not.toHaveBeenCalled();
+  });
+
+  it('reports the first failing folder fully, counts the rest of the pass, and probes once', () => {
+    const root = path.join(home, '.forge', 'rm-probe');
+    fs.mkdirSync(root, { recursive: true });
+    staleFolder(root, 'ps-3-old-a');
+    staleFolder(root, 'ps-3-old-b');
+    vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+      throw errno('EPERM');
+    });
+    execFileMock.mockImplementation((_file, _args, _options, callback) => {
+      callback(null, 'Owner: NT AUTHORITY\\SYSTEM');
+    });
+
+    const messages: string[] = [];
+    powershellScratch('rm-probe', home, (message) => messages.push(message));
+
+    // Three lines for the pass: the first folder's full report, the probe's
+    // owner answer, then the one summary counting the rest. The second failing
+    // folder contributes only its count — no second full line, no second probe.
+    expect(messages).toHaveLength(3);
+    expect(messages[0]).toContain('prune');
+    expect(messages[0]).toContain('ps-3-old-a');
+    expect(messages[0]).toContain('EPERM');
+    expect(messages[1]).toContain('Owner');
+    expect(messages[1]).toContain('ps-3-old-a');
+    expect(messages[2]).toContain('1 more');
+    expect(messages[2]).toContain(root);
+    expect(execFileMock).toHaveBeenCalledTimes(1);
+
+    // No hidden state between calls: a later start gets its own full line and
+    // its own probe again.
+    const second: string[] = [];
+    powershellScratch('rm-probe', home, (message) => second.push(message));
+    expect(second).toHaveLength(3);
+    expect(second[0]).toContain('prune');
+    expect(second[1]).toContain('Owner');
+    expect(second[2]).toContain('1 more');
+    expect(execFileMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs a failed owner probe in one line and never throws', () => {
+    const root = path.join(home, '.forge', 'rm-probe');
+    fs.mkdirSync(root, { recursive: true });
+    staleFolder(root, 'ps-4-old');
+    vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+      throw errno('EPERM');
+    });
+    execFileMock.mockImplementation((_file, _args, _options, callback) => {
+      callback(errno('ENOENT'));
+    });
+
+    const messages: string[] = [];
+    expect(() =>
+      powershellScratch('rm-probe', home, (message) => messages.push(message)),
+    ).not.toThrow();
+
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toContain('probe failed');
+    expect(messages[1]).toContain('ENOENT');
+  });
+});
+
+describe('powershellScratchDir import graph', () => {
+  // The `vscode:uninstall` bundle graph includes this module and may not pull
+  // in vscode or the logger; callers bring their own reporter instead.
+  it('never imports vscode or the logger', () => {
+    const source = fs.readFileSync(
+      fileURLToPath(new URL('../../src/util/powershellScratchDir.ts', import.meta.url)),
+      'utf8',
+    );
+    const importLines = source.split('\n').filter((line) => /^\s*import\b/.test(line));
+    expect(importLines.join('\n')).not.toContain('vscode');
+    expect(importLines.join('\n')).not.toContain('./logger');
+    // No dynamic import of either, either: the module stays logger-free whole.
+    expect(source).not.toContain("import('./logger')");
+    expect(source).not.toContain("import('vscode')");
+  });
+
+  // windowsFileHolders sits in the same graph through atomicWrite, and its
+  // dynamic `import('./logger')` failed the uninstall build on `vscode`
+  // (esbuild.config.mjs keeps `external: []` there on purpose). Its scratch
+  // stays silent; the job-keeper caller, outside the graph, reports.
+  it('keeps windowsFileHolders out of the logger too', () => {
+    const source = fs.readFileSync(
+      fileURLToPath(new URL('../../src/util/windowsFileHolders.ts', import.meta.url)),
+      'utf8',
+    );
+    const importLines = source.split('\n').filter((line) => /^\s*import\b/.test(line));
+    expect(importLines.join('\n')).not.toContain('./logger');
+    expect(importLines.join('\n')).not.toContain('vscode');
+    expect(source).not.toContain("import('./logger')");
+    expect(source).not.toContain("from 'vscode'");
   });
 });
 
