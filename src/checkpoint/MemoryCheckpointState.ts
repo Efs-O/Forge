@@ -3,7 +3,7 @@ import * as path from 'path';
 import { createHash } from 'crypto';
 import { assertCheckpointWithinLimits, type CheckpointLimits } from './CheckpointPolicy';
 import { writeFileAtomicSync } from '../util/atomicWrite';
-import { errorCode } from '../util/errorCode';
+import { isMissingPath } from '../util/errorCode';
 
 type MemorySymlinkState = {
   kind: 'symlink';
@@ -99,7 +99,7 @@ export function fingerprintMemoryState(target: string): string {
     try {
       stat = fs.lstatSync(absolute);
     } catch (error) {
-      if (errorCode(error) === 'ENOENT') {
+      if (isMissingPath(error)) {
         hash.update(`missing:${relative}\0`);
         return;
       }
@@ -130,7 +130,7 @@ function lstatOrNull(target: string): fs.Stats | undefined {
   try {
     return fs.lstatSync(target);
   } catch (error) {
-    if (errorCode(error) === 'ENOENT') return undefined;
+    if (isMissingPath(error)) return undefined;
     throw error;
   }
 }
