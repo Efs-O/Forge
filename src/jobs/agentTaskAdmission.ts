@@ -1,10 +1,19 @@
 import type { JobStore } from './JobStore';
 import type { IBackendPool } from '../backend/poolTypes';
 import { nextDue } from './schedule';
-import type { JobFile, Schedule } from './jobSchema';
+import type { JobFile, OccurrenceTiming, Schedule } from './jobSchema';
 import type { SharedModelSlots } from '../backend/strataStatus';
+import { supportsSharedModelSlots } from '../backend/strataStatus';
 import type { ExternalTurnHold } from '../backend/SharedRuntimeRegistry';
+import type { ModelConfig } from '../config/types';
+import type { HostActivity } from '../sidebar/hostFacadeRoles';
+import { gpuGateReason } from './gpuIdleGate';
+// Type-only on purpose: `agentTask.ts` imports this module at runtime, so a
+// plain import of `AgentTaskDeps` back would be a real cycle
+// (`scripts/check-cycles.mjs` skips type-only imports).
+import type { AgentTaskDeps } from './agentTask';
 import {
+  admittedTiming,
   pendingOccurrencePatch,
   persistRunCompletion,
   resolveOccurrence,
@@ -104,7 +113,7 @@ export function canStartNow(options: StartNowOptions): { start: boolean; reason:
  * Do not filter by process or streaming state; holds precede streaming and span windows.
  * Compare base model names and defer conservatively when an alias resolves elsewhere.
  */
-export function blockingExternalHolds(
+function blockingExternalHolds(
   holds: readonly ExternalTurnHold[],
   jobModel: string,
 ): ExternalTurnHold[] {
@@ -113,7 +122,7 @@ export function blockingExternalHolds(
 }
 
 /** The deferral reason, naming the server and the chat that is holding it. */
-export function holdWaitReason(hold: ExternalTurnHold): string {
+function holdWaitReason(hold: ExternalTurnHold): string {
   return `"${hold.model}" is held for a turn by chat '${hold.title}'`;
 }
 
@@ -208,4 +217,181 @@ export async function deferBusyTask(
     // retry the one saved here when the task was first deferred.
     task_pending_observation: state.last_observation,
   });
+}
+
+/** The four runner dependencies the admission sequence reads: the store (its
+ *  root for the GPU hold file, its reads for the claim, its patch for the
+ *  marker and the deferral), the GPU gate, the live turn holds and the clock.
+ *  Not exported as a bag: `AgentTaskDeps` in `agentTask.ts` owns the runner's
+ *  wiring, and `DepsBagSize.test.ts` counts exported `*Deps` interfaces. */
+type AdmissionDeps = Pick<AgentTaskDeps, 'store' | 'gpuGate' | 'externalTurnHolds' | 'now'>;
+
+/** The part of the run the gates read: the job, the model it wants, when the
+ *  run began and whether it was late, the pool for the slot check, and the host
+ *  facade — only `status()` is used. The runner's own `RunningTask` carries the
+ *  turn handles, the marker, the power hold and the config backup; admission
+ *  must not see what it does not need, and does not mutate any of it. */
+export interface AdmissionTask {
+  jobFile: JobFile;
+  jobModel: string;
+  startedAt: number;
+  wasLate: boolean;
+  pool: IBackendPool;
+  host: Pick<HostActivity, 'status'>;
+}
+
+/**
+ * Whether this job may start now: the GPU gate, the shared-slot and user-quiet
+ * checks, a hold that turns up while those awaits run, and the claim that marks
+ * `task_run` so no other window starts the same job. A blocked job is deferred
+ * to its next scheduled time and answers `undefined` — as does a job deleted,
+ * disabled or claimed by another window while the gate awaited.
+ *
+ * The claimed answer is the one `OccurrenceTiming` the claim wrote into the
+ * `task_run` marker: the runner assigns it to the task and the run row
+ * `finish()` writes later is built from it, so deriving the timing a second
+ * time here would put two different `admitted_at` values on one run.
+ */
+export async function admitAndClaimRun(
+  deps: AdmissionDeps,
+  task: AdmissionTask,
+  admission: ModelJobAdmission,
+): Promise<{ timing: OccurrenceTiming; sharedSlots: SharedModelSlots | undefined } | undefined> {
+  const status = task.host.status();
+  const gpu = deps.gpuGate;
+  const gpuModel = gpu?.model(task.jobModel);
+  let sharedSlots: SharedModelSlots | undefined;
+  const admissionReason = await gpuGateReason(
+    {
+      jobsRoot: deps.store.root,
+      model: gpuModel,
+      gpuGate: gpu?.config(),
+      loadedModels: gpu?.loadedModels ?? (() => []),
+      now: deps.now,
+      ...(gpu?.signal ? { signal: gpu.signal() } : {}),
+      ...(gpu?.probe ? { probe: gpu.probe } : {}),
+      ...(gpu?.wait ? { wait: gpu.wait } : {}),
+    },
+    (slots) => {
+      sharedSlots = slots;
+      return capacitySlotReason(deps, task, slots, gpuModel, status);
+    },
+  );
+  if (admissionReason !== undefined) {
+    await deferBusy(deps, task, admission, admissionReason);
+    return undefined;
+  }
+  // The holds are read again here instead of carried from admission:
+  // `gpuGateReason` awaits a GPU probe and a Strata status fetch between the
+  // two, and another window's chat can take a managed server in that time.
+  // This is the last read before the unload — from here to `unloadModels()`
+  // every step is synchronous, so this window cannot take a hold in between.
+  const holdReason = lateHoldReason(deps, task, sharedSlots);
+  if (holdReason !== undefined) {
+    await deferBusy(deps, task, admission, holdReason);
+    return undefined;
+  }
+  const timing = await claimTaskRun(deps, task, admission);
+  if (timing === undefined) return undefined;
+  return { timing, sharedSlots };
+}
+
+/** The shared-slot check, then the user-quiet gate: why this job may not
+ *  start even though the GPU gate let it through. */
+async function capacitySlotReason(
+  deps: AdmissionDeps,
+  task: AdmissionTask,
+  slots: SharedModelSlots | undefined,
+  gpuModel: ModelConfig | undefined,
+  status: ReturnType<HostActivity['status']>,
+): Promise<string | undefined> {
+  const slot = canStartNow({
+    jobModel: task.jobModel,
+    ownConversationId: task.jobFile.state.conversation_id,
+    pool: task.pool,
+    streamingConversationIds: status.streamingConversationIds,
+    sharedSlots: slots,
+    externalHolds: deps.externalTurnHolds(),
+    modelDemandConversationIds: status.modelDemandConversationIds,
+    requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
+  });
+  // Only a recent conversation can hold the job back; read which ones are
+  // the jobs' own (they must not) only when there is one.
+  const recent = status.conversations.filter((c) => task.startedAt - c.updatedAt < USER_QUIET_MS);
+  const quiet =
+    slots || recent.length === 0
+      ? undefined
+      : userQuietGate(
+          recent,
+          new Set((await deps.store.loadAll()).flatMap((jf) => jf.state.conversation_id ?? [])),
+          task.startedAt,
+        );
+  return !slot.start ? slot.reason : quiet;
+}
+
+/** A hold that turns up late gets the same answer admission would have
+ *  given: wait for the next scheduled time, rather than either cutting that
+ *  chat's turn off or loading a second server beside servers nobody freed
+ *  (BL-025). */
+function lateHoldReason(
+  deps: AdmissionDeps,
+  task: AdmissionTask,
+  sharedSlots: SharedModelSlots | undefined,
+): string | undefined {
+  if (sharedSlots) return undefined;
+  const heldNow = blockingExternalHolds(deps.externalTurnHolds(), task.jobModel);
+  if (heldNow.length === 0) return undefined;
+  if (task.pool.loadedModelsExcept(task.jobModel).length === 0) return undefined;
+  if (task.host.status().streamingConversationIds.length > 0) return undefined;
+  return holdWaitReason(heldNow[0]);
+}
+
+/** Wait for the next scheduled time instead of running now. */
+async function deferBusy(
+  deps: AdmissionDeps,
+  task: AdmissionTask,
+  admission: ModelJobAdmission,
+  reason: string,
+): Promise<void> {
+  await deferBusyTask(
+    deps.store,
+    task.jobFile,
+    task.startedAt,
+    task.wasLate,
+    reason,
+    admission.runNow,
+  );
+}
+
+/** Re-read the job after the gate's awaits and mark `task_run`: a job deleted,
+ *  disabled or claimed by another window in between never runs twice. The
+ *  timing returned here is the one written into the marker, unchanged. */
+async function claimTaskRun(
+  deps: AdmissionDeps,
+  task: AdmissionTask,
+  admission: ModelJobAdmission,
+): Promise<OccurrenceTiming | undefined> {
+  const latest = await deps.store.load(task.jobFile.job.id);
+  if (
+    !latest ||
+    (!latest.job.enabled && !admission.allowDisabled) ||
+    latest.state.task_run !== null
+  ) {
+    return undefined;
+  }
+  const timing = admittedTiming(
+    resolveOccurrence(latest.state, admission.runNow),
+    task.startedAt,
+    deps.now(),
+  );
+  deps.store.patchState(task.jobFile.job.id, {
+    ...CLEAR_PENDING,
+    task_run: {
+      ...timing,
+      started_at: task.startedAt,
+      conversation_id: null,
+      heartbeat_at: deps.now(),
+    },
+  });
+  return timing;
 }

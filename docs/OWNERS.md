@@ -1075,7 +1075,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Agent task prompt and final result parsing                  | `src/jobs/agentTaskPrompt.ts`                                  |
 | `agent_task` durable run state (config backup path, crash recovery) | `src/jobs/agentTaskState.ts`                                   |
 | `agent_task` step 7 (restart after turn, config rollback)          | `src/jobs/agentTaskRestart.ts`                                   |
-| `agent_task` admission (slot check, busy/TTL defer)                | `src/jobs/agentTaskAdmission.ts`                                 |
+| `agent_task` admission (GPU-gate sequencing, slot and quiet check, busy/TTL defer, `task_run` claim) | `src/jobs/agentTaskAdmission.ts`                                 |
 | Local-GPU agent-task admission gate (hold file + sampled probe)  | `src/jobs/gpuIdleGate.ts`                                     |
 | `agent_task` max_minutes cap (send + cancel race)                  | `src/jobs/agentTaskCap.ts`                                       |
 | `retitle` action: which chats may be renamed (pure filter)          | `src/jobs/retitleCandidates.ts`                                  |

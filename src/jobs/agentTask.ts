@@ -17,7 +17,6 @@ import { resolveJobConversation } from './jobDiscuss';
 import { restartAfterTurn } from './agentTaskRestart';
 import type { Action, JobFile, RunRow, OccurrenceTiming } from './jobSchema';
 import {
-  admittedTiming,
   completionState,
   persistRunCompletion,
   persistSkippedOccurrence,
@@ -25,21 +24,10 @@ import {
 } from './jobTiming';
 import type { ModelConfig, GpuGateConfig } from '../config/types';
 import type { GpuInfo } from '../system/systemProbes';
-import { gpuGateReason } from './gpuIdleGate';
 import type { SharedModelSlots } from '../backend/strataStatus';
-import { supportsSharedModelSlots } from '../backend/strataStatus';
 import type { ExternalTurnHold } from '../backend/SharedRuntimeRegistry';
 import { buildAgentTaskPrompt } from './agentTaskPrompt';
-import {
-  blockingExternalHolds,
-  canStartNow,
-  CLEAR_PENDING,
-  deferBusyTask,
-  holdWaitReason,
-  type ModelJobAdmission,
-  USER_QUIET_MS,
-  userQuietGate,
-} from './agentTaskAdmission';
+import { admitAndClaimRun, type ModelJobAdmission } from './agentTaskAdmission';
 import { sendWithCap, sleepWithAbort } from './agentTaskCap';
 import { outcomeOf, reportMessage, type AgentTaskOutcome } from './agentTaskReport';
 import { applySendRefusals, takeSendRefusals } from './agentTaskSendRefusals';
@@ -195,7 +183,10 @@ export class AgentTaskRunner {
       conversationId: null,
     };
     if (await this.deferForCliAgent(task)) return;
-    if (!(await this.admitCapacity(task, admission))) return;
+    const admitted = await admitAndClaimRun(this.deps, task, admission);
+    if (admitted === undefined) return;
+    task.timing = admitted.timing;
+    task.sharedSlots = admitted.sharedSlots;
     admission.onAdmitted?.();
 
     const stopHeartbeat = startTaskRunHeartbeat(
@@ -260,144 +251,6 @@ export class AgentTaskRunner {
       task.timing,
       this.deps.now(),
     );
-    return true;
-  }
-
-  /** Whether this job may start now: the GPU gate, the shared-slot and
-   *  user-quiet checks, a hold that turns up while those awaits run, and the
-   *  claim that marks `task_run` so no other window starts the same job. A
-   *  blocked job is deferred to its next scheduled time and answers false. */
-  private async admitCapacity(task: RunningTask, admission: ModelJobAdmission): Promise<boolean> {
-    const status = task.host.status();
-    const gpu = this.deps.gpuGate;
-    const gpuModel = gpu?.model(task.jobModel);
-    let sharedSlots: SharedModelSlots | undefined;
-    const admissionReason = await gpuGateReason(
-      {
-        jobsRoot: this.deps.store.root,
-        model: gpuModel,
-        gpuGate: gpu?.config(),
-        loadedModels: gpu?.loadedModels ?? (() => []),
-        now: this.deps.now,
-        ...(gpu?.signal ? { signal: gpu.signal() } : {}),
-        ...(gpu?.probe ? { probe: gpu.probe } : {}),
-        ...(gpu?.wait ? { wait: gpu.wait } : {}),
-      },
-      (slots) => {
-        sharedSlots = slots;
-        return this.capacitySlotReason(task, slots, gpuModel, status);
-      },
-    );
-    if (admissionReason !== undefined) {
-      await this.deferBusy(task, admission, admissionReason);
-      return false;
-    }
-    // The holds are read again here instead of carried from admission:
-    // `gpuGateReason` awaits a GPU probe and a Strata status fetch between the
-    // two, and another window's chat can take a managed server in that time.
-    // This is the last read before the unload — from here to `unloadModels()`
-    // every step is synchronous, so this window cannot take a hold in between.
-    const holdReason = this.lateHoldReason(task, sharedSlots);
-    if (holdReason !== undefined) {
-      await this.deferBusy(task, admission, holdReason);
-      return false;
-    }
-    if (!(await this.claimTaskRun(task, admission))) return false;
-    task.sharedSlots = sharedSlots;
-    return true;
-  }
-
-  /** The shared-slot check, then the user-quiet gate: why this job may not
-   *  start even though the GPU gate let it through. */
-  private async capacitySlotReason(
-    task: RunningTask,
-    slots: SharedModelSlots | undefined,
-    gpuModel: ModelConfig | undefined,
-    status: ReturnType<HostActivity['status']>,
-  ): Promise<string | undefined> {
-    const slot = canStartNow({
-      jobModel: task.jobModel,
-      ownConversationId: task.jobFile.state.conversation_id,
-      pool: task.pool,
-      streamingConversationIds: status.streamingConversationIds,
-      sharedSlots: slots,
-      externalHolds: this.deps.externalTurnHolds(),
-      modelDemandConversationIds: status.modelDemandConversationIds,
-      requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
-    });
-    // Only a recent conversation can hold the job back; read which ones are
-    // the jobs' own (they must not) only when there is one.
-    const recent = status.conversations.filter((c) => task.startedAt - c.updatedAt < USER_QUIET_MS);
-    const quiet =
-      slots || recent.length === 0
-        ? undefined
-        : userQuietGate(
-            recent,
-            new Set(
-              (await this.deps.store.loadAll()).flatMap((jf) => jf.state.conversation_id ?? []),
-            ),
-            task.startedAt,
-          );
-    return !slot.start ? slot.reason : quiet;
-  }
-
-  /** A hold that turns up late gets the same answer admission would have
-   *  given: wait for the next scheduled time, rather than either cutting that
-   *  chat's turn off or loading a second server beside servers nobody freed
-   *  (BL-025). */
-  private lateHoldReason(
-    task: RunningTask,
-    sharedSlots: SharedModelSlots | undefined,
-  ): string | undefined {
-    if (sharedSlots) return undefined;
-    const heldNow = blockingExternalHolds(this.deps.externalTurnHolds(), task.jobModel);
-    if (heldNow.length === 0) return undefined;
-    if (task.pool.loadedModelsExcept(task.jobModel).length === 0) return undefined;
-    if (task.host.status().streamingConversationIds.length > 0) return undefined;
-    return holdWaitReason(heldNow[0]);
-  }
-
-  /** Wait for the next scheduled time instead of running now. */
-  private async deferBusy(
-    task: RunningTask,
-    admission: ModelJobAdmission,
-    reason: string,
-  ): Promise<void> {
-    await deferBusyTask(
-      this.deps.store,
-      task.jobFile,
-      task.startedAt,
-      task.wasLate,
-      reason,
-      admission.runNow,
-    );
-  }
-
-  /** Re-read the job after the gate's awaits and mark `task_run`: a job deleted,
-   *  disabled or claimed by another window in between never runs twice. */
-  private async claimTaskRun(task: RunningTask, admission: ModelJobAdmission): Promise<boolean> {
-    const latest = await this.deps.store.load(task.jobFile.job.id);
-    if (
-      !latest ||
-      (!latest.job.enabled && !admission.allowDisabled) ||
-      latest.state.task_run !== null
-    ) {
-      return false;
-    }
-    task.timing = admittedTiming(
-      resolveOccurrence(latest.state, admission.runNow),
-      task.startedAt,
-      this.deps.now(),
-    );
-    this.deps.store.patchState(task.jobFile.job.id, {
-      ...CLEAR_PENDING,
-      task_run: {
-        ...task.timing,
-        started_at: task.startedAt,
-        conversation_id: null,
-        heartbeat_at: this.deps.now(),
-      },
-    });
     return true;
   }
 

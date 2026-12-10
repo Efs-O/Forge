@@ -1048,6 +1048,30 @@ describe('AgentTaskRunner', () => {
     expect(result.completed_at).toBeGreaterThanOrEqual(result.admitted_at!);
   });
 
+  it('claims one admitted_at for both the task_run marker and the finished run row', async () => {
+    await store.saveJob(baseJob());
+    // A clock that moves on every call. With the shared constant `now` the two
+    // `admitted_at` values would match even if admission derived the timing a
+    // second time after writing the marker.
+    let clock = 1_000;
+    let markerAdmittedAt = 0;
+    await new AgentTaskRunner(makeDeps({ now: () => clock++ })).run(
+      (await store.load('agent-task'))!,
+      false,
+      {
+        onAdmitted: () => {
+          const state = JSON.parse(
+            fs.readFileSync(path.join(jobsRoot, 'state', 'agent-task.json'), 'utf8'),
+          );
+          markerAdmittedAt = state.task_run.admitted_at;
+        },
+      },
+    );
+    expect(markerAdmittedAt).toBeGreaterThan(0);
+    const row = (await store.readRuns('agent-task'))[0]!;
+    expect(row.admitted_at).toBe(markerAdmittedAt);
+  });
+
   it('actual run-now admission does not invent a scheduled due', async () => {
     await store.saveJob(baseJob());
     store.patchState('agent-task', { next_due_at: 50 });
