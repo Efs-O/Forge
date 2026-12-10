@@ -1,5 +1,20 @@
 # Forge — Recent Changes
 
+## 0.17.260
+
+**Fixed.** A chat whose title's 40th character is an emoji (BL-066). A request to
+a local Strata server carries a short label naming the chat, and that label was
+cut in the middle of the emoji, so the request could not be sent at all: every
+turn in that chat failed until the chat was renamed. The cut now keeps whole
+characters.
+
+**Fixed.** A Forge window that could not read its own process start time
+(BL-067). It wrote down the moment of the read instead, which is hours away from
+when the process really started, so another window concluded the first one had
+been recycled and took a lock it was still holding. It now writes a stable
+estimate, and a lock whose owner cannot be proved dead is waited on rather than
+stolen.
+
 ## 0.17.259
 
 **Added.** A chat now waits its turn when a local model server is full. Forge
