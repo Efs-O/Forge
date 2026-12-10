@@ -98,14 +98,44 @@ afterAll(() => {
 });
 
 describe('the background-execution ledger', () => {
-  it('drops a record older than the 24-hour TTL on the next read, whoever owns it', async () => {
-    liveOwners.set(9_111, 100_000);
-    const file = seed(id('aaa11111'), 9_111, 100_000, {
+  it('drops a record older than the 24-hour TTL whose owner is gone, without showing lost', async () => {
+    // A dead owner: the TTL is only the backstop for a record no window will
+    // ever delete itself, so it must not delete one whose job is still running.
+    const file = seed(id('aaa11111'), DEAD_PID, 100_000, {
       startedAt: nowMs - EXECUTION_RECORD_TTL_MS - 1000,
     });
 
     await expect(ledger().readCrossWindow()).resolves.toEqual([]);
     expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it('keeps a record 25 hours old whose owner is alive, and lists it as running there', async () => {
+    // A background job has no runtime cap: a two-day-old record still names a
+    // job that is running, so the owning window's age must not retire it.
+    liveOwners.set(9_112, 100_000);
+    const file = seed(id('aaa11112'), 9_112, 100_000, {
+      startedAt: nowMs - EXECUTION_RECORD_TTL_MS - 60 * 60 * 1000,
+    });
+
+    const entries = await ledger().readCrossWindow();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.ownerState).toBe('running-elsewhere');
+    expect(entries[0]?.note).toBe(foreignWindowNote(9_112));
+    // Listed exactly as a young one: the record is left for its owner to clear.
+    expect(fs.existsSync(file)).toBe(true);
+    fs.rmSync(file, { force: true });
+  });
+
+  it('skips this window’s own record past the TTL instead of deleting it', async () => {
+    // This window is the live owner, so the TTL backstop does not apply: the
+    // record outlives the read and goes when the job's end is answered here.
+    const file = seed(id('aaa11113'), SELF_PID, 123_456, {
+      startedAt: nowMs - EXECUTION_RECORD_TTL_MS - 60 * 60 * 1000,
+    });
+
+    await expect(ledger().readCrossWindow()).resolves.toEqual([]);
+    expect(fs.existsSync(file)).toBe(true);
+    fs.rmSync(file, { force: true });
   });
 
   it('shows a record whose live pid has another start time as lost', async () => {

@@ -29,7 +29,7 @@ import { parseJsonValue } from '../util/jsonInput';
  * skips it and names it in the log: it never deletes a record it did not write.
  */
 
-/** Records older than this are dropped on the next read, whoever owns them. */
+/** Records older than this are dropped on the next read once their owner is gone. */
 export const EXECUTION_RECORD_TTL_MS = 24 * 60 * 60 * 1000;
 /** A claimed record or an atomicWrite temp file older than this is debris. */
 export const EXECUTION_LEDGER_STALE_FILE_MS = 10 * 60 * 1000;
@@ -124,6 +124,12 @@ export class ExecutionLedger {
    * (claimed and shown as lost, then deleted) and the ones still owned by a
    * live window (shown, never touched from here). Stale claims and stale
    * atomicWrite temp files are deleted here and never listed.
+   *
+   * A record's age never decides on its own. A background job has no runtime
+   * cap, so a record past {@link EXECUTION_RECORD_TTL_MS} whose owner is alive
+   * still names a running job and is listed like any other; only a record whose
+   * owner is gone is deleted, silently, as the backstop for a crash that left it
+   * behind.
    */
   async readCrossWindow(): Promise<CrossWindowExecution[]> {
     let names: string[];
@@ -145,18 +151,24 @@ export class ExecutionLedger {
       if (!name.endsWith('.json')) continue;
       const record = this.readRecord(file);
       if (!record) continue;
-      if (this.now() - record.startedAt >= EXECUTION_RECORD_TTL_MS) {
-        // The TTL is the backstop for any record a window died before deleting.
-        this.removeFile(file, name);
-        continue;
-      }
       if (record.ownerPid === this.selfPid()) continue;
+      const expired = this.now() - record.startedAt >= EXECUTION_RECORD_TTL_MS;
       if (await this.ownerIsAlive({ pid: record.ownerPid, startedAt: record.ownerStartedAt })) {
+        // A live owner keeps its record however old it is: the job it names may
+        // have been running for two days, and deleting the record here would
+        // leave no window able to say so.
         entries.push({
           ...record,
           ownerState: 'running-elsewhere',
           note: foreignWindowNote(record.ownerPid),
         });
+        continue;
+      }
+      if (expired) {
+        // The TTL is the backstop for any record a window died before deleting.
+        // Gone silently: a week-old record whose owner is long dead is not news,
+        // so it is never shown as `lost`.
+        this.removeFile(file, name);
         continue;
       }
       if (this.claim(file)) {
