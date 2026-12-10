@@ -132,6 +132,81 @@ done`;
   });
 });
 
+/** The check the two refused reads arrived on: the owner's real home, spelled
+ *  the way Git Bash spells a Windows path. Fixed strings rather than
+ *  `os.homedir()`, and `platform: 'win32'` rather than the host's, so Ubuntu and
+ *  macOS CI judge the same text this PC judged. */
+const msysCheck: ShellSecretCheck = {
+  ownerOnly: ['C:/Users/efso office/.forge'],
+  home: 'C:/Users/efso office',
+  platform: 'win32',
+};
+const judgedMsys = (command: string) => classifyShellCommand(command, 'bash', msysCheck);
+
+describe('a quoted ")" in a regular expression is not the close of a $( … )', () => {
+  // Both reads below are word for word from chat b6a50804 (2026-12-11). The
+  // tokeniser keeps no quotes, so `rg`'s pattern reaches this pass as
+  // `icacls[^"]{0,120}(deny|DE\))` — a token ending in `)` that is one balanced
+  // unit of its own. A check that only asks "does this token end in `)`" reads it
+  // as the close of a `$( … )` that was never opened, splits the read in two, and
+  // hands the sessions folder over as if it were the program: the refusal then
+  // said Forge "refuses to change" a file the command only read.
+  it('allows the two reads the guard refused, word for word', () => {
+    expect(
+      judgedMsys(
+        String.raw`cd "/c/Users/efso office/.forge/sessions" && rg -n "icacls[^\"]{0,120}(deny|DE\))" . 2>/dev/null | head -20`,
+      ).classification,
+    ).not.toBe('refused');
+    expect(
+      judgedMsys(
+        String.raw`rg -n "icacls[^\"]{0,140}(deny|DENY)" "/c/Users/efso office/.forge/sessions" --no-line-number -l 2>/dev/null | head`,
+      ).classification,
+    ).not.toBe('refused');
+  });
+
+  it('allows a pattern whose own parens balance, with nothing else in the line', () => {
+    expect(
+      judgedMsys(String.raw`rg -o "(a|b)" "/c/Users/efso office/.forge/sessions"`).classification,
+    ).not.toBe('refused');
+    expect(
+      judgedMsys(String.raw`grep -E 'x(y)' "/c/Users/efso office/.forge/sessions/a.jsonl"`)
+        .classification,
+    ).not.toBe('refused');
+  });
+
+  it('allows a balanced pattern inside a substitution, whose | is pattern data too', () => {
+    // The same pattern reaching a substitution: `substitutedPipelineTokens` split
+    // the body on every `|`, so `(a|b)` cut the stage in half and `b)` became the
+    // next stage's program.
+    expect(
+      judgedMsys('for f in a; do F=$(rg -o "(a|b)" "/c/Users/efso office/.forge/sessions"); done')
+        .classification,
+    ).not.toBe('refused');
+    expect(
+      judgedMsys('F=$(rg -o "(a|b)" "/c/Users/efso office/.forge/sessions")').classification,
+    ).not.toBe('refused');
+  });
+
+  it('still refuses the write a real close lets through', () => {
+    expect(
+      judgedMsys(
+        'for f in a; do F=$(ls "/c/Users/efso office/.forge" | grep x) touch "/c/Users/efso office/.forge/policy.yaml"; done',
+      ).classification,
+    ).toBe('refused');
+  });
+
+  it('still refuses the writes this fix must not open', () => {
+    expect(
+      judged('F=$(ls ~/.forge/sessions | grep x) touch ~/.forge/policy.yaml').classification,
+    ).toBe('refused');
+    expect(
+      judged('for f in a; do F=$(ls ~/.forge | grep x) touch ~/.forge/policy.yaml; done')
+        .classification,
+    ).toBe('refused');
+    expect(judged('cd ~/.forge && rm x').classification).toBe('refused');
+  });
+});
+
 describe('the shapes the tokeniser does not keep as units', () => {
   it('splits the stages of a tokenised substitution', () => {
     expect(
@@ -155,9 +230,18 @@ describe('the shapes the tokeniser does not keep as units', () => {
     ]);
     // Nothing followed the close: the statement is the substitution's last stage.
     expect(closedSubstitutionRemainder(['grep', 'x)'])).toEqual([['grep', 'x'], []]);
-    // A pattern that merely ends in a quote is an argument, not a close.
-    expect(closedSubstitutionRemainder(['grep', '-i', "'x)'", 'file'])).toBeUndefined();
+    // A pattern whose own parens balance is one unit of its own, not a close.
+    // This line used to hold the token `'x)'`, which carries quote characters
+    // the real tokeniser never emits — it pinned a shape that cannot reach the
+    // pass, and hid the one that does.
+    expect(closedSubstitutionRemainder(['grep', '-E', 'x(y)', 'file'])).toBeUndefined();
     expect(closedSubstitutionRemainder(['ls', '-la'])).toBeUndefined();
+  });
+
+  it('does not take a balanced pattern, or its |, for the close of a substitution', () => {
+    expect(substitutedPipelineTokens(['F=$(rg', '-o', '(a|b)', 'dir)'])).toEqual([
+      ['rg', '-o', '(a|b)', 'dir'],
+    ]);
   });
 
   it('refuses to judge a nested substitution or a backtick', () => {
