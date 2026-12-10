@@ -7,6 +7,7 @@ import { parseJsonValue } from './jsonInput';
 import { getLogger } from './logger';
 import { describeError, errorMessage } from './describeError';
 import { errorCode } from './errorCode';
+import { ownProcessStartMsEstimate } from './processLiveness';
 
 /** Cooperative cross-process lease using an exclusive-create file and
  * heartbeat. Reclaim stale owners; callers that ignore the lease are not
@@ -73,7 +74,7 @@ export class FileLease {
       key: options.key,
       token: randomUUID(),
       pid: process.pid,
-      processStartedAt: Math.max(0, Math.floor(Date.now() - process.uptime() * 1000)),
+      processStartedAt: ownProcessStartMsEstimate(),
       instanceId: options.instanceId,
       workspaceId: options.workspaceId,
       heartbeatAt: Date.now(),

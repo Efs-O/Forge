@@ -1,7 +1,7 @@
 import { execFile, execFileSync } from 'child_process';
 import * as fs from 'fs';
 import { promisify } from 'util';
-import { isProcessAlive } from '../../util/processLiveness';
+import { isProcessAlive, ownProcessStartMsEstimate } from '../../util/processLiveness';
 
 const execFileAsync = promisify(execFile);
 
@@ -130,18 +130,36 @@ function parseProcessStartMs(output: string): number | undefined {
 /**
  * This process's OS start time, once read. It cannot change while the process
  * lives, and on Windows each read spawns PowerShell — once per lock taken,
- * before this cache. Only a successful read is kept.
+ * before this cache. A failed read caches the uptime estimate rather than the
+ * call time, so the identity this host writes never changes underneath it.
  */
 // machine-fact cache: this host's own start time, read once because each read spawns PowerShell.
 let ownStartMs: number | undefined;
 
-/** The calling host's own identity. `startedAt` is its OS start time. */
+/** Recorded when the OS start time cannot be read for ANOTHER pid, which has no
+ * estimate of its own to fall back on. `isHostAlive` reads it as unknown — alive,
+ * never "recycled". A real OS reading is always positive (`parseProcessStartMs`). */
+export const START_TIME_UNKNOWN = 0;
+
+/**
+ * The calling host's own identity. `startedAt` is its OS start time.
+ *
+ * A failed read must never fall back to `Date.now()`. That number is the moment
+ * of the call, hours away from the real start, so a later reader that CAN read
+ * the OS time sees `|live - recorded| > START_TIME_TOLERANCE_MS` and calls this
+ * live process a recycled pid: that is how `src/agentMesh/state/lock.ts:175-187`
+ * reclaimed a live window's lock, and `windowIdFor` in
+ * `src/remote/RemoteWindowRegistry.ts:71` gave one window a new id on every call.
+ * This process has a stable estimate, so it is cached; another pid does not, so
+ * its record says {@link START_TIME_UNKNOWN} and is waited on rather than stolen.
+ */
 export function getHostIdentity(deps: HostLivenessDeps = {}): HostId {
   const pid = deps.selfPid ?? process.pid;
-  if (deps.processStartMs) return { pid, startedAt: deps.processStartMs(pid) ?? Date.now() };
-  if (pid !== process.pid) return { pid, startedAt: osProcessStartMs(pid) ?? Date.now() };
-  ownStartMs ??= osProcessStartMs(pid);
-  return { pid, startedAt: ownStartMs ?? Date.now() };
+  if (pid === process.pid) {
+    ownStartMs ??= (deps.processStartMs ?? osProcessStartMs)(pid) ?? ownProcessStartMsEstimate();
+    return { pid, startedAt: ownStartMs };
+  }
+  return { pid, startedAt: (deps.processStartMs ?? osProcessStartMs)(pid) ?? START_TIME_UNKNOWN };
 }
 
 /**
@@ -150,6 +168,7 @@ export function getHostIdentity(deps: HostLivenessDeps = {}): HostId {
  * - pid dead → false (definitive).
  * - pid is this host → true (it is us, by definition alive).
  * - pid alive, start time known and within tolerance → true.
+ * - pid alive, start time recorded as unknown (`START_TIME_UNKNOWN`) → true.
  * - pid alive, start time unknown → true (unprovable death is treated as
  *   alive: safe for ownership, and a lock holder we cannot prove dead is
  *   waited on rather than stolen — M1).
@@ -162,5 +181,6 @@ export function isHostAlive(recorded: HostId, deps: HostLivenessDeps = {}): bool
   if (recorded.pid === selfPid) return true;
   const live = startMs(recorded.pid);
   if (live === undefined) return true;
+  if (recorded.startedAt <= 0) return true; // recorded as START_TIME_UNKNOWN: unprovable
   return Math.abs(live - recorded.startedAt) <= START_TIME_TOLERANCE_MS;
 }
