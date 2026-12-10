@@ -739,6 +739,8 @@ overlaps with an existing owner, extend the owner instead.
 | Shell `timeout_ms` hint text and argument check | `src/tools/shellToolTimeout.ts` |
 | Hints appended to a command's result (PowerShell vs POSIX syntax, missing git identity) | `src/tools/commandHints.ts` |
 | Background-execution registry (~/.forge/background-execs/, reaped after a killed host) | `src/tools/backgroundRegistry.ts` |
+| Background-execution ledger (~/.forge/executions/, the lost report a new window shows after a reload) | `src/tools/backgroundExecutionLedger.ts` |
+| Background-execution read-only views (job outcome + output between cursors) | `src/tools/backgroundExecutionSnapshot.ts` |
 | Shell command classification (read-only/normal/dangerous/refused) | `src/tools/shellPolicy.ts` |
 | Shell verdict assembly: the per-statement scan, the two secret questions, the rewrites, the record the gates read | `src/tools/shellPolicyVerdict.ts` |
 | Shell grouping syntax scanned for nested commands: command substitution, backticks, brace and paren blocks | `src/tools/shellNestedBlocks.ts` |

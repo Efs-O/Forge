@@ -184,3 +184,27 @@ export function isHostAlive(recorded: HostId, deps: HostLivenessDeps = {}): bool
   if (recorded.startedAt <= 0) return true; // recorded as START_TIME_UNKNOWN: unprovable
   return Math.abs(live - recorded.startedAt) <= START_TIME_TOLERANCE_MS;
 }
+
+/**
+ * {@link isHostAlive} for a caller that must not block: on Windows the start-time
+ * read spawns PowerShell, and a tool call that lists another window's jobs cannot
+ * sit on it. Same rules, same tolerance — only the read is awaited.
+ */
+export async function isHostAliveAsync(
+  recorded: HostId,
+  deps: {
+    isAlive?: (pid: number) => boolean;
+    processStartMsAsync?: (pid: number) => Promise<number | undefined>;
+    selfPid?: number;
+  } = {},
+): Promise<boolean> {
+  const isAlive = deps.isAlive ?? isProcessAlive;
+  const startMs = deps.processStartMsAsync ?? osProcessStartMsAsync;
+  const selfPid = deps.selfPid ?? process.pid;
+  if (!isAlive(recorded.pid)) return false;
+  if (recorded.pid === selfPid) return true;
+  const live = await startMs(recorded.pid);
+  if (live === undefined) return true;
+  if (recorded.startedAt <= 0) return true; // recorded as START_TIME_UNKNOWN: unprovable
+  return Math.abs(live - recorded.startedAt) <= START_TIME_TOLERANCE_MS;
+}

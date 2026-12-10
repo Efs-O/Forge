@@ -38,6 +38,7 @@
     "DesktopRefreshServiceDeps": 2,
     "DesktopShareDeps": 4,
     "ExchangeLogDeps": 3,
+    "ExecutionLedgerDeps": 6,
     "ExportDocumentDeps": 4,
     "FileSettleDeps": 7,
     "GateEventLogDeps": 2,

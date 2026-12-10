@@ -5,7 +5,13 @@ import { protectProcessTree } from '../util/windowsJobKeeper';
 import { assertSpawnCwd, normalizeSpawnCwd } from '../util/processSpawn';
 import { getLogger } from '../util/logger';
 import { backgroundRegistry, type BackgroundRegistry } from './backgroundRegistry';
-import { readOutput, retainOutput, tailLines } from './backgroundOutput';
+import {
+  executionLedger,
+  type CrossWindowExecution,
+  type ExecutionLedger,
+} from './backgroundExecutionLedger';
+import { completionOf, snapshotOf } from './backgroundExecutionSnapshot';
+import { retainOutput, tailLines } from './backgroundOutput';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 const MAX_BACKGROUND_EXECUTIONS = 32;
@@ -34,10 +40,17 @@ import type {
 
 export class BackgroundExecutionManager {
   private readonly executions = new Map<string, BackgroundExecution>();
+  // True once this window is tearing down: jobs that end then were never shown
+  // to anyone, so their ledger records survive for the next window.
+  private shuttingDown = false;
   private exitListener: ((notice: BackgroundExecutionExitNotice) => void) | undefined;
   private disposing: Promise<void> | undefined;
 
-  constructor(private readonly registry: BackgroundRegistry = backgroundRegistry) {}
+  constructor(
+    private readonly registry: BackgroundRegistry = backgroundRegistry,
+    /** Durable per-job records, so a new window can report a lost job. */
+    private readonly ledger: ExecutionLedger = executionLedger,
+  ) {}
 
   onNotifiedExit(listener: (notice: BackgroundExecutionExitNotice) => void): { dispose(): void } {
     this.exitListener = listener;
@@ -106,6 +119,23 @@ export class BackgroundExecutionManager {
     this.executions.set(execution.id, execution);
     this.attachExecutionHandlers(execution, options.timeoutMs);
     this.registerExecutionPid(execution);
+    // The durable half of "survive my death": the registry lets another window
+    // kill the orphaned child, the ledger lets it tell the agent the job is
+    // gone. Without the record, a reload answered `unknown execution id` and
+    // the job vanished with no trace of what it was or who owned it.
+    logDetachedRejection(
+      this.ledger.write({
+        id: execution.id,
+        command: execution.command,
+        args: [...execution.args],
+        cwd: execution.cwd,
+        startedAt: execution.startedAt,
+        ...(execution.conversationId !== undefined
+          ? { conversationId: execution.conversationId }
+          : {}),
+      }),
+      'tools: record a background execution',
+    );
 
     return {
       id: execution.id,
@@ -187,7 +217,7 @@ export class BackgroundExecutionManager {
     if (execution.status === 'running' && waitMs > 0) {
       await this.waitForChange(execution, waitMs, signal);
     }
-    const observation = this.snapshot(execution, stdoutCursor, stderrCursor);
+    const observation = snapshotOf(execution, stdoutCursor, stderrCursor);
     if (observation.status !== 'running') execution.terminalObserved = true;
     return observation;
   }
@@ -217,6 +247,15 @@ export class BackgroundExecutionManager {
       }));
   }
 
+  /**
+   * Background jobs this window did not start, read from the durable ledger:
+   * the ones whose owning window is gone (shown once, as lost) and the ones
+   * another live window still owns. See `backgroundExecutionLedger.ts`.
+   */
+  listCrossWindow(): Promise<CrossWindowExecution[]> {
+    return this.ledger.readCrossWindow();
+  }
+
   /** Running executions started by one chat, for its final turn notice. */
   listRunningForConversation(conversationId: string): BackgroundExecutionSummary[] {
     return this.list().filter(
@@ -243,7 +282,7 @@ export class BackgroundExecutionManager {
    */
   async waitFinished(id: string, signal?: AbortSignal): Promise<BackgroundExecutionCompletion> {
     const execution = this.get(id);
-    if (execution.status !== 'running') return this.completion(execution);
+    if (execution.status !== 'running') return completionOf(execution);
     await new Promise<void>((resolve, reject) => {
       if (signal?.aborted) {
         reject(new Error('background execution wait aborted'));
@@ -262,19 +301,7 @@ export class BackgroundExecutionManager {
       execution.waiters.add(awake);
       signal?.addEventListener('abort', abort, { once: true });
     });
-    return this.completion(execution);
-  }
-
-  private completion(execution: BackgroundExecution): BackgroundExecutionCompletion {
-    return {
-      id: execution.id,
-      status: execution.status,
-      exitCode: execution.exitCode,
-      error: execution.error,
-      pid: execution.pid,
-      startedAt: execution.startedAt,
-      finishedAt: execution.finishedAt,
-    };
+    return completionOf(execution);
   }
 
   async stop(id: string): Promise<BackgroundExecutionObservation> {
@@ -285,7 +312,7 @@ export class BackgroundExecutionManager {
       await terminateProcessTree(execution.process);
       if (execution.status === 'running') this.finish(execution, 'terminated', null);
     }
-    return this.snapshot(execution, execution.stdoutBase, execution.stderrBase);
+    return snapshotOf(execution, execution.stdoutBase, execution.stderrBase);
   }
 
   dispose(): Promise<void> {
@@ -298,6 +325,7 @@ export class BackgroundExecutionManager {
   }
 
   private async disposeRunning(): Promise<void> {
+    this.shuttingDown = true;
     const terminations: Promise<void>[] = [];
     for (const execution of this.executions.values()) {
       execution.terminalObserved = true;
@@ -380,18 +408,20 @@ export class BackgroundExecutionManager {
     execution.finishedAt = Date.now();
     if (execution.pid !== undefined)
       this.registry.remove({ id: execution.id, ownerPid: process.pid });
+    // This window now knows how the job ended, so its record has nothing left
+    // to report — unless the end came from this window shutting down, in which
+    // case nothing ever showed the outcome and the record stays for the next
+    // window to report as lost.
+    if (!this.shuttingDown) {
+      logDetachedRejection(
+        this.ledger.remove(execution.id),
+        'tools: clear a background execution record',
+      );
+    }
     for (const waiter of execution.waiters) waiter();
     execution.waiters.clear();
     if (execution.notifyConversationId) {
-      const completion: BackgroundExecutionCompletion = {
-        id: execution.id,
-        status,
-        exitCode,
-        error: execution.error,
-        pid: execution.pid,
-        startedAt: execution.startedAt,
-        finishedAt: execution.finishedAt,
-      };
+      const completion = completionOf(execution);
       const notice: BackgroundExecutionExitNotice = {
         id: execution.id,
         conversationId: execution.notifyConversationId,
@@ -435,36 +465,6 @@ export class BackgroundExecutionManager {
         );
       });
     }
-  }
-
-  private snapshot(
-    execution: BackgroundExecution,
-    stdoutCursor: number,
-    stderrCursor: number,
-  ): BackgroundExecutionObservation {
-    const stdout = readOutput(execution.stdout, execution.stdoutBase, stdoutCursor);
-    const stderr = readOutput(execution.stderr, execution.stderrBase, stderrCursor);
-    return {
-      id: execution.id,
-      command: execution.command,
-      status: execution.status,
-      pid: execution.pid,
-      startedAt: execution.startedAt,
-      finishedAt: execution.finishedAt,
-      exitCode: execution.exitCode,
-      error: execution.error,
-      stdout: stdout.text,
-      stderr: stderr.text,
-      stdoutStart: stdout.start,
-      stderrStart: stderr.start,
-      stdoutEnd: execution.stdoutBase + execution.stdout.length,
-      stderrEnd: execution.stderrBase + execution.stderr.length,
-      stdoutOldest: execution.stdoutBase,
-      stderrOldest: execution.stderrBase,
-      stdoutDropped: stdout.dropped,
-      stderrDropped: stderr.dropped,
-      outputOptions: execution.outputOptions,
-    };
   }
 
   private pruneFinished(): void {

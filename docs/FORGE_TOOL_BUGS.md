@@ -278,7 +278,15 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: nothing woke the chat at the target minute; the recorded command's outcome stayed `unknown (no exit code)`, and 18 minutes later `list_executions` returned `{"count":0,"executions":[]}` — the job was not listed at all, so nothing reported its death
 - Should: keep the job listed with a final status (exited / killed / lost) after the window or extension host goes away, so a missed wake is visible instead of silent
 - Workaround: owner asked and the message was sent by hand; for a timed hand-off, tell the owner a window reload kills it, and prefer sending early over trusting the wake
-- Status: open
+- Status: fixed — a background job now writes a durable record when it starts
+  (`~/.forge/executions/<execution_id>.json`, atomicWrite, holding the owning window's pid and OS
+  process start time), and `execution` action "list" reads that folder. A record whose window is
+  gone shows `lost: the window that ran it reloaded` once — claimed by rename so two windows cannot
+  both show it — and is then deleted; a record another live window owns shows
+  `running in another Forge window (pid N)` and is never stopped or deleted from here; records older
+  than 24 h are dropped on the next read. A job this window answered has its record cleared, and one
+  killed by a window shutdown keeps it, so a missed wake is visible instead of silent
+  (`src/tools/backgroundExecutionLedger.ts`, `src/tools/BackgroundExecutionManager.ts`)
 
 ## `shell` refuses a read-only `grep` of `~/.forge/sessions/` as "changing Forge's own files"
 
@@ -328,4 +336,8 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: returned `Steered "Final review (read-only): StrataForge cleanup and public release plan, v3." in n:\vs code apps\StrataOne (idle): your message started a turn there.` Two disagreements in one round: the same round's `message_chat` `action:"list"` had shown that chat as `running`, and the receiving chat reports the message reached it only at 14:56 — "your message was queued at 14:37 and reached me only now".
 - Should: deliver it promptly, or say in the result that it is queued and when it will be read, the way the same-window send form already does ("not processed yet; it will be read at a tool round or a follow-up turn"). A late hold request is not a hold: the steering chat runs its heavy gate believing every lane it steered is stopped.
 - Workaround: none needed this time — the late chat was a read-only review in another repo holding nothing, so the gate was never actually raced. Recorded because a lane working the main checkout would have been.
-- Status: open
+- Status: fixed in dca8e483 — the peer window's 202 now answers `turnStarted`, which its own inbox
+  can prove, and the steer keeps "started a turn" only when that is true; otherwise (an older build
+  answers `steered: false` with no field of its own) it says the message is queued there and read
+  when that chat next runs. `message_chat list` and the steer's idle test now share one busy source,
+  `activeChatIds` (`src/tools/messageChatPeerActions.ts`, `src/backend/agentForgeSendRoute.ts`)

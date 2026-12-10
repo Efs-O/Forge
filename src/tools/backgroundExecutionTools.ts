@@ -45,7 +45,8 @@ export function makeExecutionTool(): RegisteredTool {
         description:
           'Everything you can do with a background command this VS Code window is running, ' +
           'in one tool: list shows every run in this window, from every chat (this_chat marks ' +
-          'yours), with its id and status; watch waits for new output and returns it with the ' +
+          'yours), with its id and status, plus jobs another window owns and jobs whose window ' +
+          'reloaded (their `note` says which); watch waits for new output and returns it with the ' +
           'status; and stop interrupts a run and returns its final status. A background job ' +
           'wakes the chat on its own when it ends, so watching one does not have to hold a turn ' +
           'open. For watch: send the returned next_stdout_cursor and next_stderr_cursor back as ' +
@@ -200,29 +201,53 @@ async function stopRun(args: Record<string, unknown>): Promise<string> {
   return formatBackgroundObservation(observation, 0, {}, undefined, note);
 }
 
-/** The `list` action, which is what `list_executions` did. */
-function listRuns(context: ToolHandlerContext | undefined): string {
+/**
+ * The `list` action, which is what `list_executions` did. Jobs this window did
+ * not start come from the durable ledger: another window's running job, or a
+ * job whose window reloaded. They are listed so the agent learns what happened
+ * to them, and `note` says which of the two it is; neither is watchable or
+ * stoppable from here.
+ */
+async function listRuns(context: ToolHandlerContext | undefined): Promise<string> {
   const executions = backgroundExecutionManager.list();
+  const crossWindow = await backgroundExecutionManager.listCrossWindow();
   return JSON.stringify({
-    count: executions.length,
-    executions: executions.map((execution) => ({
-      execution_id: execution.id,
-      this_chat:
-        context?.conversationId !== undefined &&
-        execution.conversationId === context.conversationId,
-      command: [execution.command, ...execution.args].join(' '),
-      cwd: execution.cwd,
-      status: execution.status,
-      pid: execution.pid,
-      // ISO timestamps are UTC and read as hours-wrong against the user's
-      // clock, and "how long has this been running" is the actual question
-      // — so answer it directly rather than making the caller subtract.
-      ran_for_ms: (execution.finishedAt ?? Date.now()) - execution.startedAt,
-      started_at_utc: new Date(execution.startedAt).toISOString(),
-      finished_at_utc:
-        execution.finishedAt === undefined ? null : new Date(execution.finishedAt).toISOString(),
-      exit_code: execution.exitCode,
-    })),
+    count: executions.length + crossWindow.length,
+    executions: [
+      ...executions.map((execution) => ({
+        execution_id: execution.id,
+        this_chat:
+          context?.conversationId !== undefined &&
+          execution.conversationId === context.conversationId,
+        command: [execution.command, ...execution.args].join(' '),
+        cwd: execution.cwd,
+        status: execution.status,
+        pid: execution.pid,
+        // ISO timestamps are UTC and read as hours-wrong against the user's
+        // clock, and "how long has this been running" is the actual question
+        // — so answer it directly rather than making the caller subtract.
+        ran_for_ms: (execution.finishedAt ?? Date.now()) - execution.startedAt,
+        started_at_utc: new Date(execution.startedAt).toISOString(),
+        finished_at_utc:
+          execution.finishedAt === undefined ? null : new Date(execution.finishedAt).toISOString(),
+        exit_code: execution.exitCode,
+      })),
+      ...crossWindow.map((record) => ({
+        execution_id: record.id,
+        this_chat: false,
+        command: [record.command, ...record.args].join(' '),
+        cwd: record.cwd,
+        status: record.ownerState === 'lost' ? 'lost' : 'running',
+        // The window that owns the job, not the job's own pid: a foreign job is
+        // not this window's to kill.
+        owner_pid: record.ownerPid,
+        ran_for_ms: Date.now() - record.startedAt,
+        started_at_utc: new Date(record.startedAt).toISOString(),
+        finished_at_utc: null,
+        exit_code: null,
+        note: record.note,
+      })),
+    ],
   });
 }
 
