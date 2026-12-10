@@ -357,6 +357,7 @@ describe('the routes a production window registers', () => {
         accept: (prompt) => (accepts++, { position: 1, id: `m${prompt.length}` }),
         cancel: (_from, id) => (cancelled.add(id), 1),
         release: (id: string) => (released.add(id), true),
+        isQueued: () => false,
         pendingFrom: (from: string) => (from === 'carol' ? queued.count : 0),
         queuedTargetConversation: (from: string) =>
           from === 'carol' && queued.count > 0 ? queued.conversationId : undefined,

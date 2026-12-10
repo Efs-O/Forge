@@ -244,6 +244,16 @@ export class AgentInbox {
     return this.midTurn.release(this.queue, id, hostOptions, () => this.scheduleScan());
   }
 
+  /** Whether `id` is still waiting in the queue. `release` runs one dispatch pass
+   *  before it returns, so asked right after it this is this window's proof of
+   *  what a released steer did: gone means the pass took it and began running it,
+   *  still here means it waits for its chat to free up. Nothing else can remove a
+   *  steer between the two calls — a mid-turn claim skips steers, `cancel` comes
+   *  over HTTP, and both are separate turns of the event loop. */
+  isQueued(id: string): boolean {
+    return this.queue.some((item) => item.id === id);
+  }
+
   /** Return the target chat for the sender's next accepted, unstarted message.
    * Preserve queue order; `--new` and senders with no queued message have no target yet.
    */

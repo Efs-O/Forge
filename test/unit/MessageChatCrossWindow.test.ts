@@ -816,12 +816,15 @@ describe('message_chat steer to a chat in another window', () => {
     expect(sidebar.deliverChatMessage).not.toHaveBeenCalled();
   });
 
-  it('reports an idle peer chat as started, and counts it as a wake', async () => {
-    reply = { status: 202, body: '{"steered":false,"reason":"no Forge turn was stopped"}' };
+  it('reports an idle peer chat as started only when that window proves it, and counts it as a wake', async () => {
+    reply = {
+      status: 202,
+      body: '{"steered":false,"turnStarted":true,"reason":"no Forge turn was stopped"}',
+    };
     const { tool } = makeCrossTool({ steer: true });
-    const result = await steer(tool, IDLE, 'Start with the parser.');
-    expect(result).toContain('Steered "Worker" in N:/repo-b (idle)');
-    expect(result).toContain('started a turn there');
+    expect(await steer(tool, IDLE, 'Start with the parser.')).toBe(
+      'Steered "Worker" in N:/repo-b (idle): your message started a turn there.',
+    );
     // A steer that starts a turn is a wake, so it burns the same twenty as a send.
     reply = { status: 202, body: LEGACY_ACCEPT_BODY };
     for (let i = 0; i < 19; i++) {
@@ -832,6 +835,23 @@ describe('message_chat steer to a chat in another window', () => {
     expect(
       String(await tool.handler({ action: 'send', to: IDLE, message: 'twentieth' }, context)),
     ).toContain('idle-chat-wake-per-30-min');
+  });
+
+  it('says the message is queued when that window only took it, and never claims a turn', async () => {
+    // An older build answers `steered: false` with no `turnStarted` of its own,
+    // and a newer one answers false when its dispatcher left the message in the
+    // queue. Neither proves a turn began, so the sender must not promise one: a
+    // lane that believes every chat it steered is held runs its heavy gate
+    // against a lane that never stopped.
+    reply = { status: 202, body: '{"steered":false,"reason":"no Forge turn was stopped"}' };
+    const { tool } = makeCrossTool({ steer: true });
+    expect(await steer(tool, IDLE, 'Hold for the gate.')).toBe(
+      'Steered "Worker" in N:/repo-b (idle, in another window): your message is queued there and is read when that chat next runs; it did not start a turn now. Do not resend; check with `list` or `view`.',
+    );
+    reply = { status: 202, body: '{"steered":false,"turnStarted":false}' };
+    expect(await steer(tool, RUNNING, 'Hold again.')).toBe(
+      'Steered "Busy worker" in N:/repo-b (idle, in another window): your message is queued there and is read when that chat next runs; it did not start a turn now. Do not resend; check with `list` or `view`.',
+    );
   });
 
   it('keeps the loop memory of a chat it did not steer next', async () => {
@@ -845,7 +865,9 @@ describe('message_chat steer to a chat in another window', () => {
     // steer it again on the same chain it was already steering.
     clock += 3 * 60_000;
     reply = { status: 202, body: '{"steered":false,"reason":"no Forge turn was stopped"}' };
-    expect(await steer(tool, IDLE, 'Other.')).toContain('Steered "Worker" in N:/repo-b (idle)');
+    expect(await steer(tool, IDLE, 'Other.')).toContain(
+      'Steered "Worker" in N:/repo-b (idle, in another window)',
+    );
     clock += 3 * 60_000;
     reply = { status: 202, body: '{"steered":true}' };
     expect(await steer(tool, RUNNING, 'Third.')).toContain('refusing a steer loop');
@@ -902,11 +924,12 @@ describe('message_chat steer to a chat in another window', () => {
   });
 
   it('keeps the reserved wake when that window says nothing was stopped', async () => {
-    // A chat the list said running, which that window answers was idle: a turn
-    // started, so the wake it reserved is the turn it pays for.
+    // A chat the list said running, which that window answers stopped nothing: the
+    // message waits in its queue, and the wake it reserved is still owed to the
+    // turn that queue will start.
     reply = { status: 202, body: '{"steered":false,"reason":"no Forge turn was stopped"}' };
     const { tool } = makeCrossTool({ steer: true });
-    expect(await steer(tool, RUNNING, 'Start anyway.')).toContain('(idle)');
+    expect(await steer(tool, RUNNING, 'Start anyway.')).toContain('(idle, in another window)');
     reply = { status: 202, body: LEGACY_ACCEPT_BODY };
     for (let i = 0; i < 19; i++) {
       expect(

@@ -104,6 +104,7 @@ describe('antigravity bus sender identity', () => {
         accept: vi.fn(),
         cancel: vi.fn(),
         release: vi.fn(),
+        isQueued: () => false,
         pendingFrom: vi.fn(() => 0),
         queuedTargetConversation: vi.fn(),
       },

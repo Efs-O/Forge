@@ -102,6 +102,7 @@ beforeEach(async () => {
         return n;
       },
       release: (id: string) => (released.push(id), true),
+      isQueued: () => false,
     },
     token: TOKEN,
     configuredModels: () => ['alpha', 'beta'],
@@ -129,6 +130,9 @@ function stubInbox() {
     ),
     cancel: () => 0,
     release: (id: string) => (released.push(id), true),
+    // The dispatch pass `release` runs takes the steer, so the stub says it
+    // started. The one test that needs the other answer builds its own inbox.
+    isQueued: () => false,
   };
 }
 
@@ -481,6 +485,7 @@ describe('routes', () => {
         accept: (_prompt, _from, _front, _options) => ({ position: 1, id: 'peer-message' }),
         cancel: () => 0,
         release: () => true,
+        isQueued: () => false,
       },
       resolveChatTarget: (_from, selection) =>
         selection.conversationId
@@ -520,6 +525,7 @@ describe('routes', () => {
           },
           cancel: () => 0,
           release: () => true,
+          isQueued: () => false,
         },
         resolveChatTarget: (_from, selection) =>
           selection.conversationId
@@ -742,6 +748,7 @@ describe('routes', () => {
         ),
         cancel: () => 0,
         release: () => false,
+        isQueued: () => false,
       },
       token: TOKEN,
       configuredModels: () => ['alpha', 'beta'],
@@ -922,6 +929,7 @@ describe('routes', () => {
         ),
         cancel: () => 0,
         release: () => false,
+        isQueued: () => false,
       },
       token: TOKEN,
       resolveChatTarget: (_from, selection) => ({
@@ -977,9 +985,51 @@ describe('routes', () => {
         queued: expect.any(Number),
         id: expect.any(String),
         steered: false,
+        // The stub inbox says the dispatch pass `release` runs took the message,
+        // which is this window's proof a turn began: `turnStarted` is the field a
+        // peer sender reads to tell "started now" from "waiting in the queue".
+        turnStarted: true,
         reason: 'Forge chat "Codex: task" (sender-chat) is not streaming',
       },
     });
+  });
+
+  it('says the steer only queued when the released message is still waiting', async () => {
+    routes = new AgentRoutes({
+      paths: () => paths,
+      inbox: {
+        accept: (prompt) => (accepted.push(prompt), { position: accepted.length, id: 'm1' }),
+        cancel: () => 0,
+        release: (id: string) => (released.push(id), true),
+        // Its chat is mid-turn over here, so the pass left the message in the
+        // queue: the sender must not be told a turn started.
+        isQueued: () => true,
+      },
+      token: TOKEN,
+      resolveChatTarget: () => ({ ok: true, conversationId: 'sender-chat', title: 'Codex: task' }),
+      steerGuard: () => undefined,
+      interruptForge: async () => ({
+        steered: false,
+        reason:
+          'Forge chat "Codex: task" (sender-chat) is mid-turn but has no streaming turn to stop',
+      }),
+    });
+    routes.setEnabled(true);
+    routes.onListening(base);
+
+    expect(await post('/agent/message?from=codex&to=forge&priority=steer', 'stop')).toEqual({
+      status: 202,
+      body: {
+        queued: expect.any(Number),
+        id: 'm1',
+        steered: false,
+        turnStarted: false,
+        reason:
+          'Forge chat "Codex: task" (sender-chat) is mid-turn but has no streaming turn to stop',
+      },
+    });
+    // Released, not withdrawn: it runs when that chat frees up.
+    expect(released).toEqual(['m1']);
   });
 
   it('refuses a steer this window cannot interrupt, and queues nothing', async () => {
@@ -1012,6 +1062,7 @@ describe('routes', () => {
         ),
         cancel: (_from, id) => (cancelled.push(id), 1),
         release: (id: string) => (released.push(id), true),
+        isQueued: () => false,
       },
       token: TOKEN,
       resolveChatTarget: () => ({ ok: true, conversationId: 'sender-chat', title: 'Codex: task' }),
@@ -1179,7 +1230,12 @@ describe('routes', () => {
   it('names the chat a full inbox left behind, so the owner can find it', async () => {
     routes = new AgentRoutes({
       paths: () => paths,
-      inbox: { accept: () => undefined, cancel: () => 0, release: () => false },
+      inbox: {
+        accept: () => undefined,
+        cancel: () => 0,
+        release: () => false,
+        isQueued: () => false,
+      },
       token: TOKEN,
       chatCapBlockers: () => [],
       openBusChat: async () => ({ ok: true, id: 'worker-3', title: 'Codex: go' }),
@@ -3012,6 +3068,7 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
         },
         cancel: () => 0,
         release: () => false,
+        isQueued: () => false,
       },
       token: TOKEN,
       pendingReplies: pending,
@@ -3061,7 +3118,12 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     const agentRelays: [string, string, string][] = [];
     routes = new AgentRoutes({
       paths: () => paths,
-      inbox: { accept: () => ({ position: 1, id: 'm1' }), cancel: () => 0, release: () => false },
+      inbox: {
+        accept: () => ({ position: 1, id: 'm1' }),
+        cancel: () => 0,
+        release: () => false,
+        isQueued: () => false,
+      },
       token: TOKEN,
       relayAgent: async (sender, to, text) => (
         agentRelays.push([sender.kind, to, text]),
@@ -3106,6 +3168,7 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
         ),
         cancel: () => 0,
         release: () => true,
+        isQueued: () => false,
       },
       token: TOKEN,
       steerGuard: () => undefined,
@@ -3162,6 +3225,7 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
         ),
         cancel: () => 0,
         release: () => false,
+        isQueued: () => false,
       },
       token: TOKEN,
       resolveChatTarget: (_from, selection) => ({

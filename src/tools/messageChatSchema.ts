@@ -162,7 +162,7 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
       ? '`new`: open a fresh chat and send its first message. `model` is optional (a name from list_agent_targets); without it the new chat follows the model this chat is on, so no second engine loads. `folder` optionally selects a git worktree of this repository, created with `git worktree add`; the new chat reads, writes and runs commands there. `clanker: false` opens it with Clanker off. A title cannot be set here — the new chat is named after you and the first words of your message.'
       : '',
     flags.steer
-      ? '`steer`: send a message to a chat, interrupting its active turn when it is busy; an idle chat starts a turn.'
+      ? '`steer`: send a message to a chat, interrupting its active turn when it is busy; an idle chat here starts a turn, while one in another window is queued there and read when that chat next runs.'
       : '',
   ].filter(Boolean);
   return {

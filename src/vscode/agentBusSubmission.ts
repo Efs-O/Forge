@@ -21,6 +21,7 @@ import type {
 } from '../sidebar/hostFacadeRoles';
 import type { FacadeSendOptions } from '../sidebar/hostFacadeDeps';
 import { describeError } from '../util/describeError';
+import { activeChatIds } from '../tools/chatMessageResolver';
 import { unattendedConversations } from '../chat/unattendedConversations';
 import { inNewChatPrologueLock } from '../chat/newChatPrologue';
 import { getLogger } from '../util/logger';
@@ -187,11 +188,23 @@ export async function interruptForgeForSender(
     };
   // Only now is idle different from busy: an idle chat has nothing to
   // interrupt, but the steer is a message too, and the route releases it to
-  // run as its own turn.
-  if (!facade.status().streamingConversationIds.includes(resolved.conversationId))
+  // run as its own turn. "Mid-turn" is `activeChatIds` here — the same set
+  // `chatRefs` builds `message_chat list` and `GET /agent/chats` from — because
+  // this window must not tell a sender "idle" about a chat its own list calls
+  // `running`. A request chain can outlive the streaming turn (settling, or
+  // between model requests), and that chat will read the message later, not now.
+  const status = facade.status();
+  if (!activeChatIds(status).has(resolved.conversationId))
     return {
       steered: false,
       reason: `Forge chat "${resolved.title}" (${resolved.conversationId}) is not streaming`,
+    };
+  if (!status.streamingConversationIds.includes(resolved.conversationId))
+    return {
+      steered: false,
+      reason:
+        `Forge chat "${resolved.title}" (${resolved.conversationId}) is mid-turn ` +
+        'but has no streaming turn to stop',
     };
   await facade.interrupt(resolved.conversationId);
   return {

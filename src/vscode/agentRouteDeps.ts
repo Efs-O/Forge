@@ -53,7 +53,7 @@ export interface AgentRouteDepsHosts {
   home?: string;
   inbox: Pick<
     AgentInbox,
-    'accept' | 'cancel' | 'release' | 'pendingFrom' | 'queuedTargetConversation'
+    'accept' | 'cancel' | 'release' | 'isQueued' | 'pendingFrom' | 'queuedTargetConversation'
   >;
   watch: BusTurnWatch;
   pendingReplies: PendingAgentReplies;

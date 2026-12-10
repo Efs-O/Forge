@@ -98,11 +98,18 @@ async function handleHeldSteerDispatch(params: {
   }
   // The last guard has passed: the held message may now start, in the
   // lane the interrupted turn is freeing.
-  deps.inbox.release(id);
+  const released = deps.inbox.release(id);
+  // `release` runs one dispatch pass before it returns, so the queue's answer
+  // immediately after it is this window's own proof: a steer the pass took has
+  // begun running, and one still waiting will be read at its chat's next round.
+  // Reported even when nothing was stopped — `steered:false` with the chat busy
+  // means the message queued behind that turn, and the sender must not promise
+  // the turn that only the queue can give it.
+  const turnStarted = released && !deps.inbox.isQueued(id);
   return sendJsonWithWaitingVerdicts(
     res,
     202,
-    { queued, id, ...outcome },
+    { queued, id, ...outcome, turnStarted },
     noticesForSender(deps.waitingVerdicts, declaredSender?.sessionId),
   );
 }

@@ -9,6 +9,7 @@ import {
   submitBusMessage,
 } from '../../src/vscode/agentBusSubmission';
 import { forgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
+import { chatRefs } from '../../src/tools/chatMessageResolver';
 import type { ForgeConfig } from '../../src/config/types';
 import { testConfig } from '../support/configFixture';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
@@ -108,6 +109,34 @@ describe('agent bus conversation targeting', () => {
       steered: false,
       reason: expect.stringContaining('not streaming'),
     });
+    expect(interrupt).not.toHaveBeenCalled();
+  });
+
+  it('reads one source for "mid-turn": the chat list and the steer agree', async () => {
+    // A request chain can outlive the streaming turn (settling, or between model
+    // requests). `chatRefs` — the set `message_chat list` and `GET /agent/chats`
+    // are built from — calls that chat running, and the steer used to call it
+    // idle, which is how a peer sender was told "your message started a turn"
+    // for a message that only queued. Both now read `activeChatIds`.
+    const interrupt = vi.fn(async () => {});
+    const status = {
+      activeConversationId: 'visible',
+      streamingConversationIds: [],
+      requestChains: [{ conversationId: 'visible', userIntentEpoch: 4 }],
+      conversations: [{ id: 'visible', title: 'Visible', updatedAt: 2 }],
+    };
+    const facade = {
+      status: () => status,
+      recentExchanges: () => [],
+      interrupt,
+    } as unknown as ForgeHostFacade;
+
+    expect(chatRefs(status as never)[0]).toMatchObject({ id: 'visible', running: true });
+    await expect(interruptForgeForSender(facade, 'codex')).resolves.toMatchObject({
+      steered: false,
+      reason: expect.stringContaining('mid-turn'),
+    });
+    // Nothing to stop, so nothing was stopped: the message waits its turn.
     expect(interrupt).not.toHaveBeenCalled();
   });
 

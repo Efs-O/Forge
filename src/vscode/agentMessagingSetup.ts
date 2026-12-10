@@ -28,6 +28,7 @@ import { makeAskAgentRuntime } from '../agentMesh/links/askAgentRuntime';
 import type { AskAgentRuntime } from '../agentMesh/links/askAgentService';
 import { makeAgentReplyLifecycle } from '../agentMesh/links/agentReplyLifecycle';
 import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager';
+import { activeChatIds } from '../tools/chatMessageResolver';
 import { abortInFlightRelays } from '../agentMesh/links/agentToAgentRelay';
 import { buildAgentRouteDeps } from './agentRouteDeps';
 import type { ForgeRequestOutcome } from '../sidebar/turn/turnOutcome';
@@ -185,11 +186,14 @@ function createBusInbox(params: {
       if (options?.newChat) return false;
       const facade = getSidebar().getHostFacade();
       registerTellSource(); // every queued message asks this first
-      return facade
-        .status()
-        .streamingConversationIds.includes(
-          busTarget(facade, options?.from, options?.targetConversationId),
-        );
+      // The same "mid-turn" the chat list reports: `activeChatIds` is what
+      // `chatRefs` builds `message_chat list` and `GET /agent/chats` from, and
+      // `SendPipeline` refuses a prompt into any chat in it. A chain can outlive
+      // the streaming turn, and starting here would then fail the message and
+      // drop it, where waiting delivers it in order a moment later.
+      return activeChatIds(facade.status()).has(
+        busTarget(facade, options?.from, options?.targetConversationId),
+      );
     },
     laneOf: (options?: InboxMessageOptions) => {
       if (options?.newChat) return undefined;

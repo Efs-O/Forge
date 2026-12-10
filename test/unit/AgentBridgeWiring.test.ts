@@ -252,7 +252,12 @@ describe('bridge actual native dispatch and local route integration', () => {
     const routes = new AgentRoutes({
       paths: () => busPaths(directory),
       token,
-      inbox: { accept: () => undefined, cancel: () => 0, release: () => false },
+      inbox: {
+        accept: () => undefined,
+        cancel: () => 0,
+        release: () => false,
+        isQueued: () => false,
+      },
       validateAgentSender: validate,
       notifyOwner: async () => {
         throw new Error('Notification must never be reached');

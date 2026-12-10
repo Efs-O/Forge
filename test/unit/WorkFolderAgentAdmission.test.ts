@@ -40,6 +40,7 @@ function makeRoutes(): AgentRoutes {
       },
       cancel: () => 0,
       release: () => true,
+      isQueued: () => false,
     },
     resolveInboundAgent: async (sender, selection) => {
       routedFolder(selection.workFolder);

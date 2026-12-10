@@ -143,7 +143,7 @@ export interface AgentInboundAdmissionDeps {
  * @public Exported for the DepsBagSize guard, which counts exported bags.
  */
 export interface AgentSendRouteDeps {
-  inbox: Pick<AgentInbox, 'accept' | 'cancel' | 'release'>;
+  inbox: Pick<AgentInbox, 'accept' | 'cancel' | 'release' | 'isQueued'>;
   /** Interrupt Forge's addressed chat and report whether it was streaming. A
    *  window that will not interrupt answers `blocked`, and the route takes its
    *  own message back out of the inbox rather than queueing into a turn the

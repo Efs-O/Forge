@@ -35,7 +35,12 @@ describe('agent bus remote session routes', () => {
     routes = new AgentRoutes({
       paths: () => busPaths(dir),
       token,
-      inbox: { accept: () => undefined, cancel: () => 0, release: () => false },
+      inbox: {
+        accept: () => undefined,
+        cancel: () => 0,
+        release: () => false,
+        isQueued: () => false,
+      },
       remoteSession: dispatch,
     });
     server = http.createServer((req, res) => void routes!.handle(req, res));

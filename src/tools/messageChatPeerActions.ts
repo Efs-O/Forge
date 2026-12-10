@@ -38,6 +38,7 @@ import {
 import { renderChatView } from './messageChatActions';
 import { MAX_VIEW_COUNT } from '../remote/RemoteTranscriptView';
 import type { SteerContext } from './messageChatSteer';
+import { formatPeerSteerResult } from './messageChatToolFormatting';
 import {
   atText,
   messageChatSendLimit,
@@ -258,6 +259,9 @@ export async function peerSteer(input: PeerSteerContext): Promise<string> {
   }
   const name = peerName(fresh);
   const peer = fresh.peer;
+  // Whether that window proved a turn began. `deliver` and `formatResult` are the
+  // two callbacks of one `steerAction` call, so this closes over both.
+  let peerConfirmedTurn = false;
   // The same body cap as a send, because the same route reads it — and the same
   // prompt, so a steered chat also knows who to answer.
   const text = peerBody(input);
@@ -316,10 +320,13 @@ export async function peerSteer(input: PeerSteerContext): Promise<string> {
           uncertain: true,
         };
       }
-      // `false` is not a failure: that window says nothing was stopped, so this
-      // message starts a turn there — and the wake reserved for it stands. When
-      // it says `true` the chat was busy, and the steer action hands the reserved
-      // wake back.
+      // `false` is not a failure: that window stopped nothing. What it then did
+      // with the message is a second question, answered by `turnStarted` — true
+      // only when its own dispatcher took the message and began running it.
+      // Absent (an older build) or false means it is waiting in that window's
+      // queue. The wake reserved for it stands either way; when `steered` is
+      // true the chat was busy, and the steer action hands the wake back.
+      peerConfirmedTurn = (answer.value as { turnStarted?: unknown }).turnStarted === true;
       return steered ? { kind: 'tell' } : { kind: 'turn' };
     },
     // Only this chat's own transcript is drawn here; the receiving window mirrors
@@ -328,11 +335,7 @@ export async function peerSteer(input: PeerSteerContext): Promise<string> {
       if (conversationId === input.selfId) input.emitActivity(conversationId, text);
     },
     formatResult: (result: MessageChatDeliveryResult) =>
-      result.kind === 'tell'
-        ? `Interrupted ${name}: its turn was stopped and your steering message runs next, at the front of its queue. Do not resend.`
-        : result.kind === 'turn'
-          ? `Steered ${name} (idle): your message started a turn there.`
-          : `Steered ${name}, but its answer was lost before it could confirm; it may have been interrupted already. Do not resend; check with \`list\` or \`view\`.`,
+      formatPeerSteerResult(name, result, peerConfirmedTurn),
   });
   return outcome;
 }
