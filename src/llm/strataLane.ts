@@ -16,12 +16,16 @@
 import type { ModelConfig } from '../config/types';
 import { isUntitled } from '../chat/conversationTitle';
 import { endpointHostOf, isLoopbackHost } from '../config/policyYamlNodes';
+import { sliceCodePoints } from '../util/codePoints';
 
 /** The request header that names the chat a Strata request came from. */
 export const STRATA_LANE_HEADER = 'X-Strata-Lane';
 
-/** How much of a title a label keeps. The server keeps 48 characters and drops
- *  control characters; 40 is what every other short form of a title uses here. */
+/** How much of a title a label keeps, in code points. The server keeps 48
+ *  characters and drops control characters; 40 is what every other short form of
+ *  a title uses here. Code points and not UTF-16 units on purpose: the label is
+ *  percent-encoded before it is sent, and `encodeURIComponent` throws on half a
+ *  surrogate pair, so a cut that split one would fail the request outright. */
 const LANE_TITLE_MAX = 40;
 
 /** How much of the conversation id names a chat that has no title yet. */
@@ -52,7 +56,7 @@ export function isLocalStrataEngine(
 }
 
 /**
- * The label for one chat: its title, cut to 40 characters, or `Chat <first 8 of
+ * The label for one chat: its title, cut to 40 code points, or `Chat <first 8 of
  * the conversation id>` while it has no title yet. Made per request from what the
  * conversation already holds — nothing stores it, and a rename is picked up by the
  * next request.
@@ -62,5 +66,5 @@ export function strataLaneLabel(conversation: { id: string; title: string }): st
   if (!title || isUntitled(title)) {
     return `Chat ${conversation.id.slice(0, LANE_ID_MAX)}`;
   }
-  return title.length > LANE_TITLE_MAX ? title.slice(0, LANE_TITLE_MAX) : title;
+  return sliceCodePoints(title, LANE_TITLE_MAX);
 }

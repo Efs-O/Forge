@@ -100,6 +100,23 @@ describe('the Strata chat label', () => {
     );
   });
 
+  it('cuts at a whole character, so the header cannot throw on half an emoji', async () => {
+    // The cut falls at index 40. An emoji that starts there is a surrogate pair,
+    // and the old `slice(0, 40)` left the high half behind: `encodeURIComponent`
+    // (`src/llm/OpenAIClient.ts:525`) throws `URIError: URI malformed` on it
+    // before the request is sent, so every turn in that chat failed against a
+    // local Strata engine until the chat was renamed (BL-066).
+    const id = '156e5e25-1111-2222-3333-444455556666';
+    const label = strataLaneLabel({ id, title: `${'x'.repeat(39)}😀 tail` });
+    expect(label).toBe(`${'x'.repeat(39)}😀`);
+    expect(() => encodeURIComponent(label)).not.toThrow();
+    // The producer and the sender together, which is the pair that used to throw.
+    const headers = await sentHeaders(label);
+    expect(headers[STRATA_LANE_HEADER]).toBe(encodeURIComponent(label));
+    // A pair that fits inside the limit is kept whole, and a short title is untouched.
+    expect(strataLaneLabel({ id, title: `${'x'.repeat(38)}😀` })).toBe(`${'x'.repeat(38)}😀`);
+  });
+
   it('names a chat that has no title yet by the first 8 of its conversation id', () => {
     const id = '156e5e25-1111-2222-3333-444455556666';
     expect(strataLaneLabel({ id, title: UNTITLED_TITLE })).toBe('Chat 156e5e25');
