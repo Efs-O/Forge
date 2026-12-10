@@ -8,6 +8,7 @@
 import type { RegisteredTool } from './ToolRegistry';
 import * as path from 'path';
 import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
+import { describeRestoreCard } from './restoreFolderCounts';
 import { workFolderPathRefusal } from './workFolderWriteGuard';
 import {
   readLiveGitStatus,
@@ -206,7 +207,8 @@ export function makeRestoreFileTool(): RegisteredTool {
         description:
           'Restore files to their committed content from a git ref (HEAD by default), ' +
           'recreating them if they were deleted. Use this to undo an unwanted delete_file ' +
-          'or edit on a tracked path. Any uncommitted changes to these paths are overwritten.',
+          'or edit on a tracked path. A folder path restores every tracked file under it in ' +
+          'one call. Any uncommitted changes to these paths are overwritten.',
         parameters: {
           type: 'object',
           properties: {
@@ -214,7 +216,9 @@ export function makeRestoreFileTool(): RegisteredTool {
               type: 'array',
               items: { type: 'string' },
               description:
-                'File paths. Absolute, or relative: with cwd, relative to cwd, and a path that already starts with cwd is read from the workspace root.',
+                'Files or folders, several in one call. A folder restores every tracked file ' +
+                'under it. Absolute, or relative: with cwd, relative to cwd, and a path that ' +
+                'already starts with cwd is read from the workspace root.',
             },
             ref: {
               type: 'string',
@@ -247,13 +251,16 @@ export function makeRestoreFileTool(): RegisteredTool {
     approval: (args) => {
       const paths = optionalStringArrayArg(args, 'paths', 'restore_file') ?? [];
       const ref = typeof args['ref'] === 'string' ? args['ref'] : 'HEAD';
+      const cwd = typeof args['cwd'] === 'string' ? args['cwd'] : undefined;
+      const card = describeRestoreCard(ref, paths, cwd);
       return {
         // `mutation.paths` snapshots these paths before the write, so Undo already
         // brings back the uncommitted edits this overwrite replaces.
         cardTextOnly: true,
-        detail:
-          `About to overwrite from git ${ref}:\n${paths.join('\n')}\n` +
-          'Any uncommitted changes to these paths are discarded.',
+        detail: card.detail,
+        // A folder can carry hundreds of files, so the card shows its counts and
+        // Clanker asks the owner instead of answering this stop itself.
+        ...(card.folder ? { clankerStop: true } : {}),
       };
     },
     handler: async (args) => {

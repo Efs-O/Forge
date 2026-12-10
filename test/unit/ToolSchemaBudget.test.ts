@@ -314,7 +314,10 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // ("<sha> <author> <YYYY-MM-DD> <line>: <text>") by default and took `verbose` for the
 // full per-line header blocks it used to always return (TOOL_BUGS_FIX_PLAN.md F2).
 // 1,370 chars of headroom left under the 70,600 ceiling.
-const MEASURED_CHARS = 69_230;
+// 2026-12-10: 69,368 (+138) after restore_file said a folder path restores every tracked
+// file under it, and its `paths` description said the call takes a list of files or folders
+// (TOOL_BUGS_FIX_PLAN.md F4). 1,232 chars of headroom left under the 70,600 ceiling.
+const MEASURED_CHARS = 69_368;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

@@ -434,6 +434,28 @@ describe('Clanker keeps destructive, owner-only and secret-egress stops', () => 
     expect(recorded).toEqual([]);
   });
 
+  // A `restore_file` whose path is a folder can discard uncommitted work in every
+  // tracked file under it, so the tool marks that card a stop Clanker must leave
+  // to the owner. A single file stays auto-answered — see `DROP_CASES`, where the
+  // file-shaped `restore_file` case lives.
+  it('does not answer a restore_file whose path is a folder', () => {
+    const recorded: string[] = [];
+    const decision = makeRules(true, recorded).decide(
+      makeCall({
+        toolName: 'restore_file',
+        args: { paths: ['src'] },
+        approvalMetadata: {
+          clankerStop: true,
+          detail:
+            'About to overwrite from git HEAD:\nsrc (folder: 42 tracked files, ' +
+            '3 with uncommitted changes)\nAny uncommitted changes to these paths are discarded.',
+        },
+      }),
+    );
+    expect(decision?.kind).toBe('offer');
+    expect(recorded).toEqual([]);
+  });
+
   it('does not answer network egress after a secret read', () => {
     const recorded: string[] = [];
     const decision = makeRules(true, recorded).decide(

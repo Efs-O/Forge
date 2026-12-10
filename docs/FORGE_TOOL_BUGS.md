@@ -288,7 +288,11 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: refused with `git checkout/restore discarding work. Use ... restore_file`. The bad rewrite had touched 1,881 tracked files, and `restore_file` is one call per file, so the alternative offered costs 1,881 calls.
 - Should: name the bulk form too. `git checkout-index -f -a` writes index content back over the working tree — exactly the "put a tracked path back the way git has it" the refusal asks for — and it left 33 staged renames intact.
 - Workaround: `git checkout-index -f -a`, 1.4 s, all 1,881 files restored, `git diff` clean, renames still staged.
-- Status: open
+- Status: fixed — a folder path in `restore_file` already restored every tracked file under it;
+  what was missing was the card. It now lists the folder with the number of tracked files under
+  it and how many of those have uncommitted changes the restore discards, Clanker asks the owner
+  about a folder restore instead of answering it, and the deny-list alternative says `restore_file`
+  takes a list of files or folders in one call (`src/tools/restoreFolderCounts.ts`)
 
 ## `shell` refuses read-only PowerShell `$f=Get-Item …` and `(Get-Item …).Prop` on `~/.forge/`
 

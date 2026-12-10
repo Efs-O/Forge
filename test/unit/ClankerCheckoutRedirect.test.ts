@@ -52,7 +52,11 @@ const CHECKOUT_RULE = 'git checkout/restore discarding work';
 
 /** The whole refusal, exactly as the plan pins it. `shell` is the tool name. */
 const EXACT_REFUSAL =
-  'Clanker: "shell" was not run: git checkout/restore discarding work. Use this instead: To undo edits you made yourself, use edit_file; to put a tracked path back the way git has it, load_tool_group "files" and use restore_file. Forge snapshots the file first, so Undo can bring it back. No approval card was raised.';
+  'Clanker: "shell" was not run: git checkout/restore discarding work. Use this instead: ' +
+  'To undo edits you made yourself, use edit_file; to put tracked paths back the way git has ' +
+  'them, load_tool_group "files" and use restore_file, which takes a list of files or folders ' +
+  'in one call. Forge snapshots the file first, so Undo can bring it back. ' +
+  'No approval card was raised.';
 
 const shellTool = makeShellTool({ platform: 'linux', bashPath: '/bin/bash' });
 
@@ -267,5 +271,14 @@ describe('a Clanker chat redirects a deny-list file checkout instead of carding 
     // rule has to keep naming both sanctioned tools.
     for (const tool of ['edit_file', 'restore_file'])
       expect(redirecting[0]?.alternative, tool).toContain(tool);
+    // The alternative must say a folder is allowed: refusing a bulk
+    // `git checkout -- src test webview-ui scripts docs` (1,881 files) named only
+    // `restore_file`, and the reader could not tell whether one call could cover a
+    // tree or had to name every file.
+    expect(redirecting[0]?.alternative).toBe(
+      'To undo edits you made yourself, use edit_file; to put tracked paths back the ' +
+        'way git has them, load_tool_group "files" and use restore_file, which takes a ' +
+        'list of files or folders in one call.',
+    );
   });
 });

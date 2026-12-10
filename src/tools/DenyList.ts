@@ -238,8 +238,9 @@ function destructiveHistoryRules(): ShellTokenRule[] {
     {
       ...dangerous(
         'git checkout/restore discarding work',
-        'To undo edits you made yourself, use edit_file; to put a tracked path back ' +
-          'the way git has it, load_tool_group "files" and use restore_file.',
+        'To undo edits you made yourself, use edit_file; to put tracked paths back the ' +
+          'way git has them, load_tool_group "files" and use restore_file, which takes a ' +
+          'list of files or folders in one call.',
         isDestructiveGitCheckout,
       ),
       // Redirect destructive checkout to `restore_file`, which already handles tracked-path restoration under Clanker.
