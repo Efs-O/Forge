@@ -292,10 +292,7 @@ describe('background output helpers', () => {
     const pending = runShellInForeground(
       process.execPath,
       ['-e', 'setInterval(() => {}, 1000)'],
-      process.cwd(),
-      10_000,
-      {},
-      controller.signal,
+      { cwd: process.cwd(), timeoutMs: 10_000, env: {}, signal: controller.signal },
       collector,
     );
     try {

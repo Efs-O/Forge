@@ -169,10 +169,7 @@ maybe('a stopped command and its whole tree', () => {
       const finished = await runShellInForeground(
         bash,
         ['--noprofile', '--norc', '-c', `sleep ${String(FIRST_COMMAND_SLEEP)} && echo late`],
-        process.cwd(),
-        1_200,
-        {},
-        undefined,
+        { cwd: process.cwd(), timeoutMs: 1_200, env: {} },
         collector,
       );
       expect(finished.timedOut).toBe(true);

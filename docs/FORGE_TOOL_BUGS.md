@@ -225,7 +225,14 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: run the pipeline, or refuse with the reason; a SIGABRT from the shell's own job control
   is not something the caller can act on
 - Workaround: `find_files` / `grep_search` instead of piping `ls` into `grep`
-- Status: open, reproduced 2026-12-10 on 0.17.260 (3 runs out of 3, `Done ls test/unit` / `Aborted | grep`). The same bash spawn without Forge's Windows job object runs the pipe cleanly; suspect `protectProcessTree` (`src/util/windowsJobKeeper.ts`). Plan item F9
+- Status: open, cause narrowed 2026-12-10 — it is not the job object. The same command answers
+  `exit 134` with the Windows job keeper on, with it off (protection injected as a dependency the
+  test passes in), and from a plain `spawn` of Git Bash with no Forge code in the process at all:
+  the abort follows the command, not the protection. The rule measured here is `grep` as a pipeline
+  stage given two or more `-e` patterns — `-e ssrf -e fetch` aborts, one pattern does not, and
+  `sed -e s/a/A/ -e s/b/B/` and `wc -l -c` in the same pipeline are fine. All three arms are pinned
+  in `test/unit/ShellPipelineJobKeeper.test.ts`; the exit-134 note in `src/tools/shellOutput.ts`
+  stays as the safety net. Plan item F9: no job-assignment change
 
 ## `manage_jobs` `resume` fails with EPERM when another window holds the job state file
 

@@ -1,4 +1,4 @@
-import { spawn } from 'child_process';
+import { spawn, type ChildProcess } from 'child_process';
 import * as path from 'path';
 import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import { foldDrivePath } from '../util/drivePath';
@@ -171,21 +171,37 @@ export function stripAnsi(s: string): string {
 
 // ── Foreground run ────────────────────────────────────────────────────────────
 
+/**
+ * How to run one foreground command, plus the two job-object seams a test can
+ * replace. `ShellPipelineJobKeeper.test.ts` measures what the job object does to
+ * a Git Bash pipeline, and the switch has to be a dependency the caller passes
+ * in — not a config key, not an environment variable shipped code reads.
+ */
+export interface ForegroundRunOptions {
+  cwd: string;
+  timeoutMs: number;
+  env: NodeJS.ProcessEnv;
+  signal?: AbortSignal | undefined;
+  /** Put the freshly spawned child in a killable job. Defaults to the keeper. */
+  protectProcessTree?: (proc: ChildProcess) => void;
+  /** Start the job helper before spawning. Defaults to `warmWindowsJobKeeper`. */
+  warmJobKeeper?: () => Promise<void>;
+}
+
 /** Runs a foreground command until its process tree exits; abort cleanup kills the tree, and POSIX-only detachment prevents orphaned descendants. */
 export async function runShellInForeground(
   executable: string,
   args: string[],
-  cwd: string,
-  timeoutMs: number,
-  env: NodeJS.ProcessEnv,
-  signal: AbortSignal | undefined,
+  options: ForegroundRunOptions,
   output: ShellOutputCollector,
 ): Promise<{ code: number | null; timedOut: boolean; seconds: number }> {
   const started = Date.now();
+  const { cwd, timeoutMs, env, signal } = options;
+  const protect = options.protectProcessTree ?? protectProcessTree;
   // The job helper has to hold the job before this command's first fork, so it
   // is started before the spawn, not after it (`warmWindowsJobKeeper`). The
   // command already pays about 270 ms once per window for that.
-  await warmWindowsJobKeeper();
+  await (options.warmJobKeeper ?? warmWindowsJobKeeper)();
   return new Promise((resolve, reject) => {
     const proc = spawn(executable, args, {
       shell: false,
@@ -205,7 +221,7 @@ export async function runShellInForeground(
     // `terminateProcessTree` below walks parent links, and a grandchild whose
     // creator already exited has none (lab BUG-27). This path has its own spawn
     // rather than `spawnAndWait`, so it needs the protection itself.
-    protectProcessTree(proc);
+    protect(proc);
     let timedOut = false;
     let settled = false;
     const finish = (code: number | null): void => {

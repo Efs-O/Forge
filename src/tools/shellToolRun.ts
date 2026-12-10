@@ -245,10 +245,12 @@ export async function runShellForeground(input: {
     const result = await runShellInForeground(
       input.resolved.command,
       input.resolved.args,
-      input.cwd,
-      input.timeout,
-      input.env,
-      input.context?.abortSignal,
+      {
+        cwd: input.cwd,
+        timeoutMs: input.timeout,
+        env: input.env,
+        signal: input.context?.abortSignal,
+      },
       output,
     );
     const capped = await output.finish();
