@@ -62,7 +62,11 @@ Entry shape (copy it, fill it, newest entry last):
   edit, so these diagnostics may predate it. No diagnostics found.`
 - Should: not answer until a post-edit check exists, or block until one lands
 - Workaround: treat it as unknown; gate with the project's own command in the same round
-- Status: open
+- Status: fixed — for exactly that case (no new check in the 4 s after the edit, and an empty list) the
+  answer is now `Unknown: VS Code has not checked <path> since Forge's edit (waited 4 s), so an empty
+  list proves nothing. Ask again in a few seconds, or run the project's type checker with shell.` A
+  fresh check that found nothing still says `No diagnostics found.`, and stale but non-empty
+  diagnostics keep the note as before (`src/tools/lspDiagnosticsTools.ts`)
 
 ## A glob under `~/.forge/` was not refused where the rule says it should be
 
@@ -253,7 +257,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: read the file and mark the NUL bytes in the returned lines (it already escapes other control text), or name the byte offset so the caller can fix the file. Refusing a `.ts` file sends the agent to a shell `cat -v` for a file it is meant to edit.
 - Fixed in-tree 2026-11-28 (this commit): the two raw NULs are now the `\0` escape, matching `src/sidebar/UserNotificationService.ts:76-80`, which already documents this same git/ripgrep failure; `test/unit/NoControlCharacters.test.ts` no longer exempts NUL, so a raw NUL in tracked text source now fails CI. The `read_file` behaviour itself is unchanged, so the tool-side question stands.
 - Workaround: `cat -v src/voice/PendingVoiceDraft.ts` through `shell`, plus a python byte scan to locate the NUL offsets. A raw NUL cannot be passed in a `shell` argument at all (`must be a string without null bytes`), so even the fix has to be scripted.
-- Status: fixed — a file with a text or source extension that decodes as UTF-8 apart from its NULs is
+- Status: fixed in b7cff664 — a file with a text or source extension that decodes as UTF-8 apart from its NULs is
   now read, with each NUL shown as `\0` and one note line naming the count and the first ten lines,
   plus the route that can change them (`write_file`, since `\0` in the shown text is not the byte on
   disk). A real binary — an image, or a text-extension file that is not UTF-8 once the NULs are out —

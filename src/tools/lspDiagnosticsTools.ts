@@ -106,12 +106,26 @@ export function makeGetDiagnosticsTool(): RegisteredTool {
           );
         }
       }
-      const diagnosticsText = lines.length
-        ? lines.join('\n')
-        : timedOutEmpty
-          ? `No diagnostics reported for ${p} after Forge opened it in an editor tab and waited 4 s. If you expect errors, ask again in a few seconds or run the project's type checker with shell.`
-          : 'No diagnostics found.';
-      return freshnessNote ? `${freshnessNote}\n${diagnosticsText}` : diagnosticsText;
+      const freshnessUnknown = freshnessNote !== '' && lines.length === 0;
+      let diagnosticsText: string;
+      if (freshnessUnknown) {
+        // Nothing to report here is not a clean bill of health: the check that
+        // would have found the error has not run since the edit, so the empty
+        // list is the absence of a check, not the absence of a problem.
+        diagnosticsText =
+          `Unknown: VS Code has not checked ${p} since Forge's edit (waited 4 s), ` +
+          `so an empty list proves nothing. Ask again in a few seconds, or run the ` +
+          `project's type checker with shell.`;
+      } else if (lines.length) {
+        diagnosticsText = lines.join('\n');
+      } else if (timedOutEmpty) {
+        diagnosticsText = `No diagnostics reported for ${p} after Forge opened it in an editor tab and waited 4 s. If you expect errors, ask again in a few seconds or run the project's type checker with shell.`;
+      } else {
+        diagnosticsText = 'No diagnostics found.';
+      }
+      return freshnessNote && !freshnessUnknown
+        ? `${freshnessNote}\n${diagnosticsText}`
+        : diagnosticsText;
     },
   };
 }

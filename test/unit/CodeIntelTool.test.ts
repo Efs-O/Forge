@@ -369,6 +369,65 @@ describe('code_intel', () => {
     }
   });
 
+  // An empty list after a fresh-check timeout is the absence of a check, not the
+  // absence of a problem: "No diagnostics found." read as proof the edit compiled
+  // (docs/plans/TOOL_BUGS_FIX_PLAN.md F6).
+  it('says the check is unknown when no fresh check arrived and the list is empty', async () => {
+    vi.useFakeTimers();
+    try {
+      const { markDiagnosticsPending } = await import('../../src/tools/editDiagnosticsSource');
+      const uri = {
+        fsPath: 'N:/workspace/fixture.ts',
+        toString: () => 'file:///N:/workspace/fixture.ts',
+      };
+      mocks.hostHasTabApi = true;
+      mocks.tabs.push({
+        input: new (vscode.TabInputText as new (value: { toString(): string }) => object)(
+          uri,
+        ) as (typeof mocks.tabs)[number]['input'],
+      });
+      mocks.getDiagnostics.mockReturnValue([]);
+      markDiagnosticsPending(uri as never);
+
+      const request = makeCodeIntelTool().handler({ operation: 'diagnostics', path: 'fixture.ts' });
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(4_000);
+      await expect(request).resolves.toBe(
+        "Unknown: VS Code has not checked fixture.ts since Forge's edit (waited 4 s), so an empty list proves nothing. Ask again in a few seconds, or run the project's type checker with shell.",
+      );
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('still says no diagnostics found when the fresh check arrived and found none', async () => {
+    vi.useFakeTimers();
+    try {
+      const { markDiagnosticsPending } = await import('../../src/tools/editDiagnosticsSource');
+      const uri = {
+        fsPath: 'N:/workspace/fixture.ts',
+        toString: () => 'file:///N:/workspace/fixture.ts',
+      };
+      mocks.hostHasTabApi = true;
+      mocks.tabs.push({
+        input: new (vscode.TabInputText as new (value: { toString(): string }) => object)(
+          uri,
+        ) as (typeof mocks.tabs)[number]['input'],
+      });
+      mocks.getDiagnostics.mockReturnValue([]);
+      markDiagnosticsPending(uri as never);
+
+      const request = makeCodeIntelTool().handler({ operation: 'diagnostics', path: 'fixture.ts' });
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      for (const listener of [...mocks.diagnosticListeners]) listener({ uris: [uri] });
+      await expect(request).resolves.toBe('No diagnostics found.');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reads only the diagnostic pairs VS Code reports when no path is supplied', async () => {
     const uri = { fsPath: 'N:/workspace/open.ts', toString: () => 'file:///N:/workspace/open.ts' };
     mocks.getDiagnostics.mockReturnValue([
