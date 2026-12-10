@@ -577,6 +577,7 @@ overlaps with an existing owner, extend the owner instead.
 | Control-server discovery records (LOCALAPPDATA)   | `src/backend/ControlServerRegistry.ts` |
 | Machine-wide llama.cpp runtime discovery + leases | `src/backend/SharedRuntimeRegistry.ts` |
 | Machine-wide managed-external turn holds (record dir, TTL, refresh interval, lock) | `src/backend/ExternalTurnHolds.ts` |
+| Managed-server place wait: notice shape, model-load claim id, cancellation | `src/backend/ExternalTurnHoldLimit.ts` |
 | Backend pool contract (IBackendPool)              | `src/backend/poolTypes.ts`             |
 | Backend pool client endpoint and port lookup     | `src/backend/poolEndpoint.ts`          |
 | Slot boot/restart + dead-slot reconcile           | `src/backend/poolStart.ts`             |
