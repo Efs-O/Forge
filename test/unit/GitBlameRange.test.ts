@@ -2,13 +2,33 @@ import { describe, expect, it, vi } from 'vitest';
 import { makeGitBlameTool } from '../../src/tools/gitReadTools';
 import { makeGitReadTool } from '../../src/tools/gitReadTool';
 
-const { run, resolve } = vi.hoisted(() => ({
-  run: vi.fn(async () => 'complete blame answer'),
-  resolve: vi.fn(async () => ({
-    repo: { root: '/selected/repo' },
-    paths: ['/selected/repo/file with spaces.ts'],
-  })),
-}));
+const { run, resolve, PORCELAIN, COMPACT } = vi.hoisted(() => {
+  // One `--line-porcelain` block for one source line, the shape git answers with;
+  // `git_read blame` compacts it to one line unless the caller asks for the block.
+  const PORCELAIN = [
+    'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0 15 15 1',
+    'author Tester Person',
+    'author-mail <t@example.invalid>',
+    'author-time 1767354300',
+    'author-tz +0200',
+    'committer Tester Person',
+    'committer-mail <t@example.invalid>',
+    'committer-time 1767354300',
+    'committer-tz +0200',
+    'summary fixture commit',
+    'filename file with spaces.ts',
+    '\tcode line fifteen',
+  ].join('\n');
+  return {
+    run: vi.fn(async () => PORCELAIN),
+    resolve: vi.fn(async () => ({
+      repo: { root: '/selected/repo' },
+      paths: ['/selected/repo/file with spaces.ts'],
+    })),
+    PORCELAIN,
+    COMPACT: 'a1b2c3d4 Tester Person 2026-01-02 15: code line fifteen',
+  };
+});
 vi.mock('../../src/tools/gitRepo', () => ({
   runGit: run,
   resolveGitRequest: resolve,
@@ -45,7 +65,7 @@ describe('git_read blame ranges', () => {
         cwd: '/selected/repo',
         ...range,
       }),
-    ).toBe('complete blame answer');
+    ).toBe(COMPACT);
     expect(resolve).toHaveBeenLastCalledWith('git_read', '/selected/repo', ['file with spaces.ts']);
     expect(run).toHaveBeenCalledExactlyOnceWith({ root: '/selected/repo' }, [
       'blame',
@@ -54,6 +74,17 @@ describe('git_read blame ranges', () => {
       '--',
       'file with spaces.ts',
     ]);
+  });
+
+  it('returns the header blocks unchanged when verbose is true', async () => {
+    expect(
+      await makeGitReadTool().handler({
+        operation: 'blame',
+        path: 'file with spaces.ts',
+        cwd: '/selected/repo',
+        verbose: true,
+      }),
+    ).toBe(PORCELAIN);
   });
 
   it.each([

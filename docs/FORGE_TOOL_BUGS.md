@@ -104,7 +104,10 @@ Entry shape (copy it, fill it, newest entry last):
   back as ~250 lines of text
 - Should: default to a compact form and offer the full header on request
 - Workaround: ask shell for `git log -L <start>,<end>:<file>`
-- Status: open
+- Status: fixed in this branch (lane 2, F2) — `git_read blame` now answers one line per source
+  line (`<sha> <author> <YYYY-MM-DD> <line>: <text>`, `not committed <line>: <text>` for an
+  uncommitted line); the full header blocks stay behind `verbose: true`
+  (`src/tools/gitReadTools.ts`)
 
 ## `shell` refuses a `timeout_ms` above 600000 even for a background job
 

@@ -175,8 +175,9 @@ describe('isolated process, Git, and web tool execution', () => {
     await expect(gitRead.handler({ operation: 'diff', staged: false })).resolves.toContain(
       '-fixture',
     );
+    // The compact blame shape names an uncommitted line as `not committed`.
     await expect(gitRead.handler({ operation: 'blame', path: 'tracked.txt' })).resolves.toContain(
-      'author Not Committed Yet',
+      'not committed 1: changed',
     );
     await expect(gitRead.handler({ operation: 'show', ref: 'HEAD' })).resolves.toContain('fixture');
     // Per-file diff and a bad ref go through the bounded async runner (U16-01):

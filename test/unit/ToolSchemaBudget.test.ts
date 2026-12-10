@@ -310,7 +310,11 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // 2026-12-03: 68,618 (-286) after making media tool descriptions engine-neutral.
 // 2026-12-04: 68,751 (+133) after the shell description said a path the file tools
 // refused as outside the workspace is the owner's call (report the edit, do not write it).
-const MEASURED_CHARS = 68_751;
+// 2026-12-10: 69,230 (+479) after git_read blame answered one line per source line
+// ("<sha> <author> <YYYY-MM-DD> <line>: <text>") by default and took `verbose` for the
+// full per-line header blocks it used to always return (TOOL_BUGS_FIX_PLAN.md F2).
+// 1,370 chars of headroom left under the 70,600 ceiling.
+const MEASURED_CHARS = 69_230;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

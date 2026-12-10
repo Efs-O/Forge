@@ -133,7 +133,8 @@ describe('git cwd and path resolution', () => {
       await makeGitReadTool().handler({ operation: 'blame', cwd: 'demo/repo', path: 'config.txt' }),
     );
     expect(result).toContain('nested old');
-    expect(result).toContain('author Forge Test');
+    // The compact blame shape: `<sha> <author> <YYYY-MM-DD> <line>: <text>`.
+    expect(result).toMatch(/^[0-9a-f]{8} Forge Test \d{4}-\d{2}-\d{2} 1: nested old$/mu);
     expect(git(ws, ['status', '--porcelain']).trimEnd()).toBe('?? demo/');
   });
 

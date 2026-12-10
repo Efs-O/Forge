@@ -150,6 +150,68 @@ export function makeGitDiffTool(): RegisteredTool {
 
 // ── Blame handler ──────────────────────────────────────────────────────────────
 
+/** A blame block header: `<sha> <orig line> <final line> [line count]`, with `^` on a boundary commit. */
+const BLAME_HEADER = /^(\^?)([0-9a-f]{7,40}) (\d+) (\d+)(?: (\d+))?$/u;
+
+/** The author date as `YYYY-MM-DD`, in the author's own timezone — the day plain `git blame` prints. */
+function authorDate(authorTime: string, authorTz: string): string {
+  const epoch = Number(authorTime);
+  if (!Number.isFinite(epoch)) return 'unknown-date';
+  const offset = /^([+-])(\d{2})(\d{2})$/u.exec(authorTz);
+  const offsetSeconds = offset
+    ? (offset[1] === '-' ? -1 : 1) * (Number(offset[2]) * 3600 + Number(offset[3]) * 60)
+    : 0;
+  return new Date((epoch + offsetSeconds) * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * One line per source line out of `git blame --line-porcelain`:
+ * `<sha> <author> <YYYY-MM-DD> <line>: <text>`, or `not committed <line>: <text>`
+ * for a line no commit has.
+ *
+ * `--line-porcelain` was the only shape this tool ever returned, so blaming 40
+ * lines cost 40 header blocks (author, committer, summary, filename) for the
+ * four facts the caller wanted, and the answer tripped the inline cap that
+ * plain blame would have fit under.
+ */
+function compactBlame(porcelain: string): string {
+  const lines: string[] = [];
+  let sha = '';
+  let author = '';
+  let authorTime = '';
+  let authorTz = '';
+  let finalLine = 0;
+  let remaining = 0;
+  for (const line of porcelain.split(/\r?\n/u)) {
+    if (line.startsWith('\t')) {
+      if (remaining <= 0) continue;
+      remaining -= 1;
+      const text = line.slice(1);
+      lines.push(
+        /^0{40}$/u.test(sha)
+          ? `not committed ${finalLine}: ${text}`
+          : `${sha.slice(0, 8)} ${author} ${authorDate(authorTime, authorTz)} ${finalLine}: ${text}`,
+      );
+      finalLine += 1;
+      continue;
+    }
+    const header = BLAME_HEADER.exec(line);
+    if (header) {
+      sha = header[2] ?? '';
+      finalLine = Number(header[4]);
+      remaining = Number(header[5] ?? 1);
+      author = '';
+      authorTime = '';
+      authorTz = '';
+      continue;
+    }
+    if (line.startsWith('author ')) author = line.slice(7);
+    else if (line.startsWith('author-time ')) authorTime = line.slice(12);
+    else if (line.startsWith('author-tz ')) authorTz = line.slice(10);
+  }
+  return lines.join('\n');
+}
+
 export function makeGitBlameTool(): RegisteredTool {
   return {
     definition: {
@@ -171,6 +233,14 @@ export function makeGitBlameTool(): RegisteredTool {
               type: 'integer',
               minimum: 1,
               description: 'Last line, inclusive.',
+            },
+            verbose: {
+              type: 'boolean',
+              description:
+                'If true, return the full per-line header blocks (author, committer, summary ' +
+                'and filename for every blamed line). Default false gives one line per source ' +
+                'line: "<sha> <author> <YYYY-MM-DD> <line>: <text>", or "not committed <line>: ' +
+                '<text>" for a line no commit has.',
             },
           },
           required: ['path'],
@@ -199,15 +269,17 @@ export function makeGitBlameTool(): RegisteredTool {
         range.start_line !== undefined || range.end_line !== undefined
           ? ['-L', `${range.start_line ?? 1},${range.end_line ?? ''}`]
           : [];
-      return (
-        (await runGit(repo, [
+      const porcelain = (
+        await runGit(repo, [
           'blame',
           '--line-porcelain',
           ...rangeArgs,
           '--',
           repoRelative(repo, paths[0]),
-        ])) || '(no output)'
-      );
+        ])
+      ).replace(/\r\n/gu, '\n');
+      if (!porcelain.trim()) return '(no output)';
+      return args['verbose'] === true ? porcelain : compactBlame(porcelain);
     },
   };
 }
