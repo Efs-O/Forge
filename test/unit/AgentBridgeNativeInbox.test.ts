@@ -6,7 +6,8 @@ import { notifyConversationSettled } from '../../src/chat/workerChatWake';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { FacadeSendOptions } from '../../src/sidebar/hostFacadeDeps';
 
-function fixture(busy = false) {
+/** `busy` streams the chat; `chainHeld` gives it a request chain with nothing streaming. */
+function fixture(busy = false, chainHeld = false) {
   const id = randomUUID();
   const drain = new MidTurnTellDrain();
   const record = vi.fn(() => true);
@@ -25,6 +26,11 @@ function fixture(busy = false) {
       activeConversationId: id,
       conversations: [{ id, title: 'Bridge', active_model: 'synthetic' }],
       streamingConversationIds: busy ? [id] : [],
+      // A chat can hold a request chain while nothing streams, so the two are
+      // reported separately and `isBusy` has to look at both.
+      requestChains: chainHeld
+        ? [{ conversationId: id, userIntentEpoch: 1, stage: 'running', managed: true }]
+        : [],
     }),
     cancel: vi.fn(async () => undefined),
     getConversation: () => ({ id, title: 'Bridge', messages: [] }),
@@ -76,6 +82,36 @@ describe('bridge uses real native inbox claims and accurate submission hooks', (
       });
       expect(await result).toEqual({ kind: 'completed', finalText: 'Common native answer' });
       expect(f.send).not.toHaveBeenCalled();
+    } finally {
+      f.inbox.dispose();
+    }
+  });
+  it('queues a prompt addressed to a chat that holds a request chain without streaming', async () => {
+    // A chain outlives the streaming turn, and `SendPipeline` refuses a prompt
+    // into any chat that holds one. Reading only `streamingConversationIds`
+    // called this chat idle, so the bridge submitted, got refused and dropped
+    // the words; queueing delivers them when the chain releases.
+    const f = fixture(false, true);
+    const claimed = vi.fn();
+    const started = vi.fn();
+    try {
+      const result = f.inbox.send(f.id, 'Task joining a chain with no stream', {
+        onClaimed: claimed,
+        onStarted: started,
+      });
+      const first = await f.drain.drain(f.id);
+      expect(first.messages).toHaveLength(1);
+      expect(claimed).toHaveBeenCalledTimes(1);
+      expect(started).not.toHaveBeenCalled();
+      expect(f.send).not.toHaveBeenCalled();
+      await notifyConversationSettled(f.id, {
+        kind: 'completed',
+        finalText: 'Answer after the chain released',
+      });
+      expect(await result).toEqual({
+        kind: 'completed',
+        finalText: 'Answer after the chain released',
+      });
     } finally {
       f.inbox.dispose();
     }

@@ -757,8 +757,9 @@ describe('deliveredPrompt', () => {
 
 /**
  * A host with two chats, X and Y. Each is busy only while its own turn runs,
- * the way `isBusy` works in the real wiring (`streamingConversationIds` per
- * conversation), so a message addressed to Y has no reason to wait on X.
+ * the way `isBusy` works in the real wiring (`activeChatIds(facade.status())`,
+ * streaming plus request-chain ids, per conversation), so a message addressed
+ * to Y has no reason to wait on X.
  * `failChats` makes those chats' `submit` reject, as a chat cap or a missing
  * model does.
  */

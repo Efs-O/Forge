@@ -11,6 +11,7 @@ import type { FacadeSendOptions } from '../../sidebar/hostFacadeDeps';
 import type { ForgeRequestOutcome } from '../../sidebar/turn/turnOutcome';
 import { subscribeConversationSettled } from '../../chat/workerChatWake';
 import { submitBusMessage } from '../../vscode/agentBusSubmission';
+import { activeChatIds } from '../../tools/chatMessageResolver';
 
 interface BridgeMeta {
   finishBridge?(outcome: ForgeRequestOutcome): void;
@@ -46,7 +47,10 @@ export class AgentBridgeNativeInbox {
       return options.targetConversationId;
     };
     this.inbox = new AgentInbox({
-      isBusy: (options) => facade.status().streamingConversationIds.includes(target(options)),
+      // The same "mid-turn" `chatRefs` reports and `SendPipeline` refuses: a
+      // chain can outlive the streaming turn, and submitting into one would
+      // fail the prompt here, where queueing delivers it a moment later.
+      isBusy: (options) => activeChatIds(facade.status()).has(target(options)),
       laneOf: target,
       warn: (message) => reportError(new Error(message)),
       submit: async (prompt, options) => {
