@@ -268,10 +268,11 @@ describe('a shipped row that names a grouped tool names its group', () => {
   });
 
   it('the shell ls row says find_files and grep_search come from the files group', () => {
-    expect(rowsHolding('MSYS job control kills the pipeline')).toEqual([
+    expect(rowsHolding('pipeline stage given several')).toEqual([
       '53. `shell` · `ls test/unit | grep -i -e a -e b` → `exit 134` with `Aborted` and no ' +
-        'listing, so the answer is lost not just failed: MSYS job control kills the pipeline. ' +
-        'use `find_files` / `grep_search` (files group) instead of piping `ls`',
+        'listing, so the answer is lost not just failed: Git Bash aborts a `grep` that is a ' +
+        "pipeline stage given several `-e` patterns. give it one pattern (`grep -E 'a|b'`), or " +
+        'use `find_files` / `grep_search` (files group)',
     ]);
   });
 
