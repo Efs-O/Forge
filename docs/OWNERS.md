@@ -752,6 +752,7 @@ overlaps with an existing owner, extend the owner instead.
 | Git Bash / program resolution              | `src/tools/execProgramResolver.ts`    |
 | Windows Restart Manager file-holder lookup | `src/util/windowsFileHolders.ts` |
 | Git tools (status, diff, commit)           | `src/tools/gitTools.ts`               |
+| Restore card counts for files or folders   | `src/tools/restoreFolderCounts.ts`    |
 | Strict `git_read` operation schema/dispatch | `src/tools/gitReadTool.ts`           |
 | Git read-operation handlers                 | `src/tools/gitReadTools.ts`          |
 | Notebook read/edit tools                    | `src/tools/notebookTools.ts`         |
