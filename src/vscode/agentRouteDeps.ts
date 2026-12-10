@@ -188,8 +188,18 @@ function prepareReloadRoute(
   };
 }
 
+/** `running` when the chat itself is mid-turn, `busy` when it is waiting on an
+ *  agent it asked, else `idle`. The column read only the ask before, so a chat
+ *  an hour into its own turn showed `idle`, and a lane about to run full CI
+ *  skipped holding it. */
+function whoActivity(conversationId: string, streaming: ReadonlySet<string>): string {
+  if (streaming.has(conversationId)) return 'running';
+  return isAskAgentRunning(conversationId) ? 'busy' : 'idle';
+}
+
 function buildWhoReport(facade: ForgeHostFacade) {
   const status = facade.status();
+  const streaming = new Set(status.streamingConversationIds);
   return status.conversations.flatMap((conversation) =>
     agentKindSchema.options.flatMap((kind) => {
       const linked = facade.getAgentLink(conversation.id, kind);
@@ -198,7 +208,7 @@ function buildWhoReport(facade: ForgeHostFacade) {
             {
               session: `${kind} · ${linked.title}`,
               attachment: 'linked',
-              activity: isAskAgentRunning(conversation.id) ? 'busy' : 'idle',
+              activity: whoActivity(conversation.id, streaming),
               detail: conversation.title,
             },
           ]

@@ -687,6 +687,19 @@ describe('the routes a production window registers', () => {
     expect(interrupted).toContain('c1'); // `steer` reached it too
   });
 
+  it('who says a chat mid-turn is running, not idle, and idle once its turn ends', async () => {
+    const activities = async (): Promise<string[]> => {
+      const response = await call('who', ROUTE_FOR_VERB['who']!);
+      expect(response.status).toBe(200);
+      const participants = response.body['participants'] as Array<Record<string, unknown>>;
+      return participants.map((participant) => String(participant['activity']));
+    };
+    // `c1` is streaming and asked no agent: the column used to read `idle` here.
+    expect(await activities()).toEqual(['running', 'running']);
+    idleForTarget = true;
+    expect(await activities()).toEqual(['idle', 'idle']);
+  });
+
   it('reports its own chats to a peer window — open and closed, and never a tab number', async () => {
     twoClaudeChats = true;
     archivedReadChat = true;
