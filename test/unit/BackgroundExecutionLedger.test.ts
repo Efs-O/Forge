@@ -12,7 +12,7 @@ import {
   type ExecutionRecord,
   type ExecutionRecordInput,
 } from '../../src/tools/backgroundExecutionLedger';
-import { osProcessStartMs } from '../../src/agentMesh/state/hostIdentity';
+import { osProcessStartMs, type HostId } from '../../src/agentMesh/state/hostIdentity';
 import { isProcessAlive } from '../../src/util/processLiveness';
 import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
 import { backgroundRegistry } from '../../src/tools/backgroundRegistry';
@@ -28,6 +28,8 @@ import { makeExecutionTool } from '../../src/tools/backgroundExecutionTools';
  */
 
 const SELF_PID = 4_242_424;
+/** The start time this test window claims, so a record it wrote would carry it. */
+const OWN_STARTED_AT = 123_456;
 const MINUTE_MS = 60 * 1000;
 /** A pid no OS here hands out, so "dead" is provable rather than assumed. */
 const DEAD_PID = 4_000_000_001;
@@ -71,11 +73,15 @@ function ageFile(file: string, ageMs: number): string {
   return file;
 }
 
-function ledger(): ExecutionLedger {
+/** `ownIdentity` override, for the case where this window's identity cannot be resolved. */
+function ledger(ownIdentity?: () => Promise<HostId>): ExecutionLedger {
   return new ExecutionLedger({
     directory: root,
     nowMs: () => nowMs,
     selfPid: SELF_PID,
+    // This window's full identity, so "is this mine" answers on pid AND start
+    // time, not on the pid alone.
+    owner: ownIdentity ?? (async () => ({ pid: SELF_PID, startedAt: OWN_STARTED_AT })),
     // The real identity rule (hostIdentity.ts) with the OS reads faked, so a
     // recycled pid reads as dead and a live one does not.
     isHostAlive: async (recorded) => {
@@ -129,12 +135,51 @@ describe('the background-execution ledger', () => {
   it('skips this window’s own record past the TTL instead of deleting it', async () => {
     // This window is the live owner, so the TTL backstop does not apply: the
     // record outlives the read and goes when the job's end is answered here.
-    const file = seed(id('aaa11113'), SELF_PID, 123_456, {
+    const file = seed(id('aaa11113'), SELF_PID, OWN_STARTED_AT, {
       startedAt: nowMs - EXECUTION_RECORD_TTL_MS - 60 * 60 * 1000,
     });
 
     await expect(ledger().readCrossWindow()).resolves.toEqual([]);
     expect(fs.existsSync(file)).toBe(true);
+    fs.rmSync(file, { force: true });
+  });
+
+  it('deletes a 25-hour-old record carrying this window’s pid but another start time', async () => {
+    // Windows reuses pids: this is a dead earlier window's record that happens
+    // to name our pid, so it is foreign and the TTL backstop still applies.
+    const file = seed(id('aaa11114'), SELF_PID, OWN_STARTED_AT + 1, {
+      startedAt: nowMs - EXECUTION_RECORD_TTL_MS - 1000,
+    });
+
+    await expect(ledger().readCrossWindow()).resolves.toEqual([]);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it('shows a young record with this window’s pid but another start time as lost, once', async () => {
+    const file = seed(id('aaa11115'), SELF_PID, OWN_STARTED_AT + 1);
+
+    const entries = await ledger().readCrossWindow();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.ownerState).toBe('lost');
+    expect(entries[0]?.note).toBe(LOST_EXECUTION_NOTE);
+    // Shown once: claimed and cleared, so the next read is empty.
+    expect(fs.existsSync(file)).toBe(false);
+    await expect(ledger().readCrossWindow()).resolves.toEqual([]);
+  });
+
+  it('keeps the pid-only skip while this window’s identity cannot be resolved', async () => {
+    // A record we wrote, met before our identity is knowable: calling our own
+    // live record a dead window's would report a running job as lost.
+    const file = seed(id('aaa11116'), SELF_PID, OWN_STARTED_AT);
+    logs.length = 0;
+
+    await expect(
+      ledger(async () => {
+        throw new Error('identity unavailable');
+      }).readCrossWindow(),
+    ).resolves.toEqual([]);
+    expect(fs.existsSync(file)).toBe(true);
+    expect(logs.filter((line) => line.includes('identity unavailable'))).toHaveLength(1);
     fs.rmSync(file, { force: true });
   });
 
@@ -236,7 +281,7 @@ describe('the background-execution ledger', () => {
   });
 
   it('ignores a record this window owns: its live entry is already listed', async () => {
-    const file = seed(id('10101010'), SELF_PID, 123_456);
+    const file = seed(id('10101010'), SELF_PID, OWN_STARTED_AT);
 
     await expect(ledger().readCrossWindow()).resolves.toEqual([]);
     expect(fs.existsSync(file)).toBe(true);

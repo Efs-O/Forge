@@ -151,7 +151,7 @@ export class ExecutionLedger {
       if (!name.endsWith('.json')) continue;
       const record = this.readRecord(file);
       if (!record) continue;
-      if (record.ownerPid === this.selfPid()) continue;
+      if (await this.isOwnRecord(record)) continue;
       const expired = this.now() - record.startedAt >= EXECUTION_RECORD_TTL_MS;
       if (await this.ownerIsAlive({ pid: record.ownerPid, startedAt: record.ownerStartedAt })) {
         // A live owner keeps its record however old it is: the job it names may
@@ -176,6 +176,28 @@ export class ExecutionLedger {
       }
     }
     return entries.sort((a, b) => a.startedAt - b.startedAt);
+  }
+
+  /**
+   * Is this record the one this window wrote? Pid alone does not answer that on
+   * Windows, which reuses pids: a record a dead earlier window left behind that
+   * carries a pid this window now holds would be skipped on every read — never
+   * shown as lost, and past the TTL never deleted either. `ownerStartedAt` is
+   * the same pid-reuse guard `hostIdentity.ts` uses, so both halves have to
+   * match. Identity is resolved lazily, only for a record that shares our pid,
+   * and the OS read is cached. When it cannot be resolved the record is taken as
+   * ours: a live job of ours must never be called lost on a failed identity read.
+   */
+  private async isOwnRecord(record: ExecutionRecord): Promise<boolean> {
+    if (record.ownerPid !== this.selfPid()) return false;
+    try {
+      return (await this.ownIdentity()).startedAt === record.ownerStartedAt;
+    } catch (error) {
+      this.log(
+        `Could not resolve this window's identity for a background-execution record: ${message(error)}`,
+      );
+      return true;
+    }
   }
 
   /**
