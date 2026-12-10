@@ -9,6 +9,8 @@ import { jobSlug, uniqueJobId } from '../../src/jobs/jobId';
 import { JobSchema, type Job } from '../../src/jobs/jobSchema';
 import { CLI_AGENT_CONSENT_DETAIL } from '../../src/jobs/cliAgentGate';
 import { makeManageJobsTool, type ManageJobsDeps } from '../../src/tools/jobTools';
+import { FileContendedError } from '../../src/util/atomicWrite';
+import { isFailureResult } from '../../src/tools/toolResultView';
 import type { RegisteredTool } from '../../src/tools/ToolRegistry';
 import type { input } from 'zod';
 import { JobsConfigSchema } from '../../src/config/jobsSchema';
@@ -693,6 +695,83 @@ describe('manage_jobs — pause and resume', () => {
         new Date(2026, 9, 2, 8, 0).getTime(),
       );
     }
+  });
+
+  // Another window holds the job's state file: the atomic write retries its
+  // rename for 2.5 s and gives up with EPERM, which used to reach the model as a
+  // tool failure (TOOL_BUGS_FIX_PLAN.md F3). Resending the same call seconds
+  // later is the whole fix, so it answers as a result instead — and a result is
+  // what keeps `ToolFailureTracker` from counting it.
+  function contendedStateFile(holders?: string): FileContendedError {
+    return new FileContendedError(
+      "EPERM: operation not permitted, rename '/tmp/x/.forge/jobs/state/disk.json.forge-uuid.tmp' -> " +
+        "'/tmp/x/.forge/jobs/state/disk.json' — rename onto /tmp/x/.forge/jobs/state/disk.json was " +
+        'retried for 2500 ms and gave up; ' +
+        (holders ? `held by ${holders}` : 'holder not identified') +
+        '. The destination is unchanged.',
+      '/tmp/x/.forge/jobs/state/disk.json',
+      holders,
+      'EPERM',
+    );
+  }
+
+  async function pauseAndHoldStateFile(holders?: string): Promise<number> {
+    const past = Date.now() - 60_000;
+    await store.saveJob(job({ enabled: false, schedule: { kind: 'daily', at: '08:00' } }));
+    await store.saveState('disk', { ...(await store.load('disk'))!.state, next_due_at: past });
+    vi.spyOn(store, 'patchState').mockImplementation(() => {
+      throw contendedStateFile(holders);
+    });
+    return past;
+  }
+
+  it('answers a resume whose state file is held with the resend sentence', async () => {
+    await pauseAndHoldStateFile('4212 Visual Studio Code');
+    expect(await call({ action: 'resume', job: 'disk' })).toBe(
+      'Not applied: the job state file is held by 4212 Visual Studio Code; nothing changed. ' +
+        'Send resume again in a few seconds.',
+    );
+  });
+
+  it('names an unidentified holder instead of leaving the sentence blank', async () => {
+    await pauseAndHoldStateFile(undefined);
+    expect(await call({ action: 'resume', job: 'disk' })).toBe(
+      'Not applied: the job state file is held by another process (not identified); nothing changed. ' +
+        'Send resume again in a few seconds.',
+    );
+  });
+
+  it('leaves nothing half-written when the state file is held', async () => {
+    const past = await pauseAndHoldStateFile('4212 Visual Studio Code');
+    await call({ action: 'resume', job: 'disk' });
+    // The state patch is the first write `setEnabled` makes, so the definition
+    // is still paused and the slot the resume would have advanced is untouched.
+    expect((await store.load('disk'))?.job.enabled).toBe(false);
+    expect((await store.load('disk'))?.state.next_due_at).toBe(past);
+  });
+
+  it('keeps a "Not applied" answer a normal result, so the failure streak does not move', async () => {
+    await pauseAndHoldStateFile('4212 Visual Studio Code');
+    const result = await call({ action: 'resume', job: 'disk' });
+    // `ToolDispatch` counts a call as failed only when its text reads as a
+    // failure (`isFailureResult`); a resend instruction must not count.
+    expect(isFailureResult(result)).toBe(false);
+  });
+
+  it('says the same for a resume by update, naming update as the action to resend', async () => {
+    await pauseAndHoldStateFile('4212 Visual Studio Code');
+    expect(await call({ action: 'update', job: 'disk', definition: { enabled: true } })).toBe(
+      'Not applied: the job state file is held by 4212 Visual Studio Code; nothing changed. ' +
+        'Send update again in a few seconds.',
+    );
+  });
+
+  it('still throws a write failure that is not contention', async () => {
+    await store.saveJob(job({ enabled: false }));
+    vi.spyOn(store, 'patchState').mockImplementation(() => {
+      throw new Error('EPERM: operation not permitted, disk full');
+    });
+    await expect(call({ action: 'resume', job: 'disk' })).rejects.toThrow('disk full');
   });
 });
 

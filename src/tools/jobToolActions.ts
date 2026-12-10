@@ -20,6 +20,7 @@ import { describeUpdatedFields } from '../jobs/jobDescribe';
 import { openDiscussChat } from '../jobs/jobDiscuss';
 import { pinAgentTaskModel } from '../config/jobsSchema';
 import { describeToolIssues } from './toolErrorText';
+import { FileContendedError } from '../util/atomicWrite';
 import type { ManageJobsDeps } from './jobTools';
 
 /** The actions `manage_jobs` can perform. */
@@ -94,9 +95,9 @@ export async function runManageJobs(
     case 'update':
       return updateJob(deps, match.jobFile, args);
     case 'pause':
-      return setEnabled(deps, match.jobFile, false);
+      return setEnabled(deps, match.jobFile, false, 'pause');
     case 'resume':
-      return setEnabled(deps, match.jobFile, true);
+      return setEnabled(deps, match.jobFile, true, 'resume');
     case 'delete':
       await deps.store.delete(match.jobFile.job.id);
       return `Deleted job "${match.jobFile.job.name}" (${match.jobFile.job.id}).`;
@@ -235,12 +236,18 @@ async function updateJob(
       next_due_at: nextDue(result.data.schedule, now).getTime(),
     });
   } else if (partial['enabled'] === true && !jobFile.job.enabled) {
-    // A resume by update: same stale-slot rule as the resume action.
-    await deps.store.setEnabled(
-      { ...jobFile, job: result.data },
-      true,
-      (deps.now ?? (() => new Date()))(),
-    );
+    // A resume by update: same stale-slot rule as the resume action, and the
+    // same answer when another window holds the state file.
+    try {
+      await deps.store.setEnabled(
+        { ...jobFile, job: result.data },
+        true,
+        (deps.now ?? (() => new Date()))(),
+      );
+    } catch (error) {
+      if (error instanceof FileContendedError) return notApplied('update', error);
+      throw error;
+    }
   }
   return `Updated job "${result.data.name}" [${id}]${describeUpdatedFields(result.data, partial)}.`;
 }
@@ -251,14 +258,36 @@ function assertWakeSupported(wake: boolean, platform: NodeJS.Platform): void {
   }
 }
 
+/** The action a "Not applied" answer tells the model to send again. */
+type EnableAction = 'pause' | 'resume' | 'update';
+
+/**
+ * The answer when another window still holds the job's state file: a result, not
+ * a thrown failure, because resending the same call a few seconds later is the
+ * whole fix and nothing was half-applied. `holders` is the process list the
+ * Restart Manager probe named; when it found none the sentence says so.
+ */
+function notApplied(action: EnableAction, error: FileContendedError): string {
+  const holder = error.holders?.trim() ? error.holders.trim() : 'another process (not identified)';
+  return `Not applied: the job state file is held by ${holder}; nothing changed. Send ${action} again in a few seconds.`;
+}
+
 /** Pause or resume a job (sets `enabled`). */
 async function setEnabled(
   deps: ManageJobsDeps,
   jobFile: JobFile,
   enabled: boolean,
+  action: EnableAction,
 ): Promise<string> {
-  // The job is already a validated `Job`; flipping `enabled` cannot make it invalid.
-  await deps.store.setEnabled(jobFile, enabled, (deps.now ?? (() => new Date()))());
+  try {
+    // The job is already a validated `Job`; flipping `enabled` cannot make it invalid.
+    await deps.store.setEnabled(jobFile, enabled, (deps.now ?? (() => new Date()))());
+  } catch (error) {
+    // By type only: `EPERM` is also what a real permission problem raises, and
+    // that must still reach the model as a failure.
+    if (error instanceof FileContendedError) return notApplied(action, error);
+    throw error;
+  }
   return `${enabled ? 'Resumed' : 'Paused'} job "${jobFile.job.name}" [${jobFile.job.id}].`;
 }
 

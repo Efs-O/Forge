@@ -104,7 +104,7 @@ Entry shape (copy it, fill it, newest entry last):
   back as ~250 lines of text
 - Should: default to a compact form and offer the full header on request
 - Workaround: ask shell for `git log -L <start>,<end>:<file>`
-- Status: fixed in this branch (lane 2, F2) — `git_read blame` now answers one line per source
+- Status: fixed in e09a3e7d — `git_read blame` now answers one line per source
   line (`<sha> <author> <YYYY-MM-DD> <line>: <text>`, `not committed <line>: <text>` for an
   uncommitted line); the full header blocks stay behind `verbose: true`
   (`src/tools/gitReadTools.ts`)
@@ -230,7 +230,10 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: `Error: EPERM: operation not permitted, rename 'C:\Users\efso office\.forge\jobs\state\.strata-update.json.forge-<uuid>.tmp' -> 'C:\Users\efso office\.forge\jobs\state\strata-update.json' — rename onto ... was retried for 2500 ms and gave up; held by 30544 Visual Studio Code.` The job stayed paused, so `run_now` on it would have been a no-op.
 - Should: retry longer than the 2500 ms it already spent (an editor/watcher holding a file releases in seconds), or report `resume deferred: state file held by <pid>, retry` instead of an Error, so the caller does not read it as a failed operation
 - Workaround: `wait` 8 s and resend the identical `resume`; it applied on the second try
-- Status: open
+- Status: fixed — `pause`, `resume` and a resume by `update` now answer
+  `Not applied: the job state file is held by <holder>; nothing changed. Send <action> again in a few
+  seconds.` as a normal result instead of throwing, detected by the new
+  `FileContendedError` type (`src/util/atomicWrite.ts`), not by the message text
 
 ## `shell` refuses a read-only handle query over `~/.forge/jobs/state`
 

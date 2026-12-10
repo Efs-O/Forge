@@ -118,19 +118,34 @@ function isContended(error: unknown): boolean {
 /**
  * The error a spent rename budget surfaces, instead of the bare errno.
  *
- * `EPERM: operation not permitted, rename '…'` names nothing the agent can act
- * on, so one session retried the same dead name under four different file names
- * and burned four calls before it asked the user. The message says what is
- * blocking it, that the budget is already spent, and what to do instead — and
- * keeps `code` set, because callers branch on it (`mediaGpuLease.ts`,
- * `remoteStateFile.ts`) rather than on the text.
+ * A typed error, not a plain `Error` with `.code`: `EPERM` is what a genuine
+ * permission problem raises too, so a caller that wants to answer "another
+ * process has this file, send your call again in a few seconds" cannot tell the
+ * two apart from the errno or the text. `holders` is the process list the
+ * Restart Manager probe found, when it found one.
  */
+export class FileContendedError extends Error {
+  /** The errno the rename gave up on (`EPERM`, `EBUSY`, `EACCES`). */
+  readonly code: string;
+  /** The destination the rename could not replace. */
+  readonly path: string;
+  /** The processes that had it open, or undefined when the probe named none. */
+  readonly holders: string | undefined;
+  constructor(message: string, target: string, holders: string | undefined, code: string) {
+    super(message);
+    this.name = 'FileContendedError';
+    this.code = code;
+    this.path = target;
+    this.holders = holders;
+  }
+}
+
 function contentionGiveUpError(
   target: string,
   cause: unknown,
   budgetMs: number = RENAME_BUDGET_MS,
   activity: string = `rename onto ${target}`,
-): Error {
+): FileContendedError {
   const code = errorCode(cause) ?? 'EPERM';
   // The errno's own sentence stays at the front, because `AtomicWrite.test.ts` and
   // any caller that matches on the text expect `operation not permitted` to be
@@ -138,7 +153,7 @@ function contentionGiveUpError(
   const original =
     cause instanceof Error && cause.message ? cause.message : `${code}: operation not permitted`;
   const holders = windowsFileHolders(target);
-  const error = new Error(
+  return new FileContendedError(
     `${original} — ${activity} was retried for ${budgetMs} ms and gave up; ${
       holders ? `held by ${holders}` : 'holder not identified'
     }. ` +
@@ -146,10 +161,10 @@ function contentionGiveUpError(
       'has the destination open. Ask the user to wait a few seconds and try again, save under a ' +
       'new name and move it later, or close whatever has the file open. EACCES can also be a ' +
       'read-only file or an ACL. Tell the user which file you could not change. The destination is unchanged.',
-  ) as NodeJS.ErrnoException;
-  error.code = code;
-  error.path = target;
-  return error;
+    target,
+    holders,
+    code,
+  );
 }
 /** Maximum time spent retrying a contended rename. */
 export const RENAME_BUDGET_MS = 2_500;
