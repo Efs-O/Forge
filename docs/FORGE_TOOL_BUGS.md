@@ -253,7 +253,11 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: read the file and mark the NUL bytes in the returned lines (it already escapes other control text), or name the byte offset so the caller can fix the file. Refusing a `.ts` file sends the agent to a shell `cat -v` for a file it is meant to edit.
 - Fixed in-tree 2026-11-28 (this commit): the two raw NULs are now the `\0` escape, matching `src/sidebar/UserNotificationService.ts:76-80`, which already documents this same git/ripgrep failure; `test/unit/NoControlCharacters.test.ts` no longer exempts NUL, so a raw NUL in tracked text source now fails CI. The `read_file` behaviour itself is unchanged, so the tool-side question stands.
 - Workaround: `cat -v src/voice/PendingVoiceDraft.ts` through `shell`, plus a python byte scan to locate the NUL offsets. A raw NUL cannot be passed in a `shell` argument at all (`must be a string without null bytes`), so even the fix has to be scripted.
-- Status: open
+- Status: fixed — a file with a text or source extension that decodes as UTF-8 apart from its NULs is
+  now read, with each NUL shown as `\0` and one note line naming the count and the first ten lines,
+  plus the route that can change them (`write_file`, since `\0` in the shown text is not the byte on
+  disk). A real binary — an image, or a text-extension file that is not UTF-8 once the NULs are out —
+  is still refused with the same sentence (`src/tools/readFileRange.ts`)
 
 ## `message_chat action:new model:<name>` pins to a model whose files are gone and names no reason
 

@@ -89,6 +89,50 @@ describe('isolated file and directory tool execution', () => {
     );
   });
 
+  // A NUL in a compiling `.ts` is damage a bad write left behind, not a sign the
+  // file is binary: refusing it left the model unable to read the file it had to
+  // fix (docs/plans/TOOL_BUGS_FIX_PLAN.md F5).
+  it('reads a .ts file that holds raw NUL bytes and notes where they are', async () => {
+    fs.writeFileSync(
+      path.join(root, 'damaged.ts'),
+      'const a = 1;\nconst b\u0000 = 2;\nconst c\u0000 = 3;\n',
+      'utf8',
+    );
+    await expect(makeReadFileTool().handler({ file_path: 'damaged.ts' })).resolves.toBe(
+      '1|const a = 1;\n2|const b\\0 = 2;\n3|const c\\0 = 3;\n' +
+        'Note: this file holds 2 NUL byte(s), shown as \\0, on line(s) 2, 3. Those lines ' +
+        'cannot be edited by text match, because \\0 here is not the byte in the file: to ' +
+        'change them, rewrite the whole file with write_file and leave the NULs out (in a ' +
+        'source file they are damage, not content); never write the two characters \\0 in ' +
+        'their place.',
+    );
+  });
+
+  it('lists the first ten NUL lines and says there are more', async () => {
+    const lines = Array.from({ length: 12 }, (_, index) => `line${index + 1}\u0000`);
+    fs.writeFileSync(path.join(root, 'many.ts'), `${lines.join('\n')}\n`, 'utf8');
+    const result = (await makeReadFileTool().handler({ file_path: 'many.ts' })) as string;
+    expect(result).toContain('on line(s) 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, …');
+    expect(result).toContain('holds 12 NUL byte(s)');
+  });
+
+  it('still refuses a text-extension file that is not UTF-8 apart from its NULs', async () => {
+    fs.writeFileSync(
+      path.join(root, 'broken.ts'),
+      Buffer.from([0x76, 0x00, 0xc3, 0x28, 0x00, 0x77]),
+    );
+    await expect(makeReadFileTool().handler({ file_path: 'broken.ts' })).rejects.toThrow(
+      'read_file: broken.ts appears to be a binary file, not text. Refusing to decode it as UTF-8.',
+    );
+  });
+
+  it('still refuses a .bin that decodes once its NULs are out, because .bin is not text', async () => {
+    fs.writeFileSync(path.join(root, 'data.bin'), Buffer.from('hello\u0000world', 'utf8'));
+    await expect(makeReadFileTool().handler({ file_path: 'data.bin' })).rejects.toThrow(
+      'appears to be a binary file',
+    );
+  });
+
   it('caps an oversized text read and says how to get the rest', async () => {
     fs.writeFileSync(path.join(root, 'huge.txt'), 'x'.repeat(MAX_READ_FILE_CHARS + 500), 'utf8');
     const result = (await makeReadFileTool().handler({ file_path: 'huge.txt' })) as string;
