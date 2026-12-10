@@ -213,4 +213,112 @@ describe('ExternalModelServers places cache', () => {
     expect(await external.placesOf('strata')).toBe(1);
     expect(metricsReads()).toBe(2);
   });
+
+  /**
+   * The same one managed Strata entry, except `/metrics` parks on a gate the test
+   * releases, so a start or stop can land while a places read is in flight. The
+   * reply is built before the park, so the in-flight read answers the number it
+   * started with even after the test changes it. `secondModel` adds a managed entry
+   * with no `endpoint`, which `ensureStarted` forgets without naming an origin.
+   */
+  function parkedServers(secondModel: boolean): {
+    external: ExternalModelServers;
+    metricsReads: () => number;
+    setSlots: (slots: number) => void;
+    release: () => void;
+  } {
+    let reads = 0;
+    let slots = 2;
+    let releaseGate: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve;
+    });
+    const models = [
+      {
+        name: 'strata',
+        provider: 'openai-compatible',
+        endpoint: ENDPOINT,
+        unload_path: '/unload',
+        start_command: ['start.exe'],
+        stop_command: ['stop.exe'],
+      },
+      ...(secondModel
+        ? [{ name: 'endpointless', provider: 'openai-compatible', unload_path: '/unload' }]
+        : []),
+    ];
+    const config = {
+      models,
+      active_model: 'strata',
+      llama_server: { port: 9100 },
+    } as unknown as ForgeConfig;
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/metrics') {
+        reads += 1;
+        const answer = json({ engine: { batch_slots: slots } });
+        await gate;
+        return answer;
+      }
+      if (path === '/unload' && init?.method === 'POST') {
+        return new Response('{"status":"unloaded"}', { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+    const spawnImpl = vi.fn(() => ({ unref: () => undefined }));
+    const external = new ExternalModelServers(
+      () => config,
+      async () => undefined,
+      fetchImpl,
+      spawnImpl,
+    );
+    return {
+      external,
+      metricsReads: () => reads,
+      setSlots: (next) => {
+        slots = next;
+      },
+      release: () => releaseGate(),
+    };
+  }
+
+  it('does not cache a read in flight across an unload and stop', async () => {
+    const parked = parkedServers(false);
+    const inFlight = parked.external.placesOf('strata');
+    await vi.advanceTimersByTimeAsync(0); // the read has reached /metrics and parked there
+    expect(parked.metricsReads()).toBe(1);
+    // Reachable before the stop (so it is stopped), and the server comes back with
+    // another number of places while the read is still in flight. `unloadAndStop`
+    // needs no timer advance, so the 2 s read timeout cannot fire under the clock.
+    probeHttpMock.mockResolvedValueOnce({ reachable: true, ok: true });
+    parked.setSlots(3);
+    await parked.external.unloadAndStop('strata');
+    parked.release();
+    expect(await inFlight).toBe(2); // the answer it started with is still returned ...
+    expect(await parked.external.placesOf('strata')).toBe(3); // ... but it was not cached over
+    expect(parked.metricsReads()).toBe(2);
+  });
+
+  it('does not cache a read in flight across a start of a model with no endpoint', async () => {
+    const parked = parkedServers(true);
+    const inFlight = parked.external.placesOf('strata');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(parked.metricsReads()).toBe(1);
+    parked.setSlots(3);
+    // The forget names no origin (that model has no `endpoint`), and must still
+    // invalidate the read in flight for the other server's origin.
+    await parked.external.ensureStarted('endpointless');
+    parked.release();
+    expect(await inFlight).toBe(2);
+    expect(await parked.external.placesOf('strata')).toBe(3);
+    expect(parked.metricsReads()).toBe(2);
+  });
+
+  it('caches an answer of no places for 30 seconds', async () => {
+    // `batch_slots: -1` is neither Strata's shape nor llama.cpp's `/props` (404
+    // here), so the server reported no places at all.
+    const { external, metricsReads } = servers(() => -1);
+    expect(await external.placesOf('strata')).toBeUndefined();
+    expect(await external.placesOf('strata')).toBeUndefined();
+    expect(metricsReads()).toBe(1);
+  });
 });
