@@ -31,7 +31,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: apply the repository's own Prettier config (2 spaces), or refuse when it cannot
 - Workaround: `restore_file` both paths from HEAD, re-apply the edit by hand, gate
   formatting with `npx prettier --check <files>`
-- Status: open
+- Status: fixed in 96c77015 — `format_file` runs the repo's own Prettier when the nearest `package.json` declares it (`src/tools/formatFileTool.ts`); verified 2026-12-10
 
 ## The first `code_intel` call of a session answers nothing while the language server loads
 
@@ -42,7 +42,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: wait for the provider, or say "warming" rather than reading as "this file has no
   symbols"
 - Workaround: retry once before falling back to whole-file reads
-- Status: open
+- Status: fixed in 96c77015 — an unanswered provider now reads "The language server may still be starting — ask again in a few seconds" (`src/tools/lspTools.ts`); verified 2026-12-10
 
 ## A still-loading server's `references` list is short and says so only in a note
 
@@ -52,7 +52,7 @@ Entry shape (copy it, fill it, newest entry last):
   not report: test/unit/GitReadToolCap.test.ts.`
 - Should: return the complete set, or name the files it could not check
 - Workaround: cross-check with `grep_search` before naming the tests that cover a tool
-- Status: open
+- Status: fixed — the note names every file the server did not report and says the server may still be loading, ask again (`src/tools/lspPositionTools.ts:50`); verified 2026-12-10
 
 ## "No diagnostics found" can be the pre-edit check
 
@@ -73,7 +73,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: the read/write guard's stance on `~/.forge` paths should be the same for a matching
   and a non-matching glob, and stated in the message
 - Workaround: pass the absolute path to `list_directory`
-- Status: open
+- Status: not reproduced 2026-12-10 on 0.17.260 (phase 0 live repro, Qwen4 3060 chat e2b43fe1): `ls ~/.forge/logs/*` and `ls ~/.forge/jobs/*` both ran unrefused. Watched in the next session scan
 
 ## `wait` returns instantly when a background notice lands, and reads like a held sleep
 
@@ -94,7 +94,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: the result should say whether the stop terminated anything
 - Workaround: check `status` is `terminated` (with `exit_code: null`) before claiming an
   interruption
-- Status: open
+- Status: fixed in d7e645aa — the result says the job had already ended on its own (`src/tools/backgroundExecutionTools.ts`); verified 2026-12-10
 
 ## `git_read` blame repeats the full header for every line
 
@@ -188,7 +188,7 @@ Entry shape (copy it, fill it, newest entry last):
   five notices in 20 minutes on 2026-11-22, one Telegram ping each.
 - Workaround: the report is in the chat; the retried run re-sweeps and answers "nothing new since
   the report minutes ago"
-- Status: open
+- Status: fixed in f5165f39 (v0.17.203) — a finished run is no longer recorded as interrupted; the "Forge restarted during the run" text is gone from `src/`; verified 2026-12-10
 
 ---
 
@@ -218,7 +218,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: run the pipeline, or refuse with the reason; a SIGABRT from the shell's own job control
   is not something the caller can act on
 - Workaround: `find_files` / `grep_search` instead of piping `ls` into `grep`
-- Status: open
+- Status: open, reproduced 2026-12-10 on 0.17.260 (3 runs out of 3, `Done ls test/unit` / `Aborted | grep`). The same bash spawn without Forge's Windows job object runs the pipe cleanly; suspect `protectProcessTree` (`src/util/windowsJobKeeper.ts`). Plan item F9
 
 ## `manage_jobs` `resume` fails with EPERM when another window holds the job state file
 
@@ -236,7 +236,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: `refuses to change Forge's own files (C:\Users\efso office\.forge\jobs\state) (deny list)`. The script only enumerated open handles on those files (Restart Manager `RmGetList`) and wrote nothing there; the guard matched a path inside the script's own text rather than a write in the command line.
 - Should: allow a command whose only access to a `~/.forge` path is a read, or name the write it inferred so the caller can answer for it.
 - Workaround: the rule says tell the user, so the live holder question was answered from the code plus `~/.forge/sessions` logs instead of a live handle scan.
-- Status: open
+- Status: not reproduced 2026-12-10 on 0.17.260 (phase 0 live repro, Qwen4 3060 chat e2b43fe1): a pwsh `Get-ChildItem -LiteralPath "$HOME/.forge/jobs/state"` ran, exit 0. The `[System.IO.File]::OpenRead` form was not run. Watched in the next session scan
 
 ## `read_file` refuses a compiling `.ts` source that holds raw NUL bytes
 
@@ -256,7 +256,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: opened the chat, reported it `running` on that model, and the turn failed. The chat log holds `session_start`, `turn_error` and `turn_end outcome:failed` stamped in the same millisecond, with no message field; `view` answers "No answers in this chat yet." Nothing said which file, which path, or why.
 - Should: surface the engine's own start error, or refuse the pin up front when the model's `gguf_path`/pack does not exist, so the sender gets a name and a path instead of a silent failure.
 - Workaround: run the model's own launcher with output redirected — `MSYS_NO_PATHCONV=1 cmd /c "N:\Strata\start-strata-coder-3060.bat" hidden > .forge/tmp/coder-launch-1.log 2>&1` — which prints the pre-flight failure in 0.7 s: `server.py: error: the model's tokenizer is missing (N:\Strata-data\packs\coder_iq1_m\tokenizer\vocab.json); run setup again`. Both GGUF shards and the whole `packs/coder_iq1_m` folder are absent from disk, so this is missing files, not a bad flag value.
-- Status: open
+- Status: fixed in 0cb284a5 — the pinned model's files are checked before its chat opens; verified 2026-12-10
 
 ## A background `shell` timer meant to wake the chat at a wall-clock time never fired
 - Seen: 2026-11-29, Forge 0.17.234, chat f7fdf4dc-5644-479c-b4b1-38d5871f3d9a (newest session log at the time; id not verified as this chat's)
@@ -301,4 +301,13 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: refused with `Path is outside the workspace: … (and outside extra_file_roots: N:/models, …, N:/vs code apps)`, and added "Every path under `N:\vs code\apps\Forge-cr-0a\test\unit` is refused the same way, whatever the spelling or file name." The refusal contradicts itself: the path sits under `N:/vs code apps`, which the same message lists as an allowed root. Earlier in the same turn `write_file` had written `N:/vs code apps/Forge-cr-0a/scripts/ceiling-sync.mjs` and six files under `.forge/tmp/` of that same worktree, and a plain retry of the identical call (different first line of content) wrote the file.
 - Should: accept the path the first time, or name the rule that rejected it. The cost was a round trip and the risk was skipping a required deliverable (the refusal tells you to skip and hand the text back).
 - Workaround: resend the same call unchanged in spelling; it landed on the second attempt.
+- Status: not reproduced 2026-12-10 on 0.17.260 (phase 0 live repro, Qwen4 3060 chat e2b43fe1): two `write_file` calls to `N:/vs code apps/StrataOne/.forge/tmp/` were both accepted, path printed with its spaces intact. Watched in the next session scan
+
+## `message_chat` steer to an idle chat in ANOTHER window: the result says the turn started now, the chat reads it ~19 min later
+
+- Seen: 2026-12-10, Forge 0.17.260 (repo version at tip; running build not checked), chat 7f199db7 (lane A)
+- Tool: `message_chat` `action:"steer"`, `to:"e26d9888-3f13-4a3e-93e0-0e8b400eeae9"` (a chat in the StrataOne window), carrying the lane-ci-gate hold text, at 14:37.
+- Did: returned `Steered "Final review (read-only): StrataForge cleanup and public release plan, v3." in n:\vs code apps\StrataOne (idle): your message started a turn there.` Two disagreements in one round: the same round's `message_chat` `action:"list"` had shown that chat as `running`, and the receiving chat reports the message reached it only at 14:56 — "your message was queued at 14:37 and reached me only now".
+- Should: deliver it promptly, or say in the result that it is queued and when it will be read, the way the same-window send form already does ("not processed yet; it will be read at a tool round or a follow-up turn"). A late hold request is not a hold: the steering chat runs its heavy gate believing every lane it steered is stopped.
+- Workaround: none needed this time — the late chat was a read-only review in another repo holding nothing, so the gate was never actually raced. Recorded because a lane working the main checkout would have been.
 - Status: open
