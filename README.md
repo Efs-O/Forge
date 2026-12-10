@@ -627,6 +627,8 @@ Forge talks to it as an `openai-compatible` server. The model entry the author u
 `.forge/config.yaml` (change the port and model name to match your server profile):
 
 ```yaml
+# partial: one entry of the models list, not a whole config
+models:
   - name: strata-flashnext-unsloth-iq2xs-multi df2
     display_name: Qwen Flash-Next Q2 Multi DF2 :8091
     provider: openai-compatible
@@ -642,6 +644,7 @@ Forge talks to it as an `openai-compatible` server. The model entry the author u
 To let Forge start and stop the server, and to read its figures in the Monitor, add an engine to `~/.forge/policy.yaml`:
 
 ```yaml
+# partial: the engines block of policy.yaml only, not a whole config
 engines:
   strata-flashnext-engine:
     start_command: [ "<your start script>", "{num_ctx}" ]
