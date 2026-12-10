@@ -14,7 +14,6 @@ import {
   probeExternalModelResidency,
   probeExternalResidencyEndpoints,
   readServedModelIds,
-  readServerPlaces,
   selectorResidency,
   type ExternalResidency,
   type ExternalResidencyCandidate,
@@ -26,6 +25,7 @@ import {
   stopServerAndAwaitPort,
   waitUntilReachable,
 } from './externalServerProcess';
+import { ServerPlacesCache, type SecretLookup } from './externalServerPlaces';
 import { probeHttp } from './HealthCheck';
 import { ResidencyPublisher } from './externalResidencyPublication';
 
@@ -34,13 +34,10 @@ export { START_POLL_MS, START_TIMEOUT_MS } from './externalServerProcess';
 
 const log = getLogger();
 
-/** How long a managed server's places answer is reused before it is read again. */
-const PLACES_CACHE_MS = 30_000;
-
 /** How long an unload POST may take; Strata answers once the GPU is free. */
 const UNLOAD_TIMEOUT_MS = 60_000;
 
-export type SecretLookup = (key: string) => Promise<string | undefined>;
+export type { SecretLookup } from './externalServerPlaces';
 
 export type { StopChild, StopOnExitOptions, StopSpawner } from './ExternalServerStopWatcher';
 
@@ -62,6 +59,14 @@ export function isManagedExternalModel(
   return model.provider === 'openai-compatible' && !!model.unload_path;
 }
 
+/**
+ * The one owner of a managed external server's lifecycle. Past the 350-line soft
+ * threshold by choice: residency, start/stop and unload are one lifecycle, and
+ * every other seam already taken out of it (`externalServerProcess.ts`,
+ * `ExternalServerStopWatcher.ts`, `externalServerPlaces.ts`) is a helper this class
+ * still drives. The residency-probe cluster (`refreshResidency` and what it calls)
+ * is the next seam if this grows.
+ */
 export class ExternalModelServers {
   private readonly residency = new Map<string, ExternalResidency>();
   /** Incremented before each request so a late unload completion cannot erase it. */
@@ -73,10 +78,8 @@ export class ExternalModelServers {
   /** Publishes the machine-wide residency-change token when THIS window changes a
    *  managed server's residency (BL-032); a probe observation never publishes. */
   private readonly residencyPublisher = new ResidencyPublisher();
-  /** Per endpoint origin: the places answer and when it was read (`placesOf`). */
-  private readonly placesCache = new Map<string, { places: number | undefined; readAt: number }>();
-  /** Bumped on every start or stop, so a read in flight across one is not cached. */
-  private placesEpoch = 0;
+  /** The per endpoint-origin places cache, built in the constructor body below. */
+  private readonly placesCache: ServerPlacesCache;
 
   constructor(
     private readonly getConfig: () => ForgeConfig,
@@ -84,7 +87,12 @@ export class ExternalModelServers {
     private readonly fetchImpl: typeof fetch = fetch,
     private readonly spawnImpl: StopSpawner = (command, args, options) =>
       spawn(command, [...args], options),
-  ) {}
+  ) {
+    // Built here, not as a field initializer: `target: ES2022` uses define
+    // semantics, so an initializer would run before the parameter properties are
+    // assigned and capture `undefined` for the secret lookup and the fetch.
+    this.placesCache = new ServerPlacesCache(secret, fetchImpl);
+  }
 
   /** Wire the machine-wide residency-change publisher (BL-032). Unwired means this
    *  window's changes never reach the token, and `residencyPublicationTrusted`
@@ -137,36 +145,19 @@ export class ExternalModelServers {
   /**
    * How many chats the managed server runs at once, as the server reports it
    * (`readServerPlaces`). Undefined when unknown, which means no limit. The answer is
-   * cached per endpoint origin for `PLACES_CACHE_MS`, and dropped when Forge starts or
-   * stops that server. Callers must await this OUTSIDE the machine-wide turn-hold lock.
+   * cached per endpoint origin, and dropped when Forge starts or stops that server;
+   * `externalServerPlaces.ts` owns both. Callers must await this OUTSIDE the
+   * machine-wide turn-hold lock.
    */
   async placesOf(name: string): Promise<number | undefined> {
     const model = this.managed(name);
-    if (!model?.endpoint) return undefined;
-    const origin = new URL(model.endpoint).origin;
-    const cached = this.placesCache.get(origin);
-    if (cached && Date.now() - cached.readAt < PLACES_CACHE_MS) return cached.places;
-    const epoch = this.placesEpoch;
-    let places: number | undefined;
-    try {
-      const token = model.api_key_secret ? await this.secret(model.api_key_secret) : undefined;
-      places = await readServerPlaces(model.endpoint, token, this.fetchImpl);
-    } catch (error) {
-      log.debug(`[ExternalModelServers] places read for "${name}" failed: ${describeError(error)}`);
-    }
-    if (places === undefined) {
-      log.debug(`[ExternalModelServers] "${name}" did not report its places; no chat limit`);
-    }
-    // A start or stop that landed while this read was in flight must not be cached over.
-    if (epoch === this.placesEpoch) this.placesCache.set(origin, { places, readAt: Date.now() });
-    return places;
+    return model ? this.placesCache.read(model) : undefined;
   }
 
-  /** Forget the places answer for `name`'s server: it is starting or stopping. */
+  /** Forget the places answer for `name`'s server: it is starting or stopping. The
+   *  epoch bumps even when the model resolves to no endpoint. */
   private forgetPlaces(name: string): void {
-    const endpoint = this.managed(name)?.endpoint;
-    if (endpoint) this.placesCache.delete(new URL(endpoint).origin);
-    this.placesEpoch += 1;
+    this.placesCache.forget(this.managed(name)?.endpoint);
   }
 
   managedNames(): string[] {
