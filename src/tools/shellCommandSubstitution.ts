@@ -20,36 +20,6 @@
 
 const ASSIGNMENT_OPENING_SUBSTITUTION = /^[A-Za-z_][A-Za-z0-9_]*=\$\((.*)$/u;
 
-/** The index of the first `)` in `token` that no earlier `(` in the same token
- *  opened, or -1 when the token's own parens balance.
- *
- *  This is the only shape a command substitution's close can have: the `$(` was
- *  opened in an earlier token, so the `)` that ends it has nothing to match. A
- *  token whose parens balance is one unit of its own, and the tokeniser hands
- *  such tokens here by the bucket — `parseCommand` strips the quotes, so
- *  `rg -n "(deny|DE\))" dir` arrives as a token `(deny|DE\))` that looks exactly
- *  like a close to a check that only asks "does this token end in `)`". Reading
- *  that pattern as the close split the read in two and left `dir` looking like
- *  the program, which is how a plain `rg` over `~/.forge/sessions/` came to be
- *  refused for changing Forge's own files (chat b6a50804, 2026-12-11).
- *  `\(` and `\)` are that pattern's escaped parens, not parens. */
-function unmatchedCloseIndex(token: string): number {
-  let depth = 0;
-  for (let index = 0; index < token.length; index += 1) {
-    const char = token[index];
-    if (char === '\\') {
-      index += 1; // whatever follows a backslash is data
-      continue;
-    }
-    if (char === '(') depth += 1;
-    else if (char === ')') {
-      if (depth === 0) return index;
-      depth -= 1;
-    }
-  }
-  return -1;
-}
-
 /** The stages of the substitution opened by an assignment's first token, as
  *  token arrays; `undefined` when the statement is not that shape or cannot be
  *  judged (nested substitution, backtick). Two shapes the tokeniser leaves
@@ -60,11 +30,7 @@ function unmatchedCloseIndex(token: string): number {
  *    statements, each judged on its own;
  *  - a command AFTER the closing paren, which is not an argument to the
  *    substitution (`F=$(ls dir) touch ~/.forge/policy.yaml` writes). Those
- *    tokens come back as a final stage, so the caller judges them too.
- *
- *  The close is the first token with an unmatched `)` (`unmatchedCloseIndex`):
- *  a pattern like `(a|b)` sitting inside the substitution is balanced, so it
- *  cannot be the close, and treating it as one hid the command that follows. */
+ *    tokens come back as a final stage, so the caller judges them too. */
 export function substitutedPipelineTokens(tokens: readonly string[]): string[][] | undefined {
   if (tokens.length === 0) return undefined;
   const opened = ASSIGNMENT_OPENING_SUBSTITUTION.exec(tokens[0] ?? '');
@@ -73,33 +39,21 @@ export function substitutedPipelineTokens(tokens: readonly string[]): string[][]
   // A substitution can be opened more than once in one statement
   // (`F=$(a)$(b)`); this pass judges a single one, so refuse the rest.
   if (body.some((token) => token.includes('$(') || token.includes('`'))) return undefined;
-  const closeIndex = body.findIndex((token) => unmatchedCloseIndex(token) >= 0);
+  const closeIndex = body.findIndex((token) => token.includes(')'));
   let inside = body;
   let trailing: string[] = [];
   if (closeIndex >= 0) {
-    const token = body[closeIndex] ?? '';
-    const at = unmatchedCloseIndex(token);
+    const token = body[closeIndex];
+    const at = token.indexOf(')');
     inside = [...body.slice(0, closeIndex), token.slice(0, at)];
     trailing = [token.slice(at + 1), ...body.slice(closeIndex + 1)].filter(
       (value) => value.length > 0,
     );
   }
-  const stages: string[][] = [];
-  let stage: string[] = [];
-  for (const token of inside) {
-    // Only a `|` that stands as its own word separates stages. A `|` inside a
-    // word survived the tokeniser's own split, so it is quoted data: splitting
-    // `rg -o "(a|b)" DIR` on it made `b)` the next stage's program.
-    for (const word of token.split(/\s+/u)) {
-      if (word === '|') {
-        stages.push(stage);
-        stage = [];
-      } else if (word.length > 0) {
-        stage.push(word);
-      }
-    }
-  }
-  stages.push(stage);
+  const stages = inside
+    .join(' ')
+    .split('|')
+    .map((stage) => stage.split(/\s+/u).filter((token) => token.length > 0));
   if (trailing.length > 0) stages.push(trailing);
   return stages.length > 0 ? stages : undefined;
 }
@@ -122,17 +76,14 @@ export function loopMarkerStatement(
  *  which is a real command, not an argument to the substitution, so
  *  `… | grep x) touch ~/.forge/policy.yaml` writes. Returns the stages to judge,
  *  the second empty when nothing followed the close. `undefined` says "no
- *  closing token here, not this shape". The close must be a `)` nothing opened
- *  in its own token: `parseCommand` hands a quoted pattern over with its quotes
- *  gone, so `(deny|DE\))` and `x(y)` are arguments, not closes, and reading them
- *  as one turned `rg -o "(a|b)" DIR` into `rg -o (a|b` plus a program called
- *  `DIR` — the false write this pass exists to catch. */
+ *  closing token here, not this shape". A token ending in a quote (`'x)'`) is an
+ *  argument, so it is not treated as a close. */
 export function closedSubstitutionRemainder(tokens: readonly string[]): string[][] | undefined {
   if (tokens.length === 0) return undefined;
-  const at = tokens.findIndex((token) => unmatchedCloseIndex(token) >= 0);
+  const at = tokens.findIndex((token) => token.endsWith(')'));
   if (at < 0) return undefined;
-  const closer = tokens[at] ?? '';
-  const closeAt = unmatchedCloseIndex(closer);
+  const closer = tokens[at];
+  const closeAt = closer.lastIndexOf(')');
   const stage = [...tokens.slice(0, at), closer.slice(0, closeAt)]
     .join(' ')
     .split(/\s+/u)
