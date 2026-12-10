@@ -62,7 +62,7 @@ Entry shape (copy it, fill it, newest entry last):
   edit, so these diagnostics may predate it. No diagnostics found.`
 - Should: not answer until a post-edit check exists, or block until one lands
 - Workaround: treat it as unknown; gate with the project's own command in the same round
-- Status: fixed — for exactly that case (no new check in the 4 s after the edit, and an empty list) the
+- Status: fixed in 5e9bb066 — for exactly that case (no new check in the 4 s after the edit, and an empty list) the
   answer is now `Unknown: VS Code has not checked <path> since Forge's edit (waited 4 s), so an empty
   list proves nothing. Ask again in a few seconds, or run the project's type checker with shell.` A
   fresh check that found nothing still says `No diagnostics found.`, and stale but non-empty
@@ -234,7 +234,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: `Error: EPERM: operation not permitted, rename 'C:\Users\efso office\.forge\jobs\state\.strata-update.json.forge-<uuid>.tmp' -> 'C:\Users\efso office\.forge\jobs\state\strata-update.json' — rename onto ... was retried for 2500 ms and gave up; held by 30544 Visual Studio Code.` The job stayed paused, so `run_now` on it would have been a no-op.
 - Should: retry longer than the 2500 ms it already spent (an editor/watcher holding a file releases in seconds), or report `resume deferred: state file held by <pid>, retry` instead of an Error, so the caller does not read it as a failed operation
 - Workaround: `wait` 8 s and resend the identical `resume`; it applied on the second try
-- Status: fixed — `pause`, `resume` and a resume by `update` now answer
+- Status: fixed in bc0abd31 — `pause`, `resume` and a resume by `update` now answer
   `Not applied: the job state file is held by <holder>; nothing changed. Send <action> again in a few
   seconds.` as a normal result instead of throwing, detected by the new
   `FileContendedError` type (`src/util/atomicWrite.ts`), not by the message text
@@ -296,7 +296,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: refused with `git checkout/restore discarding work. Use ... restore_file`. The bad rewrite had touched 1,881 tracked files, and `restore_file` is one call per file, so the alternative offered costs 1,881 calls.
 - Should: name the bulk form too. `git checkout-index -f -a` writes index content back over the working tree — exactly the "put a tracked path back the way git has it" the refusal asks for — and it left 33 staged renames intact.
 - Workaround: `git checkout-index -f -a`, 1.4 s, all 1,881 files restored, `git diff` clean, renames still staged.
-- Status: fixed — a folder path in `restore_file` already restored every tracked file under it;
+- Status: fixed in 5c1e517c — a folder path in `restore_file` already restored every tracked file under it;
   what was missing was the card. It now lists the folder with the number of tracked files under
   it and how many of those have uncommitted changes the restore discards, Clanker asks the owner
   about a folder restore instead of answering it, and the deny-list alternative says `restore_file`
