@@ -149,10 +149,11 @@ run `forge.sh` through Git Bash.
 A hand-run `codex exec` inside a worktree needs `-s danger-full-access`, or its
 `git commit` and every process it spawns fail with EPERM.
 
-On any CLI agent you launch by hand, name the model and turn off its built-in MCP
-servers. The bare default takes the provider's own choice plus every server, and
-one run can burn a month of subscription credits; a Forge chat already picks both
-for you, which is why a hand launch is the exception.
+Name the model on any CLI agent you launch by hand: the bare default takes the
+provider's own choice, which is rarely the one you want. For `copilot` there is
+more - also turn off its built-in MCP servers, because the bare default loads
+every server and one run can burn a month of subscription credits. A Forge chat
+already picks both for you, which is why a hand launch is the exception.
 
 ## Approvals, config and policy
 

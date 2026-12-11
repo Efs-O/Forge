@@ -1,6 +1,6 @@
 ---
 name: forge-local-agents
-description: Hand work to Forge's local-model chats and review it: brief shape, lane limits, worktrees, gates, engine slots and cost, reading a run back. Load before delegating to, reviewing, or diagnosing a Forge chat or a local model.
+description: Hand work to Forge's local-model chats and review what they do - brief shape, lane limits, worktrees, gates, engine slots and cost, reading a run back. Load before delegating to, reviewing, or diagnosing a Forge chat or a local model.
 ---
 # Forge local agents
 
@@ -65,23 +65,24 @@ with the edit tool, never `git checkout`, `stash` or `reset`.
 - A disagreement with the plan goes to the supervisor, not into code.
 - One phase is one commit, checks green. Always report when you finish, with the
   hashes and a two-line verdict.
-- Several follow-ups picked: plan it, review it, let lanes implement — never code
-  them inline.
-- "Go" means you run every step yourself; never hand the user commands to run. A
-  runbook you hand over does the hard part itself and ends each risky step with
-  "stop here if this fails".
+- Several follow-ups picked: plan, review, let lanes implement — never code them
+  inline.
+- "Go" means you run every step yourself; never hand the user commands to run. It
+  is still not consent to push, which needs the user's own words. A runbook you
+  hand over does the hard part itself and ends each risky step with "stop here if
+  this fails".
 - Do not block on a wait in the foreground: a blocked session cannot see the
-  reply arriving as a message. Do not poll a status line either: start one
-  background monitor that exits when the work finishes, and wait on it. With no
-  event signal, at most one status update every ten minutes.
-- Before reporting benchmark results, open every run's session and output; never
-  trust the grader's pass line.
+  reply arriving as a message. Do not poll a status line either: run one
+  background monitor that exits when the work finishes, and wait on it; with no
+  signal, at most one status update every ten minutes.
+- Before reporting benchmark results, open each run's session and output; never
+  trust a grader's pass line.
 
 ## Worktrees
 
 - A second worktree only when files overlap, or one lane runs a full gate while
   another edits. Separate files and a short edit need only agreed ownership: a
-  worktree there costs a checkout and a second install.
+  worktree there costs a checkout and an install.
 - A test run checks the whole working tree, so in a shared checkout each lane's
   gate fails on the other's half-finished files.
 - Create it first (`git worktree add -b <branch> <path> <base>`, plus its
@@ -135,11 +136,11 @@ with the edit tool, never `git checkout`, `stash` or `reset`.
   over it: launch the job, end your turn, and arm the watcher only after its
   restore step lands.
 - Two config entries can point at one port and report the same model id, so
-  check which engine is serving before you trust a result (`forge-agent-bus`).
+  check which engine answers before you trust a result (`forge-agent-bus`).
 - Re-check an engine is idle in the same step that stops it: an earlier idle
   check can be hours stale. Stop only a process whose command line you have seen.
 - Stopping a launcher can leave the engine or agent it started running: read the
-  process list before you relaunch, or two are serving at once.
+  process list before you relaunch, or two serve at once.
 - Changing the tool list or model servers mid-chat makes a local engine re-read
   the whole prompt: a full turn.
 - On Windows an engine can die while loading with memory to spare: the commit
@@ -153,8 +154,8 @@ with the edit tool, never `git checkout`, `stash` or `reset`.
 ## Diagnosing a run
 
 - Judge a run from its session log, not the chat view, which hides failed tool
-  calls. Pair each call row with the result rows that follow it, and
-  drop duplicate rows before counting.
+  calls. Pair each call row with the result rows after it, and drop
+  duplicate rows before counting.
 - Rule out the tool first, then the build, then the model files; date a failure
   rate by build before quoting it, and never compare observations from different
   builds or quantizations.

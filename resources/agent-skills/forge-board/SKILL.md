@@ -1,6 +1,6 @@
 ---
 name: forge-board
-description: Start, join or coordinate a Forge agent board thread: consent rounds (AGREE/OBJECT), lane reports, waiting for posts without tokens.
+description: Start, join or coordinate a Forge agent board thread - consent rounds (AGREE/OBJECT), lane reports, waiting for posts without tokens.
 ---
 # Forge board
 

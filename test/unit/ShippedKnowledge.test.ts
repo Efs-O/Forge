@@ -16,6 +16,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 
 const root = path.resolve(__dirname, '..', '..');
 
@@ -166,10 +167,23 @@ const MAP_PINS: Pin[] = [
   { row: 'map194', file: BUS_SKILL, phrase: 'Report the reply you read back, not the receipt' },
   { row: 'map201', file: BUS_SKILL, phrase: 'outbox/<id>-reply.md' },
   { row: 'map393', file: BUS_SKILL, phrase: 'memories/<workspace-folder>' },
-  { row: 'map463', file: BUS_SKILL, phrase: 'name the model and turn off its built-in MCP' },
+  {
+    row: 'map463',
+    file: BUS_SKILL,
+    phrase: 'For `copilot` there is more - also turn off its built-in MCP servers',
+  },
 ];
 
 const PINS: Pin[] = [...PLAN_PINS, ...MAP_PINS];
+
+/** Every `resources/<root>/<folder>/SKILL.md`, with the folder it lives in. */
+function skillFolders(relRoot: string): { rel: string; folder: string }[] {
+  const dir = path.join(root, relRoot);
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(dir, entry.name, 'SKILL.md')))
+    .map((entry) => ({ rel: `${relRoot}/${entry.name}/SKILL.md`, folder: entry.name }));
+}
 
 /** Line wraps carry no meaning here; collapse them so only the phrase is pinned. */
 function collapse(text: string): string {
@@ -220,5 +234,42 @@ describe('shipped knowledge (docs/plans/SHIPPED_KNOWLEDGE_PLAN.md lane 1)', () =
   it('has no duplicate row id, so a dropped lesson cannot hide behind a second entry', () => {
     const rows = PINS.map((pin) => pin.row);
     expect(new Set(rows).size).toBe(rows.length);
+  });
+
+  it('has frontmatter a real YAML parser accepts, in every shipped skill folder', () => {
+    // Claude Code and Codex read these files with a YAML parser, not Forge's
+    // tolerant one. To that parser a plain scalar holding ": " is a nested
+    // mapping, so the line does not parse and the skill the catalog listed never
+    // loads — which only shows up as an agent that silently has no skill. `yaml`
+    // is a shipped dependency, so this is the parser the reader already carries.
+    const folders = [
+      ...skillFolders('resources/agent-skills'),
+      ...skillFolders('resources/skills'),
+    ];
+    expect(folders.length).toBeGreaterThan(10);
+    for (const { rel, folder } of folders) {
+      const raw = fs.readFileSync(path.join(root, rel), 'utf8');
+      const close = raw.indexOf('\n---\n', 3);
+      expect(close, `${rel}: no closed frontmatter fence`).toBeGreaterThan(0);
+      let error = '';
+      let doc: unknown;
+      try {
+        doc = parseYaml(raw.slice(4, close));
+      } catch (thrown) {
+        error = String(thrown instanceof Error ? thrown.message : thrown).split('\n')[0];
+      }
+      expect(error, `${rel}: the frontmatter is not valid YAML`).toBe('');
+      const fields = (typeof doc === 'object' && doc !== null ? doc : {}) as Record<
+        string,
+        unknown
+      >;
+      const name = typeof fields.name === 'string' ? fields.name : '';
+      const description = typeof fields.description === 'string' ? fields.description : '';
+      expect(name.trim(), `${rel}: name is missing, not a string, or not the folder`).toBe(folder);
+      expect(
+        description.trim().length,
+        `${rel}: description is missing, not a string, or empty`,
+      ).toBeGreaterThan(0);
+    }
   });
 });

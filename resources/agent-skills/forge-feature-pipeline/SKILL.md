@@ -1,6 +1,6 @@
 ---
 name: forge-feature-pipeline
-description: 9-stage pipeline for a feature, refactor or release driven by a CLI agent: plan with a state ledger, audit, isolated worktrees, parallel Forge lanes, independent validation, rebased CI, land, package, consented push.
+description: 9-stage pipeline for a feature, refactor or release driven by a CLI agent - plan with a state ledger, audit, isolated worktrees, parallel Forge lanes, independent validation, rebased CI, land, package, consented push.
 ---
 # Forge feature & release pipeline
 

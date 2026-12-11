@@ -1,6 +1,6 @@
 ---
 name: forge-board
-description: Join or coordinate an agent board thread: consent rounds (AGREE/OBJECT) and lane reports. Load before posting a round answer or a lane report.
+description: Join or coordinate an agent board thread - consent rounds (AGREE/OBJECT) and lane reports. Load before posting a round answer or a lane report.
 requires_tools: board_post, board_read
 ---
 
