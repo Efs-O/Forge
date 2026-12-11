@@ -240,26 +240,26 @@ describe('ask_agent into a linked Antigravity IDE chat', () => {
   // as the run reported them. `isGoneMessage` wants "session" or "thread" before
   // "not found", and this route's pattern wants a quoted conversation id, so
   // neither of these is a store the owner should be told to fix.
-  it.each([
-    `session "${OTHER_SESSION}" not found`,
-    'Conversation not found',
-  ])('passes % through as the failure it is', async (detail) => {
-    const state = setup(
-      { enabled: true },
-      {
-        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
-          status: 'failed' as const,
-          finalText: '',
-          error: detail,
-        })),
-      },
-    );
-    state.conv.agentLinks = { antigravity: ideLink() };
-    const result = await state.ask();
-    expect(result.status).toBe('failed');
-    expect(result.error).toBe(detail);
-    expect(result.notice).toBeUndefined();
-  });
+  it.each([`session "${OTHER_SESSION}" not found`, 'Conversation not found'])(
+    'passes % through as the failure it is',
+    async (detail) => {
+      const state = setup(
+        { enabled: true },
+        {
+          runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+            status: 'failed' as const,
+            finalText: '',
+            error: detail,
+          })),
+        },
+      );
+      state.conv.agentLinks = { antigravity: ideLink() };
+      const result = await state.ask();
+      expect(result.status).toBe('failed');
+      expect(result.error).toBe(detail);
+      expect(result.notice).toBeUndefined();
+    },
+  );
 
   // The gone check sits below the status branches on purpose. A run that timed
   // out may still have printed the gone line, and what the owner needs there is
