@@ -1,5 +1,12 @@
 # Forge — Recent Changes
 
+## Unreleased
+
+**New.** Three more skills ship with Forge, one per local media engine family:
+Qwen-Image for picture renders and edits, LTX-2.5 and MiniMax H3 for video, and
+ACE-Step with Stable Audio 3 for music. Each loads only when its engine is
+configured, so a different engine never sees them.
+
 ## 0.17.265
 
 **New.** Forge's skills now carry what we learned about working with local agents,

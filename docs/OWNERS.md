@@ -829,7 +829,7 @@ overlaps with an existing owner, extend the owner instead.
 | Cloud `/v1/images/generations` backend     | `src/tools/imageGeneration/cloudImageBackend.ts` |
 | Local `/sdapi/v1/txt2img` backend          | `src/tools/imageGeneration/sdcppImageBackend.ts` |
 | VRAM gate shared by local generation and `upscale_image` | `src/tools/imageGeneration/sdcppVramGate.ts` |
-| Media GPU lease protocol shared with private media skills | `src/media/mediaGpuLease.ts` |
+| Media GPU lease protocol shared with local image generation and media rendering | `src/media/mediaGpuLease.ts` |
 | `media:` configuration schema                  | `src/config/mediaSchema.ts`            |
 | Media setup report (sidebar and Telegram)    | `src/media/mediaSetupCheck.ts`          |
 | Laptop↔desktop remote media wire contract (routes, schemas, error texts) | `src/media/remoteMediaContract.ts` |

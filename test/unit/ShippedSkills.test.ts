@@ -99,19 +99,22 @@ describe('resources/skills/ (the shipped skill folder)', () => {
   });
 
   it('marks the media skills with the tool each one requires', () => {
-    const music = parseSkillManifest(
-      fs.readFileSync(path.join(SKILLS_ROOT, 'music-track', 'SKILL.md'), 'utf8'),
-      'music-track',
-    );
-    const video = parseSkillManifest(
-      fs.readFileSync(path.join(SKILLS_ROOT, 'video-clip', 'SKILL.md'), 'utf8'),
-      'video-clip',
-    );
-    expect(music.ok).toBe(true);
-    expect(video.ok).toBe(true);
-    if (!music.ok || !video.ok) return;
-    expect(music.requiresTools).toEqual(['generate_music']);
-    expect(video.requiresTools).toEqual(['generate_video']);
+    const mediaSkills = [
+      ['music-track', 'generate_music'],
+      ['video-clip', 'generate_video'],
+      ['qwen-image', 'generate_image'],
+      ['ltx-video', 'generate_video'],
+      ['ace-stable-audio-music', 'generate_music'],
+    ] as const;
+    for (const [folder, tool] of mediaSkills) {
+      const parsed = parseSkillManifest(
+        fs.readFileSync(path.join(SKILLS_ROOT, folder, 'SKILL.md'), 'utf8'),
+        folder,
+      );
+      expect(parsed.ok, `${folder}: ${parsed.ok ? '' : parsed.reason}`).toBe(true);
+      if (!parsed.ok) continue;
+      expect(parsed.requiresTools).toEqual([tool]);
+    }
   });
 
   it("ships hf-download with its script, byte-identical to the owner's user skill", () => {
