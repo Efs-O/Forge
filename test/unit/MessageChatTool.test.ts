@@ -424,6 +424,7 @@ describe('message_chat tool contract and handler', () => {
                 running: true,
                 closed: false,
                 awaitingApproval: false,
+                modelDemand: true,
               },
               {
                 id: 'peer-chat-2',
@@ -431,6 +432,7 @@ describe('message_chat tool contract and handler', () => {
                 running: false,
                 closed: true,
                 awaitingApproval: false,
+                modelDemand: false,
               },
             ],
           },

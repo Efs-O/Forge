@@ -186,14 +186,23 @@ describe('peer list formatting', () => {
           running: false,
           closed: true,
           awaitingApproval: false,
+          modelDemand: false,
         },
-        { id: 'open-2', title: 'Open two', running: false, closed: false, awaitingApproval: false },
+        {
+          id: 'open-2',
+          title: 'Open two',
+          running: false,
+          closed: false,
+          awaitingApproval: false,
+          modelDemand: false,
+        },
         {
           id: 'closed-2',
           title: 'Closed 2',
           running: false,
           closed: true,
           awaitingApproval: false,
+          modelDemand: false,
         },
         {
           id: 'closed-3',
@@ -201,6 +210,7 @@ describe('peer list formatting', () => {
           running: false,
           closed: true,
           awaitingApproval: false,
+          modelDemand: false,
         },
         {
           id: 'closed-4',
@@ -208,6 +218,7 @@ describe('peer list formatting', () => {
           running: false,
           closed: true,
           awaitingApproval: false,
+          modelDemand: false,
         },
         {
           id: 'closed-5',
@@ -215,6 +226,7 @@ describe('peer list formatting', () => {
           running: false,
           closed: true,
           awaitingApproval: false,
+          modelDemand: false,
         },
         {
           id: 'closed-6',
@@ -222,6 +234,7 @@ describe('peer list formatting', () => {
           running: false,
           closed: true,
           awaitingApproval: false,
+          modelDemand: false,
         },
         {
           id: 'closed-7',
@@ -229,6 +242,7 @@ describe('peer list formatting', () => {
           running: false,
           closed: true,
           awaitingApproval: false,
+          modelDemand: false,
         },
         {
           id: 'closed-8',
@@ -236,6 +250,7 @@ describe('peer list formatting', () => {
           running: false,
           closed: true,
           awaitingApproval: false,
+          modelDemand: false,
         },
         {
           id: 'open-1',
@@ -244,6 +259,7 @@ describe('peer list formatting', () => {
           model: 'strata-flash',
           closed: false,
           awaitingApproval: false,
+          modelDemand: true,
         },
       ],
     };

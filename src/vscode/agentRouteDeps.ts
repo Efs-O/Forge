@@ -314,6 +314,10 @@ function buildChatsReport(hosts: AgentRouteDepsHosts, windowId: string): ChatsRe
         running: chat.running,
         closed,
         awaitingApproval: !closed && blocksApproval(chat.id),
+        // The same distinction this window makes for itself: a chat parked on a
+        // question holds no server, and a peer must not charge one for it
+        // (BL-074).
+        modelDemand: !closed && status.modelDemandConversationIds.includes(chat.id),
         ...(epoch === undefined ? {} : { userIntentEpoch: epoch }),
         ...(model ? { model } : {}),
       };

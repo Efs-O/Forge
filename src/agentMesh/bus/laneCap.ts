@@ -112,7 +112,11 @@ export async function collectRunningChats(input: {
   for (const peer of peers) {
     const folder = peer.workspace.trim() ? folderName(peer.workspace) : NO_FOLDER_LABEL;
     for (const chat of peer.chats) {
-      if (!chat.running || chat.closed || seen.has(chat.id)) continue;
+      // A peer chat counts only when it holds model work, which is the same test
+      // this window applies to its own: a chat parked on `ask_user` still reads
+      // as running, and charging it made an idle server refuse with "send again
+      // when one of them finishes" while nothing ran (BL-074).
+      if (!chat.running || !chat.modelDemand || chat.closed || seen.has(chat.id)) continue;
       seen.add(chat.id);
       running.push({
         id: chat.id,

@@ -249,7 +249,12 @@ describe('the routes a production window registers', () => {
       streamingConversationIds: idleForTarget ? [] : [runningNewChat ? 'new-chat' : 'c1'],
       // What the running-chat cap counts: live model requests and tools, minus a
       // chat parked on a question. Same chats here — this fake never parks one.
-      modelDemandConversationIds: idleForTarget ? [] : [runningNewChat ? 'new-chat' : 'c1'],
+      // `claude-a` joins with the two-chat fixture: it is the chat holding the
+      // chain, so a peer has to be told it holds model work (BL-074).
+      modelDemandConversationIds: [
+        ...(idleForTarget ? [] : [runningNewChat ? 'new-chat' : 'c1']),
+        ...(twoClaudeChats ? ['claude-a'] : []),
+      ],
       conversations: twoClaudeChats
         ? [
             { id: 'claude-a', title: 'Untitled A', updatedAt: 2, activeModel: 'alpha' },
@@ -735,23 +740,28 @@ describe('the routes a production window registers', () => {
           running: true,
           closed: false,
           awaitingApproval: false,
+          modelDemand: true,
           userIntentEpoch: 7,
           model: 'alpha',
         },
+        // Parked on a card: running for a steer, but holding no server.
         {
           id: 'claude-b',
           title: 'Untitled B',
           running: false,
           closed: false,
           awaitingApproval: true,
+          modelDemand: false,
           model: 'alpha',
         },
+        // Closed: nothing to charge, whatever the status read said before.
         {
           id: 'claude-c',
           title: 'Untitled C',
           running: false,
           closed: true,
           awaitingApproval: false,
+          modelDemand: false,
           model: 'alpha',
         },
       ]);

@@ -3798,7 +3798,14 @@ describe('GET /agent/chats', () => {
     workspace: 'N:/other',
     models: ['alpha'],
     chats: [
-      { id: 'peer-1', title: 'Worker', running: true, closed: false, awaitingApproval: false },
+      {
+        id: 'peer-1',
+        title: 'Worker',
+        running: true,
+        closed: false,
+        awaitingApproval: false,
+        modelDemand: true,
+      },
     ],
   };
 
@@ -3850,7 +3857,14 @@ describe('GET /agent/chats', () => {
         workspace: 'N:/work',
         models: ['alpha'],
         chats: [
-          { id: 'peer-1', title: 'Worker', running: false, closed: true, awaitingApproval: false },
+          {
+            id: 'peer-1',
+            title: 'Worker',
+            running: false,
+            closed: true,
+            awaitingApproval: false,
+            modelDemand: false,
+          },
         ],
       }),
     });

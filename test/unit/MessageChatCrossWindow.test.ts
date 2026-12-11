@@ -37,13 +37,21 @@ const CLOSED = 'cccc1111-1111-4111-8111-111111111111';
 const OPENED = 'dddd1111-1111-4111-8111-111111111111';
 
 function chat(id: string, title: string, extra: Partial<ChatsReportChat> = {}): ChatsReportChat {
-  return { id, title, running: false, closed: false, awaitingApproval: false, ...extra };
+  return {
+    id,
+    title,
+    running: false,
+    closed: false,
+    awaitingApproval: false,
+    modelDemand: false,
+    ...extra,
+  };
 }
 
 function defaultChats(): ChatsReportChat[] {
   return [
     chat(IDLE, 'Worker'),
-    chat(RUNNING, 'Busy worker', { running: true, userIntentEpoch: 5 }),
+    chat(RUNNING, 'Busy worker', { running: true, modelDemand: true, userIntentEpoch: 5 }),
     chat(CLOSED, 'Finished run', { closed: true }),
   ];
 }

@@ -29,6 +29,12 @@ export interface ChatsReportChat {
   /** The chat is sitting on a card the owner has to answer. A steer refuses
    *  while this is set, exactly as the local guard does. */
   awaitingApproval: boolean;
+  /** Live model work or tools, a turn parked on `ask_user` excluded — the same
+   *  definition this window counts its own chats with
+   *  (`ForgeHostStatus.modelDemandConversationIds`). The running-chat cap charges
+   *  a peer chat only for this: a chat waiting on a person holds no server
+   *  (BL-074). */
+  modelDemand: boolean;
   /** The steer-loop epoch of the chain this chat holds, when it holds one: the
    *  number the cross-window steer guard compares against. */
   userIntentEpoch?: number;

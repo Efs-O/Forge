@@ -118,6 +118,9 @@ export const ChatsReportSchema = z.object({
       running: z.boolean().default(false),
       closed: z.boolean().default(false),
       awaitingApproval: z.boolean().default(false),
+      // `default(true)`: a peer on an older build does not send this, and its
+      // chats then count as they did before — as running ones.
+      modelDemand: z.boolean().default(true),
       userIntentEpoch: z.number().int().optional(),
       model: z.string().optional(),
     }),
@@ -184,6 +187,7 @@ export async function discoverPeers(
           running: chat.running,
           closed: chat.closed,
           awaitingApproval: chat.awaitingApproval,
+          modelDemand: chat.modelDemand,
           ...(chat.userIntentEpoch !== undefined ? { userIntentEpoch: chat.userIntentEpoch } : {}),
           ...(chat.model !== undefined ? { model: chat.model } : {}),
         })),
