@@ -180,12 +180,12 @@ Claude session to that chat. \`bash ~/.forge/agent-bus/forge.sh who\` lists the
 linked sessions and the Forge window that holds each; \`/agents\` in Telegram
 shows the current chat's links and their last-use times.
 
-## Small follow-ups
+## Review findings
 
-Forge runs a local model: a one-line fix it does itself costs it the better
-part of an hour. A reviewer that finds a small defect (about 20 changed lines
-or fewer, in files already reviewed) applies it itself or hands it to
-\`codex\`. Do not send it back to Forge.
+Send every review finding back to the chat that wrote the code, small ones
+included, with the file and the line. That chat fixes its own work: a reviewer
+that applies the fix itself leaves a branch its author has not seen, and a
+defect handed to a third agent costs that agent the whole read.
 
 ## Watching a running turn
 
