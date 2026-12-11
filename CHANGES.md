@@ -1,9 +1,16 @@
 # Forge — Recent Changes
 
-## Unreleased
+## 0.17.265
 
-**Changed.** Forge's note in your CLAUDE.md, AGENTS.md and GEMINI.md files is now
-a few lines; the rest moved into Forge's skills. Nothing you wrote changes.
+**New.** Forge's skills now carry what we learned about working with local agents,
+so any agent that reads them starts with it.
+
+**Changed.** Setup asks before adding Forge's note to your own CLAUDE.md, AGENTS.md
+and GEMINI.md files, and says what it will do. A start no longer adds it by itself.
+An existing note is replaced by a few lines; nothing you wrote changes.
+
+**Fixed.** Four of Forge's shipped skills had headers that did not parse. Damaged
+or overlapping note markers can no longer cost you your own lines.
 
 ## 0.17.264
 
