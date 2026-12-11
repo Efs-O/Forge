@@ -127,15 +127,48 @@ function isFilesystemRoot(target: string): boolean {
   );
 }
 
-/** Is this target a folder so wide that recursing into it is the whole machine? */
+/**
+ * Is this target a folder so wide that recursing into it is the whole machine?
+ *
+ * A trailing wildcard is stripped and what is left re-tested: "everything in this
+ * folder" is the folder the command names without the wildcard, so `../*` is the
+ * parent folder's whole contents — the workspace plus every sibling of it — and
+ * belongs with `..`, refused outright. `build/*` names a folder the command typed,
+ * so stripping leaves `build`, which is not wide, and the ordinary
+ * recursive-delete card stays (BL-082).
+ */
 function isCatastrophicTarget(raw: string): boolean {
   const target = unquote(raw).toLowerCase();
-  return (
+  if (
     CURRENT_OR_PARENT.has(target) ||
     BARE_WILDCARDS.has(target) ||
     HOME_TARGETS.has(target) ||
     isFilesystemRoot(target)
-  );
+  ) {
+    return true;
+  }
+  // Each pass removes one trailing wildcard segment and re-tests the rest, so
+  // `../*/*` and `$env:USERPROFILE\*` are caught as well as `../*`. A grandparent
+  // (`../..`) is not in CURRENT_OR_PARENT, so `../../*` keeps its card, exactly as
+  // `rm -rf ../..` does today: the rule's boundary is the folder the command runs
+  // in and the one above it, and both spellings are pinned in the tests.
+  let remainder = target;
+  for (;;) {
+    const stripped = remainder.replace(/[\\/]\*+$/u, '');
+    if (stripped === remainder) return false;
+    remainder = stripped;
+    // An empty remainder is the root the separator was cut from (`/*/*` walking
+    // back to `/*` and then to nothing), so it is as wide as `/` itself.
+    if (
+      remainder === '' ||
+      CURRENT_OR_PARENT.has(remainder) ||
+      BARE_WILDCARDS.has(remainder) ||
+      HOME_TARGETS.has(remainder)
+    ) {
+      return true;
+    }
+    if (isFilesystemRoot(remainder)) return true;
+  }
 }
 
 /**

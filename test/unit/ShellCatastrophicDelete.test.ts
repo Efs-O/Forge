@@ -157,6 +157,21 @@ describe('a recursive delete aimed at a root, home, wildcard or current dir is r
     ['rm -rf .\\*', 'bash'],
     ['rm -rf /*', 'bash'],
     ['rm -rf \\*', 'bash'],
+    // A wildcard one level up, or under the home folder or a drive root: the same
+    // folder as `..`, `~` or `C:`, so the same refusal (BL-082).
+    ['rm -rf ../*', 'bash'],
+    ['rm -rf ../*/*', 'bash'],
+    // Walking back through two wildcards reaches the root, not a named folder.
+    ['rm -rf /*/*', 'bash'],
+    ['rm -rf ~/*', 'bash'],
+    ['rm -rf $HOME/*', 'bash'],
+    ['rm -rf ${HOME}/*', 'bash'],
+    ['rm -rf C:/*', 'bash'],
+    ['rm -rf /c/*', 'bash'],
+    ['Remove-Item -Recurse ..\\*', 'pwsh'],
+    ['ri -r "$env:USERPROFILE\\*"', 'pwsh'],
+    ['rd /s /q ..\\*', 'pwsh'],
+    ['del /s /q ..\\*', 'pwsh'],
     // The same shape under the other shells and behind a wrapper.
     ['Remove-Item -Recurse .', 'pwsh'],
     ['Remove-Item -Recurse ~', 'pwsh'],
@@ -189,13 +204,31 @@ describe('a recursive delete aimed at a root, home, wildcard or current dir is r
       'rm -rf /forge-shape-probe',
       'rm -rf x',
       'rm -r build',
+      // A wildcard under a folder the command named stays a card: stripping it
+      // leaves `build`, `D:/a` or `../build`, none of which is wide (BL-082).
+      'rm -rf build/*',
+      'rm -rf D:/a/*',
+      'rm -rf ../build/*',
+      'rm -rf ..hidden/*',
+      'rm -rf ~/Downloads/*',
+      // The rule's boundary is the folder the command runs in and the one above
+      // it, so a grandparent delete — wildcard or not — keeps its card. Pinned so
+      // the BL-082 fix cannot quietly move that boundary.
+      'rm -rf ../..',
+      'rm -rf ../../*',
     ];
     for (const command of stillDangerous) {
       const result = classifyShellCommand(command, 'bash');
       expect(result.classification, command).toBe('dangerous');
       expect(result.rule?.description, command).not.toBe(CATASTROPHIC);
     }
-    for (const command of ['rd /s /q build', 'Remove-Item -Recurse build', 'del /s notes.txt']) {
+    for (const command of [
+      'rd /s /q build',
+      'Remove-Item -Recurse build',
+      'del /s notes.txt',
+      'rd /s /q build\\*',
+      'Remove-Item -Recurse build\\*',
+    ]) {
       const result = classifyShellCommand(command, 'pwsh');
       expect(result.classification, command).toBe('dangerous');
       expect(result.rule?.description, command).not.toBe(CATASTROPHIC);
