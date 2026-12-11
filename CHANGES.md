@@ -1,5 +1,14 @@
 # Forge — Recent Changes
 
+## 0.17.264
+
+**Fixed.** A release that went red on CI. The Publish workflow re-ran the full
+test suite - a fourth copy of the 3-OS matrix `ci.yml` already runs on every
+commit - and failed on a rotating pair of timing-bound browser and integration
+suites on a busy runner, on a tree the matrix had passed green. Publish now runs
+static checks, the real build and the bundle smoke test instead of the whole
+suite, and a single transient CI failure is retried once.
+
 ## 0.17.263
 
 **Added.** The `forge-feature-pipeline` skill ships for CLI agents. It was a
