@@ -152,9 +152,7 @@ describe('the filesystem check allows one folder and nothing wider', () => {
   });
 
   it('refuses a target that is not there', async () => {
-    expect(
-      await targetsAreTempOnly([path.join(tmpDir, 'already-gone')], ws, platform),
-    ).toBe(false);
+    expect(await targetsAreTempOnly([path.join(tmpDir, 'already-gone')], ws, platform)).toBe(false);
   });
 
   it('refuses a target whose .. escape lands outside', async () => {

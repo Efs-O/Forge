@@ -196,7 +196,10 @@ describe('7a: a permanent delete is the owner’s call outside the scratch folde
 });
 
 describe('7b: a recursive delete stops for anything the scan cannot see the whole of', () => {
-  const recursiveStop = async (target: string, extraRoots: readonly string[] = []): Promise<void> => {
+  const recursiveStop = async (
+    target: string,
+    extraRoots: readonly string[] = [],
+  ): Promise<void> => {
     const metadata = await approvalOf({ path: target, recursive: true }, extraRoots);
     expect(metadata?.dangerous).toBe(true);
     expect(metadata?.clankerStop).toBe(true);
@@ -264,10 +267,7 @@ describe('7b: a recursive delete stops for anything the scan cannot see the whol
   it('asks the owner in every mode for a recursive delete of a repository', async () => {
     const repo = path.join(root, 'repo');
     fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
-    const metadata = (await approvalOf({ path: repo, recursive: true })) as Record<
-      string,
-      unknown
-    >;
+    const metadata = (await approvalOf({ path: repo, recursive: true })) as Record<string, unknown>;
     expect((await outcomeIn('clanker', metadata)).cards).toBe(1);
     expect((await outcomeIn('attended', metadata)).cards).toBe(1);
     expect(await outcomeIn('unattended', metadata)).toEqual({ outcome: 'policy-denied', cards: 0 });

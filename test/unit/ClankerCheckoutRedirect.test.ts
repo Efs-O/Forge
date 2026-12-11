@@ -62,7 +62,8 @@ const CHECKOUT_RULE = 'git checkout/restore discarding work';
 /** An `extra_file_roots` folder outside the workspace. Containment is lexical, so
  *  the folder does not have to exist for the gate to answer where a path sits.
  *  Spelled without a space so it survives the shell tokenizer. */
-const EXTRA_ROOT = process.platform === 'win32' ? 'N:/forge-extra-file-root' : '/forge-extra-file-root';
+const EXTRA_ROOT =
+  process.platform === 'win32' ? 'N:/forge-extra-file-root' : '/forge-extra-file-root';
 
 /** The whole refusal, exactly as the plan pins it. `shell` is the tool name. */
 const EXACT_REFUSAL =
@@ -141,11 +142,7 @@ async function settle(
 
 /** A deny-list stop a Clanker chat answers itself: refused at once, no card. */
 const REDIRECTED: Array<[string, string, readonly string[]]> = [
-  [
-    'git checkout -- src/a.ts',
-    CHECKOUT_RULE,
-    ['edit_file', 'restore_file'],
-  ],
+  ['git checkout -- src/a.ts', CHECKOUT_RULE, ['edit_file', 'restore_file']],
   ['git restore src/a.ts', CHECKOUT_RULE, ['edit_file', 'restore_file']],
   ['rm -rf build', 'recursive force delete', ['delete_file']],
   // `rm` is also PowerShell's alias for `Remove-Item`, and that rule is written
@@ -155,11 +152,7 @@ const REDIRECTED: Array<[string, string, readonly string[]]> = [
   ['rm --recursive build', 'recursive rm delete', ['delete_file']],
   ['Remove-Item -Recurse build', 'recursive Remove-Item', ['delete_file']],
   ['rd /s /q build', 'recursive delete', ['delete_file']],
-  [
-    'git clean -fd',
-    'git clean -f',
-    ['delete_file', 'git clean -nd'],
-  ],
+  ['git clean -fd', 'git clean -f', ['delete_file', 'git clean -nd']],
   [`rm -rf ${EXTRA_ROOT}/build`, 'recursive force delete', ['delete_file']],
 ];
 
@@ -329,9 +322,7 @@ describe('the deny list marks exactly the rules whose alternative does the same 
 
   it('marks no other rule, and every one of them names its tool', () => {
     const redirecting = getBuiltinDenyList().filter((rule) => rule.clankerRedirect === true);
-    expect(redirecting.map((rule) => rule.description).sort()).toEqual(
-      [...EXPECTED.keys()].sort(),
-    );
+    expect(redirecting.map((rule) => rule.description).sort()).toEqual([...EXPECTED.keys()].sort());
     for (const rule of redirecting) {
       const names = EXPECTED.get(rule.description) ?? '';
       // The four delete rules are target-dependent: their redirect is only a

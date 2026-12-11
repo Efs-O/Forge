@@ -47,7 +47,7 @@ export interface DeleteSafetyReport {
 /** Does this path run through a `.git` segment, or end at one? A folder named
  *  `.git` is a repository's own store whatever its parent is, and a delete that
  *  reaches it takes the history with it. */
-export function pathHasGitSegment(realPath: string): boolean {
+function pathHasGitSegment(realPath: string): boolean {
   return realPath.split(/[\\/]/u).includes('.git');
 }
 

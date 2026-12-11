@@ -691,7 +691,13 @@ const IMAGE_CONFIG = ImageGenerationConfigSchema.parse({
   default: 'billed',
   backends: [
     { name: 'billed', provider: 'openai', model: 'gpt-image-1', api_key_secret: 'image-key' },
-    { name: 'free', provider: 'openai', model: 'gpt-image-1', api_key_secret: 'image-key', confirm_each: false },
+    {
+      name: 'free',
+      provider: 'openai',
+      model: 'gpt-image-1',
+      api_key_secret: 'image-key',
+      confirm_each: false,
+    },
   ],
 });
 
@@ -777,16 +783,17 @@ describe('Clanker stops the gates that cost the owner something', () => {
       {},
     ],
     ['no capabilities yet', undefined, {}],
-    ['a backend the desktop never listed', remoteCaps({ name: 'desktop', paid: false, confirm_each: false, reference_images: false }), { backend: 'ghost' }],
-  ])(
-    'stops the remote generate_image when %s (#$)',
-    async (_label, caps, args) => {
-      const metadata = approvalForGenerate(caps as never, args);
-      expect(metadata?.dangerous).toBe(true);
-      expect(metadata?.clankerStop).toBe(true);
-      await asksTheOwnerInClanker('generate_image', metadata as Record<string, unknown>);
-    },
-  );
+    [
+      'a backend the desktop never listed',
+      remoteCaps({ name: 'desktop', paid: false, confirm_each: false, reference_images: false }),
+      { backend: 'ghost' },
+    ],
+  ])('stops the remote generate_image when %s (#$)', async (_label, caps, args) => {
+    const metadata = approvalForGenerate(caps as never, args);
+    expect(metadata?.dangerous).toBe(true);
+    expect(metadata?.clankerStop).toBe(true);
+    await asksTheOwnerInClanker('generate_image', metadata as Record<string, unknown>);
+  });
 
   it('leaves a free desktop backend with no confirmation to Clanker', async () => {
     const caps = remoteCaps({

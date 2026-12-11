@@ -27,7 +27,7 @@ export interface DeleteContainmentContext {
 /** The folders `delete_file` will accept a path inside: the window's workspace
  *  root plus every root the owner sanctioned. An unset workspace contributes
  *  nothing, so with no folder open nothing is ever considered contained. */
-export function containmentContextFor(context: DeleteContainmentContext): string[] {
+function containmentContextFor(context: DeleteContainmentContext): string[] {
   return [context.workspaceRoot, ...context.extraFileRoots].filter(
     (root): root is string => typeof root === 'string' && root.trim().length > 0,
   );
