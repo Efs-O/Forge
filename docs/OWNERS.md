@@ -922,6 +922,7 @@ overlaps with an existing owner, extend the owner instead.
 | Model config schema (model/profile/active/group field)  | `src/config/modelSchema.ts`          |
 | Remote config schema (queue/auth/attachments/aliases)   | `src/config/remoteSchema.ts`         |
 | Shared Zod primitives (groups/spawn/sampling)           | `src/config/schemaShared.ts`         |
+| `extra_llama_server_args` flag guard: the flags config.yaml may not use to rebind, swap or re-size the server, and the message that says why | `src/config/llamaExtraArgsGuard.ts` |
 | `tools:` block schema (file-length warning, `edit_diagnostics`) and the `skills:` block | `src/config/toolsSchema.ts` |
 | Config load + validation                                | `src/config/ConfigLoader.ts`         |
 | Warn when two engines on one endpoint report the same model | `src/config/sharedEndpointEngines.ts` |

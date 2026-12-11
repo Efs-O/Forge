@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LlamaExtraArgsSchema } from './llamaExtraArgsGuard';
 
 /**
  * Primitive Zod building blocks shared between the top-level config schema
@@ -73,7 +74,11 @@ export const SpawnSchema = z.object({
   type_v: CacheTypeSchema.optional(),
   flash_attn: z.boolean().optional(),
   n_gpu_layers: z.number().int().optional(),
-  extra_llama_server_args: z.array(z.string()).optional(),
+  // Guarded, not a free list: `spawn`, `spawn_profiles` and a shared
+  // `groups[].spawn` all live in config.yaml, so a flag that rebinds the server,
+  // swaps the weights or re-sizes every slot has to be refused here too — one
+  // definition, in `llamaExtraArgsGuard.ts`, for all three.
+  extra_llama_server_args: LlamaExtraArgsSchema.optional(),
 });
 
 // Shared config bundle ("board") — F7. All optional; a model opts in via

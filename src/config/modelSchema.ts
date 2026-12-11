@@ -13,6 +13,7 @@ import {
   ToolCallLimitsSchema,
   ToolGroupsSchema,
 } from './schemaShared';
+import { LlamaExtraArgsSchema } from './llamaExtraArgsGuard';
 
 /**
  * The model-side of the config schema: the active-model preprocessor, the
@@ -200,7 +201,11 @@ export const ModelConfigSchema = z.object({
   type_k: CacheTypeSchema.optional(),
   type_v: CacheTypeSchema.optional(),
   flash_attn: z.boolean().optional(),
-  extra_llama_server_args: z.array(z.string()).optional(),
+  // `llamaExtraArgsGuard.ts` owns the refused flags: this block is config.yaml,
+  // the file an agent can edit, so a flag that rebinds the server, swaps the
+  // weights Forge is loading, or re-sizes every slot is refused at load. The
+  // owner's `llama_server` block in policy.yaml (`schema.ts`) is left unguarded.
+  extra_llama_server_args: LlamaExtraArgsSchema.optional(),
   n_parallel: z.number().int().positive().optional(),
   // v0.3 additions
   sampling: SamplingSchema.optional(),

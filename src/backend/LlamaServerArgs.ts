@@ -1,4 +1,5 @@
 import type { ModelConfig, LlamaServerConfig } from '../config/types';
+import { forbiddenLlamaExtraArg, llamaExtraArgsRefusal } from '../config/llamaExtraArgsGuard';
 import { DEFAULT_LLAMA_CTX, DEFAULT_LLAMA_PARALLEL } from '../util/contextBudget';
 
 function normalizeCacheType(value: number | string): string {
@@ -45,6 +46,17 @@ export function composeLlamaServerArgs(
 ): string[] {
   if (!model.gguf_path) {
     throw new Error(`Model "${model.name}" is missing gguf_path for llama.cpp`);
+  }
+  // Defense in depth for the schema rule in `llamaExtraArgsGuard.ts`: a model
+  // that reaches this composer by any route still cannot start a server whose
+  // bind, weights or slot sizing disagree with what Forge budgeted. Only the
+  // model's own list is checked — `server.extra_llama_server_args` is the
+  // owner's `policy.yaml` block, and a raw flag there is theirs on purpose.
+  if (model.extra_llama_server_args) {
+    const refused = forbiddenLlamaExtraArg(model.extra_llama_server_args);
+    if (refused !== undefined) {
+      throw new Error(`Forge: model "${model.name}": ${llamaExtraArgsRefusal(refused)}`);
+    }
   }
   const args: string[] = ['-m', model.gguf_path, '--host', host, '--port', String(port), '--jinja'];
   args.push('--metrics');

@@ -54,7 +54,11 @@ const DEFAULT_CONTROL_SERVER_PORT = 8799;
 export const LlamaServerConfigSchema = z.object({
   /** Path to the llama-server binary. Required when any model uses provider: llama.cpp. */
   binary: z.string().min(1).optional(),
-  /** Arguments passed to every llama-server process before model-specific arguments. */
+  /** Arguments passed to every llama-server process before model-specific
+   *  arguments. Deliberately NOT `LlamaExtraArgsSchema`: this is the owner's
+   *  `policy.yaml` block, which an agent cannot edit, so a raw bind, model or
+   *  slot flag here is a decision the owner made on purpose. The config.yaml
+   *  lists (`modelSchema.ts`, `schemaShared.ts`'s `SpawnSchema`) are guarded. */
   extra_llama_server_args: z.array(z.string()).optional(),
   /** Default GPU layers when the model doesn't override. Defaults to 999 (every
    *  layer). NOT -1: on llama.cpp b10430+ that means auto-fit, which silently
