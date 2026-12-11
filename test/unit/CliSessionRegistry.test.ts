@@ -11,6 +11,7 @@ import type { CliAgentRunResult } from '../../src/cliAgents/types';
 
 const fixture = path.resolve(__dirname, '../fixtures/fake-claude-cli.mjs');
 const options = {
+  cliName: 'claude' as const,
   executable: process.execPath,
   argsPrefix: [fixture],
   cwd: process.cwd(),

@@ -318,4 +318,131 @@ describe('CLI turn plan context', () => {
     expect(lifecycle.settle).toHaveBeenCalledWith('cli-hook-failed');
     expect(finished).toHaveBeenCalledWith('codex', 'cli-hook-failed', '', 'failed');
   });
+
+  it('puts a CLI tool status line in the transcript and the activity feed', async () => {
+    // The Antigravity protocol emits `[antigravity: run_command]`; this is the
+    // half that carries it into the chat transcript, the activity row and the
+    // mirrored progress milestone.
+    prepareCliChatAgent.mockResolvedValue({ cliName: 'antigravity', executable: 'agy' });
+    runWarmCliChat
+      .mockReset()
+      .mockImplementation(
+        async (options: { onPrepared: () => void; onStatus: (detail: string) => void }) => {
+          options.onPrepared();
+          options.onStatus('[antigravity: run_command]');
+          return { status: 'completed', finalText: 'Done.', assistantText: 'Done.' };
+        },
+      );
+    const conv = {
+      id: 'cli-status',
+      title: 'CLI status',
+      createdAt: 0,
+      updatedAt: 0,
+      messages: [{ role: 'user', content: 'list the files' }],
+      cli_sessions: { antigravity: 'warm-session' },
+    } as ConversationRuntime;
+    const lifecycle = {
+      register: vi.fn(),
+      markStreaming: vi.fn(),
+      clearStreaming: vi.fn(),
+      settle: vi.fn(),
+      terminationKind: vi.fn(),
+    };
+    const emitAgentProgress = vi.fn();
+    const posted: unknown[] = [];
+    const context = {
+      workspaceRoot: '/repo',
+      lifecycle,
+      events: {},
+      cliSessions: {},
+      cliDriver: undefined,
+      commitUserPrompt: vi.fn(),
+      onTranscriptChanged: vi.fn(),
+      emitAgentProgress,
+    } as unknown as CliTurnContext;
+
+    await runCliTurn(
+      context,
+      conv,
+      { name: 'antigravity', provider: 'cli', cli: 'agy' } as never,
+      'list the files',
+      undefined,
+      (message) => posted.push(message),
+    );
+
+    expect(conv.messages).toContainEqual({
+      role: 'tool',
+      content: '[antigravity: run_command]',
+      name: 'antigravity',
+    });
+    expect(posted).toContainEqual({
+      type: 'toolActivity',
+      toolName: 'antigravity',
+      detail: '[antigravity: run_command]',
+    });
+    expect(emitAgentProgress).toHaveBeenCalledWith({
+      conversationId: 'cli-status',
+      kind: 'status',
+      text: 'antigravity: running a command…',
+    });
+  });
+
+  it('deletes the stored CLI conversation and shows the gone text when it is gone', async () => {
+    runWarmCliChat.mockReset().mockResolvedValue({
+      status: 'failed',
+      finalText: '',
+      assistantText: '',
+      error: 'conversation "11111111-2222-4333-8444-555555555555" not found',
+      sessionGone: true,
+    });
+    const conv = {
+      id: 'cli-gone-conversation',
+      title: 'CLI gone',
+      createdAt: 0,
+      updatedAt: 0,
+      messages: [{ role: 'user', content: 'continue' }],
+      cli_sessions: { antigravity: '11111111-2222-4333-8444-555555555555' },
+    } as ConversationRuntime;
+    const lifecycle = {
+      register: vi.fn(),
+      markStreaming: vi.fn(),
+      clearStreaming: vi.fn(),
+      settle: vi.fn(),
+      terminationKind: vi.fn(),
+    };
+    const posted: unknown[] = [];
+    const context = {
+      workspaceRoot: '/repo',
+      lifecycle,
+      events: {},
+      cliSessions: {},
+      cliDriver: undefined,
+      commitUserPrompt: vi.fn(),
+      onTranscriptChanged: vi.fn(),
+      emitAgentProgress: vi.fn(),
+    } as unknown as CliTurnContext;
+
+    const outcome = await runCliTurn(
+      context,
+      conv,
+      { name: 'antigravity', provider: 'cli', cli: 'agy' } as never,
+      'continue',
+      undefined,
+      (message) => posted.push(message),
+    );
+
+    // The dead id goes with the turn: leaving it would fail the next message
+    // the same way instead of starting a fresh conversation.
+    expect(conv.cli_sessions).toEqual({});
+    expect(posted).toContainEqual({
+      type: 'error',
+      message:
+        'The Antigravity conversation this chat was using no longer exists; your next message starts a new one.',
+    });
+    expect(outcome).toMatchObject({
+      kind: 'failed',
+      error:
+        'The Antigravity conversation this chat was using no longer exists; your next message starts a new one.',
+    });
+  });
 });

@@ -249,6 +249,7 @@ overlaps with an existing owner, extend the owner instead.
 | `AgentRoutesDeps` + `AgentRelayResult` (the route dependency contract) | `src/backend/agentRoutesDeps.ts` |
 | Copilot one-shot CLI argv and output parsing | `src/cliAgents/adapters/copilotAdapter.ts` |
 | Antigravity (`agy`) one-shot CLI argv and JSON output parsing | `src/cliAgents/adapters/antigravityAdapter.ts` |
+| Antigravity (`agy`) warm stream-json argv, user line, event parser and the gone-conversation pattern | `src/cliAgents/adapters/antigravityStreamProtocol.ts` |
 | Conversation titles: placeholder + derive + `title_source` | `src/chat/conversationTitle.ts`       |
 | Host-facing conversation summary (title, counts, `titleSource`) | `src/sidebar/hostConversationSummary.ts` (types in `ForgeHostFacade.ts`) |
 | Image content parts: count/strip/age out             | `src/sidebar/imageParts.ts`              |
@@ -610,8 +611,8 @@ overlaps with an existing owner, extend the owner instead.
 | Spawn/stream/cancel/timeout lifecycle                | `src/cliAgents/CliAgentDriver.ts`         |
 | PATH/absolute-path executable resolution             | `src/cliAgents/resolveCliExecutable.ts`   |
 | Structured driver error type                         | `src/cliAgents/CliAgentError.ts`          |
-| Per-CLI adapter registry                             | `src/cliAgents/adapters/index.ts`         |
-| Claude Code stream-json adapter                      | `src/cliAgents/adapters/claudeAdapter.ts` |
+| Per-CLI adapter registry + warm stream-json protocol selector | `src/cliAgents/adapters/index.ts`         |
+| Claude Code stream-json adapter and warm-session protocol    | `src/cliAgents/adapters/claudeAdapter.ts` |
 | Codex JSONL adapter                                  | `src/cliAgents/adapters/codexAdapter.ts`  |
 
 ## LLM / Inference

@@ -138,6 +138,21 @@ if (process.argv.includes('--input-format')) {
       line({ type: 'result', subtype: 'error', is_error: true, result: 'refused: unsafe request' });
       return;
     }
+    if (text.includes('TRIGGER_CHANGED_ID')) {
+      // A resume that answers with a different session id. Claude adopts it
+      // and the session persists the new one; Antigravity refuses the same
+      // shape (see `fake-agy-cli.mjs`).
+      const migrated = 'fixture-migrated-id';
+      line({ type: 'system', subtype: 'init', session_id: migrated });
+      line({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        session_id: migrated,
+        result: 'resumed under a new id',
+      });
+      return;
+    }
 
     line({
       type: 'assistant',

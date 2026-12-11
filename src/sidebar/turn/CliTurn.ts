@@ -25,6 +25,13 @@ import { summarizeCliProgress, type AgentProgressEvent } from './AgentProgress';
 
 const log = getLogger();
 
+/** What the chat reads when the CLI conversation this chat had been resuming
+ *  no longer exists, in place of the CLI's own `conversation "…" not found`.
+ *  The stored id is dropped in the same turn, so the next message starts a
+ *  fresh conversation. */
+const CLI_SESSION_GONE_TEXT =
+  'The Antigravity conversation this chat was using no longer exists; your next message starts a new one.';
+
 export interface CliTurnContext {
   workspaceRoot: string;
   lifecycle: TurnLifecycle;
@@ -140,7 +147,16 @@ function applyCliTurnResult(
   signal: AbortSignal,
   postC: (msg: HostToWebview) => void,
 ): ForgeTurnOutcome {
-  if (result.sessionId) {
+  if (result.sessionGone) {
+    // The stored CLI conversation is gone. Delete it here as well as the
+    // session clearing its own copy: `CliChatRunner` reads this field on the
+    // next turn, and leaving the dead id in it would fail that turn the same
+    // way.
+    const sessions = { ...conv.cli_sessions };
+    delete sessions[model.name];
+    conv.cli_sessions = sessions;
+    ctx.onTranscriptChanged(conv);
+  } else if (result.sessionId) {
     conv.cli_sessions = { ...conv.cli_sessions, [model.name]: result.sessionId };
     ctx.onTranscriptChanged(conv);
   }
@@ -152,8 +168,11 @@ function applyCliTurnResult(
     });
     ctx.onTranscriptChanged(conv);
   }
+  const failureText = result.sessionGone
+    ? CLI_SESSION_GONE_TEXT
+    : (result.error ?? `${model.name} failed.`);
   if (!signal.aborted && result.status !== 'completed' && result.status !== 'cancelled') {
-    postC({ type: 'error', message: result.error ?? `${model.name} failed.` });
+    postC({ type: 'error', message: failureText });
   }
   postC({
     type: 'done',
@@ -173,7 +192,7 @@ function applyCliTurnResult(
   }
   return {
     kind: 'failed',
-    error: result.error ?? `${model.name} failed.`,
+    error: failureText,
     finalText: result.finalText,
   };
 }

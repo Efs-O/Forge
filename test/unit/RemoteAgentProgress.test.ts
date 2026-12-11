@@ -37,6 +37,14 @@ describe('RemoteAgentProgress', () => {
     expect(summarizeCliProgress('claude', '[claude: Read C:\\private\\secret.txt]')).toBe(
       'claude: reading files…',
     );
+    // agy names its shell tool `run_command`; a tool name Forge has not
+    // measured falls through to the generic milestone, never to a leak.
+    expect(summarizeCliProgress('antigravity', '[antigravity: run_command]')).toBe(
+      'antigravity: running a command…',
+    );
+    expect(summarizeCliProgress('antigravity', '[antigravity: search_web]')).toBe(
+      'antigravity: working…',
+    );
   });
 
   it('streams words into the bubble with the status footer, coalesced', async () => {

@@ -44,7 +44,11 @@ export type AgentProgressListener = (event: AgentProgressEvent) => void;
 /** Redacts CLI tool arguments while retaining a useful user-facing milestone. */
 export function summarizeCliProgress(cliName: string, detail: string): string {
   const action = /^\[[^:\]]+:\s*([a-zA-Z_][a-zA-Z0-9_-]*)/.exec(detail)?.[1]?.toLowerCase();
-  if (action === 'exec' || action === 'bash') return `${cliName}: running a command…`;
+  // `run_command` is what agy names its shell tool (measured 2026-12-10); the
+  // others are the Claude and Codex spellings.
+  if (action === 'exec' || action === 'bash' || action === 'run_command') {
+    return `${cliName}: running a command…`;
+  }
   if (action === 'edit' || action === 'write') return `${cliName}: editing files…`;
   if (action === 'read') return `${cliName}: reading files…`;
   if (action === 'grep' || action === 'glob') return `${cliName}: searching files…`;

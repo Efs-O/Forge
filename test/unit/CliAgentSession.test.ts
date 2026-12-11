@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeCliChildBehaviour } from '../support/fakeCli';
 import { CliAgentError } from '../../src/cliAgents/CliAgentError';
 import { CliAgentSession } from '../../src/cliAgents/CliAgentSession';
@@ -115,6 +115,7 @@ function sendUntilInit(session: CliAgentSession): {
 
 function createSession(confirmedSessionId?: string, timeoutMs?: number): CliAgentSession {
   return new CliAgentSession({
+    cliName: 'claude',
     executable: process.execPath,
     argsPrefix: [claudeFixture],
     cwd: process.cwd(),
@@ -143,6 +144,21 @@ describe('CliAgentSession', () => {
       expect(second.finalText).toBe('Done warm turn 2');
       expect(session.confirmedSessionId).toBe('fixture-session-id');
       expect(session.state).toBe('idle');
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  it('adopts and persists a session id the CLI changed on resume', async () => {
+    // Claude does this today and must go on doing it: the Antigravity protocol
+    // refuses the same shape instead, so only the warm session's generic path
+    // decides, and this is the test that tells the two apart.
+    const session = createSession('stored-id');
+    try {
+      const result = await session.send('TRIGGER_CHANGED_ID');
+      expect(result.status).toBe('completed');
+      expect(result.sessionId).toBe('fixture-migrated-id');
+      expect(session.confirmedSessionId).toBe('fixture-migrated-id');
     } finally {
       await session.dispose();
     }
@@ -252,7 +268,12 @@ describe('CliAgentSession start and process failures', () => {
     fake.terminations = 0;
     logged.warn.length = 0;
     logged.info.length = 0;
-    return new CliAgentSession({ executable, argsPrefix: [claudeFixture], cwd: process.cwd() });
+    return new CliAgentSession({
+      cliName: 'claude',
+      executable,
+      argsPrefix: [claudeFixture],
+      cwd: process.cwd(),
+    });
   }
 
   it('reports a missing executable as a start failure, never as write EPIPE', async () => {
@@ -367,4 +388,111 @@ describe('CliAgentSession start and process failures', () => {
     expect(retry.error).toContain("Couldn't start Claude");
     await session.dispose();
   });
+});
+
+/** The five texts below had no assertion: only `Couldn't start Claude` and
+ *  `exited with code 1` were pinned. They move behind the Claude
+ *  `StreamJsonProtocol` when Antigravity joins the model picker, and a move
+ *  that renames or reshapes one of them would otherwise pass CI while silently
+ *  changing what the user reads. Written against today's code, and it must keep
+ *  passing after the move. */
+describe('CliAgentSession Claude message pins', () => {
+  // The previous suite leaves `fake.behaviour` set on its last spawn; the
+  // timeout pin needs the real fixture process, so start from a clean spawn.
+  beforeEach(() => {
+    fake.behaviour = undefined;
+    fake.startError = undefined;
+  });
+
+  function pinnedSession(behaviour: FakeCliChildBehaviour, executable: string): CliAgentSession {
+    fake.behaviour = behaviour;
+    fake.startError = undefined;
+    fake.spawns.length = 0;
+    fake.terminations = 0;
+    logged.warn.length = 0;
+    logged.info.length = 0;
+    return new CliAgentSession({
+      cliName: 'claude',
+      executable,
+      argsPrefix: [claudeFixture],
+      cwd: process.cwd(),
+    });
+  }
+
+  it('names an unavailable stdin exactly', async () => {
+    const session = pinnedSession({ stdinUnwritable: true }, 'forge_probe_no_stdin');
+    const result = await session.send('probe');
+    expect(result.status).toBe('failed');
+    expect(result.error).toBe('Claude CLI stdin is unavailable.');
+    await session.dispose();
+  });
+
+  it('names a failed stdin write exactly', async () => {
+    const session = pinnedSession({ writeError: true }, 'forge_probe_write_failure');
+    const result = await session.send('probe');
+    expect(result.status).toBe('failed');
+    expect(result.error).toBe('Claude CLI write failed: write EPIPE');
+    await session.dispose();
+  });
+
+  it('names a transport failure exactly, in the turn and in the channel line', async () => {
+    // A child that started and then failed on its pipe: nothing recorded a
+    // start failure, so this is the text the user reads.
+    const session = pinnedSession(
+      { errorAfterSpawn: { message: 'write ECONNRESET' } },
+      'forge_probe_transport_failure',
+    );
+    const result = await session.send('probe');
+    expect(result.status).toBe('failed');
+    expect(result.error).toBe('Claude CLI transport failed: write ECONNRESET');
+    expect(logged.warn).toHaveLength(1);
+    expect(logged.warn[0]).toBe(
+      '[cli-agent] claude failed: Claude CLI transport failed: write ECONNRESET' +
+        ' code=null signal=none exe=forge_probe_transport_failure',
+    );
+    await session.dispose();
+  });
+
+  it('names a protocol failure exactly', async () => {
+    // The parser's own throw is what this text wraps. A consumer that refuses
+    // the parsed text reaches the same handler, so it drives the pin without
+    // needing a line the tolerant Claude parser would reject.
+    const session = pinnedSession(
+      {
+        stdoutLines: [
+          JSON.stringify({
+            type: 'assistant',
+            message: { content: [{ type: 'text', text: 'a parsed piece' }] },
+          }),
+        ],
+      },
+      'forge_probe_protocol_failure',
+    );
+    const result = await session.send('probe', {
+      onEvent: () => {
+        throw new Error('consumer rejected the text');
+      },
+    });
+    expect(result.status).toBe('failed');
+    expect(result.error).toBe('Claude CLI protocol failed: consumer rejected the text');
+    await session.dispose();
+  });
+
+  it('names the warm timeout exactly', async () => {
+    vi.useFakeTimers();
+    stops.controlled = true;
+    const session = createSession(undefined, 250);
+    try {
+      const first = sendUntilInit(session);
+      await first.initialized;
+      await vi.advanceTimersByTimeAsync(250);
+      const timedOut = await first.pending;
+      expect(timedOut.status).toBe('timed_out');
+      expect(timedOut.error).toBe('Claude CLI exceeded 250ms timeout.');
+    } finally {
+      await session.dispose();
+      stops.controlled = false;
+      vi.useRealTimers();
+    }
+  }, 10_000);
 });

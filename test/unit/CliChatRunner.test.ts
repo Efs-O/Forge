@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildCliChatTask,
   buildCliResumeTask,
+  prepareCliChatAgent,
   runCliChat,
 } from '../../src/cliAgents/CliChatRunner';
 import type { CliAgentDriver } from '../../src/cliAgents/CliAgentDriver';
@@ -162,5 +163,33 @@ describe('CliChatRunner', () => {
     expect(run).toHaveBeenCalledOnce();
     expect(onStatus).not.toHaveBeenCalled();
     expect(fs.readFileSync(target, 'utf8')).toBe('changed');
+  });
+});
+
+describe('prepareCliChatAgent', () => {
+  it('refuses Copilot with the exact text, and accepts Antigravity', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-cli-prepare-'));
+    roots.push(root);
+    const copilot = path.join(root, 'copilot.exe');
+    const agy = path.join(root, 'agy.exe');
+    fs.writeFileSync(copilot, '');
+    fs.writeFileSync(agy, '');
+
+    const refusal = await prepareCliChatAgent(
+      { name: 'copilot', provider: 'cli', cli: copilot },
+      root,
+    ).then(
+      () => undefined,
+      (error: unknown) => (error as Error).message,
+    );
+    expect(refusal).toBe('Forge: Copilot is not supported as a selected CLI chat model.');
+
+    // Antigravity is the one this phase added: it prepares, and its warm
+    // session runs the Antigravity stream protocol.
+    const prepared = await prepareCliChatAgent(
+      { name: 'antigravity', provider: 'cli', cli: agy },
+      root,
+    );
+    expect(prepared).toEqual({ cliName: 'antigravity', executable: agy });
   });
 });

@@ -26,6 +26,7 @@ function fakeContext() {
     setSessionId: (value) => {
       sessionId = value;
     },
+    markSessionGone: () => {},
   };
   return {
     ctx,

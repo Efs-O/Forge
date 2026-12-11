@@ -1,12 +1,18 @@
 import * as readline from 'readline';
 import { randomUUID } from 'crypto';
 import type { ChildProcess } from 'node:child_process';
-import { CLAUDE_SPAWN_ENV, claudeAdapter } from './adapters/claudeAdapter';
+import { getStreamJsonProtocol } from './adapters/index';
 import { collectStderrTail } from './CliAgentDriver';
 import { spawnCliProcess, terminateProcessTree, waitForCliProcessExit } from './cliProcess';
 import { cliProcessFailureLine, waitForCliSpawn } from './cliStartFailure';
 import { getLogger } from '../util/logger';
-import type { CliAgentEvent, CliAgentRunResult, CliParseContext } from './types';
+import type {
+  CliAgentEvent,
+  CliAgentName,
+  CliAgentRunResult,
+  CliParseContext,
+  StreamJsonProtocol,
+} from './types';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -15,7 +21,11 @@ const log = getLogger();
 export type CliAgentSessionState = 'starting' | 'idle' | 'running' | 'disposed';
 
 export interface CliAgentSessionOptions {
-  cliName?: 'claude' | 'codex';
+  /** Which CLI this session speaks. Required: it decides the protocol the
+   *  session builds, and there is no hidden default. `codex` appears here only
+   *  because `CodexAppServerSession` shares this options type;
+   *  `CliAgentSession` refuses it. */
+  cliName: Exclude<CliAgentName, 'copilot'>;
   executable: string;
   argsPrefix?: string[];
   cwd: string;
@@ -36,6 +46,10 @@ interface ActiveTurn {
   finalText?: string;
   errorText?: string;
   observedSessionId?: string;
+  /** Set by the protocol through `markSessionGone()`: the conversation this
+   *  turn resumed no longer exists, so the stored id and this process go with
+   *  it. */
+  sessionGone?: boolean;
   cancelled: boolean;
   timedOut: boolean;
   timer: ReturnType<typeof setTimeout>;
@@ -44,7 +58,14 @@ interface ActiveTurn {
   onEvent?: (event: CliAgentEvent) => void;
 }
 
-/** One warm Claude process owned by one conversation/model registry entry. */
+/**
+ * One warm stream-json process owned by one conversation/model registry entry.
+ * The process lifecycle — the spawn gate, cancel, timeout, exit watcher, and
+ * keeping the session id after a stop — is the same whatever CLI sits at the
+ * other end of the pipe. Everything that belongs to one CLI (its argv, its
+ * child environment, the shape of a user message, its parser) comes from the
+ * `StreamJsonProtocol` this session builds from its required `cliName`.
+ */
 export class CliAgentSession {
   private currentState: CliAgentSessionState = 'starting';
   private child: ReturnType<typeof spawnCliProcess> | undefined;
@@ -64,9 +85,13 @@ export class CliAgentSession {
    *  own stop, not a CLI failure, so it must not add a second channel line to
    *  the message the turn already reports. */
   private readonly terminatedByUs = new WeakSet<ChildProcess>();
+  /** The CLI-specific half of this run: argv, environment, user-message shape
+   *  and parser, built once from `options.cliName`. */
+  private readonly protocol: StreamJsonProtocol;
 
   constructor(private readonly options: CliAgentSessionOptions) {
     this.confirmedId = options.confirmedSessionId;
+    this.protocol = getStreamJsonProtocol(options.cliName);
   }
 
   get state(): CliAgentSessionState {
@@ -85,8 +110,9 @@ export class CliAgentSession {
     // whenever there is a child to write to.
     const gate = this.spawnGate;
     if (!child?.stdin?.writable || !gate) {
-      await this.handleTransportFailure('Claude CLI stdin is unavailable.');
-      return { status: 'failed', finalText: '', error: 'Claude CLI stdin is unavailable.' };
+      const message = `${this.protocol.label} CLI stdin is unavailable.`;
+      await this.handleTransportFailure(message);
+      return { status: 'failed', finalText: '', error: message };
     }
 
     this.currentState = 'running';
@@ -142,15 +168,15 @@ export class CliAgentSession {
     if (failure) return; // the exit watcher reports it; there is nothing to write
     if (!child.stdin?.writable) {
       logDetachedRejection(
-        this.handleTransportFailure('Claude CLI stdin is unavailable.'),
+        this.handleTransportFailure(`${this.protocol.label} CLI stdin is unavailable.`),
         'cliAgents: report a CLI transport failure',
       );
       return;
     }
-    child.stdin.write(`${JSON.stringify(this.userMessage(task))}\n`, (error) => {
+    child.stdin.write(`${this.protocol.encodeUserMessage(task)}\n`, (error) => {
       if (error)
         logDetachedRejection(
-          this.handleTransportFailure(`Claude CLI write failed: ${error.message}`),
+          this.handleTransportFailure(`${this.protocol.label} CLI write failed: ${error.message}`),
           'cliAgents: report a CLI write failure',
         );
     });
@@ -168,31 +194,31 @@ export class CliAgentSession {
     const requestedId = this.confirmedId ?? randomUUID();
     const args = [
       ...(this.options.argsPrefix ?? []),
-      '-p',
-      '--input-format',
-      'stream-json',
-      '--output-format',
-      'stream-json',
-      '--verbose',
-      '--permission-mode',
-      'bypassPermissions',
-      ...(this.confirmedId ? ['--resume', this.confirmedId] : ['--session-id', requestedId]),
+      ...this.protocol.buildArgs({
+        ...(this.confirmedId ? { confirmedId: this.confirmedId } : {}),
+        requestedId,
+        ...(this.options.model ? { model: this.options.model } : {}),
+      }),
     ];
-    if (this.options.model) args.push('--model', this.options.model);
     const child = spawnCliProcess({
       executable: this.options.executable,
       args,
       cwd: this.options.cwd,
-      env: CLAUDE_SPAWN_ENV,
+      env: this.protocol.env,
       stdin: 'pipe',
     });
     this.child = child;
     // Created with the process, not per send: `spawn` is reported once, so a
     // warm session's next send awaits this same promise and is answered at
     // once instead of waiting for an event that already happened.
-    this.spawnGate = waitForCliSpawn(child, 'Claude', this.options.executable, (message) => {
-      this.startError = message;
-    });
+    this.spawnGate = waitForCliSpawn(
+      child,
+      this.protocol.label,
+      this.options.executable,
+      (message) => {
+        this.startError = message;
+      },
+    );
     // A pipe we write to needs an error handler: writing to a stdin whose
     // reader has already gone makes the stream emit `error`, and with no
     // listener that becomes an uncaught exception. The write callback reports
@@ -208,16 +234,17 @@ export class CliAgentSession {
     logDetachedRejection(
       waitForCliProcessExit(child).then((exit) => {
         if (this.child !== child) return;
+        const label = this.protocol.label;
         const detail = exit.error
-          ? `Claude CLI transport failed: ${exit.error.message}`
-          : `Claude CLI exited with code ${exit.code ?? '?'}.`;
+          ? `${label} CLI transport failed: ${exit.error.message}`
+          : `${label} CLI exited with code ${exit.code ?? '?'}.`;
         // Exactly one channel line per failed process, and only for a failure the
         // CLI caused itself: a child we killed on timeout, cancel or dispose
         // already has its own message, and a clean exit is no failure at all.
         if (!this.terminatedByUs.has(child) && (exit.error || exit.code !== 0)) {
           log.warn(
             cliProcessFailureLine(
-              'claude',
+              this.protocol.logName,
               detail,
               this.options.executable,
               exit,
@@ -257,13 +284,18 @@ export class CliAgentSession {
       setSessionId: (sessionId) => {
         turn.observedSessionId = sessionId;
       },
+      markSessionGone: () => {
+        // The protocol must reach this before `setError`, which finishes the
+        // turn and resolves the result at once.
+        turn.sessionGone = true;
+      },
     };
     try {
-      claudeAdapter.handleLine(line, ctx);
+      this.protocol.handleLine(line, ctx);
     } catch (error) {
       logDetachedRejection(
         this.handleTransportFailure(
-          `Claude CLI protocol failed: ${error instanceof Error ? error.message : String(error)}`,
+          `${this.protocol.label} CLI protocol failed: ${error instanceof Error ? error.message : String(error)}`,
         ),
         'cliAgents: report a CLI transport failure',
       );
@@ -277,13 +309,41 @@ export class CliAgentSession {
     if (status === 'completed' && turn.observedSessionId) {
       this.confirmedId = turn.observedSessionId;
     }
+    if (turn.sessionGone) {
+      // The stored id is dead. Clear it before the result is built, so the
+      // result carries no `sessionId` and `CliTurn` cannot write the gone id
+      // back into the conversation; then drop the process that was resumed
+      // with it.
+      this.confirmedId = undefined;
+      this.dropGoneChild();
+    }
     this.currentState = 'idle';
     turn.resolve({
       status,
       finalText: turn.finalText ?? '',
       ...(turn.errorText ? { error: turn.errorText } : {}),
       ...(this.confirmedId ? { sessionId: this.confirmedId } : {}),
+      ...(turn.sessionGone ? { sessionGone: true } : {}),
     });
+  }
+
+  /** Forget the child spawned with the dead `--resume`, synchronously, and stop
+   *  it in the background. The fields go first: `stopActiveProcess` clears
+   *  `this.child` only after `terminateProcessTree` has waited for the exit
+   *  (about 0.4 s in probe P6, longer when it escalates to `taskkill`), and in
+   *  that window the next `send()` would write to the dying process. Marking
+   *  the child ours keeps its own code-1 exit from adding a channel line
+   *  beside the error the turn already reports. */
+  private dropGoneChild(): void {
+    const child = this.child;
+    const lines = this.lines;
+    this.child = undefined;
+    this.spawnGate = undefined;
+    this.lines = undefined;
+    lines?.close();
+    if (!child) return;
+    this.terminatedByUs.add(child);
+    logDetachedRejection(terminateProcessTree(child), 'cliAgents: drop a dead CLI process');
   }
 
   private async stopActiveProcess(error = 'Cancelled.'): Promise<void> {
@@ -306,11 +366,12 @@ export class CliAgentSession {
     if (!turn || this.active !== turn) return;
     this.clearTurn(turn);
     if (this.currentState !== 'disposed') this.currentState = 'idle';
-    // Retain the session id even though the turn did not complete. Claude
+    // Retain the session id even though the turn did not complete. The CLI
     // reports it in its init message, long before any timeout, and dropping it
     // here forced the next attempt to start a cold process — re-paying the
     // system prompt, tool schemas and CLAUDE.md as a prompt-cache miss. Keeping
     // it lets the next send() spawn with `--resume` and rejoin the transcript.
+    // A dead id is a different case and goes in `finishTurn`.
     if (turn.observedSessionId) this.confirmedId = turn.observedSessionId;
     const status = turn.timedOut ? 'timed_out' : turn.cancelled ? 'cancelled' : 'failed';
     // A process that never started outranks every later message: the write
@@ -322,7 +383,7 @@ export class CliAgentSession {
       status,
       finalText: turn.finalText ?? '',
       error: turn.timedOut
-        ? `Claude CLI exceeded ${this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS}ms timeout.`
+        ? `${this.protocol.label} CLI exceeded ${this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS}ms timeout.`
         : reported,
       ...(this.confirmedId ? { sessionId: this.confirmedId } : {}),
     });
@@ -336,12 +397,5 @@ export class CliAgentSession {
     clearTimeout(turn.timer);
     turn.signal?.removeEventListener('abort', turn.onAbort);
     if (this.active === turn) this.active = undefined;
-  }
-
-  private userMessage(text: string): object {
-    return {
-      type: 'user',
-      message: { role: 'user', content: [{ type: 'text', text }] },
-    };
   }
 }

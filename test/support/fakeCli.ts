@@ -30,10 +30,21 @@ export interface FakeCliChildBehaviour {
   exit?: { code: number | null; signal?: string | null };
   /** Written to stderr as the child starts, so a failure report can show it. */
   stderrText?: string;
+  /** Written to stdout as the child starts, in order, so a test can feed the
+   *  line parser without a fixture process. */
+  stdoutLines?: string[];
   /** What its stdin write callback receives. Defaults to EPIPE when
    *  `spawnError` is set — that is what a write to a stdin whose reader never
    *  existed reports — and to no error otherwise. */
   writeError?: boolean;
+  /** Reports stdin as gone (`writable: false`) while the process is otherwise
+   *  alive: the one shape a real CLI reaches when its own stdin pipe closes. */
+  stdinUnwritable?: boolean;
+  /** An `error` event that arrives AFTER `spawn` — a transport failure on a
+   *  running process, not a program that was never found. The start gate has
+   *  already resolved, so no start-failure message is recorded and the exit
+   *  watcher's own transport text is what the caller reports. */
+  errorAfterSpawn?: { code?: string; message: string };
 }
 
 /** A faked CLI child for the two outcomes a real spawn produces and a test
@@ -65,6 +76,7 @@ export function fakeCliChild(
       return true;
     },
   });
+  if (behaviour.stdinUnwritable) Object.assign(stdin, { writable: false });
   const child = new EventEmitter() as unknown as ChildProcess;
   Object.assign(child, {
     pid: 4242,
@@ -98,7 +110,15 @@ export function fakeCliChild(
       return;
     }
     child.emit('spawn');
+    for (const out of behaviour.stdoutLines ?? []) stdout.write(`${out}\n`);
     if (behaviour.stderrText) stderr.write(behaviour.stderrText);
+    if (behaviour.errorAfterSpawn) {
+      // A transport failure on a process that did start: the start gate has
+      // resolved, so no start-failure message exists to outrank this one.
+      process.nextTick(() =>
+        child.emit('error', errno(behaviour.errorAfterSpawn!.message, 'ECONNRESET')),
+      );
+    }
     if (behaviour.exit) {
       const { code, signal = null } = behaviour.exit;
       process.nextTick(() => {

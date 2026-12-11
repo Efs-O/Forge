@@ -21,6 +21,11 @@ export interface CliAgentRunResult {
   error?: string;
   /** Persistent Claude session / Codex thread identifier returned by the CLI. */
   sessionId?: string;
+  /** The stored session id this run resumed is gone: the CLI could not open it
+   *  (or opened a different one), so the caller must drop it rather than
+   *  resume it again. Only the Antigravity stream protocol sets it today; the
+   *  clearing itself is generic. */
+  sessionGone?: boolean;
 }
 
 /** Mutation callbacks a per-CLI adapter uses while parsing one output line. */
@@ -31,6 +36,10 @@ export interface CliParseContext {
   appendFinal(text: string): void;
   setError(text: string): void;
   setSessionId(sessionId: string): void;
+  /** The conversation this run resumed no longer exists. `setError` finishes
+   *  the turn and resolves the result at once, so a protocol that reports a
+   *  gone conversation must call this BEFORE `setError` or the flag is lost. */
+  markSessionGone(): void;
 }
 
 interface CliInvocationOptions {
@@ -44,6 +53,39 @@ interface CliInvocationOptions {
    *  run write into the IDE's own chat instead of the CLI's. No other CLI takes
    *  a store, and none is passed when this is unset. */
   appDataDir?: string;
+}
+
+/** What a warm stream-json session asks its protocol for when it spawns. */
+interface StreamJsonSessionArgs {
+  /** The id an earlier turn of this conversation confirmed, if any. */
+  confirmedId?: string;
+  /** A fresh id Forge chose, for a CLI that accepts one up front (Claude's
+   *  `--session-id`). A CLI that cannot take one ignores it. */
+  requestedId: string;
+  /** `cli_model` from the model entry, when the user configured one. */
+  model?: string;
+}
+
+/**
+ * The parts of a warm stream-json CLI run that belong to that CLI, so
+ * `CliAgentSession` can own one process lifecycle for more than Claude: the
+ * argv, the child environment, the shape of a user message, and the parser.
+ * Constructed per session, never as a module singleton, so a protocol can
+ * remember what it resumed.
+ */
+export interface StreamJsonProtocol {
+  /** The name every user-facing message this protocol produces carries. */
+  readonly label: string;
+  /** The name `cliProcessFailureLine` logs under (lowercase). */
+  readonly logName: string;
+  /** Extra environment variables for the spawn; empty when the CLI needs none. */
+  readonly env: Readonly<Record<string, string>>;
+  /** The CLI-specific argv, excluding any test-only prefix the session prepends. */
+  buildArgs(options: StreamJsonSessionArgs): string[];
+  /** One line of stdin for one user turn, without the trailing newline. */
+  encodeUserMessage(text: string): string;
+  /** Parse one line of the CLI's streamed stdout. */
+  handleLine(line: string, ctx: CliParseContext): void;
 }
 
 export interface CliAdapter {

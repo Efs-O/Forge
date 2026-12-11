@@ -94,6 +94,11 @@ export class CliAgentDriver {
         sessionId = value;
         options.onSessionId?.(value);
       },
+      // A one-shot run has no stored id to drop: nothing carries a flag out of
+      // `toRunResult` (`askAgentRuntime.ts`), and no one-shot adapter calls
+      // this. Phase 2's IDE route re-matches the CLI's own text with
+      // `isAntigravityConversationNotFound` instead.
+      markSessionGone: () => undefined,
     };
 
     const args = buildCliArgs(adapter, options);

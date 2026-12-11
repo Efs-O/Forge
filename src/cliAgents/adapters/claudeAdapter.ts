@@ -1,4 +1,4 @@
-import type { CliAdapter } from '../types';
+import type { CliAdapter, StreamJsonProtocol } from '../types';
 import { isJsonObject, parseJson } from '../../util/jsonInput';
 
 /**
@@ -9,10 +9,9 @@ import { isJsonObject, parseJson } from '../../util/jsonInput';
  * `-p` (verified against CLI 2.1.270); `claude-vscode` is. Undocumented — if a
  * CLI update ignores it, sessions merely go back to being hidden.
  */
-export const CLAUDE_SPAWN_ENV: Readonly<Record<string, string>> = {
+const CLAUDE_SPAWN_ENV: Readonly<Record<string, string>> = {
   CLAUDE_CODE_ENTRYPOINT: 'claude-vscode',
 };
-
 function summarizeToolInput(name: string, input: unknown): string {
   if (isJsonObject(input)) {
     const target = input['file_path'] ?? input['path'] ?? input['command'];
@@ -89,3 +88,41 @@ export const claudeAdapter: CliAdapter = {
     }
   },
 };
+
+/**
+ * The Claude half of a warm stream-json session (`CliAgentSession`): the argv
+ * it spawns with, the entrypoint tag its child needs, the shape of one stdin
+ * line, and the parser it shares with the one-shot adapter above. Built per
+ * session. It lives here rather than in its own file because this file already
+ * owns Claude's stream-json contract — splitting one CLI's argv, environment
+ * and parser across two files would leave neither readable on its own.
+ */
+export function createClaudeStreamProtocol(): StreamJsonProtocol {
+  return {
+    label: 'Claude',
+    logName: 'claude',
+    env: CLAUDE_SPAWN_ENV,
+    buildArgs({ confirmedId, requestedId, model }) {
+      const args = [
+        '-p',
+        '--input-format',
+        'stream-json',
+        '--output-format',
+        'stream-json',
+        '--verbose',
+        '--permission-mode',
+        'bypassPermissions',
+        ...(confirmedId ? ['--resume', confirmedId] : ['--session-id', requestedId]),
+      ];
+      if (model) args.push('--model', model);
+      return args;
+    },
+    encodeUserMessage(text) {
+      return JSON.stringify({
+        type: 'user',
+        message: { role: 'user', content: [{ type: 'text', text }] },
+      });
+    },
+    handleLine: (line, ctx) => claudeAdapter.handleLine(line, ctx),
+  };
+}
