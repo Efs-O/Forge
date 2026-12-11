@@ -237,7 +237,7 @@ describe('isolated process, Git, and web tool execution', () => {
     it('git_read show of an allow-listed .env prints it and marks the chat', async () => {
       const tool = makeGitReadTool({ getConfig: () => allow, exfilTaint: exfilTaintTestStore });
       // No card: this is the path the owner allowed. It is still a secret read.
-      expect(tool.approval?.({ operation: 'show', ref: 'HEAD:.env' })).toBeUndefined();
+      expect(await tool.approval?.({ operation: 'show', ref: 'HEAD:.env' })).toBeUndefined();
       await expect(
         tool.handler(
           { operation: 'show', ref: 'HEAD:.env' },
@@ -246,7 +246,31 @@ describe('isolated process, Git, and web tool execution', () => {
       ).resolves.toContain('API_KEY=secret-value');
       expect(hasConversationReadSecret('git-allow')).toBe(true);
       // What the allow list did not name is still gated, and still marks.
-      expect(tool.approval?.({ operation: 'show', ref: 'HEAD:notes.md' })).toBeUndefined();
+      expect(await tool.approval?.({ operation: 'show', ref: 'HEAD:notes.md' })).toBeUndefined();
+    });
+
+    // BL-079: the mark has to land the same way when the call named no path at
+    // all — an unpathed diff, or a commit show — since those print the file too.
+    it('marks the chat for an unpathed diff and a commit show that printed it', async () => {
+      const tool = makeGitReadTool({ getConfig: () => allow, exfilTaint: exfilTaintTestStore });
+      fs.writeFileSync(path.join(root, '.env'), 'API_KEY=rotated-value\n', 'utf8');
+      expect(await tool.approval?.({ operation: 'diff' })).toBeUndefined();
+      await expect(
+        tool.handler(
+          { operation: 'diff' },
+          { beforeMutate: () => undefined, conversationId: 'git-diff-all' },
+        ),
+      ).resolves.toContain('rotated-value');
+      expect(hasConversationReadSecret('git-diff-all')).toBe(true);
+      execFileSync('git', ['commit', '-aqm', 'rotate'], { cwd: root });
+      expect(await tool.approval?.({ operation: 'show', ref: 'HEAD' })).toBeUndefined();
+      await expect(
+        tool.handler(
+          { operation: 'show', ref: 'HEAD' },
+          { beforeMutate: () => undefined, conversationId: 'git-show-commit' },
+        ),
+      ).resolves.toContain('rotated-value');
+      expect(hasConversationReadSecret('git-show-commit')).toBe(true);
     });
 
     it('a git_read that printed no file contents marks nothing', async () => {

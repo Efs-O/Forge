@@ -1,5 +1,7 @@
 import type { RegisteredTool } from './ToolRegistry';
 import type { ForgeConfig } from '../config/types';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   secretApprovalKeyFor,
   secretCardReason,
@@ -7,10 +9,13 @@ import {
   secretPatternForArgument,
   secretPatternForTaint,
 } from './secretPaths';
-import { resolveWorkspacePath } from '../util/WorkspacePaths';
+import { defaultWorkspaceRoot, resolveWorkspacePath } from '../util/WorkspacePaths';
+import { foldDrivePath } from '../util/drivePath';
 import { capShellOutput } from './shellOutput';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
-import { resolveGitRequest, runGit } from './gitRepo';
+import { repoRelative, resolveGitRequest, runGit, type GitRepoHandle } from './gitRepo';
+import { canonicalPath, GitDiscoveryError, resolveFilePath } from './gitDiscovery';
+import { gitShowArgs } from './gitLog';
 import {
   makeGitBlameTool,
   makeGitDiffTool,
@@ -81,18 +86,227 @@ type GitReadDeps = {
  *  contents, and take neither of these arguments. */
 function gitContentPaths(args: Record<string, unknown>): string[] {
   const ref = typeof args['ref'] === 'string' ? args['ref'] : '';
-  const refPath = ref.includes(':') ? ref.slice(ref.indexOf(':') + 1) : '';
+  const refPath = ref.includes(':') ? stagePrefixedPath(ref.slice(ref.indexOf(':') + 1)) : '';
   return [typeof args['path'] === 'string' ? args['path'] : '', refPath].filter(
     (value) => value.length > 0,
   );
 }
 
-function gitReadApproval(deps: GitReadDeps, args: Record<string, unknown>) {
+/** `:0:path`, `:1:path` and `:2:path` are the index stages, so the file that
+ *  `git show :0:.env` prints is `.env`, not `0:.env` — the stage number would
+ *  match no secret rule (BL-079). */
+function stagePrefixedPath(refPath: string): string {
+  const stage = /^\d+:(.+)$/u.exec(refPath);
+  return stage ? stage[1] : refPath;
+}
+
+/** `--name-only -z` output as paths: NUL-separated, so a name with a newline,
+ *  or one git quoted as `"\303\251/.env"`, comes through intact (BL-079). */
+async function listPrintedNames(repo: GitRepoHandle, args: readonly string[]): Promise<string[]> {
+  const out = await runGit(repo, args);
+  return out.split('\0').filter((name) => name.length > 0);
+}
+
+/** True when a `diff` `path` is a directory: its pathspec prints every file
+ *  under it, so the names have to be listed rather than taken on trust (BL-079).
+ *  Takes the path already resolved, because `path` is relative to `cwd`, not to
+ *  the workspace root. */
+function pathIsDirectory(absolutePath: string): boolean {
+  try {
+    return fs.statSync(absolutePath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Where the handler will look for a `diff` `path`: with `cwd`, relative to the
+ *  folder `cwd` selects, exactly as the parameter says; without `cwd`, the
+ *  workspace-relative answer the file tools give. Resolved here rather than
+ *  through `resolveGitRequest`, because that one answers a relative path from the
+ *  workspace root and refuses when no folder is open — and a `path` outside every
+ *  repository still needs the card the arguments alone give (BL-079). Answers
+ *  `undefined` when nothing can say where the path is. */
+function diffPathTarget(filePath: string, cwd?: string): string | undefined {
+  try {
+    return cwd === undefined
+      ? resolveWorkspacePath(filePath)
+      : path.resolve(resolveFilePath(foldDrivePath(cwd)), filePath);
+  } catch {
+    return undefined;
+  }
+}
+
+/** What a call prints the contents of: the files to check, plus whether contents
+ *  print that no rule can name (a bare blob sha, whose "names" are its own lines). */
+type PrintedCandidates = { paths: string[]; unnamedContents: boolean };
+
+/** The `diff` case (BL-079): `diff` with no `path` runs over the whole tree, and
+ *  a `diff` limited to a directory runs over that directory, so neither can be
+ *  answered from the arguments — the names have to be listed. A `diff` limited to
+ *  one file prints that file alone, and the arguments already say which. */
+async function diffPrintedCandidates(
+  args: Record<string, unknown>,
+  direct: string[],
+  cwd: string | undefined,
+): Promise<PrintedCandidates> {
+  const filePath = typeof args['path'] === 'string' ? args['path'] : undefined;
+  const absolute = filePath === undefined ? undefined : diffPathTarget(filePath, cwd);
+  // An unresolvable `path` is treated as the file it names, which is the answer
+  // this gate gave before it could list anything.
+  if (filePath !== undefined && (absolute === undefined || !pathIsDirectory(absolute)))
+    return { paths: direct, unnamedContents: false };
+  // The repository the diff runs in, chosen the way the handler chooses it. `path`
+  // joins that choice only when nothing else selects a repository; with `cwd` it
+  // stays out, so a path outside every repository cannot stop the gate answering.
+  const { repo } = await resolveGitRequest(
+    'git_read',
+    cwd,
+    cwd === undefined && filePath !== undefined ? [filePath] : [],
+  );
+  // The handler's own pathspec, so the listing covers what the diff prints. A
+  // `path` that is the repository root has no relative form, and git refuses
+  // `-- ''`, so the root goes to git as `.`.
+  const pathspec = absolute === undefined ? [] : ['--', repoRelative(repo, absolute) || '.'];
+  const names = await listPrintedNames(repo, [
+    'diff',
+    '--name-only',
+    '-z',
+    // A rename prints the old file's lines too, and only the new name would
+    // be listed without this.
+    '--no-renames',
+    ...(args['staged'] === true ? ['--staged'] : []),
+    ...pathspec,
+  ]);
+  return {
+    paths: [...direct, ...names.map((name) => path.join(repo.root, name))],
+    unnamedContents: false,
+  };
+}
+
+/** The `show` case (BL-079): `show <commit>` prints that commit's whole diff, so
+ *  the files it touches have to be listed. A `ref:path` read prints one file the
+ *  arguments already name. */
+async function showPrintedCandidates(
+  args: Record<string, unknown>,
+  direct: string[],
+  cwd: string | undefined,
+): Promise<PrintedCandidates> {
+  // The handler's own validation, so an option-shaped ref cannot reach git
+  // from the gate at all: `git show --name-only --format= --output=x.txt`
+  // writes a file, and the handler's refusal would come too late.
+  let ref = '';
+  try {
+    ref = gitShowArgs(args['ref'])[1];
+  } catch {
+    return { paths: direct, unnamedContents: false }; // the handler reports it
+  }
+  // `:/msg` and `HEAD^{/text}` look like `ref:path` but are commit searches
+  // that print a whole diff.
+  const commitSearch = ref.startsWith(':/') || ref.includes('^{/');
+  if (!commitSearch && ref.includes(':')) return { paths: direct, unnamedContents: false };
+  const { repo } = await resolveGitRequest('git_read', cwd);
+  // `cat-file` reads object names only, so a commit search (`:/msg`,
+  // `HEAD^{/text}`) has to be resolved by `rev-parse` first. A plain path
+  // (`git show package.json`) is no revision at all, and there the file the
+  // ref names is the only thing that can print.
+  let sha = '';
+  try {
+    sha = (await runGit(repo, ['rev-parse', '--verify', ref])).trim();
+  } catch {
+    const asPath = path.resolve(repo.root, ref);
+    return fs.existsSync(asPath)
+      ? { paths: [...direct, asPath], unnamedContents: false }
+      : { paths: direct, unnamedContents: false }; // the handler reports the bad ref
+  }
+  if ((await runGit(repo, ['cat-file', '-t', sha])).trim() === 'blob') {
+    // `git show <blob-sha>` prints contents and names no file, so no rule can
+    // match it and the owner has to answer.
+    return { paths: direct, unnamedContents: true };
+  }
+  // A tag's own message would otherwise come out in the "names"; resolving to
+  // the commit first leaves only the diff's files.
+  let commit = '';
+  try {
+    commit = (await runGit(repo, ['rev-parse', '--verify', `${sha}^{commit}`])).trim();
+  } catch {
+    // A tree prints its entries, not their contents, so there is no file of
+    // this call's to ask about.
+    return { paths: direct, unnamedContents: false };
+  }
+  const names = await listPrintedNames(repo, [
+    'show',
+    '--name-only',
+    '--format=',
+    '--no-renames',
+    '-z',
+    commit,
+  ]);
+  return {
+    paths: [...direct, ...names.map((name) => path.join(repo.root, name))],
+    unnamedContents: false,
+  };
+}
+
+/** Everything this call prints the contents of (BL-079), as absolute paths: the
+ *  files the arguments name, plus the files git says the call will print. */
+async function gitPrintedCandidates(args: Record<string, unknown>): Promise<PrintedCandidates> {
+  const operation = args['operation'];
+  const direct = gitContentPaths(args);
+  const cwd = typeof args['cwd'] === 'string' ? args['cwd'] : undefined;
+  try {
+    if (operation === 'diff') return await diffPrintedCandidates(args, direct, cwd);
+    if (operation === 'show') return await showPrintedCandidates(args, direct, cwd);
+  } catch (error) {
+    // No repository here: the handler answers with its own error, and the
+    // arguments alone are all the gate can see. Any other failure of the
+    // listing is real, and passing the call through would fail open (BL-079).
+    if (error instanceof GitDiscoveryError && error.kind === 'invalid-location')
+      return { paths: direct, unnamedContents: false };
+    throw error;
+  }
+  // `status` and `log` print names only.
+  return { paths: direct, unnamedContents: false };
+}
+
+const UNNAMED_CONTENTS_DETAIL = 'This prints a file’s contents and git cannot name the file.';
+
+/** The spelling the owner's `permissions.secret_paths_allow` entry is written
+ *  against (BL-079). The allow list excuses a path only when the spelling it is
+ *  handed equals an entry or resolves onto one, so a file that
+ *  `git diff --name-only` lists as an absolute path re-asks for the very `.env`
+ *  the owner allowed. Inside the workspace, ask about the path as an agent would
+ *  type it; outside it, keep the absolute path, which no relative exception can
+ *  name. Both sides go through `canonicalPath` first: the workspace root can
+ *  reach a tool as its 8.3 short form (`C:\Users\EFSOOF~1\…`) while git answers
+ *  the long one, and a raw comparison reads the same file as outside the
+ *  workspace. */
+function allowListSpelling(filePath: string): string {
+  const root = defaultWorkspaceRoot();
+  if (!root) return filePath;
+  const relative = path.relative(canonicalPath(root), canonicalPath(filePath));
+  return relative.length > 0 && !relative.startsWith('..') && !path.isAbsolute(relative)
+    ? relative
+    : filePath;
+}
+
+async function gitReadApproval(deps: GitReadDeps, args: Record<string, unknown>) {
   const secretPatternOf = (candidate: string): string | undefined =>
     secretPatternForArgument(candidate, deps.getConfig?.(), resolveWorkspacePath, deps);
-  const candidates = gitContentPaths(args);
-  const secretReads = candidates.filter((candidate) => secretPatternOf(candidate) !== undefined);
-  if (secretReads.length === 0) return undefined;
+  const { paths, unnamedContents } = await gitPrintedCandidates(args);
+  const secretReads = [...new Set(paths.map(allowListSpelling))].filter(
+    (candidate) => secretPatternOf(candidate) !== undefined,
+  );
+  if (secretReads.length === 0) {
+    if (!unnamedContents) return undefined;
+    return {
+      detail: `${String(args['ref'] ?? '')}\n${UNNAMED_CONTENTS_DETAIL}`,
+      dangerous: true,
+      gateKind: 'ownerGate' as const,
+      cardReason: 'prints contents whose file git does not name',
+      declineHint:
+        'Pass the ref:path form (for example, HEAD~1:src/.env) so the gate can see which file the contents are.',
+    };
+  }
   const candidate = secretReads[0];
   const pattern = secretPatternOf(candidate);
   if (pattern === undefined) return undefined;
@@ -144,8 +358,18 @@ async function runGitRead(
   // A secret printed here is a secret this chat has read, allow-listed or
   // not: `git show HEAD:.env` of a path the owner put in
   // `permissions.secret_paths_allow` gets no card, and without the flag its
-  // next fetch would leave the machine as if nothing had been read.
-  const secretPath = gitContentPaths(args)
+  // next fetch would leave the machine as if nothing had been read. The same
+  // candidates the card was judged on, so an unpathed diff or a commit show
+  // that printed `.env` marks the chat too (BL-079).
+  let printedPaths: string[];
+  try {
+    printedPaths = (await gitPrintedCandidates(args)).paths;
+  } catch {
+    // The handler already answered; a listing failure here must not lose the
+    // mark, so fall back to the paths the call named.
+    printedPaths = gitContentPaths(args);
+  }
+  const secretPath = printedPaths
     .map((candidate) => ({
       candidate,
       pattern: secretPatternForTaint(candidate, deps.getConfig?.(), resolveWorkspacePath, deps),
