@@ -80,10 +80,28 @@ export interface AgentMeshNoteFileResult {
   path: string;
   status: 'created' | 'appended' | 'replaced' | 'unchanged' | 'skipped' | 'error';
   reason?: string;
+  /** The file's own markers could not be paired, so nothing was written and the
+   *  bytes are the owner's to repair. It matters beyond the reason text: the
+   *  stored note hash is how Forge answers "nothing left to do", so a run that
+   *  gave up on a torn file may not carry it — once the owner repairs the
+   *  markers, the refresh has to come back. Ordinary skips (no file, no marked
+   *  section, only the `@AGENTS.md` import) are decisions, not unfinished work,
+   *  and do carry it. */
+  torn?: true;
   /** The exclude pattern Forge added for this file, when it added (or found)
    *  one. The registry keeps it so the line can be taken out again with the
    *  note, without asking git anything at uninstall time. */
   exclude?: NoteExcludeTarget;
+}
+
+/** May this run remember the note's hash, which is Forge's answer to "nothing
+ *  left to do here"? Nothing may have failed, and nothing may have been left
+ *  alone because its markers could not be paired: a torn file is unfinished
+ *  work, and storing the hash would mean a repaired file was never refreshed.
+ *  Both the start and the palette command settle the question here, so the two
+ *  cannot drift apart. */
+export function mayRememberNoteHash(results: readonly AgentMeshNoteFileResult[]): boolean {
+  return results.every((result) => result.status !== 'error' && result.torn !== true);
 }
 
 /** The agent-bus folder as every note, skill and MCP path spells it (F6: the
@@ -141,7 +159,7 @@ export function installIntoOneFile(filePath: string, note: string): AgentMeshNot
   if (read.error) return { path: filePath, status: 'error', reason: read.error };
   const applied = applyAgentMeshNote(read.content, note);
   if (applied.status === 'torn')
-    return { path: filePath, status: 'skipped', reason: applied.reason };
+    return { path: filePath, status: 'skipped', reason: applied.reason, torn: true };
   if (applied.status === 'unchanged') return { path: filePath, status: 'unchanged' };
   try {
     writeFileAtomicSync(filePath, applied.content);
@@ -270,15 +288,18 @@ export function installAgentMeshNote(
   return results;
 }
 
-/** The three answers a refresh can reach before it decides whether to write:
- *  nothing to do and why, or the exact content the file would hold. Reading the
- *  file first is what keeps `.git/info/exclude` clean: the exclude line belongs
- *  to a note that is really being written, not to a file that turned out to
- *  hold no marked section. */
+/** The answers a refresh can reach before it decides whether to write: nothing
+ *  to do and why, or the exact content the file would hold. `torn` is kept apart
+ *  from an ordinary `skip` because it is unfinished work: the owner's markers
+ *  cannot be paired, so the hash that says "nothing left to do" must not be
+ *  stored. Reading the file first is what keeps `.git/info/exclude` clean: the
+ *  exclude line belongs to a note that is really being written, not to a file
+ *  that turned out to hold no marked section. */
 type RefreshPlan =
   | { outcome: 'write'; content: string }
   | { outcome: 'unchanged' }
   | { outcome: 'skip'; reason: string }
+  | { outcome: 'torn'; reason: string }
   | { outcome: 'error'; reason: string };
 
 function planRefresh(filePath: string, note: string): RefreshPlan {
@@ -293,7 +314,7 @@ function planRefresh(filePath: string, note: string): RefreshPlan {
     };
   }
   const applied = applyAgentMeshNote(read.content, note);
-  if (applied.status === 'torn') return { outcome: 'skip', reason: applied.reason };
+  if (applied.status === 'torn') return { outcome: 'torn', reason: applied.reason };
   if (applied.status === 'appended')
     return {
       outcome: 'skip',
@@ -311,6 +332,8 @@ function plannedSkip(
 ): AgentMeshNoteFileResult {
   if (plan.outcome === 'unchanged') return { path: filePath, status: 'unchanged' };
   if (plan.outcome === 'error') return { path: filePath, status: 'error', reason: plan.reason };
+  if (plan.outcome === 'torn')
+    return { path: filePath, status: 'skipped', reason: plan.reason, torn: true };
   return { path: filePath, status: 'skipped', reason: plan.reason };
 }
 
@@ -422,7 +445,9 @@ export function registerAgentMeshNoteCommand(
       const recordError = recordNoteFiles(noteFilesRegistryPath(), results);
       // Marked after the writes, exactly as a start marks them: without this the
       // workspace would answer `none` forever and never see a later note change.
-      if (results.some((r) => r.status !== 'error')) {
+      // One rule for both paths, so a torn file here cannot leave the workspace
+      // marked done the way a failed write does.
+      if (mayRememberNoteHash(results)) {
         await context.workspaceState.update(NOTE_INSTALLED_MARKER, true);
         await context.workspaceState.update(
           NOTE_HASH_MARKER,
@@ -443,8 +468,10 @@ export function registerAgentMeshNoteCommand(
   );
 }
 
-/** Both markers go: the note is not here any more, so the next mesh-on start
- *  does not read the removal as the owner's own deletion and leave it out. */
+/** Both markers go: this workspace no longer holds a Forge note, so a later
+ *  start answers `none` instead of going looking for a section that is gone. A
+ *  start never puts one back — that is `Forge: Set Up Agent Note`, or the AI
+ *  setup agent after the owner says yes. */
 async function clearNoteMarkers(context: vscode.ExtensionContext): Promise<void> {
   await context.workspaceState.update(NOTE_INSTALLED_MARKER, undefined);
   await context.workspaceState.update(NOTE_HASH_MARKER, undefined);

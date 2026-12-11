@@ -14,6 +14,7 @@ import {
   NOTE_HASH_MARKER,
   registerAgentMeshNoteCommand,
   describeAgentMeshNoteInstall,
+  mayRememberNoteHash,
 } from './agentMeshNoteSetup';
 import { buildAgentMeshNote } from '../agentMesh/bus/agentMeshNote';
 import {
@@ -154,14 +155,23 @@ async function refreshWorkspaceAgentNote(
   if (recordError) log.warn(`agent note: ${recordError}`);
   const failures = results.filter((r) => r.status === 'error');
   for (const failure of failures) log.warn(`agent note: ${failure.path} — ${failure.reason}`);
-  // Only mark it done when nothing failed: an all-error run (a read-only share,
-  // a locked file) must be retried next start rather than silently never happen
-  // again, and so must a run that wrote one file and refused another — the hash
-  // is what decides "nothing to do", so a half-written workspace may not carry
-  // it. The hash is stored after the writes, so a crash between the two leaves
-  // the old hash and the refresh repeats — the same text, so repeating costs
-  // nothing.
-  if (results.every((r) => r.status !== 'error')) {
+  // A file whose markers cannot be paired is unfinished work too, and only the
+  // owner can repair it, so name the file and the reason instead of letting it
+  // hide inside the `skipped` count.
+  for (const torn of results.filter((r) => r.torn === true)) {
+    log.warn(
+      `agent note: ${torn.path} — ${torn.reason}; markers torn, so the note was not refreshed and a start will try again`,
+    );
+  }
+  // Only mark it done when nothing failed and nothing was left torn: an
+  // all-error run (a read-only share, a locked file) must be retried next start
+  // rather than silently never happen again, and so must a run that wrote one
+  // file and refused another, or gave up on markers the owner can repair — the
+  // hash is what decides "nothing to do", so an unfinished workspace may not
+  // carry it. The hash is stored after the writes, so a crash between the two
+  // leaves the old hash and the refresh repeats — the same text, so repeating
+  // costs nothing.
+  if (mayRememberNoteHash(results)) {
     await context.workspaceState.update(NOTE_INSTALLED_MARKER, true);
     await context.workspaceState.update(NOTE_HASH_MARKER, noteHash);
     log.info(describeAgentMeshNoteInstall(results));
@@ -186,9 +196,10 @@ async function removeStaleWorkspaceAgentNotes(
   const removed = removeWorkspaceAgentNotes(repositoryRoots, noteFilesRegistryPath());
   const gone = removed.filter((r) => r.status === 'removed' || r.status === 'deleted');
   if (gone.length) {
-    // Both markers go: the note is not here any more, so the next mesh-on
-    // start installs it again instead of reading the removal as the owner's
-    // own deletion and leaving it out forever.
+    // Both markers go: the note is not here any more, so a later mesh-on start
+    // does not go looking for a section that is gone. Nothing re-adds it by
+    // itself — the owner gets it back with "Forge: Set Up Agent Note", or the AI
+    // setup agent after they say yes.
     await context.workspaceState.update(NOTE_INSTALLED_MARKER, undefined);
     await context.workspaceState.update(NOTE_HASH_MARKER, undefined);
     const names = [...new Set(gone.map((r) => path.basename(r.path)))].join(' and ');

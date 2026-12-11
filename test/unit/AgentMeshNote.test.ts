@@ -202,6 +202,32 @@ describe('a file whose markers cannot be paired is left alone', () => {
     expect(countAgentMeshSections(existing)).toBe(0);
   });
 
+  it('a start inside an earlier section is refused, not paired positionally', () => {
+    // Two starts and two ends pair by position — (first start, first end),
+    // (second start, second end) — but the first end sits after the second
+    // start, so the two spans overlap: replacing the first section would have
+    // deleted `user text`, which is the owner's. The marker missing from the
+    // first section is its own end, so that is the reason reported.
+    const existing = `${AGENT_NOTE_START}\na\nuser text\n${AGENT_NOTE_START}\nb\n${AGENT_NOTE_END}\n${AGENT_NOTE_END}\n`;
+    expect(countAgentMeshSections(existing)).toBe(0);
+    expect(applyAgentMeshNote(existing, fakeNote('NOTE'))).toEqual({
+      status: 'torn',
+      content: existing,
+      reason: 'start marker with no end marker',
+    });
+    const removed = removeAgentMeshSections(existing);
+    expect(removed.status).toBe('lone-marker');
+    expect(removed.content).toBe(existing);
+  });
+
+  it('two complete sections side by side are still two sections', () => {
+    // The control for the case above: what is refused is an overlap, not the
+    // second start. A check that refused every two starts would pass without it.
+    const existing = `${fakeNote('ONE')}\n\nMine.\n\n${fakeNote('TWO')}\n`;
+    expect(countAgentMeshSections(existing)).toBe(2);
+    expect(applyAgentMeshNote(existing, fakeNote('NOTE')).status).toBe('replaced');
+  });
+
   it('a deliberate stray end marker is refused too, in both readers', () => {
     for (const content of [`${AGENT_NOTE_END}\n`, `${note}\n\n${AGENT_NOTE_END}\n`]) {
       expect(applyAgentMeshNote(content, fakeNote('NOTE'))).toEqual({

@@ -205,8 +205,9 @@ answer of its own means no note.
    - **Talk to Forge**: Your coding agents on this PC can message Forge chats and read the replies (local only, password-protected). Picking this installs Forge's message client at `~/.forge/agent-bus/forge.sh`, copies Forge's agent skills into `~/.claude/skills/` and `~/.agents/skills/`, and turns on the chat and agent-board tools. Forge does not write into your AGENTS.md or CLAUDE.md by itself; the setup agent asks you first. "Run Forge's messages without asking" needs this one.
    - **Run Forge's messages without asking**: Messages from Forge and other sessions can start work in Claude Code with no approval prompt.
    - **Hand tasks over**: Forge's model can hand work to your other models and to Claude Code / Codex (Claude Code and Codex use your subscription).
-   Ask this question only when the survey found `claude`, `codex` or `agy`; with
-   none of the three, skip it. "Hand tasks over" then needs no answer: `permissions.agents.delegate`
+   Ask this question only when the survey found `claude`, `codex` or `agy` on
+   PATH, or the `~/.gemini/config/` folder; with none of those four signs, skip
+   it. "Hand tasks over" then needs no answer: `permissions.agents.delegate`
    is `true` unless you write `false`, so Forge's own models can still be handed
    work, and the bus stays off.
 4. **PC control** (multi-select): "What may Forge control on this PC?"
@@ -608,9 +609,10 @@ end-to-end check yourself: send a prompt on stdin with
 `printf 'Reply with the word ready.' | forge.sh say <name> --new`, capture the
 chat id from the command result or `forge.sh who`, and read the finished answer
 with `forge.sh view <name> --to <conversationId>`. A session that cannot find
-the bridge from Forge's skills and note means one of them is missing — report
-it, and do not explain the bridge to that session: the check is whether the
-skills and the note work on their own, and explaining them would hide a broken
+the bridge from Forge's skills — and from the marked note, when the user said
+yes to question 13 — means one of them is missing: report it, and do not explain
+the bridge to that session. The check is whether the skills (and the note, when
+there is one) work on their own; explaining them would hide a broken
 bridge. After the first reload,
 reload any Forge window with
 `forge.sh reload <name> --to <conversationId>`; get the id from `who` or the

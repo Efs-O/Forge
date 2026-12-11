@@ -285,6 +285,54 @@ describe('the agent note on workspace bootstrap', () => {
   });
 
   /**
+   * A section whose markers cannot be paired is the owner's to repair, so the
+   * run that gives up on it may not store the hash: the hash is Forge's answer
+   * to "nothing left to do", and storing it here would leave the repaired file
+   * holding the old long note forever.
+   */
+  it('a torn section is logged by name, keeps the hash unstored, and is refreshed once repaired', async () => {
+    const torn = `own\n\n${AGENT_NOTE_START}\nleftover text to the end\n`;
+    fs.writeFileSync(path.join(scratch, 'AGENTS.md'), torn);
+    const { workspace, context } = fakeContext();
+    workspace.set(NOTE_INSTALLED_MARKER, true);
+    workspace.set(NOTE_HASH_MARKER, 'the hash of the note it wrote');
+    await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
+    // Nothing was written, and the workspace is not marked done.
+    expect(read('AGENTS.md')).toBe(torn);
+    expect(workspace.get(NOTE_HASH_MARKER)).toBe('the hash of the note it wrote');
+    // The log names the file and the reason, so the owner can find what to fix.
+    expect(
+      logged.lines.some(
+        (line) =>
+          line.includes(path.join(scratch, 'AGENTS.md')) &&
+          line.includes('start marker with no end marker'),
+      ),
+    ).toBe(true);
+    // The owner repairs the markers, and the next start replaces the old note.
+    fs.writeFileSync(path.join(scratch, 'AGENTS.md'), `own\n\n${staleNote}\n`);
+    await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
+    expect(read('AGENTS.md')).toBe(`own\n\n${currentNote}\n`);
+    expect(workspace.get(NOTE_HASH_MARKER)).toBe(hashAgentMeshNote(currentNote));
+  });
+
+  /**
+   * The ordinary skips are decisions, not unfinished work: a file with no marked
+   * section (the owner deleted it) and a file holding only the `@AGENTS.md`
+   * import both leave nothing to retry, so this run may remember the hash.
+   */
+  it('stores the hash when every skip is an ordinary one', async () => {
+    fs.writeFileSync(path.join(scratch, 'AGENTS.md'), 'My own rules, no note here.\n');
+    fs.writeFileSync(path.join(scratch, 'CLAUDE.md'), '@AGENTS.md\n');
+    const { workspace, context } = fakeContext();
+    workspace.set(NOTE_INSTALLED_MARKER, true);
+    workspace.set(NOTE_HASH_MARKER, 'the hash of the note it wrote');
+    await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
+    expect(read('AGENTS.md')).toBe('My own rules, no note here.\n');
+    expect(read('CLAUDE.md')).toBe('@AGENTS.md\n');
+    expect(workspace.get(NOTE_HASH_MARKER)).toBe(hashAgentMeshNote(currentNote));
+  });
+
+  /**
    * The one way a workspace note gets written now, so the command has to do what
    * the activation path used to: create both files, and add the section beside
    * text the owner wrote without touching it.
@@ -311,6 +359,34 @@ describe('the agent note on workspace bootstrap', () => {
     expect(read('CLAUDE.md')).toBe('@AGENTS.md\n');
   });
 
+  /**
+   * The palette command follows the one rule a start follows: a file it could
+   * not write because its markers are torn leaves the workspace unmarked, even
+   * though another file in the same run succeeded.
+   */
+  it('Forge: Set Up Agent Note does not mark the workspace done over a torn file', async () => {
+    const torn = `own\n\n${AGENT_NOTE_START}\nleftover text to the end\n`;
+    fs.writeFileSync(path.join(scratch, 'AGENTS.md'), torn);
+    const { workspace, context } = fakeContext();
+    workspace.set(NOTE_INSTALLED_MARKER, true);
+    workspace.set(NOTE_HASH_MARKER, 'the hash of the note it wrote');
+    await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
+    const handler = commandHandler('forge.agentMesh.installNote');
+    const workspaceFolders = vscodeMock.workspace as unknown as { workspaceFolders: unknown };
+    const saved = workspaceFolders.workspaceFolders;
+    workspaceFolders.workspaceFolders = [{ uri: { fsPath: scratch } }];
+    try {
+      await handler?.();
+    } finally {
+      workspaceFolders.workspaceFolders = saved;
+    }
+    // The torn file is untouched, and the missing one is still created ...
+    expect(read('AGENTS.md')).toBe(torn);
+    expect(read('CLAUDE.md')).toBe('@AGENTS.md\n');
+    // ... but the hash stays where it was, so the next start looks again.
+    expect(workspace.get(NOTE_HASH_MARKER)).toBe('the hash of the note it wrote');
+  });
+
   it('writes nothing when the mesh is off', async () => {
     const { workspace, context } = fakeContext();
     await bootstrapWorkspace(context, scratch, meshOff as never, 'config.yaml', getMeshOff);
@@ -327,8 +403,8 @@ describe('the agent note on workspace bootstrap', () => {
     workspace.set(NOTE_HASH_MARKER, 'the hash of the note it wrote');
     await bootstrapWorkspace(context, scratch, meshOff as never, 'config.yaml', getMeshOff);
     expect(read('AGENTS.md')).toBe('own\n');
-    // Both markers go: the next mesh-on start installs again rather than reading
-    // this removal as the owner's own deletion and leaving it out forever.
+    // Both markers go: a later mesh-on start does not go looking for a section
+    // that is gone, and nothing re-adds it by itself.
     expect(workspace.get(NOTE_INSTALLED_MARKER)).toBeUndefined();
     expect(workspace.get(NOTE_HASH_MARKER)).toBeUndefined();
     expect(infoMock().mock.calls.map((call) => String(call[0]))).toEqual([

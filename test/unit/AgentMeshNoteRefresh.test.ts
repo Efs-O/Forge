@@ -34,6 +34,7 @@ import {
 import {
   hashAgentMeshNote,
   installAgentMeshNote,
+  mayRememberNoteHash,
   planNoteInstall,
   refreshAgentMeshNote,
 } from '../../src/vscode/agentMeshNoteSetup';
@@ -189,6 +190,21 @@ describe('a refresh never creates or appends (criterion 8b)', () => {
     expect(results.find((r) => r.path.endsWith('AGENTS.md'))?.reason).toBe(
       'start marker with no end marker',
     );
+    expect(readNoteFile(root, 'AGENTS.md')).toBe(torn);
+  });
+
+  it('leaves overlapping sections alone, and says so with the flag the hash rule reads', () => {
+    // Two starts, two ends: positional pairing would make overlapping spans and
+    // delete the owner's line between them. `torn` is what keeps the workspace
+    // from being marked done, so a refresh that met this file must carry it.
+    const torn = `Own rules.\n\n${AGENT_NOTE_START}\na\nMine.\n${AGENT_NOTE_START}\nb\n${AGENT_NOTE_END}\n${AGENT_NOTE_END}\n`;
+    const root = makeRoot('overlapping-sections', { 'AGENTS.md': torn });
+    const results = refreshAgentMeshNote([root], registry);
+    const agents = results.find((r) => r.path.endsWith('AGENTS.md'));
+    expect(agents?.status).toBe('skipped');
+    expect(agents?.reason).toBe('start marker with no end marker');
+    expect(agents?.torn).toBe(true);
+    expect(mayRememberNoteHash(results)).toBe(false);
     expect(readNoteFile(root, 'AGENTS.md')).toBe(torn);
   });
 });

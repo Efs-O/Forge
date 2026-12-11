@@ -49,11 +49,14 @@ function allIndicesOf(content: string, marker: string): number[] {
  *
  * Pairing is positional: the nth start goes with the nth end. A start with no
  * end after it is a section the owner half-deleted, and guessing that it runs
- * to the end of the file is what once deleted the user's own lines below it; a
- * start sitting inside an earlier section is the same accident. An end marker
- * left over once every start is paired is a marker the owner typed, or one
- * Forge's own writer never put there, and either way nothing may be removed
- * between it and the nearest start.
+ * to the end of the file is what once deleted the user's own lines below it.
+ * The same accident in another shape is a start sitting inside the section the
+ * previous start opened: positional pairing then makes two overlapping spans,
+ * and replacing the first one would delete the user's lines between the two
+ * starts, so a start before the previous section's end is refused as the
+ * missing end it is. An end marker left over once every start is paired is a
+ * marker the owner typed, or one Forge's own writer never put there, and either
+ * way nothing may be removed between it and the nearest start.
  *
  * This is the one pairing every reader shares: `applyAgentMeshNote` refuses on
  * it, `removeAgentMeshSections` refuses on it, and a refresh reports it instead
@@ -68,6 +71,12 @@ function locateAgentMeshSections(
   for (const [index, start] of starts.entries()) {
     const end = ends[index];
     if (end === undefined || end < start) return { problem: 'start marker with no end marker' };
+    // Overlapping spans mean the earlier section's own end marker is the one
+    // missing, so neither span can be trusted and nothing here may be written.
+    const previous = spans[spans.length - 1];
+    if (previous !== undefined && start < previous.end) {
+      return { problem: 'start marker with no end marker' };
+    }
     spans.push({ start, end: end + AGENT_NOTE_END.length });
   }
   if (ends.length > starts.length) return { problem: 'end marker with no start marker' };

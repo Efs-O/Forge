@@ -129,10 +129,13 @@ describe('AI_SETUP.md', () => {
         'Claude Code / Codex (Claude Code and Codex use your subscription).',
     );
     // No CLI agent found: the question is skipped, and `delegate` needs no
-    // answer because it is ON in the config already [F5].
+    // answer because it is ON in the config already [F5]. The `~/.gemini/config/`
+    // folder counts as Antigravity on its own, exactly as the survey says, so the
+    // condition names it rather than only the three commands.
     expect(text).toContain(
-      'Ask this question only when the survey found `claude`, `codex` or `agy`; with none of ' +
-        'the three, skip it. "Hand tasks over" then needs no answer: `permissions.agents.delegate` ' +
+      'Ask this question only when the survey found `claude`, `codex` or `agy` on ' +
+        'PATH, or the `~/.gemini/config/` folder; with none of those four signs, skip ' +
+        'it. "Hand tasks over" then needs no answer: `permissions.agents.delegate` ' +
         "is `true` unless you write `false`, so Forge's own models can still be handed " +
         'work, and the bus stays off.',
     );
