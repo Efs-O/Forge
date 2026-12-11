@@ -230,6 +230,10 @@ describe('RemoteStarterClient', () => {
     const config = laptopConfig(starter.url);
     const message = await failureMessage(clientFor(config).ensure(modelOf(config)));
     expect(message).toMatch(/port_not_shared.*shared_ports/s);
+    // `model_starter` is a policy key, so the fix points at the desktop's
+    // policy.yaml, not at the config.yaml an agent can edit there.
+    expect(message).toMatch(/lists this model.s port in policy\.yaml on the desktop/);
+    expect(message).not.toContain('config.yaml');
     // The LAN forwarder is a second way to reach the desktop, so the ACL is no
     // longer the only thing that can be refusing the laptop: a laptop at home
     // has to be told to check the firewall rule, not just the tailnet.

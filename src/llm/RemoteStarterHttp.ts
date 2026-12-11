@@ -149,7 +149,8 @@ export async function postToStarter(
 /**
  * A status the starter answered with, turned into what the laptop should show.
  * Each class gets its own message because each has a different fix: 409 is a
- * wait, 422 is an edit to config.yaml, 404 is a name mismatch between the two
+ * wait, 422 is an edit to the desktop's policy.yaml (that is where
+ * `model_starter.shared_ports` lives), 404 is a name mismatch between the two
  * machines, 502 is the desktop's own failure and must not be softened.
  */
 function describeStatus(
@@ -178,7 +179,7 @@ function describeStatus(
     // desktop does not serve from its starter, or a port Forge uses for itself.
     const fixes: Record<string, string> = {
       port_not_shared:
-        'Check that its model_starter.shared_ports lists this model\u2019s port in config.yaml on ' +
+        'Check that its model_starter.shared_ports lists this model\u2019s port in policy.yaml on ' +
         'the desktop',
       service_port:
         'A laptop cannot be served a port Forge uses for itself (the control server, the cloud ' +
