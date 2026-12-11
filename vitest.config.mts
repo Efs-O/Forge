@@ -99,7 +99,7 @@ const resolve = {
  * What every project has to carry itself, because an inline project does NOT
  * inherit the root `test` block.
  *
- * Two things live here that used to sit at the root only:
+ * Three things live here (the first two used to sit at the root only):
  * • the temp guard's per-file half, which narrows `os.tmpdir()` to the file's
  *   own folder and stubs `defaultPolicyPath`; without it a suite writing a temp
  *   `config.yaml` reads the owner's real `~/.forge/policy.yaml`.
@@ -110,6 +110,13 @@ const resolve = {
  *   the three Windows runs of 0.17.199-0.17.200 that failed on five separate
  *   timeouts, none of them a hang. Locally the default stays, so a real hang
  *   still shows up fast.
+ * • one CI retry. A runner hiccup - a child spawn or a browser render that
+ *   misses its own 30 s cap under load - is not a defect, and the suite passes
+ *   on the second try. `retry` is only set under `CI`: locally a failure is
+ *   real and must stop. Measured 2026-12-11: the Publish workflow ran the full
+ *   suite and went red on a different rotating pair every run (AgentToAgentRelay,
+ *   then DesktopTransport "echo" 30 s, then SessionLayout.browser Edge 30 s) on
+ *   a tree the 3-OS `ci.yml` matrix passed green.
  *
  * Exported so `test/unit/VitestProjects.test.ts` can check the `CI` half, which
  * a local run never exercises. `globalSetup` is deliberately NOT here: it runs
@@ -120,10 +127,11 @@ export function projectTestOptions(env: Record<string, string | undefined> = pro
   setupFiles: string[];
   testTimeout?: number;
   hookTimeout?: number;
+  retry?: number;
 } {
   return {
     setupFiles: ['test/support/tempGuard.setup.ts'],
-    ...(env['CI'] ? { testTimeout: 20_000, hookTimeout: 20_000 } : {}),
+    ...(env['CI'] ? { testTimeout: 20_000, hookTimeout: 20_000, retry: 1 } : {}),
   };
 }
 

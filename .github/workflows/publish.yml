@@ -40,15 +40,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Same cap as ci.yml's windows-latest job: the 4-CPU runner misses
-      # timing-bound deadlines at vitest's default 3 workers. Without it the
-      # 0.17.199 publish failed twice on a tree CI had passed.
+      # ci.yml already runs the full test + coverage matrix on windows, ubuntu
+      # and macos for every commit, so Publish does not repeat it. That fourth
+      # coverage run was a 14-minute copy of the same browser/integration suite
+      # and turned a green release red on a runner hiccup: the 0.17.263 publish
+      # ran `npm run ci` and went red on a different rotating pair every attempt
+      # (AgentToAgentRelay, then DesktopTransport "echo" 30 s, then
+      # SessionLayout.browser Edge 30 s) on a tree the 3-OS matrix passed green.
+      # Publish checks what only Publish can - static gates, the real build, the
+      # bundle smoke test - and then the canonical `npm run package` below.
       - name: Quality gates
         env:
-          VITEST_MAX_WORKERS: '2'
-          # macos-latest eslint ran out of the default heap on 2026-12-05.
+          # ci-static.mjs runs eslint; macos-latest ran out of the default heap
+          # on 2026-12-05, so the heap lift stays.
           NODE_OPTIONS: --max-old-space-size=6144
-        run: npm run ci
+        run: node scripts/ci-static.mjs && npm run build && npm run check:bundle
 
       # The release is the artifact the canonical `npm run package` gate built
       # (version check, release build, changelog sync), published as-is to
