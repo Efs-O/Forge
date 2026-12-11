@@ -19,6 +19,10 @@ import { normalizePathForMatch } from './secretPaths';
 /** One past the number the gate allows: 50 files is a small folder, the 51st is
  *  not, so the scan stops exactly where the answer changes from "small" to "ask". */
 const MAX_FILES = 51;
+/** The same line drawn for entries rather than files: 50 folders is as much a tree
+ *  as 50 files. The folder branch used to skip both counters, so a tree made only
+ *  of folders was walked without bound and reported as small (BL-083). */
+const MAX_ENTRIES = 51;
 /** 50 MB of content, the same line the gate draws. */
 export const MAX_DELETE_BYTES = 50 * 1024 * 1024;
 
@@ -38,7 +42,9 @@ export interface DeleteSafetyReport {
   files: number;
   /** Bytes counted before the cap. */
   bytes: number;
-  /** A `.git` directory or file was found — the target is, or holds, a repository. */
+  /** A `.git` directory or file was found — the target is, or holds, a repository.
+   *  Not authoritative once `incomplete` is set: the scan may have stopped before it
+   *  looked at a `.git`. The gate treats both the same, so that costs nothing. */
   git: boolean;
   /** A symlink or junction was found inside the tree. */
   reparse: boolean;
@@ -79,6 +85,7 @@ export async function inspectDeleteSafety(realTarget: string): Promise<DeleteSaf
     return report;
   }
   const queue = [realTarget];
+  let entriesSeen = 0;
   while (queue.length > 0) {
     const folder = queue.pop();
     if (folder === undefined) continue;
@@ -96,10 +103,18 @@ export async function inspectDeleteSafety(realTarget: string): Promise<DeleteSaf
       // at belongs to something outside this delete.
       if (entry.isDirectory() && !entry.isSymbolicLink()) {
         queue.push(path.join(folder, entry.name));
+        // A folder counts toward the walk's bound: without this the only bound on a
+        // tree of empty folders was the disk (BL-083).
+        entriesSeen += 1;
+        if (entriesSeen >= MAX_ENTRIES) {
+          report.incomplete = true;
+          return report;
+        }
         continue;
       }
       report.files += 1;
-      if (report.files >= MAX_FILES) {
+      entriesSeen += 1;
+      if (report.files >= MAX_FILES || entriesSeen >= MAX_ENTRIES) {
         report.incomplete = true;
         return report;
       }

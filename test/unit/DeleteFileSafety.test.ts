@@ -364,6 +364,39 @@ describe('the bounded scan answers size, repository and links', () => {
     expect(report.files).toBeGreaterThan(50);
   });
 
+  it('gives up on the 51st folder, sibling or nested, not just the 51st file', async () => {
+    // A tree whose bulk is directories used to be pushed onto the queue and skipped
+    // past both counters, so the walk was unbounded and the tree read as small.
+    const siblings = path.join(root, 'many-dirs');
+    fs.mkdirSync(siblings);
+    for (let index = 0; index < 60; index += 1) {
+      fs.mkdirSync(path.join(siblings, `d${index}`));
+    }
+    expect((await inspectDeleteSafety(await fsRealpath(siblings))).incomplete).toBe(true);
+
+    const nested = path.join(root, 'deep-dirs');
+    let current = nested;
+    for (let index = 0; index < 60; index += 1) {
+      current = path.join(current, `d${index}`);
+    }
+    fs.mkdirSync(current, { recursive: true });
+    expect((await inspectDeleteSafety(await fsRealpath(nested))).incomplete).toBe(true);
+  });
+
+  it('still calls a folder of a few empty folders small', async () => {
+    const folder = path.join(root, 'few-dirs');
+    for (let index = 0; index < 20; index += 1) {
+      fs.mkdirSync(path.join(folder, `d${index}`), { recursive: true });
+    }
+    expect(await inspectDeleteSafety(await fsRealpath(folder))).toEqual({
+      incomplete: false,
+      files: 0,
+      bytes: 0,
+      git: false,
+      reparse: false,
+    });
+  });
+
   it('reports a link inside the tree without following it', async () => {
     const folder = path.join(root, 'linked');
     fs.mkdirSync(folder);
