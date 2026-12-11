@@ -194,7 +194,11 @@ permissions:
   // canonical home — but an owner whose policy.yaml still holds it must not have
   // their chat stopped by an upgrade. The grace lasts until 0.18.0.
   it('loads agent_links from policy.yaml with a deprecation warning, not a refusal', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const notice: string[] = [];
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      notice.push(String(chunk));
+      return true;
+    });
     try {
       const { configDir, policyPath } = pair(
         BASE_CONFIG,
@@ -202,12 +206,13 @@ permissions:
       );
       const config = loadConfig(configDir, { policyPath });
       expect(config.agent_links.headless_timeout_ms).toBe(600000);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('agent_links'));
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('config.yaml'));
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('0.18.0'));
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining(policyPath));
+      const text = notice.join('');
+      expect(text).toContain('agent_links');
+      expect(text).toContain('config.yaml');
+      expect(text).toContain('0.18.0');
+      expect(text).toContain(policyPath);
     } finally {
-      warn.mockRestore();
+      write.mockRestore();
     }
   });
 

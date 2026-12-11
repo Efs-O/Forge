@@ -134,14 +134,14 @@ function warnPolicyGrace(key: string, removal: string, policyPath: string): void
   warnedGraceKeys.add(seen);
   // `PolicyLoader.ts` imports no VS Code on purpose (a node caller and the CLI
   // read the policy through it), so the extension's output channel and toast are
-  // not reachable from here. stderr is the one channel both kinds of caller see.
-  // eslint-disable-next-line no-console -- Deprecation notice, no VS Code channel in a VS Code-free module.
-  console.warn(
+  // not reachable from here. stderr is the one channel both kinds of caller sees,
+  // and `process.stderr.write` needs no `no-console` escape hatch to use it.
+  process.stderr.write(
     `Forge: policy.yaml holds "${key}", which now belongs in config.yaml — the block\n` +
       `names no program and gates no tool, so an agent may edit it. Forge still reads it\n` +
       `from here until ${removal}, when this grace is removed and the key becomes an\n` +
       `error here. Move the block into config.yaml yourself (the migration command no\n` +
-      `longer moves it out of policy.yaml).\n(${policyPath})`,
+      `longer moves it out of policy.yaml).\n(${policyPath})\n`,
   );
 }
 
