@@ -1,5 +1,47 @@
 # Forge — Recent Changes
 
+## 0.17.263
+
+**Added.** The `forge-feature-pipeline` skill ships for CLI agents. It was a
+personal skill, so only this PC had it; it now lives in `resources/agent-skills/`,
+where the installer hands every folder to `~/.claude/skills` and
+`~/.agents/skills`. Repo-specific detail (the model name, the version and VSIX
+spellings, the repo paths, the ledger test name, the lint ceiling, the notify
+script and the co-author string) is stripped out, and the bus path is filled by
+the installer.
+
+**Added.** Two outright shell refusals (`class: 'refused'`, no card in any mode),
+run ahead of every dangerous-delete rule. A delete or move (`rm`, `ri`, `rd`,
+`del`, `mv`, `move`) of a path carrying `.git` as a whole segment is refused, so
+a probe whose `cd` failed cannot take the live repository's `.git` with it
+(`.gitignore`, `.gitattributes`, `.github`, a read of `.git` and `git rm
+--cached` all stay allowed). A recursive delete aimed at `.` or `..`, a
+filesystem or drive root (`/`, `C:\`, `/c`), the home folder (`~`, `$HOME`,
+`%USERPROFILE%`) or a bare wildcard is refused; `rm -rf build` and `rm -rf
+.forge/tmp/probe` keep the ordinary flow.
+
+**Fixed.** The running-chat cap charged a peer window's parked turns (BL-074).
+A peer chat counted whenever it read `running: true`, while this window's own
+chats drop a turn parked on `ask_user`, so two parked peer chats on a two-slot
+server filled the cap and an idle engine refused with "send again when one of
+them finishes". A peer's report now carries `modelDemand` (active model work),
+computed the same way this window computes its own; a peer on an older build
+defaults the field to `true` and counts as before.
+
+**Fixed.** `git_read` gated only the paths a call named, not what it printed
+(BL-079). A `diff` with no `path`, or a `show` of a commit, prints the changed
+lines of every file in the repository, so a tracked `.env` reached the chat with
+no card. The gate now asks git what the call will print (`diff --name-only -z
+--no-renames` with the handler's own pathspec, `show --name-only` on the resolved
+commit) and cards or taints those files, reading an allow-listed name in the
+spelling the owner's `secret_paths_allow` entry is written against.
+
+**Fixed.** `PowershellScratchDir.test.ts` on non-Windows CI. The owner/ACL probe
+tests only emit their probe line on win32, so GitHub Actions ubuntu and macos
+failed them; they now stand in for win32 with a `process.platform` redefine, and
+a new test pins that on linux the prune failure and count are still reported and
+`powershell.exe` is never spawned.
+
 ## 0.17.262
 
 **Added.** Antigravity as a chat model, and as a place a reply can land. A CLI
