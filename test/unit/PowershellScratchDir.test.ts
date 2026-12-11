@@ -96,13 +96,31 @@ describe('powershellScratch', () => {
 });
 
 describe('powershellScratch failure reporting', () => {
+  /** Hands back the real `process.platform` that `stubPlatform` replaced. */
+  let restorePlatform: (() => void) | undefined;
+
   beforeEach(() => {
     execFileMock.mockReset();
   });
 
   afterEach(() => {
+    restorePlatform?.();
+    restorePlatform = undefined;
     vi.restoreAllMocks();
   });
+
+  /** Pretend to be `platform` for the rest of this test. The owner/ACL probe
+   *  only runs on Windows, so the tests that pin it name the platform they need:
+   *  skipping them off Windows instead is how the Linux and macOS CI runners
+   *  stopped covering the probe at all and reported a shorter message list.
+   *  `process.platform` is configurable but not writable, so a redefine is the
+   *  way to set it, and the captured descriptor is what `afterEach` restores. */
+  function stubPlatform(platform: NodeJS.Platform): void {
+    const previous = Object.getOwnPropertyDescriptor(process, 'platform');
+    if (!previous) throw new Error('process.platform has no descriptor to restore');
+    restorePlatform = () => Object.defineProperty(process, 'platform', previous);
+    Object.defineProperty(process, 'platform', { value: platform });
+  }
 
   /** A `ps-*` folder the prune will try to remove: 25 h old against 24 h. */
   function staleFolder(root: string, name: string): string {
@@ -134,6 +152,7 @@ describe('powershellScratch failure reporting', () => {
   });
 
   it('reports a prune failure with the operation, the folder, the code and the times', () => {
+    stubPlatform('win32');
     const root = path.join(home, '.forge', 'rm-probe');
     fs.mkdirSync(root, { recursive: true });
     const stale = staleFolder(root, 'ps-1-old');
@@ -195,6 +214,7 @@ describe('powershellScratch failure reporting', () => {
   });
 
   it('reports the first failing folder fully, counts the rest of the pass, and probes once', () => {
+    stubPlatform('win32');
     const root = path.join(home, '.forge', 'rm-probe');
     fs.mkdirSync(root, { recursive: true });
     staleFolder(root, 'ps-3-old-a');
@@ -234,6 +254,7 @@ describe('powershellScratch failure reporting', () => {
   });
 
   it('logs a failed owner probe in one line and never throws', () => {
+    stubPlatform('win32');
     const root = path.join(home, '.forge', 'rm-probe');
     fs.mkdirSync(root, { recursive: true });
     staleFolder(root, 'ps-4-old');
@@ -252,6 +273,34 @@ describe('powershellScratch failure reporting', () => {
     expect(messages).toHaveLength(2);
     expect(messages[1]).toContain('probe failed');
     expect(messages[1]).toContain('ENOENT');
+  });
+
+  it('still reports the prune failure on a non-Windows platform, and never spawns PowerShell', () => {
+    stubPlatform('linux');
+    const root = path.join(home, '.forge', 'rm-probe');
+    fs.mkdirSync(root, { recursive: true });
+    const stale = staleFolder(root, 'ps-5-old');
+    staleFolder(root, 'ps-6-old');
+    vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+      throw errno('EPERM');
+    });
+
+    const messages: string[] = [];
+    powershellScratch('rm-probe', home, (message) => messages.push(message));
+
+    // The failure report is the platform-independent half of a prune pass: only
+    // the owner/ACL probe is Windows-only. So off Windows the reporter still
+    // hears the full first line and the count of the rest, and the probe that
+    // would have spawned `powershell.exe` never runs.
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toContain('prune');
+    expect(messages[0]).toContain('ps-5-old');
+    expect(messages[0]).toContain(stale);
+    expect(messages[0]).toContain('EPERM');
+    expect(messages[0]).toContain('birthtime');
+    expect(messages[1]).toContain('1 more');
+    expect(messages[1]).toContain(root);
+    expect(execFileMock).not.toHaveBeenCalled();
   });
 });
 
