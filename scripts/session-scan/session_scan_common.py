@@ -38,6 +38,8 @@ OUT_FILES = {
     'rate_by_model': 'failed_tools_rate_by_model.txt',
     'sig_outside': 'failed_tools_sig_outside.txt',
     'struggles': 'struggle_patterns.txt',
+    'stats': 'token_stats.txt',
+    'stats_sessions': 'token_stats_sessions.txt',
 }
 
 
