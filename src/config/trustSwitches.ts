@@ -190,7 +190,10 @@ export function wizardSwitchQuestions(found: {
  * holds the key is parsed by its own schema, which types it complete: `ForgeConfig`
  * types `agent_bus`, `jobs` and `permissions` as possibly absent, so a plain
  * spread cannot. Parsing a block touches no other top-level key, and never
- * hydrates `agent_links` or `llama_server`. Every other key is shared with the input.
+ * hydrates `agent_links` (a block with a schema default, a `config.yaml` key
+ * since plan §3.1) or `llama_server` (the owner's `policy.yaml` block): either
+ * would reach the written file as a default nobody asked for. Every other key is
+ * shared with the input.
  */
 type TrustKeySetter = (config: ForgeConfig, value: boolean) => ForgeConfig;
 

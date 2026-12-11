@@ -1135,12 +1135,15 @@ agent_bus:
   # board_auto_open: true      # open the agent board beside the editor when an agent starts a thread
 
 # Linked agent delivery behavior. By default a linked session's panel is opened
-# before each ask, then Forge waits briefly for its live adapter.
+# before each ask, then Forge waits briefly for its live adapter. This block lives
+# here, not in ~/.forge/policy.yaml: it names no program and gates no tool. (An
+# older install may still have it in policy.yaml; Forge reads it there with a
+# deprecation warning until 0.18.0, when that grace is removed.)
 agent_links:
   open_panel: every_ask # every_ask | never
   panel_live_timeout_ms: 20000
   codex_liveness_timeout_ms: 15000 # maximum wait for Codex thread discovery
-  headless_timeout_ms: 2700000 # longest one headless CLI relay run (ms); 45 minutes
+  headless_timeout_ms: 2700000 # longest one headless CLI relay run (ms), 45 minutes; ceiling 7200000 (2 h)
 
 # ===========================================================================
 # Optional top-level blocks. Every one is commented: uncomment to use it, and

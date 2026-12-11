@@ -81,9 +81,10 @@ export const AgentLinksConfigSchema = z.object({
   /** Longest one headless relay run (`forge.sh send … antigravity|codex|copilot`,
    *  or a Claude run started from a link) may take before its CLI is stopped, in
    *  milliseconds. Read at the start of each run, so an edit applies to the next
-   *  relay with no reload. Defaults to 45 minutes. A caller that passes its own
-   *  `waitLimitMs` to `makeAskAgentRuntime` still wins. Deleting the key restores
-   *  the default. */
-  headless_timeout_ms: z.number().int().positive().default(2_700_000),
+   *  relay with no reload. Defaults to 45 minutes, and the ceiling matches
+   *  `agent_bus.cli_timeout_ms`: a value past 2 hours reads as a typo, not as a
+   *  long job. A caller that passes its own `waitLimitMs` to `makeAskAgentRuntime`
+   *  still wins. Deleting the key restores the default. */
+  headless_timeout_ms: z.number().int().positive().max(7_200_000).default(2_700_000),
 });
 export type AgentLinksConfig = z.infer<typeof AgentLinksConfigSchema>;

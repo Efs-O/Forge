@@ -282,15 +282,28 @@ export function writeConfigSafely(
   const policyState = readYamlMapFile(policyPath);
   // Which top-level keys this caller actually handed over, before zod filled in
   // its defaults. A whole-object write may only overwrite owner policy config with
-  // a block the caller named: `agent_links` has a schema default, so a wizard
-  // starter that never mentioned it would otherwise replace the owner's
-  // `agent_links` in policy.yaml with a default nobody asked for (BL-048 review).
+  // a block the caller named: a block with a schema default that a wizard starter
+  // never mentioned would otherwise replace the owner's copy in policy.yaml with a
+  // default nobody asked for (BL-048 review).
   const passedKeys = new Set(Object.keys(config));
   const { models, ...rest } = validated;
   const toPolicy: Record<string, unknown> = {};
   const toConfig: Record<string, unknown> = {};
+  // `agent_links` moved to `config.yaml` (plan §3.1), but `policy.yaml` still
+  // reads it until `0.18.0`. While the owner's copy is there it must stay there:
+  // writing the Zod-hydrated value into `config.yaml` as well puts the key in both
+  // files, and `assertNoSharedKeys` refuses that pair on the very next load. So
+  // this one key is routed by where the owner's copy actually sits, not by
+  // `POLICY_KEYS`: named by the caller it updates policy.yaml, unmentioned it is
+  // left out of both and the owner's block survives untouched.
+  const agentLinksInPolicy =
+    policyState.exists && Object.prototype.hasOwnProperty.call(policyState.raw, 'agent_links');
   for (const [key, value] of Object.entries(rest)) {
     if (value === undefined) continue;
+    if (key === 'agent_links' && agentLinksInPolicy) {
+      if (passedKeys.has(key)) toPolicy[key] = value;
+      continue;
+    }
     if (isPolicyKey(key) && policyState.exists) {
       if (!passedKeys.has(key)) continue;
       toPolicy[key] = value;

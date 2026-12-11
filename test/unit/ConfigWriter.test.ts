@@ -8,6 +8,7 @@ import { setNestedField, setTopLevel, updateConfigFile } from '../../src/config/
 import { loadConfig } from '../../src/config/ConfigLoader';
 import { testConfig } from '../support/configFixture';
 import { makeOllamaStarterConfig } from '../../src/config/StarterConfig';
+import { AgentLinksConfigSchema } from '../../src/config/agentBusSchema';
 import { applyTrustPicks } from '../../src/config/trustSwitches';
 
 vi.mock('fs', async (importOriginal) => ({
@@ -198,6 +199,63 @@ describe('writeConfigSafely against a policy.yaml it was not told about (BL-048,
     const after = fs.readFileSync(policyPath, 'utf8');
     expect(after).toContain('workspace: N:/other project');
     expect(after).toContain('search: false');
+    // `agent_links` is a config.yaml key now (plan §3.1), but the owner's copy is
+    // still in policy.yaml until 0.18.0 — so the hydrated default must not be
+    // written into config.yaml beside it either, or the next load refuses the pair.
+    expect(fs.readFileSync(configPath, 'utf8')).not.toContain('agent_links');
+  });
+
+  // Plan §3.1: `agent_links` moved to `config.yaml`, and `policy.yaml` still reads
+  // it until 0.18.0. The danger is not the read — it is a write that puts the key
+  // in both files, because `assertNoSharedKeys` refuses that pair on the very next
+  // load, and the writer must never produce a config the loader would reject.
+  it('does not duplicate agent_links into config.yaml while policy.yaml holds it', () => {
+    fs.writeFileSync(
+      policyPath,
+      ['agent_links:', '  open_panel: never', '  headless_timeout_ms: 600000', ''].join('\n'),
+    );
+    fs.writeFileSync(configPath, CONFIG_WITH_MODEL);
+    const without = testConfig({
+      models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
+      active_model: 'm',
+      llama_server: {},
+    });
+    Reflect.deleteProperty(without, 'agent_links');
+    writeConfigSafely(configPath, without, { policyPath });
+    expect(fs.readFileSync(configPath, 'utf8')).not.toContain('agent_links');
+    expect(parseYaml(fs.readFileSync(policyPath, 'utf8'))).toMatchObject({
+      agent_links: { open_panel: 'never', headless_timeout_ms: 600000 },
+    });
+    // The pair still loads, and the owner's value is the one that wins.
+    expect(loadConfig(directory, { policyPath }).agent_links.open_panel).toBe('never');
+  });
+
+  it('routes an agent_links the caller really passed to the policy.yaml that holds it', () => {
+    fs.writeFileSync(policyPath, ['agent_links:', '  open_panel: never', ''].join('\n'));
+    fs.writeFileSync(configPath, CONFIG_WITH_MODEL);
+    const explicit = {
+      ...ollamaConfig,
+      agent_links: AgentLinksConfigSchema.parse({ open_panel: 'every_ask' }),
+    };
+    writeConfigSafely(configPath, explicit, { policyPath });
+    expect(fs.readFileSync(configPath, 'utf8')).not.toContain('agent_links');
+    expect(parseYaml(fs.readFileSync(policyPath, 'utf8'))).toMatchObject({
+      agent_links: { open_panel: 'every_ask' },
+    });
+    expect(loadConfig(directory, { policyPath }).agent_links.open_panel).toBe('every_ask');
+  });
+
+  it('writes agent_links into config.yaml once policy.yaml no longer holds it', () => {
+    // The grace only covers an owner whose copy is still in the old file. A policy
+    // file that does not name the key leaves `config.yaml` as the only home, so a
+    // whole-object write puts it there.
+    fs.writeFileSync(policyPath, 'permissions:\n  fs:\n    write: true\n');
+    fs.writeFileSync(configPath, CONFIG_WITH_MODEL);
+    writeConfigSafely(configPath, ollamaConfig, { policyPath });
+    expect(parseYaml(fs.readFileSync(configPath, 'utf8'))).toMatchObject({
+      agent_links: { open_panel: 'every_ask' },
+    });
+    expect(fs.readFileSync(policyPath, 'utf8')).not.toContain('agent_links');
   });
 
   it('keeps the owner agent_links through the first-run wizard chain (BL-048)', () => {

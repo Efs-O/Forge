@@ -184,10 +184,51 @@ permissions:
   it('refuses a leftover clanker policy key with the removed-key error', () => {
     const { configDir, policyPath } = pair(BASE_CONFIG, 'clanker: {}\n');
     const accepted =
-      'permissions, approvals, fetch, exec, browser, search, image_search, agent_bus, agent_bridge, agent_links, control_server, cloud_relay, model_starter, remote, jobs, mcp_servers, extra_file_roots, templates_dir, llama_server, ollama, image_generation, voice, engines, model_hosts';
+      'permissions, approvals, fetch, exec, browser, search, image_search, agent_bus, agent_bridge, control_server, cloud_relay, model_starter, remote, jobs, mcp_servers, extra_file_roots, templates_dir, llama_server, ollama, image_generation, voice, engines, model_hosts';
     expect(() => loadConfig(configDir, { policyPath })).toThrow(
       `Forge: policy.yaml has "clanker", which policy.yaml accepts only: ${accepted} (${policyPath}).`,
     );
+  });
+
+  // Plan §3.1: `agent_links` has no security surface, so `config.yaml` is its
+  // canonical home — but an owner whose policy.yaml still holds it must not have
+  // their chat stopped by an upgrade. The grace lasts until 0.18.0.
+  it('loads agent_links from policy.yaml with a deprecation warning, not a refusal', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const { configDir, policyPath } = pair(
+        BASE_CONFIG,
+        'agent_links:\n  headless_timeout_ms: 600000\n',
+      );
+      const config = loadConfig(configDir, { policyPath });
+      expect(config.agent_links.headless_timeout_ms).toBe(600000);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('agent_links'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('config.yaml'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('0.18.0'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(policyPath));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('refuses agent_links in both files, like every other shared key', () => {
+    const { configDir, policyPath } = pair(
+      `${BASE_CONFIG}agent_links:\n  open_panel: never\n`,
+      'agent_links:\n  open_panel: every_ask\n',
+    );
+    expect(() => loadConfig(configDir, { policyPath })).toThrow(
+      /"agent_links" in both config\.yaml/,
+    );
+  });
+
+  it('accepts agent_links in config.yaml while policy.yaml exists and holds none', () => {
+    // The new home. `assertConfigFileKeys` no longer counts the key as a policy
+    // block, so an empty policy file does not push it back out of config.yaml.
+    const { configDir, policyPath } = pair(
+      `${BASE_CONFIG}agent_links:\n  open_panel: never\n`,
+      '# the owner made this file, and it is empty\n',
+    );
+    expect(loadConfig(configDir, { policyPath }).agent_links.open_panel).toBe('never');
   });
 
   it('still accepts a policy key from config.yaml while there is no policy file', () => {

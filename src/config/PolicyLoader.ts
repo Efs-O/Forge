@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { parse as parseYaml } from 'yaml';
 import {
+  POLICY_GRACE_KEYS,
   POLICY_KEYS,
   SHARED_ANCHOR_KEY,
   PolicyConfigSchema,
@@ -102,15 +103,46 @@ function hasNonCommentText(text: string): boolean {
  * mis-placed block still validates — ForgeConfigSchema accepts every key — and
  * the owner gets a config that works while reading as if the agent could edit
  * that key, which is the mistake this whole split exists to prevent.
+ *
+ * One exception, until `0.18.0`: a key in `POLICY_GRACE_KEYS` warns instead of
+ * throwing, so a Forge upgrade cannot be the thing that stops somebody's chat.
+ * `assertNoSharedKeys` below still refuses such a key in both files at once.
  */
 export function assertPolicyKeys(state: YamlFileState): void {
   for (const key of Object.keys(state.raw)) {
     if (key === SHARED_ANCHOR_KEY || isPolicyKey(key)) continue;
+    const removal = POLICY_GRACE_KEYS[key];
+    if (removal !== undefined) {
+      warnPolicyGrace(key, removal, state.path);
+      continue;
+    }
     const where = isConfigOnlyKey(key)
       ? `it belongs in config.yaml, the file an agent may edit`
       : `policy.yaml accepts only: ${policyKeyList().join(', ')}`;
     throw new Error(`Forge: policy.yaml has "${key}", which ${where} (${state.path}).`);
   }
+}
+
+/** One notice per key and file per process: `loadConfig` runs on every save, and
+ *  a deprecation line repeated at every keystroke is noise that buries the one
+ *  warning that does mean something. */
+const warnedGraceKeys = new Set<string>();
+
+function warnPolicyGrace(key: string, removal: string, policyPath: string): void {
+  const seen = `${key}@${policyPath}`;
+  if (warnedGraceKeys.has(seen)) return;
+  warnedGraceKeys.add(seen);
+  // `PolicyLoader.ts` imports no VS Code on purpose (a node caller and the CLI
+  // read the policy through it), so the extension's output channel and toast are
+  // not reachable from here. stderr is the one channel both kinds of caller see.
+  // eslint-disable-next-line no-console -- Deprecation notice, no VS Code channel in a VS Code-free module.
+  console.warn(
+    `Forge: policy.yaml holds "${key}", which now belongs in config.yaml — the block\n` +
+      `names no program and gates no tool, so an agent may edit it. Forge still reads it\n` +
+      `from here until ${removal}, when this grace is removed and the key becomes an\n` +
+      `error here. Move the block into config.yaml yourself (the migration command no\n` +
+      `longer moves it out of policy.yaml).\n(${policyPath})`,
+  );
 }
 
 /** Validate the VALUES of the policy blocks. The keys are checked first by

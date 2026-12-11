@@ -23,7 +23,6 @@ export const POLICY_KEYS = [
   'image_search',
   'agent_bus',
   'agent_bridge',
-  'agent_links',
   'control_server',
   'cloud_relay',
   'model_starter',
@@ -45,6 +44,20 @@ export const POLICY_KEYS = [
  *  — Zod strips it, and `config.yaml`'s copy is the one the wizard maintains. */
 export const SHARED_ANCHOR_KEY = 'x_shared';
 
+/** Keys `policy.yaml` still reads, but only until the version named here. Each
+ *  one has since moved to `config.yaml`, and an owner whose file still holds it
+ *  gets a deprecation warning instead of a load that refuses — the point of the
+ *  grace is that a Forge upgrade cannot be the thing that stops somebody's chat.
+ *
+ *  `agent_links` (plan §3.1): it names no program, binds no port and gates no
+ *  tool, so it was never a policy block in the first place. `assertNoSharedKeys`
+ *  still refuses it in BOTH files, so the grace cannot make the read order pick
+ *  a winner. Delete this row, the matching `PolicyConfigSchema` field and the
+ *  warning branch in `PolicyLoader.assertPolicyKeys` in `0.18.0`. */
+export const POLICY_GRACE_KEYS: Readonly<Record<string, string>> = {
+  agent_links: '0.18.0',
+};
+
 export const PolicyConfigSchema = z.object({
   permissions: ForgeConfigShape.permissions,
   approvals: ForgeConfigShape.approvals,
@@ -55,6 +68,9 @@ export const PolicyConfigSchema = z.object({
   image_search: ForgeConfigShape.image_search,
   agent_bus: ForgeConfigShape.agent_bus,
   agent_bridge: ForgeConfigShape.agent_bridge,
+  // Not in `POLICY_KEYS` any more, but kept here so a `policy.yaml` that still
+  // holds the block is VALIDATED rather than silently stripped while the grace in
+  // `POLICY_GRACE_KEYS` is in force. Delete with the grace row in `0.18.0`.
   agent_links: ForgeConfigShape.agent_links,
   control_server: ForgeConfigShape.control_server,
   cloud_relay: ForgeConfigShape.cloud_relay,
