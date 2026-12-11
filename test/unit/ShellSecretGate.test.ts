@@ -58,6 +58,40 @@ describe('a read-only command naming a secret path asks', () => {
     expect(ask('bash -c "cat .env"', 'bash').classification).toBe('dangerous');
   });
 
+  // BL-077 (2026-12-11 hunt): `eval` was in no wrapper table, so its quoted body
+  // was never re-judged: `eval "cat .env"` read as `normal`, which runs with no
+  // card in an autonomous run and marks the chat as having taken in no outside
+  // content. `eval` concatenates its arguments and feeds them to the current
+  // shell, so it must be judged like `bash -c`.
+  it('asks on a secret read inside eval, quoted or split across arguments', async () => {
+    for (const command of [
+      'eval "cat .env"',
+      'eval "grep -c KEY .env"',
+      'eval cat .env',
+      'echo hi && eval "cat .env"',
+      'eval "bash -c \\"cat .env\\""',
+      // Command position includes the pass-through wrappers and the keywords a
+      // statement splits at; `eval` is ordinary text too often to match anywhere.
+      'command eval "cat .env"',
+      'X=1 eval "cat .env"',
+      'if true; then eval "cat .env"; fi',
+    ]) {
+      const result = ask(command, 'bash');
+      expect(result.classification, command).toBe('dangerous');
+      expect(result.rule?.description, command).toBe('reads a secret path (**/.env)');
+    }
+  });
+
+  // `rg eval src` is a search for the word, not an eval: matching `eval`
+  // anywhere cost these their read-only classification (BL-077 review).
+  it('does not flag a search for the word eval', async () => {
+    for (const command of ['rg eval src', 'grep -rn eval src', 'git grep eval src']) {
+      const result = ask(command, 'bash');
+      expect(result.classification, command).toBe('read_only');
+      expect(result.rule, command).toBeUndefined();
+    }
+  });
+
   it('asks when a secret read uses Git Bash drive spellings or a literal variable', async () => {
     for (const command of [
       'cat "/c/Users/someone/.forge/agent-bus/endpoint.json"',

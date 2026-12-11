@@ -220,15 +220,6 @@ function isPwshCommandOption(token: string): boolean {
     name === 'cwa' || name === 'commandwithargs' || (name.length > 0 && 'command'.startsWith(name))
   );
 }
-const INTERPRETERS = new Map([
-  ['python', new Set(['-c'])],
-  ['python2', new Set(['-c'])],
-  ['python3', new Set(['-c'])],
-  ['node', new Set(['-e', '--eval'])],
-  ['perl', new Set(['-e'])],
-  ['ruby', new Set(['-e'])],
-]);
-
 function extractPosixShellCommand(
   statement: readonly string[],
   index: number,
@@ -292,6 +283,67 @@ function extractXargsCommand(
     : undefined;
 }
 
+/** Tokens that may stand before a command without taking it out of command
+ *  position: the wrappers that pass the command through, and the shell keywords
+ *  a statement splits at. */
+const COMMAND_PREFIX_TOKENS = new Set([
+  'command',
+  'builtin',
+  'time',
+  '!',
+  '{',
+  'if',
+  'then',
+  'else',
+  'elif',
+  'while',
+  'until',
+  'do',
+]);
+
+/** True when this position starts the statement's command: everything before it
+ *  is an assignment or one of those tokens. `eval` is ordinary text too often to
+ *  match anywhere (`rg eval src` is a search for the word, not an eval). */
+function inCommandPosition(statement: readonly string[], index: number): boolean {
+  return statement
+    .slice(0, index)
+    .every(
+      (token) =>
+        /^[A-Za-z_][A-Za-z0-9_]*=/u.test(token) || COMMAND_PREFIX_TOKENS.has(token.toLowerCase()),
+    );
+}
+
+/** `eval` concatenates its arguments and feeds them to the current shell, so
+ *  they are shell text exactly like `sh -c`'s argument (BL-077). */
+function extractEvalCommand(
+  statement: readonly string[],
+  index: number,
+): NestedShellCommand | undefined {
+  const value = statement.slice(index + 1).join(' ');
+  return value.trim() ? { command: value, shell: 'bash' } : undefined;
+}
+
+/** The shell command string this argv position passes to another shell, if any.
+ *  Python, Node, Perl and Ruby source is not shell syntax and is never scanned. */
+function nestedCommandAt(
+  statement: readonly string[],
+  index: number,
+  program: string,
+): NestedShellCommand | undefined {
+  if (POSIX_SHELLS.has(program)) return extractPosixShellCommand(statement, index);
+  if (program === 'pwsh' || program === 'powershell')
+    return extractPwshCommand(statement, index, program);
+  if (program === 'cmd') {
+    const switchIndex = statement.findIndex(
+      (token, arg) => arg > index && /^\/[ck]$/iu.test(token),
+    );
+    const value = switchIndex >= 0 ? statement[switchIndex + 1] : undefined;
+    return value ? { command: value, shell: 'bash' } : undefined;
+  }
+  if (program === 'xargs') return extractXargsCommand(statement, index);
+  return undefined;
+}
+
 /** Find shell command strings passed as argv values; interpreter source is deliberately excluded. */
 export function extractCommandStrings(
   statements: readonly (readonly string[])[],
@@ -306,24 +358,15 @@ export function extractCommandStrings(
         if (value) found.push({ command: value, shell: 'bash' });
         break;
       }
-      if (POSIX_SHELLS.has(program)) {
-        const nested = extractPosixShellCommand(statement, index);
+      if (program === 'eval' && inCommandPosition(statement, index)) {
+        const nested = extractEvalCommand(statement, index);
         if (nested) found.push(nested);
-      } else if (program === 'pwsh' || program === 'powershell') {
-        const nested = extractPwshCommand(statement, index, program);
-        if (nested) found.push(nested);
-      } else if (program === 'cmd') {
-        const switchIndex = statement.findIndex(
-          (token, arg) => arg > index && /^\/[ck]$/iu.test(token),
-        );
-        const value = switchIndex >= 0 ? statement[switchIndex + 1] : undefined;
-        if (value) found.push({ command: value, shell: 'bash' });
-      } else if (program === 'xargs') {
-        const nested = extractXargsCommand(statement, index);
-        if (nested) found.push(nested);
-      } else if (INTERPRETERS.has(program)) {
-        // Python/Node/Perl/Ruby code is not shell syntax and must not be substring-scanned.
+        // The nested pass re-reads everything after `eval`, so scanning the same
+        // statement again would classify every suffix once more (BL-077).
+        break;
       }
+      const nested = nestedCommandAt(statement, index, program);
+      if (nested) found.push(nested);
     }
   }
   return found;
