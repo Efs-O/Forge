@@ -134,41 +134,74 @@ export function pathStrictlyInsideFolder(
   );
 }
 
+/** The folder that holds `normalizedPath`, cut at the last separator. A bare
+ *  drive (`d:`) is its own holder, and `/a` lives in `/`. */
+function parentFolderOf(normalizedPath: string): string {
+  const at = normalizedPath.lastIndexOf('/');
+  if (at < 0) return normalizedPath;
+  if (at === 0) return '/';
+  return normalizedPath.slice(0, at);
+}
+
+/** The folder that holds both `left` and `right`, compared segment by segment so
+ *  a shared run of characters is never mistaken for a shared folder. `undefined`
+ *  when they sit on different drives. */
+function commonAncestorOfFolders(left: string, right: string): string | undefined {
+  const leftSegments = left.split('/');
+  const rightSegments = right.split('/');
+  if (leftSegments[0] !== rightSegments[0]) return undefined;
+  const shared: string[] = [];
+  const limit = Math.min(leftSegments.length, rightSegments.length);
+  for (let index = 0; index < limit; index += 1) {
+    const segment = leftSegments[index];
+    if (segment !== rightSegments[index]) break;
+    shared.push(segment);
+  }
+  const joined = shared.join('/');
+  return joined.length === 0 ? '/' : joined;
+}
+
 /**
  * The narrowest folder that contains every path, which is the folder the card
- * names: for one target its parent, for several their shared parent.
+ * names: for one target its parent, for several the folder they all sit inside.
  *
- * Cut at a separator boundary, never at a run of shared characters: two siblings
- * under different folders share the characters `D:/Down` and have no folder in
- * common, so this returns the drive root, which `validateRuleKey` refuses for
- * `rdelete:` rather than inventing a folder nobody typed.
+ * Every path is reduced to the folder that holds it first, and those folders are
+ * then compared segment by segment. Reducing first is what makes one target and
+ * several agree: the earlier version compared the paths and then cut one segment
+ * off the common prefix, which was right for a single target and one level too
+ * wide for several in one folder — `['D:/a/b/c1', 'D:/a/b/c2']` answered `D:/a`,
+ * so an always-click on a two-target delete stored consent for the whole of
+ * `D:/a` and every later delete under it ran with no card (BL-081).
+ *
+ * Comparing segments, not characters, is what keeps two siblings under different
+ * folders from sharing the characters `D:/Down`: they have no folder in common,
+ * so this answers nothing and the card keeps asking. The same happens when the
+ * only folder several targets share is a whole disk: `rdelete:` refuses a root
+ * key, but `write:` and `secret:` do not, so naming `D:/` would store consent for
+ * the entire drive from one click.
  */
 export function commonFolderOf(
   paths: readonly string[],
   ctx: ApprovalKeyContext,
 ): string | undefined {
-  const normalized: string[] = [];
+  const holders: string[] = [];
   for (const value of paths) {
     const resolved = keyPathOf(value, ctx);
     if (!resolved) return undefined;
-    normalized.push(resolved);
+    holders.push(parentFolderOf(resolved));
   }
-  if (normalized.length === 0) return undefined;
-  let prefix = normalized[0];
-  for (const value of normalized.slice(1)) {
-    let index = 0;
-    while (index < prefix.length && index < value.length && prefix[index] === value[index])
-      index += 1;
-    const boundary = prefix.slice(0, index).lastIndexOf('/');
-    if (boundary < 0) return undefined; // different drives, or no folder in common
-    prefix = prefix.slice(0, boundary);
+  if (holders.length === 0) return undefined;
+  let folder = holders[0];
+  for (const other of holders.slice(1)) {
+    const next = commonAncestorOfFolders(folder, other);
+    if (next === undefined) return undefined;
+    folder = next;
   }
-  // The last segment is a target, not the folder that holds all of them.
-  const parent = prefix.lastIndexOf('/');
-  if (parent < 0) return undefined;
-  const folder = prefix.slice(0, parent);
-  if (folder.length === 0) return '/';
-  return /^[a-z]:$/iu.test(folder) ? `${folder}/` : folder;
+  const answer = /^[a-z]:$/iu.test(folder) ? `${folder}/` : folder;
+  // One target may name a disk root (its parent is genuinely `D:/`), but for two
+  // or more the only thing shared is the whole disk: consent nobody typed.
+  if (holders.length > 1 && isDriveOrOsRoot(answer)) return undefined;
+  return answer;
 }
 
 /** The narrowest `extra_file_roots` entry that holds every path: the owner
