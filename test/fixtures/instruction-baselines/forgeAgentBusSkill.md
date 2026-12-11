@@ -72,6 +72,8 @@ work go to the chat you already have (`say` without `--new`); `--new` is for a n
 lane or when the user asks. A slow or stalled turn is a reason to `steer`, not to
 start over. Keep routine messages short: once the target and the route are known,
 send and wait. Report the reply you read back, not the receipt the send printed.
+Other agents may be working in this same folder: run `who` before you edit, see
+what else is open here, and agree who owns which file.
 
 **Relaying to another agent.** Before `send` to Codex, Copilot or Claude, check
 `who` and the links of the chat you mean. Never retry a failed relay through the
@@ -173,12 +175,12 @@ Approval rules and permission settings are two different things.
   minutes, and a config with no such key still waits forever.
 
 The settings that say what an agent may do live in `~/.forge/policy.yaml`, and no
-agent tool can write that file. A policy key left in the config file — or a model
-entry naming its own `start_command` — makes Forge refuse to load the config;
-moving them is the user's command, **Forge: Move security settings to
-policy.yaml**, not yours. `agent_bus: { enabled: false }` in the config is what
-stops agents from messaging Forge; `control_server.enabled` is what the client
-connects to.
+agent tool can write that file. Once that file exists, a policy key left in the
+config file — or a model entry naming its own `start_command` — makes Forge refuse
+to load the config; moving them is the user's command, **Forge: Move security
+settings to policy.yaml**, not yours. `agent_bus: { enabled: false }` in the config
+is what stops agents from messaging Forge; `control_server.enabled` is what the
+client connects to.
 
 Workspace memories are editable files in
 `~/.forge/memories/<workspace-folder>-<workspace-id>/`; a change there takes

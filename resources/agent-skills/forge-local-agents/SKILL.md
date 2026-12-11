@@ -119,8 +119,8 @@ with the edit tool, never `git checkout`, `stash` or `reset`.
   network addresses.
 - Naming files in a commit takes their whole working-tree content, so read the
   diff first: another agent's edits land as yours.
-- A test that creates a git repository sets its own name and email inside it —
-  environment variables alone do not reach child git processes.
+- A test that creates a git repository sets `user.name` and `user.email` inside
+  it: `GIT_AUTHOR_*` alone is not enough, and a runner may have no global identity.
 
 ## Engines and models
 
@@ -129,8 +129,8 @@ with the edit tool, never `git checkout`, `stash` or `reset`.
 - Never start an engine as a child of your own tool call: it dies with the call.
   Let Forge start it.
 - Before loading a model other than the one chosen for you, read its cost and
-  graphics card from the target list, tell the user which model it is and whether
-  it unloads the chat model, then load it.
+  whether it needs the GPU from the target list, tell the user which model it is
+  and whether it unloads the chat model, then load it.
 - Loading another model, or editing the live config, ends the chat's own turn.
 - A watcher beside a long GPU job wakes a turn that loads the chat model back
   over it: launch the job, end your turn, and arm the watcher only after its
@@ -141,7 +141,7 @@ with the edit tool, never `git checkout`, `stash` or `reset`.
   check can be hours stale. Stop only a process whose command line you have seen.
 - Stopping a launcher can leave the engine or agent it started running: read the
   process list before you relaunch, or two serve at once.
-- Changing the tool list or model servers mid-chat makes a local engine re-read
+- Changing the tool list or model servers mid-chat can make a local engine re-read
   the whole prompt: a full turn.
 - On Windows an engine can die while loading with memory to spare: the commit
   limit is reached, so the fix is the page file, not the GPU.

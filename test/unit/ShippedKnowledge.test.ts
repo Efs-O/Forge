@@ -94,7 +94,7 @@ const PLAN_PINS: Pin[] = [
   {
     row: 'A34',
     file: LOCAL_AGENTS,
-    phrase: 'read its cost and graphics card from the target list',
+    phrase: 'read its cost and whether it needs the GPU',
   },
   {
     row: 'A35',
@@ -129,7 +129,11 @@ const PLAN_PINS: Pin[] = [
     file: LOCAL_AGENTS,
     phrase: 'Naming files in a commit takes their whole working-tree content',
   },
-  { row: 'A44', file: LOCAL_AGENTS, phrase: 'sets its own name and email inside it' },
+  {
+    row: 'A44',
+    file: LOCAL_AGENTS,
+    phrase: '`GIT_AUTHOR_*` alone is not enough, and a runner may have no global identity',
+  },
   { row: 'B1', file: STARTER, phrase: 'when you do switch approach, say so first' },
   { row: 'B2', file: STARTER, phrase: 'A new export needs a caller in the same commit' },
   { row: 'B3', file: STARTER, phrase: 'A tool call cut off mid-write is not a failure' },
@@ -172,6 +176,10 @@ const MAP_PINS: Pin[] = [
     file: BUS_SKILL,
     phrase: 'For `copilot` there is more - also turn off its built-in MCP servers',
   },
+  // The note sentence lane 2 deletes ("that means agents other than you can act
+  // in this workspace") has to land somewhere before the note shrinks: the bus
+  // skill is where a CLI agent reads it, together with the verb that shows who.
+  { row: 'note395', file: BUS_SKILL, phrase: 'Other agents may be working in this same folder' },
 ];
 
 const PINS: Pin[] = [...PLAN_PINS, ...MAP_PINS];
