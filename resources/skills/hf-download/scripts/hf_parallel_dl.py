@@ -1,16 +1,17 @@
 """Fast Hugging Face downloads: each large file is split into parallel HTTP range requests.
 
-Why: on this PC one HF connection gets ~2 MB/s, `hf download` uses one connection per file, and the hf_xet path
-has stalled at 0 bytes. 12 range connections fetched an 8 GB file in 77 s (~104 MB/s) on 2026-10-24.
+Why: one connection to the Hub can be slow, `hf download` uses one connection per file, and the hf_xet path can
+stall at 0 bytes. Splitting a large file into HTTP range requests and fetching them at once is usually several
+times faster than one connection.
 
 Every file is checked when it is done: LFS files against the SHA-256 that the Hub publishes for them, small (git)
 files against their git blob SHA-1. A stopped download resumes: rerun the same command.
 
 Examples:
-  python N:\\models\\tools\\hf_parallel_dl.py ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-GGUF ^
-      DeepSeek-V4.1-Flash-Engram-IQ4_NL.gguf --dest N:\\models\\DeepSeek
-  python N:\\models\\tools\\hf_parallel_dl.py unsloth/Some-GGUF --include "Q4_K_M/*.gguf" --dest N:\\models\\Some --flat
-  python N:\\models\\tools\\hf_parallel_dl.py org/repo file.gguf --dest D:\\x --revision 0123abc --sha256 file.gguf=<hex>
+  python D:\\tools\\hf_parallel_dl.py org/repo some-file.gguf ^
+      another-file.gguf --dest D:\\models\\some-repo
+  python D:\\tools\\hf_parallel_dl.py org/repo --include "Q4_K_M/*.gguf" --dest D:\\models\\some-repo --flat
+  python D:\\tools\\hf_parallel_dl.py org/repo file.gguf --dest E:\\x --revision 0123abc --sha256 file.gguf=<hex>
 
 Standard library only. Token (optional, raises the Hub's rate limits): HF_TOKEN, else %HF_HOME%\\token, else
 ~/.cache/huggingface/token. The token is sent to huggingface.co only, never to the CDN it redirects to.

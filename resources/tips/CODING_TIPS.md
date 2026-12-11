@@ -44,7 +44,7 @@
 22. a pwsh log name with a space (`> logs/run 1.log`) → a later `Select-String -Path` says the path does not exist. no spaces in log file names; a pwsh `-notmatch '\$\RECYCLE'` → `Invalid pattern … Unrecognized escape sequence \R` (.NET has no `\R`): write `\$RECYCLE`
 23. `tail -5 a.log b.log` in Git Bash → `tail: option used in invalid context -- 5`: the old `-N` form takes one file only. write `tail -n 5`
 24. `export PATH="$APPDATA/npm:$PATH"` in Git Bash → node resolves `C:\Program Files\Git\Users\…` → MODULE_NOT_FOUND: MSYS ate the `C:`. write the POSIX form `/c/Users/<name>/AppData/Roaming/npm`
-25. `powershell -Command "… $p …"` from bash → EVERY `$var` in the body is substituted first (`$_` → `/usr/bin/bash`) → CommandNotFoundException; set `shell: "pwsh"`. paths too: `"N:\Strata\$f"` → `Could not find a part of the path 'N:\Strata\'`, write `"N:/Strata/$f"`
+25. `powershell -Command "… $p …"` from bash → EVERY `$var` in the body is substituted first (`$_` → `/usr/bin/bash`) → CommandNotFoundException; set `shell: "pwsh"`. paths too: `"D:\work\$f"` → `Could not find a part of the path 'D:\work\'`, write `"D:/work/$f"`
 
 ## GIT
 1. `git commit -- <file> -m "msg"` → git reads `-m` and the message as pathspecs after `--`. put every flag before `--`, the files last; a new file needs `git add` first
@@ -66,6 +66,8 @@
 12. `edit_file` `old_string` copied from a brief that quotes a JSDoc line with its leading ` * ` (` * endpoint gets it when…`), where that text sits mid-line on disk → refused: not found. anchor at the line's real start, or drop the ` * ` prefix and match the fragment alone
 13. a write cut off mid-file, or an edit whose last line is a `describe(` header → vitest `PARSE_ERROR Expected } but found EOF`, naming the file's own last line. read the tail back and close the block
 14. adding an import a test file already has → vitest `PARSE_ERROR Identifier x has already been declared`, a collection failure with no test run. grep the import block for the name before adding it
+15. an eslint `--fix` pass that comes back clean → the code still does not compile: lint reads one tsconfig while the build reads three. run every type check after an autofix
+16. a repo file written by PowerShell `Set-Content`/`Out-File`, or by Python's default text mode → CRLF endings land, and gitignored files keep what you wrote while git normalises tracked ones. write LF: `newline=''` with an explicit join, or the write tool
 
 ## TEST
 1. a harness that only emits calls, or a threshold measured by a script whose pair list differs from the gate's → the number certifies neither. dispatch the calls; measure with the gate's own list
@@ -100,6 +102,8 @@
 3. `fs.realpathSync.native` on a path that was deleted after it was read → throws ENOENT rather than handing the path back. catch it and carry on with the path as it came in
 4. `git rev-parse --show-toplevel` + `path.relative` from `os.tmpdir()` on Windows → tmpdir can be the 8.3 short form (`ABCDEF~1`) while git answers the long one, so the relative path is `../../..`. ask git for the relative part: `git rev-parse --show-prefix`
 5. Windows Python `glob.glob('/c/Users/<name>/.forge/sessions/*.jsonl')` → 0 matches, no error: it reads the leading `/c/` as a folder on the current drive. build the path with `os.path.expanduser('~')`
+6. a test that reads a plan or report the repository does not track → on a clean clone or a CI runner the file is absent and the test fails. skip it when the file is missing, and say that it skipped
+7. vitest run from a lower-case Windows drive letter (`d:\...` when the path is `D:\...`) → every file fails: `Vitest failed to find the current suite`. run it from the upper-case drive letter
 
 ## FORENSICS
 1. pairing calls with results → pair the `tool_calls` row with the `tool` rows that follow it, positionally; the rendered chat hides tool failures entirely
@@ -179,5 +183,5 @@
 58. `shell` · `gh api --jq` strings: `\(user.login)` → `function not defined: user/0`, `\user` → `invalid escape sequence "\u"`; keep them dot-only (`.user.login + ": " + .body`). `search/code?q=...+in:README.md` → 422 `unable to parse query`; fetch the raw file instead
 59. `message_chat` · `action:"new"` with no `model` → the worker opens on the sender's own current model (`pickWorkerModel` line 62), not a hardcoded one; a named model is config-checked before anything opens. to get a different brain, name it — and read the result's model before claiming which.
 60. `message_chat` · `model:` whose files are gone → chat opens, `turn_error` with no text, `view` says "No answers yet". Run the model's own launcher redirected to see the real reason (`server.py: tokenizer missing`) in 0.7 s
-61. `edit_file` · `replace_all: true` with a bare path as `old_string`, when that same path also sits behind a key (`"model": "N:\…"`) → only the standalone copy is replaced, the keyed one is missed. scan the file for the old string after every replace_all
+61. `edit_file` · `replace_all: true` with a bare path as `old_string`, when that same path also sits behind a key (`"model": "D:\…"`) → only the standalone copy is replaced, the keyed one is missed. scan the file for the old string after every replace_all
 62. `edit_file` · writing the live `.forge/config.yaml` mid-turn (a `shell` script writing it too) → Forge reloads its own config, so this chat's turn dies: `request interrupted by a config reload`; the edit lands anyway. verify the file, never re-run the edit

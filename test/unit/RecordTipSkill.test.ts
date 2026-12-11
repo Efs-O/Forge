@@ -47,12 +47,12 @@ const EXPECTED_SKILL_MD =
     '2. Write one line, at most 300 characters:',
     "   `what I wrote → what happened → what to write instead`, with the error's first",
     '   words copied exactly.',
-    '3. Put it under the matching heading: `## READ`, `## SEARCH`, `## EDIT`,',
-    '   `## WRITE`, `## RUN`, `## GIT`, `## TEST`, `## PATHS`, `## DELEGATE` or',
-    '   `## FORENSICS`. A mistake with a Forge tool goes under `## FORGE_TOOLS` and',
-    "   starts with the tool's name and ` · ` (`` 1. `read_file` · … ``). Number it",
-    '   after the last line in its section. Create `docs/CODING_TIPS.md` with a',
-    '   `# Coding tips` title if it does not exist.',
+    '3. Put it under the matching heading. The headings are exactly `## SEARCH`,',
+    '   `## RUN`, `## GIT`, `## EDIT`, `## TEST`, `## PATHS`, `## FORENSICS` and, for a',
+    "   mistake with a Forge tool, `## FORGE_TOOLS` (that line starts with the tool's",
+    '   name and ` · `: `` 1. `read_file` · … ``). Number it after the last line in its',
+    '   section. Create `docs/CODING_TIPS.md` with a `# Coding tips` title if it does',
+    '   not exist.',
     '4. Name the change in your final answer, so the user sees what was added.',
     '',
     'A line that reads like general advice rather than exact syntax does not belong',
@@ -62,5 +62,22 @@ const EXPECTED_SKILL_MD =
 describe('resources/skills/record-tip/SKILL.md', () => {
   it('is the recording procedure, byte for byte', () => {
     expect(fs.readFileSync(SKILL_FILE, 'utf8')).toBe(EXPECTED_SKILL_MD);
+  });
+
+  it('names exactly the sections the shipped tips table has', () => {
+    // An agent following step 3 writes the heading it was told, so a section named
+    // there that no table carries is a section nobody reads: the skill and the
+    // shipped table have to list the same ones, in the same set.
+    const shippedTable = fs.readFileSync(
+      path.resolve(__dirname, '..', '..', 'resources', 'tips', 'CODING_TIPS.md'),
+      'utf8',
+    );
+    const tableSections = [...shippedTable.matchAll(/^## ([A-Z][A-Z_]+)$/gm)].map(
+      (match) => match[1]!,
+    );
+    const skillSections = [
+      ...fs.readFileSync(SKILL_FILE, 'utf8').matchAll(/## ([A-Z][A-Z_]+)\b/g),
+    ].map((match) => match[1]!);
+    expect([...new Set(skillSections)].sort()).toEqual([...tableSections].sort());
   });
 });

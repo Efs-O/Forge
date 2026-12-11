@@ -48,9 +48,11 @@ having. Stop when every blocker and high-priority finding is closed.
 ## 3 — Isolate
 
 Split independent phases across one or two parallel lanes — never three heavy
-ones — with disjoint file ownership. One git worktree and branch per lane
-(`git worktree add -b <branch> <path> HEAD`), install its dependencies, and copy
-the gitignored plan into it. Never two editing lanes in one checkout.
+ones — with disjoint file ownership. A second worktree only when the files
+overlap, or one lane runs a full gate while another edits: separate files and a
+short edit need only agreed ownership, and a worktree there costs a checkout
+plus a second install. When you do make one: `git worktree add -b <branch>
+<path> HEAD`, install its dependencies, and copy the gitignored plan into it.
 
 ## 4 — Implement in parallel lanes
 
@@ -85,9 +87,13 @@ to the implementing lane and validate again.
 ## 6 — Rebase, then one full CI
 
 Keep history linear: rebase a lane onto the base rather than merging siblings,
-because a repo whose push check rejects merge commits rejects the merge. Then,
-with no other heavy gate running (`forge.sh who`), run the repo's full CI **once**
-in the background under its CI lock, and confirm every step exits 0.
+because a repo whose push check rejects merge commits rejects the merge. A fix to
+a commit nothing has seen yet is amended or folded into it; once it is pushed, or
+another lane has built on it, it gets its own commit — never rewrite shared
+history. Then, with no other heavy gate running (`forge.sh who`), run the repo's
+full CI **once**, in the background under its CI lock, after the last fix of the
+batch: every fix in between gets the targeted gate only. Confirm every step exits
+0.
 
 ## 7 — Land, then remove the worktrees
 
@@ -108,15 +114,22 @@ package in the background (a check that refuses to overwrite an existing
 artifact usually has an env-var escape hatch for an intentional rebuild).
 Install the artifact, tag the release, run the repo's push check, then reload
 the VS Code window that should pick it up (`forge.sh reload <me> --to <chat>`).
+After that reload, use the feature once for real before the tag is pushed: for
+an agent-facing change, only a live run shows that the new text reached the
+model, and a green suite says nothing about it.
 
 ## 9 — Push, remote CI, notify
 
 Push only when the owner asks in their own words — never inferred from "do it",
 "go", or a commit/build request. Push the branch and its tag **by name** (never
-`--all`, `--mirror` or `--no-verify`).
+`--all`, `--mirror` or `--no-verify`). Before the push, read the text that is
+going: a host name, a network address or a local path in a commit message or a
+pushed file names your machine to every reader of the repo.
 
 A GitHub Actions run registers 20–40 s after the push: pick it with
 `gh run list --json headSha`, never the top row, and poll
 `gh run view <id> --json jobs` until it ends (`--log` prints nothing while it is
-still running). For a long or unattended run, send the owner a short completion
-notice: `forge.sh notify <me> [file]`.
+still running). A failure on one platform cancels the sibling jobs, so read the
+failed logs (`gh run view <id> --log-failed`) and get every platform passing
+before you call the run done. For a long or unattended run, send the owner a
+short completion notice: `forge.sh notify <me> [file]`.

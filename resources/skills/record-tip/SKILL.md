@@ -18,12 +18,12 @@ only when the user asks for a tip to be recorded.
 2. Write one line, at most 300 characters:
    `what I wrote → what happened → what to write instead`, with the error's first
    words copied exactly.
-3. Put it under the matching heading: `## READ`, `## SEARCH`, `## EDIT`,
-   `## WRITE`, `## RUN`, `## GIT`, `## TEST`, `## PATHS`, `## DELEGATE` or
-   `## FORENSICS`. A mistake with a Forge tool goes under `## FORGE_TOOLS` and
-   starts with the tool's name and ` · ` (`` 1. `read_file` · … ``). Number it
-   after the last line in its section. Create `docs/CODING_TIPS.md` with a
-   `# Coding tips` title if it does not exist.
+3. Put it under the matching heading. The headings are exactly `## SEARCH`,
+   `## RUN`, `## GIT`, `## EDIT`, `## TEST`, `## PATHS`, `## FORENSICS` and, for a
+   mistake with a Forge tool, `## FORGE_TOOLS` (that line starts with the tool's
+   name and ` · `: `` 1. `read_file` · … ``). Number it after the last line in its
+   section. Create `docs/CODING_TIPS.md` with a `# Coding tips` title if it does
+   not exist.
 4. Name the change in your final answer, so the user sees what was added.
 
 A line that reads like general advice rather than exact syntax does not belong

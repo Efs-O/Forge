@@ -12,8 +12,8 @@ Order tried, first hit wins, and never a whole-drive search:
 
 stdout carries exactly one line - the executable path - so a shell can capture
 it. Anything worth warning about goes to stderr, and a failure prints its reason
-to stderr and exits 1. On this machine Blender may be portable and on no search
-path at all, which is why ``BLENDER`` is checked first.
+to stderr and exits 1. A portable Blender can sit on no search path at all, which
+is why ``BLENDER`` is checked first.
 
 Standard library only; it imports nothing that a Blender install provides.
 """

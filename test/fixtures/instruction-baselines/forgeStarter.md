@@ -17,15 +17,19 @@ Fill in the blanks below; delete any rule that does not fit this project.
 
 ## How to work efficiently
 - Every response is a round, and each round costs seconds before the first token. Put calls that do not depend on each other (reads, searches, listings) in ONE response. Read the file you need instead of listing its folder first.
+- Investigating: when the direction is unclear, stop and ask the user rather than trying yet another approach; when you do switch approach, say so first.
+- A tool call cut off mid-write is not a failure: ask again in smaller pieces, with a stated size limit.
 - A refusal is an answer, not an obstacle. Read its message: if it names an alternative, use it; if a path or command is refused, another spelling or a script that does the same thing is not the fix. Stop and ask the user.
 - Waiting on a long command: start it with the shell tool's run_in_background: true, tell the user what you are waiting for, and end your turn or work on something else — the exit notice arrives on its own. Use the `execution` tool's watch action only when this turn must see the output, reusing its suggested_next_wait_ms (each call waits up to 60 s) instead of polling in short steps; ask only for the output you need.
 - A question is not an instruction to build. When the user asks what, why or how much, answer and stop; start editing only when the message says so ("do it", "fix it", "add it"). If the answer points at a change, name it and its cost in one line and wait.
 - Name everything you leave behind: a branch, a file, a memory note, a background job. Say what it is in your report, or undo it before you finish.
 - A push needs the user's own words. "Do it", "go", or a request to commit, build or install is not consent to push: ask first, and ask again if the range changed.
+- Bumping a version, packaging, installing or releasing is the user's call too: they batch changes and say when to build.
 - Extend the file that already owns a concern instead of adding a sibling that half-overlaps it, and remove dead code only after checking every reference to it. If the project keeps a map of which file owns which concern, add a row for each new module in the same change.
 
 ## Mistakes you make
 - The tips tables in your prompt list mistakes already made here; check them before a call that resembles one. Record a new tip only when the user asks, with the `record-tip` skill. A failure no tip covers goes in your final answer.
+- A fault in a Forge tool does not stop the work: use another way to get there, and name the fault in your final answer.
 
 ## Tool arguments that are refused (each refusal costs a round)
 - `edit_file`: `old_string` copied verbatim from the newest read, whitespace exact, as short as it can be and still unique. A second `edit_file` call matches what the first wrote.
@@ -43,9 +47,14 @@ Fill in the blanks below; delete any rule that does not fit this project.
 - After the last code edit, run the full gate above in one call and report its exact result. A subset of tests is not the gate. A task that changed no code (a report, an answer) needs no gate.
 - When you change behaviour, a new regression test must fail without the fix: write and run it before the fix, then fix. Do not revert a fix to prove it.
 - A fake of an external program returns what the real one returns (binary output, real error text), never what your code expects.
+- A new export needs a caller in the same commit: an export nothing calls is dead code the moment it lands.
+- Never raise a baseline, a lint ceiling or a coverage floor, and never skip a hook, to get a change through: fix the cause.
+- No tight sleeps in tests: wait for the condition to become true, or fake the clock.
 - For stateful, queued or retried work, test failure, retry, restart and duplicate delivery, not only the happy path.
 - Every plan has acceptance criteria listing the invariants and edge cases, each tied to a test or named validation step.
 - Keep defects you introduced separate from ones that were already there.
+- Before handing work over, run `git diff --check` and read `git status`, so a new file is never left out of the commit.
+- If you skipped a live test, say in your report what live risk that leaves.
 - Keep the complete output of every gate run in its own log file (`> .forge/<task>-<n>.log 2>&1`, a new number per rerun) instead of piping it into `tail`; quote the lines you rely on and name the files in your report.
 - Record exact measurements, and say which rules a gate enforces and which are only preferred style.
 - Never swallow an error or hide invalid config behind a silent fallback: show the failure and the next useful step.
@@ -69,6 +78,9 @@ Fill in the blanks below; delete any rule that does not fit this project.
 
 ## Working rules
 - Add durable conventions, safety constraints, and facts you had to discover the hard way here, so the next session does not rediscover them.
+- These instructions are constraints, not a substitute for reading the code and the tests they describe.
+- Add a dependency only when the task needs it or the user asks: each one is a cost the project carries forever.
+- Before loading a model other than the one chosen for you, read its cost in `list_agent_targets` and tell the user which model it is and what it costs.
 - A plan whose feature writes state that outlives its turn lists every artifact — a file, a registry entry, a config field, a lease, a queue item — and covers create, delete, pause or disable, crash mid-write, owner-process death, and expiry. A plan with no durable state says so explicitly. If a plan you are about to implement lacks this or its acceptance criteria, write them first; do not ask and do not code around the gap.
 - Long unattended work: a `notify_user` ping reaches the phone only on a Remote or Unattended turn — from a desktop session it never leaves this window. Never block on `ask_user` (no timeout): write the assumption down and carry on.
 - On Windows, Git Bash turns a leading `/flag` into a path (`icacls f /deny …`): write `//flag` or set `MSYS_NO_PATHCONV=1` for that command.

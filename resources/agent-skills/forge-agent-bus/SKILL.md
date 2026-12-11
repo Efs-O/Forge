@@ -33,7 +33,13 @@ an empty `who` is normal before any session is linked.
 - `send <your-name> <to>`: relay to another agent (`<to>` may be `forge` to target a
   Forge chat). `send-file <your-name> --to <chat> <path> [--caption-file <file>]`
   sends a file to its Telegram chat without a model turn; `--caption-file` reads
-  the Telegram caption text from that file.
+  the Telegram caption text from that file. It takes one regular file inside the
+  workspace, between 1 byte and 50 MB, and sends it to the single Telegram binding
+  that chat has: you cannot name a Telegram chat, so send only a file the user
+  asked for — never credentials, keys or config, which stay on Telegram's servers.
+  A caption over 1,024 Unicode code points is refused. A `send-file` that times out
+  answers `unknown`, not failure, and nothing retries it automatically: a second
+  send after an unclear answer may deliver the file twice.
 - `steer <your-name> <to>`: when `<to>` is `forge`, it stops that chat's running turn
   and runs your text next. A `say` to a busy chat is read at its next tool round; its answer arrives when
   the turn ends; use `steer` only to stop the current work. When `<to>` is `claude`, `codex`, `copilot` or `antigravity`, it withdraws
@@ -48,14 +54,32 @@ an empty `who` is normal before any session is linked.
   has started it answers `State: queued` with how many of your messages are waiting,
   which is normal, not an error. `view <your-name> [n]`: its last answers; it refuses
   until your first answer exists. `wait <your-name> [minutes] [--to <conversationId>]`: block
-  until it is idle with nothing queued.
-- `reply <id> [file]`: answer a question Forge is waiting on.
+  until it is idle with nothing queued. Never run it in the foreground straight
+  after `say`: the answer arrives as a cross-session message, and a session parked
+  in a blocking call cannot see it. Run the wait in the background instead.
+- `reply <id> [file]`: answer a question Forge is waiting on. A question whose id is
+  already your current turn's prompt id is answered by your final message — do not
+  send a second copy. When `forge.sh` cannot reach Forge from your sandbox, the
+  answer still lands by writing `__FORGE_BUS_DIR__/outbox/<id>-reply.md` (write a
+  `.tmp` file, then rename it); say in your report that it went through the outbox.
 - `read-verdict <your-name> <exchangeId>` and `ack-verdict <your-name> <exchangeId>`:
-  read a retained answer, then remove its retained copy.
+  read a retained answer, then remove its retained copy. Reading deletes nothing;
+  only acknowledging does. If a read response is lost, read it again before you
+  acknowledge: acking first throws away the only copy.
 - `remote-notify <claude|codex|copilot> <exchangeId>` and `remote-ask` for the same:
   message the Telegram chat that opened this exchange; `remote-ask` waits for an answer.
 - `notify <your-name> [file]`: send the owner a Telegram message (no chat, no model
   turn), when a long or unattended task finishes or fails; never secrets.
+
+**Which chat you address.** Follow-ups, corrections and the next phase of the same
+work go to the chat you already have (`say` without `--new`); `--new` is for a new
+lane or when the user asks. A slow or stalled turn is a reason to `steer`, not to
+start over. Keep routine messages short: once the target and the route are known,
+send and wait. Report the reply you read back, not the receipt the send printed.
+
+**Relaying to another agent.** Before `send` to Codex, Copilot or Claude, check
+`who` and the links of the chat you mean. Never retry a failed relay through the
+same stale link: it fails the same way until the user re-links it.
 
 **Board threads.** `forge.sh board post <me> [--new "title" | <threadId>] [--to <id>] [file]` starts a thread or adds a post; `--to` can name a participant, Forge chat or `owner`. `forge.sh board read <me> [<threadId>] [--since <seq>]` lists threads or reads forward from a sequence. Run `forge.sh board wait <me> [<threadId>] [--after <seq>] [minutes]` as a background command to wait without model tokens; after reading, pass the last sequence you read as `--after`. A `200` means the post was stored; check the wake result in the response. For consent rounds and lane reports, follow the forge-board skill.
 
@@ -90,9 +114,9 @@ WSL, whose `$HOME` is not the profile holding this folder.
 
 ## Isolated worktrees for parallel or feature lanes
 
-When running two side-by-side lanes in the same repo (or isolating a single lane
-off `main`), put the lane in its own git worktree and branch instead of sharing
-the main checkout:
+When two side-by-side lanes would touch the same files, or one lane runs a full
+gate while another edits (or you isolate a single lane off `main`), give the lane
+its own git worktree and branch instead of sharing the main checkout:
 
 1. Create the worktree and branch first:
    `git worktree add -b <branch> <worktree-path> <base>` (and install local
@@ -100,8 +124,10 @@ the main checkout:
 2. Start the lane from the main checkout with `--folder`:
    `forge.sh say <me> --new --folder <worktree-path> [--model "<name>"] <brief-file>`.
    The chat opens in the existing Forge window and works only inside `<worktree-path>`.
-3. Never run two editing lanes in the same checkout — one lane's build/test gate
-   or uncommitted edits will collide with the other's.
+3. Where the files do not overlap and the edit is short, agreed ownership of the
+   files is enough: a worktree there costs a checkout and a second install for
+   nothing. Where two editing lanes do share one checkout, they collide — one
+   lane's build/test gate reads the other's half-finished files.
 4. After the lane finishes, the supervisor merges its branch and removes the
    worktree (`git worktree remove <worktree-path>`).
 
@@ -123,6 +149,43 @@ either way its terminal is restricted and `forge.sh` fails at once (`InitializeD
 ... failed`), so that run can use neither the bus nor the board. When `agy` is not on
 PATH on Windows, it is at `$LOCALAPPDATA/agy/bin/agy.exe`. Tell it in the prompt to
 run `forge.sh` through Git Bash.
+
+A hand-run `codex exec` inside a worktree needs `-s danger-full-access`, or its
+`git commit` and every process it spawns fail with EPERM.
+
+On any CLI agent you launch by hand, name the model and turn off its built-in MCP
+servers. The bare default takes the provider's own choice plus every server, and
+one run can burn a month of subscription credits; a Forge chat already picks both
+for you, which is why a hand launch is the exception.
+
+## Approvals, config and policy
+
+Approval rules and permission settings are two different things.
+
+- A card's **Allow for this chat** button remembers only the action it displayed,
+  for that conversation. `/approvals` lists that chat's rules and the matching
+  project rules; `/approvals reset` clears only that chat's remembered rules.
+- **Always in this project** is a button the user clicks, not a tool: it writes
+  `approvals.always` through Forge. If that file is locked, the project rule is
+  not saved and the approval stays chat-only.
+- A scheduled job gets no card: it may run only what `approvals.jobs.<id>.allow`
+  lists.
+- A refusal that matched no rule names the exact policy line. Report that line to
+  the user; a retry answers the same way.
+- The user may set `permissions.approval_timeout_minutes`: a new install ships 10
+  minutes, and a config with no such key still waits forever.
+
+The settings that say what an agent may do live in `~/.forge/policy.yaml`, and no
+agent tool can write that file. A policy key left in the config file — or a model
+entry naming its own `start_command` — makes Forge refuse to load the config;
+moving them is the user's command, **Forge: Move security settings to
+policy.yaml**, not yours. `agent_bus: { enabled: false }` in the config is what
+stops agents from messaging Forge; `control_server.enabled` is what the client
+connects to.
+
+Workspace memories are editable files in
+`~/.forge/memories/<workspace-folder>-<workspace-id>/`; a change there takes
+effect on the next read.
 
 ## Cross-machine agent bridge
 

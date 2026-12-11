@@ -5,10 +5,10 @@ description: Download models or datasets from Hugging Face fast (parallel ranged
 
 # hf-download
 
-One Hugging Face connection is slow — about 2 MB/s measured on 2026-10-24, and
-`hf download` opens one connection per file. `scripts/hf_parallel_dl.py` splits
-each file of 64 MiB or more into parallel HTTP range requests and reaches
-80-104 MB/s. It uses the Python standard library only, so any `python` runs it,
+One Hugging Face connection can be slow, and `hf download` opens one connection
+per file. `scripts/hf_parallel_dl.py` splits each file of 64 MiB or more into
+parallel HTTP range requests, which is usually several times faster than a single
+connection. It uses the Python standard library only, so any `python` runs it,
 and it needs no Forge window open.
 
 Run the script by its absolute path: the scripts are in `scripts/` relative to the folder

@@ -111,7 +111,17 @@ describe('ensureForgeInstructionsFile', () => {
     // 2026-12-05: 9,376 bytes. Two rules for chats working side by side: another
     // chat's hold comes first, and the chats to ask before a heavy check are the
     // ones running now (lanes kept working through holds). Cap 9,451.
-    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(9451);
+    // 2026-12-11: 10,766 bytes. Shipped knowledge (docs/plans/SHIPPED_KNOWLEDGE_PLAN.md,
+    // lane 1): twelve general rules this repository's FORGE.md carried that a new
+    // workspace never got — say so before switching approach, a cut-off call means
+    // smaller pieces, don't bump/package/install until asked, a Forge tool fault is a
+    // named fault not a stop, a new export needs a caller in the same commit, never
+    // raise a baseline or skip a hook, no tight sleeps in tests, `git diff --check`
+    // before handoff, state the live risk a skipped live test leaves, these
+    // instructions are constraints not a code read, keep dependencies minimal, and
+    // read a model's cost before loading another one. Cap 10,841 keeps the same 75
+    // bytes of slack.
+    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(10841);
   });
 
   it('carries the review items that took this repo to 0.8% failed calls', () => {
