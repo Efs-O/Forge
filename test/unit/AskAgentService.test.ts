@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   deliverAgentReply,
+  isAskAgentRunning,
   makeAskAgentHandler,
   renderAskAgentResult,
   type AskAgentRuntime,
@@ -986,5 +987,79 @@ describe('ask_agent session resolution', () => {
     } finally {
       marker.dispose();
     }
+  });
+
+  // BL-076 (2026-12-11 hunt): `capture.finish()` sat inside a `finally`, so a
+  // finalize rejection replaced the answer the CLI agent had already returned.
+  // Real triggers: the workspace changing while Forge finalizes, and an
+  // exclusive lock on a changed path (antivirus, an Office or SQLite lock). The
+  // answer must survive and say the Undo record is missing.
+  it('keeps the finished answer when the checkpoint finalize throws', async () => {
+    const state = setup();
+    const runningDuringFinish: boolean[] = [];
+    const checkpoint = {
+      prepareWorkspace: vi.fn(async () => ({
+        finish: async () => {
+          runningDuringFinish.push(isAskAgentRunning(id));
+          throw new Error(
+            'Workspace changed while Forge was finalizing. Recovery data is retained at C:/recovery',
+          );
+        },
+        discard: async () => undefined,
+      })),
+    } as unknown as CheckpointSession;
+    const result = await state.handler(
+      { agent: 'copilot', message: 'Review this' },
+      {
+        conversation: state.conv,
+        checkpoint,
+        signal: new AbortController().signal,
+        workspaceRoot: 'C:/repo',
+        persistConversation: state.persistConversation,
+      },
+    );
+    expect(result).toMatchObject({ agent: 'copilot', status: 'completed', finalText: 'reply' });
+    expect(result.error).toBeUndefined();
+    const rendered = renderAskAgentResult(result);
+    expect(rendered).toContain('reply');
+    expect(rendered).toContain('Rollback coverage for this ask is incomplete');
+    expect(rendered).toContain('no Undo entry');
+    // The slot stays held while the finalize runs, so the ask still counts
+    // toward the cap and reads as busy until it is done.
+    expect(runningDuringFinish).toEqual([true]);
+    expect(isAskAgentRunning(id)).toBe(false);
+  });
+
+  // A stopped copilot ask can already have changed files, and its rendering is
+  // a fixed line, so the finalize notice has to reach that line too.
+  it('keeps a cancelled ask and still names the missing Undo record', async () => {
+    const state = setup({
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'cancelled',
+        finalText: '',
+      })),
+    });
+    const checkpoint = {
+      prepareWorkspace: vi.fn(async () => ({
+        finish: async () => {
+          throw new Error('Forge could not finalize rollback coverage.');
+        },
+        discard: async () => undefined,
+      })),
+    } as unknown as CheckpointSession;
+    const result = await state.handler(
+      { agent: 'copilot', message: 'Review this' },
+      {
+        conversation: state.conv,
+        checkpoint,
+        signal: new AbortController().signal,
+        workspaceRoot: 'C:/repo',
+        persistConversation: state.persistConversation,
+      },
+    );
+    expect(result.status).toBe('cancelled');
+    const rendered = renderAskAgentResult(result);
+    expect(rendered).toContain('Rollback coverage for this ask is incomplete');
+    expect(rendered).toContain('Stopped the');
   });
 });

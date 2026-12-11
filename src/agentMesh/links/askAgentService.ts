@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { errorMessage } from '../../util/describeError';
+import { getLogger } from '../../util/logger';
 import { askSelectedAgent } from './selectedAgentAsk';
 import type { ForgeConfig } from '../../config/types';
 import type { AgentLinksConfig } from '../../config/agentBusSchema';
@@ -46,6 +47,48 @@ const activeConversations = new Map<string, number>();
 
 export function isAskAgentRunning(conversationId: string): boolean {
   return (activeConversations.get(conversationId) ?? 0) > 0;
+}
+
+function releaseAskSlot(conversationId: string): void {
+  activeAsks -= 1;
+  const remaining = (activeConversations.get(conversationId) ?? 1) - 1;
+  if (remaining > 0) activeConversations.set(conversationId, remaining);
+  else activeConversations.delete(conversationId);
+}
+
+/**
+ * Finish the workspace capture of a finished ask. BL-076: this must never
+ * replace the answer the agent already received. `finish()` throws when the
+ * workspace changed while Forge was finalizing, and when a changed path is held
+ * by an exclusive lock (antivirus, an Office or SQLite lock); either way the
+ * recovery data stays on disk with no Undo entry, so the failure is logged and
+ * reported in the notice instead of thrown where it would erase the answer.
+ */
+async function finishAskCapture(
+  capture: Awaited<ReturnType<typeof snapshotWorkspaceBefore>> | undefined,
+  result: AskAgentResult,
+): Promise<AskAgentResult> {
+  if (!capture) return result;
+  try {
+    await capture.finish();
+    return result;
+  } catch (error) {
+    // Logged as well as reported: a cancelled ask reaches the chat as a fixed
+    // line and a Telegram reply carries only finalText, so the notice alone
+    // would leave the missing Undo record invisible.
+    getLogger().warn(
+      `ask_agent checkpoint finalize failed (${result.status}): ${errorMessage(error)}`,
+    );
+    return {
+      ...result,
+      notice: [
+        result.notice,
+        `Rollback coverage for this ask is incomplete, so there is no Undo entry for files it changed: ${errorMessage(error)}\n`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    };
+  }
 }
 
 export function makeAskAgentHandler(options: AskAgentServiceOptions) {
@@ -112,33 +155,33 @@ export function makeAskAgentHandler(options: AskAgentServiceOptions) {
     );
     context.onStarted?.();
     let capture: Awaited<ReturnType<typeof snapshotWorkspaceBefore>> | undefined;
+    let result: AskAgentResult;
     try {
-      if (request.agent === 'copilot' || request.agent === 'antigravity')
-        capture = await snapshotWorkspaceBefore(context.checkpoint, workspaceRoot, context.signal);
-      return request.targetId
-        ? await askSelectedAgent(request, context, options)
-        : await askLinkedAgent(request, context, options, createSessionId);
-    } catch (error) {
-      return structuredAskResult(
-        request.agent,
-        '',
-        '',
-        {
-          status: 'failed',
-          finalText: '',
-          error: errorMessage(error),
-        },
-        false,
-      );
-    } finally {
       try {
-        await capture?.finish();
-      } finally {
-        activeAsks -= 1;
-        const remaining = (activeConversations.get(context.conversation.id) ?? 1) - 1;
-        if (remaining > 0) activeConversations.set(context.conversation.id, remaining);
-        else activeConversations.delete(context.conversation.id);
+        if (request.agent === 'copilot' || request.agent === 'antigravity')
+          capture = await snapshotWorkspaceBefore(
+            context.checkpoint,
+            workspaceRoot,
+            context.signal,
+          );
+        result = request.targetId
+          ? await askSelectedAgent(request, context, options)
+          : await askLinkedAgent(request, context, options, createSessionId);
+      } catch (error) {
+        result = structuredAskResult(
+          request.agent,
+          '',
+          '',
+          { status: 'failed', finalText: '', error: errorMessage(error) },
+          false,
+        );
       }
+      // Finalize while this ask still holds its slot (BL-076), so it counts
+      // toward the cap and reads as busy until it is done.
+      result = await finishAskCapture(capture, result);
+    } finally {
+      releaseAskSlot(context.conversation.id);
     }
+    return result;
   };
 }

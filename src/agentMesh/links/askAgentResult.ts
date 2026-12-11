@@ -19,9 +19,13 @@ const LIVE_SESSION_NOTE =
 export function renderAskAgentResult(result: AskAgentResult): string {
   const label = agentDisplayName(result.agent);
   if (result.status === 'cancelled') {
-    return result.live && result.mayStillBeWorking
-      ? `Forge stopped waiting for ${label}; its session may still be working. The ask was not resumed elsewhere.`
-      : `Stopped the ${label} ask before it returned a reply.`;
+    // BL-076: a stopped copilot or antigravity ask may already have changed
+    // files, so its finalize notice must not be dropped along with the answer.
+    const body =
+      result.live && result.mayStillBeWorking
+        ? `Forge stopped waiting for ${label}; its session may still be working. The ask was not resumed elsewhere.`
+        : `Stopped the ${label} ask before it returned a reply.`;
+    return `${result.notice ?? ''}${body}`;
   }
   if (result.status !== 'completed')
     // The lead that got here still matters when the answer failed: it is what
