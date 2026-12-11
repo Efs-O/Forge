@@ -15,6 +15,8 @@ import { describe, expect, it, vi, beforeEach, afterEach, afterAll } from 'vites
  * off writes nothing, and an existing file's own text survives.
  */
 const logged = vi.hoisted(() => ({ lines: [] as string[] }));
+/** The paths whose atomic write must throw for the duration of one test. */
+const writeFailures = vi.hoisted(() => ({ paths: new Set<string>() }));
 
 // `bootstrapWorkspace` refreshes the user-wide agent note in `os.homedir()`
 // (see `src/vscode/agentUserNote.ts`), so the window under test gets a
@@ -58,6 +60,25 @@ vi.mock('../../src/llm/ForgeInstructionsLoader', () => ({
 vi.mock('../../src/agentMesh/bus/agentMcpRegistration', () => ({
   reconcileAgentMcpRegistrations: vi.fn(),
 }));
+/**
+ * A write that fails on any platform: `writeFileAtomicSync` is wrapped so one
+ * named path can throw, which is the same answer a read-only file or a locked
+ * share gives everywhere. `fs.chmodSync(file, 0o444)` would not do it — an
+ * atomic rename over a read-only file succeeds on Linux and macOS, so a test
+ * that leans on the file mode passes here and goes red on CI there.
+ */
+vi.mock('../../src/util/atomicWrite', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/util/atomicWrite')>();
+  return {
+    ...actual,
+    writeFileAtomicSync: (...args: Parameters<typeof actual.writeFileAtomicSync>): void => {
+      if (writeFailures.paths.has(args[0])) {
+        throw new Error(`EACCES: permission denied, rename '${args[0]}'`);
+      }
+      actual.writeFileAtomicSync(...args);
+    },
+  };
+});
 
 const { bootstrapWorkspace } = await import('../../src/vscode/workspaceBootstrap');
 const { reconcileAgentMcpRegistrations } =
@@ -254,6 +275,10 @@ describe('the agent note on workspace bootstrap', () => {
     expect(workspace.get(NOTE_HASH_MARKER)).toBe(hashAgentMeshNote(currentNote));
     // A refresh never creates the file the other agent reads.
     expect(fs.existsSync(path.join(scratch, 'CLAUDE.md'))).toBe(false);
+    // And it never interrupts the owner: the long note becoming the short one is
+    // something Forge was already told to do, so no popup.
+    expect(infoMock()).not.toHaveBeenCalled();
+    expect(warnMock()).not.toHaveBeenCalled();
   });
 
   it('a start does not re-add a section the owner deleted, nor create either file', async () => {
@@ -483,15 +508,37 @@ describe('the agent note on workspace bootstrap', () => {
     expect(countAgentMeshSections(content)).toBe(1);
   });
 
+  /**
+   * A torn section in the owner's own files is left byte for byte as it is, and
+   * named in the log exactly as a workspace one is: the bytes are the owner's to
+   * repair, and a `skipped` count would not say which file or why.
+   */
+  it('logs a torn user-wide note by path and reason', async () => {
+    const claudeMd = path.join(fakeHome.dir, '.claude', 'CLAUDE.md');
+    fs.mkdirSync(path.dirname(claudeMd), { recursive: true });
+    const torn = `My own rules.\n\n${AGENT_NOTE_START}\nleftover text to the end\n`;
+    fs.writeFileSync(claudeMd, torn);
+    const { context } = fakeContext();
+    await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
+    expect(fs.readFileSync(claudeMd, 'utf8')).toBe(torn);
+    expect(
+      logged.lines.some(
+        (line) =>
+          line.includes(`user agent note: ${claudeMd}`) &&
+          line.includes('start marker with no end marker'),
+      ),
+    ).toBe(true);
+  });
+
   it('a failed write is reported and leaves the workspace retryable', async () => {
-    // A marked section in a file the owner made read-only: the read succeeds, the
-    // atomic rename fails, and the hash must stay where it was — otherwise the
-    // next start would compare matching hashes and never try again, leaving the
-    // stale note forever. That silent staleness is the F9 problem this phase
-    // exists to fix.
+    // A marked section whose write fails: the read succeeds, the write throws,
+    // and the hash must stay where it was — otherwise the next start would
+    // compare matching hashes and never try again, leaving the stale note
+    // forever. That silent staleness is the F9 problem this phase exists to fix.
+    // The failure is injected, not made with `chmod`: see the mock above.
     const agents = path.join(scratch, 'AGENTS.md');
     fs.writeFileSync(agents, `own\n\n${staleNote}\n`);
-    fs.chmodSync(agents, 0o444);
+    writeFailures.paths.add(agents);
     const { workspace, context } = fakeContext();
     workspace.set(NOTE_INSTALLED_MARKER, true);
     workspace.set(NOTE_HASH_MARKER, 'the hash of the note it wrote');
@@ -508,8 +555,20 @@ describe('the agent note on workspace bootstrap', () => {
       expect(warnings.some((message) => message.includes('Forge: Set Up Agent Note'))).toBe(true);
       // The file still holds the old section: Forge did not half-write it.
       expect(read('AGENTS.md')).toBe(`own\n\n${staleNote}\n`);
+      // The reason reaches the log by path, so a locked file is not read as a
+      // missing folder.
+      expect(
+        logged.lines.some(
+          (line) => line.includes(agents) && line.includes('EACCES: permission denied'),
+        ),
+      ).toBe(true);
+      // And it is retryable: the same start, once the write works again, lands.
+      writeFailures.paths.delete(agents);
+      await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
+      expect(read('AGENTS.md')).toBe(`own\n\n${currentNote}\n`);
+      expect(workspace.get(NOTE_HASH_MARKER)).toBe(hashAgentMeshNote(currentNote));
     } finally {
-      fs.chmodSync(agents, 0o644);
+      writeFailures.paths.delete(agents);
     }
   });
 });

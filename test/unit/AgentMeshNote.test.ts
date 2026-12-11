@@ -157,6 +157,47 @@ describe('putting the note into a file', () => {
     expect(applied.content.endsWith(`${note}\n`)).toBe(true);
   });
 
+  /**
+   * A second copy of the section is Forge's to drop, the owner's lines around it
+   * are not. The old reader closed the gap by eating every line break after the
+   * first section, which joined the owner's next line onto the end marker. Each
+   * case here asserts the whole file, in both line endings and with the two
+   * copies separated by one line break or by blank lines.
+   */
+  describe('a dropped duplicate keeps every user line on its own line', () => {
+    const shapes = [
+      { name: 'one line break between them, LF', eol: '\n', gap: '\n' },
+      { name: 'blank lines between them, LF', eol: '\n', gap: '\n\n' },
+      { name: 'one line break between them, CRLF', eol: '\r\n', gap: '\r\n' },
+      { name: 'blank lines between them, CRLF', eol: '\r\n', gap: '\r\n\r\n' },
+    ];
+    for (const shape of shapes) {
+      const { eol } = shape;
+      const noteHere = note.split('\n').join(eol);
+      const second = fakeNote('SECOND').split('\n').join(eol);
+
+      it(`user text after the second copy keeps its own line (${shape.name})`, () => {
+        const existing = `Own rules.${eol}${eol}${noteHere}${shape.gap}${second}${eol}Deploy with npm run ship.${eol}`;
+        const applied = applyAgentMeshNote(existing, note);
+        expect(applied.status).toBe('replaced');
+        expect(applied.content).toBe(
+          `Own rules.${eol}${eol}${noteHere}${eol}Deploy with npm run ship.${eol}`,
+        );
+        expect(countAgentMeshSections(applied.content)).toBe(1);
+      });
+
+      it(`user text between the two copies keeps its own line (${shape.name})`, () => {
+        const existing = `Own rules.${eol}${eol}${noteHere}${eol}Mine.${eol}${second}${eol}Deploy.${eol}`;
+        const applied = applyAgentMeshNote(existing, note);
+        expect(applied.status).toBe('replaced');
+        expect(applied.content).toBe(
+          `Own rules.${eol}${eol}${noteHere}${eol}Mine.${eol}Deploy.${eol}`,
+        );
+        expect(countAgentMeshSections(applied.content)).toBe(1);
+      });
+    }
+  });
+
   it('preserves a CRLF file instead of rewriting all of it', () => {
     const existing = '# Rules\r\nWritten on Windows.\r\n';
     const applied = applyAgentMeshNote(existing, fakeNote('NOTE'));

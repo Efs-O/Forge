@@ -119,6 +119,14 @@ function refreshUserNotesAndCliSkills(context: vscode.ExtensionContext, busDir: 
   for (const failure of userResults.filter((result) => result.status === 'error')) {
     log.warn(`user agent note: ${failure.path} — ${failure.reason}`);
   }
+  // The same report as the workspace note gets: a file whose markers cannot be
+  // paired is left byte for byte as it is, and only the owner can repair it, so
+  // name it instead of letting it sit inside the `skipped` count.
+  for (const torn of userResults.filter((result) => result.torn === true)) {
+    log.warn(
+      `user agent note: ${torn.path} — ${torn.reason}; markers torn, so the note was not refreshed and a start will try again`,
+    );
+  }
   // The CLI-agent skills, under the same consent as the note: an owner who
   // turned the mesh on asked for the agent-mesh instructions, and the skill
   // that holds the verbs is the other half of them. Each folder is marked, so

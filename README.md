@@ -522,33 +522,28 @@ Nothing needs to go into Claude's memory: Forge writes its agent-bus notes to
 Read the live `forge.sh` usage header before using it; there is no `join`
 command.
 
-For Codex or Claude Code to discover the mesh in every new session, Forge
-writes its own agent-bus note into a marked section between two
-`forge-agent-mesh` comment lines — `<!-- forge-agent-mesh:start -->` and
-`<!-- forge-agent-mesh:end -->` — in every `AGENTS.md` and `CLAUDE.md` the
-workspace has, creating `AGENTS.md` when neither exists. The first start in a
-workspace with `agent_bus` on does this, and a later start refreshes that section
-when Forge's note text changes, so the section is Forge's to keep current, not
-yours: everything outside the two comment lines is yours, and deleting the text
-between them keeps it deleted. **Forge: Set Up Agent Note** re-runs the install
-on demand. The section reads:
+For Codex or Claude Code to discover Forge in every new session, Forge's note
+goes into a marked section between two `forge-agent-mesh` comment lines —
+`<!-- forge-agent-mesh:start -->` and `<!-- forge-agent-mesh:end -->` — in the
+workspace's `AGENTS.md` and `CLAUDE.md`, and in your own `~/.claude/CLAUDE.md`,
+`~/.codex/AGENTS.md` and `~/.gemini/config/GEMINI.md`. Nothing writes it by
+itself at startup: you get it by saying yes during setup, or by running
+**Forge: Set Up Agent Note** (this workspace) or **Forge: Add Agent Note to My
+User Files** (your own files). Once the note is there, a Forge start keeps the
+text inside those two comment lines current, and everything outside them is
+yours; delete what is between them and it stays deleted. The section reads:
 
-> When asked to message Forge or another agent, read
-> `~/.forge/agent-bus/README.md` and the leading usage header of
-> `~/.forge/agent-bus/forge.sh` first. Use your own agent name with `say` or
-> `send` (`claude` in Claude Code, `codex` in Codex). `send` to another agent
-> reaches only the recipient linked to the Forge chat your session last
-> addressed (one session may hold several chats); check `who` and the intended
-> chat's links before sending. A 202 exchange id confirms
-> acceptance, not an answer; read the verdict or failure. There is no `join`
-> command. `send` goes to that agent's session for your current Forge chat: the
-> session already linked if there is one, a new Forge-started one if there is
-> none, and you cannot choose which instance answers. On Windows run the client
-> through Git Bash by full path — `& "$(git --exec-path)/../../../bin/bash.exe"`
-> or `C:\Program Files\Git\bin\bash.exe` — never a bare `bash`: in PowerShell
-> that is usually WSL, whose home is not the Windows `~/.forge` folder, and if
-> `Get-Command git.exe` finds nothing the mesh needs Git for Windows first
-> (`winget install --id Git.Git -e`).
+> <!-- forge-agent-mesh:start -->
+> ## Forge
+> Forge LLM runs local models in this machine's VS Code, and you can message its chats.
+> - To message Forge or another agent, load the `forge-agent-bus` skill first.
+> - Before you hand work to a Forge chat, or review its work, load `forge-local-agents`.
+> - For a whole feature, refactor or release, load `forge-feature-pipeline`.
+> If those skills are not installed, ignore this section. It is yours to edit or delete.
+> <!-- forge-agent-mesh:end -->
+
+The bus how-to, the delegation rules and the approval text live in those skills,
+not in the note.
 
 **Model and effort for a Forge-owned Codex/Claude session.** With no session
 linked to the chat, Forge may create its own Codex or Claude CLI process (the

@@ -99,8 +99,23 @@ export type AgentMeshNoteApplyResult =
   | { status: Exclude<AgentMeshNoteApplyStatus, 'torn'>; content: string }
   | { status: 'torn'; content: string; reason: AgentMeshMarkerProblem };
 
+/** `text` without the line breaks at its end, and whether any were there. */
+function trimTrailingLineBreaks(text: string, eol: string): { text: string; removed: boolean } {
+  let end = text.length;
+  while (end >= eol.length && text.startsWith(eol, end - eol.length)) end -= eol.length;
+  return { text: text.slice(0, end), removed: end !== text.length };
+}
+
+/** Is the text at `from` already starting a line of its own? Then a dropped
+ *  section's own line break may go with it: the kept text after it is still
+ *  separated from whatever comes before. */
+function startsOnItsOwnLine(content: string, from: number): boolean {
+  return content.startsWith('\n', from) || content.startsWith('\r', from);
+}
+
 /** Insert or replace one marked note while preserving line endings and outside content.
- * Replace the first section and remove duplicates; user text outside markers is untouched.
+ * Replace the first section and remove duplicates; user text outside markers is untouched,
+ * and every user line stays on its own line.
  * Refuse a file whose markers are torn rather than guess where its section ends.
  */
 export function applyAgentMeshNote(
@@ -126,14 +141,20 @@ export function applyAgentMeshNote(
   const rebuilt: string[] = [];
   let cursor = 0;
   for (const [index, span] of located.spans.entries()) {
-    rebuilt.push(existing.slice(cursor, span.start));
-    if (index === 0) rebuilt.push(noteInFileEnding);
-    // Any later section is dropped, together with the blank lines that
-    // separated it from the previous one, so the file does not grow gaps.
-    cursor = span.end;
-    if (index === 0 && located.spans.length > 1) {
-      while (existing.startsWith(eol, cursor)) cursor += eol.length;
+    const between = existing.slice(cursor, span.start);
+    if (index === 0) {
+      rebuilt.push(between, noteInFileEnding);
+    } else {
+      // A later section is dropped, together with the line breaks that
+      // separated it from the previous one, so the file does not grow gaps.
+      // Only line breaks go: text the owner wrote between two sections stays,
+      // and the break that ends its last kept line stays, so no user line is
+      // ever joined onto a marker.
+      const trimmed = trimTrailingLineBreaks(between, eol);
+      rebuilt.push(trimmed.text);
+      if (trimmed.removed && !startsOnItsOwnLine(existing, span.end)) rebuilt.push(eol);
     }
+    cursor = span.end;
   }
   rebuilt.push(existing.slice(cursor));
   const content = rebuilt.join('');
