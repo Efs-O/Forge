@@ -53,7 +53,10 @@ export function clankerShellRefusalApproval(
  * (`denyRule` — the card's `cardReason` is prose *around* that name, so a
  * decision that read the card back would break the day the card is reworded),
  * and whether that rule says a Clanker chat answers the stop itself
- * (`clankerRedirect`), which is decided where the rule is written.
+ * (`clankerRedirect`). For a rule with no `keyKind` that is decided where the
+ * rule is written; for a target-dependent one (`keyKind: 'rdelete'`) the rule
+ * carries only a candidate, and the gate layer (`shellToolApproval.ts`)
+ * arbitrates it on containment before this shape is returned.
  */
 export function matchedRuleGate(
   rule: ShellTokenRule | undefined,
