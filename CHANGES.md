@@ -1,11 +1,24 @@
 # Forge — Recent Changes
 
-## Unreleased
+## 0.17.266
 
 **New.** Three more skills ship with Forge, one per local media engine family:
 Qwen-Image for picture renders and edits, LTX-2.5 and MiniMax H3 for video, and
 ACE-Step with Stable Audio 3 for music. Each loads only when its engine is
 configured, so a different engine never sees them.
+
+**Fixed.** An "always in this folder" answer on a recursive delete with two or
+more targets stored consent one folder wider than the folder the targets share
+(BL-081), so a later delete you never saw could run with no card.
+
+A wildcard aimed at the folder above - `rm -rf ../*`, `rm -rf $HOME/*`,
+`rd /s /q ..\*` - now gets the outright refusal `./*` already earns instead of the
+ordinary card (BL-082). Deleting everything one level up takes your workspace and
+every folder beside it.
+
+A folder whose contents are mostly directories is measured the way a folder full of
+files is (BL-083), so a recursive delete of one asks before it runs instead of being
+called small after a walk that never ended.
 
 ## 0.17.265
 
