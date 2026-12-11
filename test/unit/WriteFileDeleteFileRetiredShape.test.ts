@@ -1,5 +1,6 @@
 import { createTestToolRegistry } from '../support/testToolRegistry';
 import * as fs from 'fs';
+import * as fsp from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -278,7 +279,16 @@ describe('the new shape works everywhere the old one did', () => {
       to_trash: false,
     });
     expect(metadata?.dangerous).toBe(true);
-    expect(metadata?.approvalTargets).toEqual([resolveWorkspacePath('forever.txt')]);
+    // A permanent delete outside `<workspace>/.forge/tmp` is the owner's call even
+    // in Clanker: the recycle-bin move is the recoverable route, and this is the
+    // one call that skips it.
+    expect(metadata?.clankerStop).toBe(true);
+    // The target is the REAL path now: the gate resolves it before it decides,
+    // so a junctioned temp folder cannot name itself a different folder to the
+    // approval key than to the tool that deletes it. The ASYNC resolver is the
+    // one the gate uses — `realpathSync` keeps Windows 8.3 short names, and the
+    // two spellings are not the same string.
+    expect(metadata?.approvalTargets).toEqual([await fsp.realpath(target)]);
     expect(String(metadata?.approvalKey)).toMatch(/^rdelete:/u);
     expect(await makeDeleteFileTool().approval?.({ path: 'forever.txt' })).toBeUndefined();
 

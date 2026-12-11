@@ -258,9 +258,14 @@ export function makeRestoreFileTool(): RegisteredTool {
         // brings back the uncommitted edits this overwrite replaces.
         cardTextOnly: true,
         detail: card.detail,
-        // A folder can carry hundreds of files, so the card shows its counts and
-        // Clanker asks the owner instead of answering this stop itself.
-        ...(card.folder ? { clankerStop: true } : {}),
+        // A folder can carry hundreds of files, so Clanker asks the owner when
+        // there is something to lose: modifications the restore discards, or no
+        // counts at all. A folder whose tracked files are clean or deleted only
+        // resurrects them, so it goes through — which is the round that stalled
+        // lanes with a card that protected nothing.
+        ...(card.folder && (card.modifiedCount === undefined || card.modifiedCount > 0)
+          ? { clankerStop: true }
+          : {}),
       };
     },
     handler: async (args) => {

@@ -21,6 +21,13 @@ export interface ShellTokenRule {
    *  (`restore_file` snapshots every path it overwrites, so Undo can bring the
    *  content back), which is why it is a field on the rule and not a rule name
    *  matched downstream. Every other deny-list stop stays the owner's to answer.
+   *
+   *  For a target-dependent rule (`keyKind: 'rdelete'`) this marks a CANDIDATE,
+   *  not a decision: the rule reads tokens and cannot see where the targets live,
+   *  so `shellToolApproval.ts` arbitrates it after `matchedRuleGate` and clears it
+   *  when any target falls outside the workspace and `extra_file_roots` — the
+   *  folder `delete_file` would only refuse, which would trade a card for a dead
+   *  end. A rule with no `keyKind` decides for itself.
    */
   clankerRedirect?: boolean;
   /** Approval-key category for a rule; explicit metadata prevents wording changes from silently changing which actions an approval covers. */
@@ -107,21 +114,71 @@ function flags(tokens: readonly string[]): string[] {
 }
 
 function isRecursiveForceDelete(tokens: readonly string[]): boolean {
-  return commandIndexes(tokens, ['rm']).some((index) => {
-    const switches = flags(tokens.slice(index + 1)).map((token) => token.toLowerCase());
-    const recursive = switches.some((flag) => flag === '--recursive' || /^-[^-]*r/u.test(flag));
-    const force = switches.some((flag) => flag === '--force' || /^-[^-]*f/u.test(flag));
-    return recursive && force;
-  });
+  return (
+    !isGitRmCachedOnly(tokens) &&
+    commandIndexes(tokens, ['rm']).some((index) => {
+      const switches = flags(tokens.slice(index + 1)).map((token) => token.toLowerCase());
+      const recursive = switches.some((flag) => flag === '--recursive' || /^-[^-]*r/u.test(flag));
+      const force = switches.some((flag) => flag === '--force' || /^-[^-]*f/u.test(flag));
+      return recursive && force;
+    })
+  );
 }
 
 function isRecursiveDelete(tokens: readonly string[]): boolean {
-  return commandIndexes(tokens, ['rm']).some((index) =>
-    flags(tokens.slice(index + 1)).some((flag) => {
-      const value = flag.toLowerCase();
-      return value === '--recursive' || /^-[^-]*r/u.test(value);
-    }),
+  return (
+    !isGitRmCachedOnly(tokens) &&
+    commandIndexes(tokens, ['rm']).some((index) =>
+      flags(tokens.slice(index + 1)).some((flag) => {
+        const value = flag.toLowerCase();
+        return value === '--recursive' || /^-[^-]*r/u.test(value);
+      }),
+    )
   );
+}
+
+/** `git rm --cached <path>` unstages a path and leaves the file on disk: it
+ *  deletes nothing, so no recursive-delete rule may read it as one. Shared by
+ *  every rule that can match `rm` (the two `rm` rules, `recursive Remove-Item`,
+ *  which takes `rm` as PowerShell's alias) and by `rdeleteTargetsFor`, so the
+ *  exclusion cannot disagree between what gets gated and what an approval key
+ *  may cover.
+ *
+ *  The token must be exactly `--cached` and must sit **before** `--`: git reads
+ *  everything after the separator as pathnames, so `git rm -r -- --cached dir`
+ *  really does delete a folder named `--cached` beside `dir`.
+ */
+function isGitRmCachedOnly(tokens: readonly string[]): boolean {
+  const index = commandIndexes(tokens, ['git'])[0];
+  if (index === undefined) return false;
+  const rest = lower(tokens.slice(index + 1));
+  if (rest[0] !== 'rm') return false;
+  const args = rest.slice(1);
+  const separator = args.indexOf('--');
+  return (separator >= 0 ? args.slice(0, separator) : args).includes('--cached');
+}
+
+/** `git rebase` with nothing but one of these options finishes or backs out of a
+ *  rebase already in progress: it rewrites no history of its own and starts
+ *  nothing, so it is the round that stalled lanes, not the one that needs the
+ *  owner. `--skip` is deliberately absent — it drops a commit. */
+const REBASE_FINISH_ONLY_OPTIONS = new Set([
+  '--continue',
+  '--abort',
+  '--quit',
+  '--edit-todo',
+  '--show-current-patch',
+]);
+
+/** True only when that option is the sole argument: any other flag or a
+ *  <base> ref means git is being told to rewrite something. */
+function isRebaseFinishing(tokens: readonly string[]): boolean {
+  const index = commandIndexes(tokens, ['git'])[0];
+  if (index === undefined) return false;
+  const rest = lower(tokens.slice(index + 1));
+  if (rest[0] !== 'rebase') return false;
+  const args = rest.slice(1);
+  return args.length === 1 && REBASE_FINISH_ONLY_OPTIONS.has(args[0] ?? '');
 }
 
 function isDestructiveGitCheckout(tokens: readonly string[]): boolean {
@@ -174,12 +231,14 @@ const dangerous = (
   alternative: string,
   match: ShellTokenRule['match'],
   keyKind?: ShellTokenRule['keyKind'],
+  redirect?: boolean,
 ): ShellTokenRule => ({
   class: 'dangerous',
   description,
   alternative,
   gateKind: 'denyList',
   ...(keyKind ? { keyKind } : {}),
+  ...(redirect ? { clankerRedirect: true } : {}),
   match,
 });
 const refused = (
@@ -202,6 +261,7 @@ function destructiveHistoryRules(): ShellTokenRule[] {
       'Use delete_file for a specific path.',
       isRecursiveForceDelete,
       'rdelete',
+      true,
     ),
     dangerous(
       'git reset --hard',
@@ -212,28 +272,37 @@ function destructiveHistoryRules(): ShellTokenRule[] {
           (i) => lower(t.slice(i + 1, i + 3)).join(' ') === 'reset --hard',
         ),
     ),
-    dangerous('git clean -f', 'Use delete_file for specific paths.', (t) =>
-      commandIndexes(t, ['git']).some((i) => {
-        const rest = lower(t.slice(i + 1));
-        if (rest[0] !== 'clean') return false;
-        let force = false;
-        let dry = false;
-        for (const arg of rest.slice(1)) {
-          if (arg === '--force') force = true;
-          else if (arg === '--dry-run') dry = true;
-          else if (arg.startsWith('-') && !arg.startsWith('--')) {
-            // A short cluster, read letter by letter and stopping at `e`: what
-            // follows it is `-e`'s pattern value, not more flags. `n` makes the
-            // whole call a dry run, so a later `-f` in it stays safe.
-            for (const letter of arg.slice(1)) {
-              if (letter === 'e') break;
-              if (letter === 'f') force = true;
-              else if (letter === 'n') dry = true;
+    dangerous(
+      'git clean -f',
+      'List what would go first with `git clean -nd`, then remove the paths you want ' +
+        'with delete_file, which moves each one to the recycle bin.',
+      (t) =>
+        commandIndexes(t, ['git']).some((i) => {
+          const rest = lower(t.slice(i + 1));
+          if (rest[0] !== 'clean') return false;
+          let force = false;
+          let dry = false;
+          for (const arg of rest.slice(1)) {
+            if (arg === '--force') force = true;
+            else if (arg === '--dry-run') dry = true;
+            else if (arg.startsWith('-') && !arg.startsWith('--')) {
+              // A short cluster, read letter by letter and stopping at `e`: what
+              // follows it is `-e`'s pattern value, not more flags. `n` makes the
+              // whole call a dry run, so a later `-f` in it stays safe.
+              for (const letter of arg.slice(1)) {
+                if (letter === 'e') break;
+                if (letter === 'f') force = true;
+                else if (letter === 'n') dry = true;
+              }
             }
           }
-        }
-        return force && !dry;
-      }),
+          return force && !dry;
+        }),
+      undefined,
+      // Untracked files have no committed copy to restore, so the only safe route is
+      // the Recycle Bin. `git clean` only ever works inside the repository the
+      // command runs in, so this one needs no containment arbitration.
+      true,
     ),
     {
       ...dangerous(
@@ -254,8 +323,12 @@ function destructiveHistoryRules(): ShellTokenRule[] {
     dangerous(
       'git rebase rewrites history',
       'Use merge when preserving history is required.',
+      // Both timeouts in the evidence table were `git rebase --continue`: the round
+      // that finishes a rebase already in progress, which starts nothing and
+      // rewrites nothing of its own.
       (t) =>
-        commandIndexes(t, ['git']).some((i) => lower(t[i + 1] ? [t[i + 1]] : [])[0] === 'rebase'),
+        commandIndexes(t, ['git']).some((i) => lower(t[i + 1] ? [t[i + 1]] : [])[0] === 'rebase') &&
+        !isRebaseFinishing(t),
     ),
     dangerous(
       'git branch -d/-D deletes a branch',
@@ -311,10 +384,12 @@ function sqlAndWindowsRules(): ShellTokenRule[] {
       'recursive Remove-Item',
       'Use delete_file for a specific path.',
       (t) =>
+        !isGitRmCachedOnly(t) &&
         commandIndexes(t, ['remove-item', 'ri', 'rm']).some(
           (i) => lower(t.slice(i + 1)).includes('-recurse') || lower(t.slice(i + 1)).includes('-r'),
         ),
       'rdelete',
+      true,
     ),
     dangerous(
       'PowerShell expression evaluation',
@@ -330,12 +405,14 @@ function sqlAndWindowsRules(): ShellTokenRule[] {
         ) ||
         commandIndexes(t, ['remove-item']).some((i) => lower(t.slice(i + 1)).includes('-recurse')),
       'rdelete',
+      true,
     ),
     dangerous(
       'recursive rm delete',
       'Use delete_file for a specific path.',
       isRecursiveDelete,
       'rdelete',
+      true,
     ),
   ];
 }
@@ -494,6 +571,10 @@ export function rdeleteTargetsFor(
   statement: readonly string[],
   check: { home?: string; platform?: NodeJS.Platform; cwd?: string },
 ): string[] | undefined {
+  // The same predicate the four `keyKind: 'rdelete'` rules use, so a command that
+  // deletes nothing on disk can neither be gated as a delete nor be covered by a
+  // `rdelete:` approval key.
+  if (isGitRmCachedOnly(statement)) return undefined;
   const index = commandIndexes(statement, RDELETE_PROGRAMS)[0];
   if (index === undefined) return undefined;
   const program = baseProgram(statement[index] ?? '');

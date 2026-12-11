@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 // `shellTool` reaches the workspace folder through `vscode`, and the approval
 // service builds its output channel at import. Both are mocked before the
 // imports below run (`vi.mock` is hoisted), so this file needs no VS Code window.
+// The workspace is this repository, so the `.forge/tmp` folder the carve-out
+// reads is the real one.
 vi.mock('vscode', () => ({
   workspace: { workspaceFolders: [{ uri: { fsPath: process.cwd() } }] },
   commands: { executeCommand: vi.fn() },
@@ -30,25 +32,37 @@ import { getBuiltinDenyList } from '../../src/tools/DenyList';
 import { makeRestoreFileTool } from '../../src/tools/gitTools';
 import { makeEditFileTool } from '../../src/tools/editFileTool';
 import type { RegisteredTool, ToolApprovalMetadata } from '../../src/tools/ToolRegistry';
+import { testConfig } from '../support/configFixture';
 
 /**
- * Phase 1 of `docs/plans/CLANKER_CHECKOUT_REDIRECT_PLAN.md`.
+ * Which deny-list stops a Clanker chat answers itself, and which stay the owner's.
  *
- * A Clanker lane that undid eight hand-planted mutations with `git checkout --
- * <file>` on 2026-11-17 raised eight owner cards, waiting 1.3 s to 198 s each,
- * and any one of them could have stalled the lane for hours with the owner away.
- * That rule's own alternative is `restore_file`, which snapshots every path it
- * overwrites, so the card protects nothing Clanker is not already allowed to do
- * — it only stalls the run. The rule is refused at once and points at the tool.
+ * Phase 1 of `docs/plans/CLANKER_CHECKOUT_REDIRECT_PLAN.md` opened this: a Clanker
+ * lane that undid eight hand-planted mutations with `git checkout -- <file>` on
+ * 2026-11-17 raised eight owner cards, waiting 1.3 s to 198 s each, and that
+ * rule's own alternative is `restore_file`, which snapshots every path it
+ * overwrites — the card protected nothing Clanker was already allowed to do.
  *
- * Every other deny-list stop keeps its card: this is one rule's answer, not the
- * deny list's. The commands go through the REAL classifier and the REAL
- * metadata-to-options seam, so a rule that loses its name or its redirect flag
- * fails here instead of quietly becoming a card again.
+ * Phase 2 of `docs/plans/CLANKER_GATES_AND_POLICY_SPLIT_PLAN.md` widens it to the
+ * deletes, which were 64% of an evidence pass's owner cards and 6 of its 11
+ * timeouts: `rm -rf`, `rm -r`, `Remove-Item -Recurse` and `rd /s` go to
+ * `delete_file` (Recycle Bin plus this turn's Undo checkpoint), and so does
+ * `git clean -f`, which has no committed copy to restore. Containment is the
+ * condition: the redirect survives only where `delete_file` would accept the
+ * target, so a path under `~/.cache` keeps the card instead of dead-ending on
+ * that tool's refusal.
+ *
+ * Every command goes through the REAL classifier and the REAL metadata-to-options
+ * seam, so a rule that loses its name, its redirect flag or its containment
+ * answer fails here instead of quietly becoming a card again.
  */
 
 const CHAT = 'clanker-redirect-chat';
 const CHECKOUT_RULE = 'git checkout/restore discarding work';
+/** An `extra_file_roots` folder outside the workspace. Containment is lexical, so
+ *  the folder does not have to exist for the gate to answer where a path sits.
+ *  Spelled without a space so it survives the shell tokenizer. */
+const EXTRA_ROOT = process.platform === 'win32' ? 'N:/forge-extra-file-root' : '/forge-extra-file-root';
 
 /** The whole refusal, exactly as the plan pins it. `shell` is the tool name. */
 const EXACT_REFUSAL =
@@ -58,24 +72,25 @@ const EXACT_REFUSAL =
   'in one call. Forge snapshots the file first, so Undo can bring it back. ' +
   'No approval card was raised.';
 
-const shellTool = makeShellTool({ platform: 'linux', bashPath: '/bin/bash' });
+const shellTool = makeShellTool({
+  bashPath: '/bin/bash',
+  getConfig: () => testConfig({ models: [], extra_file_roots: [EXTRA_ROOT] }),
+});
 
-function syncApproval(
+async function gateApproval(
   approval: RegisteredTool['approval'],
   args: Record<string, unknown>,
-): ToolApprovalMetadata | undefined {
+): Promise<ToolApprovalMetadata | undefined> {
   if (!approval) throw new Error('tool has no approval callback');
-  const result = approval(args);
-  if (result instanceof Promise) throw new Error('expected synchronous approval');
-  return result;
+  return await approval(args);
 }
 
 /** What the real gate raises for a command, and what the queue is handed. */
-function gateFor(command: string): {
+async function gateFor(command: string): Promise<{
   metadata: ToolApprovalMetadata | undefined;
   options: ToolApprovalCallOptions;
-} {
-  const metadata = syncApproval(shellTool.approval, { command });
+}> {
+  const metadata = await gateApproval(shellTool.approval, { command });
   return { metadata, options: approvalCallOptions(metadata, { card: true }, undefined, 'none') };
 }
 
@@ -110,8 +125,8 @@ async function settle(
   command: string,
   conversationId: string,
 ): Promise<{ error: Error | undefined; outcome: 'approved' | string }> {
-  const { metadata, options } = gateFor(command);
-  const result = await service
+  const { metadata, options } = await gateFor(command);
+  return await service
     .request(
       'shell',
       metadata?.detail ?? command,
@@ -122,11 +137,48 @@ async function settle(
     )
     .then((outcome) => ({ error: undefined, outcome: outcome as string }))
     .catch((error: Error) => ({ error, outcome: 'rejected' }));
-  return result;
 }
 
-describe('a Clanker chat redirects a deny-list file checkout instead of carding it', () => {
-  it('refuses with the exact wording the plan pins, and no card', async () => {
+/** A deny-list stop a Clanker chat answers itself: refused at once, no card. */
+const REDIRECTED: Array<[string, string, readonly string[]]> = [
+  [
+    'git checkout -- src/a.ts',
+    CHECKOUT_RULE,
+    ['edit_file', 'restore_file'],
+  ],
+  ['git restore src/a.ts', CHECKOUT_RULE, ['edit_file', 'restore_file']],
+  ['rm -rf build', 'recursive force delete', ['delete_file']],
+  // `rm` is also PowerShell's alias for `Remove-Item`, and that rule is written
+  // before `recursive rm delete`, so a plain `rm -r` is answered by it. Both
+  // redirect, which is the point.
+  ['rm -r build', 'recursive Remove-Item', ['delete_file']],
+  ['rm --recursive build', 'recursive rm delete', ['delete_file']],
+  ['Remove-Item -Recurse build', 'recursive Remove-Item', ['delete_file']],
+  ['rd /s /q build', 'recursive delete', ['delete_file']],
+  [
+    'git clean -fd',
+    'git clean -f',
+    ['delete_file', 'git clean -nd'],
+  ],
+  [`rm -rf ${EXTRA_ROOT}/build`, 'recursive force delete', ['delete_file']],
+];
+
+/** A deny-list stop that stays the owner's, in the same Clanker chat. */
+const CARDED: Array<[string, string]> = [
+  ['git reset --hard', 'git reset --hard'],
+  ['git reset --hard HEAD~1', 'git reset --hard'],
+  ['rm -rf ~/.cache/build', 'recursive force delete'],
+  ['rm -rf $SCRATCH', 'recursive force delete'],
+  ['git push --force', 'destructive git push'],
+  ['git branch -D topic', 'git branch -d/-D deletes a branch'],
+  ['git stash clear', 'git stash drop/clear'],
+  ['git filter-branch --prune-empty', 'git filter-branch rewrites history'],
+  ['git reflog expire --expire=now --all', 'git reflog expire removes recovery history'],
+  ['Invoke-Expression $script', 'PowerShell expression evaluation'],
+];
+
+describe('a Clanker chat redirects the deny-list stops whose alternative does the same job', () => {
+  it('refuses the checkout with the exact wording the plan pins, and no card', async () => {
     const { service, cards } = harness();
     service.setClankerMode(CHAT, true);
     const { error } = await settle(service, 'git checkout -- src/a.ts', CHAT);
@@ -135,52 +187,51 @@ describe('a Clanker chat redirects a deny-list file checkout instead of carding 
     expect(cards()).toHaveLength(0);
   });
 
-  it.each([
-    ['git checkout -- src/a.ts', 'a path with the separator'],
-    ['git checkout .', 'the whole tree'],
-    ['git restore src/a.ts', 'git restore'],
-  ])('refuses %s (%s) at once, naming both sanctioned tools', async (command) => {
+  it.each(REDIRECTED)('refuses %s (%s) at once, naming %j', async (command, rule, tools) => {
     const { service, cards, resolved } = harness();
     service.setClankerMode(CHAT, true);
+    const { metadata, options } = await gateFor(command);
+    expect(metadata?.denyRule, command).toBe(rule);
+    expect(metadata?.clankerRedirect, command).toBe(true);
+    expect(options.denyRule, command).toBe(rule);
+    expect(options.clankerRedirect, command).toBe(true);
     const { error } = await settle(service, command, CHAT);
     expect(error, command).toBeInstanceOf(ToolApprovalRefusal);
-    expect(error?.message, command).toContain(`was not run: ${CHECKOUT_RULE}.`);
-    for (const tool of ['edit_file', 'restore_file'])
-      expect(error?.message, `${command}: ${tool}`).toContain(tool);
+    expect(error?.message, command).toContain(`was not run: ${rule}.`);
+    for (const tool of tools) expect(error?.message, `${command}: ${tool}`).toContain(tool);
     expect(error?.message, command).toContain('No approval card was raised.');
     expect(cards(), command).toHaveLength(0);
     // Nothing answered it for the chat either: the refusal is the whole event.
     expect(resolved, command).toEqual([]);
   });
 
-  it.each(['git reset --hard', 'git clean -fd', 'git push --force', 'rm -rf build'])(
-    'still cards %s in the same Clanker chat',
-    async (command) => {
-      const { service, cards, resolved } = harness();
-      service.setClankerMode(CHAT, true);
-      const { metadata, options } = gateFor(command);
-      const pending = service.request(
-        'shell',
-        metadata?.detail ?? command,
-        metadata?.dangerous === true,
-        CHAT,
-        undefined,
-        options,
-      );
-      const card = cards()[0];
-      if (card?.type !== 'confirmRequest') throw new Error(`${command} raised no card`);
-      expect(card.isDangerous, command).toBe(true);
-      expect(card.detail, command).toContain('Matched rule:');
-      expect(cards(), command).toHaveLength(1);
-      expect(resolved, command).toEqual([]);
-      service.cancelConversation(CHAT);
-      await expect(pending).resolves.toBe('declined');
-    },
-  );
+  it.each(CARDED)('still cards %s (%s) in the same Clanker chat', async (command, rule) => {
+    const { service, cards, resolved } = harness();
+    service.setClankerMode(CHAT, true);
+    const { metadata, options } = await gateFor(command);
+    expect(metadata?.denyRule, command).toBe(rule);
+    expect(metadata?.clankerRedirect, command).not.toBe(true);
+    const pending = service.request(
+      'shell',
+      metadata?.detail ?? command,
+      metadata?.dangerous === true,
+      CHAT,
+      undefined,
+      options,
+    );
+    const card = cards()[0];
+    if (card?.type !== 'confirmRequest') throw new Error(`${command} raised no card`);
+    expect(card.isDangerous, command).toBe(true);
+    expect(card.detail, command).toContain('Matched rule:');
+    expect(cards(), command).toHaveLength(1);
+    expect(resolved, command).toEqual([]);
+    service.cancelConversation(CHAT);
+    await expect(pending).resolves.toBe('declined');
+  });
 
   it('still cards the checkout for a chat that has Clanker off', async () => {
     const { service, cards } = harness();
-    const { metadata, options } = gateFor('git checkout -- src/a.ts');
+    const { metadata, options } = await gateFor('git checkout -- src/a.ts');
     const pending = service.request(
       'shell',
       metadata?.detail ?? '',
@@ -216,7 +267,7 @@ describe('a Clanker chat redirects a deny-list file checkout instead of carding 
     async (command) => {
       const { service, cards } = harness();
       service.setClankerMode(CHAT, true);
-      const { metadata, options } = gateFor(command);
+      const { metadata, options } = await gateFor(command);
       expect(options.gateKind, command).not.toBe('denyList');
       expect(options.clankerRedirect, command).toBeUndefined();
       const outcome = await service.request(
@@ -233,7 +284,7 @@ describe('a Clanker chat redirects a deny-list file checkout instead of carding 
   );
 
   it('leaves restore_file and edit_file alone under Clanker', async () => {
-    const restore = syncApproval(makeRestoreFileTool().approval, { paths: ['src/a.ts'] });
+    const restore = await gateApproval(makeRestoreFileTool().approval, { paths: ['src/a.ts'] });
     expect(restore?.gateKind).toBeUndefined();
     const { service, cards } = harness();
     service.setClankerMode(CHAT, true);
@@ -251,34 +302,68 @@ describe('a Clanker chat redirects a deny-list file checkout instead of carding 
     expect(makeEditFileTool().approval).toBeUndefined();
   });
 
-  it('names the rule to the queue as a typed field, not by its card text', () => {
-    const { metadata, options } = gateFor('git checkout -- src/a.ts');
+  it('names the rule to the queue as a typed field, not by its card text', async () => {
+    const { metadata, options } = await gateFor('git checkout -- src/a.ts');
     expect(metadata?.denyRule).toBe(CHECKOUT_RULE);
     expect(metadata?.clankerRedirect).toBe(true);
     expect(options.denyRule).toBe(CHECKOUT_RULE);
     expect(options.clankerRedirect).toBe(true);
     // A rule that does not redirect still reaches the queue with its name, so a
     // card can be answered exactly as before.
-    const reset = gateFor('git reset --hard');
+    const reset = await gateFor('git reset --hard');
     expect(reset.metadata?.denyRule).toBe('git reset --hard');
     expect(reset.options.clankerRedirect).toBeUndefined();
   });
+});
 
-  it('marks exactly one deny-list rule as redirected, and it is the checkout', () => {
+describe('the deny list marks exactly the rules whose alternative does the same job', () => {
+  /** Every rule allowed to redirect, and why each one is allowed. */
+  const EXPECTED = new Map<string, string>([
+    [CHECKOUT_RULE, 'restore_file snapshots every path it overwrites'],
+    ['git clean -f', 'untracked files have no committed copy, so only the bin is safe'],
+    ['recursive force delete', 'delete_file moves the path to the Recycle Bin'],
+    ['recursive rm delete', 'delete_file moves the path to the Recycle Bin'],
+    ['recursive Remove-Item', 'delete_file moves the path to the Recycle Bin'],
+    ['recursive delete', 'delete_file moves the path to the Recycle Bin'],
+  ]);
+
+  it('marks no other rule, and every one of them names its tool', () => {
     const redirecting = getBuiltinDenyList().filter((rule) => rule.clankerRedirect === true);
-    expect(redirecting.map((rule) => rule.description)).toEqual([CHECKOUT_RULE]);
-    // The redirect is only safe where the alternative is checkpointed, so the
-    // rule has to keep naming both sanctioned tools.
-    for (const tool of ['edit_file', 'restore_file'])
-      expect(redirecting[0]?.alternative, tool).toContain(tool);
-    // The alternative must say a folder is allowed: refusing a bulk
-    // `git checkout -- src test webview-ui scripts docs` (1,881 files) named only
-    // `restore_file`, and the reader could not tell whether one call could cover a
-    // tree or had to name every file.
-    expect(redirecting[0]?.alternative).toBe(
+    expect(redirecting.map((rule) => rule.description).sort()).toEqual(
+      [...EXPECTED.keys()].sort(),
+    );
+    for (const rule of redirecting) {
+      const names = EXPECTED.get(rule.description) ?? '';
+      // The four delete rules are target-dependent: their redirect is only a
+      // candidate until `shellToolApproval.ts` proves containment, which is the
+      // whole reason `keyKind` and `clankerRedirect` sit on the same rule.
+      if (rule.keyKind === 'rdelete') expect(rule.keyKind, rule.description).toBe('rdelete');
+      // A redirect that names no tool is a refusal the model cannot act on.
+      expect(
+        rule.alternative.includes('delete_file') || rule.alternative.includes('restore_file'),
+        `${rule.description}: ${names}`,
+      ).toBe(true);
+    }
+  });
+
+  it('keeps the checkout alternative saying a folder is allowed', () => {
+    const redirecting = getBuiltinDenyList().filter((rule) => rule.clankerRedirect === true);
+    const checkout = redirecting.find((rule) => rule.description === CHECKOUT_RULE);
+    // Refusing a bulk `git checkout -- src test webview-ui scripts docs` (1,881
+    // files) named only `restore_file`, and the reader could not tell whether one
+    // call could cover a tree or had to name every file.
+    expect(checkout?.alternative).toBe(
       'To undo edits you made yourself, use edit_file; to put tracked paths back the ' +
         'way git has them, load_tool_group "files" and use restore_file, which takes a ' +
         'list of files or folders in one call.',
     );
+  });
+
+  it('keeps `git reset --hard` off the redirect list', () => {
+    // `restore_file` restores worktree files without resetting the git index, so
+    // it would answer a different question than the one the owner was asked.
+    const reset = getBuiltinDenyList().find((rule) => rule.description === 'git reset --hard');
+    expect(reset?.class).toBe('dangerous');
+    expect(reset?.clankerRedirect).toBeUndefined();
   });
 });

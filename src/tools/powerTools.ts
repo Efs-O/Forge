@@ -76,10 +76,13 @@ export function makeSleepComputerTool(power: PowerControl): RegisteredTool {
       },
     },
     permission: 'terminal',
-    // Always gated, never auto-approved: `dangerous` is what keeps clanker mode
-    // from suspending the machine without anyone being asked.
+    // Always gated, never auto-approved. `dangerous` alone does NOT stop Clanker:
+    // an attended Clanker chat answers a dangerous gate itself. `clankerStop: true`
+    // is the field that keeps the mode from suspending the machine without anyone
+    // being asked, so it travels with `dangerous` here.
     approval: (args) => ({
       dangerous: true,
+      clankerStop: true,
       detail:
         `${args['hibernate'] === true ? 'Hibernate' : 'Sleep'} this machine in ` +
         `${sleepDelaySeconds(args['delay_seconds'])}s. Everything stops until it is ` +

@@ -1,6 +1,8 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import type { ForgeConfig } from '../config/types';
+import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import {
   BackgroundExecutionManager,
   backgroundExecutionManager,
@@ -9,7 +11,7 @@ import { execCwdPreview, resolveExecCwd } from './execHelpers';
 import { resolveGitBash, systemProbe } from './execProgramResolver';
 import { type ShellSecretCheck } from './shellPolicy';
 import { classifyShellCall } from './shellToolCallGate';
-import { shellApproval } from './shellToolApproval';
+import { shellApproval, type ShellDeleteGateContext } from './shellToolApproval';
 import type { ShellKind } from './shellCommandTokens';
 import type { RegisteredTool } from './ToolRegistry';
 import { workFolderPathRefusal } from './workFolderWriteGuard';
@@ -135,6 +137,27 @@ function invocation(
   return resolved;
 }
 
+/**
+ * The folders a redirected recursive delete would be accepted inside, plus the
+ * command's own execution folder: what `shellToolApproval.ts` needs to decide
+ * whether `delete_file` could actually do this delete. `extra_file_roots` is
+ * read live, so a config reload widens the answer without re-registering the
+ * tool — the same reason `checkFor` reads config live.
+ */
+function deleteGateFor(
+  options: ShellToolOptions,
+  args: Record<string, unknown>,
+): ShellDeleteGateContext {
+  const base = execCwdPreview(typeof args['cwd'] === 'string' ? args['cwd'] : undefined);
+  return {
+    workspaceRoot: defaultWorkspaceRoot(),
+    extraFileRoots: options.getConfig?.().extra_file_roots ?? [],
+    platform: options.platform ?? process.platform,
+    home: options.home ?? os.homedir(),
+    ...(base ? { cwd: base } : {}),
+  };
+}
+
 export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
   const platform = options.platform ?? process.platform;
   const manager = options.manager ?? backgroundExecutionManager;
@@ -173,7 +196,7 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
       const refusal = supplied && preview ? workFolderPathRefusal(supplied, preview) : undefined;
       return refusal ? `Error: ${refusal}` : undefined;
     },
-    approval: (args, approvalContext) => {
+    approval: async (args, approvalContext) => {
       const shell = shellFor(args['shell']);
       return shellApproval({
         args,
@@ -181,6 +204,7 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
         shell,
         classified: classifyShellCall(args, shell, checkFor(args)),
         clankerModeFor: options.clankerMode,
+        deleteGate: deleteGateFor(options, args),
       });
     },
     autoApproveIf: (args) =>

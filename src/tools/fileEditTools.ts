@@ -2,8 +2,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import type { RegisteredTool } from './ToolRegistry';
-import { resolveRealWorkspacePath, resolveWorkspacePath } from '../util/WorkspacePaths';
+import type { RegisteredTool, ToolApprovalMetadata } from './ToolRegistry';
+import { defaultWorkspaceRoot, resolveRealWorkspacePath } from '../util/WorkspacePaths';
+import { inspectDeleteSafety, isAnyRootPath, isInsideWorkspaceTempDir } from './deleteSafety';
 import { commonFolderOf } from '../approval/approvalKeyGrammar';
 import { diagnoseTrashRefusal, forgetTrashRefusal, rememberTrashRefusal } from './trashRefusal';
 import { applyAndSaveWorkspaceEdit } from './workspaceEditApply';
@@ -85,30 +86,71 @@ export function makeMoveFileTool(extraRoots: () => readonly string[] = () => [])
 
 // ── delete_file ────────────────────────────────────────────────────────────────
 
-function deleteFileApproval(args: Record<string, unknown>) {
-  if (args['to_trash'] !== false) return undefined;
+/**
+ * The `delete_file` gate.
+ *
+ * Async because it asks the filesystem two questions the answer to a delete
+ * depends on: where this path really sits, and how big it is. A recursive delete
+ * is not the small recoverable move the default answer assumes — one call takes a
+ * whole tree, and on Windows the Recycle Bin refuses a folder larger than its
+ * capacity, which is exactly when "recoverable" stops being true.
+ *
+ * `<workspace>/.forge/tmp` is the one folder exempted from the permanent-delete
+ * stop: everything in it was written by a finished turn, and it is Forge's own
+ * scratch space.
+ */
+async function deleteFileApproval(
+  args: Record<string, unknown>,
+  extraRoots: readonly string[],
+): Promise<ToolApprovalMetadata | undefined> {
+  const permanent = args['to_trash'] === false;
+  const recursive = args['recursive'] === true;
+  if (!permanent && !recursive) return undefined;
   const requested = args['path'];
-  if (typeof requested !== 'string' || requested.trim().length === 0) {
-    return { dangerous: true };
-  }
+  if (typeof requested !== 'string' || requested.trim().length === 0)
+    return { dangerous: true, ...(permanent ? { clankerStop: true } : {}) };
   let resolved: string;
   try {
-    resolved = resolveWorkspacePath(requested);
+    resolved = await resolveRealWorkspacePath(requested, undefined, {
+      allowMissing: true,
+      extraRoots,
+    });
   } catch {
-    return { dangerous: true };
+    return { dangerous: true, ...(permanent ? { clankerStop: true } : {}) };
   }
+  const platform = process.platform;
+  const roots = [defaultWorkspaceRoot(), ...extraRoots].filter(
+    (root): root is string => typeof root === 'string' && root.trim().length > 0,
+  );
+  const inTempDir = await isInsideWorkspaceTempDir(resolved, defaultWorkspaceRoot(), platform);
   const targets = [resolved];
   const folder = commonFolderOf(targets, {
-    platform: process.platform,
+    platform,
     home: os.homedir(),
     workspaceRoot: undefined,
     ownerOnly: [],
     extraFileRoots: [],
   });
-  return {
-    dangerous: true,
-    ...(folder ? { approvalKey: `rdelete:${folder}`, approvalTargets: targets } : {}),
-  };
+  const keyFields = folder ? { approvalKey: `rdelete:${folder}`, approvalTargets: targets } : {};
+  if (permanent) {
+    // Outside Forge's own scratch folder, a delete that cannot be undone is the
+    // owner's call even in Clanker — and it stays so even when the Recycle Bin
+    // refused earlier: that refusal is precisely what lands a huge folder here.
+    return {
+      dangerous: true,
+      ...(inTempDir ? {} : { clankerStop: true }),
+      ...keyFields,
+    };
+  }
+  if (inTempDir) return undefined;
+  // A recursive delete to the bin. It stops for the owner when the target is a
+  // root, is or holds a repository, or is more than this file can see the whole
+  // of — and it stops when the scan itself failed, because unknown is not small.
+  if (await isAnyRootPath(resolved, roots, platform))
+    return { dangerous: true, clankerStop: true, ...keyFields };
+  const report = await inspectDeleteSafety(resolved);
+  if (report.git || report.incomplete) return { dangerous: true, clankerStop: true, ...keyFields };
+  return undefined;
 }
 
 async function runDeleteFile(
@@ -198,7 +240,7 @@ export function makeDeleteFileTool(extraRoots: () => readonly string[] = () => [
     },
     permission: 'delete',
     /** Permanent deletes use the target's parent as the `rdelete:` key, so a folder approval covers other files there; unresolved paths get no key, and resolved targets are rechecked against it. */
-    approval: (args) => deleteFileApproval(args),
+    approval: (args) => deleteFileApproval(args, extraRoots()),
     mutation: {
       paths: (args) => (typeof args['path'] === 'string' ? [args['path']] : []),
       showDiff: true,

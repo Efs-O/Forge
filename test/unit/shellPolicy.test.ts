@@ -77,6 +77,17 @@ const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refu
   ['& Get-ChildItem', 'pwsh', 'normal'],
   ['git rm -f README.md', 'bash', 'normal'],
   ['git rm -f notes.txt', 'bash', 'normal'],
+  // `git rm --cached <path>` unstages a path and leaves the file on disk, so no
+  // recursive-delete rule may read it as one — this exact command produced 23 of
+  // an evidence pass's owner cards. `--` ends the options: after it, `--cached`
+  // is a pathname, and `-r` really does delete it.
+  ['git rm --cached -r scripts/lab', 'bash', 'normal'],
+  ['git rm -r --cached scripts/lab', 'bash', 'normal'],
+  ['git rm -r -f --cached scripts/lab', 'bash', 'normal'],
+  ['git rm -rf --cached scripts/lab', 'bash', 'normal'],
+  ['git rm -r -- --cached dir', 'bash', 'dangerous'],
+  ['git rm -r dir', 'bash', 'dangerous'],
+  ['git rm -r --cached', 'bash', 'normal'],
   ['find . -delete', 'bash', 'normal'],
   ['sed -i s/a/b/ file.txt', 'bash', 'normal'],
   ['Remove-Item -Force file.txt', 'pwsh', 'normal'],
@@ -162,7 +173,20 @@ const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refu
   ['git -C x rebase main', 'bash', 'dangerous'],
   ['git -C x branch -D y', 'bash', 'dangerous'],
   ['git -C x push --force', 'bash', 'dangerous'],
-  ['git -c core.editor=true -C x rebase --continue', 'bash', 'dangerous'],
+  // `--continue` as the only rebase argument finishes a rebase already in
+  // progress: git's global options are not rebase options, so this is the round
+  // that stalled two lanes and rewrote nothing of its own.
+  ['git -c core.editor=true -C x rebase --continue', 'bash', 'normal'],
+  ['git rebase --continue', 'bash', 'normal'],
+  ['git rebase --abort', 'bash', 'normal'],
+  ['git rebase --quit', 'bash', 'normal'],
+  ['git rebase --edit-todo', 'bash', 'normal'],
+  ['git rebase --show-current-patch', 'bash', 'normal'],
+  // Any other flag or a <base> ref means git is being told to rewrite something.
+  ['git rebase --skip', 'bash', 'dangerous'],
+  ['git rebase -i', 'bash', 'dangerous'],
+  ['git rebase --continue main', 'bash', 'dangerous'],
+  ['git rebase --continue --exec make', 'bash', 'dangerous'],
   ['git --git-dir=x/.git reflog expire --all', 'bash', 'dangerous'],
   ['DROP TABLE users', 'bash', 'dangerous'],
   ['Invoke-Expression $script', 'pwsh', 'dangerous'],

@@ -152,6 +152,11 @@ export function makeGenerateImageTool(deps: GenerateImageDeps): RegisteredTool {
         // `confirm_on_start` must actually ask: with `confirm_each: false` the
         // start notice alone sat in a detail no prompt showed.
         dangerous,
+        // `confirm_each` is the owner's standing "ask me every render" switch, and
+        // a billed one costs a real API call. Clanker answers a `dangerous` gate
+        // itself, so this needs its own stop. Cold-start confirmation alone (a
+        // warm GPU costs nothing) stays auto-approved in Clanker.
+        ...(backend.confirm_each ? { clankerStop: true } : {}),
         // With neither switch on, the text only labels a card some other rule opens.
         cardTextOnly: !dangerous,
         detail:

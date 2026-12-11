@@ -98,6 +98,67 @@ describe('restore_file with a folder path', () => {
     expect(approval.clankerStop).toBe(true);
   });
 
+  // docs/plans/CLANKER_GATES_AND_POLICY_SPLIT_PLAN.md phase 1.3, acceptance #3:
+  // the stop is for what a restore actually throws away. A folder whose tracked
+  // files are clean, or deleted (restoring brings a deleted file back), carries
+  // nothing, so Clanker answers it; anything else, and a folder git could not
+  // count, still asks the owner.
+  it('lets Clanker answer a folder whose only changes are deletions', () => {
+    git(ws, ['checkout', '--', 'src/a.ts', 'src/nested/c.ts']);
+    expect(describeRestoreCard('HEAD', ['src'], ws)).toEqual({
+      detail:
+        'About to overwrite from git HEAD:\n' +
+        'src (folder: 3 tracked files, 1 with uncommitted changes)\n' +
+        'Any uncommitted changes to these paths are discarded.',
+      folder: true,
+      modifiedCount: 0,
+    });
+    const approval = syncApproval(makeRestoreFileTool().approval, { paths: ['src'], cwd: ws });
+    expect(approval.clankerStop).toBeUndefined();
+  });
+
+  it('lets Clanker answer a clean folder', () => {
+    git(ws, ['checkout', '--', '.']);
+    const card = describeRestoreCard('HEAD', ['src'], ws);
+    expect(card.folder).toBe(true);
+    expect(card.modifiedCount).toBe(0);
+    const approval = syncApproval(makeRestoreFileTool().approval, { paths: ['src'], cwd: ws });
+    expect(approval.clankerStop).toBeUndefined();
+  });
+
+  it('stops Clanker on unmerged rows, which are content someone still has to resolve', () => {
+    git(ws, ['checkout', '--', '.']);
+    git(ws, ['checkout', '-q', '-b', 'theirs']);
+    fs.writeFileSync(path.join(ws, 'src', 'a.ts'), 'a theirs\n', 'utf8');
+    fs.rmSync(path.join(ws, 'src', 'nested', 'c.ts'));
+    fs.writeFileSync(path.join(ws, 'src', 'conflict.ts'), 'theirs\n', 'utf8');
+    git(ws, ['add', '.']);
+    git(ws, ['commit', '-q', '-m', 'theirs']);
+    git(ws, ['checkout', '-q', 'main']);
+    fs.rmSync(path.join(ws, 'src', 'a.ts'));
+    fs.writeFileSync(path.join(ws, 'src', 'nested', 'c.ts'), 'c ours\n', 'utf8');
+    fs.writeFileSync(path.join(ws, 'src', 'conflict.ts'), 'ours\n', 'utf8');
+    git(ws, ['add', '.']);
+    git(ws, ['commit', '-q', '-m', 'ours']);
+    try {
+      // The merge stops on its own conflicts: that is the state being tested.
+      git(ws, ['merge', '-q', 'theirs']);
+    } catch {
+      // expected
+    }
+    const status = git(ws, ['status', '--porcelain', '--untracked-files=no', '--', 'src']);
+    // Deleted by us / modified by them, modified by us / deleted by them, and
+    // added on both sides. None of them is a deletion a restore simply undoes.
+    expect(status).toContain('DU src/a.ts');
+    expect(status).toContain('UD src/nested/c.ts');
+    expect(status).toContain('AA src/conflict.ts');
+    const card = describeRestoreCard('HEAD', ['src'], ws);
+    expect(card.folder).toBe(true);
+    expect(card.modifiedCount).toBe(3);
+    const approval = syncApproval(makeRestoreFileTool().approval, { paths: ['src'], cwd: ws });
+    expect(approval.clankerStop).toBe(true);
+  });
+
   it('counts only tracked changes, not untracked files the restore leaves alone', async () => {
     fs.writeFileSync(path.join(ws, 'src', 'new.ts'), 'new\n', 'utf8');
     const approval = syncApproval(makeRestoreFileTool().approval, { paths: ['src'], cwd: ws });

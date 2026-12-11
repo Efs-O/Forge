@@ -181,21 +181,52 @@ export function makeRemoteMediaTools(deps: RemoteMediaToolDeps): RemoteMediaTool
 
 /** The laptop's approval card, built from what the desktop says about the
  *  backend: the same `confirm_each` rule and the same cost text the desktop's own
- *  tool would show, so "Allow for this chat" means the same thing on both ends. */
-function approvalForGenerate(
+ *  tool would show, so "Allow for this chat" means the same thing on both ends.
+ *
+ *  Clanker answers a plain `dangerous` gate itself, so a billed or `confirm_each`
+ *  render needs `clankerStop` to actually stop. And when nothing here can say what
+ *  the render costs — no capabilities answer, or the backend the call names is not
+ *  one the desktop listed — the gate fails closed and stops too. */
+export function approvalForGenerate(
   caps: RemoteMediaCapabilities | undefined,
   args: Record<string, unknown>,
-): { dangerous: boolean; detail: string } | undefined {
+): { dangerous: true; clankerStop?: true; detail: string } | undefined {
+  const prompt = typeof args['prompt'] === 'string' ? args['prompt'] : '';
   const image = caps?.image;
-  if (!image) return undefined;
+  if (!image)
+    return {
+      dangerous: true,
+      clankerStop: true,
+      detail:
+        'generate_image on the desktop: no media capabilities from the desktop yet, ' +
+        'so this render cannot be shown as free.' +
+        (prompt ? `\n\n${prompt.slice(0, 600)}` : ''),
+    };
   const requested = typeof args['backend'] === 'string' ? args['backend'].trim() : '';
   const name = requested || image.default || '';
-  if (!name) return undefined;
+  if (!name)
+    return {
+      dangerous: true,
+      clankerStop: true,
+      detail:
+        'generate_image on the desktop: the desktop listed no default backend and the call ' +
+        'named none, so which render runs is unknown.' +
+        (prompt ? `\n\n${prompt.slice(0, 600)}` : ''),
+    };
   const backend = image.backends.find((entry) => entry.name === name);
-  if (!backend || (!backend.paid && !backend.confirm_each)) return undefined;
-  const prompt = typeof args['prompt'] === 'string' ? args['prompt'] : '';
+  if (!backend)
+    return {
+      dangerous: true,
+      clankerStop: true,
+      detail:
+        `generate_image on the desktop: "${name}" is not a backend the desktop listed, ` +
+        `so its cost is unknown (it lists ${image.backends.map((entry) => entry.name).join(', ') || 'none'}).` +
+        (prompt ? `\n\n${prompt.slice(0, 600)}` : ''),
+    };
+  if (!backend.paid && !backend.confirm_each) return undefined;
   return {
     dangerous: true,
+    clankerStop: true,
     detail:
       `${backend.name} (${backend.cost ?? 'the desktop gave no cost tag'}) — rendered on the desktop` +
       `${prompt ? `\n\n${prompt.slice(0, 600)}` : ''}`,

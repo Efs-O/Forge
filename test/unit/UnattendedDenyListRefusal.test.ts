@@ -25,6 +25,7 @@ import {
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import type { ToolApprovalCallOptions } from '../../src/sidebar/approval/toolApprovalOutcome';
 import { makeShellTool } from '../../src/tools/shellTool';
+import { TEST_BASH } from '../support/bash';
 import { getBuiltinDenyList } from '../../src/tools/DenyList';
 import type { ToolApprovalMetadata } from '../../src/tools/ToolRegistry';
 
@@ -42,19 +43,27 @@ import type { ToolApprovalMetadata } from '../../src/tools/ToolRegistry';
  * `permissions.approval_timeout_minutes` and held when they did not — which is
  * the honest answer to the 2026-10-27 hang: the timeout is the thing that ends
  * the wait, not a refusal that arrives before the owner could see the call.
- * One rule is the exception, and it is the rule's own choice (`clankerRedirect`
- * in `DenyList.ts`): a file checkout is refused at once naming `restore_file`,
- * because that tool does the same overwrite behind a checkpoint and the card
- * only ever stalled a lane the owner was not watching.
- * `ClankerCheckoutRedirect.test.ts` pins that refusal; this file keeps the card
- * for every rule that still asks, and the unattended refusal for all of them.
+ *
+ * Some rules are the exception, and they are the rules' own choice
+ * (`clankerRedirect` in `DenyList.ts`): a file checkout is refused at once
+ * naming `restore_file`, and — since Phase 2 of
+ * `docs/plans/CLANKER_GATES_AND_POLICY_SPLIT_PLAN.md` — so are the recursive
+ * deletes and `git clean -f`, naming `delete_file`, because that tool does the
+ * same removal behind the Recycle Bin and this turn's Undo checkpoint. Those are
+ * attended answers only: every command here, redirecting or not, still comes
+ * back refused to a run with nobody in it. `ClankerCheckoutRedirect.test.ts`
+ * pins which rules redirect; this file keeps the card for every rule that still
+ * asks, and the unattended refusal for all of them.
  *
  * The commands go through the REAL classifier (`makeShellTool().approval()`), so
  * a rule that loses its `gateKind: 'denyList'`, or its sanctioned alternative,
  * fails here rather than quietly becoming a hang again.
  */
 
-const shellTool = makeShellTool({ platform: 'linux', bashPath: '/bin/bash' });
+// The platform is this machine's own, not a pinned 'linux': Phase 2's redirect
+// asks where the targets are, and a Windows path judged with the POSIX path API
+// never resolves inside a Windows workspace root.
+const shellTool = makeShellTool({ bashPath: TEST_BASH ?? '/bin/bash' });
 
 /** The command, plus the tool its refusal has to name. */
 const DENIED: Array<[string, string[]]> = [
@@ -65,21 +74,33 @@ const DENIED: Array<[string, string[]]> = [
   ['rm -rf build', ['delete_file']],
 ];
 
-/** What `approval()` returns for a command, as a card would be raised. */
-function metadataFor(command: string): ToolApprovalMetadata {
-  const metadata = shellTool.approval?.({ command });
-  if (metadata instanceof Promise) throw new Error('expected synchronous approval');
+/** What `approval()` returns for a command, as a card would be raised. The gate
+ *  is async now: a recursive delete's redirect is arbitrated against the
+ *  filesystem, so there is no synchronous shape left to pin. */
+async function metadataFor(command: string): Promise<ToolApprovalMetadata> {
+  const metadata = await shellTool.approval?.({ command });
   if (!metadata) throw new Error(`${command} raised no approval at all`);
   return metadata;
 }
 
 /** The commands whose rule still stops for the owner in a Clanker chat. The two
  *  checkout spellings are not among them: that rule answers itself with a
- *  refusal naming the sanctioned tool, pinned in `ClankerCheckoutRedirect.test.ts`. */
+ *  refusal naming the sanctioned tool, pinned in `ClankerCheckoutRedirect.test.ts`
+ *  — and neither is a recursive delete inside the workspace or `git clean -f`,
+ *  which redirect for the same reason. What is left here is the shape that
+ *  redirects cannot answer: a reset, and a delete whose target `delete_file`
+ *  would refuse. */
 const CARDED_IN_CLANKER: Array<[string, string[]]> = [
   ['git reset --hard', ['restore_file', 'edit_file']],
-  ['git clean -fd', ['delete_file']],
+  ['rm -rf ~/.cache/build', ['delete_file']],
+];
+
+/** The commands that redirect in an attended Clanker chat, so this file can say
+ *  the unattended refusal is unchanged for them too: the redirect is an attended
+ *  answer, and a run with nobody in it still comes back refused. */
+const REDIRECTED_IN_CLANKER: Array<[string, string[]]> = [
   ['rm -rf build', ['delete_file']],
+  ['git clean -fd', ['delete_file']],
 ];
 
 /** `ToolDispatch.ts`'s metadata-to-call-options mapping, copied so the gate the
@@ -126,7 +147,7 @@ describe('a deny-list dangerous command in an autonomous run', () => {
       const { service, cards } = harness();
       const marker = unattendedConversations.mark('job-1', { jobId: 'j1', jobName: 'Nightly' });
       try {
-        const metadata = metadataFor(command);
+        const metadata = await metadataFor(command);
         expect(metadata.dangerous, command).toBe(true);
         const error = await service
           .request('shell', metadata.detail ?? '', true, 'job-1', undefined, optionsFor(metadata))
@@ -153,7 +174,7 @@ describe('a deny-list dangerous command in an autonomous run', () => {
     for (const [command, tools] of CARDED_IN_CLANKER) {
       const { service, cards, resolved } = harness();
       service.setClankerMode('chat-1', true);
-      const metadata = metadataFor(command);
+      const metadata = await metadataFor(command);
       const pending = service.request(
         'shell',
         metadata.detail ?? '',
@@ -182,6 +203,32 @@ describe('a deny-list dangerous command in an autonomous run', () => {
     }
   });
 
+  /** The redirect Phase 2 added is an ANSWER a person is present to read: it
+   *  refuses the call and names the tool. A run with nobody in it must not take
+   *  it — it still comes back refused with the same alternative, so widening
+   *  which rules a Clanker chat answers cannot quietly widen what a job does. */
+  it('refuses the redirecting commands in an unattended run exactly as the rest', async () => {
+    for (const [command, tools] of REDIRECTED_IN_CLANKER) {
+      const { service, cards } = harness();
+      const marker = unattendedConversations.mark('job-14', { jobId: 'j14', jobName: 'Nightly' });
+      try {
+        const metadata = await metadataFor(command);
+        // Attended, this one would have redirected; the gate still says so.
+        expect(metadata.clankerRedirect, command).toBe(true);
+        const message = await service
+          .request('shell', metadata.detail ?? '', true, 'job-14', undefined, optionsFor(metadata))
+          .then(() => 'approved')
+          .catch((err: Error) => err.message);
+        expect(message, command).toContain('unattended');
+        expect(message, command).toContain('Use this instead');
+        for (const tool of tools) expect(message, `${command}: ${tool}`).toContain(tool);
+        expect(cards(), command).toHaveLength(0);
+      } finally {
+        marker.dispose();
+      }
+    }
+  });
+
   /** The half that must NOT change: attended mode keeps its card for every one
    *  of these commands, and a person at the sidebar still decides. The card
    *  stays live until they do — nothing answers it for them.
@@ -190,7 +237,7 @@ describe('a deny-list dangerous command in an autonomous run', () => {
     vi.useFakeTimers();
     for (const [command] of DENIED) {
       const { service, cards } = harness();
-      const metadata = metadataFor(command);
+      const metadata = await metadataFor(command);
       const pending = service.request(
         'shell',
         metadata.detail ?? '',
@@ -227,13 +274,13 @@ describe('a deny-list dangerous command in an autonomous run', () => {
     }
   });
 
-  it('names the sanctioned tool in the alternative of each refused command', () => {
+  it('names the sanctioned tool in the alternative of each refused command', async () => {
     for (const [command, tools] of DENIED) {
       // Which rule matched is proved by the routing tests above; what is pinned
       // here is that the refusal for THIS command names a tool the agent can
       // actually call — the trap `delete_file` went uncalled across 3,000 calls
       // because a bare refusal named nothing.
-      const metadata = metadataFor(command);
+      const metadata = await metadataFor(command);
       expect(metadata.declineHint, command).toBeDefined();
       for (const tool of tools)
         expect(metadata.declineHint ?? '', `${command}: ${tool}`).toContain(tool);
@@ -255,7 +302,7 @@ describe('a deny-list dangerous command in an autonomous run', () => {
    */
   it('ends the matched rule before naming the alternative, in both refusals it writes', async () => {
     const RULE_SENTENCE = 'Matched rule: git checkout/restore discarding work. Use this instead:';
-    const metadata = metadataFor('git checkout -- src/a.ts');
+    const metadata = await metadataFor('git checkout -- src/a.ts');
 
     const unattended = harness();
     const marker = unattendedConversations.mark('job-11', { jobId: 'j11', jobName: 'Nightly' });

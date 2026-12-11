@@ -710,6 +710,7 @@ overlaps with an existing owner, extend the owner instead.
 | Markdown document structure to DOCX | `src/documents/docxFromMarkdown.ts` |
 | Truncation-recovery write ceiling           | `src/tools/writeChunking.ts`          |
 | File read/write tools                      | `src/tools/fileEditTools.ts`          |
+| `delete_file` safety scan: size caps, `.git` and link detection, and the one workspace folder a permanent delete is free in | `src/tools/deleteSafety.ts` |
 | Shared workspace file delivery validation  | `src/util/fileDeliveryValidation.ts` |
 | `send_file` tool                           | `src/tools/sendFileTool.ts`           |
 | `edit_file` tool                           | `src/tools/editFileTool.ts`           |
@@ -749,6 +750,8 @@ overlaps with an existing owner, extend the owner instead.
 | Shell verdict assembly: the per-statement scan, the two secret questions, the rewrites, the record the gates read | `src/tools/shellPolicyVerdict.ts` |
 | Shell grouping syntax scanned for nested commands: command substitution, backticks, brace and paren blocks | `src/tools/shellNestedBlocks.ts` |
 | Shell scripts read and added to command classification | `src/tools/shellScriptFiles.ts` |
+| `shell`: whether every target of a recursive delete sits in a folder delete_file accepts — the answer that picks redirect or owner card | `src/tools/shellDeleteContainment.ts` |
+| `shell`: the workspace .forge/tmp scratch-delete carve-out — one statement, one folder, no links, else the card stays | `src/tools/shellTempDelete.ts` |
 | Which token lists are read-only invocations (the program table + argument checks) | `src/tools/shellReadOnlyRules.ts` |
 | Shell program names and Git global-option tokens | `src/tools/shellCommandTokens.ts` |
 | The shell command-line parser: statements, separators, redirection targets, what can still be a read | `src/tools/shellCommandParse.ts` |
