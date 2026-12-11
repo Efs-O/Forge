@@ -79,7 +79,6 @@ async function prepareCliAgentOrFail(
 }
 
 interface CliRunCallbacks {
-  onPrepared: () => void;
   isGenerationStarted: () => boolean;
   setAssistantCreatedAt: (ts: number) => void;
   getAssistantCreatedAt: () => number | undefined;
@@ -133,7 +132,6 @@ function buildCliChatCommon(
         text: summarizeCliProgress(prepared.cliName, detail),
       });
     },
-    onPrepared: callbacks.onPrepared,
     ...(sessionId ? { sessionId } : {}),
   };
 }
@@ -249,16 +247,16 @@ export async function runCliTurn(
   let outcome: ForgeTurnOutcome | undefined;
 
   try {
+    // Before `buildCliChatCommon`: it copies the transcript, and a copy taken
+    // first would send the CLI the previous message instead of this one.
+    ctx.commitUserPrompt(conv, text, attachments, promptOptions);
+    promptOptions?.onStarted?.();
+    generationStarted = true;
+    ctx.events.onBackendReady?.(model.name);
+    ctx.events.onGenerationStarted?.(model.name, convId);
+    if (firstCliPrompt) postC({ type: 'ready' });
+    postC({ type: 'generationStarted' });
     const common = buildCliChatCommon(ctx, conv, model, init.prepared, ctrl.signal, postC, {
-      onPrepared: () => {
-        ctx.commitUserPrompt(conv, text, attachments, promptOptions);
-        promptOptions?.onStarted?.();
-        generationStarted = true;
-        ctx.events.onBackendReady?.(model.name);
-        ctx.events.onGenerationStarted?.(model.name, convId);
-        if (firstCliPrompt) postC({ type: 'ready' });
-        postC({ type: 'generationStarted' });
-      },
       isGenerationStarted: () => generationStarted,
       setAssistantCreatedAt: (ts) => {
         assistantCreatedAt ??= ts;

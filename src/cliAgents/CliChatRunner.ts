@@ -21,7 +21,6 @@ export interface RunCliChatOptions {
   signal: AbortSignal;
   onText(text: string): void;
   onStatus(text: string): void;
-  onPrepared?(): void;
   driver?: CliAgentDriver;
   sessionId?: string;
   /** Host-recorded Forge plan supplied on every CLI turn. CLI agents own their
@@ -100,7 +99,6 @@ function appendFinalText(streamed: string, finalText: string): string {
 
 export async function runCliChat(options: RunCliChatOptions): Promise<CliChatResult> {
   let streamed = '';
-  options.onPrepared?.();
   const result = await (options.driver ?? new CliAgentDriver()).run({
     cliName: options.prepared.cliName,
     executable: options.prepared.executable,
@@ -136,7 +134,6 @@ export async function runWarmCliChat(options: RunWarmCliChatOptions): Promise<Cl
     ...(options.model.cli_model ? { model: options.model.cli_model } : {}),
     ...(confirmedId ? { confirmedSessionId: confirmedId } : {}),
   };
-  options.onPrepared?.();
   const result = await options.registry.run(
     options.key,
     sessionOptions,

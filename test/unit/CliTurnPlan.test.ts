@@ -101,6 +101,62 @@ describe('CLI turn plan context', () => {
     expect(modelText).not.toContain(PLAN_UNCHANGED_NOTE);
   });
 
+  it.each([
+    { name: 'a memory index', memory: ['- note: a saved fact'], plan: undefined },
+    {
+      name: 'an open plan',
+      memory: [],
+      plan: { items: [{ text: 'finish it', status: 'active' as const }], updatedAt: 1 },
+    },
+  ])('sends the CLI the message just typed on every turn, with $name', async ({ memory, plan }) => {
+    const sent: string[] = [];
+    runCliChat.mockImplementation(async (options: { messages: ChatMessage[] }) => {
+      const users = options.messages.filter((message) => message.role === 'user');
+      sent.push(String(users.at(-1)?.content));
+      return { status: 'completed', finalText: 'Done.', assistantText: 'Done.' };
+    });
+    const conv = {
+      id: 'cli-latest',
+      title: 'CLI latest',
+      createdAt: 0,
+      updatedAt: 0,
+      messages: [],
+      ...(plan ? { plan } : {}),
+    } as unknown as ConversationRuntime;
+    const context = {
+      workspaceRoot: '/repo',
+      lifecycle: {
+        register: vi.fn(),
+        markStreaming: vi.fn(),
+        clearStreaming: vi.fn(),
+        settle: vi.fn(),
+        terminationKind: vi.fn(),
+      },
+      events: {},
+      cliSessions: {},
+      cliDriver: {},
+      listMemoryLines: () => memory,
+      commitUserPrompt: (target: ConversationRuntime, content: string) => {
+        target.messages.push({ role: 'user', content });
+      },
+      onTranscriptChanged: vi.fn(),
+      emitAgentProgress: vi.fn(),
+    } as unknown as CliTurnContext;
+
+    for (const text of ['first', 'second', 'third']) {
+      await runCliTurn(
+        context,
+        conv,
+        { name: 'codex', provider: 'cli', cli: 'codex' } as never,
+        text,
+        undefined,
+        vi.fn(),
+      );
+    }
+
+    expect(sent.map((content) => content.split('\n').at(-1))).toEqual(['first', 'second', 'third']);
+  });
+
   it('uses the conversation work folder for CLI preparation and execution', async () => {
     let executionRoot = '';
     runCliChat.mockImplementationOnce(async (options: { workspaceRoot: string }) => {
@@ -210,7 +266,7 @@ describe('CLI turn plan context', () => {
 
   it('logs a CLI that could not be prepared, and commits no user message', async () => {
     // The report's empty transcript, both halves at once: the failure landed
-    // in `prepareCliChatAgent`, before `onPrepared` could commit the user's
+    // in `prepareCliChatAgent`, before the turn could commit the user's
     // message, and this catch had no log line while the cloud turn's had one
     // (`ProviderTurn.ts:109`), so the Forge channel said nothing at all.
     prepareCliChatAgent.mockRejectedValueOnce(
@@ -260,8 +316,8 @@ describe('CLI turn plan context', () => {
     expect(logged.error).toHaveLength(1);
     expect(logged.error[0]).toContain('cli setup failed model=codex');
     expect(logged.error[0]).toContain('claude CLI not found on PATH');
-    // The user's prompt is committed inside `onPrepared`, which a prepare-stage
-    // failure never reaches: that is what left the transcript `messages: []`.
+    // The user's prompt is committed after the prepare stage, which this
+    // failure never gets past: that is what left the transcript `messages: []`.
     expect(commitUserPrompt).not.toHaveBeenCalled();
     expect(conv.messages).toHaveLength(0);
     expect(runCliChat).not.toHaveBeenCalled();
@@ -269,8 +325,7 @@ describe('CLI turn plan context', () => {
   });
 
   it('settles as failed when a CLI catch hook throws', async () => {
-    runCliChat.mockImplementationOnce(async (options: { onPrepared: () => void }) => {
-      options.onPrepared();
+    runCliChat.mockImplementationOnce(async () => {
       throw new Error('CLI request failed');
     });
     const conv = {
@@ -326,13 +381,10 @@ describe('CLI turn plan context', () => {
     prepareCliChatAgent.mockResolvedValue({ cliName: 'antigravity', executable: 'agy' });
     runWarmCliChat
       .mockReset()
-      .mockImplementation(
-        async (options: { onPrepared: () => void; onStatus: (detail: string) => void }) => {
-          options.onPrepared();
-          options.onStatus('[antigravity: run_command]');
-          return { status: 'completed', finalText: 'Done.', assistantText: 'Done.' };
-        },
-      );
+      .mockImplementation(async (options: { onStatus: (detail: string) => void }) => {
+        options.onStatus('[antigravity: run_command]');
+        return { status: 'completed', finalText: 'Done.', assistantText: 'Done.' };
+      });
     const conv = {
       id: 'cli-status',
       title: 'CLI status',
