@@ -9,6 +9,11 @@ import { z } from 'zod';
 /** `agent_bus.copilot_model` default; also used when there is no `agent_bus` block. */
 const DEFAULT_COPILOT_MODEL = 'auto';
 
+/** `agent_bus.antigravity_ide_store` default; also used when there is no
+ *  `agent_bus` block, so a route that needs the store name asks the schema for
+ *  it instead of carrying its own copy of the word `antigravity`. */
+export const DEFAULT_ANTIGRAVITY_IDE_STORE = 'antigravity';
+
 export const AgentBusConfigSchema = z
   .object({
     enabled: z.boolean().default(false),
@@ -50,6 +55,12 @@ export const AgentBusConfigSchema = z
     /** Reasoning effort for a Forge-owned Antigravity session (`--effort`).
      *  Unset: the CLI's own default. Applies at the next creation. */
     antigravity_effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+    /** Which Antigravity conversation store an ask into a linked IDE chat points
+     *  `agy` at with `--app_data_dir`: a name under `~/.gemini/`, not a path.
+     *  `antigravity` is the IDE's own store; the CLI's is `antigravity-cli`. A
+     *  wrong name does not fail at spawn — agy creates a fresh empty store — so
+     *  the ask comes back saying the conversation was not found. */
+    antigravity_ide_store: z.string().min(1).default(DEFAULT_ANTIGRAVITY_IDE_STORE),
     /** Longest one headless CLI run started by the agent bus (`ask_agent`, a
      *  relay from `forge.sh`) may take before its CLI is stopped, in
      *  milliseconds: 1 minute to 2 hours. Unset: `agent_links.headless_timeout_ms`

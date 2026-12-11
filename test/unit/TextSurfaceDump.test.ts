@@ -62,6 +62,7 @@ function maximalConfig(): ForgeConfig {
       copilot_cli: 'copilot',
       copilot_model: 'auto',
       antigravity_cli: 'agy',
+      antigravity_ide_store: 'antigravity',
     },
     fetch: { allowed_hosts: [] },
     permissions: { chats: { new_chat: true, steer: true, new_chats_per_hour: 10 } },

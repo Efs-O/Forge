@@ -12,9 +12,14 @@ function errorDetailFor(obj: Record<string, unknown>, status: unknown): string {
 /**
  * One-shot Antigravity CLI (`agy`) adapter used to create or resume a linked
  * session. Invokes `agy -p <task> --output-format json
- * --dangerously-skip-permissions` (plus `--resume`, `--model`, `--effort` when
- * configured) and parses the single JSON object:
+ * --dangerously-skip-permissions` (plus `--resume`, `--model`, `--effort` and
+ * `--app_data_dir` when configured) and parses the single JSON object:
  * `{"conversation_id":"<uuid>","status":"SUCCESS","response":"..."}`.
+ *
+ * `--app_data_dir <name>` is a hidden agy flag (underscores only; the hyphenated
+ * spelling is refused outside `agy acp`) that points the CLI at another
+ * conversation store under `~/.gemini/`. It is what lets an ask write into the
+ * owner's Antigravity IDE chat rather than a CLI-only conversation.
  *
  * `--dangerously-skip-permissions` and no `--sandbox`: a print-mode run has
  * nobody to answer a permission prompt, and without the flag agy's terminal is
@@ -30,6 +35,7 @@ export const antigravityAdapter: CliAdapter = {
     if (options?.sessionId) args.push('--resume', options.sessionId);
     if (options?.model) args.push('--model', options.model);
     if (options?.effort) args.push('--effort', options.effort);
+    if (options?.appDataDir) args.push('--app_data_dir', options.appDataDir);
     return args;
   },
   handleLine(line, ctx) {

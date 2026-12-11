@@ -48,6 +48,9 @@ export interface CliAgentRunOptions {
   sessionTitle?: string;
   model?: string;
   effort?: string;
+  /** Conversation store to run against (`agy --app_data_dir <name>`); forwarded
+   *  to the adapter, which decides what to do with it. Antigravity only. */
+  appDataDir?: string;
   cwd: string;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -177,6 +180,7 @@ function buildCliArgs(
       ...(options.sessionTitle ? { sessionTitle: options.sessionTitle } : {}),
       ...(options.model ? { model: options.model } : {}),
       ...(options.effort ? { effort: options.effort } : {}),
+      ...(options.appDataDir ? { appDataDir: options.appDataDir } : {}),
     }),
   ];
 }

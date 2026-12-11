@@ -88,6 +88,7 @@ function setup(
       copilot_cli: '',
       copilot_model: '',
       antigravity_cli: '',
+      antigravity_ide_store: 'antigravity',
     },
   }),
 ) {
@@ -372,6 +373,7 @@ describe('ask_agent background asks', () => {
         copilot_cli: '',
         copilot_model: '',
         antigravity_cli: '',
+        antigravity_ide_store: 'antigravity',
       },
     });
     const { asker, deliver } = setup(config);
@@ -412,6 +414,7 @@ describe('ask_agent background asks', () => {
           copilot_cli: '',
           copilot_model: '',
           antigravity_cli: '',
+          antigravity_ide_store: 'antigravity',
         },
       }),
     );

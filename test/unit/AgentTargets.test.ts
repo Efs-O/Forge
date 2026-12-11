@@ -305,6 +305,7 @@ describe('the one hand-off list', () => {
           copilot_cli: '',
           copilot_model: '',
           antigravity_cli: '',
+          antigravity_ide_store: 'antigravity',
         },
       }),
     ).toBe(true);

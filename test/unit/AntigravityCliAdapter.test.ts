@@ -77,6 +77,35 @@ describe('antigravityAdapter', () => {
     ]);
   });
 
+  // The phase-2 IDE route writes into the owner's Antigravity IDE chat by
+  // pointing the CLI at the IDE's conversation store. This argv is the one P5
+  // measured (agy 1.5.28, 2026-12-10): `--app_data_dir` is a hidden flag, spelled
+  // with underscores only, and it follows `--effort`.
+  it('adds --app_data_dir after the other flags when a store is named', () => {
+    expect(
+      antigravityAdapter.buildArgs('reply with only: PONG-P5', {
+        sessionId: 'ba592fe9-dd30-4f76-b24a-ca9b25bd03bd',
+        model: 'gemini-4-carbon-low',
+        effort: 'low',
+        appDataDir: 'antigravity',
+      }),
+    ).toEqual([
+      '-p',
+      'reply with only: PONG-P5',
+      '--output-format',
+      'json',
+      '--dangerously-skip-permissions',
+      '--resume',
+      'ba592fe9-dd30-4f76-b24a-ca9b25bd03bd',
+      '--model',
+      'gemini-4-carbon-low',
+      '--effort',
+      'low',
+      '--app_data_dir',
+      'antigravity',
+    ]);
+  });
+
   it('parses the verified live agy JSON output with conversation_id, SUCCESS status, and response', () => {
     const state = fakeContext();
     antigravityAdapter.handleLine(

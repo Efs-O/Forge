@@ -385,6 +385,7 @@ export function makeAskAgentRuntime(options: {
       startNew,
       model: selectedModel,
       effort,
+      appDataDir,
       sessionTitle,
       signal,
       onAccepted,
@@ -410,6 +411,7 @@ export function makeAskAgentRuntime(options: {
           onSessionId,
           ...(model ? { model } : {}),
           ...(resolvedEffort ? { effort: resolvedEffort } : {}),
+          ...(appDataDir ? { appDataDir } : {}),
           timeoutMs: limit.timeoutMs,
         });
         return withFailureFlags(

@@ -154,6 +154,7 @@ describe('hasDelegationTools', () => {
           copilot_cli: '',
           copilot_model: '',
           antigravity_cli: '',
+          antigravity_ide_store: 'antigravity',
         },
         models: [],
       }),

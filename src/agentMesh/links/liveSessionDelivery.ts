@@ -62,6 +62,11 @@ export interface AskAgentRuntime {
     /** Validated, task-scoped Codex selection; never persisted as a default. */
     model?: string;
     effort?: string;
+    /** Point the CLI at another conversation store (`agy --app_data_dir <name>`,
+     *  a name under `~/.gemini/`). Used by the Antigravity IDE route, which must
+     *  write into the owner's IDE chat rather than the CLI's own store. No other
+     *  CLI takes a store, and it is omitted when unset. */
+    appDataDir?: string;
     sessionTitle: string;
     signal: AbortSignal;
     onAccepted?: () => void;

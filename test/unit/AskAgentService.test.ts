@@ -235,20 +235,31 @@ describe('ask_agent session resolution', () => {
   // `not_found: trajectory not found`. The ask used to walk the whole
   // resolution ladder anyway — liveness check, headless resume, and the
   // unlink-and-start-a-new-session path that would have replaced the very link
-  // the owner is still using from the IDE. It now refuses at the top.
+  // the owner is still using from the IDE — so it refused at the top.
+  // 2026-12-11: `--app_data_dir antigravity` (P5, agy 1.5.28) points the CLI at
+  // that same store, so the turn now lands in the IDE chat. What the refusal
+  // was protecting survives: the route still never enters the ladder, and an
+  // IDE link is never unlinked.
   it.each(['first-inbound', 'user-set'] as const)(
-    'refuses an Antigravity IDE link (origin %s) without touching the CLI or the link',
+    'writes an ask into an Antigravity IDE link (origin %s) through the IDE store',
     async (origin) => {
       const ideSession = 'aa579f7d-5118-4e03-be95-4e53b37f3fb5';
       const state = setup({
         isLive: vi.fn(async () => true),
-        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
-          status: 'completed',
-          finalText: 'resumed',
-        })),
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (options) => {
+          expect(options.createSessionId).toBeUndefined(); // a resume, not a new session
+          expect(options.startNew).toBeUndefined();
+          expect(options.link.sessionId).toBe(ideSession);
+          expect(options.appDataDir).toBe('antigravity');
+          options.onAccepted?.();
+          options.onSessionId(ideSession);
+          return { status: 'completed', finalText: 'resumed' };
+        }),
       });
       state.conv.agentLinks = { antigravity: linked('antigravity', ideSession, origin) };
       rebuildIndex([state.conv]);
+      const onAccepted = vi.fn();
+      const onSessionLinked = vi.fn();
       const result = await state.handler(
         { agent: 'antigravity', message: 'Continue' },
         {
@@ -257,26 +268,37 @@ describe('ask_agent session resolution', () => {
           signal: new AbortController().signal,
           workspaceRoot: 'C:/repo',
           persistConversation: state.persistConversation,
+          onAccepted,
+          onSessionLinked,
         },
       );
-      const rendered = renderAskAgentResult(result);
-      expect(result.status).toBe('failed');
-      expect(rendered).toContain(
-        `Antigravity IDE session (${ideSession}), which the agy CLI cannot resume`,
+      // Not a live transport and not a new background session: the turn went into
+      // the chat the owner has open, by a one-shot run that has already exited.
+      expect(result).toMatchObject({
+        status: 'completed',
+        finalText: 'resumed',
+        live: false,
+        ownerChat: true,
+      });
+      expect(result.notice).toBe(
+        'Written to Antigravity IDE chat "Forge · Design chat". Reload the Antigravity window to see it, and do not type in that chat until you have: a turn typed there now can overwrite this one.\n\n',
       );
-      expect(rendered).toContain('Unlink this session in the chat header');
-      // Nothing was contacted: no liveness probe, no panel, no `agy` process.
+      expect(renderAskAgentResult(result)).toContain('resumed');
+      // Never the ladder: no liveness probe, no panel, no live send.
       expect(state.runtime.isLive).not.toHaveBeenCalled();
       expect(state.runtime.openPanel).not.toHaveBeenCalled();
       expect(state.runtime.sendLive).not.toHaveBeenCalled();
-      expect(state.runtime.runHeadless).not.toHaveBeenCalled();
-      // The owner's IDE link survives untouched — same id, same origin, and it
-      // was never rewritten, so `forge.sh say antigravity` still reaches the IDE.
+      expect(state.runtime.runHeadless).toHaveBeenCalledOnce();
+      expect(onAccepted).toHaveBeenCalledOnce();
+      expect(onSessionLinked).toHaveBeenCalledOnce();
+      // The owner's IDE link survives — same id, same origin — and the success
+      // touched it, so `forge.sh say antigravity` still follows this chat.
       expect(state.conv.agentLinks?.antigravity).toMatchObject({
         sessionId: ideSession,
         origin,
       });
-      expect(state.persistConversation).not.toHaveBeenCalled();
+      expect(state.conv.agentLinks?.antigravity?.lastUsedAt).toBeGreaterThan(1);
+      expect(state.persistConversation).toHaveBeenCalledOnce();
       expect(findBySession(ideSession)).toBe(id);
     },
   );

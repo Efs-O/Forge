@@ -5,6 +5,8 @@
  * session that is already live here, the panel opened for this ask, a headless
  * resume of the linked session, and a session started here. A session that
  * turns out to be gone is unlinked, so the next ask does not fail the same way.
+ * One link takes none of them: an Antigravity conversation the owner linked
+ * from the IDE is answered by `antigravityIdeAsk.ts`, which never unlinks it.
  *
  * Split out of `askAgentService.ts` (clone-ready plan function wave), which
  * keeps the concurrency counters and the tool-facing handler and calls
@@ -21,7 +23,8 @@ import {
   type AgentKind,
   type AgentLink,
 } from './chatAgentLinks';
-import type { AskAgentResult } from './askAgentResult';
+import { structuredAskResult, type AskAgentResult } from './askAgentResult';
+import { antigravityIdeLinkOf, runAntigravityIdeAsk } from './antigravityIdeAsk';
 import { waitForLive, type AskAgentRunResult } from './liveSessionDelivery';
 import type { ConversationRuntime } from '../../sidebar/conversation/sessionTypes';
 import type { AskAgentContext, AskAgentServiceOptions } from './askAgentService';
@@ -61,29 +64,6 @@ function promptFor(
       ? 'Return your answer to the owner; Forge sends it to their Telegram chat.'
       : 'Return a concise answer for the Forge chat.';
   return `${titleLine}${askHeader(request, conversation)}\n\n${body}\n\n${closing}`;
-}
-
-/** The tool-facing answer: the run result, plus the notice that tells the
- *  asking chat what the route actually did. */
-export function structuredAskResult(
-  agent: AgentKind,
-  subject: string,
-  sessionTitle: string,
-  result: AskAgentRunResult,
-  live: boolean,
-  notice?: string,
-): AskAgentResult {
-  return {
-    agent,
-    subject,
-    sessionTitle,
-    status: result.status,
-    finalText: result.finalText,
-    live,
-    ...(result.error ? { error: result.error } : {}),
-    ...(result.mayStillBeWorking ? { mayStillBeWorking: true } : {}),
-    ...(notice ? { notice } : {}),
-  };
 }
 
 function createLink(
@@ -133,40 +113,6 @@ type AskStep =
       sessionCwd: string;
       linked: AgentLink | undefined;
     };
-
-/**
- * An Antigravity IDE conversation — one the owner linked with `forge.sh say
- * antigravity`, so `origin` is `first-inbound` or `user-set` and never
- * `forge-created` — keeps its trajectory in the IDE's own store, which the
- * `agy` CLI cannot read. Handing that session id to `agy --resume <id>` can
- * only answer `not_found: trajectory not found`, and the ladder below made
- * that worse rather than better: a liveness check, a headless resume, and —
- * worst — the unlink-and-start-a-new-session path that would have replaced
- * the link the owner is still using from the IDE. Refuse at the top instead,
- * so the IDE link survives untouched for `forge.sh say`, and only a fresh
- * chat (or an unlink in the chat header) gets an agy CLI session.
- */
-function antigravityIdeLinkRefusal(
-  agent: AgentKind,
-  linked: AgentLink | undefined,
-  title: string,
-): AskAgentResult | undefined {
-  if (agent !== 'antigravity' || !linked || linked.origin === 'forge-created') return undefined;
-  return structuredAskResult(
-    agent,
-    title,
-    linked.title,
-    {
-      status: 'failed',
-      finalText: '',
-      error:
-        `This chat is linked to an Antigravity IDE session (${linked.sessionId}), ` +
-        'which the agy CLI cannot resume. Unlink this session in the chat header ' +
-        '(or open a fresh Forge chat) to start an agy CLI session here.',
-    },
-    false,
-  );
-}
 
 /** Send to a session that is already live on this machine — the same call the
  *  panel path makes once the panel has come up. */
@@ -522,11 +468,14 @@ async function startNewSessionAsk(
  * session that turns out to be gone is unlinked so the next ask does not fail
  * the same way.
  *
- * Split along those four routes (clone-ready plan function wave): the
- * Antigravity refusal, `askLinkedSession`, `resumeLinkedSession` and
- * `startNewSessionAsk` each own one route, and share the `AskRun` record —
- * the ask, its chat and the runtime — rather than a bag of the service's
- * collaborators.
+ * Split along those four routes (clone-ready plan function wave):
+ * `askLinkedSession`, `resumeLinkedSession` and `startNewSessionAsk` each own
+ * one route, and share the `AskRun` record — the ask, its chat and the runtime
+ * — rather than a bag of the service's collaborators. One link never enters the
+ * ladder: an Antigravity conversation the owner linked from the IDE is answered
+ * by `runAntigravityIdeAsk`, in its own file, because writing into the IDE chat
+ * has rules of its own (the store to point the CLI at, one writer per chat, and
+ * never unlinking an IDE link).
  */
 export async function askLinkedAgent(
   request: AskAgentRequest,
@@ -538,8 +487,23 @@ export async function askLinkedAgent(
   const label = agentDisplayName(agent);
   const title = description(request, context.conversation.title);
   const linked = get(context.conversation, agent);
-  const refusal = antigravityIdeLinkRefusal(agent, linked, title);
-  if (refusal) return refusal;
+  let accepted = false;
+  const markAccepted = (target: AgentLink): void => {
+    if (accepted) return;
+    accepted = true;
+    context.onAccepted?.(target);
+  };
+  const ideLink = antigravityIdeLinkOf(agent, linked);
+  if (ideLink)
+    return runAntigravityIdeAsk({
+      request,
+      context,
+      options,
+      linked: ideLink,
+      title,
+      prompt: promptFor(request, ideLink, false, context.conversation),
+      markAccepted,
+    });
   // Forge-created exec threads have no panel reader; opening a panel would
   // also take their writer lock. Resume those headlessly, keeping panel-owned
   // user-set/first-inbound links on the live transport.
@@ -549,12 +513,6 @@ export async function askLinkedAgent(
     agent !== 'copilot' &&
     agent !== 'antigravity' &&
     !headlessOnly;
-  let accepted = false;
-  const markAccepted = (target: AgentLink): void => {
-    if (accepted) return;
-    accepted = true;
-    context.onAccepted?.(target);
-  };
   const run: AskRun = { request, context, options, markAccepted };
   let sessionCwd = linked?.cwd ?? context.workspaceRoot;
   let lead = '';

@@ -1123,6 +1123,12 @@ agent_bus:
   # copilot_model: auto
   # antigravity_model: gemini-2.5-pro
   # antigravity_effort: high   # low | medium | high | xhigh | max
+  # The conversation store an ask into a linked Antigravity IDE chat points `agy`
+  # at with `--app_data_dir`: a name under ~/.gemini/, not a path. `antigravity`
+  # is the IDE's own store; `antigravity-cli` is the CLI's. A wrong name does not
+  # fail at spawn (agy creates a fresh empty store), so the ask then reads as
+  # "conversation ... not found".
+  # antigravity_ide_store: antigravity
   # Longest one headless CLI run from the bus may take, in ms (60000 to 7200000).
   # Unset = agent_links.headless_timeout_ms (45 minutes).
   # cli_timeout_ms: 5400000

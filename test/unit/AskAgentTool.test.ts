@@ -95,7 +95,10 @@ describe('ask_agent request boundary', () => {
   it('tells the model the reply comes later and not to ask again', () => {
     const description = tool.definition.function.description;
     expect(description).toBe(
-      "Ask the Claude, Codex, Copilot, or Antigravity session linked to this chat; a missing link creates one. For a specific model/effort or session, call list_agent_targets and pass its target_id; never edit config to select an agent. Returns at once; reply arrives here as a message. Keep working; do not ask again. If blocked, end your turn; reply starts a new one. Do not edit files you asked it to change. Use the agent or model the user named. If none: ask with `ask_user`, this chat's model recommended; if `ask_user` is not available or this chat runs in Clanker, use this chat's model.",
+      "Ask the Claude, Codex, Copilot, or Antigravity session linked to this chat; a missing link creates one. An Antigravity chat the owner linked from the IDE takes the turn in that chat, which shows it only after its window is reloaded. For a specific model/effort or session, call list_agent_targets and pass its target_id; never edit config to select an agent. Returns at once; reply arrives here as a message. Keep working; do not ask again. If blocked, end your turn; reply starts a new one. Do not edit files you asked it to change. Use the agent or model the user named. If none: ask with `ask_user`, this chat's model recommended; if `ask_user` is not available or this chat runs in Clanker, use this chat's model.",
+    );
+    expect(description).toContain(
+      'An Antigravity chat the owner linked from the IDE takes the turn in that chat, which shows it only after its window is reloaded.',
     );
     expect(description).toContain(
       'Ask the Claude, Codex, Copilot, or Antigravity session linked to this chat; a missing link creates one.',

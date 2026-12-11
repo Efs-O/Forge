@@ -1,4 +1,5 @@
 import { agentDisplayName, type AgentKind } from './chatAgentLinks';
+import type { AskAgentRunResult } from './liveSessionDelivery';
 
 export interface AskAgentResult {
   agent: AgentKind;
@@ -6,7 +7,14 @@ export interface AskAgentResult {
   finalText: string;
   sessionTitle: string;
   subject: string;
+  /** Delivered through a session that is still running here, so its later edits
+   *  fall outside this ask's checkpoint. */
   live: boolean;
+  /** The answer went into a chat the owner has open — an Antigravity IDE
+   *  conversation — written by a one-shot CLI run that has already exited.
+   *  Neither the `live` note nor the "a new background session answered" clause
+   *  describes that case, so this names it instead of picking the wrong one. */
+  ownerChat?: boolean;
   error?: string;
   mayStillBeWorking?: boolean;
   notice?: string;
@@ -14,6 +22,32 @@ export interface AskAgentResult {
 
 const LIVE_SESSION_NOTE =
   '\n\nEdits this live session makes after its reply are outside this ask’s checkpoint.';
+
+/** The tool-facing answer: the run result, plus the notice that tells the
+ *  asking chat what the route actually did. Every route of
+ *  `askAgentSessionRoutes.ts` and the Antigravity IDE route of
+ *  `antigravityIdeAsk.ts` answer through here, so a route that wants to say
+ *  more than the run itself says it in `notice`, never by rewriting the reply. */
+export function structuredAskResult(
+  agent: AgentKind,
+  subject: string,
+  sessionTitle: string,
+  result: AskAgentRunResult,
+  live: boolean,
+  notice?: string,
+): AskAgentResult {
+  return {
+    agent,
+    subject,
+    sessionTitle,
+    status: result.status,
+    finalText: result.finalText,
+    live,
+    ...(result.error ? { error: result.error } : {}),
+    ...(result.mayStillBeWorking ? { mayStillBeWorking: true } : {}),
+    ...(notice ? { notice } : {}),
+  };
+}
 
 /** Render the structured ask outcome for the model-facing tool result. */
 export function renderAskAgentResult(result: AskAgentResult): string {
@@ -60,9 +94,12 @@ export function renderAskStillPending(agent: AgentKind, exchangeId: string, age:
 export function renderAskReplyMessage(exchangeId: string, result: AskAgentResult): string {
   const label = agentDisplayName(result.agent);
   const subject = result.subject ? `: ${result.subject}` : '';
-  const background = result.live
-    ? ''
-    : `; a new background ${label} session answered, not a session the owner has open`;
+  // A live session needs no clause; neither does an IDE chat, which is the
+  // owner's own chat even though the run that wrote it was a one-shot process.
+  const background =
+    result.live || result.ownerChat
+      ? ''
+      : `; a new background ${label} session answered, not a session the owner has open`;
   const heading =
     result.status === 'completed'
       ? `**${label} replied** (ask_agent exchange ${exchangeId}${subject}${background})`

@@ -10,7 +10,7 @@ import { DEFAULT_MAX_CLI_AGENTS } from '../../cliAgents/CliSessionRegistry';
 import { unattendedCliRefusal } from '../../jobs/cliAgentGate';
 import { validateRequest, type AskAgentRequest } from './askAgentRequest';
 import { get, type AgentLink } from './chatAgentLinks';
-import type { AskAgentResult } from './askAgentResult';
+import { structuredAskResult, type AskAgentResult } from './askAgentResult';
 export { renderAskAgentResult } from './askAgentResult';
 export type { AskAgentResult } from './askAgentResult';
 import type { AskAgentRuntime } from './liveSessionDelivery';
@@ -19,7 +19,7 @@ export { deliverAgentReply } from './liveSessionDelivery';
 export type { AskAgentRunResult, AskAgentRuntime } from './liveSessionDelivery';
 export type { AskAgentRequest } from './askAgentRequest';
 import type { ConversationRuntime } from '../../sidebar/conversation/sessionTypes';
-import { askLinkedAgent, structuredAskResult } from './askAgentSessionRoutes';
+import { askLinkedAgent } from './askAgentSessionRoutes';
 
 export interface AskAgentContext {
   conversation: ConversationRuntime;

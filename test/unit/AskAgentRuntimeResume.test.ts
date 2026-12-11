@@ -72,6 +72,7 @@ function runtimeWith(run: ReturnType<typeof vi.fn<CliAgentDriver['run']>>) {
           copilot_cli: process.execPath,
           copilot_model: '',
           antigravity_cli: '',
+          antigravity_ide_store: 'antigravity',
         },
       }),
     driver: { run } as unknown as CliAgentDriver,

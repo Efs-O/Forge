@@ -174,6 +174,7 @@ function makeRegistry(
             copilot_cli: 'copilot',
             copilot_model: '',
             antigravity_cli: 'agy',
+            antigravity_ide_store: 'antigravity',
           },
         }
       : {}),

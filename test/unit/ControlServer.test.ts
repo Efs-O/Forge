@@ -333,6 +333,7 @@ describe('ControlServer', () => {
         copilot_cli: 'copilot',
         copilot_model: 'default',
         antigravity_cli: 'agy',
+        antigravity_ide_store: 'antigravity',
       },
     });
     server.setAgentRoutes(routes);
@@ -354,6 +355,7 @@ describe('ControlServer', () => {
         copilot_cli: '',
         copilot_model: '',
         antigravity_cli: '',
+        antigravity_ide_store: 'antigravity',
       };
       const onListening = vi.fn();
       const registry: IControlServerRegistry = { publish: vi.fn(), removeIfOwned: vi.fn() };
@@ -435,6 +437,7 @@ describe('ControlServer', () => {
         copilot_cli: '',
         copilot_model: '',
         antigravity_cli: '',
+        antigravity_ide_store: 'antigravity',
       };
       const onListening = vi.fn();
       const registry: IControlServerRegistry = { publish: vi.fn(), removeIfOwned: vi.fn() };
@@ -507,6 +510,7 @@ describe('ControlServer', () => {
         copilot_cli: '',
         copilot_model: '',
         antigravity_cli: '',
+        antigravity_ide_store: 'antigravity',
       };
       const onListening = vi.fn();
       const routes = {

@@ -42,9 +42,11 @@ window.
   \`"crossSessionInbound": "accept"\` is set in ~/.claude/settings.json.
 - **Codex**: \`codex queue --thread <id> --message <text>\`.
 - **Antigravity**: \`agy -p <task> --resume <id>\` for CLI sessions Forge
-  started. An Antigravity IDE session has no external push pipe (\`ask_agent\`
-  refuses IDE-linked chats rather than clobbering their link); use
-  \`forge.sh\` from the IDE session to message Forge or read verdicts.
+  started. An Antigravity IDE chat the owner linked to a Forge chat is reached
+  the same way with \`--app_data_dir antigravity\`, so \`ask_agent\` does write a
+  turn into it; the IDE shows that turn only after its window is reloaded, and a
+  turn typed in the chat before the reload can overwrite it. Use \`forge.sh\` from
+  the IDE session to message Forge or read verdicts.
 - **Forge**: \`forge.sh\`, or HTTP (below). An idle Forge starts a turn at
   once. A \`say\` to a busy chat is read at its next tool round; its answer
   arrives when the turn ends; use \`steer\` only to stop the current work. A

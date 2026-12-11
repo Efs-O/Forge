@@ -24,6 +24,7 @@ function boardConfig(enabled: boolean) {
       copilot_cli: 'copilot',
       copilot_model: 'default',
       antigravity_cli: 'agy',
+      antigravity_ide_store: 'antigravity',
     },
   });
 }

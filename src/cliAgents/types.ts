@@ -39,6 +39,11 @@ interface CliInvocationOptions {
   sessionTitle?: string;
   model?: string;
   effort?: string;
+  /** Name of the conversation store to run against, resolved under `~/.gemini/`
+   *  and passed as `--app_data_dir <name>`. Antigravity only: it lets a headless
+   *  run write into the IDE's own chat instead of the CLI's. No other CLI takes
+   *  a store, and none is passed when this is unset. */
+  appDataDir?: string;
 }
 
 export interface CliAdapter {

@@ -209,6 +209,7 @@ describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)',
         copilot_cli: 'copilot',
         copilot_model: '',
         antigravity_cli: 'agy',
+        antigravity_ide_store: 'antigravity',
       },
       elapsed_time_note: { after_minutes: 30 },
     };
@@ -363,6 +364,7 @@ describe('the default tool offer (STANDARD_TOOL_SHAPES_PLAN.md phase 1 task 7)',
         copilot_cli: 'copilot',
         copilot_model: '',
         antigravity_cli: 'agy',
+        antigravity_ide_store: 'antigravity',
       },
     };
     const conversationId = 'agents-group-shape';

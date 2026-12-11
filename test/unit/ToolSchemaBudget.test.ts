@@ -324,7 +324,11 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // patterns inside a pipeline aborts with exit 134, so the model writes one pattern instead
 // of hitting it (TOOL_BUGS_FIX_PLAN.md F9, measured in 908c87b4). 943 chars of headroom
 // left under the 70,600 ceiling.
-const MEASURED_CHARS = 69_657;
+// 2026-12-11: 69,786 (+129) after `ask_agent` said an Antigravity chat linked from the IDE
+// takes the turn in that chat, which shows it only after its window is reloaded — a turn
+// the model used to be told nothing about, and one the owner cannot see until they reload.
+// 814 chars of headroom left under the 70,600 ceiling.
+const MEASURED_CHARS = 69_786;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

@@ -199,6 +199,7 @@ overlaps with an existing owner, extend the owner instead.
 | Agent links: one session may hold several chats, current = newest `lastUsedAt` (sole `agentLinks` writer) | `src/agentMesh/links/chatAgentLinks.ts` |
 | Linked-agent ask lifecycle and delivery policy | `src/agentMesh/links/askAgentService.ts` |
 | The four routes one linked-agent ask takes: live session, panel, headless resume, fresh session | `src/agentMesh/links/askAgentSessionRoutes.ts` |
+| The ask_agent route that writes into a linked Antigravity IDE chat: which store to point `agy` at, one writer per chat, and never unlinking an IDE link | `src/agentMesh/links/antigravityIdeAsk.ts` |
 | Linked-agent ask request shape and its validation (subject/message limits) | `src/agentMesh/links/askAgentRequest.ts` |
 | Live linked-session transport contract, the panel-came-up wait, and delivery through a live session | `src/agentMesh/links/liveSessionDelivery.ts` |
 | Structured linked-agent outcomes + tool rendering | `src/agentMesh/links/askAgentResult.ts` |
