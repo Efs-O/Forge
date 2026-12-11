@@ -33,18 +33,21 @@ import {
   countAgentMeshSections,
 } from '../../src/agentMesh/bus/agentMeshNote';
 import {
+  noteFilesRegistryPath,
+  readNoteFiles,
+  recordNoteFiles,
+  removeRecordedAgentNotes,
+} from '../../src/agentMesh/bus/agentNoteRemoval';
+import {
   formatUserNoteCommandMessage,
   installUserNote,
   refreshUserNote,
   userNoteFiles,
-  userNoteFacts,
 } from '../../src/vscode/agentUserNote';
 
-const busDir = 'C:/Users/tester/.forge/agent-bus';
-const facts = userNoteFacts(busDir);
-// The user scope: this copy reaches sessions outside every Forge workspace, so
-// it is built without the "Who does what" delegation policy.
-const note = buildAgentMeshNote(facts, 'user');
+// One text for every copy: the workspace note and these three read identically,
+// so the builder takes no facts and nothing can drift between them.
+const note = buildAgentMeshNote();
 const stale = `${AGENT_NOTE_START}\nthe note an older build wrote\n${AGENT_NOTE_END}`;
 
 const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'user-note-'));
@@ -84,7 +87,7 @@ describe('the three user files', () => {
 
   it('creates the two folders Forge may make, and skips Antigravity without its own', () => {
     const home = freshHome('no-antigravity');
-    const results = installUserNote(home, facts);
+    const results = installUserNote(home);
     expect(statuses(results)).toEqual([
       ['CLAUDE.md', 'created'],
       ['AGENTS.md', 'created'],
@@ -106,7 +109,7 @@ describe('the three user files', () => {
   it("all three get the section when Antigravity's folder is already there", () => {
     const home = freshHome('all-three');
     fs.mkdirSync(gemini(home).folder, { recursive: true });
-    const results = installUserNote(home, facts);
+    const results = installUserNote(home);
     expect(statuses(results)).toEqual([
       ['CLAUDE.md', 'created'],
       ['AGENTS.md', 'created'],
@@ -117,7 +120,7 @@ describe('the three user files', () => {
       expect(countAgentMeshSections(content)).toBe(1);
       expect(content).toContain(AGENT_NOTE_START);
       expect(content).toContain(AGENT_NOTE_END);
-      expect(content).toContain(note.trimEnd());
+      expect(content).toBe(`${note}\n`);
     }
   });
 
@@ -127,7 +130,7 @@ describe('the three user files', () => {
     const own = '# My Gemini CLI rules\nAnswer in Portuguese.\n';
     fs.writeFileSync(gemini(home).cliFile, own, 'utf8');
 
-    const results = installUserNote(home, facts);
+    const results = installUserNote(home);
     expect(results[2]).toEqual({
       path: gemini(home).path,
       status: 'skipped',
@@ -143,7 +146,7 @@ describe('the three user files', () => {
     fs.mkdirSync(path.dirname(configFile), { recursive: true });
     fs.writeFileSync(configFile, 'not a folder\n', 'utf8');
 
-    const results = installUserNote(home, facts);
+    const results = installUserNote(home);
     expect(results[2]).toEqual({
       path: gemini(home).path,
       status: 'skipped',
@@ -164,7 +167,7 @@ describe('the three user files', () => {
     const geminiOwn = '# Antigravity rules of my own\n';
     fs.writeFileSync(gemini(home).path, geminiOwn, 'utf8');
 
-    expect(statuses(installUserNote(home, facts))).toEqual([
+    expect(statuses(installUserNote(home))).toEqual([
       ['CLAUDE.md', 'appended'],
       ['AGENTS.md', 'created'],
       ['GEMINI.md', 'appended'],
@@ -177,7 +180,7 @@ describe('the three user files', () => {
     expect(geminiContent.startsWith(geminiOwn)).toBe(true);
     expect(countAgentMeshSections(geminiContent)).toBe(1);
 
-    expect(statuses(installUserNote(home, facts))).toEqual([
+    expect(statuses(installUserNote(home))).toEqual([
       ['CLAUDE.md', 'unchanged'],
       ['AGENTS.md', 'unchanged'],
       ['GEMINI.md', 'unchanged'],
@@ -187,43 +190,45 @@ describe('the three user files', () => {
   });
 });
 
-describe('the note text is workspace-neutral', () => {
-  it('substitutes every fact and names the real bus folder', () => {
+describe('the note text is the same in every copy', () => {
+  it('carries no machine path and no unfilled token', () => {
     expect(note).not.toContain('__FORGE_');
-    expect(note).toContain(busDir);
+    expect(note).not.toMatch(/[A-Za-z]:[\\/]/u);
+    expect(note).not.toContain('forge.sh');
   });
 
-  it('says it is the user-wide copy instead of a mesh state', () => {
-    expect(note).toContain(
-      "**State, as Forge recorded it when this section was written:** this is the user-wide copy; each workspace's own note records that workspace's settings.",
-    );
-    // Not this workspace's state line, which is the other half of the point.
-    expect(note).not.toMatch(/control server (on|off)/iu);
-  });
-
-  it("names both places a config can be, instead of one workspace's file", () => {
-    expect(note).toContain(
-      'Config: `<workspace>/.forge/config.yaml`, else `~/.forge/config.yaml`.',
-    );
+  it('lands byte for byte in all three files, including the guest', () => {
+    // The old note filled in the bus folder, so a user-wide copy and a workspace
+    // copy could not share one template. They do now, and this is the proof:
+    // whatever the file, the bytes inside the markers are the same bytes.
+    const home = freshHome('same-text');
+    fs.mkdirSync(gemini(home).folder, { recursive: true });
+    installUserNote(home);
+    for (const filePath of paths(home)) {
+      expect(read(filePath)).toBe(`${note}\n`);
+    }
   });
 
   it('carries no delegation policy into any user file', () => {
     // All three copies are read by every Claude Code / Codex / Antigravity
     // session on the machine, so none may hold this owner's local-lane
-    // delegation rules.
+    // delegation rules — or any of the other text that moved into the skills.
     const home = freshHome('no-policy');
     fs.mkdirSync(gemini(home).folder, { recursive: true });
-    installUserNote(home, facts);
+    installUserNote(home);
     for (const filePath of paths(home)) {
       const content = read(filePath);
       expect(countAgentMeshSections(content)).toBe(1);
-      expect(content).toContain(AGENT_NOTE_START);
-      expect(content).toContain(AGENT_NOTE_END);
-      expect(content).toContain('does not exist, ignore this section.');
-      expect(content).not.toContain('Who does what');
-      expect(content).not.toContain('delegate the implementing');
-      expect(content).not.toContain('fresh Forge chat per');
-      expect(content).toContain('**State, as Forge recorded it when this section was written:**');
+      expect(content).toContain('ignore this section');
+      for (const old of [
+        'Who does what',
+        'delegate the implementing',
+        'fresh Forge chat per',
+        'State, as Forge recorded it',
+        'Control server',
+      ]) {
+        expect(content).not.toContain(old);
+      }
     }
   });
 });
@@ -236,15 +241,14 @@ describe('the refresh on a start', () => {
     const own = 'Codex rules of my own.\n';
     fs.writeFileSync(codexMd, `${own}\n${stale}\n`, 'utf8');
 
-    const results = refreshUserNote(home, facts);
+    const results = refreshUserNote(home);
     expect(statuses(results)).toEqual([
       ['CLAUDE.md', 'skipped'],
       ['AGENTS.md', 'replaced'],
       ['GEMINI.md', 'skipped'],
     ]);
     const content = read(codexMd);
-    expect(content.startsWith(own)).toBe(true);
-    expect(content).toContain(note.trimEnd());
+    expect(content).toBe(`${own}\n${note}\n`);
     expect(content).not.toContain('the note an older build wrote');
     expect(countAgentMeshSections(content)).toBe(1);
   });
@@ -256,7 +260,7 @@ describe('the refresh on a start', () => {
     const own = '# Mine\nNo note here, and none wanted.\n';
     fs.writeFileSync(codexMd, own, 'utf8');
 
-    const results = refreshUserNote(home, facts);
+    const results = refreshUserNote(home);
     expect(statuses(results)).toEqual([
       ['CLAUDE.md', 'skipped'],
       ['AGENTS.md', 'skipped'],
@@ -277,7 +281,7 @@ describe('the refresh on a start', () => {
     const cliOwn = 'Gemini CLI rules.\n';
     fs.writeFileSync(gemini(home).cliFile, cliOwn, 'utf8');
 
-    const results = refreshUserNote(home, facts);
+    const results = refreshUserNote(home);
     expect(statuses(results)).toEqual([
       ['CLAUDE.md', 'skipped'],
       ['AGENTS.md', 'skipped'],
@@ -297,7 +301,7 @@ describe('the refresh on a start', () => {
     const home = freshHome('refresh-guest-missing');
     fs.mkdirSync(gemini(home).folder, { recursive: true });
 
-    const results = refreshUserNote(home, facts);
+    const results = refreshUserNote(home);
     expect(statuses(results)).toEqual([
       ['CLAUDE.md', 'skipped'],
       ['AGENTS.md', 'skipped'],
@@ -309,15 +313,53 @@ describe('the refresh on a start', () => {
   it('is idempotent: a section already up to date is not rewritten', () => {
     const home = freshHome('refresh-idempotent');
     fs.mkdirSync(gemini(home).folder, { recursive: true });
-    installUserNote(home, facts);
+    installUserNote(home);
     const claudeMd = path.join(home, '.claude', 'CLAUDE.md');
     const written = read(claudeMd);
-    expect(statuses(refreshUserNote(home, facts))).toEqual([
+    expect(statuses(refreshUserNote(home))).toEqual([
       ['CLAUDE.md', 'unchanged'],
       ['AGENTS.md', 'unchanged'],
       ['GEMINI.md', 'unchanged'],
     ]);
     expect(read(claudeMd)).toBe(written);
+  });
+});
+
+/**
+ * A note the owner pasted themselves has no registry record, so the uninstall
+ * would leave it behind. `workspaceBootstrap.refreshUserNotesAndCliSkills`
+ * records exactly the results a mesh-on start refreshes, which is what puts a
+ * hand-added file in the uninstall's reach — asserted here against the real
+ * registry functions rather than through VS Code.
+ */
+describe('a user-wide note the owner added by hand', () => {
+  it('is recorded when a start refreshes it, and the uninstall takes it out', () => {
+    const home = freshHome('hand-added');
+    const registry = noteFilesRegistryPath(home);
+    const claudeMd = path.join(home, '.claude', 'CLAUDE.md');
+    fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+    const own = '# My Claude rules\nNever push without asking.\n';
+    fs.writeFileSync(claudeMd, `${own}\n${stale}\n`, 'utf8');
+
+    const results = refreshUserNote(home);
+    expect(statuses(results)).toEqual([
+      ['CLAUDE.md', 'replaced'],
+      ['AGENTS.md', 'skipped'],
+      ['GEMINI.md', 'skipped'],
+    ]);
+    expect(read(claudeMd)).toBe(`${own}\n${note}\n`);
+    expect(recordNoteFiles(registry, results)).toBeUndefined();
+    expect(readNoteFiles(registry).map((record) => path.basename(record.path))).toEqual([
+      'CLAUDE.md',
+    ]);
+
+    const removed = removeRecordedAgentNotes(registry);
+    expect(removed.find((result) => path.basename(result.path) === 'CLAUDE.md')?.status).toBe(
+      'removed',
+    );
+    // The owner's lines are what is left, and the registry is empty again.
+    expect(read(claudeMd)).toBe(own);
+    expect(readNoteFiles(registry)).toEqual([]);
   });
 });
 
@@ -328,11 +370,11 @@ describe('the message the command shows', () => {
     // whole: the summary sentence, all three paths with their statuses, and the
     // reason, with nothing added for the skip.
     const home = freshHome('message-skipped');
-    const results = installUserNote(home, facts);
+    const results = installUserNote(home);
     expect(formatUserNoteCommandMessage(results, [], [])).toBe(
       'Forge added its agent note to CLAUDE.md and AGENTS.md. Turning off "Talk to Forge" ' +
-        '(agent_bus.enabled) removes it from workspace files; uninstalling Forge removes it ' +
-        'everywhere. ' +
+        '(agent_bus.enabled) removes workspace notes only; the copy in your own files stays ' +
+        'until you uninstall Forge, which removes every one. ' +
         `Files: ${paths(home)[0]} (created); ${paths(home)[1]} (created); ` +
         `${paths(home)[2]} (skipped: ${NOT_INSTALLED}). `,
     );
@@ -341,7 +383,7 @@ describe('the message the command shows', () => {
   it('says all three were written when Antigravity is installed', () => {
     const home = freshHome('message-installed');
     fs.mkdirSync(gemini(home).folder, { recursive: true });
-    const results = installUserNote(home, facts);
+    const results = installUserNote(home);
     const message = formatUserNoteCommandMessage(results, [], []);
     expect(message).toContain('added its agent note to CLAUDE.md and AGENTS.md and GEMINI.md');
     expect(message).not.toContain(NOT_INSTALLED);

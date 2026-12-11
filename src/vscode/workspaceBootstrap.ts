@@ -7,17 +7,15 @@ import {
 } from '../llm/ForgeInstructionsLoader';
 import {
   NOTE_INSTALLED_MARKER,
-  agentMeshNoteFacts,
-  hasAgentNoteFile,
-  installAgentMeshNote,
+  agentBusDirForPaths,
   refreshAgentMeshNote,
   planNoteInstall,
   hashAgentMeshNote,
-  renderAgentMeshNote,
   NOTE_HASH_MARKER,
   registerAgentMeshNoteCommand,
   describeAgentMeshNoteInstall,
 } from './agentMeshNoteSetup';
+import { buildAgentMeshNote } from '../agentMesh/bus/agentMeshNote';
 import {
   noteFilesRegistryPath,
   recordNoteFiles,
@@ -32,8 +30,7 @@ import {
   createDesktopRefreshService,
   registerDesktopRefreshCommands,
 } from './desktopRefreshService';
-import { registerAgentUserNoteCommand, refreshUserNote, userNoteFacts } from './agentUserNote';
-import { registerUpdateAllAgentNotesCommand } from './updateAllAgentNotes';
+import { registerAgentUserNoteCommand, refreshUserNote } from './agentUserNote';
 import { wireDesktopKeepingUp } from './desktopKeepingUp';
 import type { ForgeConfig } from '../config/types';
 import { getLogger } from '../util/logger';
@@ -75,29 +72,22 @@ async function registerDesktopAndUserCommands(
     .catch((error: unknown) =>
       log.warn(`desktop refresh at start-up: ${error instanceof Error ? error.message : error}`),
     );
-  // `Forge: Add Agent Note to My User Files` writes the user-wide copy of the
-  // agent note into `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and
+  // `Forge: Add Agent Note to My User Files` writes the note into the owner's
+  // own `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and
   // `~/.gemini/config/GEMINI.md` (that last only when Antigravity's folder is
   // already there). Registered here, above the no-folder return, for the same
   // reason as the four desktop commands: neither the command nor the files it
   // writes belong to a workspace, so a window with no folder open must still
-  // offer it. `agentMeshNoteFacts` owns how a path is spelled inside a note, so
-  // the bus folder comes from it.
+  // offer it. `agentBusDirForPaths` owns how a path is spelled, so the bus
+  // folder comes from it.
   registerAgentUserNoteCommand(context, {
-    getBusDir: () => agentMeshNoteFacts(getConfig(), configPath).busDir,
+    getBusDir: agentBusDirForPaths,
     getExtensionRoot: () => context.extensionPath,
-  });
-  // `Forge: Update Agent Notes in All Workspaces` walks the note registry, not
-  // this window's folders, so it needs no workspace either: it is how a
-  // workspace whose mesh is off — which a start never refreshes — gets the
-  // current short note. Same facts, read from the running config.
-  registerUpdateAllAgentNotesCommand(context, {
-    getBusDir: () => agentMeshNoteFacts(getConfig(), configPath).busDir,
   });
   // User-scope CLI registrations do not belong to a workspace. Reconcile them
   // before the no-folder return so `agent_bus.enabled: false` also opts out in
   // an empty VS Code window.
-  const mcpBusDir = agentMeshNoteFacts(config, configPath).busDir;
+  const mcpBusDir = agentBusDirForPaths();
   await reconcileAgentMcpRegistrations(
     os.homedir(),
     path.join(mcpBusDir, 'forge-mesh-mcp.mjs'),
@@ -120,7 +110,7 @@ function ensureInstructionsInRoots(repositoryRoots: string[]): void {
 
 function refreshUserNotesAndCliSkills(context: vscode.ExtensionContext, busDir: string): void {
   const log = getLogger();
-  const userResults = refreshUserNote(os.homedir(), userNoteFacts(busDir));
+  const userResults = refreshUserNote(os.homedir());
   const userRecordError = recordNoteFiles(noteFilesRegistryPath(), userResults);
   if (userRecordError) log.warn(`user agent note: ${userRecordError}`);
   const refreshed = userResults.filter((result) => result.status === 'replaced');
@@ -147,72 +137,34 @@ function refreshUserNotesAndCliSkills(context: vscode.ExtensionContext, busDir: 
   }
 }
 
-async function applyWorkspaceAgentNote(
+async function refreshWorkspaceAgentNote(
   context: vscode.ExtensionContext,
   repositoryRoots: string[],
-  noteFacts: ReturnType<typeof agentMeshNoteFacts>,
   noteHash: string,
-  noteAction: 'install' | 'refresh',
 ): Promise<void> {
   const log = getLogger();
-  // A first install may create a file or append a section; a refresh only
-  // replaces a section that is already there, so an owner who deleted it keeps
-  // it deleted (phase B row C9, criterion 8b).
-  const results =
-    noteAction === 'install'
-      ? installAgentMeshNote(repositoryRoots, noteFacts, noteFilesRegistryPath())
-      : refreshAgentMeshNote(repositoryRoots, noteFacts, noteFilesRegistryPath());
+  // A start only replaces a section that is already there: it creates no file,
+  // appends to no file, and re-adds nothing the owner deleted, so an owner who
+  // deleted the note keeps it deleted (phase B row C9, criterion 8b). This is
+  // also how an older build's long note becomes the short one.
+  const results = refreshAgentMeshNote(repositoryRoots, noteFilesRegistryPath());
   // Which files Forge wrote, so a later mesh-off start or an uninstall can
   // find them again — including the ones this run only found already there.
   const recordError = recordNoteFiles(noteFilesRegistryPath(), results);
   if (recordError) log.warn(`agent note: ${recordError}`);
   const failures = results.filter((r) => r.status === 'error');
   for (const failure of failures) log.warn(`agent note: ${failure.path} — ${failure.reason}`);
-  // Only mark it done when something was actually written or found: an all-
-  // error run (a read-only share, a locked file) must be retried next start
-  // rather than silently never happen again. The hash is stored after the
-  // writes, so a crash between the two leaves the old hash and the refresh
-  // repeats next start — the same text, so repeating it costs nothing.
-  if (results.some((r) => r.status !== 'error')) {
+  // Only mark it done when nothing failed: an all-error run (a read-only share,
+  // a locked file) must be retried next start rather than silently never happen
+  // again, and so must a run that wrote one file and refused another — the hash
+  // is what decides "nothing to do", so a half-written workspace may not carry
+  // it. The hash is stored after the writes, so a crash between the two leaves
+  // the old hash and the refresh repeats — the same text, so repeating costs
+  // nothing.
+  if (results.every((r) => r.status !== 'error')) {
     await context.workspaceState.update(NOTE_INSTALLED_MARKER, true);
     await context.workspaceState.update(NOTE_HASH_MARKER, noteHash);
-    const message = describeAgentMeshNoteInstall(results);
-    log.info(message);
-    if (results.some((r) => r.status === 'created' || r.status === 'appended')) {
-      // F9 point 6: the trust change is disclosed once, in plain words, not
-      // buried in a file the user may never open.
-      const written = results.find((r) => r.status === 'created' || r.status === 'appended');
-      // Shown, never awaited. This runs inside `activate()`, and by now the
-      // control server has bound its port and published `endpoint.json`, so
-      // the mesh can already reach this window — but the step that hands the
-      // control server and the job tools their sidebar provider is below this
-      // function. Holding activation open for a toast made an unattended
-      // window answer every `forge.sh` call with "Cannot read properties of
-      // undefined (reading 'getHostFacade')" until somebody dismissed the
-      // popup: a window nobody was looking at was a window nobody could use.
-      // The toast still stays up, "Open the file" still opens it, and a
-      // failure to open is reported to the owner rather than logged and lost.
-      void Promise.resolve(
-        vscode.window.showInformationMessage(
-          `${message} Local coding agents (Claude Code, Codex, Copilot) can now message, steer and stop Forge chats.`,
-          'Open the file',
-        ),
-      )
-        .then(async (picked) => {
-          if (picked !== 'Open the file' || !written) return;
-          const document = await vscode.workspace.openTextDocument(vscode.Uri.file(written.path));
-          await vscode.window.showTextDocument(document);
-        })
-        .catch((error: unknown) => {
-          const reason = error instanceof Error ? error.message : String(error);
-          log.warn(`agent note: could not open the written note — ${reason}`);
-          void vscode.window.showWarningMessage(
-            `Forge wrote the agent note but could not open it (${
-              written ? path.basename(written.path) : 'no file reported'
-            }): ${reason}`,
-          );
-        });
-    }
+    log.info(describeAgentMeshNoteInstall(results));
   }
   if (failures.length) {
     // A note that silently failed to land is the F9 problem again, so say so
@@ -287,28 +239,23 @@ export async function bootstrapWorkspace(
 
   registerAgentMeshNoteCommand(context, {
     // The same reason as the desktop bridge above: this is a palette command, so
-    // it runs long after this call returned, and the note it renders describes
-    // the config as it stands now, not the one activation was handed.
+    // it runs long after this call returned, and what it does follows the config
+    // as it stands now, not the one activation was handed.
     getConfig,
-    getConfigPath: () => configPath,
   });
   // The keeping-up notice stays behind the no-folder return: it is not a palette
   // command, and in a window with no folder it would dial the desktop at
   // activation and offer to write the machine config with nobody having asked.
   wireDesktopKeepingUp(context, { getConfig, getConfigPath: () => configPath });
-  const noteFacts = agentMeshNoteFacts(config, configPath);
-  const noteHash = hashAgentMeshNote(renderAgentMeshNote(noteFacts));
+  const noteHash = hashAgentMeshNote(buildAgentMeshNote());
   const noteAction = planNoteInstall(
     context.workspaceState.get(NOTE_INSTALLED_MARKER) === true,
     context.workspaceState.get<string>(NOTE_HASH_MARKER),
     noteHash,
-    // The marker survives an uninstall, so it is only trusted while a note file
-    // is actually here to refresh (see `planNoteInstall`).
-    hasAgentNoteFile(repositoryRoots),
   );
-  if (meshOn) refreshUserNotesAndCliSkills(context, noteFacts.busDir);
-  if (meshOn && noteAction !== 'none') {
-    await applyWorkspaceAgentNote(context, repositoryRoots, noteFacts, noteHash, noteAction);
+  if (meshOn) refreshUserNotesAndCliSkills(context, agentBusDirForPaths());
+  if (meshOn && noteAction === 'refresh') {
+    await refreshWorkspaceAgentNote(context, repositoryRoots, noteHash);
   } else if (!meshOn && repositoryRoots.length) {
     await removeStaleWorkspaceAgentNotes(context, repositoryRoots);
   }

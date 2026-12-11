@@ -8,9 +8,7 @@ import {
   agentNoteTargetFiles,
   applyAgentMeshNote,
   buildAgentMeshNote,
-  countAgentMeshSections,
   hasAgentsMdImportLine,
-  type AgentMeshNoteFacts,
 } from '../agentMesh/bus/agentMeshNote';
 import { busPaths } from '../agentMesh/bus/agentBus';
 import {
@@ -31,7 +29,7 @@ import { writeFileAtomicSync } from '../util/atomicWrite';
 import { errorMessage } from '../util/describeError';
 import { errorCode } from '../util/errorCode';
 
-/** Install the marked workspace note on activation or command; remove it when the mesh is disabled. */
+/** Refresh the marked workspace note on activation; install it only on command, and remove it when the mesh is disabled. */
 
 /** Re-runs the install on demand. Registered from `workspaceBootstrap.ts`,
  *  which is where the config is already in hand. */
@@ -42,44 +40,39 @@ const AGENT_NOTE_COMMAND = 'forge.agentMesh.installNote';
 export const NOTE_INSTALLED_MARKER = 'forge.agentMesh.noteInstalled.v1';
 /** The hash of the note this workspace was last given (phase B row C9 of
  *  `docs/plans/AGENT_DOCS_GAP_AUDIT_PLAN.md`). It is what makes a template
- *  change reach a workspace that already has a note: the install runs once per
- *  workspace, so without it the note is forever the version the first start
- *  wrote. Stored only after the writes, so a crash leaves the old hash and the
- *  refresh repeats with the same text. */
+ *  change reach a workspace that already has a note: without it the note is
+ *  forever the version the first start wrote. Stored only after the writes, so
+ *  a crash leaves the old hash and the refresh repeats with the same text. */
 export const NOTE_HASH_MARKER = 'forge.agentMesh.noteHash.v1';
-
-/** The note exactly as this window would write it, so the hash and the write
- *  cannot disagree: `installAgentMeshNote` and `refreshAgentMeshNote` build it
- *  from the same facts through this same function. */
-export function renderAgentMeshNote(facts: AgentMeshNoteFacts): string {
-  return buildAgentMeshNote(facts);
-}
 
 /** sha256 of the rendered note, markers included. Compared, never shown. */
 export function hashAgentMeshNote(note: string): string {
   return createHash('sha256').update(note, 'utf8').digest('hex');
 }
 
-/** Refresh after first install only when the rendered note changes; require an existing note file to reinstall. */
+/**
+ * What a start should do about this workspace's note: refresh it, or nothing.
+ *
+ * `install` is gone. Forge no longer creates a note or appends one to a file
+ * that has none: the AI setup agent asks the user first, and the palette
+ * command writes it when the user says yes. So a start only ever replaces a
+ * section that is already there — which is also how an older build's long note
+ * becomes the short one.
+ *
+ * A workspace that was never given a note (`recordedInstalled` false) is left
+ * alone, even when its files hold a marked section the user pasted by hand:
+ * that text is theirs, and a start is not the moment to decide about it. The
+ * one exception is a workspace installed before the hash existed, where the
+ * marker is the only proof Forge wrote here.
+ */
 export function planNoteInstall(
   recordedInstalled: boolean,
   recordedHash: string | undefined,
   currentHash: string,
-  noteFileExists: boolean,
-): 'install' | 'refresh' | 'none' {
-  if (recordedInstalled && !noteFileExists) return 'install';
-  if (!recordedInstalled) return 'install';
+): 'refresh' | 'none' {
+  if (!recordedInstalled) return 'none';
   if (recordedHash === undefined) return 'refresh';
   return recordedHash === currentHash ? 'none' : 'refresh';
-}
-
-/** Does any of these roots still hold one of the instruction files the note
- *  goes into? A plain existence check: the writer re-reads each file for
- *  itself, so symlinks and unreadable files are settled there, not here. */
-export function hasAgentNoteFile(roots: readonly string[]): boolean {
-  return roots.some((root) =>
-    AGENT_INSTRUCTION_FILE_NAMES.some((name) => fs.existsSync(path.join(root, name))),
-  );
 }
 
 /** What one file ended up doing. `skipped` and `error` carry the reason. */
@@ -93,28 +86,15 @@ export interface AgentMeshNoteFileResult {
   exclude?: NoteExcludeTarget;
 }
 
-/** One line stating what is enabled, as the note should record it (F6: the
+/** The agent-bus folder as every note, skill and MCP path spells it (F6: the
  *  note has to say what is on, and writing the note must not enable anything).
  *  Paths are shown with `/` even on Windows: a code span that mixes `\` and
  *  `/` (a joined folder plus a template-appended `/README.md`) is two spellings
  *  of one path, and an agent copying it has to guess which one its shell takes.
- *  `/` is accepted by bash, PowerShell and the Node APIs alike. */
-export function agentMeshNoteFacts(config: ForgeConfig, configPath: string): AgentMeshNoteFacts {
-  const show = (value: string): string => value.replaceAll('\\', '/');
-  const control = config.control_server;
-  const bus = config.agent_bus;
-  const delegate = config.permissions?.agents?.delegate;
-  const state = [
-    `control server ${control?.enabled ? `on, port ${control?.port ?? 8799} (loopback only)` : 'off'}`,
-    `agent bus ${bus?.enabled ? 'on' : 'off'}`,
-    `delegation to local agents ${delegate ? 'on' : 'off'}`,
-    `Claude CLI \`${bus?.claude_cli ?? 'claude'}\`, Codex CLI \`${bus?.codex_cli ?? 'codex'}\``,
-  ].join('; ');
-  return {
-    busDir: show(busPaths().root),
-    configPath: show(configPath),
-    meshState: state,
-  };
+ *  `/` is accepted by bash, PowerShell and the Node APIs alike. This is the one
+ *  place that spelling is made; every caller takes the value from here. */
+export function agentBusDirForPaths(): string {
+  return busPaths().root.replaceAll('\\', '/');
 }
 
 /** Reads one instruction file, telling absence apart from a symlink and from a
@@ -141,14 +121,27 @@ function readInstructionFile(filePath: string): {
   }
 }
 
+/** Write content we have already decided on, with the same error reporting. */
+function writeNoteContent(filePath: string, content: string): AgentMeshNoteFileResult {
+  try {
+    writeFileAtomicSync(filePath, content);
+  } catch (err) {
+    return { path: filePath, status: 'error', reason: `write failed: ${errorMessage(err)}` };
+  }
+  return { path: filePath, status: 'replaced' };
+}
+
 /** Writes the section into one file, leaving everything outside it alone.
  *  Exported for `src/vscode/agentUserNote.ts`, which writes the same section
- *  into the user's own files through the same symlink and atomic-write rules. */
+ *  into the user's own files through the same symlink and atomic-write rules.
+ *  A file whose markers are torn is reported and left byte for byte as it is. */
 export function installIntoOneFile(filePath: string, note: string): AgentMeshNoteFileResult {
   const read = readInstructionFile(filePath);
   if (read.skipped) return { path: filePath, status: 'skipped', reason: read.skipped };
   if (read.error) return { path: filePath, status: 'error', reason: read.error };
   const applied = applyAgentMeshNote(read.content, note);
+  if (applied.status === 'torn')
+    return { path: filePath, status: 'skipped', reason: applied.reason };
   if (applied.status === 'unchanged') return { path: filePath, status: 'unchanged' };
   try {
     writeFileAtomicSync(filePath, applied.content);
@@ -237,11 +230,10 @@ function writeWithExclude(
 /** Install the note in eligible repository roots; avoid duplicate imports and files the repository may commit. */
 export function installAgentMeshNote(
   roots: readonly string[],
-  facts: AgentMeshNoteFacts,
   registryPath: string,
 ): AgentMeshNoteFileResult[] {
   const results: AgentMeshNoteFileResult[] = [];
-  const note = buildAgentMeshNote(facts);
+  const note = buildAgentMeshNote();
   for (const root of roots) {
     const existing = AGENT_INSTRUCTION_FILE_NAMES.filter((name) =>
       isNoteFilePresent(path.join(root, name)),
@@ -278,49 +270,77 @@ export function installAgentMeshNote(
   return results;
 }
 
-/** Replace the section in one file that already holds one; never create, never
- *  append. The one file-level refresh, shared by the workspace note and the
- *  user-wide copy, so "a refresh is replace-only" is one rule and not two. */
-export function refreshIntoOneFile(filePath: string, note: string): AgentMeshNoteFileResult {
+/** The three answers a refresh can reach before it decides whether to write:
+ *  nothing to do and why, or the exact content the file would hold. Reading the
+ *  file first is what keeps `.git/info/exclude` clean: the exclude line belongs
+ *  to a note that is really being written, not to a file that turned out to
+ *  hold no marked section. */
+type RefreshPlan =
+  | { outcome: 'write'; content: string }
+  | { outcome: 'unchanged' }
+  | { outcome: 'skip'; reason: string }
+  | { outcome: 'error'; reason: string };
+
+function planRefresh(filePath: string, note: string): RefreshPlan {
   const read = readInstructionFile(filePath);
-  if (read.skipped) return { path: filePath, status: 'skipped', reason: read.skipped };
-  if (read.error) return { path: filePath, status: 'error', reason: read.error };
-  if (read.absent) {
-    return { path: filePath, status: 'skipped', reason: 'no file; a refresh never creates one' };
-  }
+  if (read.skipped) return { outcome: 'skip', reason: read.skipped };
+  if (read.error) return { outcome: 'error', reason: read.error };
+  if (read.absent) return { outcome: 'skip', reason: 'no file; a refresh never creates one' };
   if (read.content === AGENTS_MD_IMPORT_FILE_CONTENT) {
     return {
-      path: filePath,
-      status: 'skipped',
+      outcome: 'skip',
       reason: 'only the `@AGENTS.md` import: the section lives in the file it imports',
     };
   }
-  if (countAgentMeshSections(read.content ?? '') === 0) {
+  const applied = applyAgentMeshNote(read.content, note);
+  if (applied.status === 'torn') return { outcome: 'skip', reason: applied.reason };
+  if (applied.status === 'appended')
     return {
-      path: filePath,
-      status: 'skipped',
+      outcome: 'skip',
       reason: 'no marked section: the owner removed it, and a refresh does not re-add it',
     };
-  }
-  return installIntoOneFile(filePath, note);
+  if (applied.status === 'unchanged') return { outcome: 'unchanged' };
+  return { outcome: 'write', content: applied.content };
+}
+
+/** The result a plan that writes nothing earns. The caller has already taken
+ *  the `write` case out, so this takes what is left of the plan. */
+function plannedSkip(
+  filePath: string,
+  plan: Exclude<RefreshPlan, { outcome: 'write' }>,
+): AgentMeshNoteFileResult {
+  if (plan.outcome === 'unchanged') return { path: filePath, status: 'unchanged' };
+  if (plan.outcome === 'error') return { path: filePath, status: 'error', reason: plan.reason };
+  return { path: filePath, status: 'skipped', reason: plan.reason };
+}
+
+/** Replace the section in one file that already holds one; never create, never
+ *  append. The one file-level refresh, shared by the workspace note and the
+ *  user-wide copy, so "a refresh is replace-only" is one rule and not two.
+ *  A file whose markers are torn is skipped with the pairing problem as its
+ *  reason, so a half-deleted section never has the user's own lines eaten. */
+export function refreshIntoOneFile(filePath: string, note: string): AgentMeshNoteFileResult {
+  const plan = planRefresh(filePath, note);
+  if (plan.outcome !== 'write') return plannedSkip(filePath, plan);
+  return writeNoteContent(filePath, plan.content);
 }
 
 /** Refresh only an existing complete marked section; never create or append, and skip user-owned files. */
 export function refreshAgentMeshNote(
   roots: readonly string[],
-  facts: AgentMeshNoteFacts,
   registryPath: string,
 ): AgentMeshNoteFileResult[] {
-  const note = buildAgentMeshNote(facts);
+  const note = buildAgentMeshNote();
   const results: AgentMeshNoteFileResult[] = [];
   for (const root of roots) {
     for (const name of AGENT_INSTRUCTION_FILE_NAMES) {
       const filePath = path.join(root, name);
-      // A refresh never creates a file, so git is not asked about one that is
-      // not here: the answer would only cost a spawn, since an absent file is
-      // skipped whichever way it went.
-      if (!isNoteFilePresent(filePath)) {
-        results.push(refreshIntoOneFile(filePath, note));
+      // Read the file and settle what would be written before asking git
+      // anything: a file that holds no marked section, or holds one already up
+      // to date, gains neither a write nor an exclude line.
+      const plan = planRefresh(filePath, note);
+      if (plan.outcome !== 'write') {
+        results.push(plannedSkip(filePath, plan));
         continue;
       }
       const decision = decideNoteWrite(root, name, (candidate) =>
@@ -331,7 +351,9 @@ export function refreshAgentMeshNote(
         continue;
       }
       results.push(
-        writeWithExclude(filePath, decision.exclude, () => refreshIntoOneFile(filePath, note)),
+        writeWithExclude(filePath, decision.exclude, () =>
+          writeNoteContent(filePath, plan.content),
+        ),
       );
     }
   }
@@ -353,18 +375,16 @@ export function describeAgentMeshNoteInstall(results: readonly AgentMeshNoteFile
       return `The agent note is already in ${names(unchanged)} — nothing changed.`;
     return 'Nothing to write: every file was skipped or failed.';
   }
-  return `Forge ${parts.join(' and ')}. Turning off "Talk to Forge" (agent_bus.enabled) removes it from workspace files; uninstalling Forge removes it everywhere.`;
+  return `Forge ${parts.join(' and ')}. Turning off "Talk to Forge" (agent_bus.enabled) removes workspace notes only; the copy in your own files stays until you uninstall Forge, which removes every one.`;
 }
 
 export interface AgentMeshNoteCommandDeps {
   getConfig: () => ForgeConfig;
-  /** The config file the note should name, so the user edits the right one. */
-  getConfigPath: () => string;
 }
 
-/** `Forge: Set Up Agent Note`: the same install the automatic bootstrap ran,
- *  on demand, so the note can be refreshed after a config change or re-added
- *  after the user removed it. */
+/** `Forge: Set Up Agent Note`: the install a start no longer does, on demand,
+ *  so the note can be written after the user said yes, refreshed after a config
+ *  change, or re-added after the user removed it. */
 export function registerAgentMeshNoteCommand(
   context: vscode.ExtensionContext,
   deps: AgentMeshNoteCommandDeps,
@@ -386,8 +406,7 @@ export function registerAgentMeshNoteCommand(
         const removed = removeWorkspaceAgentNotes(roots, noteFilesRegistryPath());
         const gone = removed.filter((r) => r.status === 'removed' || r.status === 'deleted');
         if (gone.length) {
-          await context.workspaceState.update(NOTE_INSTALLED_MARKER, undefined);
-          await context.workspaceState.update(NOTE_HASH_MARKER, undefined);
+          await clearNoteMarkers(context);
           const names = [...new Set(gone.map((r) => path.basename(r.path)))].join(' and ');
           void vscode.window.showInformationMessage(
             `Forge removed its agent note from ${names} because the agent mesh is off (agent_bus: { enabled: false }).`,
@@ -399,12 +418,17 @@ export function registerAgentMeshNoteCommand(
         }
         return;
       }
-      const results = installAgentMeshNote(
-        roots,
-        agentMeshNoteFacts(config, deps.getConfigPath()),
-        noteFilesRegistryPath(),
-      );
+      const results = installAgentMeshNote(roots, noteFilesRegistryPath());
       const recordError = recordNoteFiles(noteFilesRegistryPath(), results);
+      // Marked after the writes, exactly as a start marks them: without this the
+      // workspace would answer `none` forever and never see a later note change.
+      if (results.some((r) => r.status !== 'error')) {
+        await context.workspaceState.update(NOTE_INSTALLED_MARKER, true);
+        await context.workspaceState.update(
+          NOTE_HASH_MARKER,
+          hashAgentMeshNote(buildAgentMeshNote()),
+        );
+      }
       const message = describeAgentMeshNoteInstall(results);
       const failures = results.filter((r) => r.status === 'error');
       if (recordError) void vscode.window.showWarningMessage(`Forge: ${recordError}`);
@@ -417,6 +441,13 @@ export function registerAgentMeshNoteCommand(
       }
     }),
   );
+}
+
+/** Both markers go: the note is not here any more, so the next mesh-on start
+ *  does not read the removal as the owner's own deletion and leave it out. */
+async function clearNoteMarkers(context: vscode.ExtensionContext): Promise<void> {
+  await context.workspaceState.update(NOTE_INSTALLED_MARKER, undefined);
+  await context.workspaceState.update(NOTE_HASH_MARKER, undefined);
 }
 
 /** The roots to write into: the same set `workspaceBootstrap` uses, so the

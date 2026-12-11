@@ -10,6 +10,7 @@ import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { JobSchema } from '../../src/jobs/jobSchema';
+import { buildAgentMeshNote } from '../../src/agentMesh/bus/agentMeshNote';
 import { agentSetupPrompt } from '../../src/vscode/agentSetupCommand';
 import { isPartialExample, validateConfigExample, yamlBlocks } from '../support/docConfigExamples';
 
@@ -130,8 +131,8 @@ describe('AI_SETUP.md', () => {
     // No CLI agent found: the question is skipped, and `delegate` needs no
     // answer because it is ON in the config already [F5].
     expect(text).toContain(
-      'Ask this question only when the survey found `claude` or `codex`; with neither, ' +
-        'skip it. "Hand tasks over" then needs no answer: `permissions.agents.delegate` ' +
+      'Ask this question only when the survey found `claude`, `codex` or `agy`; with none of ' +
+        'the three, skip it. "Hand tasks over" then needs no answer: `permissions.agents.delegate` ' +
         "is `true` unless you write `false`, so Forge's own models can still be handed " +
         'work, and the bus stays off.',
     );
@@ -189,19 +190,57 @@ describe('AI_SETUP.md', () => {
         '`net: { search: true, … }` line to add to `policy.yaml` themselves, then have ' +
         'them run **Developer: Reload Window**.',
     );
-    // The switch that replaced the old "User files" optional item.
+    // The note question the setup agent asks, in place of the old "Global note"
+    // switch: nothing is picked for it, and the agent only writes after a yes.
     expect(text).toContain(
-      "- **Global note**: Add Forge's note to your global CLAUDE.md / AGENTS.md so your " +
-        'agents can reach Forge from any folder.',
+      "13. **Forge's note in your own files** (one choice; ask it only after the user " +
+        'picked "Talk to Forge" in question 3, pick nothing for it in advance, and name in ' +
+        'it only the files of the agents the survey found): "**Do you want me to check your ' +
+        'CLAUDE.md, AGENTS.md and GEMINI.md files and add Forge\'s note if needed?**"',
     );
     expect(text).toContain(
-      'tell the user to run **Forge: Add Agent Note to My User Files** ' +
-        '(`forge.agentMesh.installUserNote`)',
+      '- **What it does:** adds a few lines telling Claude, Codex and Antigravity that Forge ' +
+        'is on this PC, how to message it, and which Forge guides to read before giving it ' +
+        "work. - **What it doesn't do:** change or delete anything you wrote. You can delete " +
+        'the note at any time. - **If you say no:** your files stay as they are, and Forge ' +
+        'still works.',
     );
-    expect(text).toContain('a missing `CLAUDE.md` is created holding only that import line');
+    expect(text).toContain(
+      '**Forge: Add Agent Note to My User Files** (`forge.agentMesh.installUserNote`) writes ' +
+        'that block into the three files above',
+    );
+    expect(text).toContain(
+      '**Forge: Set Up Agent Note** (`forge.agentMesh.installNote`) adds it to this ' +
+        "workspace's `AGENTS.md` and `CLAUDE.md`",
+    );
+    // The five folders the mesh copies, so the doc cannot drift from the list
+    // `agentSkillInstall.ts` installs (four shipped agent-skills plus hf-download).
+    expect(text).toContain(
+      '(`forge-agent-bus`, `forge-board`, `forge-feature-pipeline`, `forge-local-agents`, ' +
+        '`hf-download`)',
+    );
     expect(text).toContain(
       '9. **Git name and email** (one choice): "Name and email for your commits?" with ' +
         '"Skip" and "Set it now (type `Name <email>` in Other)".',
+    );
+  });
+
+  it('shows the note block exactly as Forge writes it', () => {
+    // Step 7 tells the setup agent to write this block byte for byte. If the two
+    // ever disagree, the owner's files carry a note Forge would then "refresh"
+    // into something else, and the setup agent's own report stops matching.
+    const blocks = [...doc.matchAll(/```text\n([\s\S]*?)```/gu)].map((match) =>
+      match[1].replace(/\n$/, ''),
+    );
+    const note = buildAgentMeshNote();
+    expect(blocks).toContain(note);
+    expect(doc).toContain('Write this block byte for byte,');
+    expect(doc.replace(/\s+/gu, ' ')).toContain(
+      'Write this block byte for byte, both marker lines included:',
+    );
+    // And it is asked for, not assumed: a no writes nothing.
+    expect(doc.replace(/\s+/gu, ' ')).toContain(
+      'When the user said no, nothing is written and you report that.',
     );
   });
 

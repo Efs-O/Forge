@@ -320,10 +320,6 @@
         "title": "Forge: Add Agent Note to My User Files"
       },
       {
-        "command": "forge.agentMesh.updateAllNotes",
-        "title": "Forge: Update Agent Notes in All Workspaces"
-      },
-      {
         "command": "forge.connectDesktop",
         "title": "Forge: Connect to my desktop"
       },

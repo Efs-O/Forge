@@ -1,5 +1,10 @@
 # Forge — Recent Changes
 
+## Unreleased
+
+**Changed.** Forge's note in your CLAUDE.md, AGENTS.md and GEMINI.md files is now
+a few lines; the rest moved into Forge's skills. Nothing you wrote changes.
+
 ## 0.17.264
 
 **Fixed.** A release that went red on CI. The Publish workflow re-ran the full

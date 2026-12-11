@@ -62,11 +62,11 @@ vi.mock('../../src/agentMesh/bus/agentMcpRegistration', () => ({
 const { bootstrapWorkspace } = await import('../../src/vscode/workspaceBootstrap');
 const { reconcileAgentMcpRegistrations } =
   await import('../../src/agentMesh/bus/agentMcpRegistration');
-const { NOTE_INSTALLED_MARKER, NOTE_HASH_MARKER } =
+const { NOTE_INSTALLED_MARKER, NOTE_HASH_MARKER, hashAgentMeshNote } =
   await import('../../src/vscode/agentMeshNoteSetup');
 const { readNoteFiles, noteFilesRegistryPath } =
   await import('../../src/agentMesh/bus/agentNoteRemoval');
-const { countAgentMeshSections, buildAgentMeshNote } =
+const { countAgentMeshSections, buildAgentMeshNote, AGENT_NOTE_START, AGENT_NOTE_END } =
   await import('../../src/agentMesh/bus/agentMeshNote');
 const { USER_NOTE_COMMAND } = await import('../../src/vscode/agentUserNote');
 const { SESSION_KEY_V1 } = await import('../../src/sidebar/conversation/sessionTypes');
@@ -89,9 +89,11 @@ const getMeshOff = () => meshOff as never;
 const infoMock = () =>
   vscodeMock.window.showInformationMessage as unknown as ReturnType<typeof vi.fn>;
 const warnMock = () => vscodeMock.window.showWarningMessage as unknown as ReturnType<typeof vi.fn>;
-const openDocMock = () =>
-  vscodeMock.workspace.openTextDocument as unknown as ReturnType<typeof vi.fn>;
-const showDocMock = () => vscodeMock.window.showTextDocument as unknown as ReturnType<typeof vi.fn>;
+
+/** The note as it now reads, and a section from an older build, so a refresh in
+ *  these tests replaces real bytes instead of reporting an `unchanged`. */
+const currentNote = buildAgentMeshNote();
+const staleNote = `${AGENT_NOTE_START}\nthe note an older build wrote: STALE-STATE\n${AGENT_NOTE_END}`;
 
 function fakeContext(failMigrationMarker = false) {
   const workspace = new Map<string, unknown>();
@@ -132,6 +134,16 @@ function read(name: string): string {
   return fs.readFileSync(path.join(scratch, name), 'utf8');
 }
 
+/** The handler `bootstrapWorkspace` registered for one palette command id, so a
+ *  test can run the command the way the user does instead of reaching into the
+ *  module that registers it. */
+function commandHandler(id: string): (() => Promise<void>) | undefined {
+  const register = vscodeMock.commands.registerCommand as unknown as ReturnType<typeof vi.fn>;
+  return register.mock.calls.find((call) => call[0] === id)?.[1] as
+    | (() => Promise<void>)
+    | undefined;
+}
+
 describe('bootstrapWorkspace session migration', () => {
   it('retires the import without copying or changing the global session', async () => {
     const { workspace, context } = fakeContext();
@@ -166,7 +178,14 @@ describe('bootstrapWorkspace session migration', () => {
 });
 
 describe('the agent note on workspace bootstrap', () => {
-  it('writes it into a new folder on the first start, and says what it allows', async () => {
+  /**
+   * A start no longer writes a first note. The AI setup agent asks the owner
+   * first (`AI_SETUP.md` question 13) and writes the block itself when they say
+   * yes; `Forge: Set Up Agent Note`, tested below, is the way back for someone
+   * who said no. So a fresh folder gains nothing from activation — and a folder
+   * whose note the owner deleted keeps it deleted.
+   */
+  it('a first start creates no note and says nothing about one', async () => {
     const { workspace, context } = fakeContext();
     await bootstrapWorkspace(
       context,
@@ -176,113 +195,120 @@ describe('the agent note on workspace bootstrap', () => {
       getMeshOn,
     );
 
-    const content = read('AGENTS.md');
-    expect(countAgentMeshSections(content)).toBe(1);
-    expect(content).toContain('.forge/agent-bus');
-    expect(workspace.get(NOTE_INSTALLED_MARKER)).toBe(true);
+    expect(fs.existsSync(path.join(scratch, 'AGENTS.md'))).toBe(false);
+    expect(fs.existsSync(path.join(scratch, 'CLAUDE.md'))).toBe(false);
+    expect(workspace.get(NOTE_INSTALLED_MARKER)).toBeUndefined();
     expect(
       infoMock()
         .mock.calls.map((call) => String(call[0]))
-        .some((message: string) => message.includes('message, steer and stop Forge chats')),
-    ).toBe(true);
+        .some((message) => message.includes('agent note')),
+    ).toBe(false);
   });
 
   /**
-   * The popup must not hold activation open. This toast goes to a window that
-   * may have nobody in front of it, and by the time `bootstrapWorkspace` runs
-   * the control server has already bound its port and published `endpoint.json`
-   * — while the sidebar provider the control server and the job tools read is
-   * handed over only after this function returns. Activation parked on an
-   * undismissed toast made that window answer every `forge.sh` call with
-   * "Cannot read properties of undefined (reading 'getHostFacade')" until
-   * somebody clicked it: an unattended window was an unusable window through
-   * the mesh. Revert the fix — await the popup — and this test times out, which
-   * is the stall itself, and the note is still written by then.
+   * The note stopped being automatic; the rest of the mesh may not stop with it.
+   * Nothing here holds a marked section — no workspace file, no user-wide file —
+   * and the skills, the MCP registration and the bus client (`ensureBus`, in
+   * `AgentBus.test.ts`) all still land.
    */
-  it('finishes activation while the agent-note popup is still open', async () => {
-    const { workspace, context } = fakeContext();
-    let click: ((value: string | undefined) => void) | undefined;
-    infoMock().mockImplementationOnce(
-      () =>
-        new Promise<string | undefined>((resolve) => {
-          click = resolve;
-        }),
-    );
-    await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
-    // Activation returned, the note and its marker are on disk, and the popup
-    // is still waiting: nothing dismissed it, and nothing was waiting on it.
-    expect(typeof click).toBe('function');
-    expect(read('AGENTS.md')).toContain('.forge/agent-bus');
-    expect(workspace.get(NOTE_INSTALLED_MARKER)).toBe(true);
-    expect(openDocMock()).not.toHaveBeenCalled();
-    // The button still works: clicking it later opens the file it is about.
-    click?.('Open the file');
-    await vi.waitFor(() => expect(openDocMock()).toHaveBeenCalled());
-    expect(openDocMock().mock.calls[0]?.[0]).toMatchObject({
-      fsPath: path.join(scratch, 'AGENTS.md'),
-    });
-    expect(showDocMock()).toHaveBeenCalled();
-  });
-
-  /** A follow-up nobody awaits has to report its own failures: by the time the
-   *  open fails the toast is gone, so a failure that only reached the log would
-   *  never be seen by the person it is about. */
-  it('reports a failed "Open the file" instead of swallowing it', async () => {
+  it('the mesh still installs its skills and MCP registration with no note anywhere', async () => {
     const { context } = fakeContext();
-    infoMock().mockImplementationOnce(
-      async (_message: string, action?: string) => action, // as if it were clicked
+    // The real extension folder, so `installCliSkills` has `resources/` to read:
+    // a context with none reports nothing, which is the guard, not the feature.
+    (context as { extensionPath: string }).extensionPath = path.resolve(__dirname, '..', '..');
+    await bootstrapWorkspace(
+      context,
+      scratch,
+      meshOn as never,
+      'C:/Users/x/config.yaml',
+      getMeshOn,
     );
-    openDocMock().mockImplementationOnce(async () => {
-      throw new Error('no such file');
-    });
-    await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
-    await vi.waitFor(() =>
-      expect(
-        warnMock()
-          .mock.calls.map((call) => String(call[0]))
-          .some((message: string) => message.includes('could not open it')),
-      ).toBe(true),
-    );
-    expect(
-      warnMock()
-        .mock.calls.map((call) => String(call[0]))
-        .at(-1),
-    ).toContain('no such file');
-    expect(logged.lines.some((line) => line.includes('could not open the written note'))).toBe(
-      true,
-    );
+
+    expect(fs.existsSync(path.join(scratch, 'AGENTS.md'))).toBe(false);
+    expect(reconcileAgentMcpRegistrations).toHaveBeenCalled();
+    for (const skill of [
+      'forge-agent-bus',
+      'forge-board',
+      'forge-feature-pipeline',
+      'forge-local-agents',
+      'hf-download',
+    ]) {
+      for (const home of ['.claude', '.agents']) {
+        expect(fs.existsSync(path.join(fakeHome.dir, home, 'skills', skill, 'SKILL.md'))).toBe(
+          true,
+        );
+      }
+    }
   });
 
-  it('does not write it again on the next start of the same workspace', async () => {
+  it('a start refreshes a section Forge wrote and keeps the owner text byte for byte', async () => {
+    const own = '# My project\nBuild with npm run ci.\nDo not touch main.\n';
+    fs.writeFileSync(path.join(scratch, 'AGENTS.md'), `${own}\n${staleNote}\n`);
+    const { workspace, context } = fakeContext();
+    workspace.set(NOTE_INSTALLED_MARKER, true); // Forge wrote it in an earlier session
+    workspace.set(NOTE_HASH_MARKER, 'the hash of the note it wrote');
+    await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
+    expect(read('AGENTS.md')).toBe(`${own}\n${currentNote}\n`);
+    expect(workspace.get(NOTE_INSTALLED_MARKER)).toBe(true);
+    // The hash now matches what the note says, so the next start has nothing to do.
+    expect(workspace.get(NOTE_HASH_MARKER)).toBe(hashAgentMeshNote(currentNote));
+    // A refresh never creates the file the other agent reads.
+    expect(fs.existsSync(path.join(scratch, 'CLAUDE.md'))).toBe(false);
+  });
+
+  it('a start does not re-add a section the owner deleted, nor create either file', async () => {
+    const deleted = 'Keep your own rules here.\n\nDeploy with `npm run ship`.\n';
+    fs.writeFileSync(path.join(scratch, 'AGENTS.md'), deleted);
+    const { workspace, context } = fakeContext();
+    workspace.set(NOTE_INSTALLED_MARKER, true);
+    workspace.set(NOTE_HASH_MARKER, 'the hash of the note it wrote');
+    await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
+    expect(read('AGENTS.md')).toBe(deleted);
+    expect(fs.existsSync(path.join(scratch, 'CLAUDE.md'))).toBe(false);
+  });
+
+  it('the second start of a refreshed workspace writes nothing', async () => {
+    fs.writeFileSync(path.join(scratch, 'AGENTS.md'), `${staleNote}\n`);
     const first = fakeContext();
+    first.workspace.set(NOTE_INSTALLED_MARKER, true);
+    first.workspace.set(NOTE_HASH_MARKER, 'the hash of the note it wrote');
     await bootstrapWorkspace(first.context, scratch, meshOn as never, 'config.yaml', getMeshOn);
     const written = read('AGENTS.md');
     // The same persisted workspaceState, which is what a window reload keeps.
     const second = fakeContext();
     second.workspace.set(NOTE_INSTALLED_MARKER, true);
+    second.workspace.set(NOTE_HASH_MARKER, hashAgentMeshNote(currentNote));
     vi.clearAllMocks();
     await bootstrapWorkspace(second.context, scratch, meshOn as never, 'config.yaml', getMeshOn);
     expect(read('AGENTS.md')).toBe(written);
     expect(infoMock()).not.toHaveBeenCalled();
   });
 
-  it('adds the section beside text the user wrote, leaving that text alone', async () => {
-    const own = '# My project\nBuild with npm run ci.\nDo not touch main.\n';
+  /**
+   * The one way a workspace note gets written now, so the command has to do what
+   * the activation path used to: create both files, and add the section beside
+   * text the owner wrote without touching it.
+   */
+  it('Forge: Set Up Agent Note writes the note when the user asks for it', async () => {
+    const own = '# My project\nBuild with npm run ci.\n';
     fs.writeFileSync(path.join(scratch, 'AGENTS.md'), own);
     const { context } = fakeContext();
     await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
-    const content = read('AGENTS.md');
-    expect(content.startsWith(own)).toBe(true);
-    expect(countAgentMeshSections(content)).toBe(1);
-  });
-
-  it('writes into both files when the workspace has both', async () => {
-    fs.writeFileSync(path.join(scratch, 'AGENTS.md'), 'own\n');
-    fs.writeFileSync(path.join(scratch, 'CLAUDE.md'), 'own2\n');
-    const { context } = fakeContext();
-    await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
-    expect(countAgentMeshSections(read('AGENTS.md'))).toBe(1);
-    expect(countAgentMeshSections(read('CLAUDE.md'))).toBe(1);
+    const handler = commandHandler('forge.agentMesh.installNote');
+    expect(handler).toBeTypeOf('function');
+    // The command asks VS Code which folder it is in, like any palette command.
+    const workspaceFolders = vscodeMock.workspace as unknown as { workspaceFolders: unknown };
+    const saved = workspaceFolders.workspaceFolders;
+    workspaceFolders.workspaceFolders = [{ uri: { fsPath: scratch } }];
+    try {
+      await handler?.();
+    } finally {
+      workspaceFolders.workspaceFolders = saved;
+    }
+    expect(read('AGENTS.md')).toBe(`${own}\n${currentNote}\n`);
+    // No `CLAUDE.md` here: the workspace has none, so the command creates it as
+    // the `@AGENTS.md` import rather than repeating the section twice.
+    expect(read('CLAUDE.md')).toBe('@AGENTS.md\n');
   });
 
   it('writes nothing when the mesh is off', async () => {
@@ -293,14 +319,7 @@ describe('the agent note on workspace bootstrap', () => {
   });
 
   it('mesh off removes the note Forge wrote and leaves the rest byte-identical', async () => {
-    fs.writeFileSync(
-      path.join(scratch, 'AGENTS.md'),
-      `own\n\n${buildAgentMeshNote({
-        busDir: '/bus',
-        configPath: 'config.yaml',
-        meshState: 'off',
-      })}\n`,
-    );
+    fs.writeFileSync(path.join(scratch, 'AGENTS.md'), `own\n\n${staleNote}\n`);
     // One context for both runs: a window reload keeps the same workspaceState,
     // which is what "once" has to mean here.
     const { workspace, context } = fakeContext();
@@ -321,8 +340,11 @@ describe('the agent note on workspace bootstrap', () => {
     expect(read('AGENTS.md')).toBe('own\n');
   });
 
-  it('mesh on records the files it wrote', async () => {
-    const { context } = fakeContext();
+  it('a mesh-on start records the file its refresh replaced', async () => {
+    fs.writeFileSync(path.join(scratch, 'AGENTS.md'), `own\n\n${staleNote}\n`);
+    const { workspace, context } = fakeContext();
+    workspace.set(NOTE_INSTALLED_MARKER, true);
+    workspace.set(NOTE_HASH_MARKER, 'the hash of the note it wrote');
     await bootstrapWorkspace(
       context,
       scratch,
@@ -333,24 +355,14 @@ describe('the agent note on workspace bootstrap', () => {
     // Which files Forge wrote, so a mesh-off start or an uninstall can find them
     // again — under the fake home, never the operator's own `~/.forge`.
     expect(readNoteFiles(noteFilesRegistryPath(fakeHome.dir))).toEqual(
-      expect.arrayContaining([
-        { path: path.resolve(scratch, 'AGENTS.md'), created: true },
-        { path: path.resolve(scratch, 'CLAUDE.md'), created: true },
-      ]),
+      expect.arrayContaining([{ path: path.resolve(scratch, 'AGENTS.md'), created: false }]),
     );
   });
 
   it('refreshes the user-wide note where its markers already are, and creates nothing elsewhere', async () => {
     const claudeMd = path.join(fakeHome.dir, '.claude', 'CLAUDE.md');
     fs.mkdirSync(path.dirname(claudeMd), { recursive: true });
-    fs.writeFileSync(
-      claudeMd,
-      `My own rules.\n\n${buildAgentMeshNote({
-        busDir: '/bus',
-        configPath: 'config.yaml',
-        meshState: 'STALE-STATE',
-      })}\n`,
-    );
+    fs.writeFileSync(claudeMd, `My own rules.\n\n${staleNote}\n`);
     const { context } = fakeContext();
     await bootstrapWorkspace(
       context,
@@ -361,9 +373,9 @@ describe('the agent note on workspace bootstrap', () => {
     );
     const content = fs.readFileSync(claudeMd, 'utf8');
     expect(content.startsWith('My own rules.\n')).toBe(true);
-    // The user-wide copy, not the workspace note: its own fixed wording, and
-    // never the stale text the older build left between the markers.
-    expect(content).toContain("this is the user-wide copy; each workspace's own note");
+    // The user-wide copy carries the same bytes as every other copy, and never
+    // the stale text the older build left between the markers.
+    expect(content).toContain(currentNote.trimEnd());
     expect(content).not.toContain('STALE-STATE');
     // Codex's user file is not created by a start: only the command writes a
     // home folder, so an owner who never ran it stays untouched.
@@ -379,14 +391,7 @@ describe('the agent note on workspace bootstrap', () => {
     // section inside it is Forge's to update.
     const geminiMd = path.join(fakeHome.dir, '.gemini', 'config', 'GEMINI.md');
     fs.mkdirSync(path.dirname(geminiMd), { recursive: true });
-    fs.writeFileSync(
-      geminiMd,
-      `My Antigravity rules.\n\n${buildAgentMeshNote({
-        busDir: '/bus',
-        configPath: 'config.yaml',
-        meshState: 'STALE-STATE',
-      })}\n`,
-    );
+    fs.writeFileSync(geminiMd, `My Antigravity rules.\n\n${staleNote}\n`);
     const { context } = fakeContext();
     await bootstrapWorkspace(
       context,
@@ -397,21 +402,39 @@ describe('the agent note on workspace bootstrap', () => {
     );
     const content = fs.readFileSync(geminiMd, 'utf8');
     expect(content.startsWith('My Antigravity rules.\n')).toBe(true);
-    expect(content).toContain("this is the user-wide copy; each workspace's own note");
+    expect(content).toContain(currentNote.trimEnd());
     expect(content).not.toContain('STALE-STATE');
     expect(countAgentMeshSections(content)).toBe(1);
   });
 
   it('a failed write is reported and leaves the workspace retryable', async () => {
-    // A root that is not on disk: the read says "absent", every write fails,
-    // and the marker must not be set — otherwise the note would never be tried
-    // again on any later start, and a silently missing note is exactly the F9
-    // problem this phase exists to fix.
-    const missingRoot = path.join(scratch, 'not-on-disk');
+    // A marked section in a file the owner made read-only: the read succeeds, the
+    // atomic rename fails, and the hash must stay where it was — otherwise the
+    // next start would compare matching hashes and never try again, leaving the
+    // stale note forever. That silent staleness is the F9 problem this phase
+    // exists to fix.
+    const agents = path.join(scratch, 'AGENTS.md');
+    fs.writeFileSync(agents, `own\n\n${staleNote}\n`);
+    fs.chmodSync(agents, 0o444);
     const { workspace, context } = fakeContext();
-    await bootstrapWorkspace(context, missingRoot, meshOn as never, 'config.yaml', getMeshOn);
-    expect(workspace.get(NOTE_INSTALLED_MARKER)).toBeUndefined();
-    expect(warnMock()).toHaveBeenCalledTimes(1);
+    workspace.set(NOTE_INSTALLED_MARKER, true);
+    workspace.set(NOTE_HASH_MARKER, 'the hash of the note it wrote');
+    try {
+      await bootstrapWorkspace(context, scratch, meshOn as never, 'config.yaml', getMeshOn);
+      expect(workspace.get(NOTE_HASH_MARKER)).toBe('the hash of the note it wrote');
+      const warnings = warnMock().mock.calls.map((call) => String(call[0]));
+      expect(
+        warnings.some(
+          (message) =>
+            message.includes('could not write the agent note') && message.includes('AGENTS.md'),
+        ),
+      ).toBe(true);
+      expect(warnings.some((message) => message.includes('Forge: Set Up Agent Note'))).toBe(true);
+      // The file still holds the old section: Forge did not half-write it.
+      expect(read('AGENTS.md')).toBe(`own\n\n${staleNote}\n`);
+    } finally {
+      fs.chmodSync(agents, 0o644);
+    }
   });
 });
 

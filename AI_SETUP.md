@@ -39,10 +39,10 @@ Forge" there.
    `settings.json` only for `forge.terminal.watchUserCommands` when the user
    said yes in question 10, and `FORGE.md` only when the workspace has none,
    and the global git `user.name` and
-   `user.email` only with the values the user gave in Step 0. Forge writes the
-   workspace agent note; leave `AGENTS.md` and `CLAUDE.md` alone and verify the
-   marked section. Kill
-   no process you did not start.
+   `user.email` only with the values the user gave in Step 0. Forge never edits
+   `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` by itself; you add Forge's marked note
+   yourself, and only when the user said yes to question 13, and read each file
+   back. Kill no process you did not start.
 7. **Trust Forge, not yourself.** A step is done when its Check passes, not
    when the file looks right.
 
@@ -76,9 +76,11 @@ Collect and show the user in a short table:
     the like), which is not a chat model.
   Note free disk space, and which GPU each feature could use.
 - Is Ollama running? `curl http://127.0.0.1:11434/api/tags`
-- Are `llama-server`, `claude`, `codex` on PATH, and is `pwsh` available if
-  Codex is selected on Windows? Is there an existing Forge config at either
-  path the prompt gave you?
+- Are `llama-server`, `claude`, `codex` or `agy` on PATH, and does
+  `~/.gemini/config/` already exist (that folder, not the file, decides whether
+  Antigravity is here: Antigravity's user-wide `GEMINI.md` lives in it)? Is
+  `pwsh` available if Codex is selected on Windows? Is there an existing Forge
+  config at either path the prompt gave you?
 - Is `FORGE.md` already present at the repository root?
 - On Windows, is Git for Windows' `bash.exe` available? If Claude Code is
   installed, is it configured to run in bypass-permissions mode?
@@ -185,6 +187,9 @@ Ask question 11 only when the survey found servers under `mcp_servers` and no
 `~/.forge/policy.yaml`. In questions 7 and 8, mark a feature (Recommended) when
 the survey found all of its files, and leave out a feature the Features table
 marks "not possible here". Media generation counts as found when the survey found at least one engine Forge can run.
+Ask question 13 in its own call straight after the third one, and only when the
+user picked "Talk to Forge" in question 3: nothing is picked for it, and no
+answer of its own means no note.
 
 1. **Plan** (one choice): "Proceed with this setup plan?" with "Yes, proceed"
    and "No, change nothing".
@@ -197,12 +202,11 @@ marks "not possible here". Media generation counts as found when the survey foun
 3. **Coding agents** (multi-select; mark "Talk to Forge" and "Hand tasks over"
    (Recommended) and start both picked): "What may Claude Code and Codex do with
    Forge?"
-   - **Talk to Forge**: Your coding agents on this PC can message Forge chats and read the replies (local only, password-protected). Forge adds a short section about this to AGENTS.md / CLAUDE.md in every workspace you open, never to a file your git repository commits, and removes it when you turn this off or uninstall Forge. The next two need this one.
+   - **Talk to Forge**: Your coding agents on this PC can message Forge chats and read the replies (local only, password-protected). Picking this installs Forge's message client at `~/.forge/agent-bus/forge.sh`, copies Forge's agent skills into `~/.claude/skills/` and `~/.agents/skills/`, and turns on the chat and agent-board tools. Forge does not write into your AGENTS.md or CLAUDE.md by itself; the setup agent asks you first. "Run Forge's messages without asking" needs this one.
    - **Run Forge's messages without asking**: Messages from Forge and other sessions can start work in Claude Code with no approval prompt.
-   - **Global note**: Add Forge's note to your global CLAUDE.md / AGENTS.md so your agents can reach Forge from any folder.
    - **Hand tasks over**: Forge's model can hand work to your other models and to Claude Code / Codex (Claude Code and Codex use your subscription).
-   Ask this question only when the survey found `claude` or `codex`; with
-   neither, skip it. "Hand tasks over" then needs no answer: `permissions.agents.delegate`
+   Ask this question only when the survey found `claude`, `codex` or `agy`; with
+   none of the three, skip it. "Hand tasks over" then needs no answer: `permissions.agents.delegate`
    is `true` unless you write `false`, so Forge's own models can still be handed
    work, and the bus stays off.
 4. **PC control** (multi-select): "What may Forge control on this PC?"
@@ -250,9 +254,16 @@ marks "not possible here". Media generation counts as found when the survey foun
     its requirement from that engine's README (for example "Needs an NVIDIA
     RTX 30, 40 or 50 GPU") and, when the survey shows this machine falls
     short, adds "This PC has <GPU, free VRAM, RAM>: it may not run here."
+13. **Forge's note in your own files** (one choice; ask it only after the user
+    picked "Talk to Forge" in question 3, pick nothing for it in advance, and
+    name in it only the files of the agents the survey found):
+    "**Do you want me to check your CLAUDE.md, AGENTS.md and GEMINI.md files and add Forge's note if needed?**"
+    - **What it does:** adds a few lines telling Claude, Codex and Antigravity that Forge is on this PC, how to message it, and which Forge guides to read before giving it work.
+    - **What it doesn't do:** change or delete anything you wrote. You can delete the note at any time.
+    - **If you say no:** your files stay as they are, and Forge still works.
 
 Each pick turns on exactly what Step 5 lists for it; a switch the user did not
-pick stays off. "Run Forge's messages without asking" and "Global note" need
+pick stays off. "Run Forge's messages without asking" and question 13 need
 "Talk to Forge"; "Jobs may run Claude Code / Codex" also turns scheduled jobs
 on. "Voice notes" needs Telegram: picking it runs Step 8 too, and the plan
 summary says so.
@@ -381,7 +392,8 @@ those:
 - "Run Forge's messages without asking": merge
   `"crossSessionInbound": "accept"` into `~/.claude/settings.json`, preserving
   other settings.
-- "Global note": done in Step 7.
+- Question 13 (Forge's note): nothing in the config. Step 7 adds the block to
+  the user's own files when they said yes, and writes nothing when they said no.
 - "Hand tasks over": the starter config already has
   `permissions.agents.delegate: true`. Write
   `permissions.agents.delegate: false` only when the user unticked it.
@@ -481,7 +493,7 @@ the command set.
 **Read the state, do not guess it.** From the config you wrote, report
 `control_server.enabled` and its port, `agent_bus.enabled`,
 `permissions.agents.delegate`, and the path of every agent CLI you found
-(`claude`, `codex`, `copilot`). The planned switches have already been
+(`claude`, `codex`, `copilot`, `agy`). The planned switches have already been
 confirmed; turn on only those listed in the plan. The mesh is *inbound* — it
 lets other agents act on this workspace's Forge chats. Requirements:
 
@@ -511,44 +523,48 @@ lets other agents act on this workspace's Forge chats. Requirements:
   `"crossSessionInbound": "accept"` to `~/.claude/settings.json`; without it,
   messages from Forge wait for approval in Claude Code.
 
-Forge writes the agent note itself, so you do not have to. On the first start in
-a workspace whose mesh is on, Forge adds one marked section
-(`<!-- forge-agent-mesh:start -->` … `<!-- forge-agent-mesh:end -->`) to
-`AGENTS.md`, creating it when missing, and to an existing `CLAUDE.md` unless that
-file already imports `AGENTS.md` with an `@AGENTS.md` line; a missing `CLAUDE.md`
-is created holding only that import line, so Claude Code reads the section once. It never touches text outside the
-markers and never adds the section twice. When the mesh is later turned off it
-removes only its own section, and deletes a file only when Forge created it and
-nothing else is left in it. **Verify it instead of writing it:** read the file, confirm
-exactly one marked section is there and that the user's own lines are untouched.
-If it is missing after startup, use the running mesh to reload the Forge
-window and check again. Say plainly what the section allows: local coding agents can now
-message, steer and stop this workspace's Forge chats; `agent_bus:
-{ enabled: false }` turns that off; deleting everything between the two comment
-lines removes the note. While the mesh is on, Forge also copies its CLI-agent
-skills (`forge-agent-bus`, `hf-download`) into `~/.claude/skills/` and
+Forge does not write a note into your `AGENTS.md` or `CLAUDE.md` by itself: a
+start refreshes a marked section that is already there and creates nothing.
+**You add the block yourself, and only when the user said yes to question 13** —
+to these files, and only to the ones of the agents the survey found:
+
+- `~/.claude/CLAUDE.md`,
+- `~/.codex/AGENTS.md`,
+- `~/.gemini/config/GEMINI.md`, only when `~/.gemini/config/` already exists:
+  never create that folder, and never touch Gemini CLI's own
+  `~/.gemini/GEMINI.md`.
+
+Skip a file that already holds the block. Add it once, at the end of the file,
+and change or delete no line the user wrote. Write this block byte for byte,
+both marker lines included:
+
+```text
+<!-- forge-agent-mesh:start -->
+## Forge
+Forge LLM runs local models in this machine's VS Code, and you can message its chats.
+- To message Forge or another agent, load the `forge-agent-bus` skill first.
+- Before you hand work to a Forge chat, or review its work, load `forge-local-agents`.
+- For a whole feature, refactor or release, load `forge-feature-pipeline`.
+If those skills are not installed, ignore this section. It is yours to edit or delete.
+<!-- forge-agent-mesh:end -->
+```
+
+**Check:** read each file back, and report its path with `added`, `already
+there` or `skipped: <reason>`, plus that the text around the block is
+unchanged. When the user said no, nothing is written and you report that.
+
+The two palette commands are how the user does the same thing by hand later:
+**Forge: Add Agent Note to My User Files** (`forge.agentMesh.installUserNote`)
+writes that block into the three files above, and **Forge: Set Up Agent Note**
+(`forge.agentMesh.installNote`) adds it to this workspace's `AGENTS.md` and
+`CLAUDE.md`. While the mesh is on, Forge also copies its CLI-agent skills
+(`forge-agent-bus`, `forge-board`, `forge-feature-pipeline`,
+`forge-local-agents`, `hf-download`) into `~/.claude/skills/` and
 `~/.agents/skills/`, so a Claude Code, Codex, Copilot or Antigravity session
-anywhere on this machine loads the bus verbs and the downloader instead of
-guessing; Forge only
+anywhere on this machine loads the bus verbs, the local-agent rules and the
+downloader instead of guessing; Forge only
 ever replaces or removes a folder carrying its own `.forge-managed` marker, and
 leaves a folder of the same name you wrote alone.
-
-When the user picked "Global note" in Step 0, tell the user to run **Forge:
-Add Agent Note to My User Files** (`forge.agentMesh.installUserNote`) and paste
-the message it shows. You do not write those files yourself. **Check:** the
-message names `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and
-`~/.gemini/config/GEMINI.md`, each created, added, replaced or unchanged.
-Antigravity's path is the one exception: Forge writes it only when
-`~/.gemini/config/` already exists, and reports it as
-`skipped: Antigravity not installed` when it does not — that is the correct
-answer on a machine with Gemini CLI but no Antigravity, and Forge creates
-nothing there and never touches Gemini CLI's own `~/.gemini/GEMINI.md`.
-
-To bring an older workspace's note up to date — one whose mesh is off, or that
-nobody has opened since the note text changed — tell the user to run **Forge:
-Update Agent Notes in All Workspaces** (`forge.agentMesh.updateAllNotes`) and
-paste the message it shows; it edits only the marked block in the files Forge
-wrote.
 
 Approval rules stay owner-controlled. Do not edit `~/.forge/policy.yaml`, do
 not use **Always in this project**, and do not enable Clanker for ordinary
@@ -583,7 +599,8 @@ file ownership instead of undoing another agent's work, and to commit only named
 files. Overlapping edits, or a full gate running while someone edits, need
 separate worktrees and an agreed commit order; separate files and a short edit
 can share one worktree. Offer the same rule for their `AGENTS.md` / `CLAUDE.md`;
-leave those files alone apart from Forge's marked agent note.
+leave those files alone: the only Forge text in them is the marked note you
+added in Step 7, and only when the user said yes to question 13.
 
 **Check:** `forge.sh who` reports the linked agent sessions held by open Forge
 windows. An empty list is normal before any session is linked. Then run the
@@ -591,9 +608,10 @@ end-to-end check yourself: send a prompt on stdin with
 `printf 'Reply with the word ready.' | forge.sh say <name> --new`, capture the
 chat id from the command result or `forge.sh who`, and read the finished answer
 with `forge.sh view <name> --to <conversationId>`. A session that cannot find
-the bridge from the file Forge wrote means the note is not doing its job —
-report it, and do not explain the bridge to that session: the check is whether
-the note works on its own, and explaining it would hide a broken note. After the first reload,
+the bridge from Forge's skills and note means one of them is missing — report
+it, and do not explain the bridge to that session: the check is whether the
+skills and the note work on their own, and explaining them would hide a broken
+bridge. After the first reload,
 reload any Forge window with
 `forge.sh reload <name> --to <conversationId>`; get the id from `who` or the
 chat opened by `say --new`. From a Forge chat's shell it is refused; use message_chat.
@@ -1080,8 +1098,9 @@ Report to the user:
 
 - the config path, the backend, and the active model;
 - the Check results, pass or fail, with the output;
-- whether the agent note is in `AGENTS.md` and/or `CLAUDE.md` (step 7), and
-  that the user's own lines in those files are untouched;
+- for each file you checked in step 7, whether Forge's note was `added`, was
+  `already there`, or was `skipped: <reason>`, and that the user's own lines in
+  those files are untouched;
 - when the mesh is on, whether `~/.claude/skills/` and `~/.agents/skills/` each
   hold Forge's skill folders with a `.forge-managed` file inside (step 7); name
   any folder Forge reported leaving alone, since that one is the user's;
@@ -1101,7 +1120,7 @@ Report to the user:
   - Strata or Maya — not picked in question 12; name it to follow Step 12a.
   - UPS on the monitor — not requested; name it to follow Step 12b.
   - Daily chat retitle — not requested or declined; name it to follow Step 13.
-  - Global note — not picked in Step 0; name it to follow Step 7.
+  - Forge's note in your files — not picked in question 13; run **Forge: Add Agent Note to My User Files** later to add it.
   - Terminal capture — not picked in question 10; set `forge.terminal.watchUserCommands` to `true` in VS Code's settings to turn it on.
   - MCP tools — a server not picked in question 11, an `eager: true` server, or every server when the mesh is off: its unlisted tools ask before each call; list a tool under that server's `tool_permissions` (for example `search: read`) in `config.yaml`, or in `~/.forge/policy.yaml` once Step 14 has run, to let it run without asking.
 - any requested section skipped because a prerequisite was missing;

@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { buildAgentMeshNote, type AgentMeshNoteFacts } from '../agentMesh/bus/agentMeshNote';
+import { buildAgentMeshNote } from '../agentMesh/bus/agentMeshNote';
 import { noteFilesRegistryPath, recordNoteFiles } from '../agentMesh/bus/agentNoteRemoval';
 import { errorMessage } from '../util/describeError';
 import {
@@ -47,24 +47,6 @@ export function userNoteFiles(homeDir: string): UserNoteTarget[] {
   ];
 }
 
-/**
- * The facts for the user-wide copy. `busDir` is the real, machine-wide agent-bus
- * folder, spelled exactly as the workspace copy spells it; the two facts a
- * workspace note answers for itself are fixed here, because this copy is not in
- * any workspace and cannot say what one's config holds.
- */
-export function userNoteFacts(busDir: string): AgentMeshNoteFacts {
-  return {
-    busDir,
-    // The template already wraps this token in one pair of backticks, so the
-    // value carries only the second pair: the line reads
-    // Config: `<workspace>/.forge/config.yaml`, else `~/.forge/config.yaml`.
-    configPath: '<workspace>/.forge/config.yaml`, else `~/.forge/config.yaml',
-    meshState:
-      "this is the user-wide copy; each workspace's own note records that workspace's settings.",
-  };
-}
-
 /** `mkdir -p`, with the reason it failed instead of the throw. */
 function ensureFolder(folder: string): string | undefined {
   try {
@@ -92,12 +74,11 @@ function isDirectory(folder: string): boolean {
  * folder is not there. The symlink and regular-file checks are the workspace
  * note's (`installIntoOneFile`): a `~/.claude/CLAUDE.md` that is a link to a
  * file the owner keeps elsewhere is reported, not replaced by a regular file.
+ * The text is the one every note carries — the workspace note and this copy
+ * read identically, because what they name is three skills, not this machine.
  */
-export function installUserNote(
-  homeDir: string,
-  facts: AgentMeshNoteFacts,
-): AgentMeshNoteFileResult[] {
-  const note = buildAgentMeshNote(facts, 'user');
+export function installUserNote(homeDir: string): AgentMeshNoteFileResult[] {
+  const note = buildAgentMeshNote();
   return userNoteFiles(homeDir).map((target) => {
     if (target.createFolder) {
       const failed = ensureFolder(path.dirname(target.path));
@@ -118,18 +99,16 @@ export function installUserNote(
  * includes the guest target: a refresh asks nothing of `~/.gemini/config/`, so
  * a machine without Antigravity installed gains no file here either.
  */
-export function refreshUserNote(
-  homeDir: string,
-  facts: AgentMeshNoteFacts,
-): AgentMeshNoteFileResult[] {
-  const note = buildAgentMeshNote(facts, 'user');
+export function refreshUserNote(homeDir: string): AgentMeshNoteFileResult[] {
+  const note = buildAgentMeshNote();
   return userNoteFiles(homeDir).map((target) => refreshIntoOneFile(target.path, note));
 }
 
 export interface AgentUserNoteCommandDeps {
-  /** The agent-bus folder as the note should spell it. `agentMeshNoteFacts`
-   *  owns that spelling (forward slashes on Windows), so the caller hands the
-   *  value down rather than this module rebuilding it. */
+  /** The agent-bus folder for the CLI-agent skills this command installs
+   *  beside the note. `agentBusDirForPaths` owns that spelling (forward slashes
+   *  on Windows), so the caller hands the value down rather than this module
+   *  rebuilding it. */
   getBusDir: () => string;
   /** The installed extension's own folder, where `resources/skills/` and
    *  `resources/agent-skills/` live. Handed down for the same reason: this
@@ -171,7 +150,7 @@ export function registerAgentUserNoteCommand(
   context.subscriptions.push(
     vscode.commands.registerCommand(USER_NOTE_COMMAND, async () => {
       const busDir = deps.getBusDir();
-      const results = installUserNote(os.homedir(), userNoteFacts(busDir));
+      const results = installUserNote(os.homedir());
       // Recorded so an uninstall can take the note out of the owner's own files:
       // no workspace start may do it, because another workspace's mesh may be on.
       const noteRecordError = recordNoteFiles(noteFilesRegistryPath(), results);

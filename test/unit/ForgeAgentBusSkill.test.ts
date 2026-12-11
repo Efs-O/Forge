@@ -30,10 +30,7 @@ const expectedBody = fs.readFileSync(
   'utf8',
 );
 
-const POINTER =
-  '**Messaging Forge or another agent.** Load the `forge-agent-bus` skill before you run ' +
-  '`__FORGE_BUS_DIR__/forge.sh`: it holds the verbs, how Forge identifies you, ' +
-  'how to read an answer, and the Windows Git Bash rule. Do not guess a verb; there is no `join`.';
+const POINTER = '- To message Forge or another agent, load the `forge-agent-bus` skill first.';
 
 /** Everything after the closing frontmatter fence, exactly as the file holds it. */
 function bodyAfterFrontmatter(text: string): string {
@@ -72,6 +69,11 @@ describe('resources/agent-skills/forge-agent-bus/SKILL.md', () => {
     expect(AGENT_NOTE_TEMPLATE).not.toContain('**Identity, not a name.**');
     expect(AGENT_NOTE_TEMPLATE).not.toContain('**Read before first use:**');
     expect(AGENT_NOTE_TEMPLATE).not.toContain('## Cross-machine agent bridge');
+    // The note is now a few lines that point here and at the other two guides;
+    // none of the bus text it used to carry survived the move.
     expect(AGENT_NOTE_TEMPLATE).toContain(POINTER);
+    expect(AGENT_NOTE_TEMPLATE).not.toContain('__FORGE_BUS_DIR__');
+    expect(AGENT_NOTE_TEMPLATE).not.toContain('forge.sh');
+    expect(AGENT_NOTE_TEMPLATE).not.toContain('Do not guess a verb');
   });
 });

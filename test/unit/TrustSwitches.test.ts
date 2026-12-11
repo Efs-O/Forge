@@ -71,9 +71,8 @@ describe('trust switch table', () => {
         question: 3,
         label: 'Talk to Forge',
         description:
-          'Your coding agents on this PC can message Forge chats and read the replies (local only, password-protected). Forge adds a short section about this to AGENTS.md / CLAUDE.md in every workspace you open, never to a file your git repository commits, and removes it when you turn this off or uninstall Forge. The next two need this one.',
-        wizardDetail:
-          'Coding agents can message Forge chats. Adds a note to AGENTS.md / CLAUDE.md.',
+          "Your coding agents on this PC can message Forge chats and read the replies (local only, password-protected). Picking this installs Forge's message client at `~/.forge/agent-bus/forge.sh`, copies Forge's agent skills into `~/.claude/skills/` and `~/.agents/skills/`, and turns on the chat and agent-board tools. Forge does not write into your AGENTS.md or CLAUDE.md by itself; the setup agent asks you first. \"Run Forge's messages without asking\" needs this one.",
+        wizardDetail: "Coding agents can message Forge chats. Installs Forge's skills and client.",
         configKeys: ['agent_bus.enabled'],
         pickedByDefault: true,
       },
@@ -83,14 +82,6 @@ describe('trust switch table', () => {
         label: "Run Forge's messages without asking",
         description:
           'Messages from Forge and other sessions can start work in Claude Code with no approval prompt.',
-        configKeys: [],
-      },
-      {
-        id: 'globalNote',
-        question: 3,
-        label: 'Global note',
-        description:
-          "Add Forge's note to your global CLAUDE.md / AGENTS.md so your agents can reach Forge from any folder.",
         configKeys: [],
       },
       {

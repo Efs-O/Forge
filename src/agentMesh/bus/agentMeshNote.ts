@@ -1,4 +1,4 @@
-/** Owns the marked agent-mesh note template; setup selects its destination and the user-wide copy omits workspace-only delegation rules. */
+/** Owns the marked agent-note template and the only marker pairing any reader of a file may trust. */
 
 import agentNoteText from './agentNote.md';
 
@@ -7,78 +7,17 @@ import agentNoteText from './agentNote.md';
 export const AGENT_NOTE_START = '<!-- forge-agent-mesh:start -->';
 export const AGENT_NOTE_END = '<!-- forge-agent-mesh:end -->';
 
-/** Per-install facts substituted into the template. Kept out of the template
- *  text so the template stays a constant the verb-drift test can read. */
-export interface AgentMeshNoteFacts {
-  /** Absolute path of the agent-bus folder Forge maintains (`~/.forge/agent-bus`). */
-  busDir: string;
-  /** Absolute path of the config file this window actually reads. */
-  configPath: string;
-  /** One line stating what is enabled, as the note should record it. */
-  meshState: string;
-}
-
-const BUS_DIR_TOKEN = '__FORGE_BUS_DIR__';
-const CONFIG_PATH_TOKEN = '__FORGE_CONFIG__';
-const MESH_STATE_TOKEN = '__FORGE_MESH_STATE__';
-
 /**
- * Static so the fixture can pin the text. The concise note links to the agent-bus skill for detailed commands and transport behavior.
+ * Static so the fixture can pin the text. One text for every file: the same
+ * few lines go into a workspace's `AGENTS.md` and into the owner's own
+ * `~/.claude/CLAUDE.md`, because what they name — three skills — is the same
+ * wherever the note is read.
  */
 export const AGENT_NOTE_TEMPLATE = agentNoteText;
 
-/** Which copy of the note is being built. `workspace` is the marked section in
- *  a workspace's `AGENTS.md` / `CLAUDE.md`; `user` is the copy in the owner's
- *  own `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and
- *  `~/.gemini/config/GEMINI.md`, which reaches agent sessions in folders Forge
- *  never bootstrapped. */
-export type AgentMeshNoteScope = 'workspace' | 'user';
-
-/** The two lines the user-wide cut runs between, as anchors rather than
- *  offsets: editing the note moves the text, not the anchors, and an anchor
- *  that has gone is a thrown error instead of a silently truncated note.
- *  `test/unit/AgentMeshNote.test.ts` pins that the template still has both. */
-export const WHO_DOES_WHAT_ANCHOR = '**Who does what.**';
-export const NOTE_STATE_ANCHOR = '**State, as Forge recorded it when this section was written:**';
-
-/** The template with the delegation policy cut out, for the user-wide copy.
- *  The cut runs from the start of the `**Who does what.**` line up to (not
- *  including) the line that starts the recorded-state paragraph, so the blank
- *  line that separated the two is what now separates the preceding paragraph
- *  from the state line: no gap, no joined lines, nothing else untouched. */
-function withoutDelegationPolicy(template: string): string {
-  const policy = template.indexOf(WHO_DOES_WHAT_ANCHOR);
-  const state = template.indexOf(NOTE_STATE_ANCHOR);
-  if (policy < 0 || state < 0 || state < policy) {
-    throw new Error('agent note template lost its "Who does what" or "State" anchor');
-  }
-  const policyLineStart = template.lastIndexOf('\n', policy) + 1;
-  const stateLineStart = template.lastIndexOf('\n', state) + 1;
-  return template.slice(0, policyLineStart) + template.slice(stateLineStart);
-}
-
-/** The note as it should appear in a file: markers, body, markers. The
- *  user-wide copy is that body with the delegation policy cut out. */
-export function buildAgentMeshNote(
-  facts: AgentMeshNoteFacts,
-  scope: AgentMeshNoteScope = 'workspace',
-): string {
-  const template =
-    scope === 'user' ? withoutDelegationPolicy(AGENT_NOTE_TEMPLATE) : AGENT_NOTE_TEMPLATE;
-  const body = template
-    .replaceAll(BUS_DIR_TOKEN, facts.busDir)
-    .replaceAll(CONFIG_PATH_TOKEN, facts.configPath)
-    .replaceAll(MESH_STATE_TOKEN, facts.meshState);
-  return `${AGENT_NOTE_START}\n${body.trimEnd()}\n${AGENT_NOTE_END}`;
-}
-
-/** What a write did, so the caller can say it plainly instead of "saved". */
-type AgentMeshNoteApplyStatus = 'created' | 'appended' | 'replaced' | 'unchanged';
-
-export interface AgentMeshNoteApplyResult {
-  status: AgentMeshNoteApplyStatus;
-  /** The full new file content; identical to `existing` when unchanged. */
-  content: string;
+/** The note as it should appear in a file: markers, body, markers. */
+export function buildAgentMeshNote(): string {
+  return `${AGENT_NOTE_START}\n${AGENT_NOTE_TEMPLATE.trimEnd()}\n${AGENT_NOTE_END}`;
 }
 
 interface Span {
@@ -86,31 +25,74 @@ interface Span {
   end: number;
 }
 
-/** Every complete section, as byte spans. A start marker with no end marker
- *  owns the rest of the file: the user's removal instruction is "delete
- *  everything between the markers", so a half-deleted section is already
- *  Forge's text to the end. */
-function locateSections(content: string): Span[] {
-  const spans: Span[] = [];
-  let from = 0;
-  for (;;) {
-    const start = content.indexOf(AGENT_NOTE_START, from);
-    if (start < 0) break;
-    const end = content.indexOf(AGENT_NOTE_END, start + AGENT_NOTE_START.length);
-    const stop = end < 0 ? content.length : end + AGENT_NOTE_END.length;
-    spans.push({ start, end: stop });
-    from = stop;
+/** Why a file's markers cannot be trusted: a start whose section never closes,
+ *  or an end marker standing outside any section. Either way the bytes between
+ *  the markers are not Forge's to decide about, so the file is left alone. It
+ *  reaches the caller only inside `AgentMeshNoteApplyResult` or the
+ *  `locateAgentMeshSections` answer, so it is not exported. */
+type AgentMeshMarkerProblem = 'start marker with no end marker' | 'end marker with no start marker';
+
+/** Every index of `marker`, ascending. */
+function allIndicesOf(content: string, marker: string): number[] {
+  const found: number[] = [];
+  for (let from = 0; ; ) {
+    const at = content.indexOf(marker, from);
+    if (at < 0) return found;
+    found.push(at);
+    from = at + marker.length;
   }
-  return spans;
 }
 
-/** How many sections a document holds — the guard against a duplicated note. */
-export function countAgentMeshSections(content: string): number {
-  return locateSections(content).length;
+/**
+ * The file's complete marked sections, or the first reason its markers cannot
+ * be paired.
+ *
+ * Pairing is positional: the nth start goes with the nth end. A start with no
+ * end after it is a section the owner half-deleted, and guessing that it runs
+ * to the end of the file is what once deleted the user's own lines below it; a
+ * start sitting inside an earlier section is the same accident. An end marker
+ * left over once every start is paired is a marker the owner typed, or one
+ * Forge's own writer never put there, and either way nothing may be removed
+ * between it and the nearest start.
+ *
+ * This is the one pairing every reader shares: `applyAgentMeshNote` refuses on
+ * it, `removeAgentMeshSections` refuses on it, and a refresh reports it instead
+ * of rewriting the file.
+ */
+function locateAgentMeshSections(
+  content: string,
+): { spans: Span[] } | { problem: AgentMeshMarkerProblem } {
+  const starts = allIndicesOf(content, AGENT_NOTE_START);
+  const ends = allIndicesOf(content, AGENT_NOTE_END);
+  const spans: Span[] = [];
+  for (const [index, start] of starts.entries()) {
+    const end = ends[index];
+    if (end === undefined || end < start) return { problem: 'start marker with no end marker' };
+    spans.push({ start, end: end + AGENT_NOTE_END.length });
+  }
+  if (ends.length > starts.length) return { problem: 'end marker with no start marker' };
+  return { spans };
 }
+
+/** How many complete sections a document holds — the guard against a duplicated
+ *  note. A file whose markers cannot be paired holds no complete one. */
+export function countAgentMeshSections(content: string): number {
+  const located = locateAgentMeshSections(content);
+  return 'spans' in located ? located.spans.length : 0;
+}
+
+/** What a write did. `torn` means the file's markers cannot be trusted, so the
+ *  content handed back is the content that was there, byte for byte, and
+ *  `reason` is the pairing problem that says why nothing was changed. */
+type AgentMeshNoteApplyStatus = 'created' | 'appended' | 'replaced' | 'unchanged' | 'torn';
+
+export type AgentMeshNoteApplyResult =
+  | { status: Exclude<AgentMeshNoteApplyStatus, 'torn'>; content: string }
+  | { status: 'torn'; content: string; reason: AgentMeshMarkerProblem };
 
 /** Insert or replace one marked note while preserving line endings and outside content.
  * Replace the first section and remove duplicates; user text outside markers is untouched.
+ * Refuse a file whose markers are torn rather than guess where its section ends.
  */
 export function applyAgentMeshNote(
   existing: string | undefined,
@@ -118,11 +100,13 @@ export function applyAgentMeshNote(
 ): AgentMeshNoteApplyResult {
   if (existing === undefined) return { status: 'created', content: `${note}\n` };
 
+  const located = locateAgentMeshSections(existing);
+  if ('problem' in located) return { status: 'torn', content: existing, reason: located.problem };
+
   const eol = existing.includes('\r\n') ? '\r\n' : '\n';
   const noteInFileEnding = note.split('\n').join(eol);
-  const spans = locateSections(existing);
 
-  if (!spans.length) {
+  if (located.spans.length === 0) {
     const separator = existing.endsWith(eol) ? eol : `${eol}${eol}`;
     return {
       status: 'appended',
@@ -132,13 +116,13 @@ export function applyAgentMeshNote(
 
   const rebuilt: string[] = [];
   let cursor = 0;
-  for (const [index, span] of spans.entries()) {
+  for (const [index, span] of located.spans.entries()) {
     rebuilt.push(existing.slice(cursor, span.start));
     if (index === 0) rebuilt.push(noteInFileEnding);
     // Any later section is dropped, together with the blank lines that
     // separated it from the previous one, so the file does not grow gaps.
     cursor = span.end;
-    if (index === 0 && spans.length > 1) {
+    if (index === 0 && located.spans.length > 1) {
       while (existing.startsWith(eol, cursor)) cursor += eol.length;
     }
   }
@@ -153,17 +137,6 @@ export function applyAgentMeshNote(
 /** What taking the note out did. `none` means the file never had a marker; `lone-marker`
  *  means it holds one Forge cannot trust, so nothing was touched. */
 export type AgentMeshNoteRemoveStatus = 'removed' | 'none' | 'lone-marker';
-
-/** Every index of `marker`, ascending. */
-function allIndicesOf(content: string, marker: string): number[] {
-  const found: number[] = [];
-  for (let from = 0; ; ) {
-    const at = content.indexOf(marker, from);
-    if (at < 0) return found;
-    found.push(at);
-    from = at + marker.length;
-  }
-}
 
 /** Drop the blank line `applyAgentMeshNote` inserted before an appended section:
  *  exactly one EOL, and only when the text really ends with two of them. */
@@ -180,24 +153,13 @@ export function removeAgentMeshSections(content: string): {
   status: AgentMeshNoteRemoveStatus;
   content: string;
 } {
-  const starts = allIndicesOf(content, AGENT_NOTE_START);
-  const ends = allIndicesOf(content, AGENT_NOTE_END);
-  if (!starts.length && !ends.length) return { status: 'none', content };
-  // Pair each start with the next end in the file. A start whose next end lies
-  // before it, or a start with no end left, is a torn section; so is an end
-  // still standing once every start has been paired.
-  const spans: Span[] = [];
-  let nextEnd = 0;
-  for (const start of starts) {
-    if (nextEnd >= ends.length || ends[nextEnd] < start) return { status: 'lone-marker', content };
-    spans.push({ start, end: ends[nextEnd] + AGENT_NOTE_END.length });
-    nextEnd += 1;
-  }
-  if (nextEnd !== ends.length) return { status: 'lone-marker', content };
+  const located = locateAgentMeshSections(content);
+  if ('problem' in located) return { status: 'lone-marker', content };
+  if (located.spans.length === 0) return { status: 'none', content };
 
   let kept = '';
   let cursor = 0;
-  for (const span of spans) {
+  for (const span of located.spans) {
     let stop = span.end;
     if (content.startsWith('\r\n', stop)) stop += 2;
     else if (content.startsWith('\n', stop)) stop += 1;
@@ -228,7 +190,7 @@ export function hasAgentsMdImportLine(content: string): boolean {
 
 /** The whole content of a `CLAUDE.md` Forge creates: the import line, one
  *  newline, nothing else, no markers. Writing the section into that file as
- *  well would put the same 9 KB into Claude Code's context twice. */
+ *  well would put the same text into Claude Code's context twice. */
 export const AGENTS_MD_IMPORT_FILE_CONTENT = `${AGENTS_MD_IMPORT_LINE}\n`;
 
 /** One file in the install plan: which file, and what is written into it. */

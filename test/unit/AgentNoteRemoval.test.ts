@@ -19,7 +19,6 @@ import {
   AGENTS_MD_IMPORT_FILE_CONTENT,
   AGENT_NOTE_START,
   buildAgentMeshNote,
-  type AgentMeshNoteFacts,
 } from '../../src/agentMesh/bus/agentMeshNote';
 import {
   noteFilesRegistryPath,
@@ -49,12 +48,7 @@ vi.mock('fs', async (importOriginal) => {
   return { ...actual, readFileSync };
 });
 
-const facts: AgentMeshNoteFacts = {
-  busDir: 'C:/Users/tester/.forge/agent-bus',
-  configPath: 'C:/Users/tester/config.yaml',
-  meshState: 'control server on, port 8799 (loopback only); agent bus off',
-};
-const note = buildAgentMeshNote(facts);
+const note = buildAgentMeshNote();
 const noteCrlf = note.split('\n').join('\r\n');
 
 /** A temporary home: the registry lives under it, never under the operator's. */

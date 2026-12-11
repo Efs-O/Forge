@@ -43,8 +43,8 @@ export const TRUST_SWITCHES: readonly TrustSwitch[] = [
     question: 3,
     label: 'Talk to Forge',
     description:
-      'Your coding agents on this PC can message Forge chats and read the replies (local only, password-protected). Forge adds a short section about this to AGENTS.md / CLAUDE.md in every workspace you open, never to a file your git repository commits, and removes it when you turn this off or uninstall Forge. The next two need this one.',
-    wizardDetail: 'Coding agents can message Forge chats. Adds a note to AGENTS.md / CLAUDE.md.',
+      "Your coding agents on this PC can message Forge chats and read the replies (local only, password-protected). Picking this installs Forge's message client at `~/.forge/agent-bus/forge.sh`, copies Forge's agent skills into `~/.claude/skills/` and `~/.agents/skills/`, and turns on the chat and agent-board tools. Forge does not write into your AGENTS.md or CLAUDE.md by itself; the setup agent asks you first. \"Run Forge's messages without asking\" needs this one.",
+    wizardDetail: "Coding agents can message Forge chats. Installs Forge's skills and client.",
     configKeys: ['agent_bus.enabled'],
     pickedByDefault: true,
   },
@@ -54,14 +54,6 @@ export const TRUST_SWITCHES: readonly TrustSwitch[] = [
     label: "Run Forge's messages without asking",
     description:
       'Messages from Forge and other sessions can start work in Claude Code with no approval prompt.',
-    configKeys: [],
-  },
-  {
-    id: 'globalNote',
-    question: 3,
-    label: 'Global note',
-    description:
-      "Add Forge's note to your global CLAUDE.md / AGENTS.md so your agents can reach Forge from any folder.",
     configKeys: [],
   },
   {
@@ -161,9 +153,11 @@ const QUESTION_TITLES: Record<TrustSwitch['question'], string> = {
 /**
  * The switches the fallback wizard can turn on itself: those with config keys.
  * Q3's coding-agent switches are offered only when a coding agent was found.
- * `crossSessionInbound` and `globalNote` are missing on purpose — they write
- * `~/.claude/settings.json` and `~/.claude/CLAUDE.md`, which only the setup
- * agent does. A question left with nothing to offer is left out entirely.
+ * `crossSessionInbound` is missing on purpose — it writes
+ * `~/.claude/settings.json`, which only the setup agent does. So is the note
+ * question: the wizard has room for one line, and a user without an AI agent
+ * has the two palette commands instead. A question left with nothing to offer
+ * is left out entirely.
  */
 export function wizardSwitchQuestions(found: {
   claude: boolean;

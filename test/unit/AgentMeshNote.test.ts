@@ -1,10 +1,10 @@
 /**
  * The agent note (laptop audit 2026-10-26, F9 point 3): the marked section
- * Forge writes into a workspace's `AGENTS.md` / `CLAUDE.md` when the agent
- * mesh is on. The owner's fresh-folder check on the laptop is exactly the
- * three cases this file asserts, so they are asserted here rather than only
- * noticed by hand: created when absent, added beside existing text without
- * touching it, and never duplicated by a second run.
+ * Forge writes into a workspace's `AGENTS.md` / `CLAUDE.md`, and into the
+ * owner's own files when they run the command. Since the shipped-knowledge
+ * change the body is a few lines that name Forge's skills: the bus how-to, the
+ * delegation rules and the approval text live in the skills themselves, so the
+ * note is one text for every file and carries no machine path.
  *
  * Everything exercised here is the pure writer in `src/agentMesh/bus/agentMeshNote.ts`
  * — no workspace, no model — plus the one sentence it reports through
@@ -28,113 +28,72 @@ import {
   countAgentMeshSections,
   hasAgentsMdImportLine,
   removeAgentMeshSections,
-  NOTE_STATE_ANCHOR,
-  WHO_DOES_WHAT_ANCHOR,
-  type AgentMeshNoteFacts,
 } from '../../src/agentMesh/bus/agentMeshNote';
 
-const facts: AgentMeshNoteFacts = {
-  busDir: 'C:/Users/tester/.forge/agent-bus',
-  configPath: 'C:/Users/tester/AppData/Roaming/Code/User/globalStorage/Efsoo.forge-llm/config.yaml',
-  meshState: 'control server on, port 8799 (loopback only); agent bus on',
-};
-const note = buildAgentMeshNote(facts);
+const note = buildAgentMeshNote();
 /** A section-shaped fake of a note, so a test can say "the note changed"
  *  without rebuilding the real one. */
 const fakeNote = (body: string): string => `${AGENT_NOTE_START}\n${body}\n${AGENT_NOTE_END}`;
 
 describe('the agent note body', () => {
-  it('substitutes every fact and leaves no token behind', () => {
-    expect(note).toContain(facts.busDir);
-    expect(note).toContain(facts.configPath);
-    expect(note).toContain(facts.meshState);
-    expect(note).not.toContain('__FORGE_');
+  it('is the few lines the plan names, byte for byte', () => {
+    expect(note).toBe(
+      [
+        AGENT_NOTE_START,
+        '## Forge',
+        "Forge LLM runs local models in this machine's VS Code, and you can message its chats.",
+        '- To message Forge or another agent, load the `forge-agent-bus` skill first.',
+        '- Before you hand work to a Forge chat, or review its work, load `forge-local-agents`.',
+        '- For a whole feature, refactor or release, load `forge-feature-pipeline`.',
+        'If those skills are not installed, ignore this section. It is yours to edit or delete.',
+        AGENT_NOTE_END,
+      ].join('\n'),
+    );
   });
 
-  it('is wrapped in its markers and says how to remove it', () => {
+  it('is one text for every file: no facts go into it', () => {
+    // The old note filled in the bus folder, the config path and the mesh state,
+    // which is why a workspace copy and a user-wide copy could not share a
+    // template. Both now say the same thing, so the builder takes no arguments
+    // and nothing here can drift between the two.
+    expect(AGENT_NOTE_TEMPLATE.trimEnd()).toBe(
+      note.slice(AGENT_NOTE_START.length + 1, -(AGENT_NOTE_END.length + 1)),
+    );
+  });
+
+  it('names the skills it points at, and nothing else', () => {
+    for (const skill of ['forge-agent-bus', 'forge-local-agents', 'forge-feature-pipeline']) {
+      expect(note).toContain(skill);
+    }
+    // The long note's own sections are gone with it: what they claimed is the
+    // skills' job now, and a copy that kept a line of them would be a second,
+    // drift-prone home for the same rule.
+    for (const old of [
+      'Who does what',
+      'delegate the implementing',
+      'fresh Forge chat per',
+      'Approval rules are separate',
+      'Cross-machine agent bridge',
+      'Messaging Forge or another agent.',
+    ]) {
+      expect(note).not.toContain(old);
+    }
+  });
+
+  it('says the section is the reader’s to edit or delete', () => {
     expect(note.startsWith(AGENT_NOTE_START)).toBe(true);
     expect(note.endsWith(AGENT_NOTE_END)).toBe(true);
-    expect(note).toContain('delete everything between them');
+    expect(note).toContain('It is yours to edit or delete.');
   });
 
-  // The bus how-to — the verbs, identity, accepted-vs-answered, the Clanker and
-  // next-tool-round rules, the Windows Git Bash rule and the cross-machine
-  // bridge — moved to `resources/agent-skills/forge-agent-bus/SKILL.md` on
-  // 2026-12-01. That file is pinned byte-for-byte by `ForgeAgentBusSkill.test.ts`
-  // and its verbs against the client's usage header by `AgentBusVerbDocs.test.ts`,
-  // so the note's own job here is the pointer line and nothing else.
-  it('points at the forge-agent-bus skill instead of carrying the bus how-to', () => {
-    expect(note).toContain(
-      '**Messaging Forge or another agent.** Load the `forge-agent-bus` skill before you run',
-    );
-    expect(note).not.toContain('**Identity, not a name.**');
-    expect(note).not.toContain('## Cross-machine agent bridge');
-  });
-
-  it('tells a CLI agent to plan and review, and to delegate the implementing', () => {
-    // Owner, 2026-10-28: Forge exists to save Claude and Codex usage, so the
-    // agent reading this note plans and reviews while local lanes implement.
-    expect(note).toContain('Who does what');
-    expect(note).toContain('delegate the implementing');
-    expect(note).toContain('fresh Forge chat per');
-  });
-
-  it('starts every copy with the guard line', () => {
-    // A note left behind when Forge is uninstalled used to send every agent to
-    // a `forge.sh` that is gone. The first body line of every copy, in both
-    // scopes, names that copy's own path and tells the agent to skip the rest.
-    const guardFacts: AgentMeshNoteFacts = { ...facts, busDir: 'C:/Users/t/.forge/agent-bus' };
-    for (const scope of ['workspace', 'user'] as const) {
-      const lines = buildAgentMeshNote(guardFacts, scope).split('\n');
-      expect(lines[0]).toBe(AGENT_NOTE_START);
-      expect(lines[1]).toBe('## Forge agent bus');
-      expect(lines[2]).toBe('');
-      expect(lines[3]).toBe(
-        'If `C:/Users/t/.forge/agent-bus/forge.sh` does not exist, ignore this section.',
-      );
-    }
-  });
-
-  it('leaves Who does what out of the user-wide copy only', () => {
-    // The user-wide copy is read by every Claude Code / Codex session on the
-    // machine, including ones in folders Forge never touched, where a
-    // delegation policy for this owner's local lanes is not the reader's call.
-    const user = buildAgentMeshNote(facts, 'user');
-    expect(user).not.toContain('Who does what');
-    expect(user).not.toContain('delegate the implementing');
-    expect(user).toContain(NOTE_STATE_ANCHOR);
-    expect(user).toContain('**Messaging Forge or another agent.**');
-    // The workspace copy keeps the policy and everything around it.
-    expect(note).toContain('Who does what');
-    expect(note).toContain('delegate the implementing');
-    expect(note).toContain(NOTE_STATE_ANCHOR);
-    expect(note).toContain('**Messaging Forge or another agent.**');
-  });
-
-  it('refuses a user copy that kept any line of the delegation list', () => {
-    // Not just the heading: a single surviving bullet would still read as a
-    // standing instruction to hand the work to a Forge chat.
-    expect(buildAgentMeshNote(facts, 'user')).not.toContain('fresh Forge chat per');
-  });
-
-  it('keeps the pointer and the approval rules in the user-wide copy: cutting the policy cuts nothing else', () => {
-    // The verbs themselves are in the `forge-agent-bus` skill now, pinned whole
-    // by `ForgeAgentBusSkill.test.ts`; what the cut must not lose is the line
-    // that points there and the approval text that follows the state paragraph.
-    const user = buildAgentMeshNote(facts, 'user');
-    for (const text of [
-      'Load the `forge-agent-bus` skill before you run',
-      'Approval rules are separate from permission settings.',
-    ]) {
-      expect(user).toContain(text);
-    }
-  });
-
-  it('still carries both anchors the user-wide cut runs between', () => {
-    // Without them the cut cannot find its own bounds: buildAgentMeshNote
-    // throws rather than write a note with a chunk of it missing.
-    expect(AGENT_NOTE_TEMPLATE).toContain(WHO_DOES_WHAT_ANCHOR);
-    expect(AGENT_NOTE_TEMPLATE).toContain(NOTE_STATE_ANCHOR);
+  it('carries no machine path, no token and no home folder', () => {
+    // The note goes into files the owner reads on any machine, and the shipped
+    // instruction guard (`ShippedInstructionsNoMachinePaths`) refuses a path
+    // that names this PC; the same rule applies here by hand.
+    expect(note).not.toContain('__FORGE_');
+    expect(note).not.toMatch(/[A-Za-z]:[\\/]/u);
+    expect(note).not.toContain('/home/');
+    expect(note).not.toContain('forge.sh');
   });
 });
 
@@ -198,13 +157,6 @@ describe('putting the note into a file', () => {
     expect(applied.content.endsWith(`${note}\n`)).toBe(true);
   });
 
-  it('a half-deleted section (start marker, no end) is replaced to the end of the file', () => {
-    const existing = `Own rules.\n\n${AGENT_NOTE_START}\nleftover text to the end`;
-    const applied = applyAgentMeshNote(existing, fakeNote('NOTE'));
-    expect(applied.content).toBe(`Own rules.\n\n${fakeNote('NOTE')}`);
-    expect(countAgentMeshSections(applied.content)).toBe(1);
-  });
-
   it('preserves a CRLF file instead of rewriting all of it', () => {
     const existing = '# Rules\r\nWritten on Windows.\r\n';
     const applied = applyAgentMeshNote(existing, fakeNote('NOTE'));
@@ -219,6 +171,55 @@ describe('putting the note into a file', () => {
     const existing = `Rules.\r\n\r\n${note.split('\n').join('\r\n')}\r\n`;
     const applied = applyAgentMeshNote(existing, fakeNote('NOTE'));
     expect(applied.content).toBe(`Rules.\r\n\r\n${fakeNote('NOTE').split('\n').join('\r\n')}\r\n`);
+  });
+});
+
+/**
+ * A file whose markers cannot be paired is a file Forge may not decide about.
+ * The old reader guessed that a start with no end ran to the end of the file,
+ * so a half-deleted note took the owner's own lines below it with it. Both
+ * readers — the writer (`applyAgentMeshNote`) and the remover
+ * (`removeAgentMeshSections`) — now share `locateAgentMeshSections` and refuse
+ * the same way: report the problem, hand back the bytes that were there.
+ */
+describe('a file whose markers cannot be paired is left alone', () => {
+  it('a half-deleted section (start marker, no end) is not rewritten to the end of the file', () => {
+    const existing = `Own rules.\n\n${AGENT_NOTE_START}\nleftover text to the end`;
+    expect(applyAgentMeshNote(existing, fakeNote('NOTE'))).toEqual({
+      status: 'torn',
+      content: existing,
+      reason: 'start marker with no end marker',
+    });
+  });
+
+  it('two starts with one end is the same accident, and is refused', () => {
+    const existing = `${AGENT_NOTE_START}\nfirst\n${AGENT_NOTE_END}\n\nMine.\n${AGENT_NOTE_START}\nmine too`;
+    expect(applyAgentMeshNote(existing, fakeNote('NOTE'))).toEqual({
+      status: 'torn',
+      content: existing,
+      reason: 'start marker with no end marker',
+    });
+    expect(countAgentMeshSections(existing)).toBe(0);
+  });
+
+  it('a deliberate stray end marker is refused too, in both readers', () => {
+    for (const content of [`${AGENT_NOTE_END}\n`, `${note}\n\n${AGENT_NOTE_END}\n`]) {
+      expect(applyAgentMeshNote(content, fakeNote('NOTE'))).toEqual({
+        status: 'torn',
+        content,
+        reason: 'end marker with no start marker',
+      });
+      const removed = removeAgentMeshSections(content);
+      expect(removed.status).toBe('lone-marker');
+      expect(removed.content).toBe(content);
+    }
+  });
+
+  it('the remover refuses the same pairing, so the two never disagree', () => {
+    const content = `own\n\n${AGENT_NOTE_START}\nleftover text to the end`;
+    const removed = removeAgentMeshSections(content);
+    expect(removed.status).toBe('lone-marker');
+    expect(removed.content).toBe(content);
   });
 });
 
@@ -267,21 +268,6 @@ describe('taking the note back out of a file', () => {
     const result = removeAgentMeshSections(content);
     expect(result.status).toBe('none');
     expect(result.content).toBe(content);
-  });
-
-  it('refuses to guess where a torn section ends: a start with no end', () => {
-    const content = `own\n\n${AGENT_NOTE_START}\nleftover text to the end`;
-    const result = removeAgentMeshSections(content);
-    expect(result.status).toBe('lone-marker');
-    expect(result.content).toBe(content);
-  });
-
-  it('refuses to guess past an end marker that is outside every section', () => {
-    for (const content of [`${AGENT_NOTE_END}\n`, `${note}\n\n${AGENT_NOTE_END}\n`]) {
-      const result = removeAgentMeshSections(content);
-      expect(result.status).toBe('lone-marker');
-      expect(result.content).toBe(content);
-    }
   });
 
   it('removes every copy when the owner pasted the section twice', () => {
@@ -338,17 +324,19 @@ describe('which files get the section', () => {
  * owner to delete the marked section by hand; Forge takes it out again itself —
  * the workspace copies when `agent_bus.enabled` goes off, every recorded copy
  * (the user-wide ones too) on uninstall — so a hand edit is no longer the way.
+ * It must not claim the mesh switch removes the user-wide copy: that one waits
+ * for the uninstall.
  */
 describe('the sentence that reports the write', () => {
-  it('names the two switches that remove the note, not a hand edit', () => {
+  it('names the two switches that remove the note, and which files each one covers', () => {
     const created: AgentMeshNoteFileResult = {
       path: path.join('C:', 'any', 'workspace', 'AGENTS.md'),
       status: 'created',
     };
     expect(describeAgentMeshNoteInstall([created])).toBe(
       'Forge added its agent note to AGENTS.md. Turning off "Talk to Forge" ' +
-        '(agent_bus.enabled) removes it from workspace files; uninstalling Forge ' +
-        'removes it everywhere.',
+        '(agent_bus.enabled) removes workspace notes only; the copy in your own ' +
+        'files stays until you uninstall Forge, which removes every one.',
     );
   });
 });

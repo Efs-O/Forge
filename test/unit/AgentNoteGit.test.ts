@@ -21,9 +21,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  AGENT_NOTE_END,
   AGENT_NOTE_START,
   buildAgentMeshNote,
-  type AgentMeshNoteFacts,
 } from '../../src/agentMesh/bus/agentMeshNote';
 import {
   addExcludeLine,
@@ -47,15 +47,11 @@ import { installAgentMeshNote, refreshAgentMeshNote } from '../../src/vscode/age
 import { runUninstall } from '../../src/uninstall';
 import { removeTreeWhenFree } from '../support/removeTempTree';
 
-const facts: AgentMeshNoteFacts = {
-  busDir: 'C:/Users/tester/.forge/agent-bus',
-  configPath: 'C:/Users/tester/.forge/config.yaml',
-  meshState: 'control server on, port 8799 (loopback only); agent bus on',
-};
-const note = buildAgentMeshNote(facts);
-/** A note whose text differs, so a refresh has something to replace: writing
- *  `note` and refreshing with `facts` would be an `unchanged`, not a `replaced`. */
-const staleNote = buildAgentMeshNote({ ...facts, meshState: 'control server off' });
+const note = buildAgentMeshNote();
+/** A section whose text differs from the current note, so a refresh has
+ *  something to replace: writing `note` and refreshing with it would be an
+ *  `unchanged`, not a `replaced`. */
+const staleNote = `${AGENT_NOTE_START}\nthe bus is off: control server off\n${AGENT_NOTE_END}`;
 
 /** Run `git` with no shell: the classification code spawns it with
  *  `execFileSync` and `shell: false`, so the fixtures must not disagree with it
@@ -141,7 +137,7 @@ describe('a repository that commits the note files', () => {
     git(root, ['add', '--', 'AGENTS.md', 'CLAUDE.md']);
     commit(root, 'own instruction files');
 
-    const installed = installAgentMeshNote([root], facts, registry);
+    const installed = installAgentMeshNote([root], registry);
     expect(namesAndStatuses(installed)).toEqual([
       ['AGENTS.md', 'skipped'],
       ['CLAUDE.md', 'skipped'],
@@ -149,7 +145,7 @@ describe('a repository that commits the note files', () => {
     expect(installed[0]?.reason).toBe(NOTE_SKIP_TRACKED);
     expect(installed[1]?.reason).toBe(NOTE_SKIP_TRACKED);
     // A refresh is refused by the same rule, not by a section that is missing.
-    expect(namesAndStatuses(refreshAgentMeshNote([root], facts, registry))).toEqual([
+    expect(namesAndStatuses(refreshAgentMeshNote([root], registry))).toEqual([
       ['AGENTS.md', 'skipped'],
       ['CLAUDE.md', 'skipped'],
     ]);
@@ -169,7 +165,7 @@ describe('a repository that commits the note files', () => {
     git(root, ['add', '--', 'CLAUDE.md']);
     commit(root, 'own CLAUDE.md');
 
-    const results = installAgentMeshNote([root], facts, registry);
+    const results = installAgentMeshNote([root], registry);
     expect(namesAndStatuses(results)).toEqual([
       ['AGENTS.md', 'created'],
       ['CLAUDE.md', 'skipped'],
@@ -190,7 +186,7 @@ describe('a repository that commits the note files', () => {
     git(root, ['add', '--', 'AGENTS.md']);
     commit(root, 'own AGENTS.md');
 
-    const results = installAgentMeshNote([root], facts, registry);
+    const results = installAgentMeshNote([root], registry);
     expect(namesAndStatuses(results)).toEqual([
       ['AGENTS.md', 'skipped'],
       ['CLAUDE.md', 'skipped'],
@@ -209,7 +205,7 @@ describe('a repository that would commit a file Forge creates', () => {
     const exclude = excludeFileOf(root);
     const original = fs.readFileSync(exclude, 'utf8');
 
-    const results = installAgentMeshNote([root], facts, registry);
+    const results = installAgentMeshNote([root], registry);
     expect(namesAndStatuses(results)).toEqual([
       ['AGENTS.md', 'created'],
       ['CLAUDE.md', 'created'],
@@ -243,7 +239,7 @@ describe('a repository that would commit a file Forge creates', () => {
     git(root, ['add', '--', '.gitignore']);
     commit(root, 'ignore the note files');
 
-    const results = installAgentMeshNote([root], facts, registry);
+    const results = installAgentMeshNote([root], registry);
     expect(namesAndStatuses(results)).toEqual([
       ['AGENTS.md', 'created'],
       ['CLAUDE.md', 'created'],
@@ -260,7 +256,7 @@ describe('a repository that would commit a file Forge creates', () => {
     const own = '# Mine\n\nMy rules.\n';
     const agents = write(root, 'AGENTS.md', own);
 
-    const results = installAgentMeshNote([root], facts, registry);
+    const results = installAgentMeshNote([root], registry);
     expect(namesAndStatuses(results)).toEqual([
       ['AGENTS.md', 'skipped'],
       ['CLAUDE.md', 'skipped'],
@@ -285,7 +281,7 @@ describe('a repository that would commit a file Forge creates', () => {
     const agents = write(root, 'AGENTS.md', `own\n\n${staleNote}\n`);
     recordNoteFiles(registry, [{ path: agents, status: 'created' }]);
 
-    const results = refreshAgentMeshNote([root], facts, registry);
+    const results = refreshAgentMeshNote([root], registry);
     expect(namesAndStatuses(results)).toEqual([
       ['AGENTS.md', 'replaced'],
       ['CLAUDE.md', 'skipped'],
@@ -302,6 +298,54 @@ describe('a repository that would commit a file Forge creates', () => {
     expect(status(root)).toBe('');
   });
 
+  it('adds no exclude line for a file that turns out to hold no marked section', () => {
+    // The exclude line belongs to a note that is really being written. The old
+    // order asked git first, so this file — untracked, created by Forge, its
+    // section since deleted by the owner — gained an exclude entry for a file
+    // Forge was about to leave alone.
+    const root = initRepo(dir);
+    write(root, 'README.md', '# Mine\n');
+    commit(root, 'readme');
+    const deleted = 'own\n\nRules I wrote myself.\n';
+    const agents = write(root, 'AGENTS.md', deleted);
+    recordNoteFiles(registry, [{ path: agents, status: 'created' }]);
+    const excludeFile = excludeFileOf(root);
+    const excludeBefore = fs.readFileSync(excludeFile, 'utf8');
+    expect(blockOf(excludeBefore)).toEqual([]);
+
+    const results = refreshAgentMeshNote([root], registry);
+    expect(namesAndStatuses(results)).toEqual([
+      ['AGENTS.md', 'skipped'],
+      ['CLAUDE.md', 'skipped'],
+    ]);
+    expect(fs.readFileSync(agents, 'utf8')).toBe(deleted);
+    // Byte for byte the exclude file the owner's `git init` wrote: no block, no
+    // pattern, nothing added for a file Forge decided not to touch.
+    expect(fs.readFileSync(excludeFile, 'utf8')).toBe(excludeBefore);
+    expect(blockOf(fs.readFileSync(excludeFile, 'utf8'))).toEqual([]);
+    // Still untracked, which is the owner's business, not Forge's.
+    expect(status(root).trim()).toBe('?? AGENTS.md');
+  });
+
+  it('a tracked file whose section is out of date is skipped, not written', () => {
+    const root = initRepo(dir);
+    const own = `# Mine\n\n${staleNote}\n`;
+    const agents = write(root, 'AGENTS.md', own);
+    write(root, 'CLAUDE.md', own);
+    git(root, ['add', '--', 'AGENTS.md', 'CLAUDE.md']);
+    commit(root, 'own instruction files with the note');
+
+    const results = refreshAgentMeshNote([root], registry);
+    expect(namesAndStatuses(results)).toEqual([
+      ['AGENTS.md', 'skipped'],
+      ['CLAUDE.md', 'skipped'],
+    ]);
+    expect(results[0]?.reason).toBe(NOTE_SKIP_TRACKED);
+    expect(fs.readFileSync(agents, 'utf8')).toBe(own);
+    expect(blockOf(fs.readFileSync(excludeFileOf(root), 'utf8'))).toEqual([]);
+    expect(status(root)).toBe('');
+  });
+
   it('puts the exclude line in the exclude file that worktree asks for', () => {
     const root = initRepo(dir);
     write(root, 'README.md', '# Mine\n');
@@ -309,7 +353,7 @@ describe('a repository that would commit a file Forge creates', () => {
     const worktree = path.join(dir, 'worktree');
     git(root, ['worktree', 'add', '--detach', worktree]);
 
-    const results = installAgentMeshNote([worktree], facts, registry);
+    const results = installAgentMeshNote([worktree], registry);
     expect(namesAndStatuses(results)).toEqual([
       ['AGENTS.md', 'created'],
       ['CLAUDE.md', 'created'],
@@ -338,7 +382,7 @@ describe('a repository that would commit a file Forge creates', () => {
     commit(root, 'readme and a package folder');
     const pkg = path.join(root, 'pkg');
 
-    const results = installAgentMeshNote([pkg], facts, registry);
+    const results = installAgentMeshNote([pkg], registry);
     expect(namesAndStatuses(results)).toEqual([
       ['AGENTS.md', 'created'],
       ['CLAUDE.md', 'created'],
@@ -388,7 +432,7 @@ describe('what git says about one note file', () => {
     });
     try {
       const setup = await import('../../src/vscode/agentMeshNoteSetup');
-      const results = setup.installAgentMeshNote([root], facts, registry);
+      const results = setup.installAgentMeshNote([root], registry);
       expect(namesAndStatuses(results)).toEqual([
         ['AGENTS.md', 'skipped'],
         ['CLAUDE.md', 'skipped'],
@@ -410,7 +454,7 @@ describe('taking Forge’s exclude lines back out', () => {
     const exclude = excludeFileOf(root);
     const original = fs.readFileSync(exclude, 'utf8');
     fs.writeFileSync(exclude, `${original}/ref1.jpg\n`);
-    const installed = installAgentMeshNote([root], facts, registry);
+    const installed = installAgentMeshNote([root], registry);
     recordNoteFiles(registry, installed);
     expect(fs.existsSync(path.join(root, 'AGENTS.md'))).toBe(true);
     expect(removeWorkspaceAgentNotes([root], registry).map((r) => r.status)).toEqual([
@@ -428,7 +472,7 @@ describe('taking Forge’s exclude lines back out', () => {
     const root = initRepo(dir);
     const exclude = excludeFileOf(root);
     const original = fs.readFileSync(exclude, 'utf8');
-    const installed = installAgentMeshNote([root], facts, noteFilesRegistryPath(home));
+    const installed = installAgentMeshNote([root], noteFilesRegistryPath(home));
     recordNoteFiles(noteFilesRegistryPath(home), installed);
 
     expect((await runUninstall(home)).map((r) => r.status)).toEqual(['deleted', 'deleted']);

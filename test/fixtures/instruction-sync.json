@@ -86,8 +86,8 @@
     ],
     "general": [
       {
-        "file": "src/agentMesh/bus/agentNote.md",
-        "anchor": "**Who does what.**"
+        "file": "resources/agent-skills/forge-local-agents/SKILL.md",
+        "anchor": "reviews stay with you. Advise a Forge chat when it asks."
       },
       {
         "file": "AI_SETUP.md",
@@ -200,8 +200,8 @@
     "copies": [],
     "general": [
       {
-        "file": "src/agentMesh/bus/agentNote.md",
-        "anchor": "Workspace memories are editable files"
+        "file": "resources/agent-skills/forge-agent-bus/SKILL.md",
+        "anchor": "Workspace memories are editable files in"
       },
       {
         "file": "AI_SETUP.md",
