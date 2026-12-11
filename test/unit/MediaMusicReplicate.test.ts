@@ -38,18 +38,29 @@ import {
 } from '../../src/tools/media/mediaLyrics';
 
 let root: string;
+/** One entry per `toolFor` the current test built; each resolves once every
+ * lease `transfer` that test's render chain started has settled. `afterEach`
+ * drains this before it removes `root`. */
+const chainSettleWaits: Array<() => Promise<void>> = [];
 const TOOL_CONTEXT: ToolHandlerContext = {
   beforeMutate: () => undefined,
   conversationId: 'conversation-1',
 };
 beforeEach(async () => {
+  chainSettleWaits.length = 0;
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-media-replicate-'));
 });
 afterEach(async () => {
   // The render chain is detached, so it can still be writing into the run
-  // folder as the test ends: the shared helper waits until the folder can go
-  // instead of racing it, which is what the suite's temp-leak guard checks.
+  // folder as the test ends: `waitForStages` resolves inside the mocked
+  // `background.start`, and `spawnStage` then carries on into
+  // `lookupProcessStartTime` and `lease.transfer`, whose `replaceLease` makes a
+  // temp file next to `lease.json` — inside `root` — and renames it over. So
+  // wait for every transfer a started stage began before removing `root`,
+  // rather than racing it; the shared helper still waits until the folder can
+  // go, which is what the suite's temp-leak guard checks.
   // real fs: a bounded poll until the tree is removable.
+  for (const settled of chainSettleWaits.splice(0)) await settled();
   await removeTreeWhenFree(root);
 });
 
@@ -125,6 +136,19 @@ function toolFor(
   const gates: Array<() => void> = [];
   const stageWaiters = new Map<number, Array<() => void>>();
   const logWaiters: Array<{ fragment: string; resolve: () => void }> = [];
+  // Every started stage ends in exactly one `lease.transfer`: `spawnStage`
+  // looks up the child's start time and hands the lease over to it. So the
+  // transfers to wait for are counted against `started.length` — a wait begun
+  // before the first transfer is called cannot resolve early, and a test that
+  // starts no stage resolves at once. A rejected transfer counts as settled
+  // too, because `spawnStage` logs a failed handover and carries on.
+  let transfersSettled = 0;
+  const transferWaiters: Array<() => void> = [];
+  const settleTransfers = () => {
+    if (transfersSettled >= started.length) {
+      for (const resolve of transferWaiters.splice(0)) resolve();
+    }
+  };
   let resolveLeaseRelease: () => void = () => {};
   const leaseReleased = new Promise<void>((resolve) => {
     resolveLeaseRelease = resolve;
@@ -185,7 +209,28 @@ function toolFor(
     acquireLease: async (owner, gpu, deps) => {
       const lease = await acquireMediaGpuLease(owner, gpu, deps);
       return {
-        ...lease,
+        get record() {
+          return lease.record;
+        },
+        // The handover is the detached write that can outlive the test: it
+        // writes a temp file into `root` and renames it over `lease.json`.
+        // Record it, and settle the wait whether it lands or fails, while
+        // handing the caller the original promise so a failed handover still
+        // reaches `spawnStage`'s own log line.
+        transfer: async (pid: number, processStartTime: number): Promise<void> => {
+          const handed = lease.transfer(pid, processStartTime);
+          void handed.then(
+            () => {
+              transfersSettled += 1;
+              settleTransfers();
+            },
+            () => {
+              transfersSettled += 1;
+              settleTransfers();
+            },
+          );
+          return handed;
+        },
         release: async () => {
           await lease.release();
           resolveLeaseRelease();
@@ -215,6 +260,18 @@ function toolFor(
       }
     },
   });
+  // `afterEach` waits on this before it removes `root`: every lease handover a
+  // started stage began has settled, so nothing is still writing into the
+  // folder. A stage whose transfer was never reached cannot be waited on, and
+  // that cannot happen here: the fake `background.start` always answers with a
+  // pid and `lookupProcessStartTime` always answers with a start time.
+  chainSettleWaits.push(() =>
+    transfersSettled >= started.length
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          transferWaiters.push(resolve);
+        }),
+  );
   return {
     handler: tool.handler,
     waitForStages: (count) => {
