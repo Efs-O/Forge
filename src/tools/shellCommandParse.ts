@@ -60,6 +60,11 @@ interface ParserState {
    *  never crosses a statement boundary, so `echo a > b && rm c > d` records
    *  both `b` and `d`, not `c` twice. */
   pendingRedirectTarget: boolean;
+  /** True when that target follows `>&` or `<&`. In bash those operators take a
+   *  FILE (`cmd >& log`) unless the next word is a descriptor (`2>&1`, `>&-`,
+   *  `2>&1-`), so the word has to be told apart before it is recorded as a
+   *  write (BL-080). */
+  redirectFdCandidate: boolean;
   /** True between a bash `[[` and its closing `]]`. The test is ONE command whose
    *  operands include `&&` and `||`, so the splitter stays put until it closes:
    *  `[[ -n "$HOME" && -d ~/.forge ]]` used to become `[[ -n "$HOME"` plus
@@ -90,8 +95,14 @@ function pushToken(state: ParserState, shell: ShellKind): void {
     return;
   }
   if (state.pendingRedirectTarget) {
-    state.redirects.push({ target: state.token, statementIndex: state.statements.length - 1 });
+    // After `>&` or `<&` the word is a descriptor (`2>&1`, `>&-`, `2>&1-`) and
+    // writes nothing; anything else is a file (`cmd >& log`) and is recorded
+    // like the target of a plain `>` (BL-080).
+    const namesDescriptor = state.redirectFdCandidate && /^\d*-?$/u.test(state.token);
+    if (!namesDescriptor)
+      state.redirects.push({ target: state.token, statementIndex: state.statements.length - 1 });
     state.pendingRedirectTarget = false;
+    state.redirectFdCandidate = false;
   }
   // Only a bare `[[` that opens a statement is the bash test: `echo "[["` hands the
   // characters over as data, `""[[` is one quoted word, and a `[[` after another word
@@ -118,6 +129,7 @@ function pushStatement(
   // flag before that push loses `f` as a write target.
   pushToken(state, shell);
   state.pendingRedirectTarget = false;
+  state.redirectFdCandidate = false;
   if (state.statements[state.statements.length - 1]?.length) {
     state.separators.push(separator);
     state.statements.push([]);
@@ -252,7 +264,14 @@ function stepAmpersandOrPipe(
     }
     if (shell === 'bash') {
       if (state.insideTest) state.token += char;
-      else pushStatement(state, shell, 'other');
+      else if (next === '>') {
+        // `cmd &> file` redirects both streams: the `&` is part of the operator,
+        // not a background mark, and `file` is the write target (BL-080).
+        pushToken(state, shell);
+        state.redirection = true;
+        state.pendingRedirectTarget = true;
+        return { handled: true, advance: 1 };
+      } else pushStatement(state, shell, 'other');
       return { handled: true, advance: 0 };
     }
     state.disqualifiesReadOnly = true;
@@ -291,6 +310,19 @@ function stepSeparatorOrRedirect(
     return { handled: true, advance: 0 };
   }
   if (char === '>' || char === '<') {
+    // `>&` and `<&` are not one operator: in bash `cmd >& log` writes both
+    // streams to a FILE, while `2>&1`, `>&-` and `2>&1-` duplicate or close a
+    // descriptor. The word after them decides, and it is told apart where the
+    // word ends (`pushToken`); what must not happen either way is the `&`
+    // reaching the `&` branch as a background mark, which split `ls x 2>&1`
+    // into `ls x 2` and `1` (BL-080).
+    if (next === '&') {
+      pushToken(state, shell);
+      state.redirection = true;
+      state.pendingRedirectTarget = true;
+      state.redirectFdCandidate = true;
+      return { handled: true, advance: 1 };
+    }
     state.redirection = true;
     // The push above happens first, so the operand before the operator is not
     // mistaken for the file being written (`2>` redirects, and `2` is not a
@@ -318,6 +350,7 @@ export function parseCommand(command: string, shell: ShellKind): ParsedCommand {
     redirection: false,
     disqualifiesReadOnly: false,
     pendingRedirectTarget: false,
+    redirectFdCandidate: false,
     insideTest: false,
     wordsInStatement: 0,
     emptyQuotedWord: false,

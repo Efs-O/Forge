@@ -397,6 +397,15 @@ describe('the shell route onto Forge own configuration', () => {
       ['Add-Content .FORGE\\Config.yaml x', 'pwsh'],
       ['Add-Content ./x/../.forge/config.yaml x', 'pwsh'],
       ['bash -c "echo x > .forge/config.yaml"', 'bash'],
+      // BL-077 (2026-12-11 hunt): `eval` was in no wrapper table, so its quoted
+      // body was never re-judged and a write onto Forge's own files went through
+      // with no refusal. `eval` concatenates its arguments and feeds them to the
+      // current shell, so it is judged exactly like `sh -c`'s argument.
+      ['eval "echo x > .forge/config.yaml"', 'bash'],
+      ['eval "rm ~/.forge/jobs/a.json"', 'bash'],
+      ['eval "touch ~/.forge/x"', 'bash'],
+      ['echo hi && eval "cp a.txt ~/.forge/config.yaml"', 'bash'],
+      ['if true; then eval "echo x > .forge/config.yaml"; fi', 'bash'],
       ['pwsh -Command "Remove-Item .forge/config.yaml"', 'pwsh'],
       ['printf x | Out-File ~/.forge/notes.txt', 'pwsh'],
     ];
@@ -411,6 +420,37 @@ describe('the shell route onto Forge own configuration', () => {
       expect(result.rule?.alternative).toMatch(/owner only|only the owner/);
       expect(result.rule?.alternative).toMatch(/Tell the user what change you want and why/);
     }
+  });
+
+  // BL-077 review: `eval` is ordinary text too. Matching it anywhere turned a
+  // search for the word over Forge's own files into a nested command, which lost
+  // the read-only class and, over `~/.forge/jobs`, was refused outright.
+  it('does not refuse a search for the word eval over its own files', () => {
+    expect(judged('rg eval src ~/.forge/jobs', 'bash').classification).toBe('read_only');
+    expect(judged('rg -n "eval" ~/.forge/sessions | head -3', 'bash').classification).toBe(
+      'read_only',
+    );
+  });
+
+  // BL-080 (2026-12-11 hunt): a bare `&` broke `2>&1` into a statement of its
+  // own whose program was `1`, so a plain read after `cd` into own files was
+  // refused with a message naming a token that is nowhere in the command.
+  it('does not mistake the `&` of a redirection for a statement break', () => {
+    expect(judged('cd ~/.forge/sessions && ls x 2>&1', 'bash').classification).not.toBe('refused');
+    expect(judged('ls ~/.forge 2>&1', 'bash').classification).toBe('read_only');
+    expect(judged('cat a.json 2>&1 | head -3', 'bash').classification).toBe('read_only');
+    // `>&` is a descriptor dup only when the word after it is one. `cmd >& log`
+    // writes both streams to that file, so the file is judged like the target of
+    // any other `>` — including when it is one of Forge's own.
+    expect(judged('echo x >& ~/.forge/policy.yaml', 'bash').classification).toBe('refused');
+    expect(judged('echo x >&~/.forge/policy.yaml', 'bash').classification).toBe('refused');
+    expect(judged('cd ~/.forge && echo x >& policy.yaml', 'bash').classification).toBe('refused');
+  });
+
+  // `&>` redirects both streams into the file, so that file is a write onto own
+  // files even though the command itself is a read.
+  it('judges the both-streams redirect as a write', () => {
+    expect(judged('ls x &> ~/.forge/state/out.txt', 'bash').classification).toBe('refused');
   });
 
   it('refuses a redirect onto it even when the program itself is read-only', () => {

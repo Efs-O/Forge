@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
+import { extractCommandStrings } from '../../src/tools/shellCommandStrings';
 
 const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refused']> = [
   ['ls -la', 'bash', 'read_only'],
@@ -7,6 +8,25 @@ const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refu
   ['rg "needle" src', 'bash', 'read_only'],
   ['find . -name "*.ts"', 'bash', 'read_only'],
   ['wc -l package.json', 'bash', 'read_only'],
+  // BL-080 (2026-12-11 hunt): a bare `&` split `2>&1` into a statement of its
+  // own whose program was `1`, so the read lost its read-only class. A real
+  // redirection (`2>/dev/null`) is still `normal`: it writes, and that is not
+  // this bug — the point is that `2>&1` names no file and stays a read.
+  ['ls -la 2>&1', 'bash', 'read_only'],
+  ['ls -la 2>/dev/null', 'bash', 'normal'],
+  ['grep a b 2>&1 | head -3', 'bash', 'read_only'],
+  ['cat f 0<&3', 'bash', 'read_only'],
+  ['ls >&-', 'bash', 'read_only'],
+  // `>&` is not only a descriptor dup: here the word is a file, so this writes.
+  ['ls >& out.txt', 'bash', 'normal'],
+  ['ls 2>&1-', 'bash', 'read_only'],
+  ['ls >&1x', 'bash', 'normal'],
+  ['ls &> out.txt', 'bash', 'normal'],
+  ['ls &>> out.txt', 'bash', 'normal'],
+  ['ls x >&2 && rm -rf y', 'bash', 'dangerous'],
+  ['ls 2>&1 & rm -rf y', 'bash', 'dangerous'],
+  ['ls 2>&1', 'pwsh', 'read_only'],
+  ['ls >& out.txt', 'pwsh', 'normal'],
   ['git status --short', 'bash', 'read_only'],
   ['git diff --stat', 'bash', 'read_only'],
   ['git log -4', 'bash', 'read_only'],
@@ -290,5 +310,25 @@ describe('heredoc bodies (bash)', () => {
   it('treats backslash-newline as a line continuation', () => {
     expect(classifyShellCommand('rm \\\n-rf build', 'bash').classification).toBe('dangerous');
     expect(classifyShellCommand('git push \\\n  --force', 'bash').classification).toBe('dangerous');
+  });
+
+  // BL-077 (2026-12-11 hunt): `eval` was added to the wrapper table, and matching
+  // it anywhere turned an ordinary search for the word into a nested command —
+  // `rg eval src` lost read-only, `rg eval src ~/.forge/jobs` was refused, and
+  // each further `eval` re-classified the rest of the statement again. `eval`
+  // now only starts a nested command in command position, and the scan stops.
+  it('keeps a search for the word eval a read', () => {
+    for (const command of [
+      'rg eval src',
+      'grep -rn eval src',
+      'git grep eval src',
+      'rg -n "eval" src | head -3',
+    ]) {
+      expect(classifyShellCommand(command, 'bash').classification, command).toBe('read_only');
+    }
+  });
+
+  it('extracts one nested command from repeated eval', () => {
+    expect(extractCommandStrings([['eval', 'eval', 'eval', 'ls']])).toHaveLength(1);
   });
 });
