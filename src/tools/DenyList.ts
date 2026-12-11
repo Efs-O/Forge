@@ -1,8 +1,15 @@
 /** Whole-token destructive and refused shell rules. */
 
 import * as os from 'os';
-import { baseProgram, gitCommandTokens } from './shellCommandTokens';
+import {
+  baseProgram,
+  commandFlags,
+  commandIndexes,
+  gitCommandTokens,
+  isGitRmCachedOnly,
+} from './shellCommandTokens';
 import { resolvePathForMatch, tokenPathCandidate } from './secretPaths';
+import { isCatastrophicRecursiveDelete, movesOrDeletesGitMetadata } from './shellCatastrophicRules';
 
 export interface ShellTokenRule {
   match(tokens: readonly string[]): boolean;
@@ -41,83 +48,13 @@ export interface ShellTokenRule {
   refusal?: string;
 }
 
-const PREFIXES = new Set(['sudo', 'doas', 'command', 'env']);
 const lower = (tokens: readonly string[]) => tokens.map((token) => token.toLowerCase());
-
-const WRAPPER_VALUE_OPTIONS = new Map<string, ReadonlySet<string>>([
-  [
-    'sudo',
-    new Set([
-      '-u',
-      '-g',
-      '-c',
-      '-d',
-      '-h',
-      '-p',
-      '-r',
-      '-t',
-      '--user',
-      '--group',
-      '--other-user',
-      '--close-from',
-      '--chdir',
-      '--host',
-      '--prompt',
-      '--role',
-      '--type',
-      '--command-timeout',
-    ]),
-  ],
-  ['doas', new Set(['-u', '-c'])],
-  ['env', new Set(['-u', '-c', '-s', '--unset', '--chdir', '--split-string'])],
-]);
-
-function skipCommandWrappers(tokens: readonly string[]): number {
-  let index = 0;
-  while (index < tokens.length) {
-    const wrapper = baseProgram(tokens[index] ?? '');
-    if (!PREFIXES.has(wrapper)) break;
-    index += 1;
-    while (index < tokens.length) {
-      const token = tokens[index] ?? '';
-      if (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(token)) {
-        index += 1;
-        continue;
-      }
-      if (token === '--') {
-        index += 1;
-        break;
-      }
-      if (!token.startsWith('-') || token === '-') break;
-      const option = token.toLowerCase();
-      if (WRAPPER_VALUE_OPTIONS.get(wrapper)?.has(option)) index += 1;
-      index += 1;
-      // env -S consumes the rest as one shell command string.
-      if (wrapper === 'env' && (option === '-s' || option === '--split-string')) break;
-    }
-  }
-  if (tokens[index] === '&') index += 1;
-  return index;
-}
-
-function commandIndexes(tokens: readonly string[], names: readonly string[]): number[] {
-  const index = skipCommandWrappers(tokens);
-  const program = baseProgram(tokens[index] ?? '');
-  if (names.includes(program)) return [index];
-  if (program === 'git' && names.includes((tokens[index + 1] ?? '').toLowerCase()))
-    return [index + 1];
-  return [];
-}
-
-function flags(tokens: readonly string[]): string[] {
-  return tokens.filter((token) => token.startsWith('-') || token.startsWith('/'));
-}
 
 function isRecursiveForceDelete(tokens: readonly string[]): boolean {
   return (
     !isGitRmCachedOnly(tokens) &&
     commandIndexes(tokens, ['rm']).some((index) => {
-      const switches = flags(tokens.slice(index + 1)).map((token) => token.toLowerCase());
+      const switches = commandFlags(tokens.slice(index + 1)).map((token) => token.toLowerCase());
       const recursive = switches.some((flag) => flag === '--recursive' || /^-[^-]*r/u.test(flag));
       const force = switches.some((flag) => flag === '--force' || /^-[^-]*f/u.test(flag));
       return recursive && force;
@@ -129,33 +66,12 @@ function isRecursiveDelete(tokens: readonly string[]): boolean {
   return (
     !isGitRmCachedOnly(tokens) &&
     commandIndexes(tokens, ['rm']).some((index) =>
-      flags(tokens.slice(index + 1)).some((flag) => {
+      commandFlags(tokens.slice(index + 1)).some((flag) => {
         const value = flag.toLowerCase();
         return value === '--recursive' || /^-[^-]*r/u.test(value);
       }),
     )
   );
-}
-
-/** `git rm --cached <path>` unstages a path and leaves the file on disk: it
- *  deletes nothing, so no recursive-delete rule may read it as one. Shared by
- *  every rule that can match `rm` (the two `rm` rules, `recursive Remove-Item`,
- *  which takes `rm` as PowerShell's alias) and by `rdeleteTargetsFor`, so the
- *  exclusion cannot disagree between what gets gated and what an approval key
- *  may cover.
- *
- *  The token must be exactly `--cached` and must sit **before** `--`: git reads
- *  everything after the separator as pathnames, so `git rm -r -- --cached dir`
- *  really does delete a folder named `--cached` beside `dir`.
- */
-function isGitRmCachedOnly(tokens: readonly string[]): boolean {
-  const index = commandIndexes(tokens, ['git'])[0];
-  if (index === undefined) return false;
-  const rest = lower(tokens.slice(index + 1));
-  if (rest[0] !== 'rm') return false;
-  const args = rest.slice(1);
-  const separator = args.indexOf('--');
-  return (separator >= 0 ? args.slice(0, separator) : args).includes('--cached');
 }
 
 /** `git rebase` with nothing but one of these options finishes or backs out of a
@@ -469,20 +385,50 @@ function outrightRefusals(): ShellTokenRule[] {
 }
 
 /**
+ * The two deletes that are refused outright, whatever the mode. Their matching
+ * lives in `shellCatastrophicRules.ts`; the wording is here with every other rule.
+ *
+ * They come first because the classifier takes the first match: `rm -rf .git` and
+ * `rm -rf .` are both recursive deletes, and behind `recursive force delete` they
+ * would only ever reach a card — which is exactly the card the owner clicked before
+ * `rm -rf .git` ran in the live repository and took its metadata with it.
+ */
+function catastrophicDeleteRules(): ShellTokenRule[] {
+  return [
+    refused(
+      'git metadata delete/move',
+      'Never delete or move a .git directory in the shell; for a fresh test repository, ' +
+        'create a new temporary subfolder instead.',
+      movesOrDeletesGitMetadata,
+    ),
+    refused(
+      'catastrophic recursive delete',
+      'Pass a specific named subdirectory instead of a root, home, wildcard, or ' +
+        'current-directory target, or use delete_file.',
+      isCatastrophicRecursiveDelete,
+    ),
+  ];
+}
+
+/**
  * The built-in deny list. The families above are separate so a reader can find a
  * rule by what it guards, but the order is the classifier's answer:
  * `shellPolicy.ts` takes the FIRST rule whose `match` answers, so the families
  * concatenate in the order the single list was written in, and no family may be
- * reordered or moved past another. Every rule then gets the git-token
- * normalisation the single list always gave it.
+ * reordered or moved past another. The catastrophic deletes lead because they are
+ * refusals, not cards. Every rule then gets the git-token normalisation the single
+ * list always gave it.
  */
 export function getBuiltinDenyList(): ShellTokenRule[] {
-  return [...destructiveHistoryRules(), ...sqlAndWindowsRules(), ...outrightRefusals()].map(
-    (rule) => ({
-      ...rule,
-      match: (tokens: readonly string[]) => rule.match(gitCommandTokens(tokens)),
-    }),
-  );
+  return [
+    ...catastrophicDeleteRules(),
+    ...destructiveHistoryRules(),
+    ...sqlAndWindowsRules(),
+    ...outrightRefusals(),
+  ].map((rule) => ({
+    ...rule,
+    match: (tokens: readonly string[]) => rule.match(gitCommandTokens(tokens)),
+  }));
 }
 
 // ── the recursive-delete key ──────────────────────────────────────────────────

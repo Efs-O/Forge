@@ -753,7 +753,7 @@ overlaps with an existing owner, extend the owner instead.
 | `shell`: whether every target of a recursive delete sits in a folder delete_file accepts — the answer that picks redirect or owner card | `src/tools/shellDeleteContainment.ts` |
 | `shell`: the workspace .forge/tmp scratch-delete carve-out — one statement, one folder, no links, else the card stays | `src/tools/shellTempDelete.ts` |
 | Which token lists are read-only invocations (the program table + argument checks) | `src/tools/shellReadOnlyRules.ts` |
-| Shell program names and Git global-option tokens | `src/tools/shellCommandTokens.ts` |
+| Shell program names, the command-position matcher every deny rule reads, and Git global-option tokens | `src/tools/shellCommandTokens.ts` |
 | The shell command-line parser: statements, separators, redirection targets, what can still be a read | `src/tools/shellCommandParse.ts` |
 | Bash heredoc bodies split out before shell classification | `src/tools/shellHeredoc.ts` |
 | Shell/git output cap + spill files          | `src/tools/shellOutput.ts`            |
@@ -787,6 +787,7 @@ overlaps with an existing owner, extend the owner instead.
 | Clipboard tools (copy/read_clipboard)      | `src/tools/clipboardTools.ts`         |
 | Power tools (sleep, wake timer, WoL info)  | `src/tools/powerTools.ts`             |
 | Denylist (dangerous command filter)        | `src/tools/DenyList.ts`               |
+| Shell deletes refused outright: a `.git` delete/move, and a recursive delete of `.`/a root/a home/a wildcard | `src/tools/shellCatastrophicRules.ts` |
 | Shell command-string extraction and control statement normalization | `src/tools/shellCommandStrings.ts` |
 | User confirmation request + response flow  | `src/sidebar/approval/ToolApprovalService.ts`  |
 | Tool strip (remove tools from request)     | `src/tools/StripTools.ts`             |

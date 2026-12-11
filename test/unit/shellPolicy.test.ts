@@ -71,7 +71,9 @@ const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refu
   ['[[ -z "" ]] && touch x', 'bash', 'normal'],
   ['[[ -z "" ]]&&touch x', 'bash', 'normal'],
   ['[[ -z "" ]]', 'bash', 'read_only'],
-  ['ls & rm -rf /', 'bash', 'dangerous'],
+  // `rm -rf /` is refused outright, not gated: a recursive delete of a root, a
+  // home folder, a bare wildcard or `.` has no card worth clicking (`shellCatastrophicRules.ts`).
+  ['ls & rm -rf /', 'bash', 'refused'],
   ['rm \\-rf x', 'bash', 'dangerous'],
   ['r\\m -rf x', 'bash', 'dangerous'],
   ['& Get-ChildItem', 'pwsh', 'normal'],
@@ -281,23 +283,23 @@ const heredocCases: Array<[string, string, string]> = [
   ],
   ['unquoted body without expansion is data', 'cat > notes.txt <<EOF\nrm -rf /\nEOF', 'normal'],
   ['<<- strips tabs from the terminator', 'cat > f <<-EOF\n\trm -rf /\n\tEOF\nls', 'normal'],
-  [
-    'command after the terminator still counts',
-    "cat > f <<'EOF'\nhello\nEOF\nrm -rf /",
-    'dangerous',
-  ],
+  // These cases are about whether the body is data or commands, so the class each
+  // one lands in is whatever the command outside the body earns: `rm -rf /` is now
+  // the outright `catastrophic recursive delete` refusal, `rm -rf build` the
+  // dangerous recursive delete. Both still prove the body did not swallow it.
+  ['command after the terminator still counts', "cat > f <<'EOF'\nhello\nEOF\nrm -rf /", 'refused'],
   [
     'command on the opening line still counts',
     "cat <<'EOF' > f && rm -rf build\nhello\nEOF",
     'dangerous',
   ],
-  ['a body fed to bash is commands', 'bash <<EOF\nrm -rf /\nEOF', 'dangerous'],
-  ['a body fed to sudo sh is commands', "sudo sh <<'EOF'\nrm -rf /\nEOF", 'dangerous'],
-  ['a body fed to ssh is commands', 'ssh host <<EOF\nrm -rf /\nEOF', 'dangerous'],
-  ['an unquoted body expands $(...)', 'cat > f <<EOF\n$(rm -rf /)\nEOF', 'dangerous'],
+  ['a body fed to bash is commands', 'bash <<EOF\nrm -rf /\nEOF', 'refused'],
+  ['a body fed to sudo sh is commands', "sudo sh <<'EOF'\nrm -rf /\nEOF", 'refused'],
+  ['a body fed to ssh is commands', 'ssh host <<EOF\nrm -rf /\nEOF', 'refused'],
+  ['an unquoted body expands $(...)', 'cat > f <<EOF\n$(rm -rf /)\nEOF', 'refused'],
   ['a quoted body does not expand', "cat > f <<'EOF'\n$(rm -rf /)\nEOF", 'normal'],
-  ['<<< is a here-string, not a heredoc', 'cat <<< x\nrm -rf /', 'dangerous'],
-  ['<< inside quotes opens nothing', "echo '<<EOF'\nrm -rf /", 'dangerous'],
+  ['<<< is a here-string, not a heredoc', 'cat <<< x\nrm -rf /', 'refused'],
+  ['<< inside quotes opens nothing', "echo '<<EOF'\nrm -rf /", 'refused'],
   ['an unterminated body runs to the end', "cat > f <<'EOF'\nrm -rf /", 'normal'],
   [
     "an unterminated delimiter ' is refused",
