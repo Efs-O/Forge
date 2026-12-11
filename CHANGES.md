@@ -1,5 +1,85 @@
 # Forge — Recent Changes
 
+## 0.17.262
+
+**Added.** Antigravity as a chat model, and as a place a reply can land. A CLI
+session now speaks each tool's own stream-JSON dialect, so `antigravity` runs as
+a chat model over `agy stream-json` beside Claude. An Antigravity conversation
+the owner linked from the IDE takes an `ask_agent` turn in that chat: the CLI is
+pointed at the IDE's own store (`agent_bus.antigravity_ide_store`, default
+`antigravity`), one turn per conversation, and the new turn stays invisible in
+the IDE until its window is reloaded. A conversation the store no longer holds
+is named plainly, with both causes the owner can fix, and the next message
+starts a fresh one instead of failing for the rest of the session.
+
+**Added.** A Clanker chat stops where a call costs the owner. `sleep_computer`,
+an image backend set to `confirm_each` and the remote media render now ask
+instead of suspending the machine or paying for a render unasked.
+
+**Changed.** Deletes go the reversible way first. A recursive shell delete hands
+itself to `delete_file` (and so to the Recycle Bin) only when every target sits
+inside the workspace or `extra_file_roots`; outside them the owner's card stays
+rather than dead-ending on a refusal. `rm -rf` inside `<workspace>/.forge/tmp` is
+an ordinary owner gate, not a deny-list stop. `delete_file` stops by itself where
+a delete is irreversible: a permanent delete outside `.forge/tmp`, and a
+recursive delete of a root, a folder holding `.git`, or anything past 50 files /
+50 MB, in every mode. A small workspace subfolder still goes to the Recycle Bin
+unasked.
+
+**Fixed.** Two deny-list false positives. `git rm --cached` no longer reads as a
+recursive delete, and a lone `git rebase --continue` or `--abort` is no longer a
+history rewrite (`git rebase main`, `-i` and `--skip` still are). A folder
+`restore_file` now stops Clanker only when there is something to lose: the count
+of uncommitted changes spans every folder path, conflict codes included, and an
+unreadable count still stops.
+
+**Changed.** `agent_links` lives in `config.yaml`. It names no program, binds no
+port and gates no tool, so it is no longer a policy key. An owner whose
+`policy.yaml` still holds the block gets one warning naming `0.18.0` instead of
+a refusal, and the block is still read from there until that version; having it
+in both files at once is still refused. `agent_links.headless_timeout_ms` is now
+capped at two hours.
+
+**Added.** A guard on `extra_llama_server_args`. Flags that would let the server
+re-decide its own port, weights, context budget or split across slots are
+refused in `config.yaml`, where an agent can edit the file, with a message
+naming the flag and why. Matching is exact per flag, so the tuning an owner
+already runs keeps working (`--model-draft` is not `--model`, `--mmproj-device`
+is not `--mmproj`, the whole `--spec-*` family passes), and the same list in
+`policy.yaml` is left alone: that file is the owner's to decide.
+
+**Fixed.** A shell command ending in `2>&1` (BL-080). The parser read its `&` as
+a background mark, so `ls x 2>&1` split into `ls x 2` plus a statement whose
+program was `1`: the read lost its read-only class, and a command under
+`~/.forge` was refused with a message naming a token nowhere in it. Bash `&>`
+and `&>>` no longer break a statement either.
+
+**Fixed.** `eval` (BL-077). Its body is shell text exactly like `sh -c`'s
+argument, but was never scanned, so `eval "cat secrets.env"` read a secret with
+no card and no taint, and `eval "echo x > ~/.forge/policy.yaml"` wrote Forge's
+own policy with no refusal. It is judged in command position only, so
+`rg eval src` is still a plain search.
+
+**Fixed.** A finished `ask_agent` answer that could vanish (BL-076). A
+turn-checkpoint finalize that failed replaced the value the tool was returning,
+so the CLI agent's answer, its Undo record and the tool result were gone with no
+retry — seen when the workspace changes mid-finalize or a changed path is held
+by another program's lock. The answer is kept; the failure is logged and added
+to the result's notice.
+
+**Fixed.** A CLI chat answering the message before the one just typed. The
+transcript was copied before the new message was added, so once a memory index
+was frozen onto the first message, or while a plan was open, Claude, Codex and
+Antigravity chats replied to the older turn.
+
+**Fixed.** The desktop shared-ports refusal told a laptop to edit `config.yaml`
+for `model_starter`, a policy key that lives in `~/.forge/policy.yaml`; the fix
+line now names the file that actually holds it.
+
+**Fixed.** PowerShell scratch folders under `~/.forge/job-keeper/` that Forge
+cannot delete now say so instead of disappearing silently, naming the folder,
+the error code and — once per pass — the folder's owner and permissions.
+
 ## 0.17.261
 
 **Added.** A model server takes no more agent-started chats than it serves at
