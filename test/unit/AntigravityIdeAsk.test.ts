@@ -188,6 +188,100 @@ describe('ask_agent into a linked Antigravity IDE chat', () => {
     expect(state.persistConversation).not.toHaveBeenCalled();
   });
 
+  // The one-shot adapter hands the CLI's detail straight through as
+  // `conversation "<id>" not found`, which names neither the store that was read
+  // nor what the owner can do about it, so the route replaces it with text that
+  // names both causes and says the link survived.
+  it('names a conversation the store does not have, and leaves the link untouched', async () => {
+    const state = setup(
+      { enabled: true },
+      {
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+          status: 'failed' as const,
+          finalText: '',
+          error: `conversation "${IDE_SESSION}" not found`,
+        })),
+      },
+    );
+    state.conv.agentLinks = { antigravity: ideLink() };
+    const before = snapshotOf(state.conv.agentLinks?.antigravity);
+    const result = await state.ask();
+    expect(result.status).toBe('failed');
+    expect(result.error).toBe(
+      `Antigravity IDE conversation ${IDE_SESSION} was not found in store "antigravity": ` +
+        'it was deleted in the IDE, or agent_bus.antigravity_ide_store names the wrong store. ' +
+        'The link was not changed; fix the store setting, or unlink this session in the chat ' +
+        'header and ask again to start a fresh one.',
+    );
+    expect(snapshotOf(state.conv.agentLinks?.antigravity)).toBe(before);
+    expect(state.persistConversation).not.toHaveBeenCalled();
+  });
+
+  // The store named in that text is the one the ask actually read, which for a
+  // config that sets it is not the default: the whole point of the message is
+  // that the setting may be what is wrong.
+  it('names the configured store in the same text', async () => {
+    const state = setup(
+      { enabled: true, antigravity_ide_store: 'antigravity-ide' },
+      {
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+          status: 'failed' as const,
+          finalText: '',
+          error: `conversation "${IDE_SESSION}" not found`,
+        })),
+      },
+    );
+    state.conv.agentLinks = { antigravity: ideLink() };
+    const result = await state.ask();
+    expect(result.error).toContain('was not found in store "antigravity-ide"');
+  });
+
+  // Two details that read close to the gone pattern must still come back exactly
+  // as the run reported them. `isGoneMessage` wants "session" or "thread" before
+  // "not found", and this route's pattern wants a quoted conversation id, so
+  // neither of these is a store the owner should be told to fix.
+  it.each([
+    `session "${OTHER_SESSION}" not found`,
+    'Conversation not found',
+  ])('passes % through as the failure it is', async (detail) => {
+    const state = setup(
+      { enabled: true },
+      {
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+          status: 'failed' as const,
+          finalText: '',
+          error: detail,
+        })),
+      },
+    );
+    state.conv.agentLinks = { antigravity: ideLink() };
+    const result = await state.ask();
+    expect(result.status).toBe('failed');
+    expect(result.error).toBe(detail);
+    expect(result.notice).toBeUndefined();
+  });
+
+  // The gone check sits below the status branches on purpose. A run that timed
+  // out may still have printed the gone line, and what the owner needs there is
+  // the half-turn warning, not a claim that the chat no longer exists.
+  it('keeps the half-turn warning for a timed-out run whose detail quotes not found', async () => {
+    const state = setup(
+      { enabled: true },
+      {
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+          status: 'timed_out' as const,
+          finalText: '',
+          error: `conversation "${IDE_SESSION}" not found`,
+        })),
+      },
+    );
+    state.conv.agentLinks = { antigravity: ideLink() };
+    const result = await state.ask();
+    expect(result.status).toBe('timed_out');
+    expect(result.notice).toContain('a half turn may already be in IDE chat');
+    expect(result.notice).not.toContain('was not found in store');
+  });
+
   it.each(['cancelled', 'timed_out'] as const)(
     'reports a %s ask with the same reload warning, and leaves the link untouched',
     async (status) => {

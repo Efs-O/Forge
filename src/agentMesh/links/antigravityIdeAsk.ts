@@ -20,6 +20,7 @@
  * (measured 2026-12-10: both used step 13, and writer B's reply contained writer
  * A's line).
  */
+import { isAntigravityConversationNotFound } from '../../cliAgents/adapters/antigravityStreamProtocol';
 import { DEFAULT_ANTIGRAVITY_IDE_STORE } from '../../config/agentBusSchema';
 import { structuredAskResult, type AskAgentResult } from './askAgentResult';
 import { touch, type AgentKind, type AgentLink } from './chatAgentLinks';
@@ -137,6 +138,15 @@ async function performAntigravityIdeAsk(args: AntigravityIdeAskArgs): Promise<As
     // its own `\n\n` after the notice: ending this one with no break of its own
     // keeps the gap one break instead of two.
     return ideAskResult(args, linked.title, run, endedEarlyText(linked.title));
+  // A conversation the store no longer has is the one failure the owner can act
+  // on, so it gets words of its own. The CLI's detail is
+  // `conversation "<id>" not found`, which names neither the store that was read
+  // nor the link the owner may have to fix, and `isGoneMessage` in
+  // `askAgentRuntime.ts` does not flag it, so this route re-matches the run's own
+  // detail through the single owner of that pattern,
+  // `isAntigravityConversationNotFound`. Nothing was written, so the link stays.
+  if (isAntigravityConversationNotFound(run.error ?? ''))
+    return ideAskFailure(args, notFoundText(linked.sessionId, store));
   return ideAskResult(args, linked.title, run);
 }
 
@@ -153,6 +163,20 @@ function endedEarlyText(sessionTitle: string): string {
   return (
     'The ask ended before Antigravity answered, but a half turn may already be in ' +
     `IDE chat "${sessionTitle}". ${RELOAD_NOTE}`
+  );
+}
+
+/** The text for a conversation the store does not have. It has to name both
+ *  causes the owner can act on — a chat deleted in the IDE, or a
+ *  `antigravity_ide_store` that points at the wrong store — and say the link
+ *  survived, which is what tells them they may fix the setting and ask again
+ *  rather than having lost the link. */
+function notFoundText(sessionId: string, store: string): string {
+  return (
+    `Antigravity IDE conversation ${sessionId} was not found in store "${store}": ` +
+    'it was deleted in the IDE, or agent_bus.antigravity_ide_store names the wrong ' +
+    'store. The link was not changed; fix the store setting, or unlink this session ' +
+    'in the chat header and ask again to start a fresh one.'
   );
 }
 
