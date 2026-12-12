@@ -1,6 +1,6 @@
 # Forge — Recent Changes
 
-## Unreleased
+## 0.17.267
 
 **Fixed.** A chat an agent opened keeps saying who opened it. The sessions panel
 badge comes from a field the store writes once, when a chat is first named, but
