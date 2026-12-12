@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { spawn } from 'child_process';
+import { spawn, type ChildProcess } from 'child_process';
 import { terminateProcessTree } from '../cliAgents/cliProcess';
 import { protectProcessTree } from '../util/windowsJobKeeper';
 import { assertSpawnCwd, normalizeSpawnCwd } from '../util/processSpawn';
@@ -50,6 +50,14 @@ export class BackgroundExecutionManager {
     private readonly registry: BackgroundRegistry = backgroundRegistry,
     /** Durable per-job records, so a new window can report a lost job. */
     private readonly ledger: ExecutionLedger = executionLedger,
+    /**
+     * The job-keeper call that makes a stop take the whole command tree.
+     * Injectable because it is the one step between the spawn and the finished
+     * record that production can refuse: `execHelpers` already takes the same
+     * hook, and a test that wants the "a child exists but the start threw" path
+     * has to be able to take it away.
+     */
+    private readonly protectTree: (proc: ChildProcess) => void = protectProcessTree,
   ) {}
 
   onNotifiedExit(listener: (notice: BackgroundExecutionExitNotice) => void): { dispose(): void } {
@@ -113,10 +121,16 @@ export class BackgroundExecutionManager {
       terminalObserved: false,
     };
     try {
+      // The caller may own a folder this child is already writing into, and every
+      // throw below means the manager kills the child without ever returning it.
+      // `terminateProcessTree` resolves whatever the kill achieves, so the caller
+      // cannot learn the outcome afterwards: this line is its only chance to be
+      // told a child exists at all.
+      options.onSpawned?.(child.pid);
       // The reported defect this answers: `stop_execution` on a background bash
       // command killed the recorded pid and reported success, while the command's
       // own child kept running. The job object is what makes "stopped" mean gone.
-      protectProcessTree(child);
+      this.protectTree(child);
       this.executions.set(execution.id, execution);
       this.attachExecutionHandlers(execution, options.timeoutMs);
       this.registerExecutionPid(execution);

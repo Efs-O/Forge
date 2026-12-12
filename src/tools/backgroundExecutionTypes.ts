@@ -117,6 +117,14 @@ export interface BackgroundExecutionStartOptions {
    * never pays the read. May be async: reading a manifest is a file read.
    */
   exitSummary?: (info: BackgroundExecutionCompletion) => string | Promise<string>;
+  /**
+   * Called the instant the child exists, before the manager records it or puts it
+   * in the killable job. A caller that owns a folder the child may write into
+   * uses it to mark that folder taken over: `start` can still throw after the
+   * spawn, and its cleanup kill reports nothing, so this is the only signal that
+   * a process — not just a request — was made.
+   */
+  onSpawned?: (pid: number | undefined) => void;
 }
 
 export interface BackgroundExecutionCompletion {

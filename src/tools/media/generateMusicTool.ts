@@ -382,7 +382,9 @@ async function runGenerateMusic(
     // Setup failed while nothing was running — a lyrics file that turned out to be
     // missing, an engine that takes none, a job file that could not be written — so
     // the folder this call made goes and the original error is rethrown unchanged.
-    // A child that started owns its folder: its manifest and outputs live there.
+    // Once a child was spawned the folder stays its owner's, even if the manager
+    // then refused to record it: that cleanup kill answers nothing, so removing
+    // here could take the folder out from under a process still writing into it.
     if (folders && !handoff.handedOff) await removeRunFolderAfterFailedSetup(folders.runDir);
     throw error;
   }

@@ -121,7 +121,7 @@ function toolFor(
     /** Replaces the fake `background.start` whole, for a start that throws. */
     start?: BackgroundExecutionManager['start'];
   } = {},
-): { tool: RegisteredTool; release: () => void; background: BackgroundExecutionManager } {
+): { tool: RegisteredTool; release: () => void } {
   const gates: Array<() => void> = [];
   const background = new BackgroundExecutionManager();
   vi.spyOn(background, 'start').mockImplementation(
@@ -134,10 +134,14 @@ function toolFor(
           ...(spec.notifyConversationId ? { notifyConversationId: spec.notifyConversationId } : {}),
         });
         gates.push(() => undefined);
+        const pid = 900 + starts.length;
+        // The real manager calls this as soon as its child exists, so the fake does
+        // too: it is what tells the tool the run folder is no longer its own.
+        spec.onSpawned?.(pid);
         return {
           id: `exec-${starts.length}`,
           status: 'running',
-          pid: 900 + starts.length,
+          pid,
           startedAt: Date.now(),
         };
       }),
@@ -196,7 +200,6 @@ function toolFor(
   void (null as unknown as MediaRenderDeps);
   return {
     tool: makeGenerateMusicTool(deps),
-    background,
     release: () => {
       gates.shift()?.();
     },
@@ -584,20 +587,40 @@ describe('generate_music: a call that fails setup leaves no run folder behind', 
     expect(await musicRunFolders()).toEqual([]);
   });
 
-  it('removes the folder it made when the render manager refuses to start', async () => {
+  it('removes the folder it made when the render manager refuses before spawning', async () => {
     const media = await configuredMedia();
     const starts: Started[] = [];
     const { tool } = toolFor(media, root, starts, undefined, undefined, {
       start: () => {
-        throw new Error('the background manager refused the render after spawning');
+        throw new Error('the background manager refused the render before spawning');
       },
     });
     await expect(
       tool.handler({ lyrics: 'none', style: 'Quiet piano.', analyze: false }, CONTEXT),
-    ).rejects.toThrow(/refused the render after spawning/);
-    // A start that throws never returns a child, so the hand-off stays false and
-    // the folder this call created goes with the refusal.
+    ).rejects.toThrow(/refused the render before spawning/);
+    // No child was ever made, so the hand-off stays false and the folder this call
+    // created goes with the refusal.
     expect(await musicRunFolders()).toEqual([]);
+  });
+
+  it('keeps the folder when the render manager throws after the child was spawned', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts, undefined, undefined, {
+      start: (spec) => {
+        // The real shape of the race: a child exists, the manager then refuses to
+        // record it, and its own cleanup kill reports nothing, so this folder may
+        // still be getting written by a process that is alive.
+        spec.onSpawned?.(1234);
+        throw new Error('the background manager refused to record the child');
+      },
+    });
+    await expect(
+      tool.handler({ lyrics: 'none', style: 'Quiet piano.', analyze: false }, CONTEXT),
+    ).rejects.toThrow(/refused to record the child/);
+    // Deleting it here would take the folder out from under a live child, so the
+    // run folder stays, refusal message or not.
+    expect(await musicRunFolders()).toHaveLength(1);
   });
 
   it('copies a good source into the run folder and still takes its length from it', async () => {

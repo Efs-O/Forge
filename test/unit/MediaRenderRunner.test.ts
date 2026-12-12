@@ -110,10 +110,14 @@ function fakeManager(delayed = true): FakeManager {
   const view = {
     start: (spec: BackgroundExecutionStartOptions) => {
       manager.starts.push(spec);
+      const pid = 4240 + manager.starts.length;
+      // The real manager calls this the instant its child exists, before anything
+      // else in `start` can throw, so the fake follows the same contract.
+      spec.onSpawned?.(pid);
       return {
         id: `exec-${manager.starts.length}`,
         status: 'running' as BackgroundExecutionStatus,
-        pid: 4240 + manager.starts.length,
+        pid,
         startedAt: Date.now(),
       };
     },
@@ -562,7 +566,7 @@ describe('startMediaRender: the hand-off record says whether a child took over',
     expect(await leaseReleased()).toBe(true);
   });
 
-  it('leaves the run un-handed-off when the manager refuses to start', async () => {
+  it('leaves the run un-handed-off when the manager refuses before spawning', async () => {
     const manager = fakeManager();
     const view = (manager as { view?: Record<string, unknown> }).view as Record<string, unknown>;
     view.start = () => {
@@ -572,8 +576,28 @@ describe('startMediaRender: the hand-off record says whether a child took over',
     await expect(startMediaRender(request({ handoff }), depsFor(manager))).rejects.toThrow(
       /refused the render/,
     );
-    // Nothing ran, so the folder the caller set up is the caller's to remove.
+    // No child was ever made, so the folder the caller set up is the caller's to remove.
     expect(handoff.handedOff).toBe(false);
+    expect(await leaseReleased()).toBe(true);
+  });
+
+  it('marks the run handed off when the manager throws after the child exists', async () => {
+    const manager = fakeManager();
+    const view = (manager as { view?: Record<string, unknown> }).view as Record<string, unknown>;
+    view.start = (spec: BackgroundExecutionStartOptions) => {
+      // The real shape of the defect: the spawn happened, the job keeper or the
+      // record refused it, and the manager is now killing a child it never returns.
+      spec.onSpawned?.(4242);
+      throw new Error('the background manager refused to record the child');
+    };
+    const handoff = { handedOff: false };
+    await expect(startMediaRender(request({ handoff }), depsFor(manager))).rejects.toThrow(
+      /refused to record the child/,
+    );
+    // The child existed, and the manager's cleanup kill reports nothing it learned,
+    // so this folder may still be being written by a live process: the caller has to
+    // leave it alone rather than delete the evidence out from under it.
+    expect(handoff.handedOff).toBe(true);
     expect(await leaseReleased()).toBe(true);
   });
 });

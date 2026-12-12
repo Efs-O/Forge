@@ -139,6 +139,7 @@ async function spawnStage(
   // was rendered. `req.next` is what says another stage follows, so the wake
   // and its manifest summary ride on the final stage alone.
   const final = req.next === undefined;
+  const handoff = req.handoff;
   // A render is long and stopable, so the job helper that makes a stop take the
   // whole command tree has to be up before the adapter exists.
   await warmWindowsJobKeeper();
@@ -160,11 +161,20 @@ async function spawnStage(
             mediaOutcomeNotice(req.runDir).then((outcome) => outcome.lines.join('\n')),
         }
       : {}),
+    // From the instant a child exists it owns this run folder. A caller catching a
+    // setup failure has to leave that folder alone from then on, whatever the
+    // error says, so the hand-off is recorded inside the spawn, not after `start`
+    // returns: the manager can throw after the spawn (a refused job keeper, a
+    // refused record), and its cleanup kill answers nothing, so a live child can
+    // still be writing here when this call reports the failure.
+    ...(handoff
+      ? {
+          onSpawned: () => {
+            handoff.handedOff = true;
+          },
+        }
+      : {}),
   });
-  // From this line the render child exists and owns its run folder. A caller
-  // catching a setup failure has to leave that folder alone from here on, whatever
-  // the error says, so the hand-off is recorded before anything else can throw.
-  if (req.handoff) req.handoff.handedOff = true;
   if (started.pid !== undefined) {
     try {
       const startTime = await (deps.lookupProcessStartTime ?? defaultLookupProcessStartTime)(
