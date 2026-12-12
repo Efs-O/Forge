@@ -1,3 +1,4 @@
+import { DEFAULT_BROWSER_VIEWPORT } from '../../config/browserSchema';
 import type { ForgeConfig } from '../../config/types';
 import type { RegisteredTool, ToolApprovalMetadata } from '../ToolRegistry';
 import {
@@ -85,6 +86,7 @@ export function buildBrowserToolContext(
     mgr,
     channel: () => getConfig().browser?.channel ?? 'chrome',
     headless: () => getConfig().browser?.headless ?? false,
+    viewport: () => getConfig().browser?.viewport ?? DEFAULT_BROWSER_VIEWPORT,
     originApproval,
     inputApproval,
     markTargetOrigin: (args) => {
@@ -151,7 +153,7 @@ function makeBrowserOpenTool(ctx: BrowserToolContext): RegisteredTool {
       if (!mgr.isLaunched()) {
         await launchOrAbort(
           mgr,
-          { channel: ctx.channel(), headless: ctx.headless() },
+          { channel: ctx.channel(), headless: ctx.headless(), viewport: ctx.viewport() },
           toolCtx?.abortSignal,
         );
         const tab = await mgr.newPage(url);

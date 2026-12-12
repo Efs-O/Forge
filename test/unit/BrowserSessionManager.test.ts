@@ -10,6 +10,7 @@ vi.mock('../../src/tools/browser/browserPrimitives', async (importOriginal) => (
 }));
 
 import { BrowserSessionManager } from '../../src/tools/browser/BrowserSessionManager';
+import { DEFAULT_BROWSER_VIEWPORT } from '../../src/config/browserSchema';
 
 /**
  * A throwaway profile is now one call: `launchPersistentContext` answers with
@@ -77,7 +78,11 @@ describe('BrowserSessionManager lifecycle', () => {
     const { context } = launchFakeContext();
     mocks.launchPersistentContext.mockResolvedValue(context);
     const manager = new BrowserSessionManager(['https://configured.example']);
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
     manager.markOriginApproved('https://session.example');
 
     // The bounded viewport used to go to `browser.newContext`; a persistent
@@ -103,7 +108,9 @@ describe('BrowserSessionManager lifecycle', () => {
     mocks.launchPersistentContext.mockRejectedValue(new Error('profile creation failed'));
     const manager = new BrowserSessionManager();
 
-    await expect(manager.launch({ channel: 'chrome', headless: true })).rejects.toThrow(
+    await expect(
+      manager.launch({ channel: 'chrome', headless: true, viewport: DEFAULT_BROWSER_VIEWPORT }),
+    ).rejects.toThrow(
       'browser_open: chrome could not be launched (profile creation failed). ' +
         'Set browser.channel to an installed browser (chrome | msedge). No silent fallback.',
     );
@@ -119,7 +126,11 @@ describe('BrowserSessionManager lifecycle', () => {
     mocks.launchPersistentContext.mockResolvedValue(context);
     const manager = new BrowserSessionManager();
 
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
 
     expect(page.on).toHaveBeenCalledWith('close', expect.any(Function));
     expect(await manager.tabs()).toHaveLength(1);
@@ -134,7 +145,11 @@ describe('BrowserSessionManager lifecycle', () => {
     mocks.launchPersistentContext.mockResolvedValue(context);
     const page = { on: vi.fn() };
     const manager = new BrowserSessionManager();
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
     const adopt = context.on.mock.calls.find((call) => call[0] === 'page')?.at(1) as (
       adopted: unknown,
     ) => void;
@@ -202,7 +217,11 @@ describe('BrowserSessionManager scroll into view', () => {
     };
     mocks.launchPersistentContext.mockResolvedValue(context);
     const manager = new BrowserSessionManager();
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
     await manager.newPage();
 
     await expect(manager.scrollIntoView(undefined, { selector: '#target' })).resolves.toBe(
@@ -240,7 +259,11 @@ describe('BrowserSessionManager viewport defaults', () => {
     const context = { ...launchFakeContext().context, pages: () => [page] };
     mocks.launchPersistentContext.mockResolvedValue(context);
     const manager = new BrowserSessionManager();
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
 
     await expect(manager.scroll(undefined, {}, 0, 120)).resolves.toBe(
       'scrolled by 0,120 at 400,300',
@@ -256,6 +279,96 @@ describe('BrowserSessionManager viewport defaults', () => {
     expect(move).toHaveBeenCalledWith(960, 540);
     await manager.close();
   });
+
+  // Phase 3a: the size comes from config (`browser.viewport`), not from a
+  // constant baked into the launch, so it reaches the context options as given.
+  it('launches the context at the requested viewport', async () => {
+    const { context } = launchFakeContext();
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: { width: 1366, height: 768 },
+    });
+
+    expect(mocks.launchPersistentContext).toHaveBeenCalledWith(
+      expect.stringContaining('forge-browser-'),
+      expect.objectContaining({
+        viewport: { width: 1366, height: 768 },
+        deviceScaleFactor: 1,
+      }),
+    );
+    await manager.close();
+  });
+
+  // A click by coordinate is checked against the page's real size; a page that
+  // reports none falls back to THIS session's size, so a point outside a
+  // 1366-wide session is refused even though it sits inside the 1920 default.
+  it('checks a coordinate against the session viewport when the page reports none', async () => {
+    const click = vi.fn(async () => undefined);
+    const page = {
+      on: vi.fn(),
+      url: () => 'https://example.test/',
+      title: async () => 'Example',
+      viewportSize: () => null,
+      mouse: { click },
+    };
+    const context = { ...launchFakeContext().context, pages: () => [page] };
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: { width: 1366, height: 768 },
+    });
+
+    const err = await capturedError(manager.click(undefined, { x: 1366, y: 400 }));
+
+    expect(err.message).toContain('is outside the 1366×768 viewport');
+    expect(click).not.toHaveBeenCalled();
+
+    await expect(manager.click(undefined, { x: 1365, y: 767 })).resolves.toBe(
+      'clicked at 1365,767 (viewport px)',
+    );
+    expect(click).toHaveBeenCalledWith(1365, 767);
+    await manager.close();
+  });
+
+  // The session viewport is per-session state: the next launch takes the size
+  // it asked for, not the size the closed one had.
+  it('resets the session viewport for the next launch', async () => {
+    const click = vi.fn(async () => undefined);
+    const page = {
+      on: vi.fn(),
+      url: () => 'https://example.test/',
+      title: async () => 'Example',
+      viewportSize: () => null,
+      mouse: { click },
+    };
+    const context = { ...launchFakeContext().context, pages: () => [page] };
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: { width: 1366, height: 768 },
+    });
+    await manager.close();
+
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
+
+    // 1400×500 is outside the closed session's 1366×768 and inside the default.
+    await expect(manager.click(undefined, { x: 1400, y: 500 })).resolves.toBe(
+      'clicked at 1400,500 (viewport px)',
+    );
+    await manager.close();
+  });
 });
 
 describe('BrowserSessionManager context-loss recovery', () => {
@@ -268,7 +381,11 @@ describe('BrowserSessionManager context-loss recovery', () => {
     const { context } = launchFakeContext();
     mocks.launchPersistentContext.mockResolvedValue(context);
     const manager = new BrowserSessionManager();
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
 
     context.emit('close');
 
@@ -279,7 +396,11 @@ describe('BrowserSessionManager context-loss recovery', () => {
 
     const fresh = launchFakeContext();
     mocks.launchPersistentContext.mockResolvedValue(fresh.context);
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
     expect(manager.isLaunched()).toBe(true);
     await manager.close();
     await waitProfilesRemoved();
@@ -290,12 +411,20 @@ describe('BrowserSessionManager context-loss recovery', () => {
     const old = launchFakeContext();
     mocks.launchPersistentContext.mockResolvedValue(old.context);
     const manager = new BrowserSessionManager();
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
     await manager.close();
 
     const fresh = launchFakeContext();
     mocks.launchPersistentContext.mockResolvedValue(fresh.context);
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
 
     old.context.emit('close');
 
@@ -310,7 +439,11 @@ describe('BrowserSessionManager context-loss recovery', () => {
     context.newPage.mockRejectedValue(new Error('Target page, context or browser has been closed'));
     mocks.launchPersistentContext.mockResolvedValue(context);
     const manager = new BrowserSessionManager();
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
 
     const err = await capturedError(manager.newPage());
 
@@ -326,7 +459,11 @@ describe('BrowserSessionManager context-loss recovery', () => {
     context.close.mockRejectedValue(new Error('EBUSY'));
     mocks.launchPersistentContext.mockResolvedValue(context);
     const manager = new BrowserSessionManager();
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
 
     context.emit('close');
 
@@ -347,7 +484,11 @@ describe('BrowserSessionManager context-loss recovery', () => {
     const { context } = launchFakeContext();
     mocks.launchPersistentContext.mockResolvedValue(context);
     const manager = new BrowserSessionManager();
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
     await manager.close();
 
     const err = await capturedError(manager.navigate(undefined, 'https://example.test/'));
@@ -363,7 +504,11 @@ describe('BrowserSessionManager context-loss recovery', () => {
     context.newPage.mockRejectedValue(new Error('Timeout 30000ms exceeded'));
     mocks.launchPersistentContext.mockResolvedValue(context);
     const manager = new BrowserSessionManager();
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
 
     const err = await capturedError(manager.newPage());
 
@@ -387,7 +532,11 @@ describe('BrowserSessionManager context-loss recovery', () => {
     const context = { ...launchFakeContext().context, pages: () => [page] };
     mocks.launchPersistentContext.mockResolvedValue(context);
     const manager = new BrowserSessionManager();
-    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
 
     const err = await capturedError(manager.navigate(undefined, 'https://other.test/'));
 

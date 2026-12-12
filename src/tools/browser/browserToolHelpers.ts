@@ -25,6 +25,12 @@ export interface BrowserToolContext {
   mgr: BrowserSessionManager;
   channel: () => BrowserChannel;
   headless: () => boolean;
+  /**
+   * The viewport to launch with, in CSS px: `browser.viewport` from config, or
+   * `DEFAULT_BROWSER_VIEWPORT` when the config says nothing. Read at launch, so
+   * an owner edit applies to the next session.
+   */
+  viewport: () => { width: number; height: number };
   /** First navigation to a new origin asks once per session. */
   originApproval: (args: Record<string, unknown>) => ToolApprovalMetadata | undefined;
   /** Input tools: consequential hint, else first-action-on-new-origin gate. */

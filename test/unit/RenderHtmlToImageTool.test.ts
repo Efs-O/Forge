@@ -21,6 +21,7 @@ vi.mock('../../src/tools/browser/BrowserSessionManager', async (importOriginal) 
 
 vi.mock('vscode', () => ({ workspace: { workspaceFolders: undefined } }));
 
+import { DEFAULT_BROWSER_VIEWPORT } from '../../src/config/browserSchema';
 import { makeRenderHtmlToImageTool } from '../../src/tools/renderHtmlToImageTool';
 import { STAMP, pngWith, renderFake, resetRenderFake } from '../support/renderHtmlHarness';
 import {
@@ -171,7 +172,11 @@ describe('render_html_to_image input validation', () => {
 
 describe('render_html_to_image rendering hardening', () => {
   it('launches headless with the exact hardened args and no localhost hole', async () => {
-    const { tool } = rig({ config: { browser: { channel: 'msedge', headless: true } } });
+    const { tool } = rig({
+      config: {
+        browser: { channel: 'msedge', headless: true, viewport: DEFAULT_BROWSER_VIEWPORT },
+      },
+    });
     await tool.handler({ html: '<p>x</p>' }, context());
     expect(renderFake.launchCalls).toHaveLength(1);
     const launch = renderFake.launchCalls[0]!;
@@ -228,7 +233,11 @@ describe('render_html_to_image rendering hardening', () => {
 
   it('names the config fix when the browser channel cannot be launched', async () => {
     renderFake.launchError = "Executable doesn't exist";
-    const { tool } = rig({ config: { browser: { channel: 'chromium', headless: true } } });
+    const { tool } = rig({
+      config: {
+        browser: { channel: 'chromium', headless: true, viewport: DEFAULT_BROWSER_VIEWPORT },
+      },
+    });
     await expect(tool.handler({ html: '<p>x</p>' }, context())).rejects.toThrow(
       /chromium could not be launched/,
     );
@@ -383,7 +392,11 @@ describe('render_html_to_image cleanup', () => {
     // reported as "chromium could not be launched" and sent the user off to
     // change a setting that was not the problem (review NOTE, 2026-10-03).
     renderFake.screenshotError = 'The page crashed during a renderer relaunch';
-    const { tool } = rig({ config: { browser: { channel: 'chromium', headless: true } } });
+    const { tool } = rig({
+      config: {
+        browser: { channel: 'chromium', headless: true, viewport: DEFAULT_BROWSER_VIEWPORT },
+      },
+    });
     const message = await tool
       .handler({ html: '<p>x</p>' }, context())
       .catch((err: Error) => err.message);

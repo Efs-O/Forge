@@ -1206,6 +1206,7 @@ elapsed_time_note:
 # browser:
 #   channel: chrome          # chrome | msedge | chromium
 #   headless: false
+#   viewport: { width: 1920, height: 1080 }   # CSS px; browser_open width/height override it per session
 #   allowed_origins: []
 
 # Hosts `web_fetch` may GET: exact hostnames or `*.suffix` wildcards. Default

@@ -49,6 +49,19 @@ export const BrowserConfigSchema = z
   .object({
     channel: z.enum(['chrome', 'msedge', 'chromium']).default(DEFAULT_BROWSER_CHANNEL),
     headless: z.boolean().default(false),
+    /**
+     * The viewport a session launches with, in CSS px: `deviceScaleFactor` stays
+     * 1, so these numbers equal the pixels a viewport screenshot reports and the
+     * coordinates a `browser_click` takes. Bounds keep a page readable (a window
+     * smaller than this shows almost nothing) and a full-page capture inside
+     * `MAX_SCREENSHOT_BYTES` (`BrowserSessionManager.ts`).
+     */
+    viewport: z
+      .object({
+        width: z.number().int().min(320).max(3840),
+        height: z.number().int().min(240).max(2160),
+      })
+      .default(DEFAULT_BROWSER_VIEWPORT),
     allowed_origins: z.array(z.string()).optional(),
   })
   .optional();

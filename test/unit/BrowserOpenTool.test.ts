@@ -6,12 +6,14 @@
  * before this file (the integration one skips without Chrome).
  */
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_BROWSER_VIEWPORT } from '../../src/config/browserSchema';
 import {
   buildBrowserToolContext,
   makeBrowserSessionTools,
 } from '../../src/tools/browser/browserTools';
 import type {
   BrowserSessionManager,
+  BrowserSessionOptions,
   BrowserTab,
 } from '../../src/tools/browser/BrowserSessionManager';
 import type { RegisteredTool } from '../../src/tools/ToolRegistry';
@@ -28,6 +30,7 @@ const PAGE_URL = 'https://example.test/page';
 type FakeManagerMethods = Pick<
   BrowserSessionManager,
   | 'isLaunched'
+  | 'launch'
   | 'tabs'
   | 'newPage'
   | 'navigate'
@@ -74,9 +77,13 @@ function fakeManager(options: { launched: boolean; pages: FakePage[] }) {
     }
     return { id: target?.id ?? 't1', title: target?.title ?? 'Example page', url, active: true };
   });
+  // `launch` is the seam Phase 3a cares about: the viewport the tool hands the
+  // manager is what a config setting must reach.
+  const launch = vi.fn(async (_opts: BrowserSessionOptions) => ({ version: 'test-browser' }));
 
   const mgr: FakeManagerMethods = {
     isLaunched,
+    launch,
     tabs,
     newPage,
     navigate,
@@ -91,12 +98,19 @@ function fakeManager(options: { launched: boolean; pages: FakePage[] }) {
     opened,
     navigations,
     marked,
+    launch,
   };
 }
 
+/** A config that sets nothing: every reader falls back to its own default. */
+const EMPTY_CONFIG = {} as ForgeConfig;
+
 /** The two tools of the family this file drives, by their registration order. */
-function sessionTools(mgr: BrowserSessionManager): { open: RegisteredTool; tabs: RegisteredTool } {
-  const list = makeBrowserSessionTools(buildBrowserToolContext(() => ({}) as ForgeConfig, mgr));
+function sessionTools(
+  mgr: BrowserSessionManager,
+  getConfig: () => ForgeConfig = () => EMPTY_CONFIG,
+): { open: RegisteredTool; tabs: RegisteredTool } {
+  const list = makeBrowserSessionTools(buildBrowserToolContext(getConfig, mgr));
   const open = list[0];
   const tabsTool = list[3];
   if (!open || !tabsTool) throw new Error('expected browser_open and browser_tabs to be built');
@@ -205,5 +219,43 @@ describe('browser_tabs list with no tabs', () => {
     const text = await textOf(tabs, { action: 'list' });
 
     expect(text).toBe('No tabs open. Call browser_tabs with action "new", or browser_open.');
+  });
+});
+
+describe('browser_open launch size', () => {
+  /** A config whose `browser:` block sets the size, as an owner writes it. */
+  function configWithViewport(width: number, height: number): ForgeConfig {
+    return {
+      browser: { channel: 'chrome', headless: false, viewport: { width, height } },
+    } as ForgeConfig;
+  }
+
+  // Phase 3a: `browser.viewport` is the launch size, read through the tool
+  // context, so it must reach the manager's launch options verbatim.
+  it('passes the configured viewport to the launch', async () => {
+    const { mgr, launch } = fakeManager({ launched: false, pages: [] });
+    const { open } = sessionTools(mgr, () => configWithViewport(1366, 768));
+
+    await textOf(open, {});
+
+    expect(launch).toHaveBeenCalledOnce();
+    expect(launch.mock.calls[0]?.[0]).toEqual({
+      channel: 'chrome',
+      headless: false,
+      viewport: { width: 1366, height: 768 },
+    });
+  });
+
+  it('launches at the default when the config sets no viewport', async () => {
+    const { mgr, launch } = fakeManager({ launched: false, pages: [] });
+    const { open } = sessionTools(mgr);
+
+    await textOf(open, {});
+
+    expect(launch.mock.calls[0]?.[0]).toEqual({
+      channel: 'chrome',
+      headless: false,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
   });
 });

@@ -8,6 +8,7 @@ import {
   LOCATOR_ACTION_TIMEOUT_MS,
   requireViewportPoint,
   withLocatorActionTimeout,
+  type ViewportSize,
 } from './browserActionGuards';
 import { typeIntoLocator, typeIntoTarget } from './browserTextInput';
 import type { BrowserChannel, BrowserScreenshot } from './browserPrimitives';
@@ -26,6 +27,11 @@ export interface BrowserSessionOptions {
   channel: BrowserChannel;
   /** A config value (browser.headless), never a model arg. */
   headless: boolean;
+  /**
+   * The viewport to launch with, in CSS px: `browser.viewport` from config.
+   * Required, so a caller cannot silently launch at a size it did not choose.
+   */
+  viewport: ViewportSize;
 }
 
 /** One tab as reported to the model. */
@@ -41,9 +47,9 @@ export interface BrowserTab {
 
 /**
  * Bounded capture size. `deviceScaleFactor: 1` makes CSS px == device px, so a
- * viewport screenshot is exactly `DEFAULT_BROWSER_VIEWPORT` (1920×1080, owned by
- * `config/browserSchema.ts`) and image coordinates equal the CSS coordinates
- * `page.mouse` uses (plan §4.3).
+ * viewport screenshot is exactly the session viewport (`browser.viewport`,
+ * default `DEFAULT_BROWSER_VIEWPORT` in `config/browserSchema.ts`) and image
+ * coordinates equal the CSS coordinates `page.mouse` uses (plan §4.3).
  */
 const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
 
@@ -69,6 +75,14 @@ export class BrowserSessionManager {
   private lostReason: string | null = null;
   /** The error from cleaning up a lost session's profile, shown as a suffix on the loss text. */
   private lastCloseError: string | null = null;
+  /** The size the live context was launched with; a new tab inherits it. */
+  private launchViewport: ViewportSize = DEFAULT_BROWSER_VIEWPORT;
+  /**
+   * The size this session's tabs should have: the coordinate-check and scroll
+   * fallback when a page reports none, and what a tab opened later is resized
+   * to. Cleared back to the default with the rest of the session.
+   */
+  private sessionViewport: ViewportSize = DEFAULT_BROWSER_VIEWPORT;
 
   constructor(preApprovedOrigins: readonly string[] = []) {
     this.preApprovedOrigins = new Set(preApprovedOrigins);
@@ -104,7 +118,7 @@ export class BrowserSessionManager {
         channel: opts.channel,
         headless: opts.headless,
         context: {
-          viewport: { ...DEFAULT_BROWSER_VIEWPORT },
+          viewport: { ...opts.viewport },
           deviceScaleFactor: 1,
         },
       });
@@ -117,6 +131,8 @@ export class BrowserSessionManager {
     }
     this.session = session;
     this.context = session.context;
+    this.launchViewport = { ...opts.viewport };
+    this.sessionViewport = { ...opts.viewport };
     this.context.on('page', (page) => this.adoptPage(page));
     // A persistent context has no `browser()`, so no 'disconnected' event ever
     // fires: the context's own `close` is the only signal that Chrome's
@@ -149,6 +165,8 @@ export class BrowserSessionManager {
     this.approvedOrigins.clear();
     this.lostReason = null;
     this.lastCloseError = null;
+    this.launchViewport = DEFAULT_BROWSER_VIEWPORT;
+    this.sessionViewport = DEFAULT_BROWSER_VIEWPORT;
   }
 
   /**
@@ -268,6 +286,16 @@ export class BrowserSessionManager {
     const page = await this.guardClosed(() => context.newPage());
     this.adoptPage(page);
     this.activePage = page;
+    // A new tab inherits the size the context was launched with. When the
+    // session has been resized since, the new tab takes the session size, or
+    // later tabs would answer at a viewport this session no longer has.
+    const session = this.sessionViewport;
+    if (
+      session.width !== this.launchViewport.width ||
+      session.height !== this.launchViewport.height
+    ) {
+      await this.guardClosed(() => page.setViewportSize({ ...session }));
+    }
     if (url) await this.guardClosed(() => page.goto(url, { waitUntil: 'load', timeout: 30000 }));
     return this.tabInfo(page);
   }
@@ -389,10 +417,11 @@ export class BrowserSessionManager {
    * Viewport check for a coordinate action. The rule itself lives in
    * `browserActionGuards` (stateless, and unit-testable without a browser);
    * this only supplies the page's own viewport so a resized context is checked
-   * against its real size, not the launch constant.
+   * against its real size, falling back to this session's size (not the launch
+   * constant) when the page reports none.
    */
   private requireViewportPoint(page: Page, x: number, y: number, action: string): void {
-    const vp = page.viewportSize() ?? DEFAULT_BROWSER_VIEWPORT;
+    const vp = page.viewportSize() ?? this.sessionViewport;
     requireViewportPoint(vp, x, y, action);
   }
 
@@ -452,9 +481,9 @@ export class BrowserSessionManager {
     }
     // No point given means the page's own centre, not the launch default: a
     // resized tab must still scroll where the user can see it. The page reports
-    // no size only when nothing was set, so `DEFAULT_BROWSER_VIEWPORT` covers
+    // no size only when nothing was set, so this session's viewport covers
     // that, and the bound below is checked against the same value.
-    const vp = page.viewportSize() ?? DEFAULT_BROWSER_VIEWPORT;
+    const vp = page.viewportSize() ?? this.sessionViewport;
     const x = target.x ?? vp.width / 2;
     const y = target.y ?? vp.height / 2;
     requireViewportPoint(vp, x, y, 'browser_scroll');
