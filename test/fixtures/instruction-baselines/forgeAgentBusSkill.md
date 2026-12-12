@@ -157,6 +157,31 @@ more - also turn off its built-in MCP servers, because the bare default loads
 every server and one run can burn a month of subscription credits. A Forge chat
 already picks both for you, which is why a hand launch is the exception.
 
+## Watch a Forge chat's progress
+
+A background command's row shows only what the command prints, so a watcher that
+prints rarely looks stuck. Print a line on every change: the chat's tool count and
+last tool from its session log, `~/.forge/sessions/<chat id>.jsonl`, and stop when
+`status` says the turn ended or returns an error (a chat this session is not
+linked to). Run it as a background command through Git Bash:
+
+```sh
+ID=<chat id>; LOG="$HOME/.forge/sessions/$ID.jsonl"; last=-1
+while :; do
+  n=$(grep -c '"role":"tool"' "$LOG" 2>/dev/null); n=${n:-0}
+  if [ "$n" != "$last" ]; then
+    t=$(grep '"role":"tool"' "$LOG" | tail -1 | grep -o '"name":"[^"]*"' | tail -1 | cut -d'"' -f4)
+    echo "tool calls: $n, last: ${t:-none}"; last=$n
+  fi
+  s=$(bash "__FORGE_BUS_DIR__/forge.sh" status <your-name> --to "$ID" 2>&1)
+  case "$s" in
+    *"last turn ended"*) echo "$s" | head -3; exit 0 ;;
+    *'"error"'*) echo "$s" | head -3; exit 1 ;;
+  esac
+  sleep 15
+done
+```
+
 ## Approvals, config and policy
 
 Approval rules and permission settings are two different things.
