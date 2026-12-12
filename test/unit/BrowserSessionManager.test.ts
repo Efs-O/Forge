@@ -316,4 +316,45 @@ describe('BrowserSessionManager context-loss recovery', () => {
 
     expect(err.message).toBe('browser session expired; call browser_open again');
   });
+
+  // Only the closed-connection message recovers the session. A timeout or any
+  // other Playwright failure is the caller's own problem: it must reach the
+  // caller unchanged, and the session must stay alive to be used again.
+  it('passes through a failure that is not a closed connection and keeps the session', async () => {
+    const { context } = launchFakeContext();
+    context.newPage.mockRejectedValue(new Error('Timeout 30000ms exceeded'));
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({ channel: 'chrome', headless: true });
+
+    const err = await capturedError(manager.newPage());
+
+    expect(err.message).toBe('Timeout 30000ms exceeded');
+    expect(manager.isLaunched()).toBe(true);
+    await manager.close();
+  });
+
+  // The `close` event can be missed for a page action too: `navigate` meets the
+  // same closed-connection failure from `page.goto` and recovers the session the
+  // same way `newPage` does.
+  it('answers the loss text when navigate meets a closed page', async () => {
+    const page = {
+      on: vi.fn(),
+      url: () => 'https://example.test/',
+      title: async () => 'Example',
+      goto: vi.fn(async () => {
+        throw new Error('Target page, context or browser has been closed');
+      }),
+    };
+    const context = { ...launchFakeContext().context, pages: () => [page] };
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({ channel: 'chrome', headless: true });
+
+    const err = await capturedError(manager.navigate(undefined, 'https://other.test/'));
+
+    expect(err.message).toBe(CONNECTION_LOST_TEXT);
+    expect(manager.isLaunched()).toBe(false);
+    await waitProfilesRemoved();
+  });
 });
