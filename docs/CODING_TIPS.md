@@ -9,17 +9,16 @@
 2. `grep_search` for a phrase copied from a lane brief → hits the brief itself in `.forge/tmp/lanes/*.md` plus all of `coverage/`. anchor it: `include: "src/**"`
 
 ## RUN
-1. `npx eslint test/unit/x.test.ts` → "none of those TSConfigs include this file": the lint script is `eslint src webview-ui`, so tests have no typed-lint config. lint `src` only
-2. `npx tsc --noEmit` → checks `src` only: the root tsconfig excludes `webview-ui` and `test`. a webview-ui change needs `npx tsc --noEmit -p webview-ui/tsconfig.json`
-3. `scripts/check-changed.mjs` prints `Full CI required` (>3 listed code files, or a helper that does not reach its tests through imports) → the full `npm run ci` (~147 s here) passes the 120 s foreground limit: run it in the background, not the gate again
-4. `cwd: "n:/vs code/apps/Forge"` → `does not exist`: this workspace root has a space, `N:/vs code apps/Forge`; in bash the same folder is `/n/vs code apps/Forge` (`/N:/…` fails). a typo'd cwd refuses the whole call, and a background one loses the job it was starting
-5. `test/unit/ToolSchemaBudget.test.ts` red mid-run (`expected 68161 to be 68029`) → another lane's tool-description edit landed while my `npm run ci` was reading the schema, so that number is theirs: rerun the file alone, green, and report it as theirs
-6. `python -m py_compile resources/skills/<skill>/scripts/*.py` → leaves `__pycache__/*.pyc` inside the shipped skill: `ShippedSkills.test.ts` and `MediaInspectSkill.test.ts` go red and `check-vsix-contents.mjs` refuses the `.pyc`. delete it before CI and before committing
-7. python reading a git blob with `subprocess(text=True)` → this PC's cp1253 turns `—` into mojibake, so a verbatim-move scan of `src/sidebar/turn/ModelTurn.ts` against `git show` reports false differences. read bytes: `.stdout.decode("utf-8")`
-8. `npm run package` dying in 1 s with `forge-llm-0.17.223.vsix already exists` → `scripts/check-vsix-version.mjs` refuses to overwrite a version already built: bump `version` (package.json + package-lock + CHANGES.md), or `FORGE_ALLOW_VSIX_OVERWRITE=1 npm run package`
-9. a longer rule in `config/templates/builtin/execute.njk` → `test/unit/ShellRefactorGuards.test.ts` caps the file's bytes and prints size and cap. raise the cap and the dated comment above that `it(`; never cut a pinned rule to fit
-10. a `N:\Strata\start-strata-*.bat` whose `STRATA_MODEL` names no entry in Forge's `.forge/config.yaml` → `start_strata.py:82` raises `model '...' is missing from`; Forge resolves that NAME, not the JSON path. re-check it after any Strata rename
-11. a Strata tuning arm that sets `--spec` only in a run config's `args` → the engine boots the OLD value: `N:/Strata/serve/server.py` merges `user_args` OVER `args` (`strata_control/user_args.py`), so write the flag into both lists
+1. `npx tsc --noEmit` → checks `src` only: the root tsconfig excludes `webview-ui` and `test`. a webview-ui change needs `npx tsc --noEmit -p webview-ui/tsconfig.json`
+2. `scripts/check-changed.mjs` prints `Full CI required` (>3 listed code files, or a helper that does not reach its tests through imports) → the full `npm run ci` (~147 s here) passes the 120 s foreground limit: run it in the background, not the gate again
+3. `cwd: "n:/vs code/apps/Forge"` → `does not exist`: this workspace root has a space, `N:/vs code apps/Forge`; in bash the same folder is `/n/vs code apps/Forge` (`/N:/…` fails). a typo'd cwd refuses the whole call, and a background one loses the job it was starting
+4. `test/unit/ToolSchemaBudget.test.ts` red mid-run (`expected 68161 to be 68029`) → another lane's tool-description edit landed while my `npm run ci` was reading the schema, so that number is theirs: rerun the file alone, green, and report it as theirs
+5. `python -m py_compile resources/skills/<skill>/scripts/*.py` → leaves `__pycache__/*.pyc` inside the shipped skill: `ShippedSkills.test.ts` and `MediaInspectSkill.test.ts` go red and `check-vsix-contents.mjs` refuses the `.pyc`. delete it before CI and before committing
+6. python reading a git blob with `subprocess(text=True)` → this PC's cp1253 turns `—` into mojibake, so a verbatim-move scan of `src/sidebar/turn/ModelTurn.ts` against `git show` reports false differences. read bytes: `.stdout.decode("utf-8")`
+7. `npm run package` dying in 1 s with `forge-llm-0.17.223.vsix already exists` → `scripts/check-vsix-version.mjs` refuses to overwrite a version already built: bump `version` (package.json + package-lock + CHANGES.md), or `FORGE_ALLOW_VSIX_OVERWRITE=1 npm run package`
+8. a longer rule in `config/templates/builtin/execute.njk` → `test/unit/ShellRefactorGuards.test.ts` caps the file's bytes and prints size and cap. raise the cap and the dated comment above that `it(`; never cut a pinned rule to fit
+9. a `N:\Strata\start-strata-*.bat` whose `STRATA_MODEL` names no entry in Forge's `.forge/config.yaml` → `start_strata.py:82` raises `model '...' is missing from`; Forge resolves that NAME, not the JSON path. re-check it after any Strata rename
+10. a Strata tuning arm that sets `--spec` only in a run config's `args` → the engine boots the OLD value: `N:/Strata/serve/server.py` merges `user_args` OVER `args` (`strata_control/user_args.py`), so write the flag into both lists
 
 ## GIT
 1. `git add AI SETUP.md` or `read_file "AI SETUP.md"` → `fatal: pathspec 'AI' did not match any files` / `nothing exists there`: the underscore I typed arrived as a space. the file is `AI_SETUP.md`
