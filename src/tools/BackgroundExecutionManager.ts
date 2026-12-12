@@ -87,7 +87,6 @@ export class BackgroundExecutionManager {
     // The reported defect this answers: `stop_execution` on a background bash
     // command killed the recorded pid and reported success, while the command's
     // own child kept running. The job object is what makes "stopped" mean gone.
-    protectProcessTree(child);
     const execution: BackgroundExecution = {
       id: `exec-${randomUUID()}`,
       command: options.command,
@@ -116,26 +115,32 @@ export class BackgroundExecutionManager {
       outputOptions: options.outputOptions,
       terminalObserved: false,
     };
-    this.executions.set(execution.id, execution);
-    this.attachExecutionHandlers(execution, options.timeoutMs);
-    this.registerExecutionPid(execution);
-    // The durable half of "survive my death": the registry lets another window
-    // kill the orphaned child, the ledger lets it tell the agent the job is
-    // gone. Without the record, a reload answered `unknown execution id` and
-    // the job vanished with no trace of what it was or who owned it.
-    logDetachedRejection(
-      this.ledger.write({
-        id: execution.id,
-        command: execution.command,
-        args: [...execution.args],
-        cwd: execution.cwd,
-        startedAt: execution.startedAt,
-        ...(execution.conversationId !== undefined
-          ? { conversationId: execution.conversationId }
-          : {}),
-      }),
-      'tools: record a background execution',
-    );
+    try {
+      protectProcessTree(child);
+      this.executions.set(execution.id, execution);
+      this.attachExecutionHandlers(execution, options.timeoutMs);
+      this.registerExecutionPid(execution);
+      // The durable half of "survive my death": the registry lets another window
+      // kill the orphaned child, the ledger lets it tell the agent the job is
+      // gone. Without the record, a reload answered `unknown execution id` and
+      // the job vanished with no trace of what it was or who owned it.
+      logDetachedRejection(
+        this.ledger.write({
+          id: execution.id,
+          command: execution.command,
+          args: [...execution.args],
+          cwd: execution.cwd,
+          startedAt: execution.startedAt,
+          ...(execution.conversationId !== undefined
+            ? { conversationId: execution.conversationId }
+            : {}),
+        }),
+        'tools: record a background execution',
+      );
+    } catch (error) {
+      this.abandonFailedStart(execution);
+      throw error;
+    }
 
     return {
       id: execution.id,
@@ -143,6 +148,37 @@ export class BackgroundExecutionManager {
       pid: execution.pid,
       startedAt: execution.startedAt,
     };
+  }
+
+  /**
+   * A throw after the spawn — the job keeper refusing the child, a registry or
+   * handler that refused it — used to leave that child running with nobody owning
+   * it. The media render path caught the error, released its GPU lease and
+   * rethrew, so the orphan kept its VRAM while the next render thought the cards
+   * were free; and the map entry it left behind was never reaped, because
+   * `pruneFinished` and `removeOldestFinished` only take finished jobs, so one of
+   * the 32 slots was lost for good. Kill the tree exactly as `stop` does, drop
+   * every trace of the record, and let the caller's own error stand. The ledger
+   * record is written last in `start`, so there is nothing to remove there.
+   */
+  private abandonFailedStart(execution: BackgroundExecution): void {
+    if (execution.timeoutTimer) {
+      clearTimeout(execution.timeoutTimer);
+      execution.timeoutTimer = undefined;
+    }
+    // Non-running before the kill, so the child's own `close` handler returns early
+    // and a job nobody was ever given cannot fire an exit wake.
+    execution.stopRequested = true;
+    execution.status = 'terminated';
+    execution.finishedAt = Date.now();
+    this.executions.delete(execution.id);
+    if (execution.pid !== undefined) {
+      this.registry.remove({ id: execution.id, ownerPid: process.pid });
+    }
+    logDetachedRejection(
+      terminateProcessTree(execution.process),
+      'tools: terminate a background execution that failed to start',
+    );
   }
 
   private attachExecutionHandlers(
