@@ -16,7 +16,9 @@ import {
   musicBlock,
   writeJobFile,
   type MediaJobFile,
+  type MusicTempoKeyValues,
 } from './mediaJobFile';
+import { normaliseMusicKey } from './generateMusicGuards';
 import {
   captionOriginReport,
   flamingoCaption,
@@ -106,7 +108,7 @@ function buildMusicStageTwoJob(
   plan: MusicRunPlan,
   caption: string,
   lyrics: MediaLyricsResolution | undefined,
-  estimates: { bpm?: number; keyscale?: string; timesignature?: string },
+  tempoKey: MusicTempoKeyValues,
   toolReports: readonly string[] = [],
 ): MediaJobFile {
   const { folders, adapterEngine, parsed, selection, ffmpegTools, workspaceRoot, comfy } = plan;
@@ -127,7 +129,7 @@ function buildMusicStageTwoJob(
     ...(lyrics ? { inputs: { lyrics_path: lyrics.path } } : {}),
   };
   if (selection.engine.kind === 'ace_standalone') {
-    base.ace = aceBlock(selection.engine, workspaceRoot, estimates);
+    base.ace = aceBlock(selection.engine, workspaceRoot, tempoKey);
   } else {
     base.comfyui = comfy;
     base.models = {
@@ -202,26 +204,37 @@ async function resolveRenderStageLyrics(
   );
 }
 
+/**
+ * The analysis-derived half of the tempo/key values, cleaned to what the
+ * adapter accepts: a fractional `tempo_bpm` is rounded (it wants an int), and
+ * outside 30-300 it is dropped so the engine decides. The analysed key goes
+ * through the tool's own key parser, so both paths speak the same form; a key
+ * that still does not parse is dropped. `structure` is not a time signature
+ * and the analyzer has no time-signature field, so nothing is read for it.
+ */
 function extractAnalysisEstimates(
   analysis: Awaited<ReturnType<typeof readAnalysis>>,
-  reports: string[],
-): { bpm?: number; keyscale?: string; timesignature?: string } {
-  const estimates: { bpm?: number; keyscale?: string; timesignature?: string } = {};
+): MusicTempoKeyValues {
+  const estimates: MusicTempoKeyValues = {};
   if (typeof analysis.fields['tempo_bpm'] === 'number') {
-    estimates.bpm = analysis.fields['tempo_bpm'];
+    const rounded = Math.round(analysis.fields['tempo_bpm']);
+    if (rounded >= 30 && rounded <= 300) estimates.bpm = rounded;
   }
   if (typeof analysis.fields['key'] === 'string') {
-    estimates.keyscale = analysis.fields['key'];
-  }
-  if (typeof analysis.fields['structure'] === 'string') {
-    estimates.timesignature = analysis.fields['structure'];
-  }
-  if (Object.values(estimates).some((value) => value !== undefined)) {
-    reports.push(
-      'BPM, key and time signature from Music Flamingo are estimates, passed to ACE\u2019s own fields.',
-    );
+    estimates.keyscale = normaliseMusicKey(analysis.fields['key']);
   }
   return estimates;
+}
+
+/** The estimates report line, naming only the fields the analysis really supplied. */
+function analysisTempoKeyReport(estimates: MusicTempoKeyValues): string | undefined {
+  const passed = [
+    ...(estimates.bpm !== undefined ? ['BPM'] : []),
+    ...(estimates.keyscale !== undefined ? ['key'] : []),
+    ...(estimates.timesignature !== undefined ? ['time signature'] : []),
+  ];
+  if (!passed.length) return undefined;
+  return `${passed.join(' and ')} from Music Flamingo ${passed.length === 1 ? 'is' : 'are'} estimates, passed to ACE\u2019s own fields.`;
 }
 
 /** Prepare the final stage from this run's analysis while the lease is held; missing evidence fails closed. */
@@ -244,7 +257,9 @@ async function prepareMusicRenderStage(
     );
   }
   if (lyrics) reports.push(...lyrics.reports);
-  const estimates = extractAnalysisEstimates(analysis, reports);
+  const estimates = extractAnalysisEstimates(analysis);
+  const estimatesLine = analysisTempoKeyReport(estimates);
+  if (estimatesLine) reports.push(estimatesLine);
   reports.push(`Lyrics: ${lyrics?.source ?? 'none: Stable Audio instrumental'}`);
   reports.push(`Caption: ${captionOriginReport(parsed.replicate, selection.engine.kind)}`);
   await writeRunNotes(folders.runDir, reports);

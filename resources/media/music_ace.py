@@ -65,14 +65,22 @@ def _ace_settings(job: dict[str, Any]) -> dict[str, Any]:
     for name in ("thinking", "use_cot_metas", "use_cot_caption", "use_cot_language", "offload_to_cpu", "offload_dit_to_cpu", "instrumental"):
         if not isinstance(value[name], bool):
             raise MediaJobError(f"Job field ace.{name} must be boolean.")
-    for name in ("bpm", "inference_steps", "batch_size", "mp3_bitrate_kbps", "timeout_seconds"):
+    for name in ("inference_steps", "batch_size", "mp3_bitrate_kbps", "timeout_seconds"):
         if isinstance(value[name], bool) or not isinstance(value[name], int) or value[name] <= 0:
             raise MediaJobError(f"Job field ace.{name} must be a positive integer.")
+    bpm = value["bpm"]
+    if bpm is not None and (isinstance(bpm, bool) or not isinstance(bpm, int) or not 30 <= bpm <= 300):
+        raise MediaJobError("Job field ace.bpm must be null or an integer from 30 to 300.")
     if value["batch_size"] != 1:
         raise MediaJobError("ACE-Step adapter supports one output track per job.")
-    for name in ("config_path", "vocal_language", "keyscale", "timesignature"):
+    for name in ("config_path", "vocal_language"):
         if not isinstance(value[name], str) or not value[name].strip():
             raise MediaJobError(f"Job field ace.{name} must be a non-empty string.")
+    for name in ("keyscale", "timesignature"):
+        if not isinstance(value[name], str):
+            raise MediaJobError(f"Job field ace.{name} must be a string; empty means automatic.")
+    if value["timesignature"] and value["timesignature"] not in {"2", "3", "4", "6"}:
+        raise MediaJobError('Job field ace.timesignature must be empty or one of "2", "3", "4", "6".')
     return value
 
 

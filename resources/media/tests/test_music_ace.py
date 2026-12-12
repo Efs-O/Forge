@@ -44,6 +44,36 @@ def test_ace_settings_match_vocal_recipe_and_require_single_flac_output():
         _ace_settings({"ace": bad})
 
 
+def test_ace_settings_allow_automatic_tempo_key_and_time_signature():
+    automatic = _settings()
+    automatic["bpm"] = None
+    automatic["keyscale"] = ""
+    automatic["timesignature"] = ""
+    value = _ace_settings({"ace": automatic})
+    assert value["bpm"] is None
+    assert value["keyscale"] == ""
+    assert value["timesignature"] == ""
+
+
+@pytest.mark.parametrize(
+    "name,bad",
+    [
+        ("bpm", 0),
+        ("bpm", 301),
+        ("bpm", True),
+        ("bpm", "120"),
+        ("timesignature", "5"),
+        ("keyscale", None),
+        ("timesignature", None),
+    ],
+)
+def test_ace_settings_refuse_bad_tempo_key_and_time_signature(name, bad):
+    value = _settings()
+    value[name] = bad
+    with pytest.raises(MediaJobError):
+        _ace_settings({"ace": value})
+
+
 def test_flamingo_settings_require_one_job_and_a_timeout():
     value = {
         "launcher": "C:/Flamingo/Start-DLT.ps1",

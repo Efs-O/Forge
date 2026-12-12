@@ -143,6 +143,17 @@ export interface MediaMusicBlock {
   save_format: string;
 }
 
+/**
+ * What one render knows about tempo, key and time signature, from an explicit
+ * argument or an analysis estimate. A field that stays absent means automatic:
+ * the engine decides.
+ */
+export interface MusicTempoKeyValues {
+  bpm?: number | undefined;
+  keyscale?: string | undefined;
+  timesignature?: string | undefined;
+}
+
 export interface MediaAceBlock {
   root: string;
   python: string;
@@ -151,7 +162,9 @@ export interface MediaAceBlock {
   task_type: string;
   instrumental: boolean;
   vocal_language: string;
-  bpm: number;
+  /** `null` is ACE's own "automatic": the DiT decides from training. */
+  bpm: number | null;
+  /** `""` is automatic, likewise. Never `null` — ACE calls `.strip()` on both. */
   keyscale: string;
   timesignature: string;
   inference_steps: number;
@@ -222,23 +235,25 @@ export function musicBlock(maxSeconds: number): MediaMusicBlock {
 }
 
 /**
- * BPM, key and time signature come from the Flamingo analysis when there is one
- * and stay labelled as estimates in the result (the plan's rule); the adapter
- * requires all three, so an unanalysed render uses plain defaults.
+ * BPM, key and time signature are only ever what the caller actually knows —
+ * an explicit argument or this run's analysis estimate. Anything unknown goes
+ * out as `null` / `""`, which is ACE-Step's own "automatic": Forge never runs
+ * ACE's LM (`thinking` and every `use_cot_*` are off), so there is no
+ * estimation step to invent a value, and no Forge-chosen default either.
  */
 export function aceBlock(
   engine: { root: string; checkpoints: string },
   workspaceRoot: string,
-  estimates: { bpm?: number; keyscale?: string; timesignature?: string },
+  known: MusicTempoKeyValues,
 ): MediaAceBlock {
   const root = absolutePath(engine.root, workspaceRoot);
   return {
     root,
     python: path.join(root, '.venv', 'Scripts', 'python.exe'),
     checkpoints_dir: absolutePath(engine.checkpoints, workspaceRoot),
-    bpm: estimates.bpm ?? 120,
-    keyscale: estimates.keyscale ?? 'B Major',
-    timesignature: estimates.timesignature ?? '4',
+    bpm: known.bpm ?? null,
+    keyscale: known.keyscale ?? '',
+    timesignature: known.timesignature ?? '',
     ...ACE_BLOCK_DEFAULTS,
     timeout_seconds: ACE_TIMEOUT_SECONDS,
   };

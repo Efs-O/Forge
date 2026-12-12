@@ -87,3 +87,18 @@ export function refuseOverlongAceStyle(style: string | undefined): void {
     );
   }
 }
+
+/**
+ * The one key parser, used by the argument path and by analysed values alike:
+ * a note `A`-`G`, an optional `#` or `b`, then the word `major` or `minor`, in
+ * any case and with the space optional. The answer is the engine's own form —
+ * upper-case note letter, one space, lower-case mode (`C minor`, `F# minor`,
+ * `Bb major`) — because the string goes verbatim into the model's conditioning
+ * text and nothing downstream normalises it. `Am` is not a key here: the mode
+ * must be a word. `undefined` means "this is not a key", never a guess.
+ */
+export function normaliseMusicKey(value: string): string | undefined {
+  const match = /^([A-Ga-g])(#|b)?\s*(major|minor)$/iu.exec(value.trim());
+  if (!match) return undefined;
+  return `${match[1].toUpperCase()}${match[2] ?? ''} ${match[3].toLowerCase()}`;
+}
