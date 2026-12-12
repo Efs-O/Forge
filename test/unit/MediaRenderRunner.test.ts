@@ -548,3 +548,32 @@ describe('startMediaRender: the lease is released on every exit path', () => {
     expect(logs.join(' ')).toContain('The next stage was not started');
   });
 });
+
+describe('startMediaRender: the hand-off record says whether a child took over', () => {
+  it('marks the run handed off once the child exists', async () => {
+    const manager = fakeManager();
+    const handoff = { handedOff: false };
+    const started = await startMediaRender(request({ handoff }), depsFor(manager));
+    expect(started.executionId).toBe('exec-1');
+    // The caller that made this run folder may now leave it alone: a child owns
+    // whatever is in it, and its manifest is still to come.
+    expect(handoff.handedOff).toBe(true);
+    manager.resolve();
+    expect(await leaseReleased()).toBe(true);
+  });
+
+  it('leaves the run un-handed-off when the manager refuses to start', async () => {
+    const manager = fakeManager();
+    const view = (manager as { view?: Record<string, unknown> }).view as Record<string, unknown>;
+    view.start = () => {
+      throw new Error('the background manager refused the render');
+    };
+    const handoff = { handedOff: false };
+    await expect(startMediaRender(request({ handoff }), depsFor(manager))).rejects.toThrow(
+      /refused the render/,
+    );
+    // Nothing ran, so the folder the caller set up is the caller's to remove.
+    expect(handoff.handedOff).toBe(false);
+    expect(await leaseReleased()).toBe(true);
+  });
+});

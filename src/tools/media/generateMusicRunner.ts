@@ -31,6 +31,7 @@ import {
 } from './mediaLyrics';
 import {
   startMediaRender,
+  type MediaRenderHandoff,
   type MediaRenderRequest,
   type MediaRenderStart,
 } from './mediaRenderRunner';
@@ -72,6 +73,11 @@ export interface MusicRunPlan {
   comfy: ReturnType<typeof comfyUiBlock>;
   parsed: ParsedMusicArgs;
   context: ToolHandlerContext | undefined;
+  /**
+   * Shared with the render request, so the tool that created this plan can see
+   * whether a stage really started before it decides to delete the run folder.
+   */
+  handoff: MediaRenderHandoff;
 }
 
 export function requireMusicField<T>(value: T | undefined, label: string): T {
@@ -159,7 +165,7 @@ function buildMusicStageRequest(
   stageLabel: string,
   onFinished: ((completion: BackgroundExecutionCompletion) => Promise<void>) | undefined,
 ): MediaRenderRequest {
-  const { media, folders, selection, context } = plan;
+  const { media, folders, selection, context, handoff } = plan;
   const invocation = adapterInvocation(
     deps.adaptersDir,
     media.comfyui.python,
@@ -183,6 +189,7 @@ function buildMusicStageRequest(
     ...(context?.conversationId ? { conversationId: context.conversationId } : {}),
     ...(context?.abortSignal ? { abortSignal: context.abortSignal } : {}),
     ...(onFinished ? { onFinished } : {}),
+    handoff,
   };
 }
 

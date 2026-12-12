@@ -115,24 +115,33 @@ function toolFor(
   starts: Started[],
   onStart?: (id: string) => void,
   gpuProbe?: NonNullable<MediaToolDeps['gpuProbe']>,
-): { tool: RegisteredTool; release: () => void } {
+  options: {
+    /** Stands in for ffprobe reading the source's length. */
+    probeDuration?: NonNullable<MediaToolDeps['probeDuration']>;
+    /** Replaces the fake `background.start` whole, for a start that throws. */
+    start?: BackgroundExecutionManager['start'];
+  } = {},
+): { tool: RegisteredTool; release: () => void; background: BackgroundExecutionManager } {
   const gates: Array<() => void> = [];
   const background = new BackgroundExecutionManager();
-  vi.spyOn(background, 'start').mockImplementation((spec) => {
-    starts.push({
-      command: spec.command,
-      args: spec.args,
-      ...(spec.env ? { env: spec.env } : {}),
-      ...(spec.notifyConversationId ? { notifyConversationId: spec.notifyConversationId } : {}),
-    });
-    gates.push(() => undefined);
-    return {
-      id: `exec-${starts.length}`,
-      status: 'running',
-      pid: 900 + starts.length,
-      startedAt: Date.now(),
-    };
-  });
+  vi.spyOn(background, 'start').mockImplementation(
+    options.start ??
+      ((spec) => {
+        starts.push({
+          command: spec.command,
+          args: spec.args,
+          ...(spec.env ? { env: spec.env } : {}),
+          ...(spec.notifyConversationId ? { notifyConversationId: spec.notifyConversationId } : {}),
+        });
+        gates.push(() => undefined);
+        return {
+          id: `exec-${starts.length}`,
+          status: 'running',
+          pid: 900 + starts.length,
+          startedAt: Date.now(),
+        };
+      }),
+  );
   vi.spyOn(background, 'waitFinished').mockImplementation(
     (id) =>
       new Promise<BackgroundExecutionCompletion>((resolve) => {
@@ -182,10 +191,12 @@ function toolFor(
         }))),
     ffmpegTools: TOOLS,
     log: () => {},
+    ...(options.probeDuration ? { probeDuration: options.probeDuration } : {}),
   };
   void (null as unknown as MediaRenderDeps);
   return {
     tool: makeGenerateMusicTool(deps),
+    background,
     release: () => {
       gates.shift()?.();
     },
@@ -196,6 +207,16 @@ const CONTEXT: ToolHandlerContext = { beforeMutate: () => {}, conversationId: 'c
 
 async function jobOf(starts: Started[], index: number): Promise<Record<string, unknown>> {
   return JSON.parse(await fs.readFile(starts[index].args[1], 'utf8')) as Record<string, unknown>;
+}
+
+/** Every run folder under the configured `media.output_dir/music`, so a leaked one shows as a name. */
+async function musicRunFolders(): Promise<string[]> {
+  try {
+    return await fs.readdir(path.join(root, 'media', 'music'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
 }
 
 describe('generate_music: the lyrics choice routes the engine', () => {
@@ -283,6 +304,9 @@ describe('generate_music: the lyrics choice routes the engine', () => {
       tool.handler({ lyrics: 'none', style: 'Quiet piano.', analyze: false }, CONTEXT),
     ).rejects.toThrow(/only 10[.,]000 MB free.*11[.,]000 MB is required/);
     expect(starts).toHaveLength(0);
+    // The gate now runs before any folder is made, so a refused engine says
+    // nothing about the workspace beyond the refusal itself.
+    expect(await musicRunFolders()).toEqual([]);
     await expect(fs.readFile(path.join(root, 'lease.json'), 'utf8')).rejects.toThrow(/ENOENT/);
   });
 
@@ -520,5 +544,90 @@ describe('generate_music: tempo, key and time signature are real settings', () =
     expect(reports.some((report) => report.includes('Tempo 136 BPM: from the bpm argument.'))).toBe(
       true,
     );
+  });
+});
+
+describe('generate_music: a call that fails setup leaves no run folder behind', () => {
+  it('refuses a source whose length cannot be read, with no folder and no copy', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const source = path.join(root, 'unreadable.mp3');
+    await fs.writeFile(source, 'not really audio', 'utf8');
+    const { tool } = toolFor(media, root, starts, undefined, undefined, {
+      probeDuration: async () => {
+        throw new Error(
+          'media: ffprobe could not read unreadable.mp3 — it may not be an audio or video file.',
+        );
+      },
+    });
+    await expect(
+      tool.handler(
+        { lyrics: 'none', style: 'Quiet piano.', source_audio_path: source, analyze: false },
+        CONTEXT,
+      ),
+    ).rejects.toThrow(/ffprobe could not read unreadable\.mp3/);
+    expect(starts).toHaveLength(0);
+    expect(await musicRunFolders()).toEqual([]);
+  });
+
+  it('refuses a lyrics file that is not there, with no folder left', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    await expect(
+      tool.handler(
+        { lyrics: 'user', lyrics_path: path.join(root, 'absent-lyrics.txt'), style: 'Folk.' },
+        CONTEXT,
+      ),
+    ).rejects.toThrow(/lyrics_path/);
+    expect(starts).toHaveLength(0);
+    expect(await musicRunFolders()).toEqual([]);
+  });
+
+  it('removes the folder it made when the render manager refuses to start', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts, undefined, undefined, {
+      start: () => {
+        throw new Error('the background manager refused the render after spawning');
+      },
+    });
+    await expect(
+      tool.handler({ lyrics: 'none', style: 'Quiet piano.', analyze: false }, CONTEXT),
+    ).rejects.toThrow(/refused the render after spawning/);
+    // A start that throws never returns a child, so the hand-off stays false and
+    // the folder this call created goes with the refusal.
+    expect(await musicRunFolders()).toEqual([]);
+  });
+
+  it('copies a good source into the run folder and still takes its length from it', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const probed: string[] = [];
+    const source = path.join(root, 'song.mp3');
+    await fs.writeFile(source, 'fake mp3 bytes', 'utf8');
+    const { tool } = toolFor(media, root, starts, undefined, undefined, {
+      probeDuration: async (file) => {
+        probed.push(file);
+        return 210;
+      },
+    });
+    const text = (await tool.handler(
+      { lyrics: 'none', style: 'Ambient bed.', source_audio_path: source, analyze: false },
+      CONTEXT,
+    )) as string;
+    expect(text).toContain('length taken from the source (210 s)');
+    // The length is read from the workspace source, which the plain copy measures
+    // identically; the copy is what the job and the run folder carry. The resolved
+    // path may come back in Windows' 8.3 short form, so compare on shape, not text.
+    expect(probed).toHaveLength(1);
+    expect(path.basename(probed[0] ?? '')).toBe('song.mp3');
+    expect(probed[0]?.includes(path.join('input', 'source-audio'))).toBe(false);
+    const [runId] = await musicRunFolders();
+    expect(runId).toBeDefined();
+    const copy = path.join(root, 'media', 'music', runId as string, 'input', 'source-audio.mp3');
+    expect(await fs.readFile(copy, 'utf8')).toBe('fake mp3 bytes');
+    // What the run reports and records is the copy, not the original.
+    expect(text).toContain('source-audio.mp3');
   });
 });

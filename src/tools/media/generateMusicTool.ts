@@ -25,7 +25,12 @@ import {
   MUSIC_TOOL_NAME,
   withMusicEngineEnum,
 } from './generateMusicSchema';
-import { isFileQuiet, prepareRunFolders } from './mediaRun';
+import {
+  isFileQuiet,
+  prepareRunFolders,
+  removeRunFolderAfterFailedSetup,
+  type MediaRunFolders,
+} from './mediaRun';
 import { copyRunInputFile, isSupportedMusicAudioPath } from './mediaInputFiles';
 import { enumArg, pathArg, textArg } from './mediaArgs';
 import { optionalBooleanArg, optionalNumberArg } from '../toolArgs';
@@ -35,7 +40,7 @@ import {
   refuseOverlongAceStyle,
 } from './generateMusicGuards';
 import { replicateModeResult, replicateSourceNote } from './mediaLyrics';
-import type { MediaRenderStart } from './mediaRenderRunner';
+import type { MediaRenderHandoff, MediaRenderStart } from './mediaRenderRunner';
 import {
   createMusicOnFinished,
   explicitTempoKeyResultLine,
@@ -305,43 +310,10 @@ async function runGenerateMusic(
     ? await resolveRealWorkspacePath(parsed.lyricsPathArg, workspaceRoot, { allowMissing: true })
     : undefined;
 
-  const folders = await prepareRunFolders(media, 'music', workspaceRoot);
-  if (sourceAudio) {
-    sourceAudio = await copyRunInputFile(sourceAudio, folders.inputDir, 'source-audio');
-  }
-  const { secondsValue, secondsNotes } = await resolveMusicDuration(
-    deps,
-    media,
-    selection,
-    sourceAudio,
-    ffmpegTools,
-    parsed.seconds,
-  );
-
-  const plan: MusicRunPlan = {
-    workspaceRoot,
-    media,
-    ffmpegTools,
-    selection,
-    adapterEngine: adapterEngineName(selection.engine),
-    folders,
-    sourceAudio,
-    lyricsPathResolved,
-    secondsValue,
-    secondsNotes,
-    timeoutMs: (COMFYUI_STARTUP_TIMEOUT_SECONDS + COMFYUI_JOB_TIMEOUT_SECONDS) * 1_000,
-    comfy: comfyUiBlock(media.comfyui, folders.runDir, workspaceRoot),
-    parsed,
-    context,
-  };
-  const onFinished = createMusicOnFinished(
-    deps,
-    folders,
-    workspaceRoot,
-    ffmpegTools,
-    context?.conversationId,
-  );
-
+  // Both of these need no run folder, and both used to throw after one had been
+  // made: the VRAM gate reads engine config only, and a source the probe cannot
+  // measure is refused before anything is copied. Asking them first is what keeps a
+  // refused call from leaving an orphan folder with just the copied input in it.
   await assertMediaEngineVram(deps, selection.engine, {
     label: `generate_music: engine "${selection.id}"`,
     configKey: `media.music.engines[${selection.index}]`,
@@ -353,9 +325,68 @@ async function runGenerateMusic(
     alternativeMessage: 'another configured music engine or a GPU with enough free VRAM',
   });
 
-  const started = parsed.analyze
-    ? await startMusicAnalysisStage(deps, plan, onFinished)
-    : await startMusicDirectStage(deps, plan, onFinished);
+  // The length comes from the workspace source. `copyRunInputFile` below is a plain
+  // `fs.copyFile`, so the copy measures the same thing, and reading the original
+  // first means a probe refusal costs no folder and no copy.
+  const { secondsValue, secondsNotes } = await resolveMusicDuration(
+    deps,
+    media,
+    selection,
+    sourceAudio,
+    ffmpegTools,
+    parsed.seconds,
+  );
 
+  // From here a run folder exists, so every throw has to answer for it. The hand-off
+  // flag says whether a render child really took over, which is the only thing that
+  // makes a folder worth keeping.
+  const handoff: MediaRenderHandoff = { handedOff: false };
+  let folders: MediaRunFolders | undefined;
+  let plan: MusicRunPlan;
+  let started: MediaRenderStart;
+  try {
+    folders = await prepareRunFolders(media, 'music', workspaceRoot);
+    if (sourceAudio) {
+      // Still copied, and the job, the result text and `media_job.py` all name the
+      // copy: the run folder has to stay self-contained.
+      sourceAudio = await copyRunInputFile(sourceAudio, folders.inputDir, 'source-audio');
+    }
+    plan = {
+      workspaceRoot,
+      media,
+      ffmpegTools,
+      selection,
+      adapterEngine: adapterEngineName(selection.engine),
+      folders,
+      sourceAudio,
+      lyricsPathResolved,
+      secondsValue,
+      secondsNotes,
+      timeoutMs: (COMFYUI_STARTUP_TIMEOUT_SECONDS + COMFYUI_JOB_TIMEOUT_SECONDS) * 1_000,
+      comfy: comfyUiBlock(media.comfyui, folders.runDir, workspaceRoot),
+      parsed,
+      context,
+      handoff,
+    };
+    const onFinished = createMusicOnFinished(
+      deps,
+      folders,
+      workspaceRoot,
+      ffmpegTools,
+      context?.conversationId,
+    );
+    started = parsed.analyze
+      ? await startMusicAnalysisStage(deps, plan, onFinished)
+      : await startMusicDirectStage(deps, plan, onFinished);
+  } catch (error) {
+    // Setup failed while nothing was running — a lyrics file that turned out to be
+    // missing, an engine that takes none, a job file that could not be written — so
+    // the folder this call made goes and the original error is rethrown unchanged.
+    // A child that started owns its folder: its manifest and outputs live there.
+    if (folders && !handoff.handedOff) await removeRunFolderAfterFailedSetup(folders.runDir);
+    throw error;
+  }
+  // Outside the catch on purpose: the render is running, and a formatting fault must
+  // not delete the folder a live child is writing into.
   return formatMusicResult(plan, started);
 }

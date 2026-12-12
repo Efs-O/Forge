@@ -42,6 +42,19 @@ export interface MediaRenderRequest {
   abortSignal?: AbortSignal;
   /** Runs once the final child is terminal, even if its exit notice was observed early. */
   onFinished?: (completion: BackgroundExecutionCompletion) => Promise<void>;
+  /**
+   * The caller's own record of whether this request became a running child.
+   * `spawnStage` sets it the instant `background.start` returns, and nothing else
+   * writes it, so a caller whose setup threw can tell "nothing is running, this run
+   * folder is mine to remove" from "a render child holds the GPU, the folder stays
+   * for its manifest". Explicit hand-off: never inferred from the error.
+   */
+  handoff?: MediaRenderHandoff;
+}
+
+/** The hand-off record: one boolean, written once, by `spawnStage` alone. */
+export interface MediaRenderHandoff {
+  handedOff: boolean;
 }
 
 export interface MediaRenderDeps {
@@ -148,6 +161,10 @@ async function spawnStage(
         }
       : {}),
   });
+  // From this line the render child exists and owns its run folder. A caller
+  // catching a setup failure has to leave that folder alone from here on, whatever
+  // the error says, so the hand-off is recorded before anything else can throw.
+  if (req.handoff) req.handoff.handedOff = true;
   if (started.pid !== undefined) {
     try {
       const startTime = await (deps.lookupProcessStartTime ?? defaultLookupProcessStartTime)(

@@ -2,6 +2,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { writeFileAtomic } from '../../util/atomicWrite';
+import { getLogger } from '../../util/logger';
 import { randomBytes } from 'crypto';
 
 /** The adapter's own run-id rule (`media_job._RUN_ID`). */
@@ -48,6 +49,24 @@ export async function prepareRunFolders(
   await fs.mkdir(path.join(runDir, 'user'), { recursive: true });
   await fs.mkdir(path.join(runDir, 'logs'), { recursive: true });
   return folders;
+}
+
+/**
+ * Remove a run folder this call created, for the one case that asks for it: setup
+ * threw before any render child existed, so the folder holds nothing a user would
+ * want and no manifest will ever describe it. A removal that fails is logged, never
+ * thrown — the caller is already reporting the real failure, and losing that message
+ * to a locked file would be worse than leaving an empty folder.
+ */
+export async function removeRunFolderAfterFailedSetup(runDir: string): Promise<void> {
+  try {
+    await fs.rm(runDir, { recursive: true, force: true });
+  } catch (error) {
+    getLogger().warn(
+      `[media] The run folder ${runDir} could not be removed after setup failed: ` +
+        `${error instanceof Error ? error.message : String(error)}.`,
+    );
+  }
 }
 
 /**
