@@ -291,5 +291,19 @@
       }
     ],
     "general": []
+  },
+  {
+    "concern": "pipeline-skill-pointer",
+    "source": {
+      "file": "src/agentMesh/bus/agentNote.md",
+      "heading": "## Forge"
+    },
+    "copies": [],
+    "general": [
+      {
+        "file": "resources/instructions/FORGE.starter.md",
+        "anchor": "For a whole feature, refactor, multi-file fix or release, `load_skill forge-feature-pipeline`"
+      }
+    ]
   }
 ]

@@ -121,7 +121,13 @@ describe('ensureForgeInstructionsFile', () => {
     // instructions are constraints not a code read, keep dependencies minimal, and
     // read a model's cost before loading another one. Cap 10,841 keeps the same 75
     // bytes of slack.
-    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(10841);
+    // 2026-12-12: 10,863 bytes. One Skills line: for a whole feature, refactor,
+    // multi-file fix or release, `load_skill forge-feature-pipeline`. The skill used
+    // to be CLI-only, so a chat planning a feature never saw the nine stages it is
+    // supposed to work; the `<skills>` catalog covers a default install, but a
+    // catalog cut at the char cap left a chat with no pointer, and `load_skill` by
+    // name still finds a discovered skill. Cap 10,938 keeps the same 75 bytes.
+    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(10938);
   });
 
   it('carries the review items that took this repo to 0.8% failed calls', () => {

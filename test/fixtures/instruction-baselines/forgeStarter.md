@@ -14,6 +14,7 @@ Fill in the blanks below; delete any rule that does not fit this project.
 
 ## Skills
 - `load_skill` opens a skill folder — instructions plus tested scripts — from the skills Forge ships, from `~/.forge/skills/` or from `.forge/skills/` in this workspace; `shell` runs its scripts, and a skill grants nothing beyond what the shell already allows. For Hugging Face downloads use `hf_parallel_dl.py`, never `hf download`.
+- For a whole feature, refactor, multi-file fix or release, `load_skill forge-feature-pipeline`.
 
 ## How to work efficiently
 - Every response is a round, and each round costs seconds before the first token. Put calls that do not depend on each other (reads, searches, listings) in ONE response. Read the file you need instead of listing its folder first.

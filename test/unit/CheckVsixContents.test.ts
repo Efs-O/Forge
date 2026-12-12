@@ -44,9 +44,13 @@ const todaysFiles = [
   'resources/skills/ace-stable-audio-music/SKILL.md',
   'resources/skills/forge-board/SKILL.md',
   'resources/skills/forge-board/references/BOARD_PROTOCOL.md',
+  'resources/skills/forge-feature-pipeline/SKILL.md',
+  'resources/skills/forge-feature-pipeline/references/PIPELINE.md',
   'resources/agent-skills/forge-agent-bus/SKILL.md',
   'resources/agent-skills/forge-board/SKILL.md',
   'resources/agent-skills/forge-board/BOARD_PROTOCOL.md',
+  'resources/agent-skills/forge-feature-pipeline/SKILL.md',
+  'resources/agent-skills/forge-feature-pipeline/PIPELINE.md',
   'resources/tips/CODING_TIPS.md',
   'resources/instructions/FORGE.starter.md',
 ];

@@ -22,7 +22,10 @@ const root = path.resolve(__dirname, '..', '..');
 
 const LOCAL_AGENTS = 'resources/agent-skills/forge-local-agents/SKILL.md';
 const BUS_SKILL = 'resources/agent-skills/forge-agent-bus/SKILL.md';
-const PIPELINE_SKILL = 'resources/agent-skills/forge-feature-pipeline/SKILL.md';
+// The nine stages moved out of the CLI manifest into `PIPELINE.md` beside it, so the
+// manifest could carry CLI verbs and a Forge chat could read the same rules: the
+// lesson anchors below are stage text, so they read the body.
+const PIPELINE_BODY = 'resources/agent-skills/forge-feature-pipeline/PIPELINE.md';
 const STARTER = 'resources/instructions/FORGE.starter.md';
 
 /** One lesson, the file that carries it, and the phrase that proves it is there. */
@@ -148,13 +151,13 @@ const PLAN_PINS: Pin[] = [
 
 /** Lessons the map report marked NEW (no plan row) that this lane shipped. */
 const MAP_PINS: Pin[] = [
-  { row: 'map139', file: PIPELINE_SKILL, phrase: 'amended or folded into it' },
-  { row: 'map142', file: PIPELINE_SKILL, phrase: 'names your machine to every reader' },
-  { row: 'map307', file: PIPELINE_SKILL, phrase: 'cancels the sibling jobs' },
-  { row: 'map458', file: PIPELINE_SKILL, phrase: 'after the last fix of the batch' },
+  { row: 'map139', file: PIPELINE_BODY, phrase: 'amended or folded into it' },
+  { row: 'map142', file: PIPELINE_BODY, phrase: 'names your machine to every reader' },
+  { row: 'map307', file: PIPELINE_BODY, phrase: 'cancels the sibling jobs' },
+  { row: 'map458', file: PIPELINE_BODY, phrase: 'after the last fix of the batch' },
   {
     row: 'map479',
-    file: PIPELINE_SKILL,
+    file: PIPELINE_BODY,
     phrase: 'use the feature once for real before the tag is pushed',
   },
   {
