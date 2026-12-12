@@ -123,6 +123,12 @@ export interface BackgroundExecutionStartOptions {
    * uses it to mark that folder taken over: `start` can still throw after the
    * spawn, and its cleanup kill reports nothing, so this is the only signal that
    * a process — not just a request — was made.
+   *
+   * Synchronous, and never `async`: `start` does not await it, so a returned
+   * promise would be neither awaited nor logged and its work would land after the
+   * cleanup had already run. A hook that throws is answered like any other
+   * post-spawn throw — the child is killed, the record dropped, and the caller's
+   * own error rethrown.
    */
   onSpawned?: (pid: number | undefined) => void;
 }

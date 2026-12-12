@@ -165,15 +165,17 @@ export class BackgroundExecutionManager {
   }
 
   /**
-   * A throw after the spawn — the job keeper refusing the child, a registry or
-   * handler that refused it — used to leave that child running with nobody owning
-   * it. The media render path caught the error, released its GPU lease and
-   * rethrew, so the orphan kept its VRAM while the next render thought the cards
+   * A throw after the spawn — the caller's `onSpawned` hook refusing the child, the
+   * job-keeper step, or the handler attaches — used to leave that child running with
+   * nobody owning it. The media render path caught the error, released its GPU lease
+   * and rethrew, so the orphan kept its VRAM while the next render thought the cards
    * were free; and the map entry it left behind was never reaped, because
-   * `pruneFinished` and `removeOldestFinished` only take finished jobs, so one of
-   * the 32 slots was lost for good. Kill the tree exactly as `stop` does, drop
-   * every trace of the record, and let the caller's own error stand. The ledger
-   * record is written last in `start`, so there is nothing to remove there.
+   * `pruneFinished` and `removeOldestFinished` only take finished jobs, so one of the
+   * 32 slots was lost for good. Kill the tree exactly as `stop` does, drop every trace
+   * of the record, and let the caller's own error stand. The ledger record is written
+   * last in `start`, so there is nothing to remove there. The timeout guard is there so
+   * this cleanup does not depend on the order of the steps in `start`: whichever one
+   * threw, an armed timer is cleared and one that was never armed is nothing to do.
    */
   private abandonFailedStart(execution: BackgroundExecution): void {
     if (execution.timeoutTimer) {
