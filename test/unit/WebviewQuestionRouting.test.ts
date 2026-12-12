@@ -24,6 +24,30 @@ function makeActions(overrides: Partial<WebviewActions> = {}): WebviewActions {
   return { ...defaults, ...overrides } as unknown as WebviewActions;
 }
 
+describe('webviewReady screen report (phase 3b)', () => {
+  it('passes the reported screen size to setBrowserScreen', () => {
+    const setBrowserScreen = vi.fn();
+    const actions = makeActions({ setBrowserScreen });
+
+    routeWebviewMessage(actions, {
+      type: 'webviewReady',
+      screen: { width: 1536, height: 864 },
+    });
+
+    expect(setBrowserScreen).toHaveBeenCalledWith({ width: 1536, height: 864 });
+  });
+
+  it('routes webviewReady without a screen and never calls setBrowserScreen', () => {
+    const setBrowserScreen = vi.fn();
+    const actions = makeActions({ setBrowserScreen });
+
+    routeWebviewMessage(actions, { type: 'webviewReady' });
+
+    expect(setBrowserScreen).not.toHaveBeenCalled();
+    expect(actions.postModels).toHaveBeenCalled();
+  });
+});
+
 describe('question messages from the sidebar', () => {
   it('reposts pending questions before the pending approval on webviewReady', () => {
     const question: UserQuestionRequestEvent = {

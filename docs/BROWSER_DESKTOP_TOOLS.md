@@ -19,6 +19,7 @@ permissions:
 browser:
   channel: chrome # chrome, msedge, or chromium
   headless: false
+  viewport: { width: 1920, height: 1080 } # CSS px; browser_open width/height override it per session
   allowed_origins:
     - https://example.com
 ```
@@ -40,6 +41,14 @@ Forge does not download a browser automatically. The `chromium` channel is for
 a manually installed/downloaded Chromium build; install and configure that
 yourself before selecting it. If the selected channel is unavailable, Forge
 reports the problem rather than silently switching to a different browser.
+
+Every `browser_open` result ends with the viewport the session is in and the
+screen size the sidebar reported, for example ` Viewport 1920×1080; screen
+1536×864 (CSS px, as the sidebar reports it).` Until a sidebar has reported a
+size it says `screen size unknown`. To fit the viewport to that screen, pass
+`width` and `height` (CSS px) to `browser_open` — both together or neither; on
+an already open session they resize every tab and later tabs inherit the size,
+and at launch they override `browser.viewport` for that session.
 
 ## Screenshots, coordinates, and DPI
 

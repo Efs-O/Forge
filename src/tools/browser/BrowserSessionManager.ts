@@ -83,6 +83,8 @@ export class BrowserSessionManager {
    * to. Cleared back to the default with the rest of the session.
    */
   private sessionViewport: ViewportSize = DEFAULT_BROWSER_VIEWPORT;
+  /** The screen size the sidebar reported on its mount; null until the first report. */
+  private screen: { width: number; height: number } | null = null;
 
   constructor(preApprovedOrigins: readonly string[] = []) {
     this.preApprovedOrigins = new Set(preApprovedOrigins);
@@ -100,6 +102,25 @@ export class BrowserSessionManager {
   /** Record an origin as approved after a successful action on it. */
   markOriginApproved(origin: string): void {
     this.approvedOrigins.add(origin);
+  }
+
+  /**
+   * The screen size the sidebar last reported, or null when no sidebar has
+   * reported one yet. Memory only: it is replaced on each mount and gone with
+   * the extension host.
+   */
+  screenSize(): { width: number; height: number } | null {
+    return this.screen;
+  }
+
+  /** Store the screen size the sidebar reports on its `webviewReady`. */
+  setScreenSize(screen: { width: number; height: number }): void {
+    this.screen = { ...screen };
+  }
+
+  /** The size this session's tabs have now: the coordinate-check and scroll fallback. */
+  sessionViewportSize(): ViewportSize {
+    return { ...this.sessionViewport };
   }
 
   /**
@@ -298,6 +319,30 @@ export class BrowserSessionManager {
     }
     if (url) await this.guardClosed(() => page.goto(url, { waitUntil: 'load', timeout: 30000 }));
     return this.tabInfo(page);
+  }
+
+  /**
+   * Resize the session: remember the size so tabs opened later take it, and
+   * resize every page. Tries every page — one refusal does not stop the rest —
+   * then reports the failures together with the first message, never silently.
+   */
+  async setViewport(size: ViewportSize): Promise<void> {
+    if (!this.context) throw this.sessionLostError();
+    this.sessionViewport = { ...size };
+    const failed: Array<{ id: string; message: string }> = [];
+    for (const [page, id] of this.tabIds) {
+      try {
+        await page.setViewportSize({ ...size });
+      } catch (err) {
+        failed.push({ id, message: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    if (failed.length > 0) {
+      const ids = failed.map((tab) => tab.id).join(', ');
+      throw new Error(
+        `browser_open: could not resize tab(s) ${ids}: ${failed[0]?.message ?? 'unknown error'}`,
+      );
+    }
   }
 
   async tabs(): Promise<BrowserTab[]> {

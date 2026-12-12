@@ -22,6 +22,7 @@ import { postActivityViewSetting } from './activityViewSetting';
 import type { WebviewActions } from './webviewMessageRouter';
 import { runInWorkFolder } from '../util/workFolderScope';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { getBrowserSessionManager } from '../tools/browser/BrowserSessionManager';
 
 /** Everything the webview actions close over — the provider's internals, by reference. */
 export interface ProviderWebviewCapabilities {
@@ -180,5 +181,10 @@ export function createProviderWebviewActions(caps: ProviderWebviewCapabilities):
     // `null` is a reset: the key is deleted, so the default size returns. The
     // store itself is `HistoryPanelSize.ts`'s, including its Zod bounds check.
     historyPanelSize: (size) => storeHistoryPanelSize(caps.globalState(), size),
+    // Singleton order is safe: the tool factory creates the browser manager
+    // before this provider is registered, so it exists by the first webviewReady.
+    setBrowserScreen: (screen) => {
+      getBrowserSessionManager().setScreenSize(screen);
+    },
   };
 }

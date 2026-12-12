@@ -131,7 +131,12 @@ export const webviewToHostSchema = z.union([
       tellId: z.string().exactOptional(),
     }),
     z.object({ type: z.literal('switchModel'), name: z.string().nullable() }),
-    z.object({ type: z.literal('webviewReady') }),
+    z.object({
+      type: z.literal('webviewReady'),
+      screen: z
+        .object({ width: z.number().int().positive(), height: z.number().int().positive() })
+        .exactOptional(),
+    }),
     z.object({ type: z.literal('queuedConversationIds'), ids: z.array(z.string()) }),
     z.object({ type: z.literal('draftBearingConversationIds'), ids: z.array(z.string()) }),
     z.object({

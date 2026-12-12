@@ -380,6 +380,8 @@ interface SwitchModelMsg {
 }
 interface WebviewReadyMsg {
   type: 'webviewReady';
+  /** The available screen size, reported on mount so browser tools can size the viewport. */
+  screen?: { width: number; height: number };
 }
 interface QueuedConversationIdsMsg {
   type: 'queuedConversationIds';

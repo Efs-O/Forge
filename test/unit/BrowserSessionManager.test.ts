@@ -371,6 +371,94 @@ describe('BrowserSessionManager viewport defaults', () => {
   });
 });
 
+describe('BrowserSessionManager screen size and setViewport', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // Phase 3b: the screen size is memory only, stored on the singleton for the
+  // tools to report, null until the sidebar reports one.
+  it('stores the screen size the sidebar reports, null before the first report', () => {
+    const manager = new BrowserSessionManager();
+
+    expect(manager.screenSize()).toBeNull();
+    manager.setScreenSize({ width: 1536, height: 864 });
+    expect(manager.screenSize()).toEqual({ width: 1536, height: 864 });
+  });
+
+  // Phase 3a left the "new tab takes the session size" branch untested; it is
+  // the reason `setViewport` stores the size instead of only resizing.
+  it('resizes every page and gives later tabs the new size', async () => {
+    const pageOne = {
+      on: vi.fn(),
+      url: () => 'https://a.test/',
+      title: async () => 'A',
+      setViewportSize: vi.fn(async () => undefined),
+    };
+    const pageTwo = {
+      on: vi.fn(),
+      url: () => 'https://b.test/',
+      title: async () => 'B',
+      setViewportSize: vi.fn(async () => undefined),
+    };
+    const context = { ...launchFakeContext().context, pages: () => [pageOne, pageTwo] };
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
+
+    await manager.setViewport({ width: 1280, height: 720 });
+
+    expect(pageOne.setViewportSize).toHaveBeenCalledWith({ width: 1280, height: 720 });
+    expect(pageTwo.setViewportSize).toHaveBeenCalledWith({ width: 1280, height: 720 });
+
+    const fresh = {
+      on: vi.fn(),
+      url: () => 'about:blank' as const,
+      title: async () => '',
+      setViewportSize: vi.fn(async () => undefined),
+    };
+    context.newPage.mockResolvedValue(fresh);
+    await manager.newPage();
+    expect(fresh.setViewportSize).toHaveBeenCalledWith({ width: 1280, height: 720 });
+    await manager.close();
+  });
+
+  // One refusing page must not stop the others; the failures are reported
+  // together with the first message, never silently.
+  it('tries every page and reports the refusals together', async () => {
+    const pageOne = {
+      on: vi.fn(),
+      url: () => 'https://a.test/',
+      title: async () => 'A',
+      setViewportSize: vi.fn(async () => undefined),
+    };
+    const pageTwo = {
+      on: vi.fn(),
+      url: () => 'https://b.test/',
+      title: async () => 'B',
+      setViewportSize: vi.fn(async () => {
+        throw new Error('boom');
+      }),
+    };
+    const context = { ...launchFakeContext().context, pages: () => [pageOne, pageTwo] };
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({
+      channel: 'chrome',
+      headless: true,
+      viewport: DEFAULT_BROWSER_VIEWPORT,
+    });
+
+    const err = await capturedError(manager.setViewport({ width: 1280, height: 720 }));
+
+    expect(err.message).toBe('browser_open: could not resize tab(s) t2: boom');
+    expect(pageOne.setViewportSize).toHaveBeenCalledWith({ width: 1280, height: 720 });
+    await manager.close();
+  });
+});
+
 describe('BrowserSessionManager context-loss recovery', () => {
   afterEach(() => vi.restoreAllMocks());
 

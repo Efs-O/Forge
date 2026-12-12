@@ -11,6 +11,7 @@ import {
 } from './BrowserSessionManager';
 import { makeBrowserActionTools } from './browserActionTools';
 import { tabLabel, type BrowserToolContext } from './browserToolHelpers';
+import type { ViewportSize } from './browserActionGuards';
 
 /** Re-exports shared browser helpers for existing tool, test, and mock import sites; their implementation lives in `browserToolHelpers.ts` to keep dependencies one-way. */
 export { visionRefusal } from './browserToolHelpers';
@@ -117,6 +118,34 @@ function browserTabsText(tabs: BrowserTab[]): string {
   );
 }
 
+/**
+ * The `width`/`height` args as a viewport, or undefined when neither is given.
+ * One alone is refused: a size with only one half is never what was meant.
+ */
+function viewportArgs(args: Record<string, unknown>): ViewportSize | undefined {
+  const width = args['width'];
+  const height = args['height'];
+  if (typeof width !== 'number' && typeof height !== 'number') return undefined;
+  if (typeof width !== 'number' || typeof height !== 'number') {
+    throw new Error('browser_open: give width and height together.');
+  }
+  return { width, height };
+}
+
+/**
+ * The size line every `browser_open` result ends with: the viewport the call
+ * left the session with, and the screen size the sidebar reported (unknown
+ * until one has).
+ */
+function viewportLine(
+  size: ViewportSize,
+  screen: { width: number; height: number } | null,
+): string {
+  return screen === null
+    ? ` Viewport ${size.width}×${size.height}; screen size unknown.`
+    : ` Viewport ${size.width}×${size.height}; screen ${screen.width}×${screen.height} (CSS px, as the sidebar reports it).`;
+}
+
 /** `browser_open`: start the session on the configured system browser, in a fresh ephemeral profile, or, on one already open, send its active tab to the URL (open a first tab when it has none) and report the tabs. */
 function makeBrowserOpenTool(ctx: BrowserToolContext): RegisteredTool {
   const { mgr } = ctx;
@@ -130,11 +159,26 @@ function makeBrowserOpenTool(ctx: BrowserToolContext): RegisteredTool {
           "(Chrome/Edge), in a fresh ephemeral profile — never the user's Chrome. " +
           'Optionally open a URL. If a session is already open, opens the URL in its active tab ' +
           '(or a new tab when none is open), or returns its tabs when no URL is given. ' +
+          'Pass width and height (CSS px) to size the viewport, e.g. to fit the screen size this tool reports. ' +
           'This is the only way to start; call browser_close to end it.',
         parameters: {
           type: 'object',
           properties: {
             url: { type: 'string', description: 'Optional URL to open in the first tab.' },
+            width: {
+              type: 'integer',
+              minimum: 320,
+              maximum: 3840,
+              description:
+                'Viewport width in CSS px. Default browser.viewport (1920). On an open session it resizes every tab.',
+            },
+            height: {
+              type: 'integer',
+              minimum: 240,
+              maximum: 2160,
+              description:
+                'Viewport height in CSS px. Default browser.viewport (1080). On an open session it resizes every tab.',
+            },
           },
           additionalProperties: false,
         },
@@ -150,16 +194,23 @@ function makeBrowserOpenTool(ctx: BrowserToolContext): RegisteredTool {
     approval: ctx.originApproval,
     handler: async (args, toolCtx) => {
       const url = ctx.str(args, 'url');
+      const size = viewportArgs(args);
       if (!mgr.isLaunched()) {
         await launchOrAbort(
           mgr,
-          { channel: ctx.channel(), headless: ctx.headless(), viewport: ctx.viewport() },
+          { channel: ctx.channel(), headless: ctx.headless(), viewport: size ?? ctx.viewport() },
           toolCtx?.abortSignal,
         );
         const tab = await mgr.newPage(url);
         if (url) ctx.markUrlOrigin(url);
-        return browserReadyText(ctx.channel(), tab);
+        return (
+          browserReadyText(ctx.channel(), tab) +
+          viewportLine(mgr.sessionViewportSize(), mgr.screenSize())
+        );
       }
+      // A size on an open session resizes every tab now and is remembered for
+      // tabs opened later; the call leaves no half-sized session.
+      if (size) await mgr.setViewport(size);
       const tabs = await mgr.tabs();
       if (tabs.length === 0) {
         // A session can be alive with nothing to drive: every tab closed (by
@@ -168,14 +219,20 @@ function makeBrowserOpenTool(ctx: BrowserToolContext): RegisteredTool {
         // way to ask for a tab, so `browser_open` opens one here.
         const tab = await mgr.newPage(url);
         if (url) ctx.markUrlOrigin(url);
-        return browserReadyText(ctx.channel(), tab);
+        return (
+          browserReadyText(ctx.channel(), tab) +
+          viewportLine(mgr.sessionViewportSize(), mgr.screenSize())
+        );
       }
       if (url) {
         const tab = await mgr.navigate(undefined, url);
         ctx.markUrlOrigin(url);
-        return `Navigated ${tabLabel(tab)} to ${tab.url}. ${browserTabsText(await mgr.tabs())}`;
+        return (
+          `Navigated ${tabLabel(tab)} to ${tab.url}. ${browserTabsText(await mgr.tabs())}` +
+          viewportLine(mgr.sessionViewportSize(), mgr.screenSize())
+        );
       }
-      return browserTabsText(tabs);
+      return browserTabsText(tabs) + viewportLine(mgr.sessionViewportSize(), mgr.screenSize());
     },
   };
 }

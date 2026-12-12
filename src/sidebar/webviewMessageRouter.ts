@@ -100,9 +100,15 @@ export interface WebviewActions {
   sessionSearchClosed: (panelId: number) => void;
   /** The panel was dragged, keyed or reset: remember the size, or forget it. */
   historyPanelSize: (size: HistoryPanelSize | null) => void;
+  /**
+   * The screen size the webview reported on its mount: the browser tools size
+   * the viewport from it and report it. Absent on older webviews, which the
+   * router simply does not pass on.
+   */
+  setBrowserScreen: (screen: { width: number; height: number }) => void;
 }
 
-function handleWebviewReady(actions: WebviewActions): void {
+function handleWebviewReady(actions: WebviewActions, msg: WebviewToHost): void {
   actions.postModels();
   const activityViewNotice = actions.postActivityView();
   actions.postSessionSync();
@@ -130,12 +136,17 @@ function handleWebviewReady(actions: WebviewActions): void {
   }
   const approval = actions.pendingApproval();
   if (approval) actions.post(buildApprovalRequestMessage(approval));
+  // Only when the webview reported one: an older webview sends none, and the
+  // browser tools then keep answering "screen size unknown" until one does.
+  if (msg.type === 'webviewReady' && msg.screen !== undefined) {
+    actions.setBrowserScreen(msg.screen);
+  }
 }
 
 function routeLifecycleAndPanelMessage(actions: WebviewActions, msg: WebviewToHost): boolean {
   switch (msg.type) {
     case 'webviewReady':
-      handleWebviewReady(actions);
+      handleWebviewReady(actions, msg);
       return true;
     case 'queuedConversationIds':
       actions.queuedConversationIds(msg.ids);

@@ -44,7 +44,12 @@ function useHostMessageListener(options: HostMessageListenerOptions): void {
       processHostMessage(event.data, options);
     }
     window.addEventListener('message', handler);
-    vscode.postMessage({ type: 'webviewReady' });
+    vscode.postMessage({
+      type: 'webviewReady',
+      // The screen size the browser tools report; the host keeps it until the
+      // next mount replaces it.
+      screen: { width: window.screen.availWidth, height: window.screen.availHeight },
+    });
     return () => window.removeEventListener('message', handler);
   }, []);
 }

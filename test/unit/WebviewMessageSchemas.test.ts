@@ -71,6 +71,10 @@ const SIDEBAR_SAMPLES: { label: string; message: WebviewToHost }[] = [
   { label: 'switchModel to none', message: { type: 'switchModel', name: null } },
   { label: 'webviewReady', message: { type: 'webviewReady' } },
   {
+    label: 'webviewReady with screen',
+    message: { type: 'webviewReady', screen: { width: 1536, height: 864 } },
+  },
+  {
     label: 'queuedConversationIds',
     message: { type: 'queuedConversationIds', ids: ['c-1', 'c-2'] },
   },
@@ -264,6 +268,8 @@ describe('webview → host message schemas refuse what is not a message', () => 
     'send',
     { text: 'no type at all' },
     { type: 'send', text: 'hi', attachments: [{ name: 'a.png' }] },
+    { type: 'webviewReady', screen: { width: 0, height: 864 } },
+    { type: 'webviewReady', screen: { width: 1536.5, height: 864 } },
   ];
   for (const raw of refused) {
     it(`refuses ${JSON.stringify(raw)}`, () => {
