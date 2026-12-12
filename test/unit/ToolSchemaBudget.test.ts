@@ -331,9 +331,11 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // 2026-12-12: 69,995 (+209) after `ask_agent` said to call it directly when the user names
 // only an agent, and to list targets first only for a model, effort, session or a fresh
 // session. 605 chars of headroom left under the 70,600 ceiling.
-// 2026-12-12: 70,056 (+61) after send_file named all six self-delivering tools and the two
-// media tools said the finished track or clip reaches the remote chat on its own, so models
-// stop sending the same file twice. 544 chars of headroom left under the 70,600 ceiling.
+// 2026-12-12: 70,056 (+61) after send_file named all six self-delivering tools, so models stop
+// sending the same file twice. All +61 is send_file: the generate_music and generate_video
+// delivery sentences added the same round are NOT in this count, because maximalConfig() in
+// test/support/maximalToolRegistry.ts has no media block and those tools never enter the
+// measured registry. 544 chars of headroom left under the 70,600 ceiling.
 const MEASURED_CHARS = 70_056;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.

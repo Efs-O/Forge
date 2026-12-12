@@ -24,7 +24,8 @@ export const MUSIC_DEFINITION = {
       'removed sentence is reported. The render starts in the ' +
       'background and this call returns the run id, the run folder and what it will do; the chat is ' +
       'woken with the run manifest when it ends. When the render completes, the finished track is ' +
-      'sent to the remote chat watching this conversation automatically; do not also send_file it.',
+      'queued to the remote chat watching this conversation, within the per-turn file limit; do ' +
+      'not also send_file it.',
     parameters: {
       type: 'object',
       properties: {
