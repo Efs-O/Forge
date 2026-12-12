@@ -128,6 +128,15 @@ describe('media tool schemas: strict, structured, no blob argument', () => {
     }
     // The caption is where a model would otherwise hide a tempo it never sent.
     expect(properties.style.description).toContain('send bpm, key and time_signature for those');
+    // 2026-12-12: the sentence used to claim a tempo or key written in the caption
+    // "does not set the engine's own settings". That is true only of an engine that
+    // has settings of its own; an instrumental engine's prompt IS this caption, so
+    // the wording now says which arguments set them and what such an engine does.
+    expect(properties.style.description).toContain('is description, not a setting');
+    expect(properties.style.description).toContain(
+      'an engine without settings of its own gets them appended to this caption',
+    );
+    expect(properties.style.description).not.toContain('does not set the engine');
   });
 
   it('offers only the configured engine ids when a conversation reads the schema', () => {
