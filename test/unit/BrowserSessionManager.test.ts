@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as os from 'os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ launchPersistentContext: vi.fn() }));
@@ -16,13 +18,56 @@ import { BrowserSessionManager } from '../../src/tools/browser/BrowserSessionMan
  * from and the `close()` that removes the profile.
  */
 function launchFakeContext() {
+  const handlers = new Map<string, Array<() => void>>();
   const context = {
-    on: vi.fn(),
+    on: vi.fn((event: string, handler: () => void) => {
+      const list = handlers.get(event) ?? [];
+      list.push(handler);
+      handlers.set(event, list);
+    }),
+    /** Fire the listeners `launch()` subscribed, so `close` can be emitted. */
+    emit(event: string): void {
+      for (const handler of handlers.get(event) ?? []) handler();
+    },
     pages: () => [],
+    newPage: vi.fn(async () => ({
+      on: vi.fn(),
+      url: () => 'about:blank',
+      title: async () => '',
+    })),
     close: vi.fn(async () => undefined),
     browser: () => ({ version: () => 'test-browser' }),
   };
   return { context };
+}
+
+/** The exact loss text the plan pins; kept here as an independent pin. */
+const CONNECTION_LOST_TEXT =
+  'browser session ended (the Chrome connection closed). Call browser_open to start a new one; ' +
+  'if the old Chrome window is still open, close it by hand — Forge can no longer drive it.';
+
+/** Await a promise that must reject, and hand back its error for `toBe` checks. */
+async function capturedError(promise: Promise<unknown>): Promise<Error> {
+  try {
+    await promise;
+  } catch (err) {
+    return err instanceof Error ? err : new Error(String(err));
+  }
+  throw new Error('expected the call to reject');
+}
+
+/**
+ * A lost context cleans its throwaway profile with a detached `session.close()`;
+ * wait for the dir to be gone, or the temp guard reports a leak at teardown.
+ */
+async function waitProfilesRemoved(): Promise<void> {
+  await vi.waitFor(
+    () => {
+      const left = fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith('forge-browser-'));
+      expect(left).toEqual([]);
+    },
+    { timeout: 5000, interval: 25 },
+  );
 }
 
 describe('BrowserSessionManager lifecycle', () => {
@@ -172,5 +217,103 @@ describe('BrowserSessionManager scroll into view', () => {
     expect(handle.scrollIntoViewIfNeeded).toHaveBeenCalledExactlyOnceWith({ timeout: 5000 });
     expect(handle.evaluate).toHaveBeenCalledOnce();
     await manager.close();
+  });
+});
+
+describe('BrowserSessionManager context-loss recovery', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // Chrome's connection closing is the only signal a persistent context gives:
+  // the session must be forgotten, so the next call answers the loss text and
+  // `browser_open` can launch a fresh one.
+  it('forgets the session when the connection closes and relaunches cleanly', async () => {
+    const { context } = launchFakeContext();
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({ channel: 'chrome', headless: true });
+
+    context.emit('close');
+
+    expect(manager.isLaunched()).toBe(false);
+    expect(await manager.tabs()).toEqual([]);
+    const err = await capturedError(manager.navigate(undefined, 'https://example.test/'));
+    expect(err.message).toBe(CONNECTION_LOST_TEXT);
+
+    const fresh = launchFakeContext();
+    mocks.launchPersistentContext.mockResolvedValue(fresh.context);
+    await manager.launch({ channel: 'chrome', headless: true });
+    expect(manager.isLaunched()).toBe(true);
+    await manager.close();
+    await waitProfilesRemoved();
+  });
+
+  // A late `close` from an older session must never reset the live one.
+  it('ignores a close event from an older session after a new launch', async () => {
+    const old = launchFakeContext();
+    mocks.launchPersistentContext.mockResolvedValue(old.context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.close();
+
+    const fresh = launchFakeContext();
+    mocks.launchPersistentContext.mockResolvedValue(fresh.context);
+    await manager.launch({ channel: 'chrome', headless: true });
+
+    old.context.emit('close');
+
+    expect(manager.isLaunched()).toBe(true);
+    await manager.close();
+  });
+
+  // The event can be missed (or arrive after a call started): a Playwright
+  // "has been closed" failure from `newPage` recovers the session the same way.
+  it('answers the loss text when newPage meets a closed context', async () => {
+    const { context } = launchFakeContext();
+    context.newPage.mockRejectedValue(new Error('Target page, context or browser has been closed'));
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({ channel: 'chrome', headless: true });
+
+    const err = await capturedError(manager.newPage());
+
+    expect(err.message).toBe(CONNECTION_LOST_TEXT);
+    expect(manager.isLaunched()).toBe(false);
+    await waitProfilesRemoved();
+  });
+
+  // The detached profile cleanup can fail; its error is a suffix on the loss
+  // text, never thrown at the caller as the primary error.
+  it('appends the cleanup failure to the loss text', async () => {
+    const { context } = launchFakeContext();
+    context.close.mockRejectedValue(new Error('EBUSY'));
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({ channel: 'chrome', headless: true });
+
+    context.emit('close');
+
+    await vi.waitFor(
+      async () => {
+        const err = await capturedError(manager.navigate(undefined, 'https://example.test/'));
+        expect(err.message).toBe(
+          `${CONNECTION_LOST_TEXT} (cleaning up the old profile also failed: EBUSY)`,
+        );
+      },
+      { timeout: 5000, interval: 25 },
+    );
+  });
+
+  // A deliberate close keeps the old "expired" text: only a closed CONNECTION
+  // gets the loss text.
+  it('keeps the expired text after a deliberate close', async () => {
+    const { context } = launchFakeContext();
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({ channel: 'chrome', headless: true });
+    await manager.close();
+
+    const err = await capturedError(manager.navigate(undefined, 'https://example.test/'));
+
+    expect(err.message).toBe('browser session expired; call browser_open again');
   });
 });

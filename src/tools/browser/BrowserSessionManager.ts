@@ -65,6 +65,10 @@ export class BrowserSessionManager {
   private readonly inspections = new InspectionStore();
   /** Pages whose main-frame navigation listener is already installed. */
   private readonly frameListeners = new WeakSet<Page>();
+  /** Why the session ended when Chrome's connection closed mid-session; null after a deliberate close. */
+  private lostReason: string | null = null;
+  /** The error from cleaning up a lost session's profile, shown as a suffix on the loss text. */
+  private lastCloseError: string | null = null;
 
   constructor(preApprovedOrigins: readonly string[] = []) {
     this.preApprovedOrigins = new Set(preApprovedOrigins);
@@ -114,9 +118,15 @@ export class BrowserSessionManager {
     this.session = session;
     this.context = session.context;
     this.context.on('page', (page) => this.adoptPage(page));
+    // A persistent context has no `browser()`, so no 'disconnected' event ever
+    // fires: the context's own `close` is the only signal that Chrome's
+    // connection is gone (the window can still be visible).
+    this.context.on('close', () => this.onContextLost(session));
     // A persistent context opens with one blank page already in `pages()`:
     // adopt it, or the tab the user can see would be invisible to every tool.
     for (const page of this.context.pages()) this.adoptPage(page);
+    this.lostReason = null;
+    this.lastCloseError = null;
     return { version: session.version };
   }
 
@@ -124,6 +134,12 @@ export class BrowserSessionManager {
   async close(): Promise<void> {
     if (!this.session) return;
     const session = this.session;
+    this.resetState();
+    await session.close();
+  }
+
+  /** Clear every per-session field. A deliberate close and a lost context both end here. */
+  private resetState(): void {
     this.session = null;
     this.context = null;
     this.activePage = null;
@@ -131,7 +147,62 @@ export class BrowserSessionManager {
     this.nextTab = 1;
     this.inspections.dropAll();
     this.approvedOrigins.clear();
-    await session.close();
+    this.lostReason = null;
+    this.lastCloseError = null;
+  }
+
+  /**
+   * Chrome's connection closed (the window may still be visible): forget the
+   * session so the next call answers the loss text and `browser_open` can
+   * launch a fresh one. A late event from an older session is ignored, so it
+   * never resets the live one.
+   */
+  private onContextLost(session: SeededBrowser): void {
+    if (this.session !== session) return;
+    this.resetState();
+    this.lostReason = 'the Chrome connection closed';
+    // Remove the throwaway profile. Its failure is a suffix on the loss text,
+    // never thrown at the caller; closing an already-closed context resolves.
+    void session.close().catch((err: unknown) => {
+      if (this.session === null) {
+        this.lastCloseError = err instanceof Error ? err.message : String(err);
+      }
+    });
+  }
+
+  /** The exact text every page call answers once the connection closed. */
+  private lostText(): string {
+    const base =
+      'browser session ended (the Chrome connection closed). Call browser_open to start a new one; ' +
+      'if the old Chrome window is still open, close it by hand — Forge can no longer drive it.';
+    return this.lastCloseError === null
+      ? base
+      : `${base} (cleaning up the old profile also failed: ${this.lastCloseError})`;
+  }
+
+  /**
+   * What a call answers with no live session: the loss text when Chrome's
+   * connection closed, the old expired text after a deliberate close.
+   */
+  private sessionLostError(): Error {
+    return this.lostReason === null
+      ? new Error('browser session expired; call browser_open again')
+      : new Error(this.lostText());
+  }
+
+  /**
+   * Run a page action. Playwright's "has been closed" failure means the
+   * session is gone: recover it and answer the loss text, not the raw error.
+   */
+  private async guardClosed<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!/Target page, context or browser has been closed/.test(msg)) throw err;
+      if (this.session) this.onContextLost(this.session);
+      throw this.sessionLostError();
+    }
   }
 
   private adoptPage(page: Page): void {
@@ -165,7 +236,7 @@ export class BrowserSessionManager {
 
   /** Resolve the target page: the named tab, or the active one. */
   private async resolvePage(tabId?: string): Promise<Page> {
-    if (!this.context) throw new Error('browser session expired; call browser_open again');
+    if (!this.context) throw this.sessionLostError();
     if (tabId) {
       const page = this.pageById(tabId);
       if (!page) throw new Error(`browser: no tab "${tabId}" (see browser_tabs)`);
@@ -192,11 +263,12 @@ export class BrowserSessionManager {
 
   /** Create a new tab (and navigate if a url is given). Returns the tab. */
   async newPage(url?: string): Promise<BrowserTab> {
-    if (!this.context) throw new Error('browser session expired; call browser_open again');
-    const page = await this.context.newPage();
+    if (!this.context) throw this.sessionLostError();
+    const context = this.context;
+    const page = await this.guardClosed(() => context.newPage());
     this.adoptPage(page);
     this.activePage = page;
-    if (url) await page.goto(url, { waitUntil: 'load', timeout: 30000 });
+    if (url) await this.guardClosed(() => page.goto(url, { waitUntil: 'load', timeout: 30000 }));
     return this.tabInfo(page);
   }
 
@@ -230,7 +302,7 @@ export class BrowserSessionManager {
   async navigate(tabId: string | undefined, url: string): Promise<BrowserTab> {
     const page = await this.resolvePage(tabId);
     this.activePage = page;
-    await page.goto(url, { waitUntil: 'load', timeout: 30000 });
+    await this.guardClosed(() => page.goto(url, { waitUntil: 'load', timeout: 30000 }));
     return this.tabInfo(page);
   }
 
@@ -238,7 +310,7 @@ export class BrowserSessionManager {
   async screenshot(tabId: string | undefined, fullPage: boolean): Promise<BrowserScreenshot> {
     const page = await this.resolvePage(tabId);
     this.activePage = page;
-    const png = await page.screenshot({ fullPage, type: 'png' });
+    const png = await this.guardClosed(() => page.screenshot({ fullPage, type: 'png' }));
     if (png.length > MAX_SCREENSHOT_BYTES) {
       throw new Error(
         `browser_screenshot: image too large (${png.length.toLocaleString()} bytes; max ${MAX_SCREENSHOT_BYTES.toLocaleString()}).`,
