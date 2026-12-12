@@ -154,3 +154,7 @@ artifacts/**
 scratch/**
 # Local benchmark clones (scripts/tool-shapes-bench/reset_b.py); never ship.
 .bench/**
+# ACE-Step's progress-estimate cache (`<root>/.cache/acestep/`). The adapter now
+# writes it under the engine folder, but a stray one in the workspace must never
+# ride along: scripts/check-vsix-contents.mjs rejects any path it does not allow.
+**/.cache/**

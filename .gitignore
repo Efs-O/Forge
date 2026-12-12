@@ -136,6 +136,11 @@ test/fixtures/voice/recorded/
 # Python bytecode from the SWE-bench harness.
 __pycache__/
 
+# ACE-Step's progress-estimate cache. The adapter points it at the engine folder
+# (`ACESTEP_PROJECT_ROOT`), but a hand-run ACE script started from this repo still
+# drops `.cache/acestep/` here, and 2026-12-12 it blocked `npm run package`.
+.cache/
+
 # Output of the generate_image tool (xAI/Grok) - regenerable, never track.
 generated-images/
 /media/
