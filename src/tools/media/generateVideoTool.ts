@@ -38,8 +38,10 @@ const DEFINITION = {
       'Render a short video clip with the configured engine. With no image_path, a still is made first ' +
       'from the configured image backend. The render starts in the background and this call ' +
       'returns the run id, the run folder and what it will do; the chat is woken with the run ' +
-      'manifest when it ends. The engine takes the media GPU lease and may unload the chat model ' +
-      'to free its cards; the next turn loads its model again.',
+      'manifest when it ends. When the render completes, the finished clip is sent to the remote ' +
+      'chat watching this conversation automatically; do not also send_file it. The engine takes ' +
+      'the media GPU lease and may unload the chat model to free its cards; the next turn loads its ' +
+      'model again.',
     parameters: {
       type: 'object',
       properties: {
