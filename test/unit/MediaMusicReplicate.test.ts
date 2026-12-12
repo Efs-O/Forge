@@ -673,7 +673,7 @@ describe('generate_music: what the analysis supplies for tempo and key', () => {
     expect(notes).toContain('Time signature: automatic, nothing was given.');
   });
 
-  it('drops an analysed tempo outside 30-300 instead of refusing the render', async () => {
+  it('drops an analysed tempo outside 30-300, names it in the notes, and renders anyway', async () => {
     const media = await configuredMedia();
     const started: StartedStage[] = [];
     const { handler, finish, waitForStages } = toolFor(media, started, []);
@@ -690,7 +690,34 @@ describe('generate_music: what the analysis supplies for tempo and key', () => {
     const ace = (await jobAt(started, 1)).ace as Record<string, unknown>;
     expect(ace.bpm).toBeNull();
     const notes = await fs.readFile(path.join(runDir, 'render-notes.txt'), 'utf8');
-    expect(notes).toContain('Tempo: automatic, nothing was given.');
+    expect(notes).toContain(
+      'Tempo: automatic; the analysed 400 BPM is outside 30-300 and was ignored.',
+    );
+    expect(notes).not.toContain('Tempo: automatic, nothing was given.');
+  });
+
+  it('names an analysed key the parser cannot read instead of calling it nothing was given', async () => {
+    const media = await configuredMedia();
+    const started: StartedStage[] = [];
+    const { handler, finish, waitForStages } = toolFor(media, started, []);
+    const source = await writeFileFixture(path.join(root, 'badkey.mp3'), 'fake mp3 bytes');
+    const sung = await writeFileFixture(path.join(root, 'badkey-words.txt'), 'Words.');
+    await handler(
+      { lyrics: 'agent', lyrics_path: sung, replicate: true, source_audio_path: source },
+      TOOL_CONTEXT,
+    );
+    const runDir = await runDirOf(started, 0);
+    await finishAnalysis(runDir, { tempo_bpm: 96, key: 'H major' });
+    finish(0);
+    await waitForStages(2);
+    const ace = (await jobAt(started, 1)).ace as Record<string, unknown>;
+    expect(ace.bpm).toBe(96);
+    expect(ace.keyscale).toBe('');
+    const notes = await fs.readFile(path.join(runDir, 'render-notes.txt'), 'utf8');
+    expect(notes).toContain(
+      'Key: automatic; the analysed key "H major" is not a note letter A-G, an optional # or b, ' +
+        'then the word major or minor, and was ignored.',
+    );
   });
 
   it('an explicit argument beats the analysis for the same field', async () => {
@@ -757,6 +784,65 @@ describe('generate_music: what the analysis supplies for tempo and key', () => {
           report.includes('136 BPM, C minor.') && report.includes('no dedicated settings'),
       ),
     ).toBe(true);
+  });
+
+  it('appends the analysed tempo and key to a Stable Audio prompt when no argument was given', async () => {
+    const media = await configuredMedia();
+    const started: StartedStage[] = [];
+    const { handler, finish, waitForStages } = toolFor(media, started, []);
+    const source = await writeFileFixture(path.join(root, 'sa3-analysis.mp3'), 'fake mp3 bytes');
+    await handler({ lyrics: 'none', replicate: true, source_audio_path: source }, TOOL_CONTEXT);
+    const runDir = await runDirOf(started, 0);
+    await finishAnalysis(runDir, { tempo_bpm: 74.5, key: 'f#minor' }, 'A soft piano motif.');
+    finish(0);
+    await waitForStages(2);
+    const renderJob = await jobAt(started, 1);
+    expect(renderJob.engine).toBe('stable_audio');
+    expect(renderJob.prompt).toBe(
+      'A soft piano motif. instrumental music throughout 75 BPM, F# minor.',
+    );
+    const reports = renderJob.tool_reports as string[];
+    expect(
+      reports.some(
+        (report) =>
+          report.includes('75 BPM, F# minor.') && report.includes('no dedicated settings'),
+      ),
+    ).toBe(true);
+  });
+
+  it('writes an asked-for time signature as a meter, after the analysed values', async () => {
+    const media = await configuredMedia();
+    const started: StartedStage[] = [];
+    const { handler, finish, waitForStages } = toolFor(media, started, []);
+    const source = await writeFileFixture(path.join(root, 'sa3-meter.mp3'), 'fake mp3 bytes');
+    await handler(
+      { lyrics: 'none', replicate: true, source_audio_path: source, time_signature: '3' },
+      TOOL_CONTEXT,
+    );
+    const runDir = await runDirOf(started, 0);
+    await finishAnalysis(runDir, { tempo_bpm: 74.5, key: 'f#minor' }, 'A soft piano motif.');
+    finish(0);
+    await waitForStages(2);
+    const renderJob = await jobAt(started, 1);
+    expect(renderJob.prompt).toBe(
+      'A soft piano motif. instrumental music throughout 75 BPM, F# minor, 3/4.',
+    );
+  });
+
+  it('names the argument and the analysis in the immediate result when a source is being analysed', async () => {
+    const media = await configuredMedia();
+    const started: StartedStage[] = [];
+    const { handler } = toolFor(media, started, []);
+    const source = await writeFileFixture(path.join(root, 'result-line.mp3'), 'fake mp3 bytes');
+    const text = (await handler(
+      { lyrics: 'none', style: 'Ambient bed.', source_audio_path: source, bpm: 136 },
+      TOOL_CONTEXT,
+    )) as string;
+    expect(text.split('\n')).toContain(
+      'Tempo and key from your arguments: bpm 136; anything else comes from this run’s analysis, ' +
+        'or the engine decides.',
+    );
+    expect(path.basename(started[0].jobFile)).toBe('job.analyze.json');
   });
 });
 
