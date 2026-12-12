@@ -6,10 +6,38 @@
 `generate_video`. Both had sat outside it since they shipped, because the synthetic
 "every optional block on" config the worst case is measured against carried no `media:`
 block and no media wiring. Measured with them in, the maximally-advertised schema is
-75,906 characters (`generate_music` 4,034, `generate_video` 1,782, and 32 more in
-`load_tool_group`'s member line, which names them once they are registered), so the
+75,906 characters — `generate_music` 4,034, `generate_video` 1,782, 32 more in
+`load_tool_group`'s member line, which names them once they are registered, and the two
+commas `JSON.stringify` puts between the two new entries in the tools array — so the
 ceiling went 70,600 → 76,500 to keep the headroom the same small size it had before
 (544 chars, now 594). No existing tool's description grew.
+
+**Fixed.** Music generation keeps its engine's cache out of the workspace. ACE-Step
+wrote `.cache/acestep/` into whatever folder Forge started it from, so a chat that
+rendered a track left a hidden cache folder in the project it was working in; the cache
+now stays in the engine's own folder.
+
+**Fixed.** A `generate_music` call that refuses no longer leaves a run folder behind.
+The VRAM gate, the source-length probe and a missing lyric file used to be checked after
+the folder had been made and the input copied into it, so a refused call left a folder
+holding nothing but that copy under `media/music`. They are checked first now, and a
+folder that was already made is removed when setup fails before any render child exists —
+including a folder half-built by a disk error part way through. A folder a child was
+spawned into stays: the child owns it, and it may still be writing there even when the
+background manager then refused to record it.
+
+**Fixed.** A background command whose start failed after the process was already spawned
+is now stopped, and its slot given back. The job keeper refusing the child, or the record
+of it, used to leave that process running with nobody owning it — on the music path it
+kept its GPU memory while the next render believed the cards were free — and the entry it
+left behind was never reaped, because the reaper only ever takes finished jobs, so one of
+the 32 background slots was lost until the window reloaded.
+
+**Fixed.** The `generate_music` `style` argument no longer claims that a tempo or key
+written into the caption does nothing. That was true only of an engine that sings and has
+separate settings for both; an instrumental engine's prompt is this caption, so words
+there do reach it. The description now names `bpm`, `key` and `time_signature` as the way
+to set them, and says what an engine without settings of its own does with them.
 
 **Fixed.** Sidebar `/logs` now opens the log of the chat's own model. With a model
 that has a server log (a local server Forge starts, or one it follows) it reveals
