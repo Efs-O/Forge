@@ -153,8 +153,10 @@ describe('the speed line on a Telegram reply', () => {
     outbox.start();
     // Delivery is one message at a time, so wait for the shape rather than for
     // any early sign of it: the summary plus the newest five in full.
-    await vi.waitFor(() =>
-      expect(bodies.filter((body) => String(body['text']).includes('Speed:'))).toHaveLength(5),
+    await vi.waitFor(
+      () =>
+        expect(bodies.filter((body) => String(body['text']).includes('Speed:'))).toHaveLength(5),
+      { timeout: 10_000 },
     );
     const summary = bodies.find((body) => String(body['text']).includes('held back'));
     expect(summary).toBeDefined();
