@@ -34,8 +34,9 @@ export const MUSIC_DEFINITION = {
           maxLength: MUSIC_PROMPT_ARGUMENT_LIMIT,
           description:
             'The song-style caption: genre, mood, instruments (up to 2,000 characters). A tempo or ' +
-            'key written here does not set the engine\u2019s own settings \u2014 send bpm, key and ' +
-            'time_signature for those. Omit style only with replicate: true, which uses this ' +
+            'key written here is description, not a setting \u2014 send bpm, key and time_signature ' +
+            'for those, and an engine without settings of its own gets them appended to this ' +
+            'caption. Omit style only with replicate: true, which uses this ' +
             'run\u2019s analysis instead.',
         },
         bpm: {
