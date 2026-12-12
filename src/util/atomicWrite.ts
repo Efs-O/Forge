@@ -38,10 +38,26 @@ function fileState(stat: fs.Stats): ExpectedFileState {
   return { size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs };
 }
 
+/**
+ * The `expected` stat guard refused the replace: someone else wrote the target
+ * while the caller held its old copy. A typed error, not a plain `Error`, so a
+ * caller that must retry later (a batch repair pass) can tell this from a disk
+ * error without matching on the text.
+ */
+export class FileChangedError extends Error {
+  /** The destination that no longer matches the expected stat. */
+  readonly path: string;
+  constructor(target: string) {
+    super(`File changed while Forge was writing it: ${target}`);
+    this.name = 'FileChangedError';
+    this.path = target;
+  }
+}
+
 function assertUnchanged(target: string, expected: ExpectedFileState | null): void {
   if (expected === null) {
     if (fs.existsSync(target)) {
-      throw new Error(`File changed while Forge was writing it: ${target}`);
+      throw new FileChangedError(target);
     }
     return;
   }
@@ -51,7 +67,7 @@ function assertUnchanged(target: string, expected: ExpectedFileState | null): vo
     current.mtimeMs !== expected.mtimeMs ||
     current.ctimeMs !== expected.ctimeMs
   ) {
-    throw new Error(`File changed while Forge was writing it: ${target}`);
+    throw new FileChangedError(target);
   }
 }
 

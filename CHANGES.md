@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+**Fixed.** A chat an agent opened keeps saying who opened it. The sessions panel
+badge comes from a field the store writes once, when a chat is first named, but
+`persistedToRuntime` never read it back — so a window reload dropped it, and every
+row for a chat a CLI agent started began reading `You`. The save path never wrote
+`title_source` at all either, so that field existed in the schema and in the index
+while no saved body carried it, which also meant the daily retitle job offered up
+every recent chat whatever had named it. Restoring an archived chat from its
+session log dropped the same fields. Both round trips are closed, and on the next
+start — once per workspace — a chat already saved gets its starter back from its
+own opening message: the sender record where it exists, the agent-bus header
+otherwise, and never a guess from the agent links. The archive index is rewritten
+once at the end, so archived agent chats read `Claude` again instead of `You`. A chat
+that is open while that pass runs keeps its starter too — the copy already in memory is
+told, so the badge fixes itself without a reload instead of being erased by the chat's
+next save. A body some other writer is changing is put off to the next start rather than
+skipped for good, a chat the retitle job or a person already named keeps that name's
+source, and the host-facing chat summary now says who started a chat, not only who named
+it.
+
 **Changed.** The CI tool-schema budget gate now prices `generate_music` and
 `generate_video`. Both had sat outside it since they shipped, because the synthetic
 "every optional block on" config the worst case is measured against carried no `media:`

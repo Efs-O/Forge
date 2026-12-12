@@ -2,6 +2,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { SidebarProvider } from '../sidebar/SidebarProvider';
 import { HistoryArchive } from '../sidebar/conversation/HistoryArchive';
+import { repairMissingProvenance } from '../sidebar/conversation/provenanceRepair';
 import { watchWorkspaceFolders } from '../sidebar/workspaceInfo';
 import { buildStatusBarTurnEvents } from '../sidebar/statusBarTurnEvents';
 import { errorMessage } from '../util/describeError';
@@ -294,6 +295,7 @@ export function wireSidebarLifecycle(params: {
   const forgeLoader = createForgeInstructionsLoader();
   if (forgeLoader) context.subscriptions.push(forgeLoader);
   const activeTurnModels = new Map<string, string>();
+  const historyArchive = HistoryArchive.inStorageDir(context.storageUri?.fsPath, workspaceRoot);
   const sidebarProvider = new SidebarProvider({
     extensionUri: context.extensionUri,
     pool,
@@ -321,7 +323,7 @@ export function wireSidebarLifecycle(params: {
     getConfigPath: () => activeConfigPath,
     cliSessions,
     attachmentStore: chatAttachments,
-    historyArchive: HistoryArchive.inStorageDir(context.storageUri?.fsPath, workspaceRoot),
+    historyArchive,
     jobsStore,
     globalState: context.globalState,
     modelLogFollowers: serverLogs,
@@ -335,6 +337,24 @@ export function wireSidebarLifecycle(params: {
     toolSetup,
     recoverPendingReplies,
   });
+  // One-time repair of the provenance older builds dropped: chats a CLI agent opened that
+  // the sessions panel now reads `You` (owner, 2026-12-12). Detached, because it reads
+  // every saved body once; the workspace's own flag makes later starts a single lookup.
+  if (historyArchive) {
+    logDetachedRejection(
+      repairMissingProvenance({
+        storageDirectory: path.dirname(historyArchive.filePath),
+        state: context.workspaceState,
+        overflow: historyArchive.overflow,
+      }).then((report) => {
+        // The pass runs after the session load, so every chat it stamped in `open/` or
+        // `history/` is already in memory without the starter. Its next save writes the
+        // body from that runtime and would erase the stamp for good.
+        if (report) sidebarProvider.applyStarterProvenance(report.loadedStamps);
+      }),
+      'extension: repair archived chat provenance',
+    );
+  }
   return sidebarProvider;
 }
 

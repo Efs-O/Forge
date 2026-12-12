@@ -46,6 +46,8 @@ export interface ForgeConversationSummary {
   title: string;
   /** Who the name came from: its first prompt, a person, or the retitle job. */
   titleSource?: TitleSource;
+  /** Who started this chat — a CLI agent's name. Absent when a person opened it here. */
+  originAgent?: string;
   activeModel: string | null;
   archived: boolean;
   updatedAt: number;

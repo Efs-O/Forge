@@ -418,6 +418,28 @@ describe('property: session persistence round trip', () => {
     );
   });
 
+  it('keeps who named a chat and who started it across a save and a reload', () => {
+    // The idempotency test above compares P2 to P1, so a field the first pass drops is
+    // invisible to it — which is exactly how `origin_agent` and `title_source` survived
+    // every gate until 0.17.266 (owner, 2026-12-12). Both hops are compared here: the
+    // runtime to disk pins the save, and disk back to the runtime pins the reload.
+    fc.assert(
+      fc.property(runtimeArb, (runtime) => {
+        const P0 = runtimeToPersisted(runtime, { withHistory: true });
+        const P1 = oneCycle(P0);
+        for (const [index, conversation] of runtime.conversations.entries()) {
+          const saved = P0.conversations[index];
+          expect(saved?.title_source).toEqual(conversation.title_source);
+          expect(saved?.origin_agent).toEqual(conversation.origin_agent);
+          const reloaded = P1.conversations[index];
+          expect(reloaded?.title_source).toEqual(conversation.title_source);
+          expect(reloaded?.origin_agent).toEqual(conversation.origin_agent);
+        }
+        return true;
+      }),
+    );
+  });
+
   it('conversation ids and the active pointer survive the round trip', () => {
     fc.assert(
       fc.property(runtimeArb, (runtime) => {

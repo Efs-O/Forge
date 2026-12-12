@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { z } from 'zod';
-import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { writeFileAtomic, writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { parseSessionLogRows, readSessionLogRows } from '../../sessions/sessionLogRows';
 import { deriveTitle, type TitleSource } from '../../chat/conversationTitle';
@@ -40,6 +40,10 @@ export type ArchivedSessionMeta = z.infer<typeof indexRowSchema>;
  *  because the daily retitle job reads the same files (`src/jobs/retitleRun.ts`)
  *  rather than guessing the name, so moving it moves the job with it. */
 export const ARCHIVE_BODIES_DIR = 'archive';
+/** The index inside it. Exported because the one-time provenance repair walks the body
+ *  directory too, and must not read the index as if it were a chat (`index.json` is not
+ *  a conversation id). */
+export const ARCHIVE_INDEX_FILE = 'index.json';
 const log = getLogger();
 
 /**
@@ -65,7 +69,7 @@ export class ArchivedSessions {
     private readonly logsDirectory = path.join(os.homedir(), '.forge', 'sessions'),
   ) {
     this.directory = path.join(storageDir, ARCHIVE_BODIES_DIR);
-    this.indexPath = path.join(this.directory, 'index.json');
+    this.indexPath = path.join(this.directory, ARCHIVE_INDEX_FILE);
   }
 
   /**
@@ -121,7 +125,7 @@ export class ArchivedSessions {
     let changed = valid.length !== parsed.length;
     const known = new Set(valid.map((row) => row.id));
     for (const filename of fs.readdirSync(this.directory)) {
-      if (!filename.endsWith('.json') || filename === 'index.json') continue;
+      if (!filename.endsWith('.json') || filename === ARCHIVE_INDEX_FILE) continue;
       const id = filename.slice(0, -5);
       // A file whose name is not a body id could never be read or deleted back.
       if (known.has(id) || !isSafeId(id)) continue;
@@ -210,6 +214,28 @@ export class ArchivedSessions {
       source: 'body',
     });
     writeFileAtomicSync(this.indexPath, JSON.stringify(rows));
+  }
+
+  /**
+   * Write rows the caller has already patched, in one atomic write. The one-time
+   * provenance repair (`provenanceRepair.ts`) stamps hundreds of rows and must not pay
+   * a full index serialization per chat the way `put` does.
+   */
+  async writeIndexRows(rows: readonly ArchivedSessionMeta[]): Promise<void> {
+    await writeFileAtomic(
+      this.indexPath,
+      JSON.stringify(mergeIndexProvenance(rows, this.readIndexForMerge())),
+    );
+  }
+
+  /** The stored index as far as it can be read; a corrupt or missing one merges against nothing. */
+  private readIndexForMerge(): ArchivedSessionMeta[] {
+    try {
+      const parsed = indexSchema.safeParse(parseJsonValue(fs.readFileSync(this.indexPath, 'utf8')));
+      return parsed.success ? parsed.data : [];
+    } catch {
+      return [];
+    }
   }
 
   read(id: string): ConversationPersisted | undefined {
@@ -336,7 +362,10 @@ export class ArchivedSessions {
           rows.push({
             id,
             title: kept ? kept.title : deriveTitle(firstUser ? String(firstUser['content']) : ''),
-            ...(kept?.title_source ? { title_source: kept.title_source } : {}),
+            // Who named it, who started it, and its agent links survive a rebuild too. A
+            // row built from a session log has nothing to read them from, so a carried
+            // row is the only copy any of them has across a quarantined index.
+            ...carriedFields(kept),
             createdAt: this.numberField(start, 'timestamp_ms') ?? 0,
             updatedAt: this.numberField(sessionRows.at(-1) ?? start, 'timestamp_ms') ?? 0,
             messageCount: sessionRows.filter((row) =>
@@ -413,6 +442,11 @@ export class ArchivedSessions {
       updatedAt: meta.updatedAt,
       messages,
       ...(meta.active_model ? { active_model: meta.active_model } : {}),
+      // Restoring an archived chat used to drop all three: the row knew them, the
+      // rebuilt conversation did not, and the next save wrote the body without them.
+      ...(meta.title_source ? { title_source: meta.title_source } : {}),
+      ...(meta.origin_agent ? { origin_agent: meta.origin_agent } : {}),
+      ...(meta.agentLinks ? { agentLinks: meta.agentLinks } : {}),
     };
   }
 
@@ -445,22 +479,62 @@ function detailOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** What a row carried across an index rebuild keeps: who named it, who started it, and its
+ *  agent links. Pulled out of `backfill` because the same three choices, once per field,
+ *  put that method over the complexity the repo's lint allows. */
+function carriedFields(kept: ArchivedSessionMeta | undefined): Partial<ArchivedSessionMeta> {
+  if (!kept) return {};
+  return {
+    ...(kept.title_source ? { title_source: kept.title_source } : {}),
+    ...(kept.origin_agent ? { origin_agent: kept.origin_agent } : {}),
+    ...(kept.agentLinks ? { agentLinks: kept.agentLinks } : {}),
+  };
+}
+
 /**
  * Index rows worth carrying across a rebuild of a quarantined index: a name a
- * person typed, or one the retitle job gave. Everything else is recomputed from
- * the logs by `backfill`, so a corrupt index cannot smuggle a half-read title
- * into the rebuilt one.
+ * person typed, or one the retitle job gave, and anything the row knows that the
+ * session logs do not — who started the chat, and `prompt`, which is what the
+ * naming path records for a chat named from its own first message. Everything
+ * else is recomputed from the logs by `backfill`, so a corrupt index cannot
+ * smuggle a half-read title into the rebuilt one.
  */
 function carryableRows(json: unknown): ArchivedSessionMeta[] {
   if (!Array.isArray(json)) return [];
   const kept: ArchivedSessionMeta[] = [];
   for (const entry of json as unknown[]) {
     const row = indexRowSchema.safeParse(entry);
-    if (row.success && (row.data.title_source === 'user' || row.data.title_source === 'auto')) {
+    if (
+      row.success &&
+      (row.data.title_source !== undefined || row.data.origin_agent !== undefined)
+    ) {
       kept.push(row.data);
     }
   }
   return kept;
+}
+
+/**
+ * The provenance the stored index already carries, folded into a batch write. Two
+ * windows on one workspace can both run the one-time repair (`provenanceRepair.ts`):
+ * the later writer read its rows before the earlier one stamped theirs, and without
+ * this fold it would write those rows back without a starter. Only fields merge — a
+ * row the incoming write leaves out stays left out, so a delete is never undone.
+ */
+function mergeIndexProvenance(
+  rows: readonly ArchivedSessionMeta[],
+  onDisk: readonly ArchivedSessionMeta[],
+): ArchivedSessionMeta[] {
+  if (onDisk.length === 0) return [...rows];
+  const disk = new Map(onDisk.map((row) => [row.id, row]));
+  return rows.map((row) => {
+    const stored = disk.get(row.id);
+    if (!stored) return row;
+    const carried: Partial<ArchivedSessionMeta> = {};
+    if (!row.origin_agent && stored.origin_agent) carried.origin_agent = stored.origin_agent;
+    if (!row.title_source && stored.title_source) carried.title_source = stored.title_source;
+    return Object.keys(carried).length === 0 ? row : { ...row, ...carried };
+  });
 }
 
 export function isSafeId(id: string): boolean {

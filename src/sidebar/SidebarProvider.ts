@@ -43,6 +43,8 @@ import { parseWebviewMessage } from '../util/webviewMessageBoundary';
 import type { createProviderWebviewActions } from './providerWebviewActions';
 import type { JobsPanelBridge } from './jobPanelUpdates';
 import type { SessionContentSearch } from './conversation/sessionContentSearch';
+import { stampLoadedProvenance } from './conversation/loadedProvenance';
+import type { ProvenanceStamp } from './conversation/provenanceRepair';
 import type { JobStore } from '../jobs/JobStore';
 import {
   modelsMessageFor,
@@ -413,6 +415,16 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   /** Every conversation id the session can still reach, open or archived. */
   liveConversationIds(): string[] {
     return liveConversationIds(this.sidebar, this.historyArchive?.overflow.list() ?? []);
+  }
+
+  /**
+   * Fold provenance the one-time repair (`provenanceRepair.ts`) stamped on disk into the
+   * chats this window had already loaded, so the next save of one of them writes the
+   * starter instead of erasing it. Re-syncs the panel because the badge is projected from
+   * these runtimes, not from the file.
+   */
+  applyStarterProvenance(stamps: readonly ProvenanceStamp[]): void {
+    if (stampLoadedProvenance(this.sidebar, stamps) > 0) this.postSessionSync();
   }
 
   /** A forgotten workspace memory must also leave already-saved compaction snapshots. */

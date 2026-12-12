@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ArchivedSessions } from '../../src/sidebar/conversation/ArchivedSessions';
 import {
   persistedToRuntime,
+  runtimeToPersisted,
   TOOL_INTERRUPTED_RESULT,
 } from '../../src/sidebar/conversation/sessionPersistence';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionSchema';
 
 describe('ArchivedSessions', () => {
   let root: string;
@@ -462,6 +464,32 @@ describe('ArchivedSessions', () => {
     expect(archive.list()[0]?.origin_agent).toBe('claude');
   });
 
+  it('keeps who started a chat through the real save path, not only a hand-built record', () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-archived-'));
+    const archive = new ArchivedSessions(root);
+    const runtime = {
+      id: 'agent-live',
+      title: 'Lane: split the verifier',
+      title_source: 'prompt',
+      origin_agent: 'claude',
+      createdAt: 1,
+      updatedAt: 2,
+      messages: [],
+    } as unknown as ConversationRuntime;
+    // The test above hand-builds the persisted object, so it proves the archive layer and
+    // never asks whether the save path writes the field at all — which is the gap that let
+    // `title_source` exist in the schema while no saved body ever carried it.
+    const saved = runtimeToPersisted(
+      { activeConversationId: runtime.id, conversations: [runtime], history: [] },
+      { withHistory: false },
+    ).conversations[0];
+    archive.put(saved!);
+    expect(archive.list()[0]?.origin_agent).toBe('claude');
+    expect(archive.list()[0]?.title_source).toBe('prompt');
+    expect(archive.read('agent-live')?.origin_agent).toBe('claude');
+    expect(archive.read('agent-live')?.title_source).toBe('prompt');
+  });
+
   it('a rebuilt index keeps a name a person typed or the retitle job gave', () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-archived-'));
     const logs = path.join(root, 'logs');
@@ -524,6 +552,104 @@ describe('ArchivedSessions', () => {
       ]),
     );
     expect(archive.list()[0]?.title).toContain('fix the beam');
+  });
+
+  it('a rebuilt index keeps who started a chat whose name came from its first prompt', () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-archived-'));
+    const logs = path.join(root, 'logs');
+    const storage = path.join(root, 'storage');
+    fs.mkdirSync(logs, { recursive: true });
+    fs.writeFileSync(
+      path.join(logs, 'agent-prompt.jsonl'),
+      [
+        JSON.stringify({ type: 'session_start', timestamp_ms: 1, workspace_path: 'N:\\repo' }),
+        JSON.stringify({
+          role: 'user',
+          content: '**Claude says:**\n\nsplit the verifier',
+          timestamp_ms: 2,
+        }),
+      ].join('\n'),
+    );
+    const archive = new ArchivedSessions(storage, 'N:\\repo', logs);
+    fs.mkdirSync(archive.directory, { recursive: true });
+    fs.writeFileSync(
+      path.join(archive.directory, 'index.json'),
+      JSON.stringify([
+        {
+          id: 'agent-prompt',
+          title: 'Split the verifier',
+          title_source: 'prompt',
+          origin_agent: 'claude',
+          createdAt: 1,
+          updatedAt: 2,
+          messageCount: 1,
+        },
+        { id: 'broken', title: null, createdAt: 1, updatedAt: 2, messageCount: 1 },
+      ]),
+    );
+
+    // The provenance repair writes rows whose name source is `prompt`, and a session log
+    // records nothing about who opened a chat: dropping such a row on a rebuild would lose
+    // the starter for good, exactly for the population the repair exists to fix.
+    expect(archive.list()[0]?.origin_agent).toBe('claude');
+    expect(archive.list()[0]?.title_source).toBe('prompt');
+  });
+
+  it('a batch index write never drops provenance the stored index already had', async () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-archived-'));
+    const archive = new ArchivedSessions(root);
+    archive.put({
+      id: 'chat-a',
+      title: 'Lane a',
+      title_source: 'auto',
+      origin_agent: 'claude',
+      createdAt: 1,
+      updatedAt: 2,
+      messages: [],
+    });
+    archive.put({ id: 'chat-b', title: 'Lane b', createdAt: 1, updatedAt: 2, messages: [] });
+
+    // A second window running the same repair read the index before the first stamped it.
+    // Its rows know nothing about the starter, so a blind write would undo that stamp.
+    const stale = archive.list().map((row) => ({
+      id: row.id,
+      title: row.title,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      messageCount: row.messageCount,
+      source: row.source,
+    }));
+    await archive.writeIndexRows(stale);
+
+    const written = JSON.parse(
+      fs.readFileSync(path.join(archive.directory, 'index.json'), 'utf8'),
+    ) as Array<Record<string, unknown>>;
+    expect(written.find((row) => row['id'] === 'chat-a')?.['origin_agent']).toBe('claude');
+    expect(written.find((row) => row['id'] === 'chat-a')?.['title_source']).toBe('auto');
+    expect(written.find((row) => row['id'] === 'chat-b')?.['origin_agent']).toBeUndefined();
+  });
+
+  it('a batch index write still removes a row it left out', async () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-archived-'));
+    const archive = new ArchivedSessions(root);
+    archive.put({ id: 'chat-a', title: 'Lane a', createdAt: 1, updatedAt: 2, messages: [] });
+    archive.put({
+      id: 'chat-b',
+      title: 'Lane b',
+      origin_agent: 'codex',
+      createdAt: 1,
+      updatedAt: 2,
+      messages: [],
+    });
+    const rowA = archive.list().find((row) => row.id === 'chat-a')!;
+
+    // Only fields merge. A row the caller dropped stays dropped, so a delete is never
+    // undone by the same fold that protects a stamp.
+    await archive.writeIndexRows([rowA]);
+    const written = JSON.parse(
+      fs.readFileSync(path.join(archive.directory, 'index.json'), 'utf8'),
+    ) as Array<Record<string, unknown>>;
+    expect(written.map((row) => row['id'])).toEqual(['chat-a']);
   });
 
   it.runIf(process.platform === 'win32')('matches a log whose drive letter is lower-cased', () => {

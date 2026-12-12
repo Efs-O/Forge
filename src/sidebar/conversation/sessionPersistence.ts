@@ -178,6 +178,12 @@ export function persistedToRuntime(p: ConversationPersisted): ConversationRuntim
   const conversation: ConversationRuntime = {
     id: p.id,
     title: p.title,
+    // Who named this chat, and who started it. Both were missing here, so a chat an
+    // agent opened came back from a window reload reading `You`: the badge reads these
+    // two fields, and `transcriptMutations.ts` stamps the sender only on the first
+    // prompt, so nothing ever re-derived it (owner, 2026-12-12).
+    ...(p.title_source !== undefined ? { title_source: p.title_source } : {}),
+    ...(p.origin_agent !== undefined ? { origin_agent: p.origin_agent } : {}),
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
     ...persistedRetentionState(p),
@@ -245,6 +251,10 @@ function conversationToPersisted(c: ConversationRuntime): ConversationPersisted 
     title: c.title,
     // Who started the chat, when a bus prompt did.
     ...(c.origin_agent !== undefined ? { origin_agent: c.origin_agent } : {}),
+    // Who named it. Never written here before, so the field existed in the schema and
+    // in the index, and no saved body ever carried it: every recent-history chat was
+    // offered to the daily retitle job, whatever had named it.
+    ...(c.title_source !== undefined ? { title_source: c.title_source } : {}),
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
     ...runtimeRetentionState(c),
