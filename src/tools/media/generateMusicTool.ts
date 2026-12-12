@@ -284,7 +284,7 @@ async function runGenerateMusic(
   }
   const workspaceRoot = toolWorkspaceRoot(deps);
   const parsed = parseMusicArgs(args, media);
-  const ffmpegTools = deps.ffmpegTools ?? resolveFfmpeg(media.ffmpeg);
+  const ffmpegTools = deps.ffmpegTools ?? resolveFfmpeg(media.ffmpeg, 'media.ffmpeg');
   const selection = resolveAndCheckMusicEngine(deps, media, workspaceRoot, ffmpegTools, parsed);
 
   let sourceAudio = await resolveMusicSourceAudio(parsed.sourceAudioArg, workspaceRoot);

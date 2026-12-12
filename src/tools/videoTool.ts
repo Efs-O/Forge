@@ -189,7 +189,7 @@ async function runViewVideo(
     args['start_seconds'],
     args['end_seconds'],
   );
-  const tools = resolveFfmpeg(getVideoConfig?.()?.ffmpeg_path);
+  const tools = resolveFfmpeg(getVideoConfig?.()?.ffmpeg_path, 'video.ffmpeg_path');
   const probe = await probeVideo(tools, file, abortSignal);
   const extraction = await extractFrames(tools, file, probe, options, abortSignal);
 

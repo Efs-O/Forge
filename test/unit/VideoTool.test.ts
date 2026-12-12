@@ -139,7 +139,7 @@ describe('view_video handler', () => {
     await makeViewVideoTool(() => ({ ffmpeg_path: '/opt/ffmpeg/ffmpeg' })).handler({
       path: 'clips/ss01.mp4',
     });
-    expect(resolveFfmpeg).toHaveBeenCalledWith('/opt/ffmpeg/ffmpeg');
+    expect(resolveFfmpeg).toHaveBeenCalledWith('/opt/ffmpeg/ffmpeg', 'video.ffmpeg_path');
   });
 
   it('reads config at call time so a reload takes effect', async () => {

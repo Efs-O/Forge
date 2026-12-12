@@ -252,7 +252,7 @@ async function runGenerateVideo(
   }
   const workspaceRoot = toolWorkspaceRoot(deps);
   const parsed = parseVideoArgs(args, media);
-  const ffmpegTools = deps.ffmpegTools ?? resolveFfmpeg(media.ffmpeg);
+  const ffmpegTools = deps.ffmpegTools ?? resolveFfmpeg(media.ffmpeg, 'media.ffmpeg');
   const selection = resolveAndCheckVideoEngine(
     config,
     media,

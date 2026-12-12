@@ -116,6 +116,60 @@ describe('resolveFfmpeg', () => {
       else process.env['LOCALAPPDATA'] = previousLocal;
     }
   });
+
+  it('resolves a bare configured command name through PATH, the media.ffmpeg default', () => {
+    const dir = makeFakeInstall();
+    const previous = process.env['PATH'];
+    process.env['PATH'] = dir;
+    try {
+      const resolved = resolveFfmpeg('ffmpeg', 'media.ffmpeg');
+      expect(resolved.ffmpeg).toBe(path.join(dir, `ffmpeg${EXE}`));
+      expect(resolved.ffprobe).toBe(path.join(dir, `ffprobe${EXE}`));
+    } finally {
+      process.env['PATH'] = previous;
+    }
+  });
+
+  it.runIf(process.platform === 'win32')(
+    'uses a bare configured name ending in .exe as-is on Windows',
+    () => {
+      const dir = makeFakeInstall();
+      const previous = process.env['PATH'];
+      process.env['PATH'] = dir;
+      try {
+        expect(resolveFfmpeg('ffmpeg.exe', 'media.ffmpeg').ffmpeg).toBe(
+          path.join(dir, 'ffmpeg.exe'),
+        );
+      } finally {
+        process.env['PATH'] = previous;
+      }
+    },
+  );
+
+  it('refuses a bare configured command name that is nowhere, naming the key and PATH', () => {
+    const previous = process.env['PATH'];
+    const previousLocal = process.env['LOCALAPPDATA'];
+    process.env['PATH'] = path.join(os.tmpdir(), 'forge-empty-path-dir');
+    process.env['LOCALAPPDATA'] = path.join(os.tmpdir(), 'forge-empty-localappdata');
+    try {
+      expect(() => resolveFfmpeg('ffmpeg', 'media.ffmpeg')).toThrow(FfmpegMissingError);
+      expect(() => resolveFfmpeg('ffmpeg', 'media.ffmpeg')).toThrow(
+        /Configured media\.ffmpeg "ffmpeg" was not found: searched PATH/,
+      );
+    } finally {
+      process.env['PATH'] = previous;
+      if (previousLocal === undefined) delete process.env['LOCALAPPDATA'];
+      else process.env['LOCALAPPDATA'] = previousLocal;
+    }
+  });
+
+  it('names the config key it was given in the missing-file detail, and ffmpeg path when given none', () => {
+    const missing = path.join(os.tmpdir(), 'forge-no-such-ffmpeg-bin');
+    expect(() => resolveFfmpeg(missing, 'media.ffmpeg')).toThrow(
+      `Configured media.ffmpeg does not exist: ${missing}.`,
+    );
+    expect(() => resolveFfmpeg(missing)).toThrow(/Configured ffmpeg path does not exist: /);
+  });
 });
 
 describe('probeVideo', () => {

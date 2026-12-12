@@ -159,7 +159,8 @@ export async function prepareLocalReferences(
   if (!backend.vision_encoder) {
     throw new Error(referenceRefusal(backend, options.alternatives));
   }
-  const tools: FfmpegTools = options.deps.ffmpegTools ?? resolveFfmpeg(options.deps.ffmpegPath);
+  const tools: FfmpegTools =
+    options.deps.ffmpegTools ?? resolveFfmpeg(options.deps.ffmpegPath, 'video.ffmpeg_path');
   // Realpath each reference, for two reasons that are one reason: the collision
   // guard must compare the SAME spelling `saveImage` writes with (it resolves
   // through `resolveRealWorkspacePath`, which follows a junction inside the
