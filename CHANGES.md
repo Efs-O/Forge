@@ -18,6 +18,14 @@ tool-neutral file read by both kinds of agent, and each side gets a manifest tha
 maps the actions to its own verbs — for a chat, opening a lane is `message_chat`,
 waiting is ending your turn, and reloading the window is the user's.
 
+**New.** Forge's own chats can load `forge-local-agents`, the guide to handing work
+to another chat and reviewing what came back — brief shape, lane limits, worktrees,
+gates, engine cost, reading a run back. It was a CLI-agent skill, so a chat planning
+lanes never saw it; the rules now sit in one file both kinds of agent read, each with
+its own manifest. The note Forge adds to your `CLAUDE.md` and `AGENTS.md` also points
+at `forge-board`, and a new workspace's starter instructions gained a line: read the
+doc for an area and its recent commits before explaining how the project behaves.
+
 ## 0.17.266
 
 **New.** Three more skills ship with Forge, one per local media engine family:

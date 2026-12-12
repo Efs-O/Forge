@@ -19,6 +19,7 @@ Fill in the blanks below; delete any rule that does not fit this project.
 ## How to work efficiently
 - Every response is a round, and each round costs seconds before the first token. Put calls that do not depend on each other (reads, searches, listings) in ONE response. Read the file you need instead of listing its folder first.
 - Investigating: when the direction is unclear, stop and ask the user rather than trying yet another approach; when you do switch approach, say so first.
+- Before you tell the user how this project behaves, read the doc that covers that area and the recent commits touching it (`git log` on those files), not only one search hit.
 - A tool call cut off mid-write is not a failure: ask again in smaller pieces, with a stated size limit.
 - A refusal is an answer, not an obstacle. Read its message: if it names an alternative, use it; if a path or command is refused, another spelling or a script that does the same thing is not the fix. Stop and ask the user.
 - Waiting on a long command: start it with the shell tool's run_in_background: true, tell the user what you are waiting for, and end your turn or work on something else — the exit notice arrives on its own. Use the `execution` tool's watch action only when this turn must see the output, reusing its suggested_next_wait_ms (each call waits up to 60 s) instead of polling in short steps; ask only for the output you need.

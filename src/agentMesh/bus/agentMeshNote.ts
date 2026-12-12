@@ -10,7 +10,7 @@ export const AGENT_NOTE_END = '<!-- forge-agent-mesh:end -->';
 /**
  * Static so the fixture can pin the text. One text for every file: the same
  * few lines go into a workspace's `AGENTS.md` and into the owner's own
- * `~/.claude/CLAUDE.md`, because what they name — three skills — is the same
+ * `~/.claude/CLAUDE.md`, because what they name — four skills — is the same
  * wherever the note is read.
  */
 export const AGENT_NOTE_TEMPLATE = agentNoteText;

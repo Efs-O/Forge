@@ -127,7 +127,11 @@ describe('ensureForgeInstructionsFile', () => {
     // supposed to work; the `<skills>` catalog covers a default install, but a
     // catalog cut at the char cap left a chat with no pointer, and `load_skill` by
     // name still finds a discovered skill. Cap 10,938 keeps the same 75 bytes.
-    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(10938);
+    // 2026-12-12: 11,039 bytes. One more general rule: before telling the user how
+    // this project behaves, read the doc for that area and the commits touching it,
+    // not one search hit — the mistake is a chat answering from a stale grep and
+    // the user acting on it. Cap 11,114 keeps the same 75 bytes.
+    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(11114);
   });
 
   it('carries the review items that took this repo to 0.8% failed calls', () => {

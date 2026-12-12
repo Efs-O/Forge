@@ -75,7 +75,7 @@ function isDirectory(folder: string): boolean {
  * note's (`installIntoOneFile`): a `~/.claude/CLAUDE.md` that is a link to a
  * file the owner keeps elsewhere is reported, not replaced by a regular file.
  * The text is the one every note carries — the workspace note and this copy
- * read identically, because what they name is three skills, not this machine.
+ * read identically, because what they name is four skills, not this machine.
  */
 export function installUserNote(homeDir: string): AgentMeshNoteFileResult[] {
   const note = buildAgentMeshNote();

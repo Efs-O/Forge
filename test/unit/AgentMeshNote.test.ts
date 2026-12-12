@@ -44,7 +44,8 @@ describe('the agent note body', () => {
         "Forge LLM runs local models in this machine's VS Code, and you can message its chats.",
         '- To message Forge or another agent, load the `forge-agent-bus` skill first.',
         '- Before you hand work to a Forge chat, or review its work, load `forge-local-agents`.',
-        '- For a whole feature, refactor or release, load `forge-feature-pipeline`.',
+        "- For a whole feature, refactor or release, load `forge-feature-pipeline`. A plan review that says AGREE starts the lanes; only the push waits for the user's own words.",
+        '- For a consent round or a lane report on a board thread, load `forge-board`.',
         'If those skills are not installed, ignore this section. It is yours to edit or delete.',
         AGENT_NOTE_END,
       ].join('\n'),
@@ -62,7 +63,12 @@ describe('the agent note body', () => {
   });
 
   it('names the skills it points at, and nothing else', () => {
-    for (const skill of ['forge-agent-bus', 'forge-local-agents', 'forge-feature-pipeline']) {
+    for (const skill of [
+      'forge-agent-bus',
+      'forge-local-agents',
+      'forge-feature-pipeline',
+      'forge-board',
+    ]) {
       expect(note).toContain(skill);
     }
     // The long note's own sections are gone with it: what they claimed is the

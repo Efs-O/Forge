@@ -20,7 +20,10 @@ import { parse as parseYaml } from 'yaml';
 
 const root = path.resolve(__dirname, '..', '..');
 
-const LOCAL_AGENTS = 'resources/agent-skills/forge-local-agents/SKILL.md';
+// The lane rules moved out of the CLI manifest into `LOCAL_AGENTS.md` beside it, so
+// the manifest could carry the `forge.sh` verbs and a Forge chat could read the same
+// rules: the lesson anchors below are rule text, so they read the body.
+const LOCAL_AGENTS = 'resources/agent-skills/forge-local-agents/LOCAL_AGENTS.md';
 const BUS_SKILL = 'resources/agent-skills/forge-agent-bus/SKILL.md';
 // The nine stages moved out of the CLI manifest into `PIPELINE.md` beside it, so the
 // manifest could carry CLI verbs and a Forge chat could read the same rules: the
