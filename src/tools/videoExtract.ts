@@ -76,7 +76,6 @@ export function tailOf(stderr: string, maxChars = 400): string {
 /** One ffprobe run's answer, checked against the schemas; each wrapper interprets it its own way. */
 interface FfprobeJson {
   code: number;
-  stdout: string;
   stderr: string;
   /** False when stdout was not JSON at all — the wrapper throws its own "not JSON" message. */
   parsedJson: boolean;
@@ -128,7 +127,6 @@ async function runFfprobeJson(
   const checked = parsed.ok ? ffprobeOutputSchema.safeParse(parsed.value) : undefined;
   return {
     code: result.code,
-    stdout: result.stdout,
     stderr: result.stderr,
     parsedJson: parsed.ok,
     data: checked?.success ? checked.data : undefined,

@@ -20,10 +20,11 @@ export interface FfmpegTools {
 export class FfmpegMissingError extends Error {
   constructor(detail: string) {
     super(
-      `view_video requires ffmpeg and ffprobe, which were not found. ${detail} ` +
+      `This tool requires ffmpeg and ffprobe, which were not found. ${detail} ` +
         'Install ffmpeg (Windows: `winget install Gyan.FFmpeg`; macOS: `brew install ffmpeg`; ' +
         'Linux: your package manager) and make sure it is on PATH, or set `video.ffmpeg_path` ' +
-        'in Forge config to the ffmpeg executable.',
+        '(view_video, generate_image) or `media.ffmpeg` (generate_music, generate_video) in ' +
+        'Forge config to the ffmpeg executable.',
     );
     this.name = 'FfmpegMissingError';
   }
