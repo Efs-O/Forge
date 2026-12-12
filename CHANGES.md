@@ -29,6 +29,12 @@ Both kinds of agent are now also told how to keep two heavy gates off each other
 before one runs, hold every other running chat — no edits, no tests, no builds —
 say the hold plainly, and never soften it.
 
+**New.** `list_agent_targets` now lists a fresh Claude Code session as a `new_task`
+target, so "ask a new Claude" goes straight to it instead of costing extra lookup
+turns. `ask_agent`'s description now says to call it directly when you name only an
+agent, and to list targets first only to pick a model, effort, session or a fresh
+session.
+
 **Changed.** `message_chat` `steer` is on by default, so a fresh install's agent can
 interrupt another chat to hold it before a heavy gate. A config that states
 `permissions.chats.steer: false` keeps it off; a `chats` block that does not mention
