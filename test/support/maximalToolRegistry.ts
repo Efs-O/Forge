@@ -2,9 +2,11 @@ import { createTestToolRegistry } from './testToolRegistry';
 import type * as vscode from 'vscode';
 import { AgentBusConfigSchema, AgentLinksConfigSchema } from '../../src/config/agentBusSchema';
 import { JobsConfigSchema } from '../../src/config/jobsSchema';
+import { MediaConfigSchema } from '../../src/config/mediaSchema';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IndexManager } from '../../src/search/IndexManager';
 import type { JobStore } from '../../src/jobs/JobStore';
+import type { MediaModelLifecycle } from '../../src/tools/media/mediaGpuFreeing';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { registerAllTools } from '../../src/tools/registerAllTools';
@@ -72,6 +74,27 @@ export function maximalConfig(): ForgeConfig {
     // `set_checkin` is registered only when this block exists, so pricing the
     // maximally-advertised set means pricing it with the block present.
     elapsed_time_note: { after_minutes: 30 },
+    // `generate_music` and `generate_video` are registered only while `media.enabled`
+    // is true, and each one's `engine` argument carries the configured ids as an
+    // enum, so the worst case is both kinds with two engines each: the longest
+    // enum text and the longest routing sentence the tool can write.
+    media: MediaConfigSchema.parse({
+      enabled: true,
+      output_dir: 'media',
+      comfyui: { root: 'C:/ComfyUI', python: 'C:/ComfyUI/.venv/Scripts/python.exe' },
+      video: {
+        engines: [
+          { id: 'ltx25', kind: 'ltx25', cuda_devices: [2] },
+          { id: 'minimax_h3', kind: 'comfyui_workflow', cuda_devices: [0] },
+        ],
+      },
+      music: {
+        engines: [
+          { id: 'ace_step', kind: 'ace_standalone', cuda_devices: [2] },
+          { id: 'stable_audio', kind: 'comfyui_sa3', cuda_devices: [2] },
+        ],
+      },
+    }),
   };
 }
 
@@ -91,6 +114,14 @@ export function makeMaximalRegistry(): ToolRegistry {
     store: { root: '/tmp/jobs' } as unknown as JobStore,
     hostFacade: () => undefined,
   };
+  // The media tools are registered only when the host supplies both the shipped
+  // adapters folder and the model-lifecycle seam; nothing here renders, so the
+  // lifecycle answers as though no model is loaded.
+  const lifecycle: MediaModelLifecycle = {
+    loadedModels: () => [],
+    isBusy: () => false,
+    unloadModel: async () => ({ unloaded: true }),
+  };
   registerAllTools(registry, {
     exfilTaint: exfilTaintTestStore,
     lazyToolGroups: lazyToolGroupTestState,
@@ -102,6 +133,7 @@ export function makeMaximalRegistry(): ToolRegistry {
     notifications: new UserNotificationService(),
     getConfig: () => config,
     jobs,
+    mediaTools: { adaptersDir: '/extension/resources/media', lifecycle },
     skills: {
       isEnabled: () => true,
       listCatalogEntries: () => [],

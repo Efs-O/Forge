@@ -336,7 +336,14 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // delivery sentences added the same round are NOT in this count, because maximalConfig() in
 // test/support/maximalToolRegistry.ts has no media block and those tools never enter the
 // measured registry. 544 chars of headroom left under the 70,600 ceiling.
-const MEASURED_CHARS = 70_056;
+// 2026-12-12: 75,906 (+5,850) after the media block and `mediaTools` went into
+// test/support/maximalToolRegistry.ts, so the two tools that had never been priced are now
+// measured: `generate_music` 4,034 and `generate_video` 1,782 chars of definition, plus the
+// two commas `JSON.stringify` puts between the new array entries. The remaining 32 are not a
+// media tool at all: `load_tool_group`'s `media` group line names both tools in its member
+// list (2,382 chars with them, 2,350 without), and that line grows whenever a tool joins the
+// group. 594 chars of headroom left under the 76,500 ceiling.
+const MEASURED_CHARS = 75_906;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.
@@ -359,7 +366,12 @@ const COMPUTER_USE_TOOLS_EXCLUDED_PENDING_DECISION = ['browser_', 'desktop_'] as
 // a model to find a requested tool's group; measured schema is 67,121 chars.
 // 2026-11-13: 70,600 — the tool-reliability release adds reporting text that a model has to
 // read (which formatter ran, how many lines it changed, that clipboard text is untrusted).
-const TOOL_SCHEMA_CHAR_BUDGET = 70_600;
+// 2026-12-12: 76,500 — the owner raised the ceiling to price generate_music (4,034) and
+// generate_video (1,782), which had never been measured: maximalConfig() carried no media
+// block, so both tools sat outside the gate for their whole life. The headroom is kept at
+// the same order as before (594 chars, was 544) rather than widened, so the next addition
+// still has to be paid for.
+const TOOL_SCHEMA_CHAR_BUDGET = 76_500;
 
 const ALL_PERMISSIONS = new Set(ALL_TOOL_PERMISSIONS);
 
@@ -394,7 +406,9 @@ describe('tool schema CI budget (TOOL_SCHEMA_GROWTH_PLAN.md Step 1)', () => {
       .map((d) => d.function.name)
       .sort();
     expect(names).toHaveLength(registry.names().length);
-    expect(names).toHaveLength(83);
+    // 85: the 83 this gate measured before, plus `generate_music` and
+    // `generate_video`, which the media block now registers.
+    expect(names).toHaveLength(85);
     expect(names.filter((name) => name.startsWith('browser_'))).toHaveLength(12);
     expect(names.filter((name) => name.startsWith('desktop_'))).toHaveLength(9);
     // Spot-check the six self-suppressing tools that only appear when their
@@ -428,7 +442,7 @@ describe('tool schema CI budget (TOOL_SCHEMA_GROWTH_PLAN.md Step 1)', () => {
     expect(Math.ceil(description.length / 4.62)).toBeLessThanOrEqual(545);
   });
 
-  it('keeps the 67-tool non-computer-use schema under the character budget', () => {
+  it('keeps the 64-tool non-computer-use schema under the character budget', () => {
     const registry = makeMaximalRegistry();
     const chars = advertisedChars(registry);
     expect({

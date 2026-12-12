@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Changed.** The CI tool-schema budget gate now prices `generate_music` and
+`generate_video`. Both had sat outside it since they shipped, because the synthetic
+"every optional block on" config the worst case is measured against carried no `media:`
+block and no media wiring. Measured with them in, the maximally-advertised schema is
+75,906 characters (`generate_music` 4,034, `generate_video` 1,782, and 32 more in
+`load_tool_group`'s member line, which names them once they are registered), so the
+ceiling went 70,600 → 76,500 to keep the headroom the same small size it had before
+(544 chars, now 594). No existing tool's description grew.
+
 **Fixed.** Sidebar `/logs` now opens the log of the chat's own model. With a model
 that has a server log (a local server Forge starts, or one it follows) it reveals
 that log without stealing focus from the chat; with a direct llama.cpp model it
