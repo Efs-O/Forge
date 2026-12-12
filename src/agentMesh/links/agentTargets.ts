@@ -103,6 +103,11 @@ export function agentTargetIdentity(target: AgentTarget): string {
 
 export const agentTargetCatalog = new AgentTargetCatalog();
 
+/** The shared failure line: a discovery source names itself, then the cause. */
+function discoveryFailure(prefix: string, error: unknown): string {
+  return `${prefix}: ${error instanceof Error ? error.message : String(error)}`;
+}
+
 export async function discoverAgentTargets(
   config: ForgeConfig,
   cwd: string,
@@ -161,9 +166,23 @@ export async function discoverAgentTargets(
     }
   } catch (error) {
     signal?.throwIfAborted();
-    errors.push(
-      `Codex discovery failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    errors.push(discoveryFailure('Codex discovery failed', error));
+  }
+  // A fresh Claude Code session needs no Codex-style model/effort: the runtime
+  // mints its own session id, so one row advertises it whenever the CLI exists.
+  if (kind !== 'existing_session') {
+    try {
+      await resolveCliExecutable(config.agent_bus.claude_cli, 'claude');
+      targets.push({
+        agent: 'claude',
+        kind: 'new_task',
+        cwd,
+        title: 'Claude Code (new session)',
+      });
+    } catch (error) {
+      signal?.throwIfAborted();
+      errors.push(discoveryFailure('Claude discovery failed', error));
+    }
   }
   return { targets, errors };
 }

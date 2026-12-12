@@ -22,7 +22,7 @@ import type { ConversationRuntime } from '../../src/sidebar/conversation/session
 import type { CheckpointSession } from '../../src/checkpoint/CheckpointStack';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 
-const mocks = vi.hoisted(() => ({ discover: vi.fn(), claude: vi.fn() }));
+const mocks = vi.hoisted(() => ({ discover: vi.fn(), claude: vi.fn(), cli: vi.fn() }));
 vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
   CodexDiscovery: class {
     discoverTargets = mocks.discover;
@@ -30,7 +30,7 @@ vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
 }));
 vi.mock('../../src/agentMesh/bus/claudePeer', () => ({ readClaudeSessions: mocks.claude }));
 vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
-  resolveCliExecutable: async () => 'codex',
+  resolveCliExecutable: mocks.cli,
 }));
 
 const cwd = process.cwd();
@@ -45,8 +45,15 @@ const fresh = {
   model: 'new-runtime-model',
   effort: 'ultra',
 };
+const claudeNew = {
+  agent: 'claude' as const,
+  kind: 'new_task' as const,
+  cwd,
+  title: 'Claude Code (new session)',
+};
 
 beforeEach(() => {
+  mocks.cli.mockResolvedValue('cli-executable');
   mocks.claude.mockReturnValue([]);
   mocks.discover.mockResolvedValue({
     models: [
@@ -77,12 +84,36 @@ describe('CLI target discovery and capabilities', () => {
     );
   });
   it('discovers new model names and efforts, with explicit errors rather than hidden fallback', async () => {
-    expect(await discoverAgentTargets(config, cwd)).toEqual({ targets: [fresh], errors: [] });
+    expect(await discoverAgentTargets(config, cwd)).toEqual({
+      targets: [fresh, claudeNew],
+      errors: [],
+    });
     mocks.discover.mockRejectedValueOnce(new Error('not logged in'));
     expect(await discoverAgentTargets(config, cwd)).toEqual({
-      targets: [],
+      targets: [claudeNew],
       errors: ['Codex discovery failed: not logged in'],
     });
+  });
+
+  it('lists the fresh Claude Code session row last, and drops it when the CLI does not resolve', async () => {
+    const resolved = await discoverAgentTargets(config, cwd);
+    expect(resolved.targets.filter((t) => t.agent === 'claude' && t.kind === 'new_task')).toEqual([
+      claudeNew,
+    ]);
+    expect(resolved.targets.at(-1)).toEqual(claudeNew);
+    mocks.cli.mockImplementation(async (_cli, label) => {
+      if (label === 'claude') throw new Error('claude CLI not found on PATH');
+      return 'codex-executable';
+    });
+    const unresolved = await discoverAgentTargets(config, cwd);
+    expect(unresolved.targets).toEqual([fresh]);
+    expect(unresolved.errors).toEqual(['Claude discovery failed: claude CLI not found on PATH']);
+  });
+
+  it('never lists the fresh Claude Code session for an existing_session listing', async () => {
+    const result = await discoverAgentTargets(config, cwd, undefined, 'existing_session');
+    expect(result.targets.some((t) => t.agent === 'claude' && t.kind === 'new_task')).toBe(false);
+    expect(result.errors).toEqual([]);
   });
 
   it('lists exact workspace sessions without guessing model from their names', async () => {
@@ -101,6 +132,7 @@ describe('CLI target discovery and capabilities', () => {
     expect((await discoverAgentTargets(config, cwd)).targets).toEqual([
       { agent: 'claude', kind: 'existing_session', title: 'Sol high', cwd, sessionId: 'live' },
       { agent: 'codex', kind: 'existing_session', title: 'Luna', cwd, sessionId: 'codex-live' },
+      claudeNew,
     ]);
   });
 
@@ -510,6 +542,44 @@ describe('explicit selection respects identity and task scope', () => {
         )
       ).error,
     ).toBe('CLI target is unknown or expired. Call list_agent_targets again; nothing was sent.');
+    expect(state.runtime.runHeadless).not.toHaveBeenCalled();
+    expect(state.runtime.sendLive).not.toHaveBeenCalled();
+  });
+
+  it('starts a fresh Claude Code session with a fresh UUID, no model or effort', async () => {
+    const state = setup();
+    const [target] = agentTargetCatalog.publish('selection-chat', cwd, [claudeNew]);
+    const result = await state.handler(
+      { agent: 'claude', message: 'Review', targetId: target!.targetId },
+      state.context,
+    );
+    expect(result.status).toBe('completed');
+    expect(result.live).toBe(false);
+    expect(result.notice).toContain('Requested a new Claude Code session; separate task session');
+    const options = vi.mocked(state.runtime.runHeadless).mock.calls[0]![0];
+    expect(options.agent).toBe('claude');
+    expect(options.createSessionId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u,
+    );
+    expect(options.link.sessionId).toBe(options.createSessionId);
+    expect(options.startNew).toBeUndefined();
+    expect(options.model).toBeUndefined();
+    expect(options.effort).toBeUndefined();
+    expect(options.sessionTitle).toBe('Forge · Design');
+    expect(state.runtime.sendLive).not.toHaveBeenCalled();
+    expect(state.persist).not.toHaveBeenCalled();
+  });
+
+  it('still refuses a codex task target with no model or effort', async () => {
+    const state = setup();
+    const [target] = agentTargetCatalog.publish('selection-chat', cwd, [
+      { agent: 'codex', kind: 'new_task', cwd, title: 'Codex task' },
+    ]);
+    const result = await state.handler(
+      { agent: 'codex', message: 'Review', targetId: target!.targetId },
+      state.context,
+    );
+    expect(result.error).toBe('Selected task has no supported model/effort; nothing was sent.');
     expect(state.runtime.runHeadless).not.toHaveBeenCalled();
     expect(state.runtime.sendLive).not.toHaveBeenCalled();
   });

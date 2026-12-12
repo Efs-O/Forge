@@ -1,4 +1,5 @@
-import { agentTargetCatalog } from './agentTargets';
+import { randomUUID } from 'crypto';
+import { agentTargetCatalog, type AgentTarget } from './agentTargets';
 import type { AskAgentContext, AskAgentRequest, AskAgentServiceOptions } from './askAgentService';
 import type { AskAgentResult } from './askAgentResult';
 import type { AgentLink } from './chatAgentLinks';
@@ -14,6 +15,15 @@ function buildSelectedPrompt(
     `[${source} from chat "${context.conversation.title}" · ${context.conversation.id}]\n` +
     `Subject: ${subject}\n\n${request.message.trim()}\n\nReturn a concise answer for the Forge chat.`
   );
+}
+
+/** The selection notice the result carries: what the caller asked for and got. */
+function selectionNotice(target: AgentTarget): string {
+  if (target.kind === 'new_task' && target.agent === 'claude')
+    return 'Requested a new Claude Code session; separate task session';
+  if (target.kind === 'new_task')
+    return `Requested Codex model ${target.model}, effort ${target.effort}; separate task session`;
+  return `Selected ${target.agent} session; model and effort unknown`;
 }
 
 /** Explicit selections never mutate links, resume elsewhere, or write defaults. */
@@ -60,6 +70,24 @@ export async function askSelectedAgent(
       accepted,
       ...(request.origin ? [request.origin] : []),
     );
+  } else if (target.agent === 'claude') {
+    // Claude names its own session: a fresh UUID becomes its --session-id, so
+    // the link carries that id instead of the Codex placeholder.
+    const id = randomUUID();
+    linked.sessionId = id;
+    sessionId = id;
+    run = await options.runtime.runHeadless({
+      agent: 'claude',
+      link: linked,
+      prompt,
+      createSessionId: id,
+      sessionTitle: `Forge · ${context.conversation.title}`,
+      signal: context.signal,
+      onAccepted: accepted,
+      onSessionId: (s) => {
+        sessionId = s;
+      },
+    });
   } else {
     if (target.agent !== 'codex' || !target.model || !target.effort)
       throw new Error('Selected task has no supported model/effort; nothing was sent.');
@@ -78,12 +106,11 @@ export async function askSelectedAgent(
       },
     });
     if (run.status === 'completed' && !sessionId)
-      throw new Error('Selected Codex task returned no session id; its reply was not accepted.');
+      throw new Error(
+        `Selected ${target.agent === 'codex' ? 'Codex' : 'Claude'} task returned no session id; its reply was not accepted.`,
+      );
   }
-  const selection =
-    target.kind === 'new_task'
-      ? `Requested Codex model ${target.model}, effort ${target.effort}; separate task session`
-      : `Selected ${target.agent} session; model and effort unknown`;
+  const selection = selectionNotice(target);
   return {
     agent: target.agent,
     status: run.status,
