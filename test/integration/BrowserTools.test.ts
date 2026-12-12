@@ -289,8 +289,8 @@ describe('browser tools: inspect, index identity, coordinate bounds (Phase 1)', 
 
     for (const bad of [
       { x: 5000, y: 5000 },
-      { x: 1280, y: 10 }, // one pixel past the right edge
-      { x: 10, y: 800 }, // one pixel past the bottom edge
+      { x: 1920, y: 10 }, // one pixel past the right edge
+      { x: 10, y: 1080 }, // one pixel past the bottom edge
       { x: -1, y: 10 },
       { x: Number.NaN, y: 10 },
     ]) {
@@ -298,7 +298,7 @@ describe('browser tools: inspect, index identity, coordinate bounds (Phase 1)', 
     }
     // The refusal must name the point and the viewport, so the caller can fix it.
     await expect(call('browser_click', { x: 5000, y: 5000 })).rejects.toThrow(
-      /5000,5000.*1280×800/,
+      /5000,5000.*1920×1080/,
     );
 
     const fired = await mgr.pageEvalForTest<void, number>(

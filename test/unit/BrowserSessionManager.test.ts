@@ -87,7 +87,7 @@ describe('BrowserSessionManager lifecycle', () => {
       expect.objectContaining({
         channel: 'chrome',
         headless: true,
-        viewport: { width: 1280, height: 800 },
+        viewport: { width: 1920, height: 1080 },
         deviceScaleFactor: 1,
       }),
     );
@@ -216,6 +216,44 @@ describe('BrowserSessionManager scroll into view', () => {
     );
     expect(handle.scrollIntoViewIfNeeded).toHaveBeenCalledExactlyOnceWith({ timeout: 5000 });
     expect(handle.evaluate).toHaveBeenCalledOnce();
+    await manager.close();
+  });
+});
+
+describe('BrowserSessionManager viewport defaults', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // A scroll with no point lands on the page's own centre, so a tab resized
+  // away from the launch default still scrolls where the user can see it. The
+  // default viewport is only the fallback for a page that reports no size.
+  it('scrolls at the page viewport centre, not the launch default', async () => {
+    let size: { width: number; height: number } | null = { width: 800, height: 600 };
+    const move = vi.fn(async () => undefined);
+    const wheel = vi.fn(async () => undefined);
+    const page = {
+      on: vi.fn(),
+      url: () => 'https://example.test/',
+      title: async () => 'Example',
+      viewportSize: () => size,
+      mouse: { move, wheel },
+    };
+    const context = { ...launchFakeContext().context, pages: () => [page] };
+    mocks.launchPersistentContext.mockResolvedValue(context);
+    const manager = new BrowserSessionManager();
+    await manager.launch({ channel: 'chrome', headless: true });
+
+    await expect(manager.scroll(undefined, {}, 0, 120)).resolves.toBe(
+      'scrolled by 0,120 at 400,300',
+    );
+    expect(move).toHaveBeenCalledWith(400, 300);
+    expect(wheel).toHaveBeenCalledWith(0, 120);
+
+    // With no page size the centre comes from DEFAULT_BROWSER_VIEWPORT.
+    size = null;
+    await expect(manager.scroll(undefined, {}, 0, 120)).resolves.toBe(
+      'scrolled by 0,120 at 960,540',
+    );
+    expect(move).toHaveBeenCalledWith(960, 540);
     await manager.close();
   });
 });

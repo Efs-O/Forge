@@ -34,6 +34,15 @@ export const DesktopPermissionSchema = z
  *  over hidden fallback behaviour). */
 export const DEFAULT_BROWSER_CHANNEL = 'chrome' as const;
 
+/**
+ * The viewport every browser session launches with when nothing else sets it,
+ * and the size a coordinate check falls back to when a page reports none.
+ * Exported for the same reason as `DEFAULT_BROWSER_CHANNEL`: the session
+ * manager, the config default, and the docs must read one owner, not repeat a
+ * literal (CLAUDE.md: prefer explicit config over hidden fallback behaviour).
+ */
+export const DEFAULT_BROWSER_VIEWPORT = { width: 1920, height: 1080 } as const;
+
 /** Non-permission browser knobs. `channel` is used as configured (no silent
  *  fallback); `headless` is a config value (tests), never a model arg. */
 export const BrowserConfigSchema = z

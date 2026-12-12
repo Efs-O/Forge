@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from 'playwright-core';
+import { DEFAULT_BROWSER_VIEWPORT } from '../../config/browserSchema';
 import { InspectionStore } from './browserInspectionStore';
 import type { BrowserElement, IndexTarget } from './browserInspect';
 import { pngDimensions } from './browserPrimitives';
@@ -40,11 +41,10 @@ export interface BrowserTab {
 
 /**
  * Bounded capture size. `deviceScaleFactor: 1` makes CSS px == device px, so a
- * viewport screenshot is exactly VIEWPORT_WIDTH × VIEWPORT_HEIGHT and image
- * coordinates equal the CSS coordinates `page.mouse` uses (plan §4.3).
+ * viewport screenshot is exactly `DEFAULT_BROWSER_VIEWPORT` (1920×1080, owned by
+ * `config/browserSchema.ts`) and image coordinates equal the CSS coordinates
+ * `page.mouse` uses (plan §4.3).
  */
-const VIEWPORT_WIDTH = 1280;
-const VIEWPORT_HEIGHT = 800;
 const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
 
 /** Owns one fresh ephemeral browser context, never the user's profile or existing tabs. Tool handlers wrap it; this module stays `vscode`-free so its smoke bundle runs under plain Node. */
@@ -104,7 +104,7 @@ export class BrowserSessionManager {
         channel: opts.channel,
         headless: opts.headless,
         context: {
-          viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
+          viewport: { ...DEFAULT_BROWSER_VIEWPORT },
           deviceScaleFactor: 1,
         },
       });
@@ -392,7 +392,7 @@ export class BrowserSessionManager {
    * against its real size, not the launch constant.
    */
   private requireViewportPoint(page: Page, x: number, y: number, action: string): void {
-    const vp = page.viewportSize() ?? { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT };
+    const vp = page.viewportSize() ?? DEFAULT_BROWSER_VIEWPORT;
     requireViewportPoint(vp, x, y, action);
   }
 
@@ -450,9 +450,14 @@ export class BrowserSessionManager {
       );
       return `scrolled "${selector}" by ${deltaX},${deltaY}`;
     }
-    const x = target.x ?? VIEWPORT_WIDTH / 2;
-    const y = target.y ?? VIEWPORT_HEIGHT / 2;
-    this.requireViewportPoint(page, x, y, 'browser_scroll');
+    // No point given means the page's own centre, not the launch default: a
+    // resized tab must still scroll where the user can see it. The page reports
+    // no size only when nothing was set, so `DEFAULT_BROWSER_VIEWPORT` covers
+    // that, and the bound below is checked against the same value.
+    const vp = page.viewportSize() ?? DEFAULT_BROWSER_VIEWPORT;
+    const x = target.x ?? vp.width / 2;
+    const y = target.y ?? vp.height / 2;
+    requireViewportPoint(vp, x, y, 'browser_scroll');
     await page.mouse.move(x, y);
     await page.mouse.wheel(deltaX, deltaY);
     return `scrolled by ${deltaX},${deltaY} at ${x},${y}`;

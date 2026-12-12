@@ -48,8 +48,13 @@ returned. Their text includes the saved image's dimensions and its
 `coord_space`, for example:
 
 ```text
-Screenshot of tab "t1" (example.com), 1280x720 px, coord_space=image_px.
+Screenshot of tab "t1" (example.com), 1920x1080 px, coord_space=image_px.
 ```
+
+That example is a viewport capture at the default browser viewport, 1920x1080;
+at that width a `full_page` capture reaches the 10 MB image limit sooner than it
+did at the old 1280-wide default, and the refusal says so by naming the byte
+count it got and the limit.
 
 Use the reported coordinate space when giving coordinate arguments:
 
