@@ -165,10 +165,51 @@ describe('background start that throws after the spawn', () => {
       }),
     ).toThrow(/the job keeper refused the child/);
 
-    // Nothing was written, so nothing was removed either: the only durable trace a
-    // failed start may leave is the registry entry, and that one is dropped.
+    // Nothing was written, so nothing was removed either: the ledger folder was never
+    // created. `registry.remove` still runs, and this records that it did — defensive
+    // bookkeeping, since `registerExecutionPid` has not written a registry entry yet
+    // when the keeper step refuses, so there is nothing there for it to take away.
     expect(registry.removedIds).toHaveLength(1);
     expect(fs.existsSync(ledgerDir)).toBe(false);
     await vi.waitFor(() => expect(alive(spawnedPid)).toBe(false), { timeout: 10_000 });
+  }, 30_000);
+
+  it('takes the child down when the onSpawned hook itself throws', async () => {
+    fs.mkdirSync(root, { recursive: true });
+    const registry = new RecordingRegistry(root, registryDeps());
+    const manager = managerRefusingTheKeeper(registry, () => undefined);
+    const before = manager.list().length;
+    // This is the post-spawn throw production can reach with nothing injected at all:
+    // the hook is caller code, and it runs before the keeper step. The pid arrives as
+    // the hook's own argument, so the child is known even though the hook threw.
+    let spawnedPid: number | undefined;
+
+    expect(() =>
+      manager.start({
+        command: process.execPath,
+        args: ['-e', SLEEP_SCRIPT],
+        cwd: process.cwd(),
+        timeoutMs: 60_000,
+        onSpawned: (pid) => {
+          spawnedPid = pid;
+          throw new Error('the caller refused the child it was handed');
+        },
+      }),
+    ).toThrow(/the caller refused the child it was handed/);
+
+    // The same cleanup as any other throw after the spawn: the child killed, no record
+    // left, the slot given back, and the caller's own error rethrown rather than a
+    // half-started job reported as running.
+    expect(manager.list()).toHaveLength(before);
+    expect(registry.removedIds).toHaveLength(1);
+    expect(fs.existsSync(ledgerDir)).toBe(false);
+    await vi.waitFor(
+      () =>
+        expect(
+          alive(spawnedPid),
+          `the child (pid ${String(spawnedPid)}) survived a hook that threw`,
+        ).toBe(false),
+      { timeout: 10_000 },
+    );
   }, 30_000);
 });
