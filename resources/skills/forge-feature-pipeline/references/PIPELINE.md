@@ -94,6 +94,10 @@ and re-runs the type, lint and targeted test checks. It answers **PASS** or **FA
 with `file:line`. On FAIL, send that list back to the implementing lane and validate
 again.
 
+**No leftovers.** A PASS that still lists Lows, notes or follow-ups is not the end:
+send them to the lane too and validate again. Nothing is left for later except a
+decision that truly belongs to the user; ask that one, with a recommendation.
+
 ## 6 — Rebase, then one full CI
 
 Keep history linear: rebase a lane onto the base rather than merging siblings,

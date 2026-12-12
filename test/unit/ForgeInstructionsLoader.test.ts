@@ -131,7 +131,12 @@ describe('ensureForgeInstructionsFile', () => {
     // this project behaves, read the doc for that area and the commits touching it,
     // not one search hit — the mistake is a chat answering from a stale grep and
     // the user acting on it. Cap 11,114 keeps the same 75 bytes.
-    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(11114);
+    // 2026-12-12: 11,274 bytes. Owner: leave no leftovers — fix every defect, gap
+    // or follow-up found during the work before calling it done, and ask the user
+    // only about a decision that is truly theirs. A chat that ended with a "left
+    // for later" list left the owner to find each item again. Cap 11,349 keeps the
+    // same 75 bytes.
+    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(11349);
   });
 
   it('carries the review items that took this repo to 0.8% failed calls', () => {

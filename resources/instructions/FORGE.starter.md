@@ -63,6 +63,7 @@ Fill in the blanks below; delete any rule that does not fit this project.
 - For every new wait, timer, delivery or child process, name what cancels it and test that path: an uncancelled one is a leak that only shows up after a week of runs.
 - For every message, verdict or request your code acts on, name what checks it came from the right session, chat or sender, and test that too.
 - If this project caps file length, measure while you edit the way its lint counts (`wc -l` also counts blank lines and comments), and split at a real seam where a file holds more than one concern, not just to shed lines.
+- Leave no leftovers: fix every defect, gap or follow-up you found (review notes, orphan files, stale copies, missing tests) before calling the work done. Ask the user only about a decision that is truly theirs, with a recommendation.
 - A plan is not implemented while its acceptance criteria disagree with the code; update the plan when behaviour changes during implementation.
 
 ## Other agents in the same repository
