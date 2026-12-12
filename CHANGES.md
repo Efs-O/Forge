@@ -35,6 +35,17 @@ turns. `ask_agent`'s description now says to call it directly when you name only
 agent, and to list targets first only to pick a model, effort, session or a fresh
 session.
 
+**Fixed.** A browser session whose Chrome connection died no longer sits "open with
+0 tabs" where no tool could reach it: the session resets when the connection closes,
+the tools say it was lost, and the next `browser_open` starts a fresh browser.
+`browser_open` on a live session with no tabs now opens one.
+
+**New.** The browser tools open at 1920×1080 instead of 1280×800, and
+`browser.viewport` in the config sets another launch size. `browser_open` takes
+`width` and `height` to size the viewport, resizing every open tab, and each result
+reports the viewport and the screen size the sidebar reports, so an agent can fit
+the page to the screen.
+
 **Changed.** `message_chat` `steer` is on by default, so a fresh install's agent can
 interrupt another chat to hold it before a heavy gate. A config that states
 `permissions.chats.steer: false` keeps it off; a `chats` block that does not mention

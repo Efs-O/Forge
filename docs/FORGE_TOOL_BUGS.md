@@ -356,4 +356,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: the user's window shows two tabs (about:blank + the HF page), but `list` answers "No tabs open. Call browser_open."; `browser_open` answers "Browser already open with 0 tabs"; `new` fails `browserContext.newPage: Target page, context or browser has been closed`. The session record thinks the browser is open with zero tabs and the Playwright connection is dead, while the visible Chrome window keeps serving pages the tools can no longer see or drive.
 - Should: either re-attach to the live window or report the session as gone so the next `browser_open` starts a fresh one; a "0 tabs but already open" state is unreachable — no tool can create the first tab.
 - Workaround: user keeps browsing the visible window manually; tools are blind to it. A fresh session needs the stale one cleared (browser_close or window closed by hand).
-- Status: open
+- Status: fixed in 373ee93b and a1882bcf — when Chrome's connection closes, the session now resets
+  itself (`context.on('close')`), so the next `browser_open` launches a fresh browser and the other
+  tools say the session was lost and to call `browser_open`; a live session with no tabs now gets a
+  first tab from `browser_open` (`src/tools/browser/BrowserSessionManager.ts`, `browserTools.ts`)
