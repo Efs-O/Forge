@@ -43,11 +43,20 @@ export async function prepareRunFolders(
     inputDir: path.join(runDir, 'input'),
     outputDir: path.join(runDir, 'output'),
   };
-  await fs.mkdir(path.join(runDir, 'temp'), { recursive: true });
-  await fs.mkdir(folders.inputDir, { recursive: true });
-  await fs.mkdir(folders.outputDir, { recursive: true });
-  await fs.mkdir(path.join(runDir, 'user'), { recursive: true });
-  await fs.mkdir(path.join(runDir, 'logs'), { recursive: true });
+  try {
+    await fs.mkdir(path.join(runDir, 'temp'), { recursive: true });
+    await fs.mkdir(folders.inputDir, { recursive: true });
+    await fs.mkdir(folders.outputDir, { recursive: true });
+    await fs.mkdir(path.join(runDir, 'user'), { recursive: true });
+    await fs.mkdir(path.join(runDir, 'logs'), { recursive: true });
+  } catch (error) {
+    // A half-built folder is an orphan nothing describes: the caller never gets
+    // `folders` back, so it cannot answer for what this call made. Removing only
+    // the run dir — never `output_dir` or the `kind` folder above it, which may
+    // hold earlier runs — is the one cleanup that can still happen here.
+    await removeRunFolderAfterFailedSetup(runDir);
+    throw error;
+  }
   return folders;
 }
 
