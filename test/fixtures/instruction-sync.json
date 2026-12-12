@@ -298,7 +298,12 @@
       "file": "src/agentMesh/bus/agentNote.md",
       "heading": "## Forge"
     },
-    "copies": [],
+    "copies": [
+      { "file": "CLAUDE.md", "mode": "verbatim", "after": "## Forge" },
+      { "file": "AGENTS.md", "mode": "verbatim", "after": "## Forge" },
+      { "file": "GEMINI.md", "mode": "verbatim", "after": "## Forge" },
+      { "file": "FORGE.md", "mode": "verbatim", "after": "## Forge" }
+    ],
     "general": [
       {
         "file": "resources/instructions/FORGE.starter.md",
