@@ -182,7 +182,7 @@ async function runListAgentTargets(
     errors,
     expires_in_minutes: 10,
     usage:
-      'A model: message_chat action:new with model set to its name. A CLI target: pass agent and target_id to ask_agent. new_task creates a separate session; existing_session addresses that identity without changing chat links. Model and effort of existing sessions are unknown; use new_task for a specified model/effort. Missing models are unavailable; do not change config or guess ids.',
+      'A model: message_chat action:new with model set to its name. A CLI target: pass agent and target_id to ask_agent. new_task creates a separate session; existing_session addresses that identity without changing chat links. Model and effort of existing sessions are unknown; use new_task for a specified model/effort. Missing models are unavailable; do not change config or guess ids. A claude new_task target starts a fresh, separate Claude Code session.',
     ...(onTheRelay
       ? {
           machine_note:

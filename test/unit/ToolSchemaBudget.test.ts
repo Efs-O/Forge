@@ -328,7 +328,10 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // takes the turn in that chat, which shows it only after its window is reloaded — a turn
 // the model used to be told nothing about, and one the owner cannot see until they reload.
 // 814 chars of headroom left under the 70,600 ceiling.
-const MEASURED_CHARS = 69_786;
+// 2026-12-12: 69,995 (+209) after `ask_agent` said to call it directly when the user names
+// only an agent, and to list targets first only for a model, effort, session or a fresh
+// session. 605 chars of headroom left under the 70,600 ceiling.
+const MEASURED_CHARS = 69_995;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.
