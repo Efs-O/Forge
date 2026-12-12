@@ -360,3 +360,12 @@ Entry shape (copy it, fill it, newest entry last):
   itself (`context.on('close')`), so the next `browser_open` launches a fresh browser and the other
   tools say the session was lost and to call `browser_open`; a live session with no tabs now gets a
   first tab from `browser_open` (`src/tools/browser/BrowserSessionManager.ts`, `browserTools.ts`)
+
+## `generate_music` with `source_audio_path`: the source audio is probed by the video prober and refused
+
+- Seen: 2026-12-12, Forge 0.17.266, chat dc38334d-63db-4baa-96cf-52d22e7e9db8
+- Tool: `generate_music` with `source_audio_path: .forge/tmp/music/honey-bee-madrugada.mp3` (an mp3 downloaded with yt-dlp), `lyrics: "agent"`, style and lyrics_path set.
+- Did: failed twice with `view_video: source-audio.mp3 contains no video stream. Use view_image for still images.` The music pipeline copies the source audio into the run folder as `source-audio.mp3` and its prepare step probes it with the view_video ffprobe path, which throws when ffprobe finds no video stream — so any audio file as source audio is refused before any run folder or job is created. The refusal even carries the `view_video:` prefix, naming the wrong tool.
+- Should: probe audio with an audio check (ffprobe `codec_type=audio`), or skip the video-stream requirement for `source_audio_path`. The analysis + replicate render feature is unreachable through the tool on this build.
+- Workaround: run the Music Flamingo DLT analyzer directly (convert mp3→wav into its source folder, run `Start-DLT.ps1`, read its output), then call `generate_music` with the analysis as the style caption and no `source_audio_path`.
+- Status: fixed in 92d8aeb9 — the source length is read with `probeMediaDuration` (`src/tools/videoExtract.ts`), which takes any audio or video file and has its own `media:` errors; a bare `media.ffmpeg` is now found on PATH (a27a197b)
