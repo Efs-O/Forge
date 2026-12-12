@@ -9,7 +9,25 @@ export function baseProgram(value: string): string {
   return (value.split(/[\\/]/u).pop() ?? value).replace(/\.(exe|cmd|bat)$/iu, '').toLowerCase();
 }
 
-const PREFIXES = new Set(['sudo', 'doas', 'command', 'env']);
+/** Words that only wrap another command, so the real program sits after them.
+ *  Every deny rule and the delete-target reader find the program through this set,
+ *  so a wrapper that is not here turns a refused `rm -rf ..` into a plain run:
+ *  `timeout 30 rm -rf ..`, `nohup rm -rf .. &` and `time rm -rf ..` all ran with
+ *  nothing shown (BL-088). */
+const PREFIXES = new Set([
+  'sudo',
+  'doas',
+  'command',
+  'env',
+  'gsudo',
+  'time',
+  'nohup',
+  'nice',
+  'stdbuf',
+  'timeout',
+  'watch',
+  'strace',
+]);
 const GIT_VALUE_OPTIONS = new Set([
   '-C',
   '-c',
@@ -48,9 +66,9 @@ export interface GitInvocation {
  * read-only check can refuse what it does not understand.
  */
 export function splitGitGlobals(tokens: readonly string[]): GitInvocation {
-  let gitIndex = 0;
-  while (PREFIXES.has(baseProgram(tokens[gitIndex] ?? ''))) gitIndex += 1;
-  if (tokens[gitIndex] === '&') gitIndex += 1;
+  // The same peel every other rule uses: a wrapper's own options and operands
+  // (`timeout 30 git -C /repo reset --hard`) must not hide the subcommand.
+  const gitIndex = skipCommandWrappers(tokens);
   if (baseProgram(tokens[gitIndex] ?? '') !== 'git') {
     return { command: tokens, globals: [], unknownGlobal: false };
   }
@@ -115,16 +133,44 @@ const WRAPPER_VALUE_OPTIONS = new Map<string, ReadonlySet<string>>([
   ],
   ['doas', new Set(['-u', '-c'])],
   ['env', new Set(['-u', '-c', '-s', '--unset', '--chdir', '--split-string'])],
+  ['gsudo', new Set(['-u', '--user', '-g', '--group', '-c', '--chdir'])],
+  ['time', new Set(['-f', '--format', '-o', '--output'])],
+  ['nice', new Set(['-n', '--adjustment', '-c', '--class', '-p', '--priority', '--policy'])],
+  ['stdbuf', new Set(['-i', '--input', '-o', '--output', '-e', '--error'])],
+  ['timeout', new Set(['-k', '--kill-after', '-s', '--signal'])],
+  ['watch', new Set(['-n', '--interval'])],
+  [
+    'strace',
+    new Set([
+      '-o',
+      '--output',
+      '-p',
+      '--pid',
+      '-e',
+      '--expr',
+      '-s',
+      '--string-limit',
+      '--path',
+      '-u',
+      '--user',
+    ]),
+  ],
 ]);
 
-/** The index of the real program, after the `sudo`/`doas`/`command`/`env`
- *  wrappers, their options, and any `NAME=value` assignments in front of them. */
+/** Wrappers that take an operand of their own before the command they wrap.
+ *  `timeout 30 rm` has a duration that does not start with `-`, so without this the
+ *  operand would be read as the program. */
+const WRAPPER_OPERANDS = new Set(['timeout']);
+
+/** The index of the real program, after the wrapper words in `PREFIXES`, their
+ *  options and any `NAME=value` assignments in front of them. */
 function skipCommandWrappers(tokens: readonly string[]): number {
   let index = 0;
   while (index < tokens.length) {
     const wrapper = baseProgram(tokens[index] ?? '');
     if (!PREFIXES.has(wrapper)) break;
     index += 1;
+    let operands = WRAPPER_OPERANDS.has(wrapper) ? 1 : 0;
     while (index < tokens.length) {
       const token = tokens[index] ?? '';
       if (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(token)) {
@@ -133,9 +179,22 @@ function skipCommandWrappers(tokens: readonly string[]): number {
       }
       if (token === '--') {
         index += 1;
+        // `timeout -- 30 rm`: the separator ends the options, not the duration the
+        // wrapper still needs.
+        if (operands > 0 && index < tokens.length) {
+          operands -= 1;
+          index += 1;
+        }
         break;
       }
-      if (!token.startsWith('-') || token === '-') break;
+      if (!token.startsWith('-') || token === '-') {
+        if (operands > 0) {
+          operands -= 1;
+          index += 1;
+          continue;
+        }
+        break;
+      }
       const option = token.toLowerCase();
       if (WRAPPER_VALUE_OPTIONS.get(wrapper)?.has(option)) index += 1;
       index += 1;

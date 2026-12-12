@@ -234,6 +234,30 @@ const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refu
   ['git switch -Cfeat', 'bash', 'normal'],
   // A cluster that carries force after a plain letter still discards the tree.
   ['git checkout -qf', 'bash', 'dangerous'],
+  // BL-088: an ordinary wrapper in front of a refused delete must not hide it.
+  ['timeout 30 rm -rf ..', 'bash', 'refused'],
+  ['nohup rm -rf .. &', 'bash', 'refused'],
+  ['nice -n 5 rm -rf ..', 'bash', 'refused'],
+  ['nice -5 rm -rf ..', 'bash', 'refused'],
+  ['stdbuf -o0 rm -rf ..', 'bash', 'refused'],
+  ['time rm -rf ..', 'bash', 'refused'],
+  ['time -p rm -rf ..', 'bash', 'refused'],
+  ['strace rm -rf ..', 'bash', 'refused'],
+  ['watch -n 2 rm -rf ..', 'bash', 'refused'],
+  ['gsudo rm -rf ..', 'bash', 'refused'],
+  ['timeout 30 nohup rm -rf ..', 'bash', 'refused'],
+  // The wrapper's own value options are folded to lower case before the lookup, and
+  // `--` ends the options but not the duration `timeout` still needs.
+  ['gsudo -C /tmp rm -rf ..', 'bash', 'refused'],
+  ['timeout -- 30 rm -rf ..', 'bash', 'refused'],
+  // The git rules peel through the same wrapper, so its global options are not
+  // mistaken for the program.
+  ['timeout 30 git -C /repo reset --hard', 'bash', 'dangerous'],
+  ['nice -n 5 git -C /repo reset --hard', 'bash', 'dangerous'],
+  ['sudo -u root git -C /repo reset --hard', 'bash', 'dangerous'],
+  // The wrapper's own operand is consumed rather than read as the program, and a
+  // wrapper in front of a named folder keeps the ordinary card.
+  ['timeout 30 rm -rf build', 'bash', 'dangerous'],
   ['format D:', 'pwsh', 'refused'],
   ['diskpart', 'pwsh', 'refused'],
   ['shutdown /s', 'pwsh', 'refused'],
@@ -291,6 +315,31 @@ describe('shell command classification', () => {
     const result = classifyShellCommand('rm -rf build', 'bash');
     expect(result.rule?.description).toContain('recursive force delete');
     expect(result.rule?.alternative).toContain('delete_file');
+  });
+
+  it('a wrapper in front of a gated command does not change its class', () => {
+    // BL-088: only four words were peeled, so `timeout 30 rm -rf ..` and friends
+    // read as the wrapper and ran with nothing shown. The gate has to see the
+    // command that actually runs, whatever sits in front of it. Reads are not
+    // asserted here: `shellReadOnlyRules.ts` takes the program from `tokens[0]`, so
+    // a wrapped read still reads as `normal` — recorded in BL-088, not fixed there.
+    for (const command of ['rm -rf build', 'rm -rf ~/*']) {
+      const plain = classifyShellCommand(command, 'bash').classification;
+      for (const wrapper of [
+        'nohup',
+        'time -p',
+        'nice -n 5',
+        'nice -5',
+        'stdbuf -o0',
+        'timeout 30',
+        'watch -n 2',
+        'strace',
+        'gsudo',
+      ]) {
+        const wrapped = `${wrapper} ${command}`;
+        expect(classifyShellCommand(wrapped, 'bash').classification, wrapped).toBe(plain);
+      }
+    }
   });
 });
 
