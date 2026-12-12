@@ -172,6 +172,27 @@ function isCatastrophicTarget(raw: string): boolean {
 }
 
 /**
+ * Is this token PowerShell's `-Recurse`? PowerShell resolves any unambiguous prefix
+ * of a parameter name, and `-Recurse` is the only Remove-Item parameter whose name
+ * starts with `r` (verified against `(Get-Command Remove-Item).Parameters.Keys`), so
+ * `-r`, `-re`, `-rec` and `-recurse` all mean it. An exact-token test — which is
+ * what `Array.includes` on `['-recurse', '-r']` is — misses every abbreviation the
+ * shell itself would accept.
+ */
+export function isPowerShellRecurseSwitch(token: string): boolean {
+  const folded = token.toLowerCase();
+  const separator = folded.indexOf(':');
+  const name = separator === -1 ? folded : folded.slice(0, separator);
+  if (name.length < 2 || !'-recurse'.startsWith(name)) return false;
+  if (separator === -1) return true;
+  // PowerShell turns a switch off with `-Recurse:$false`. A value that cannot bind
+  // (`:false`, `:0`) is a command that fails, not a recursion, so reading it as
+  // "not recursing" opens no bypass.
+  const value = folded.slice(separator + 1).replace(/^\$/u, '');
+  return !(value === 'false' || value === '0' || value === 'no' || value === 'off');
+}
+
+/**
  * Does this delete recurse? Read per program, because the same letter means the
  * same thing in three spellings: `rm -r`/`rm --recursive`, `Remove-Item -Recurse`
  * and its `-r`, `rd /s`.
@@ -181,7 +202,7 @@ function recurses(program: string, args: readonly string[]): boolean {
   if (program === 'rm')
     return folded.some((token) => token === '--recursive' || /^-[^-]*r/u.test(token));
   if (program === 'remove-item' || program === 'ri')
-    return folded.some((token) => token === '-r' || token.startsWith('-recurse'));
+    return folded.some((token) => isPowerShellRecurseSwitch(token));
   return folded.some((token) => CMD_RECURSIVE.has(token));
 }
 

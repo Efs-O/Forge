@@ -9,7 +9,11 @@ import {
   isGitRmCachedOnly,
 } from './shellCommandTokens';
 import { resolvePathForMatch, tokenPathCandidate } from './secretPaths';
-import { isCatastrophicRecursiveDelete, movesOrDeletesGitMetadata } from './shellCatastrophicRules';
+import {
+  isCatastrophicRecursiveDelete,
+  isPowerShellRecurseSwitch,
+  movesOrDeletesGitMetadata,
+} from './shellCatastrophicRules';
 
 export interface ShellTokenRule {
   match(tokens: readonly string[]): boolean;
@@ -97,13 +101,46 @@ function isRebaseFinishing(tokens: readonly string[]): boolean {
   return args.length === 1 && REBASE_FINISH_ONLY_OPTIONS.has(args[0] ?? '');
 }
 
+/**
+ * Does this short-option cluster carry git's force switch? Walked letter by letter,
+ * because `-b` (checkout) and `-c` (switch) take the rest of the cluster as the
+ * branch name: `git checkout -bfix` creates a branch called `fix`, it does not
+ * force anything, so the walk stops at those letters.
+ */
+function clusterCarriesForce(token: string, branchLetters: string): boolean {
+  if (!/^-[^-]/u.test(token)) return false;
+  for (const letter of token.slice(1)) {
+    if (branchLetters.includes(letter)) return false;
+    if (letter === 'f') return true;
+  }
+  return false;
+}
+
+/**
+ * `git checkout -f` and its modern spelling `git switch -f` / `--discard-changes`
+ * replace every uncommitted change in the tree, and uncommitted content is in no
+ * stash and no reflog. Naming no pathspec is the wider case, so the pathspec test
+ * below is not enough on its own: a force switch discards the whole tree.
+ */
 function isDestructiveGitCheckout(tokens: readonly string[]): boolean {
   const index = commandIndexes(tokens, ['git'])[0];
   if (index === undefined) return false;
   const [subcommand, ...rest] = lower(tokens.slice(index + 1));
   if (subcommand === 'restore')
     return !rest.some((token) => token === '--staged' || token === '--cached');
-  if (subcommand !== 'checkout') return false;
+  if (subcommand !== 'checkout' && subcommand !== 'switch') return false;
+  // Tokens are already folded to lower case, so only the lower-case letters can appear.
+  const branchLetters = subcommand === 'switch' ? 'c' : 'b';
+  if (
+    rest.some(
+      (token) =>
+        token === '--force' ||
+        token === '--discard-changes' ||
+        clusterCarriesForce(token, branchLetters),
+    )
+  )
+    return true;
+  if (subcommand === 'switch') return false;
   const separator = rest.indexOf('--');
   if (separator >= 0) return rest.length > separator + 1;
   return rest.some((token) => token === '.' || token.endsWith('/'));
@@ -301,8 +338,8 @@ function sqlAndWindowsRules(): ShellTokenRule[] {
       'Use delete_file for a specific path.',
       (t) =>
         !isGitRmCachedOnly(t) &&
-        commandIndexes(t, ['remove-item', 'ri', 'rm']).some(
-          (i) => lower(t.slice(i + 1)).includes('-recurse') || lower(t.slice(i + 1)).includes('-r'),
+        commandIndexes(t, ['remove-item', 'ri', 'rm']).some((i) =>
+          lower(t.slice(i + 1)).some((token) => isPowerShellRecurseSwitch(token)),
         ),
       'rdelete',
       true,

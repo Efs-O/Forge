@@ -213,6 +213,27 @@ const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refu
   ['Stop-Process -Name app', 'pwsh', 'normal'],
   ['pkill node', 'bash', 'normal'],
   ['git checkout -- file.txt', 'bash', 'dangerous'],
+  // BL-091: the tree-wide force spellings discard every uncommitted change, so they
+  // must be gated like `git reset --hard`, not read as an ordinary command.
+  ['git checkout -f', 'bash', 'dangerous'],
+  ['git checkout --force', 'bash', 'dangerous'],
+  ['git checkout -f main', 'bash', 'dangerous'],
+  ['git switch -f', 'bash', 'dangerous'],
+  ['git switch --discard-changes', 'bash', 'dangerous'],
+  ['git checkout -f', 'pwsh', 'dangerous'],
+  ['git switch --discard-changes', 'pwsh', 'dangerous'],
+  // Creating a branch is not a discard, and neither is a forced flag that is absent.
+  ['git checkout -b fix-branch', 'bash', 'normal'],
+  ['git switch -c fix-branch', 'bash', 'normal'],
+  ['git checkout main', 'bash', 'normal'],
+  // `-b`/`-c`/`-B`/`-C` take the rest of the cluster as the branch name, so a `f`
+  // in that value is part of the name and forces nothing.
+  ['git checkout -bfix', 'bash', 'normal'],
+  ['git switch -cfeat', 'bash', 'normal'],
+  ['git checkout -Bfix', 'bash', 'normal'],
+  ['git switch -Cfeat', 'bash', 'normal'],
+  // A cluster that carries force after a plain letter still discards the tree.
+  ['git checkout -qf', 'bash', 'dangerous'],
   ['format D:', 'pwsh', 'refused'],
   ['diskpart', 'pwsh', 'refused'],
   ['shutdown /s', 'pwsh', 'refused'],

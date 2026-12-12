@@ -170,6 +170,14 @@ describe('a recursive delete aimed at a root, home, wildcard or current dir is r
     ['rm -rf /c/*', 'bash'],
     ['Remove-Item -Recurse ..\\*', 'pwsh'],
     ['ri -r "$env:USERPROFILE\\*"', 'pwsh'],
+    // PowerShell resolves any unambiguous prefix of a parameter name, and
+    // `-Recurse` is the only Remove-Item parameter starting with `r`, so the
+    // abbreviations reach the same refusal (BL-086).
+    ['ri -rec -Force ..\\', 'pwsh'],
+    ['ri -re -Force ..\\', 'pwsh'],
+    ['ri -recur -Force ..\\', 'pwsh'],
+    ['Remove-Item -rec -Force ..\\', 'pwsh'],
+    ['Remove-Item -Recurse:$true ..\\', 'pwsh'],
     ['rd /s /q ..\\*', 'pwsh'],
     ['del /s /q ..\\*', 'pwsh'],
     // The same shape under the other shells and behind a wrapper.
@@ -228,11 +236,22 @@ describe('a recursive delete aimed at a root, home, wildcard or current dir is r
       'del /s notes.txt',
       'rd /s /q build\\*',
       'Remove-Item -Recurse build\\*',
+      // The abbreviations on a named folder reach the ordinary card, not a refusal.
+      'ri -rec -Force build',
+      'Remove-Item -rec -Force .forge/tmp/x',
     ]) {
       const result = classifyShellCommand(command, 'pwsh');
       expect(result.classification, command).toBe('dangerous');
       expect(result.rule?.description, command).not.toBe(CATASTROPHIC);
     }
+  });
+
+  it('does not read a -Recurse whose value says false as recursion', () => {
+    // `-recurse:$false` is PowerShell for "do not recurse", so the same target the
+    // abbreviations above reach the refusal for stays out of it.
+    expect(
+      classifyShellCommand('Remove-Item -Recurse:$false ..\\', 'pwsh').classification,
+    ).not.toBe('refused');
   });
 
   it('reads nothing of a target that merely sits under a root', () => {
