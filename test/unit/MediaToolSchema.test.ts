@@ -86,7 +86,9 @@ describe('media tool schemas: strict, structured, no blob argument', () => {
     const properties = schema.properties as Record<string, Record<string, unknown>>;
     expect(Object.keys(properties).sort()).toEqual([
       'analyze',
+      'bpm',
       'engine',
+      'key',
       'lyrics',
       'lyrics_path',
       'replicate',
@@ -94,15 +96,38 @@ describe('media tool schemas: strict, structured, no blob argument', () => {
       'seed',
       'source_audio_path',
       'style',
+      'time_signature',
     ]);
     expect(properties.lyrics.enum).toEqual(['user', 'agent', 'analysis', 'none']);
     expect(properties.style.maxLength).toBe(2_000);
+    expect(properties.bpm.type).toBe('integer');
+    expect(properties.bpm.minimum).toBe(30);
+    expect(properties.bpm.maximum).toBe(300);
+    expect(properties.time_signature.enum).toEqual(['2', '3', '4', '6']);
     for (const [name, spec] of Object.entries(properties)) {
       expect(['object', 'array'], `${name} is a blob`).not.toContain(spec.type);
     }
     // Lyric text is a path, never an inline blob.
     expect(properties.lyrics_path.type).toBe('string');
     expect(Object.keys(properties)).not.toContain('lyrics_text');
+  });
+
+  it('tells the model to pick tempo, key and time signature itself and to leave out what was not said', () => {
+    const properties = parametersOf('generate_music').properties as Record<
+      string,
+      { description: string }
+    >;
+    for (const name of ['bpm', 'key', 'time_signature']) {
+      const description = properties[name].description;
+      expect(description, `${name} must say the model chooses`).toContain('Choose it yourself');
+      expect(description, `${name} must forbid asking the user`).toContain('do not ask the user');
+      expect(description, `${name} must allow omitting it`).toContain('Omit it when');
+      expect(description, `${name} must beat the analysis`).toContain(
+        'beats the analysed estimate',
+      );
+    }
+    // The caption is where a model would otherwise hide a tempo it never sent.
+    expect(properties.style.description).toContain('send bpm, key and time_signature for those');
   });
 
   it('offers only the configured engine ids when a conversation reads the schema', () => {

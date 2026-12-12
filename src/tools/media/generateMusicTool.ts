@@ -29,11 +29,16 @@ import { isFileQuiet, prepareRunFolders } from './mediaRun';
 import { copyRunInputFile, isSupportedMusicAudioPath } from './mediaInputFiles';
 import { enumArg, pathArg, textArg } from './mediaArgs';
 import { optionalBooleanArg, optionalNumberArg } from '../toolArgs';
-import { refuseInvalidMusicRequest, refuseOverlongAceStyle } from './generateMusicGuards';
+import {
+  normaliseMusicKeyArg,
+  refuseInvalidMusicRequest,
+  refuseOverlongAceStyle,
+} from './generateMusicGuards';
 import { replicateModeResult, replicateSourceNote } from './mediaLyrics';
 import type { MediaRenderStart } from './mediaRenderRunner';
 import {
   createMusicOnFinished,
+  explicitTempoKeyResultLine,
   requireMusicField,
   startMusicAnalysisStage,
   startMusicDirectStage,
@@ -94,6 +99,9 @@ function parseMusicArgs(args: Record<string, unknown>, media: MediaConfig): Pars
     : textArg(args, 'engine', MUSIC_TOOL_NAME, 120);
   const seconds = optionalNumberArg(args, 'seconds', MUSIC_TOOL_NAME, { min: 1, max: 3_600 });
   const seed = optionalNumberArg(args, 'seed', MUSIC_TOOL_NAME, { integer: true, min: 0 });
+  const bpm = optionalNumberArg(args, 'bpm', MUSIC_TOOL_NAME, { integer: true, min: 30, max: 300 });
+  const keyArg = textArg(args, 'key', MUSIC_TOOL_NAME, 24);
+  const timeSignature = enumArg(args, 'time_signature', MUSIC_TOOL_NAME, ['2', '3', '4', '6']);
   const analyze = analyzeArg ?? sourceAudioArg !== undefined;
 
   refuseInvalidMusicRequest({
@@ -115,6 +123,9 @@ function parseMusicArgs(args: Record<string, unknown>, media: MediaConfig): Pars
     requestedEngine,
     seconds,
     seed,
+    bpm,
+    key: keyArg === undefined ? undefined : normaliseMusicKeyArg(keyArg),
+    timeSignature,
   };
 }
 
@@ -233,6 +244,7 @@ function formatMusicResult(plan: MusicRunPlan, started: MediaRenderStart): strin
     plan;
   const { analyze, seed, lyricsMode, replicate } = parsed;
   const engine = selection.engine;
+  const tempoKeyLine = explicitTempoKeyResultLine(parsed);
   return [
     `generate_music: ${analyze ? 'analysis stage started; the render stage starts when it ends' : 'render started'} in the background.`,
     `Run id ${folders.runId}, folder ${displayPath(folders.runDir)}.`,
@@ -240,6 +252,7 @@ function formatMusicResult(plan: MusicRunPlan, started: MediaRenderStart): strin
       `${secondsValue} s${seed !== undefined ? `, seed ${seed}` : ''}${
         secondsNotes.length ? ` (${secondsNotes.join('; ')})` : ''
       }.`,
+    ...(tempoKeyLine ? [tempoKeyLine] : []),
     `Lyrics: ${
       lyricsMode === 'none'
         ? 'none: instrumental'

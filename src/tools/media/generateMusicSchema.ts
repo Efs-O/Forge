@@ -33,8 +33,36 @@ export const MUSIC_DEFINITION = {
           type: 'string',
           maxLength: MUSIC_PROMPT_ARGUMENT_LIMIT,
           description:
-            'The song-style caption: genre, mood, instruments, tempo (up to 2,000 characters). ' +
-            'Omit style only with replicate: true, which uses this run\u2019s analysis instead.',
+            'The song-style caption: genre, mood, instruments (up to 2,000 characters). A tempo or ' +
+            'key written here does not set the engine\u2019s own settings \u2014 send bpm, key and ' +
+            'time_signature for those. Omit style only with replicate: true, which uses this ' +
+            'run\u2019s analysis instead.',
+        },
+        bpm: {
+          type: 'integer',
+          minimum: 30,
+          maximum: 300,
+          description:
+            'Tempo in BPM, 30-300; beats the analysed estimate. Choose it yourself from the ' +
+            'request\u2019s words (fast \u2248 140-170, slow \u2248 60-80); do not ask the user. Omit ' +
+            'it when nothing hints at tempo, and the engine decides.',
+        },
+        key: {
+          type: 'string',
+          description:
+            'Key: a note letter A-G, an optional # or b, then the word major or minor \u2014 ' +
+            '"C minor", "F# minor", "Bb major"; "Am" is refused, the mode has to be a word; it ' +
+            'beats the analysed estimate. Choose it yourself from the request\u2019s words (dark or ' +
+            'sad \u2192 a minor key, bright or happy \u2192 a major key); do not ask the user. Omit it ' +
+            'when nothing hints at a key, and the engine decides.',
+        },
+        time_signature: {
+          type: 'string',
+          enum: ['2', '3', '4', '6'],
+          description:
+            'Beats per bar: "2" for 2/4, "3" for a waltz, "4" for 4/4, "6" for 6/8; beats the ' +
+            'analysed estimate. Choose it yourself from the request\u2019s words; do not ask the user. ' +
+            'Omit it when nothing hints at one, and the engine decides.',
         },
         lyrics: {
           type: 'string',

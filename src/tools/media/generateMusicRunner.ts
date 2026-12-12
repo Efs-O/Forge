@@ -49,6 +49,12 @@ export interface ParsedMusicArgs {
   requestedEngine: string | undefined;
   seconds: number | undefined;
   seed: number | undefined;
+  /** Tempo the call itself set; `undefined` means the analysis or the engine decides. */
+  bpm: number | undefined;
+  /** Key, already in the engine's form (`C minor`); `undefined` means undecided. */
+  key: string | undefined;
+  /** Beats per bar, one of 2, 3, 4 or 6; `undefined` means undecided. */
+  timeSignature: string | undefined;
 }
 
 export interface MusicRunPlan {
@@ -112,13 +118,18 @@ function buildMusicStageTwoJob(
   toolReports: readonly string[] = [],
 ): MediaJobFile {
   const { folders, adapterEngine, parsed, selection, ffmpegTools, workspaceRoot, comfy } = plan;
+  // SA3 has no tempo or key settings of its own, so anything the user asked
+  // for goes into the prompt text, as the last sentence. Nothing given leaves
+  // the prompt exactly as the caption builders wrote it.
+  const sa3Sentence =
+    selection.engine.kind === 'comfyui_sa3' ? tempoKeyPromptSentence(tempoKey) : undefined;
   const base: MediaJobFile = {
     schema_version: MEDIA_JOB_SCHEMA_VERSION,
     run_id: folders.runId,
     run_dir: folders.runDir,
     kind: 'music',
     engine: adapterEngine,
-    prompt: caption,
+    prompt: sa3Sentence ? `${caption} ${sa3Sentence}` : caption,
     seconds: plan.secondsValue,
     ...(parsed.seed !== undefined ? { seed: parsed.seed } : {}),
     cuda_devices: selection.engine.cuda_devices,
@@ -226,15 +237,108 @@ function extractAnalysisEstimates(
   return estimates;
 }
 
-/** The estimates report line, naming only the fields the analysis really supplied. */
-function analysisTempoKeyReport(estimates: MusicTempoKeyValues): string | undefined {
-  const passed = [
-    ...(estimates.bpm !== undefined ? ['BPM'] : []),
-    ...(estimates.keyscale !== undefined ? ['key'] : []),
-    ...(estimates.timesignature !== undefined ? ['time signature'] : []),
+/** The explicit half of the tempo/key values: what the tool's own arguments said. */
+function explicitTempoKeyValues(parsed: ParsedMusicArgs): MusicTempoKeyValues {
+  return {
+    ...(parsed.bpm !== undefined ? { bpm: parsed.bpm } : {}),
+    ...(parsed.key !== undefined ? { keyscale: parsed.key } : {}),
+    ...(parsed.timeSignature !== undefined ? { timesignature: parsed.timeSignature } : {}),
+  };
+}
+
+/** Precedence, field by field: the argument, then this run's analysis estimate, then nothing — automatic. */
+function mergeTempoKeyValues(
+  explicit: MusicTempoKeyValues,
+  analysis: MusicTempoKeyValues,
+): MusicTempoKeyValues {
+  return {
+    bpm: explicit.bpm ?? analysis.bpm,
+    keyscale: explicit.keyscale ?? analysis.keyscale,
+    timesignature: explicit.timesignature ?? analysis.timesignature,
+  };
+}
+
+/** `6` reads as 6/8 to a person; 2, 3 and 4 are x/4. */
+function meterLabel(timeSignature: string): string {
+  return `${timeSignature}/${timeSignature === '6' ? 8 : 4}`;
+}
+
+const TEMPO_KEY_FIELDS = [
+  {
+    argument: 'bpm',
+    label: 'Tempo',
+    asText: (values: MusicTempoKeyValues): string | undefined =>
+      values.bpm === undefined ? undefined : `${values.bpm} BPM`,
+  },
+  {
+    argument: 'key',
+    label: 'Key',
+    asText: (values: MusicTempoKeyValues): string | undefined => values.keyscale || undefined,
+  },
+  {
+    argument: 'time_signature',
+    label: 'Time signature',
+    asText: (values: MusicTempoKeyValues): string | undefined =>
+      values.timesignature ? meterLabel(values.timesignature) : undefined,
+  },
+] as const;
+
+/**
+ * One note per field: the value this render really sends and where it came from
+ * — the argument, this run's analysis (an estimate), or nothing, which is
+ * automatic. These reach the run notes and the completion notice, so the user
+ * can tell their own choice from a guess.
+ */
+function tempoKeyOriginNotes(explicit: MusicTempoKeyValues, sent: MusicTempoKeyValues): string[] {
+  return TEMPO_KEY_FIELDS.map(({ argument, label, asText }) => {
+    const value = asText(sent);
+    if (value === undefined) return `${label}: automatic, nothing was given.`;
+    return asText(explicit) !== undefined
+      ? `${label} ${value}: from the ${argument} argument.`
+      : `${label} ${value}: from this run\u2019s Music Flamingo analysis, which reports estimates.`;
+  });
+}
+
+/**
+ * SA3 has no dedicated tempo or key settings, so the values go into the prompt
+ * text instead, as one sentence placed last; `undefined` means nothing to add.
+ */
+function tempoKeyPromptSentence(values: MusicTempoKeyValues): string | undefined {
+  const parts = TEMPO_KEY_FIELDS.map((field) => field.asText(values)).filter(
+    (part): part is string => part !== undefined,
+  );
+  return parts.length ? `${parts.join(', ')}.` : undefined;
+}
+
+/** The report line that says an engine without dedicated settings got these in its prompt. */
+function sa3TempoKeyReport(
+  engineKind: MusicSelection['engine']['kind'],
+  values: MusicTempoKeyValues,
+): string | undefined {
+  const sentence = engineKind === 'comfyui_sa3' ? tempoKeyPromptSentence(values) : undefined;
+  return sentence
+    ? `Tempo, key and time signature written into the end of the prompt (${sentence}): this ` +
+        'engine has no dedicated settings for them.'
+    : undefined;
+}
+
+/**
+ * The immediate result's line: the fields the call itself set, and who decides
+ * the rest. Nothing here is known about the analysis yet, so the line says
+ * where the unanswered fields are going to come from.
+ */
+export function explicitTempoKeyResultLine(parsed: ParsedMusicArgs): string | undefined {
+  const explicit = explicitTempoKeyValues(parsed);
+  const named = [
+    ...(explicit.bpm !== undefined ? [`bpm ${explicit.bpm}`] : []),
+    ...(explicit.keyscale !== undefined ? [`key "${explicit.keyscale}"`] : []),
+    ...(explicit.timesignature !== undefined ? [`time_signature "${explicit.timesignature}"`] : []),
   ];
-  if (!passed.length) return undefined;
-  return `${passed.join(' and ')} from Music Flamingo ${passed.length === 1 ? 'is' : 'are'} estimates, passed to ACE\u2019s own fields.`;
+  if (!named.length) return undefined;
+  const rest = parsed.analyze
+    ? 'anything else comes from this run\u2019s analysis, or the engine decides'
+    : 'anything else is left to the engine';
+  return `Tempo and key from your arguments: ${named.join(', ')}; ${rest}.`;
 }
 
 /** Prepare the final stage from this run's analysis while the lease is held; missing evidence fails closed. */
@@ -257,15 +361,18 @@ async function prepareMusicRenderStage(
     );
   }
   if (lyrics) reports.push(...lyrics.reports);
+  const explicit = explicitTempoKeyValues(parsed);
   const estimates = extractAnalysisEstimates(analysis);
-  const estimatesLine = analysisTempoKeyReport(estimates);
-  if (estimatesLine) reports.push(estimatesLine);
+  const tempoKey = mergeTempoKeyValues(explicit, estimates);
+  reports.push(...tempoKeyOriginNotes(explicit, tempoKey));
+  const sa3Line = sa3TempoKeyReport(selection.engine.kind, tempoKey);
+  if (sa3Line) reports.push(sa3Line);
   reports.push(`Lyrics: ${lyrics?.source ?? 'none: Stable Audio instrumental'}`);
   reports.push(`Caption: ${captionOriginReport(parsed.replicate, selection.engine.kind)}`);
   await writeRunNotes(folders.runDir, reports);
   const jobFile = await writeJobFile(
     folders.runDir,
-    buildMusicStageTwoJob(plan, caption.text, lyrics, estimates, reports),
+    buildMusicStageTwoJob(plan, caption.text, lyrics, tempoKey, reports),
   );
   return buildMusicStageRequest(deps, plan, jobFile, selection.id, onFinished);
 }
@@ -322,9 +429,14 @@ export async function startMusicDirectStage(
   const reports = lyrics
     ? [...lyrics.reports, `Lyrics: ${lyrics.source}`]
     : ['Lyrics: none: instrumental'];
+  const tempoKey = explicitTempoKeyValues(parsed);
+  const sa3Line = sa3TempoKeyReport(selection.engine.kind, tempoKey);
+  if (sa3Line) reports.push(sa3Line);
+  // No analysis in this stage: every value the render sends is an argument.
+  reports.push(...tempoKeyOriginNotes(tempoKey, tempoKey));
   const jobFile = await writeJobFile(
     folders.runDir,
-    buildMusicStageTwoJob(plan, caption, lyrics, {}, reports),
+    buildMusicStageTwoJob(plan, caption, lyrics, tempoKey, reports),
   );
   await writeRunNotes(folders.runDir, reports);
   return startMediaRender(

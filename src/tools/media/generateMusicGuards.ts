@@ -102,3 +102,20 @@ export function normaliseMusicKey(value: string): string | undefined {
   if (!match) return undefined;
   return `${match[1].toUpperCase()}${match[2] ?? ''} ${match[3].toLowerCase()}`;
 }
+
+/**
+ * The `key` argument, returned in the engine's form. A key that does not parse
+ * is refused here rather than passed through: the string goes verbatim into the
+ * model's conditioning text, so a guess would be a silent wrong answer.
+ */
+export function normaliseMusicKeyArg(value: string): string {
+  const normalised = normaliseMusicKey(value);
+  if (normalised === undefined) {
+    throw new Error(
+      'generate_music: "key" must be a note letter A-G, an optional # or b, then the word major or ' +
+        'minor ("C minor", "F# minor", "Bb major"). "Am" is refused: the mode has to be a word. ' +
+        'Omit key and the engine chooses.',
+    );
+  }
+  return normalised;
+}

@@ -417,3 +417,108 @@ describe('generate_music: the lyrics choice routes the engine', () => {
     expect(job.seconds).toBe(380);
   });
 });
+
+describe('generate_music: tempo, key and time signature are real settings', () => {
+  it('writes the arguments into the engine block, normalising the key, and names them in the result', async () => {
+    const media = await configuredMedia();
+    const lyricsPath = path.join(root, 'tempo-lyrics.txt');
+    await fs.writeFile(lyricsPath, 'One two three.', 'utf8');
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    const text = (await tool.handler(
+      {
+        lyrics: 'agent',
+        lyrics_path: lyricsPath,
+        style: 'Dark cinematic techno.',
+        bpm: 136,
+        key: 'c minor',
+        time_signature: '4',
+      },
+      CONTEXT,
+    )) as string;
+    const job = await jobOf(starts, 0);
+    const ace = job.ace as Record<string, unknown>;
+    expect(ace.bpm).toBe(136);
+    expect(ace.keyscale).toBe('C minor');
+    expect(ace.timesignature).toBe('4');
+    expect(text).toContain('bpm 136');
+    expect(text).toContain('key "C minor"');
+    expect(text).toContain('time_signature "4"');
+    const notes = await fs.readFile(
+      path.join(path.dirname(starts[0].args[1]), 'render-notes.txt'),
+      'utf8',
+    );
+    expect(notes).toContain('Tempo 136 BPM: from the bpm argument.');
+    expect(notes).toContain('Key C minor: from the key argument.');
+    expect(notes).toContain('Time signature 4/4: from the time_signature argument.');
+  });
+
+  it('sends automatic values, and says so in the notes, when nothing names a tempo or key', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    const text = (await tool.handler(
+      { lyrics: 'none', style: 'Film score.', engine: 'ace_step' },
+      CONTEXT,
+    )) as string;
+    const job = await jobOf(starts, 0);
+    const ace = job.ace as Record<string, unknown>;
+    expect(ace.bpm).toBeNull();
+    expect(ace.keyscale).toBe('');
+    expect(ace.timesignature).toBe('');
+    expect(text).not.toContain('Tempo and key from your arguments');
+    const notes = await fs.readFile(
+      path.join(path.dirname(starts[0].args[1]), 'render-notes.txt'),
+      'utf8',
+    );
+    expect(notes).toContain('Tempo: automatic, nothing was given.');
+    expect(notes).toContain('Key: automatic, nothing was given.');
+    expect(notes).toContain('Time signature: automatic, nothing was given.');
+  });
+
+  it('refuses a tempo or key outside the allowed range and form', async () => {
+    const media = await configuredMedia();
+    const lyricsPath = path.join(root, 'refuse-lyrics.txt');
+    await fs.writeFile(lyricsPath, 'Words.', 'utf8');
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    const base = { lyrics: 'user' as const, lyrics_path: lyricsPath, style: 'Folk.' };
+    await expect(tool.handler({ ...base, bpm: 10 }, CONTEXT)).rejects.toThrow(
+      /"bpm" must be at least 30/,
+    );
+    await expect(tool.handler({ ...base, bpm: 136.5 }, CONTEXT)).rejects.toThrow(
+      /"bpm" must be a whole number/,
+    );
+    await expect(tool.handler({ ...base, key: 'H major' }, CONTEXT)).rejects.toThrow(
+      /"key" must be a note letter A-G/,
+    );
+    await expect(tool.handler({ ...base, key: 'Am' }, CONTEXT)).rejects.toThrow(/"Am" is refused/);
+    await expect(tool.handler({ ...base, time_signature: '5' }, CONTEXT)).rejects.toThrow(
+      /"time_signature" must be one of 2, 3, 4, 6/,
+    );
+    expect(starts).toHaveLength(0);
+  });
+
+  it('writes tempo and key into the end of a Stable Audio prompt, and reports why', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    await tool.handler(
+      { lyrics: 'none', style: 'Orchestral swell.', bpm: 136, key: 'C minor' },
+      CONTEXT,
+    );
+    const job = await jobOf(starts, 0);
+    expect(job.engine).toBe('stable_audio');
+    expect(job.prompt).toBe('Orchestral swell. 136 BPM, C minor.');
+    const reports = job.tool_reports as string[];
+    expect(
+      reports.some(
+        (report) =>
+          report.includes('136 BPM, C minor.') && report.includes('no dedicated settings'),
+      ),
+    ).toBe(true);
+    expect(reports.some((report) => report.includes('Tempo 136 BPM: from the bpm argument.'))).toBe(
+      true,
+    );
+  });
+});

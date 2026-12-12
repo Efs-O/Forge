@@ -14,6 +14,12 @@ analyzer. If the configured engines are different, skip this skill.
   only). Stable Audio refuses any other lyrics mode; ACE-Step with `none`
   renders an instrumental. Never change the user's lyrics choice to fit an
   engine.
+- ACE-Step takes `bpm`, `key` and `time_signature` as real settings, not caption
+  text: `C minor` in the style line alone does not set its key. A field you
+  leave out is left to ACE-Step. `key` must be a note letter, an optional `#`
+  or `b`, then the word `major` or `minor` (`Am` is refused). Stable Audio 3 has
+  no such settings, so the tool writes whatever you sent into the end of the
+  prompt and reports that it did.
 - ACE-Step takes a style caption of at most 512 characters and refuses a longer
   style; only a replicated caption is trimmed, at that same limit. Stable Audio
   has no caption length ceiling.

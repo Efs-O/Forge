@@ -617,6 +617,149 @@ describe('generate_music: an audio-only source gets its length from ffprobe', ()
   });
 });
 
+describe('generate_music: what the analysis supplies for tempo and key', () => {
+  /** A finished analysis, with the fields the render stage reads. */
+  async function finishAnalysis(
+    runDir: string,
+    fields: Record<string, unknown>,
+    rawText = 'A minor-key ballad, fingerpicked guitar.',
+  ): Promise<void> {
+    await writeFileFixture(
+      path.join(runDir, 'output', 'analysis.json'),
+      JSON.stringify({
+        schema_version: 1,
+        engine: 'flamingo_dlt',
+        raw_text: rawText,
+        raw_records: [],
+        fields,
+        warnings: [],
+      }),
+    );
+    await writeFileFixture(
+      path.join(runDir, 'manifest.json'),
+      JSON.stringify({ run_id: path.basename(runDir), status: 'completed' }),
+    );
+  }
+
+  it('rounds a fractional analysed tempo and normalises the analysed key, and never reads structure as a time signature', async () => {
+    const media = await configuredMedia();
+    const started: StartedStage[] = [];
+    const { handler, finish, waitForStages } = toolFor(media, started, []);
+    const source = await writeFileFixture(path.join(root, 'round.mp3'), 'fake mp3 bytes');
+    const sung = await writeFileFixture(path.join(root, 'round-words.txt'), 'Words.');
+    await handler(
+      { lyrics: 'agent', lyrics_path: sung, replicate: true, source_audio_path: source },
+      TOOL_CONTEXT,
+    );
+    const runDir = await runDirOf(started, 0);
+    await finishAnalysis(runDir, {
+      tempo_bpm: 74.5,
+      key: 'f#MINOR',
+      structure: 'verse-chorus-verse-outro',
+    });
+    finish(0);
+    await waitForStages(2);
+    const ace = (await jobAt(started, 1)).ace as Record<string, unknown>;
+    expect(ace.bpm).toBe(75);
+    expect(ace.keyscale).toBe('F# minor');
+    expect(ace.timesignature).toBe('');
+    const notes = await fs.readFile(path.join(runDir, 'render-notes.txt'), 'utf8');
+    expect(notes).toContain(
+      'Tempo 75 BPM: from this run’s Music Flamingo analysis, which reports estimates.',
+    );
+    expect(notes).toContain(
+      'Key F# minor: from this run’s Music Flamingo analysis, which reports estimates.',
+    );
+    expect(notes).toContain('Time signature: automatic, nothing was given.');
+  });
+
+  it('drops an analysed tempo outside 30-300 instead of refusing the render', async () => {
+    const media = await configuredMedia();
+    const started: StartedStage[] = [];
+    const { handler, finish, waitForStages } = toolFor(media, started, []);
+    const source = await writeFileFixture(path.join(root, 'far.mp3'), 'fake mp3 bytes');
+    const sung = await writeFileFixture(path.join(root, 'far-words.txt'), 'Words.');
+    await handler(
+      { lyrics: 'agent', lyrics_path: sung, replicate: true, source_audio_path: source },
+      TOOL_CONTEXT,
+    );
+    const runDir = await runDirOf(started, 0);
+    await finishAnalysis(runDir, { tempo_bpm: 400 });
+    finish(0);
+    await waitForStages(2);
+    const ace = (await jobAt(started, 1)).ace as Record<string, unknown>;
+    expect(ace.bpm).toBeNull();
+    const notes = await fs.readFile(path.join(runDir, 'render-notes.txt'), 'utf8');
+    expect(notes).toContain('Tempo: automatic, nothing was given.');
+  });
+
+  it('an explicit argument beats the analysis for the same field', async () => {
+    const media = await configuredMedia();
+    const started: StartedStage[] = [];
+    const { handler, finish, waitForStages } = toolFor(media, started, []);
+    const source = await writeFileFixture(path.join(root, 'override.mp3'), 'fake mp3 bytes');
+    const sung = await writeFileFixture(path.join(root, 'override-words.txt'), 'Words.');
+    await handler(
+      {
+        lyrics: 'agent',
+        lyrics_path: sung,
+        replicate: true,
+        source_audio_path: source,
+        bpm: 136,
+        key: 'D major',
+        time_signature: '6',
+      },
+      TOOL_CONTEXT,
+    );
+    const runDir = await runDirOf(started, 0);
+    await finishAnalysis(runDir, { tempo_bpm: 74.5, key: 'f#minor' });
+    finish(0);
+    await waitForStages(2);
+    const ace = (await jobAt(started, 1)).ace as Record<string, unknown>;
+    expect(ace.bpm).toBe(136);
+    expect(ace.keyscale).toBe('D major');
+    expect(ace.timesignature).toBe('6');
+    const notes = await fs.readFile(path.join(runDir, 'render-notes.txt'), 'utf8');
+    expect(notes).toContain('Tempo 136 BPM: from the bpm argument.');
+    expect(notes).toContain('Key D major: from the key argument.');
+    expect(notes).toContain('Time signature 6/8: from the time_signature argument.');
+  });
+
+  it('adds the tempo sentence after the instrumental note of a replicated Stable Audio caption', async () => {
+    const media = await configuredMedia();
+    const started: StartedStage[] = [];
+    const { handler, finish, waitForStages } = toolFor(media, started, []);
+    const source = await writeFileFixture(path.join(root, 'sa3-tempo.mp3'), 'fake mp3 bytes');
+    await handler(
+      { lyrics: 'none', replicate: true, source_audio_path: source, bpm: 136, key: 'C minor' },
+      TOOL_CONTEXT,
+    );
+    const runDir = await runDirOf(started, 0);
+    const rawText =
+      '  A soft piano motif carries the first verse.\n' +
+      'A breathy singer sings “stay close to me.”\n' +
+      'The low strings lift into a warm crescendo.';
+    await finishAnalysis(runDir, {}, rawText);
+    finish(0);
+    await waitForStages(2);
+    const renderJob = await jobAt(started, 1);
+    const expectedKept =
+      '  A soft piano motif carries the first verse.\n' +
+      'The low strings lift into a warm crescendo.';
+    expect(renderJob.engine).toBe('stable_audio');
+    expect(renderJob.prompt).toBe(
+      `${expectedKept} instrumental music throughout 136 BPM, C minor.`,
+    );
+    const reports = renderJob.tool_reports as string[];
+    expect(
+      reports.some(
+        (report) =>
+          report.includes('136 BPM, C minor.') && report.includes('no dedicated settings'),
+      ),
+    ).toBe(true);
+  });
+});
+
 describe('mediaLyrics: the text is copied, not rewritten', () => {
   it('uses ACE’s 512-character ceiling and leaves SA3 captions untrimmed', () => {
     const rawText = 'x'.repeat(520);
