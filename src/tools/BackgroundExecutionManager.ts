@@ -84,9 +84,6 @@ export class BackgroundExecutionManager {
       // over a caller-supplied value, matching the foreground path.
       env: { ...globalThis.process.env, ...options.env, NO_COLOR: '1', FORCE_COLOR: '0' },
     });
-    // The reported defect this answers: `stop_execution` on a background bash
-    // command killed the recorded pid and reported success, while the command's
-    // own child kept running. The job object is what makes "stopped" mean gone.
     const execution: BackgroundExecution = {
       id: `exec-${randomUUID()}`,
       command: options.command,
@@ -116,6 +113,9 @@ export class BackgroundExecutionManager {
       terminalObserved: false,
     };
     try {
+      // The reported defect this answers: `stop_execution` on a background bash
+      // command killed the recorded pid and reported success, while the command's
+      // own child kept running. The job object is what makes "stopped" mean gone.
       protectProcessTree(child);
       this.executions.set(execution.id, execution);
       this.attachExecutionHandlers(execution, options.timeoutMs);
