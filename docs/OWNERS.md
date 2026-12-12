@@ -78,6 +78,8 @@ overlaps with an existing owner, extend the owner instead.
 | Running a reserved chain: turn loop, continuations, tell disposition, end-of-turn wake | `src/sidebar/sendChainExecution.ts` |
 | Per-conversation chain-settled listeners + worker-chat end-of-turn wake | `src/chat/workerChatWake.ts` |
 | Per-conversation session-log lifecycle, event routing and cursor flush | `src/sidebar/conversation/SessionLogCoordinator.ts` |
+| One-time repair of who started each saved chat, for the bodies older builds wrote without it | `src/sidebar/conversation/provenanceRepair.ts` |
+| Folding that repaired provenance back into the chats this window has already loaded | `src/sidebar/conversation/loadedProvenance.ts` |
 | /reindex progress interaction                        | `src/sidebar/reindexCommand.ts`          |
 | Primary turn + streaming lifecycle                   | `src/sidebar/AgentLoop.ts`               |
 | Contact-prompt capacity gate (ready-slot reservation) | `src/sidebar/contactPrompt.ts`          |
