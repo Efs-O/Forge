@@ -20,7 +20,11 @@ this is refused from a chat's shell, so every action below is a tool call.
 ## The tools
 
 - **"list the sessions running"**: `message_chat` with `list`. Run it again
-  before a full gate, so two heavy runs never overlap.
+  before a full gate, and hold every chat it lists (below), so two heavy runs
+  never overlap.
+- **"hold a chat before a heavy gate"**: `message_chat` with `action: steer`,
+  which cancels what that chat is running and reads your text next; `send` lands
+  only at its next tool round, so it is not a hold. Run `list` first.
 - **"one fresh chat per lane"**: `message_chat` with `action: new`, the model in
   `model`, and the brief as the message. Keep the chat id the answer carries,
   since `send` and `view` need it. Never queue a second lane into a chat that is
@@ -48,6 +52,9 @@ before it ends.
   with `send`. **Worktree isolation cannot be automated then**: `folder` is
   accepted only while a chat is being opened, so ask the user to open the lane
   chat in the worktree folder. Say this outright.
+- **`steer` is off** (`permissions.chats.steer` is false — the user turned it
+  off, since it ships on): `send` the hold instead, and tell the user it lands
+  only at that chat's next tool round.
 - **No `ask_agent`** (no CLI agent configured): the next implementation goes to
   another Forge chat instead, or waits. A CLI agent is an extra lane only when
   one is offered.

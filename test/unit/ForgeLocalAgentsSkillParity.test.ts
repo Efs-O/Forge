@@ -19,10 +19,13 @@
  * - and the Forge manifest may only name tools that are actually registered, since
  *   a skill that points at a retired tool sends a chat hunting for one.
  *
- * The five rules this lane added to the body (the inventory report's ADD-1 to
- * ADD-5) are pinned by phrase: they are the general form of rules that were
- * living only in this repository's local files, and a split like this one is
- * exactly where a paragraph goes missing without anyone noticing.
+ * The rules this lane added to the body (the inventory report's ADD-1 to ADD-5,
+ * plus HOLD-1, the CI-hold rule) are pinned by phrase: they are the general form
+ * of rules that were living only in this repository's local files, and a split
+ * like this one is exactly where a paragraph goes missing without anyone
+ * noticing. HOLD-1 is pinned in the manifests as well, by the clause that says
+ * the softer verb is no hold: a rule to hold is useless to a reader who is not
+ * told which of its two verbs actually stops a turn.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -92,10 +95,12 @@ const PORTABILITY_BANS = ['N:/', 'n:/', 'Strata', 'Maya', 'Co-Authored-By', '~/.
  *  written on. `https://` would match too, so the body carries no URL either. */
 const DRIVE_ABSOLUTE = /[A-Za-z]:[/\\]/u;
 
-/** The five rules added to the body by this lane (inventory report § 8), each by a
- *  phrase that only that rule's wording carries. `ADD-1` is one sentence with three
- *  distinct specifics, so all three are pinned: dropping one of them is the
- *  half-a-runbook mistake the report's `[R4]` finding is about. */
+/** The rules added to the body by this lane (inventory report § 8, plus the
+ *  CI-hold rule of `CLI_CI_HOLD_RULE_PLAN.md`), each by a phrase that only that
+ *  rule's wording carries. `ADD-1` is one sentence with three distinct specifics,
+ *  so all three are pinned: dropping one of them is the half-a-runbook mistake the
+ *  report's `[R4]` finding is about. `HOLD-1` is the same shape: what a softened
+ *  hold is worth, who the hold covers, and what a chat your hold cannot reach is. */
 const ADDED_RULES: { id: string; phrases: string[] }[] = [
   {
     id: 'ADD-1',
@@ -114,6 +119,10 @@ const ADDED_RULES: { id: string; phrases: string[] }[] = [
   {
     id: 'ADD-5',
     phrases: ["A failing test in another session's uncommitted files is theirs"],
+  },
+  {
+    id: 'HOLD-1',
+    phrases: ['is no hold at all', 'the hold is for the machine', 'is not held'],
   },
 ];
 
@@ -157,6 +166,25 @@ describe('forge-local-agents, shipped to both agent kinds', () => {
         const file = path.relative(REPO_ROOT, body);
         expect(text, `${id}: "${phrase}" is no longer in ${file}`).toContain(collapsed(phrase));
       }
+    }
+  });
+
+  it('gives both manifests the same hold verb', () => {
+    // The body says a hold has to stop the running turn; a reader told only the
+    // rule cannot act on that, because each kind of agent stops a turn with a
+    // different verb. So both manifests name the verb, and both say plainly that
+    // the softer one is no hold — the exact mistake of the 2026-12-12 incident,
+    // where a supervisor that "held" a lane with a message it would read only at
+    // its next tool round ran full CI beside a lane that was still editing.
+    for (const manifest of [CLI_MANIFEST, SKILL_MANIFEST]) {
+      const file = path.relative(REPO_ROOT, manifest);
+      const text = collapsed(read(manifest));
+      expect(text, `${file} never names the hold verb`).toContain(
+        '"hold a chat before a heavy gate"',
+      );
+      expect(text, `${file} does not say the softer verb is no hold`).toContain(
+        'so it is not a hold',
+      );
     }
   });
 

@@ -35,13 +35,15 @@ const PermissionsShape = z.object({
    */
   secret_paths: z.array(z.string().min(1)).optional(),
   secret_paths_allow: z.array(z.string().min(1)).optional(),
-  /** What a chat may do to other chats in this window. `new_chat` is on by
-   *  default for hand-offs; `steer` is off because it interrupts a running turn.
-   *  `view` is read-only and always on. */
+  /** What a chat may do to other chats in this window. `new_chat` and `steer` are
+   *  both on by default: a lane has to be able to hold the other lanes before a
+   *  heavy gate, and a hold that lands only at the held chat's next tool round is
+   *  no hold at all. `false` still turns either one off. `view` is read-only and
+   *  always on. */
   chats: z
     .object({
       new_chat: z.boolean().default(true),
-      steer: z.boolean().default(false),
+      steer: z.boolean().default(true),
       /** How many chats one chat may open with `message_chat action=new` in an
        *  hour: default 100, range 1-100. The counter actually measures a
        *  30-minute window, not an hour (`MESSAGE_CHAT_WINDOW_MS` in

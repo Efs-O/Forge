@@ -63,14 +63,15 @@ permissions:
     write: true
   agents:
     delegate: true
-  # What a chat may do to other chats in this window. `new_chat` ships ON:
-  # `message_chat action=new` opens a worker chat on another model, which is the
-  # normal way to hand work to Forge's other models. `steer` is off until you
-  # set it true, because it interrupts a running turn the owner did not ask to
-  # interrupt. `view` is read-only and always on.
+  # What a chat may do to other chats in this window. `new_chat` and `steer` ship
+  # ON: `message_chat action=new` opens a worker chat on another model, which is
+  # the normal way to hand work to Forge's other models, and `action=steer` is how
+  # a lane holds another lane before a heavy gate — a message that lands only at
+  # the next tool round is no hold. Set either false to take it away. `view` is
+  # read-only and always on.
   chats:
     new_chat: true           # message_chat action=new (open a second chat)
-    steer: false             # message_chat action=steer (interrupt a running turn)
+    steer: true              # message_chat action=steer (interrupt a running turn)
     new_chats_per_hour: 100    # 1-100; counted per 30-minute window
   net:
     search: true

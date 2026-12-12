@@ -114,6 +114,18 @@ with the edit tool, never `git checkout`, `stash` or `reset`.
 
 - One heavy gate at a time per machine: two full runs beside a model engine can
   run the box out of memory.
+- Before a heavy gate (the repo's full suite, or anything you expect to take over
+  a minute), hold every other running chat: the ones you started, the ones your
+  plan names, and every one the session list shows — a chat the list does not
+  reach is not a finished one. A hold means no model work at all: no edits, no
+  tests, no builds, until your gate is over, and it covers a chat in a worktree of
+  its own too, because the hold is for the machine, not only your files.
+- Say the hold plainly and never soften it: "editing is fine" is no hold at all.
+  Never promise the held chat a "gate done" message — it resumes on its own and
+  re-runs whatever your hold cut off. A message a busy chat reads only at its next
+  step is no hold either: use the verb that stops the running turn. A chat your
+  hold cannot reach (another session owns it) is not held: ask that session or
+  the user to hold it, and say so in your report.
 - Waiting on a lock file waits forever on a stale one: check the lock's process
   is alive, and never chain two wait rules.
 - Run the full suite once, after the last fix of a batch; each fix in between

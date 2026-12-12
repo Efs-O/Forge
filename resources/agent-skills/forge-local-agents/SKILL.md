@@ -25,7 +25,13 @@ One thing outranks both files, and it is not repeated here:
 `<your-name>` is `claude`, `codex`, `copilot` or `antigravity`.
 
 - **"list the sessions running"**: `forge.sh who`. Run it again before a full
-  gate, so two heavy runs never overlap.
+  gate, and hold every chat it lists (below), so two heavy runs never overlap.
+- **"hold a chat before a heavy gate"**: `forge.sh steer <your-name> forge --to
+  <chat> <file>` — it stops that chat's running turn and runs your text next. A
+  `say` reaches a busy chat only at its next tool round, so it is not a hold. Run
+  `who` first. A refused steer (the hourly cap or the two-minute gap to one chat):
+  send the same text with `say --to <chat>` and say in your report that the hold
+  landed late.
 - **"one fresh chat per lane"**: `forge.sh say <your-name> --new <brief>`; add
   `--model <name>` to pick the model. Keep the conversation id the answer
   carries: a later `--to` needs it.

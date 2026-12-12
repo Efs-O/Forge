@@ -38,8 +38,8 @@ permissions:
   exec: { headless: true }
   git: { read: true, write: false }
   agents: { delegate: true }
-  # New-chat ships ON; steer stays off until you turn it on.
-  chats: { new_chat: true, steer: false, new_chats_per_hour: 100 }
+  # New-chat and steer ship ON.
+  chats: { new_chat: true, steer: true, new_chats_per_hour: 100 }
   browser: { enabled: false }
   desktop: { enabled: false }
 

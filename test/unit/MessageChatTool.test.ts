@@ -295,8 +295,10 @@ describe('message_chat tool contract and handler', () => {
       refusal = (error as Error).message;
     }
     expect(refusal).toContain('message_chat needs `action`');
-    // `new` is in the list on a fresh config: `chats.new_chat` defaults true.
-    expect(refusal).toContain('(one of: list, send, view, new)');
+    // `new` and `steer` are both in the list on a fresh config: `chats.new_chat`
+    // and `chats.steer` default true (`CLI_CI_HOLD_RULE_PLAN.md` item 6 — a hold
+    // before a heavy gate has to be able to stop the running turn).
+    expect(refusal).toContain('(one of: list, send, view, new, steer)');
     expect(sidebar.deliverChatMessage).not.toHaveBeenCalled();
     expect(sidebar.createConversation).not.toHaveBeenCalled();
   });

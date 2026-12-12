@@ -25,7 +25,8 @@ Two things outrank both files, and neither is repeated here:
 `<your-name>` is `claude`, `codex`, `copilot` or `antigravity`.
 
 - **"list the sessions running" (stages 1 and 6)**: `forge.sh who`. Run it again
-  before the full CI, so two heavy gates never overlap.
+  before the full CI, and hold every chat it lists (stage 6), so two heavy gates
+  never overlap.
 - **"start a review chat" (stage 2)**: `forge.sh say <your-name> --new --model
   <name> <brief>`. At the window's chat cap this exits non-zero with 409 and does
   **not** queue the message.

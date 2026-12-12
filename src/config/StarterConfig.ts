@@ -12,10 +12,11 @@ export interface StarterLlamaCppModel {
 
 // Actions remain behind the confirmation gate. Trust switches default off and
 // setup asks about them; existing configs with absent keys remain unchanged.
-// Delegation and new chats default on for hand-offs; steering defaults off
-// because it interrupts a running turn. New installs decline unanswered
-// approval cards after 10 minutes; existing configs without the key wait
-// indefinitely, and deleting it restores that behavior.
+// Delegation, new chats and steering default on: a hand-off needs a lane chat,
+// and a CI hold has to be able to stop the running turn, which a plain send
+// cannot do. New installs decline unanswered approval cards after 10 minutes;
+// existing configs without the key wait indefinitely, and deleting it restores
+// that behavior.
 const APPROVAL_TIMEOUT_MINUTES_FOR_NEW_INSTALLS = 10;
 // Parsed through its own schema, the same way `agent_bus` and `remote` below are:
 // `permissions` is a schema block whose sub-fields carry defaults, so the literal
@@ -31,7 +32,7 @@ const DEFAULT_PERMISSIONS: NonNullable<ForgeConfig['permissions']> =
     exec: { headless: true },
     git: { read: true, write: false },
     agents: { delegate: true },
-    chats: { new_chat: true, steer: false, new_chats_per_hour: 100 },
+    chats: { new_chat: true, steer: true, new_chats_per_hour: 100 },
     browser: { enabled: false },
     desktop: { enabled: false },
   });

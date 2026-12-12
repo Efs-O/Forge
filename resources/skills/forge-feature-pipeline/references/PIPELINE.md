@@ -100,10 +100,11 @@ Keep history linear: rebase a lane onto the base rather than merging siblings,
 because a repo whose push check rejects merge commits rejects the merge. A fix to
 a commit nothing has seen yet is amended or folded into it; once it is pushed, or
 another lane has built on it, it gets its own commit — never rewrite shared
-history. Then, having checked that no other heavy gate is running, run the repo's
-full CI **once**, in the background under its CI lock, after the last fix of the
-batch: every fix in between gets the targeted gate only. Confirm every step exits
-0.
+history. Then, having checked that no other heavy gate is running, and held every
+other running chat first (the hold rule is in `forge-local-agents`), run the
+repo's full CI **once**, in the background under its CI lock, after the last fix
+of the batch: every fix in between gets the targeted gate only. Confirm every
+step exits 0.
 
 ## 7 — Land, then remove the worktrees
 

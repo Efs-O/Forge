@@ -23,7 +23,8 @@ One thing outranks both files, and it is not repeated here:
 ## The tools
 
 - **"list the sessions running" (stages 1 and 6)**: `message_chat` with `list`.
-  Run it again before the full CI, so two heavy gates never overlap.
+  Run it again before the full CI, and `steer` every chat it lists onto a hold
+  (stage 6), so two heavy gates never overlap.
 - **"start a review chat" or "start a lane" (stages 2, 3, 4 and 5)**:
   `message_chat` with `action: new`, the model in `model`, the worktree in `folder`,
   and the brief as the message. Keep the chat id the answer carries: `send` and
@@ -56,8 +57,9 @@ that follows.
   **Stage 3 isolation cannot be automated then**: `folder` is accepted only while a
   chat is being opened, so ask the user to open the lane chat in the worktree
   folder. Say this outright.
-- **`steer` is off** (`permissions.chats.steer` is false, which is the default):
-  use `send`, which the lane reads at its next tool round.
+- **`steer` is off** (`permissions.chats.steer` is false — the user turned it
+  off, since it ships on): use `send`, which the lane reads at its next tool
+  round.
 - **No `ask_agent`** (no CLI agent configured): review and validation go to a fresh
   Forge chat. A CLI agent is an extra reviewer only when one is offered.
 - **Skills are off** (`skills.enabled: false`): no skill reaches any chat, this one

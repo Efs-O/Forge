@@ -25,6 +25,14 @@ lanes never saw it; the rules now sit in one file both kinds of agent read, each
 its own manifest. The note Forge adds to your `CLAUDE.md` and `AGENTS.md` also points
 at `forge-board`, and a new workspace's starter instructions gained a line: read the
 doc for an area and its recent commits before explaining how the project behaves.
+Both kinds of agent are now also told how to keep two heavy gates off each other:
+before one runs, hold every other running chat — no edits, no tests, no builds —
+say the hold plainly, and never soften it.
+
+**Changed.** `message_chat` `steer` is on by default, so a fresh install's agent can
+interrupt another chat to hold it before a heavy gate. A config that states
+`permissions.chats.steer: false` keeps it off; a `chats` block that does not mention
+`steer` now gets it on, because the default is per key.
 
 ## 0.17.266
 

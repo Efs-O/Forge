@@ -1070,11 +1070,12 @@ full id only, because a tab number or a title means a different chat over there.
 
 **The caps belong to the sending chat, and cover every window it reaches — the
 message, wake and new-chat caps count a 30-minute window; steers keep an hour:**
-30 messages, at most 20 of them waking an idle chat, 3 steers with a
-two-minute gap to the same chat, and 100 new chats
+30 messages, at most 20 of them waking an idle chat, 12 steers per sending chat
+with a two-minute gap to the same chat, and 100 new chats
 (`permissions.chats.new_chats_per_hour` changes that one).
-`permissions.chats.steer` and `permissions.chats.new_chat` turn the two expensive
-actions off entirely. Caps reset when the sending window reloads.
+`permissions.chats.new_chat` and `permissions.chats.steer` turn the two expensive
+actions off: both ship on, and setting one false hides that action. Caps reset
+when the sending window reloads.
 
 **When an answer is lost.** A cross-window message is one request and the tool
 never retries it. If that window's answer does not arrive, the result says it may
@@ -1184,9 +1185,9 @@ what each one does and does not cover:
   (needs a key) and `permissions.exec.terminal` (typing into a real terminal)
   stay off until you turn them on; watching your own terminal stays off until
   you turn on `forge.terminal.watchUserCommands`. A config that omits a
-  permission keeps it off. It also keeps `permissions.chats` off, so a new
-  install's agent cannot open (`new_chat`) or interrupt (`steer`) another chat
-  until you set them true.
+  permission keeps it off, except the two chat actions: a new install's agent can
+  open (`new_chat`) and interrupt (`steer`) another chat; setting either false
+  takes it away.
 - **An SSRF-guarded, GET-only fetch** and no outbound traffic beyond the
   endpoints you configure.
 

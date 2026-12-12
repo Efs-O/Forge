@@ -326,21 +326,25 @@ describe('message_chat new and steer actions', () => {
       }).folder,
     ).toBe('../worktree');
   });
-  it('ships new_chat on and steer off when the chats block is absent or empty', () => {
+  it('ships new_chat and steer on when the chats block is absent or empty', () => {
     const modelConfig = makeOllamaStarterConfig('http://127.0.0.1:11434', ['test-model']);
     delete modelConfig.permissions;
     expect(ForgeConfigSchema.parse(modelConfig).permissions).toBeUndefined();
-    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 2): `new_chat` ships
-    // ON; `steer` still defaults off because it interrupts a running turn.
+    // 2026-12-01 (AGENT_HANDOFF_SIMPLIFY_PLAN.md decision 2) put `new_chat` on;
+    // 2026-12-12 (`CLI_CI_HOLD_RULE_PLAN.md` item 6) put `steer` on beside it,
+    // because a lane holding the other lanes before a heavy gate needs the verb
+    // that stops the running turn. The default is per key, so a `chats` block
+    // that states `steer: false` still gets it off — the explicit-`false` rigs
+    // elsewhere in this file pin that.
     expect(
       ForgeConfigSchema.parse({ ...modelConfig, permissions: { chats: {} } }).permissions?.chats,
-    ).toEqual({ new_chat: true, steer: false, new_chats_per_hour: 100 });
+    ).toEqual({ new_chat: true, steer: true, new_chats_per_hour: 100 });
     expect(
       ForgeConfigSchema.parse({
         ...modelConfig,
         permissions: { chats: { new_chat: false, new_chats_per_hour: 6 } },
       }).permissions?.chats,
-    ).toEqual({ new_chat: false, steer: false, new_chats_per_hour: 6 });
+    ).toEqual({ new_chat: false, steer: true, new_chats_per_hour: 6 });
   });
 
   it('pins the full disabled definition and refuses stale new/steer calls', async () => {
@@ -348,15 +352,16 @@ describe('message_chat new and steer actions', () => {
     expect(JSON.stringify(tool.describe?.())).toMatchSnapshot();
     expect(JSON.stringify(tool.describe?.())).toBe(JSON.stringify(L1_DISABLED_DEFINITION));
     expect(JSON.stringify(tool.definition)).toBe(JSON.stringify(L1_DISABLED_DEFINITION));
-    // A config with no `chats` block at all is now the `new`-on shape: `chats` is
-    // `.optional()`, so the schema default never applies and `actionFlags`' own
-    // `?? true` decides (AGENT_HANDOFF_SIMPLIFY_PLAN.md A1).
+    // A config with no `chats` block at all is now the `new`-on and `steer`-on
+    // shape: `chats` is `.optional()`, so the schema default never applies and
+    // `actionFlags`' own `?? true` decides (AGENT_HANDOFF_SIMPLIFY_PLAN.md A1, and
+    // the same read for `steer` from `CLI_CI_HOLD_RULE_PLAN.md` item 6).
     const noConfig = makeMessageChatTool({ getSidebar: () => undefined });
     expect(toolProperties(noConfig.describe?.())['action']).toEqual({
       type: 'string',
-      enum: ['list', 'send', 'view', 'new'],
+      enum: ['list', 'send', 'view', 'new', 'steer'],
       description:
-        'What to do: list | send | view | new. It defaults to `send` when a `message` is given; `new` and `steer` must be said.',
+        'What to do: list | send | view | new | steer. It defaults to `send` when a `message` is given; `new` and `steer` must be said.',
     });
     await expect(tool.handler({ action: 'new', message: 'hello' }, context())).resolves.toContain(
       'not enabled in this window',
