@@ -12,10 +12,13 @@ commas `JSON.stringify` puts between the two new entries in the tools array — 
 ceiling went 70,600 → 76,500 to keep the headroom the same small size it had before
 (544 chars, now 594). No existing tool's description grew.
 
-**Fixed.** Music generation keeps its engine's cache out of the workspace. ACE-Step
-wrote `.cache/acestep/` into whatever folder Forge started it from, so a chat that
-rendered a track left a hidden cache folder in the project it was working in; the cache
-now stays in the engine's own folder.
+**Fixed.** ACE-Step's progress cache stays in one place. A Forge music run scattered a
+throwaway copy of that cache into every run folder, because ACE-Step writes it under the
+folder it was started from; the render now names the engine's own folder, so one shared
+cache is kept there. A hand-run ACE-Step script needs the same care: run it outside the
+project, or set `ACESTEP_PROJECT_ROOT`, or it writes `.cache/acestep/` into the project it
+was started from — which is how a stray cache folder appeared in a workspace and blocked
+`npm run package`.
 
 **Fixed.** A `generate_music` call that refuses no longer leaves a run folder behind.
 The VRAM gate, the source-length probe and a missing lyric file used to be checked after
@@ -27,11 +30,11 @@ spawned into stays: the child owns it, and it may still be writing there even wh
 background manager then refused to record it.
 
 **Fixed.** A background command whose start failed after the process was already spawned
-is now stopped, and its slot given back. The job keeper refusing the child, or the record
-of it, used to leave that process running with nobody owning it — on the music path it
-kept its GPU memory while the next render believed the cards were free — and the entry it
-left behind was never reaped, because the reaper only ever takes finished jobs, so one of
-the 32 background slots was lost until the window reloaded.
+is now stopped, and its slot given back. The job keeper refusing the child used to leave
+that process running with nobody owning it — on the music path it kept its GPU memory
+while the next render believed the cards were free — and the entry it left behind was
+never reaped, because the reaper only ever takes finished jobs, so one of the 32
+background slots was lost until the window reloaded.
 
 **Fixed.** The `generate_music` `style` argument no longer claims that a tempo or key
 written into the caption does nothing. That was true only of an engine that sings and has
