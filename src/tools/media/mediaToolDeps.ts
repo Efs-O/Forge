@@ -6,7 +6,7 @@ import { assertDevicesVramAvailable } from '../imageGeneration/sdcppVramGate';
 import { acquireMediaGpuLease } from '../../media/mediaGpuLease';
 import type { GpuInfo } from '../../system/systemProbes';
 import type { BackgroundExecutionManager } from '../BackgroundExecutionManager';
-import { probeVideo } from '../videoExtract';
+import { probeMediaDuration, type RunFfmpeg } from '../videoExtract';
 import type { FfmpegTools } from '../ffmpegLocate';
 import { renderMediaStill } from './mediaStill';
 import type { MediaModelLifecycle } from './mediaGpuFreeing';
@@ -88,13 +88,13 @@ export async function assertMediaEngineVram(
   });
 }
 
-/** The default duration probe: one ffprobe metadata read, no media decoding. */
+/** The default duration probe: one ffprobe metadata read, no media decoding, and no video-stream requirement — an audio-only source is the normal case here. The optional `run` is the test seam for the ffprobe child. */
 export async function defaultProbeDuration(
   file: string,
   tools: FfmpegTools,
+  run?: RunFfmpeg,
 ): Promise<number | undefined> {
-  const probe = await probeVideo(tools, file);
-  return probe.durationSeconds;
+  return probeMediaDuration(tools, file, run);
 }
 
 /**

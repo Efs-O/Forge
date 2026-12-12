@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { ExecCommandError } from '../../src/util/processSpawn';
 import {
   computeScale,
   resolveWindow,
@@ -11,6 +12,7 @@ import {
   frameCountFor,
   frameTimes,
   MAX_VIDEO_FRAMES_BYTES,
+  probeMediaDuration,
   probeVideo,
   resolveFfmpeg,
   tailOf,
@@ -19,6 +21,7 @@ import {
   type VideoOptions,
   type VideoProbe,
 } from '../../src/tools/videoExtract';
+import { defaultProbeDuration } from '../../src/tools/media/mediaToolDeps';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 const tempDirs: string[] = [];
@@ -208,6 +211,200 @@ describe('probeVideo', () => {
     await expect(
       probeVideo(TOOLS, '/clips/trunc.mp4', undefined, fakeRunner({ stdout })),
     ).rejects.toThrow(/duration/);
+  });
+});
+
+/** Real ffprobe answer for an audio-only MP3, captured on this PC with probeVideo's argv. */
+const REAL_MP3_JSON = JSON.stringify({
+  programs: [],
+  stream_groups: [],
+  streams: [{ codec_type: 'audio', duration: '334.725805' }],
+  format: { duration: '334.725805' },
+});
+
+/**
+ * `toThrow(new Error(text))` compares the whole message, not a fragment, so
+ * each pin below is the complete text a `view_video` user sees. Added before
+ * the `probeMediaDuration` refactor; they must pass before and after it.
+ */
+describe('probeVideo message texts are pinned', () => {
+  it('the Error form compares whole messages, so these pins are full-string', async () => {
+    const longer = probeVideo(
+      TOOLS,
+      '/clips/a.mp4',
+      undefined,
+      fakeRunner({ stdout: 'not json', code: 0 }),
+    );
+    await expect(longer).rejects.toThrow(
+      new Error('view_video: ffprobe returned output that is not JSON for a.mp4.'),
+    );
+    await expect(
+      probeVideo(TOOLS, '/clips/a.mp4', undefined, fakeRunner({ stdout: 'not json' })),
+    ).rejects.not.toThrow(new Error('view_video: ffprobe returned output that is not JSON.'));
+  });
+
+  it('refuses an audio-only file with the exact no-video-stream text', async () => {
+    await expect(
+      probeVideo(TOOLS, '/music/song.mp3', undefined, fakeRunner({ stdout: REAL_MP3_JSON })),
+    ).rejects.toThrow(
+      new Error('view_video: song.mp3 contains no video stream. Use view_image for still images.'),
+    );
+  });
+
+  it('reports a non-zero ffprobe exit with the exact unreadable-file text', async () => {
+    await expect(
+      probeVideo(
+        TOOLS,
+        '/clips/notes.txt',
+        undefined,
+        fakeRunner({ code: 1, stderr: 'Invalid data found when processing input' }),
+      ),
+    ).rejects.toThrow(
+      new Error(
+        'view_video: ffprobe could not read notes.txt — it may not be a video file. Invalid data found when processing input',
+      ),
+    );
+  });
+
+  it('reports non-JSON ffprobe output with the exact not-JSON text', async () => {
+    await expect(
+      probeVideo(TOOLS, '/clips/a.mp4', undefined, fakeRunner({ stdout: 'not json' })),
+    ).rejects.toThrow(new Error('view_video: ffprobe returned output that is not JSON for a.mp4.'));
+  });
+
+  it('refuses an empty path with the exact missing-path text', async () => {
+    await expect(probeVideo(TOOLS, '   ', undefined, fakeRunner())).rejects.toThrow(
+      new Error('view_video: probeVideo requires a file path.'),
+    );
+  });
+});
+
+/** Real ffprobe answer for a 2-second FLAC sine, captured on this PC with probeVideo's argv. */
+const REAL_FLAC_JSON = JSON.stringify({
+  programs: [],
+  stream_groups: [],
+  streams: [{ codec_type: 'audio', duration: '2.000000' }],
+  format: { duration: '2.000000' },
+});
+
+describe('probeMediaDuration and defaultProbeDuration', () => {
+  it('reads an audio-only mp3 length that probeVideo refuses (acceptance 1)', async () => {
+    expect(
+      await defaultProbeDuration('/music/song.mp3', TOOLS, fakeRunner({ stdout: REAL_MP3_JSON })),
+    ).toBe(334.725805);
+  });
+
+  it('reads an audio-only flac length (acceptance 2)', async () => {
+    expect(
+      await defaultProbeDuration('/music/sine.flac', TOOLS, fakeRunner({ stdout: REAL_FLAC_JSON })),
+    ).toBe(2);
+  });
+
+  it('falls back to the audio stream duration when the container reports none (acceptance 3)', async () => {
+    const stdout = JSON.stringify({
+      programs: [],
+      stream_groups: [],
+      streams: [{ codec_type: 'audio', duration: '12.500000' }],
+      format: {},
+    });
+    expect(await probeMediaDuration(TOOLS, '/music/a.wav', fakeRunner({ stdout }))).toBe(12.5);
+  });
+
+  it('answers undefined, not an error, when nothing reports a duration (acceptance 3)', async () => {
+    const stdout = JSON.stringify({
+      programs: [],
+      stream_groups: [],
+      streams: [{ codec_type: 'audio' }, { codec_type: 'audio', duration: 'N/A' }],
+      format: {},
+    });
+    expect(
+      await probeMediaDuration(TOOLS, '/music/live.ogg', fakeRunner({ stdout })),
+    ).toBeUndefined();
+  });
+
+  it('treats zero and negative durations as absent (acceptance 3)', async () => {
+    const stdout = JSON.stringify({
+      programs: [],
+      stream_groups: [],
+      streams: [
+        { codec_type: 'audio', duration: '0.000000' },
+        { codec_type: 'audio', duration: '-1' },
+      ],
+      format: {},
+    });
+    expect(await probeMediaDuration(TOOLS, '/music/a.aac', fakeRunner({ stdout }))).toBeUndefined();
+  });
+
+  it('prefers the audio stream over a leading cover-art video stream (acceptance 3b)', async () => {
+    const stdout = JSON.stringify({
+      programs: [],
+      stream_groups: [],
+      streams: [
+        { codec_type: 'video', width: 360, height: 360, duration: '0.04' },
+        { codec_type: 'audio', duration: '26.35' },
+      ],
+      format: {},
+    });
+    expect(await probeMediaDuration(TOOLS, '/music/cover.mp3', fakeRunner({ stdout }))).toBe(26.35);
+  });
+
+  it('takes the longest stream duration when no audio stream has one', async () => {
+    const stdout = JSON.stringify({
+      programs: [],
+      stream_groups: [],
+      streams: [
+        { codec_type: 'video', width: 1920, height: 1080, duration: '30.000000' },
+        { codec_type: 'audio', duration: 'N/A' },
+      ],
+      format: {},
+    });
+    expect(await probeMediaDuration(TOOLS, '/clips/a.mp4', fakeRunner({ stdout }))).toBe(30);
+  });
+
+  it('surfaces a non-zero ffprobe exit with its own text, naming the file and stderr tail (acceptance 4)', async () => {
+    await expect(
+      probeMediaDuration(
+        TOOLS,
+        '/music/song.mp3',
+        fakeRunner({ code: 1, stderr: 'Invalid data found when processing input' }),
+      ),
+    ).rejects.toThrow(
+      new Error(
+        'media: ffprobe could not read song.mp3 — it may not be an audio or video file. Invalid data found when processing input',
+      ),
+    );
+  });
+
+  it('rejects unparseable ffprobe output with its own text (acceptance 4)', async () => {
+    await expect(
+      probeMediaDuration(TOOLS, '/music/song.mp3', fakeRunner({ stdout: 'not json' })),
+    ).rejects.toThrow(new Error('media: ffprobe returned output that is not JSON for song.mp3.'));
+  });
+
+  it('requires a file path, with its own text', async () => {
+    await expect(probeMediaDuration(TOOLS, '  ')).rejects.toThrow(
+      new Error('media: a file path is required to read its duration.'),
+    );
+  });
+
+  it('asks ffprobe the same argv probeVideo asks, so both read the same fields', async () => {
+    const run = fakeRunner({ stdout: REAL_MP3_JSON });
+    await probeMediaDuration(TOOLS, '/music/song.mp3', run);
+    const videoRun = fakeRunner({ stdout: REAL_MP3_JSON });
+    await expect(probeVideo(TOOLS, '/music/song.mp3', undefined, videoRun)).rejects.toThrow(Error);
+    expect(run.calls[0]?.argv).toEqual(videoRun.calls[0]?.argv);
+  });
+
+  it('maps a missing ffprobe to the same FfmpegMissingError probeVideo throws', async () => {
+    const missing: RunFfmpeg = async () => {
+      throw new ExecCommandError('missing_executable', '/fake/ffprobe', 'no such file');
+    };
+    const [fromDuration, fromVideo] = await Promise.all([
+      probeMediaDuration(TOOLS, '/music/song.mp3', missing).catch((error: unknown) => error),
+      probeVideo(TOOLS, '/clips/a.mp4', undefined, missing).catch((error: unknown) => error),
+    ]);
+    expect(fromDuration).toBeInstanceOf(FfmpegMissingError);
+    expect(String(fromDuration)).toBe(String(fromVideo));
   });
 });
 

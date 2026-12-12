@@ -31,6 +31,9 @@ import {
 } from '../../src/tools/BackgroundExecutionManager';
 import type { RegisteredTool, ToolHandlerContext } from '../../src/tools/ToolRegistry';
 import { testConfig } from '../support/configFixture';
+import { defaultProbeDuration } from '../../src/tools/media/mediaToolDeps';
+import type { FfmpegTools } from '../../src/tools/ffmpegLocate';
+import type { RunFfmpeg } from '../../src/tools/videoExtract';
 import {
   flamingoCaption,
   resolveSuppliedLyrics,
@@ -126,6 +129,8 @@ function toolFor(
   media: MediaConfig,
   started: StartedStage[],
   logs: string[],
+  /** Overrides the source-duration probe; the default answers 30 without touching ffprobe. */
+  probeDuration?: (file: string, tools: FfmpegTools) => Promise<number | undefined>,
 ): {
   handler: RegisteredTool['handler'];
   finish: (index: number) => void;
@@ -249,7 +254,7 @@ function toolFor(
       })),
     ffmpegTools: { ffmpeg: '/bin/ffmpeg', ffprobe: '/bin/ffprobe' },
     // The source duration is a metadata read; a unit test answers it directly.
-    probeDuration: async () => 30,
+    probeDuration: probeDuration ?? (async () => 30),
     log: (line) => {
       logs.push(line);
       for (let index = logWaiters.length - 1; index >= 0; index -= 1) {
@@ -575,6 +580,40 @@ describe('generate_music: replicate copies the analysis, it does not paraphrase'
     );
     const notice = await mediaOutcomeNotice(runDir);
     expect(notice.lines.filter((line) => line.includes('A breathy singer sings'))).toHaveLength(1);
+  });
+});
+
+describe('generate_music: an audio-only source gets its length from ffprobe', () => {
+  it('probes without the video rule and names the source-derived length in the result', async () => {
+    const media = await configuredMedia();
+    const started: StartedStage[] = [];
+    // The real ffprobe answer for an audio-only MP3, captured on this PC with
+    // the probe's own argv. It carries no video stream, which is exactly what
+    // the old video-only probe refused with a view_video error.
+    const mp3Run: RunFfmpeg = async () => ({
+      code: 0,
+      stdout: JSON.stringify({
+        programs: [],
+        stream_groups: [],
+        streams: [{ codec_type: 'audio', duration: '334.725805' }],
+        format: { duration: '334.725805' },
+      }),
+      stderr: '',
+    });
+    const { handler } = toolFor(media, started, [], (file, tools) =>
+      defaultProbeDuration(file, tools, mp3Run),
+    );
+    const source = await writeFileFixture(path.join(root, 'honey-bee.mp3'), 'fake mp3 bytes');
+    const sung = await writeFileFixture(path.join(root, 'honey-words.txt'), 'Sung words.');
+    const text = (await handler(
+      { lyrics: 'agent', lyrics_path: sung, replicate: true, source_audio_path: source },
+      TOOL_CONTEXT,
+    )) as string;
+    expect(text).toContain('length taken from the source (335 s)');
+    expect(text).not.toContain('view_video');
+    // The same point the fixed-30 tests reach: the analysis stage is started
+    // by the time the tool answers.
+    expect(path.basename(started[0].jobFile)).toBe('job.analyze.json');
   });
 });
 

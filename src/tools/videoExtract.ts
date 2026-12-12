@@ -4,12 +4,16 @@ import * as path from 'path';
 import { z } from 'zod';
 import { ExecCommandError, spawnAndWait } from '../util/processSpawn';
 import { FfmpegMissingError, type FfmpegTools } from './ffmpegLocate';
-import { parseJsonValue } from '../util/jsonInput';
+import { parseJson } from '../util/jsonInput';
 
 export { FfmpegMissingError, resolveFfmpeg, type FfmpegTools } from './ffmpegLocate';
 
 /**
- * ffmpeg discovery, probing and frame extraction for `view_video`.
+ * ffmpeg discovery, probing and frame extraction.
+ *
+ * `probeVideo` and the frame extraction serve `view_video`; `probeMediaDuration`
+ * answers "how long is this file" for the media tools (generate_music) on any
+ * audio or video container, with no video-stream requirement.
  *
  * Deliberately free of any `vscode` import: every dependency here is Node, so
  * the module is unit-testable outside the extension host. Path containment and
@@ -54,6 +58,8 @@ const ffprobeOutputSchema = z.object({
   format: z.object({ duration: z.string().optional() }).optional(),
 });
 
+type FfprobeOutput = z.infer<typeof ffprobeOutputSchema>;
+
 function parseSeconds(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   const parsed = Number.parseFloat(value);
@@ -67,21 +73,32 @@ export function tailOf(stderr: string, maxChars = 400): string {
   return `…${trimmed.slice(-maxChars)}`;
 }
 
+/** One ffprobe run's answer, checked against the schemas; each wrapper interprets it its own way. */
+interface FfprobeJson {
+  code: number;
+  stdout: string;
+  stderr: string;
+  /** False when stdout was not JSON at all — the wrapper throws its own "not JSON" message. */
+  parsedJson: boolean;
+  /** The `-of json` answer checked against `ffprobeOutputSchema`; undefined when it did not check. */
+  data: FfprobeOutput | undefined;
+}
+
 /**
- * One ffprobe call for all streams plus the container. JSON, never a stderr
- * regex: the `Duration:` scrape used by the reference implementation breaks on
- * any ffmpeg build that reworks its banner.
+ * One ffprobe call for all streams plus the container, parsed as JSON. Shared
+ * by `probeVideo` and `probeMediaDuration`, which own their own error texts so
+ * `view_video`'s stay byte-identical while a duration-only caller can answer
+ * undefined. Owns only the missing-executable mapping; timeout and abort errors
+ * from the runner propagate unchanged.
  */
-export async function probeVideo(
+async function runFfprobeJson(
   tools: FfmpegTools,
   file: string,
-  signal?: AbortSignal,
-  run: RunFfmpeg = defaultRunFfmpeg,
-): Promise<VideoProbe> {
-  // ffprobe has no `-nostdin` (it rejects the flag and dumps its build banner),
-  // and with an empty input it reads stdin and blocks until the timeout fires.
-  // Guard the argument instead.
-  if (!file.trim()) throw new Error('view_video: probeVideo requires a file path.');
+  signal: AbortSignal | undefined,
+  run: RunFfmpeg,
+): Promise<FfprobeJson> {
+  // JSON, never a stderr regex: the `Duration:` scrape used by the reference
+  // implementation breaks on any ffmpeg build that reworks its banner.
   const argv = [
     '-v',
     'error',
@@ -107,24 +124,46 @@ export async function probeVideo(
     throw error;
   }
 
-  if (result.code !== 0) {
+  const parsed = parseJson(result.stdout);
+  const checked = parsed.ok ? ffprobeOutputSchema.safeParse(parsed.value) : undefined;
+  return {
+    code: result.code,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    parsedJson: parsed.ok,
+    data: checked?.success ? checked.data : undefined,
+  };
+}
+
+/**
+ * Probe a file for `view_video`: dimensions, duration and audio presence. A
+ * file with no decodable video stream is an error here — see
+ * `probeMediaDuration` for files whose streams are not the point.
+ */
+export async function probeVideo(
+  tools: FfmpegTools,
+  file: string,
+  signal?: AbortSignal,
+  run: RunFfmpeg = defaultRunFfmpeg,
+): Promise<VideoProbe> {
+  // ffprobe has no `-nostdin` (it rejects the flag and dumps its build banner),
+  // and with an empty input it reads stdin and blocks until the timeout fires.
+  // Guard the argument instead.
+  if (!file.trim()) throw new Error('view_video: probeVideo requires a file path.');
+  const probed = await runFfprobeJson(tools, file, signal, run);
+
+  if (probed.code !== 0) {
     throw new Error(
-      `view_video: ffprobe could not read ${path.basename(file)} — it may not be a video file. ${tailOf(result.stderr)}`,
+      `view_video: ffprobe could not read ${path.basename(file)} — it may not be a video file. ${tailOf(probed.stderr)}`,
     );
   }
-
-  let parsed: unknown;
-  try {
-    parsed = parseJsonValue(result.stdout);
-  } catch {
+  if (!probed.parsedJson) {
     throw new Error(
       `view_video: ffprobe returned output that is not JSON for ${path.basename(file)}.`,
     );
   }
-  const checked = ffprobeOutputSchema.safeParse(parsed);
-  const probed = checked.success ? checked.data : undefined;
 
-  const streams = probed?.streams ?? [];
+  const streams = probed.data?.streams ?? [];
   const video = streams.find((stream) => stream.codec_type === 'video');
   if (!video || !video.width || !video.height) {
     throw new Error(
@@ -133,7 +172,7 @@ export async function probeVideo(
   }
 
   // Container duration first: per-stream duration is routinely absent in MP4.
-  const duration = parseSeconds(probed?.format?.duration) ?? parseSeconds(video.duration);
+  const duration = parseSeconds(probed.data?.format?.duration) ?? parseSeconds(video.duration);
   if (duration === undefined) {
     throw new Error(
       `view_video: could not determine the duration of ${path.basename(file)}; the file may be truncated.`,
@@ -146,6 +185,46 @@ export async function probeVideo(
     height: video.height,
     hasAudio: streams.some((stream) => stream.codec_type === 'audio'),
   };
+}
+
+/**
+ * How long an audio or video file is, with no requirement that it contain a
+ * video stream — for `generate_music` matching a source track's length. Reads
+ * the container duration, else the first audio stream's duration (so a cover
+ * image never answers for an album track), else the longest parseable stream
+ * duration; `undefined` when nothing reports one is not an error: the caller
+ * falls back to `media.music.default_seconds` with a note.
+ */
+export async function probeMediaDuration(
+  tools: FfmpegTools,
+  file: string,
+  run: RunFfmpeg = defaultRunFfmpeg,
+): Promise<number | undefined> {
+  if (!file.trim()) throw new Error('media: a file path is required to read its duration.');
+  const probed = await runFfprobeJson(tools, file, undefined, run);
+
+  if (probed.code !== 0) {
+    throw new Error(
+      `media: ffprobe could not read ${path.basename(file)} — it may not be an audio or video file. ${tailOf(probed.stderr)}`,
+    );
+  }
+  if (!probed.parsedJson) {
+    throw new Error(`media: ffprobe returned output that is not JSON for ${path.basename(file)}.`);
+  }
+
+  const streams = probed.data?.streams ?? [];
+  // Container duration first: per-stream duration is routinely absent.
+  const fromFormat = parseSeconds(probed.data?.format?.duration);
+  if (fromFormat !== undefined) return fromFormat;
+  const fromAudio = streams
+    .filter((stream) => stream.codec_type === 'audio')
+    .map((stream) => parseSeconds(stream.duration))
+    .find((seconds) => seconds !== undefined);
+  if (fromAudio !== undefined) return fromAudio;
+  const all = streams
+    .map((stream) => parseSeconds(stream.duration))
+    .filter((seconds): seconds is number => seconds !== undefined);
+  return all.length > 0 ? Math.max(...all) : undefined;
 }
 
 // ── frame extraction ─────────────────────────────────────────────────────────
