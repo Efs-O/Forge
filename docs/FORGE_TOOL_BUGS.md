@@ -348,3 +348,12 @@ Entry shape (copy it, fill it, newest entry last):
   answers `steered: false` with no field of its own) it says the message is queued there and read
   when that chat next runs. `message_chat list` and the steer's idle test now share one busy source,
   `activeChatIds` (`src/tools/messageChatPeerActions.ts`, `src/backend/agentForgeSendRoute.ts`)
+
+## Browser session loses its tabs while the window stays visible: `list` says none, `newPage` says the browser is closed
+
+- Seen: 2026-12-12, Forge 0.17.266, chat c26eb85a-3a83-4968-a540-5de62d4c0826
+- Tool: `browser_open` (opened huihui HF page, tab t2), then `browser_tabs action:"list"`, `browser_open` (no url), `browser_tabs action:"new"`.
+- Did: the user's window shows two tabs (about:blank + the HF page), but `list` answers "No tabs open. Call browser_open."; `browser_open` answers "Browser already open with 0 tabs"; `new` fails `browserContext.newPage: Target page, context or browser has been closed`. The session record thinks the browser is open with zero tabs and the Playwright connection is dead, while the visible Chrome window keeps serving pages the tools can no longer see or drive.
+- Should: either re-attach to the live window or report the session as gone so the next `browser_open` starts a fresh one; a "0 tabs but already open" state is unreachable — no tool can create the first tab.
+- Workaround: user keeps browsing the visible window manually; tools are blind to it. A fresh session needs the stale one cleared (browser_close or window closed by hand).
+- Status: open
