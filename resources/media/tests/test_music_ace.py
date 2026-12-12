@@ -88,53 +88,91 @@ def test_flamingo_settings_require_one_job_and_a_timeout():
         _analyzer_settings({"analyzer": value})
 
 
-def test_ace_run_uses_fake_worker_and_mp3_export(tmp_path, monkeypatch):
-    run_dir = tmp_path / "ace-test"
-    run_dir.mkdir()
-    root = tmp_path / "ACE-Step-1.5"
-    root.mkdir()
-    checkpoints = tmp_path / "ace-checkpoints"
-    checkpoints.mkdir()
-    python = tmp_path / "python.exe"
-    python.write_text("fake", encoding="utf-8")
-    lyrics = run_dir / "lyrics.txt"
-    lyrics.write_text("A new song in generic words.", encoding="utf-8")
-    job = {
-        "run_id": run_dir.name,
-        "run_dir": str(run_dir),
-        "engine": "ace_step",
-        "seconds": 30,
-        "seed": 12,
-        "cuda_devices": [2],
-        "prompt": "Gentle indie folk with piano and soft percussion.",
-        "inputs": {"lyrics_path": str(lyrics)},
-        "ace": {
-            **_settings(),
-            "root": str(root),
-            "python": str(python),
-            "checkpoints_dir": str(checkpoints),
-        },
-    }
+class _FakedRun:
+    """One ACE render with the worker, the mp3 export and the environment faked out:
+    the result it reported and the environment the worker child was given."""
 
-    def fake_worker(command, **kwargs):
-        assert command[0] == str(python)
-        assert kwargs["env"]["ACESTEP_CHECKPOINTS_DIR"] == str(checkpoints)
-        (run_dir / "output").mkdir(exist_ok=True)
-        (run_dir / "output" / "track.flac").write_bytes(b"fake audio")
+    def __init__(self, tmp_path, monkeypatch, ace_overrides=None):
+        self.run_dir = tmp_path / "ace-test"
+        self.run_dir.mkdir()
+        self.root = tmp_path / "ACE-Step-1.5"
+        self.root.mkdir()
+        self.checkpoints = tmp_path / "ace-checkpoints"
+        self.checkpoints.mkdir()
+        self.python = tmp_path / "python.exe"
+        self.python.write_text("fake", encoding="utf-8")
+        lyrics = self.run_dir / "lyrics.txt"
+        lyrics.write_text("A new song in generic words.", encoding="utf-8")
+        self.job = {
+            "run_id": self.run_dir.name,
+            "run_dir": str(self.run_dir),
+            "engine": "ace_step",
+            "seconds": 30,
+            "seed": 12,
+            "cuda_devices": [2],
+            "prompt": "Gentle indie folk with piano and soft percussion.",
+            "inputs": {"lyrics_path": str(lyrics)},
+            "ace": {
+                **_settings(),
+                "root": str(self.root),
+                "python": str(self.python),
+                "checkpoints_dir": str(self.checkpoints),
+                **(ace_overrides or {}),
+            },
+        }
+        self.worker_command = []
+        self.env = {}
+        monkeypatch.setattr(music_ace, "require_cuda_environment", lambda _: None)
+        monkeypatch.setattr(music_ace, "local_process_environment", lambda _: {})
+        monkeypatch.setattr(music_ace, "run_checked", self._fake_worker)
+        monkeypatch.setattr(music_ace, "transcode_mp3", self._fake_mp3)
 
-    def fake_mp3(source, received_job, bitrate):
+    def _fake_worker(self, command, **kwargs):
+        self.worker_command = list(command)
+        self.env = kwargs["env"]
+        (self.run_dir / "output").mkdir(exist_ok=True)
+        (self.run_dir / "output" / "track.flac").write_bytes(b"fake audio")
+
+    def _fake_mp3(self, source, received_job, bitrate):
         assert source.name == "track.flac"
         assert bitrate == 320
-        destination = run_dir / "output" / "track.mp3"
+        destination = self.run_dir / "output" / "track.mp3"
         destination.write_bytes(b"fake mp3")
         return destination
 
-    monkeypatch.setattr(music_ace, "require_cuda_environment", lambda _: None)
-    monkeypatch.setattr(music_ace, "local_process_environment", lambda _: {})
-    monkeypatch.setattr(music_ace, "run_checked", fake_worker)
-    monkeypatch.setattr(music_ace, "transcode_mp3", fake_mp3)
-    result = music_ace.run(job)
+    def run(self):
+        return music_ace.run(self.job)
+
+
+def test_ace_run_uses_fake_worker_and_mp3_export(tmp_path, monkeypatch):
+    faked = _FakedRun(tmp_path, monkeypatch)
+    result = faked.run()
+    assert faked.worker_command[0] == str(faked.python)
+    assert faked.env["ACESTEP_CHECKPOINTS_DIR"] == str(faked.checkpoints)
     assert result["output_files"] == [
-        str(run_dir / "output" / "track.flac"),
-        str(run_dir / "output" / "track.mp3"),
+        str(faked.run_dir / "output" / "track.flac"),
+        str(faked.run_dir / "output" / "track.mp3"),
     ]
+
+
+def test_ace_run_points_the_progress_cache_at_the_engine_root(tmp_path, monkeypatch):
+    """ACE writes `.cache/acestep/progress_estimates.json` under `ACESTEP_PROJECT_ROOT`,
+    falling back to its working directory when unset, so an unset variable scattered a
+    throwaway copy into every run folder and let a hand-run script write into the Forge
+    workspace (2026-12-12). The engine root is where one shared cache belongs."""
+    faked = _FakedRun(tmp_path, monkeypatch)
+    faked.run()
+    assert faked.env["ACESTEP_PROJECT_ROOT"] == str(faked.root)
+
+
+def test_whitespace_only_key_and_time_signature_are_automatic(tmp_path, monkeypatch):
+    """`keyscale: "  "` used to reach the engine verbatim (so the run reported `"  "` as
+    the key that was sent) while `timesignature: "  "` was refused outright. Both now
+    mean automatic, and the forwarded value is ""."""
+    faked = _FakedRun(tmp_path, monkeypatch, {"keyscale": "  ", "timesignature": "  "})
+    result = faked.run()
+    assert result["details"]["keyscale"] == ""
+    assert result["details"]["timesignature"] == ""
+    # The same normalisation reaches the worker job file, since it dumps this dict.
+    assert faked.job["ace"]["keyscale"] == ""
+    assert faked.job["ace"]["timesignature"] == ""

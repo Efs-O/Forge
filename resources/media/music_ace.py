@@ -79,6 +79,11 @@ def _ace_settings(job: dict[str, Any]) -> dict[str, Any]:
     for name in ("keyscale", "timesignature"):
         if not isinstance(value[name], str):
             raise MediaJobError(f"Job field ace.{name} must be a string; empty means automatic.")
+        # Whitespace-only means automatic, exactly like "". Normalised here, in place, so
+        # every later reader of this dict (the worker job file, the details the run
+        # reports) sees "" and nothing forwards `"  "` as if it were a chosen key.
+        if not value[name].strip():
+            value[name] = ""
     if value["timesignature"] and value["timesignature"] not in {"2", "3", "4", "6"}:
         raise MediaJobError('Job field ace.timesignature must be empty or one of "2", "3", "4", "6".')
     return value
@@ -118,6 +123,14 @@ def run(job: dict[str, Any]) -> dict[str, Any]:
     worker_job = _write_worker_job(job)
     environment = local_process_environment(job)
     environment["ACESTEP_CHECKPOINTS_DIR"] = str(checkpoints)
+    # ACE-Step keeps its progress-estimate table at `<ACESTEP_PROJECT_ROOT>/.cache/acestep/`,
+    # and falls back to the process's working directory when that variable is unset
+    # (`acestep/core/generation/handler/progress.py`). Left to the default it wrote a copy
+    # into every run folder, and into whatever folder a hand-run script sat in - 2026-12-12
+    # it appeared at the Forge workspace root and blocked `npm run package`. Pointing it at
+    # the engine root keeps the one cache the estimates are meant to share. Checkpoints are
+    # unaffected: `ACESTEP_CHECKPOINTS_DIR` above is explicit.
+    environment["ACESTEP_PROJECT_ROOT"] = str(root)
     try:
         run_checked(
             [str(python), str(Path(__file__).resolve()), "--worker", str(worker_job)],
