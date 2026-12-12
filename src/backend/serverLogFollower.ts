@@ -21,7 +21,30 @@ export const SERVER_LOG_MAX_READ_BYTES = 256 * 1024;
 
 export interface LogSink {
   appendLine(line: string): void;
+  /** Bring this sink's output in front of the reader. The real sink reveals its
+   *  channel with focus preserved, so the asking chat keeps it. */
+  show(): void;
   dispose(): void;
+}
+
+/** The output-channel surface a sink needs, kept structural so the wrapper is
+ *  testable without a real VS Code channel. */
+interface OutputChannelLike {
+  appendLine(line: string): void;
+  show(preserveFocus?: boolean): void;
+  dispose(): void;
+}
+
+/** Wrap an output channel as a follower sink. `show(true)`: revealing a model's
+ *  log is a look, not a focus change, so the chat the user is reading keeps
+ *  focus. Exported and pinned by `serverLogFollower.test.ts`, because a
+ *  `channel.show()` that steals focus reads identically everywhere else. */
+export function outputChannelSink(channel: OutputChannelLike): LogSink {
+  return {
+    appendLine: (line) => channel.appendLine(line),
+    show: () => channel.show(true),
+    dispose: () => channel.dispose(),
+  };
 }
 
 export class ServerLogFollower {
@@ -115,6 +138,12 @@ export class ServerLogFollower {
     }
   }
 
+  /** Reveal this follower's channel, without taking focus from the chat that
+   *  asked. Public for `/logs` and for the palette command. */
+  show(): void {
+    this.sink.show();
+  }
+
   dispose(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
@@ -136,7 +165,7 @@ export class ServerLogFollowers implements vscode.Disposable {
 
   constructor(
     private readonly makeSink: (name: string) => LogSink = (name) =>
-      vscode.window.createOutputChannel(name),
+      outputChannelSink(vscode.window.createOutputChannel(name)),
   ) {}
 
   apply(config: ForgeConfig): void {
@@ -160,6 +189,16 @@ export class ServerLogFollowers implements vscode.Disposable {
 
   get paths(): string[] {
     return [...this.followers.keys()];
+  }
+
+  /** Reveal the channel that follows this `server_log` path. False when no
+   *  follower holds it — the path stopped being configured, or was never
+   *  followed — so the caller can fall back and say what it found instead. */
+  show(path: string): boolean {
+    const follower = this.followers.get(path);
+    if (!follower) return false;
+    follower.show();
+    return true;
   }
 
   dispose(): void {

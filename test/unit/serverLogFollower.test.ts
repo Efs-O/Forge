@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   SERVER_LOG_MAX_READ_BYTES,
+  outputChannelSink,
   ServerLogFollower,
   ServerLogFollowers,
   type LogSink,
@@ -13,8 +14,12 @@ import type { ForgeConfig } from '../../src/config/types';
 class Sink implements LogSink {
   lines: string[] = [];
   disposed = false;
+  shown = 0;
   appendLine(line: string): void {
     this.lines.push(line);
+  }
+  show(): void {
+    this.shown += 1;
   }
   dispose(): void {
     this.disposed = true;
@@ -104,6 +109,31 @@ describe('ServerLogFollower', () => {
   });
 });
 
+describe('outputChannelSink', () => {
+  /** The default sink, without a real VS Code channel. The point is the focus
+   *  rule: revealing a log is a look, so `show` must be asked to preserve focus.
+   *  A `channel.show()` that steals focus from the chat reads the same
+   *  everywhere else, and this is what catches it. */
+  it('reveals with focus preserved, and forwards append and dispose', () => {
+    const calls: Array<{ method: string; args: unknown[] }> = [];
+    const sink = outputChannelSink({
+      appendLine: (line: string) => calls.push({ method: 'appendLine', args: [line] }),
+      show: (preserveFocus?: boolean) => calls.push({ method: 'show', args: [preserveFocus] }),
+      dispose: () => calls.push({ method: 'dispose', args: [] }),
+    });
+
+    sink.appendLine('strata serve: 400 generated in 6893 ms');
+    sink.show();
+    sink.dispose();
+
+    expect(calls).toEqual([
+      { method: 'appendLine', args: ['strata serve: 400 generated in 6893 ms'] },
+      { method: 'show', args: [true] },
+      { method: 'dispose', args: [] },
+    ]);
+  });
+});
+
 describe('ServerLogFollowers', () => {
   const configWith = (logs: Array<string | undefined>): ForgeConfig =>
     ({
@@ -132,6 +162,28 @@ describe('ServerLogFollowers', () => {
       followers.apply(configWith([undefined]));
       expect(followers.paths).toEqual([]);
       expect(sinks.get('Forge - Model 0 log')?.disposed).toBe(true);
+    } finally {
+      followers.dispose();
+    }
+  });
+
+  it('reveals the channel for a path it follows, and says no for one it does not', () => {
+    const sinks = new Map<string, Sink>();
+    const followers = new ServerLogFollowers((name) => {
+      const sink = new Sink();
+      sinks.set(name, sink);
+      return sink;
+    });
+    try {
+      followers.apply(configWith([file]));
+
+      expect(followers.show(file)).toBe(true);
+      expect(sinks.get('Forge - Model 0 log')?.shown).toBe(1);
+
+      // A path no model names any more (or never did) gets a no, so `/logs` can
+      // fall through to the console instead of revealing an empty channel.
+      expect(followers.show('/logs/nobody-follows.log')).toBe(false);
+      expect(sinks.get('Forge - Model 0 log')?.shown).toBe(1);
     } finally {
       followers.dispose();
     }

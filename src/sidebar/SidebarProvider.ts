@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { IBackendPool } from '../backend/BackendPool';
 import { restartModelBackend } from '../backend/restartBackend';
+import type { ModelLogFollowers } from '../backend/showModelLog';
 import type { ForgeConfig } from '../config/types';
 import { expandAlias, splitModelProfile } from '../config/ConfigResolver';
 import type { HostToWebview, WebviewToHost, AttachmentData } from './messageBridge';
@@ -103,6 +104,9 @@ export interface SidebarProviderOptions {
   jobsStore?: JobStore | undefined;
   /** The store the history panel's saved size lives in; see `HistoryPanelSize.ts`. */
   globalState?: vscode.Memento | undefined;
+  /** The registry following each configured `server_log` into its own output
+   *  channel, handed to `/logs` through the slash handler. */
+  modelLogFollowers?: ModelLogFollowers | undefined;
 }
 
 export class SidebarProvider implements vscode.WebviewViewProvider {
@@ -121,6 +125,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private readonly historyArchive: HistoryArchive | undefined;
   /** The store the history panel's saved size lives in; see `HistoryPanelSize.ts`. */
   private readonly globalState: vscode.Memento | undefined;
+  /** The window's follower registry, which `Forge: Show Backend Console` reveals
+   *  for the active chat's model; the slash handler is handed the same instance. */
+  readonly modelLogFollowers: ModelLogFollowers | undefined;
 
   private view: vscode.WebviewView | undefined;
   private sidebar: SidebarRuntime;
@@ -167,6 +174,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.attachmentStore = options.attachmentStore;
     this.historyArchive = options.historyArchive;
     this.globalState = options.globalState;
+    this.modelLogFollowers = options.modelLogFollowers;
 
     const access = this.wiringAccess();
     const runtimeHolder: { current?: SidebarRuntimeParts } = {};
@@ -298,6 +306,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   /** Stable addressed seam for the extension-scoped remote runtime. */
   getHostFacade = (): ForgeHostFacade => this.hostFacade;
+
+  /** The chat the sidebar is showing. `Forge: Show Backend Console` resolves its
+   *  model from here, so the palette and `/logs` answer about the same chat. */
+  activeConversation = (): ConversationRuntime => this.tabs.active();
 
   readonly persistBridgeConversation = bridgeConversationWriter(
     (id) => this.persistSession(id),

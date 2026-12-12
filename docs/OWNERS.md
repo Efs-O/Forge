@@ -566,6 +566,7 @@ overlaps with an existing owner, extend the owner instead.
 | stable-diffusion.cpp idle-stop policy: the owner's idle timer and the orphan sweep | `src/backend/sdServerIdle.ts` |
 | one `SdServerBackend` per configured sdcpp backend  | `src/backend/sdServerRegistry.ts`    |
 | External server log → output channel (`server_log`) | `src/backend/serverLogFollower.ts`   |
+| Which log surface `/logs` or the palette can reveal for one model, and why not | `src/backend/showModelLog.ts` |
 | Unloading local servers Forge does not spawn (`unload_path`, Strata) | `src/backend/ExternalModelServers.ts` |
 | Per endpoint-origin places cache (how many chats a managed server runs at once, epoch-guarded across a start or stop) | `src/backend/externalServerPlaces.ts` |
 | Managed external server engine process control (`start_command` launch, stop and wait for the port, readiness polling) | `src/backend/externalServerProcess.ts` |

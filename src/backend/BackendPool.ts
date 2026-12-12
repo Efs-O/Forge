@@ -327,10 +327,17 @@ export class BackendPool implements IBackendPool {
     }
   }
 
-  showConsole(modelName?: string): void {
-    const target = modelName ?? this.lastAcquiredModel;
+  /** Reveal one model's llama-server console, looked up by its slot key: a name
+   *  carrying `@profile` or an alias would otherwise miss the slot it belongs
+   *  to (F6), and a model this window never spawns (Strata, Ollama, a cloud
+   *  endpoint) has no slot at all — which is why this answers, instead of
+   *  revealing nothing and leaving the caller silent. */
+  showConsole(modelName?: string): boolean {
+    const target = modelName === undefined ? this.lastAcquiredModel : this.poolKey(modelName);
     const slot = target ? this.slots.get(target) : mostRecentSlot(this.slots);
-    slot?.backend.showConsole();
+    if (!slot) return false;
+    slot.backend.showConsole();
+    return true;
   }
 
   isBusy(modelName: string): boolean {

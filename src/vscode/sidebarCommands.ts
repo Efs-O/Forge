@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import type { IBackendPool } from '../backend/BackendPool';
+import { NO_LOG_FOLLOWERS, showModelLog } from '../backend/showModelLog';
+import { conversationModelName, resolveConversationModel } from '../chat/conversationModel';
 import type { ForgeConfig } from '../config/types';
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import { ModelManagerPanel } from '../sidebar/modelManager/ModelManagerPanel';
@@ -79,7 +81,26 @@ export function registerSidebarCommands(
     }),
 
     vscode.commands.registerCommand('forge.showBackendConsole', () => {
-      deps.pool.showConsole();
+      // The same resolver `/logs` uses, for the chat the sidebar is showing: the
+      // palette and the sidebar must not answer about different models.
+      const conversation = deps.sidebar.activeConversation();
+      const config = deps.getConfig();
+      const outcome = showModelLog({
+        entry: resolveConversationModel(config, conversation.id, (id) =>
+          id === conversation.id ? conversation : undefined,
+        ),
+        modelName: conversationModelName(config, conversation),
+        followers: deps.sidebar.modelLogFollowers ?? NO_LOG_FOLLOWERS,
+        pool: deps.pool,
+      });
+      if (outcome.kind !== 'none') return;
+      // The status bar's `starting` and `error` states also run this command, and
+      // the server they are complaining about is not the asking chat's model: a
+      // chat on a cloud model used to reach the errored llama-server's console
+      // here. So when the chat's own model has no log, the last resort stays the
+      // console of whichever server the pool last touched, and only a window with
+      // no console at all gets the message.
+      if (!deps.pool.showConsole()) void vscode.window.showInformationMessage(outcome.reason);
     }),
 
     vscode.commands.registerCommand('forge.undo', () =>

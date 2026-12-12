@@ -134,6 +134,7 @@ export function wireProviderRuntime(
       cliSessions: options.cliSessions,
       attachmentStore: options.attachmentStore,
       ...(options.historyArchive ? { archivedSessions: options.historyArchive.overflow } : {}),
+      modelLogFollowers: options.modelLogFollowers,
       questions: options.questions,
       notifications: options.notifications,
     },

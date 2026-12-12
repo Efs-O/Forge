@@ -5,6 +5,7 @@ import { BackendPool } from '../backend/BackendPool';
 import { ExternalModelServers } from '../backend/ExternalModelServers';
 import { SharedRuntimeRegistry } from '../backend/SharedRuntimeRegistry';
 import { ModelStarterLeases } from '../backend/ModelStarterLeases';
+import { ServerLogFollowers } from '../backend/serverLogFollower';
 import { getLogger } from '../util/logger';
 
 const EXTERNAL_LIFECYCLE_LEASE_KEY = 'external-model-stop-on-exit';
@@ -15,6 +16,11 @@ export interface BackendPoolSetup {
   sharedRegistry: SharedRuntimeRegistry;
   remoteLeases: ModelStarterLeases;
   externalLifecycleLeaseId: string;
+  /** The window's one follower of every configured `server_log`. Built here, with
+   *  the rest of the backend, so `/logs` and `forge.showBackendConsole` can reach
+   *  the same registry; the config watcher in `extensionActivation.ts` starts it
+   *  following and disposes it with the window, and nothing builds a second one. */
+  serverLogs: ServerLogFollowers;
 }
 
 interface ActiveExternalLifecycle {
@@ -53,7 +59,15 @@ export function setupBackendPool(
     () => (getConfig().model_starter?.lease_ttl_s ?? 600) * 1000,
   );
   const pool = new BackendPool(config, sharedRegistry, externalServers, remoteLeases);
-  return { pool, externalServers, sharedRegistry, remoteLeases, externalLifecycleLeaseId };
+  const serverLogs = new ServerLogFollowers();
+  return {
+    pool,
+    externalServers,
+    sharedRegistry,
+    remoteLeases,
+    externalLifecycleLeaseId,
+    serverLogs,
+  };
 }
 
 export function trackExternalModelLifecycle(options: ActiveExternalLifecycle): void {

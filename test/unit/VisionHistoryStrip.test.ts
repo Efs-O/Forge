@@ -111,7 +111,7 @@ function makePool(): IBackendPool {
     release: async () => {},
     stopAll: async () => {},
     applyForgeConfig: () => {},
-    showConsole: () => {},
+    showConsole: () => false,
     isAnyReady: () => false,
     loadedModelNames: () => [],
     isLoaded: () => false,

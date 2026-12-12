@@ -132,7 +132,7 @@ function makePool(
     release: async () => {},
     stopAll: async () => {},
     applyForgeConfig: () => {},
-    showConsole: () => {},
+    showConsole: () => false,
     isAnyReady: () => false,
     loadedModelNames: () => [],
     loadedModelsExcept: () => [],

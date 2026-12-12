@@ -20,6 +20,7 @@ import type { ConversationRuntime, SidebarRuntime } from './conversation/session
 import type { UserQuestionService } from './UserQuestionService';
 import type { UserNotificationService } from './UserNotificationService';
 import type { IBackendPool } from '../backend/BackendPool';
+import type { ModelLogFollowers } from '../backend/showModelLog';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import type { ToolRegistry } from '../tools/ToolRegistry';
 import type { ToolFailureTracker } from '../tools/StripTools';
@@ -115,6 +116,9 @@ export interface SidebarParts {
   questions: UserQuestionService;
   notifications: UserNotificationService;
   archivedSessions?: ArchivedSessions;
+  /** The registry following each configured `server_log`; `/logs` reveals a
+   *  chat's own model through it. Undefined means the window follows none. */
+  modelLogFollowers: ModelLogFollowers | undefined;
 }
 
 export interface SidebarRuntimeParts {

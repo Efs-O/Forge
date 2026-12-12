@@ -32,6 +32,7 @@ export function wireSlashHandler(options: {
     unloadModels: host.unloadModels,
     unloadActiveModel: host.unloadActiveModel,
     pool: parts.pool,
+    modelLogFollowers: parts.modelLogFollowers,
     events: parts.events,
     reindexCodebase: host.reindexCodebase,
     newConversation: host.newConversation,

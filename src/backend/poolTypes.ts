@@ -38,7 +38,12 @@ export interface IBackendPool {
   release(modelName: string, stopExternal?: boolean): Promise<void>;
   stopAll(stopExternal?: boolean): Promise<void>;
   applyForgeConfig(next: ForgeConfig): void;
-  showConsole(modelName?: string): void;
+  /** Reveal the llama-server console for one model, resolving `modelName` through
+   *  alias and `@profile` to its slot key. Without a name, the most recently
+   *  acquired model's slot. Returns whether a console was revealed: a model this
+   *  window does not spawn (Strata, Ollama, a cloud endpoint) has no slot, and
+   *  the caller has to say so rather than stay silent. */
+  showConsole(modelName?: string): boolean;
   /** Is ANY endpoint healthy and able to serve a request — owned, borrowed from
    *  another Forge window, or Ollama? Readiness, not residency. */
   isAnyReady(): boolean;

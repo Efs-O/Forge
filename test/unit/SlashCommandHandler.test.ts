@@ -19,6 +19,7 @@ import type { ClaudeSession } from '../../src/agentMesh/bus/claudePeer';
 import type { DiscoveredThread } from '../../src/agentMesh/state/codexDiscovery';
 import { sameFolder } from '../../src/sidebar/linkAgentPicker';
 import { loadConfig } from '../../src/config/ConfigLoader';
+import { testConfig } from '../support/configFixture';
 import {
   approvedHostsFor,
   clearConversationHostApprovals,
@@ -239,12 +240,110 @@ describe('SlashCommandHandler', () => {
   });
   it.each([
     ['config', 'forge.openConfig'],
-    ['logs', 'forge.showBackendConsole'],
     ['board', 'forge.agentBoard'],
   ] as const)('routes /%s through the existing command', async (id, command) => {
     await new SlashCommandHandler({} as unknown as SlashCommandDeps).handle(id);
 
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith(command);
+  });
+
+  // `/logs` used to be one of those rows: it ran `forge.showBackendConsole`,
+  // which showed whichever llama-server slot the pool last touched and said
+  // nothing at all for a model with no slot. It is a handler now.
+  describe('/logs', () => {
+    const LOGS_CONFIG = testConfig({
+      active_model: 'cloud',
+      models: [
+        {
+          name: 'strata',
+          display_name: 'Strata Coder',
+          provider: 'openai-compatible',
+          endpoint: 'http://127.0.0.1:8092/v1',
+          server_log: '/logs/strata-server.log',
+        },
+        {
+          name: 'cloud',
+          display_name: 'Cloud Big',
+          provider: 'openai',
+          endpoint: 'https://api.cloud.example/v1',
+        },
+      ],
+    });
+
+    const chatOn = (activeModel: string): ConversationRuntime =>
+      ({ id: 'chat-logs', active_model: activeModel }) as ConversationRuntime;
+
+    function logsHandler(
+      activeModel: string,
+      options: { followers?: { show(path: string): boolean }; consoleRevealed?: boolean } = {},
+    ): {
+      handler: SlashCommandHandler;
+      posted: unknown[];
+      activities: HostActivityEvent[];
+      showConsole: ReturnType<typeof vi.fn>;
+    } {
+      const conversation = chatOn(activeModel);
+      const posted: unknown[] = [];
+      const activities: HostActivityEvent[] = [];
+      const showConsole = vi.fn(() => options.consoleRevealed === true);
+      const handler = new SlashCommandHandler({
+        getActiveConv: () => conversation,
+        getConversations: () => [conversation],
+        getConfig: () => LOGS_CONFIG,
+        pool: { showConsole },
+        ...(options.followers ? { modelLogFollowers: options.followers } : {}),
+        post: (message: unknown) => posted.push(message),
+      } as unknown as SlashCommandDeps);
+      handler.onHostActivity((event) => activities.push(event));
+      return { handler, posted, activities, showConsole };
+    }
+
+    it('names the model and the reason, in the asking chat and to a paired remote chat', async () => {
+      const { handler, posted, activities } = logsHandler('cloud');
+
+      await handler.handle('logs');
+
+      expect(posted).toEqual([
+        {
+          type: 'notice',
+          message: expect.stringContaining('Cloud Big'),
+          conversationId: 'chat-logs',
+        },
+      ]);
+      expect(activities).toHaveLength(1);
+      expect(activities[0]).toMatchObject({
+        text: expect.stringContaining('Cloud Big'),
+        ephemeral: true,
+      });
+    });
+
+    it('says nothing once the followed server log has been revealed', async () => {
+      const show = vi.fn(() => true);
+      const { handler, posted, activities, showConsole } = logsHandler('strata', {
+        followers: { show },
+      });
+
+      await handler.handle('logs');
+
+      expect(show).toHaveBeenCalledWith('/logs/strata-server.log');
+      // Revealing the channel is the whole answer: no notice, no activity row.
+      expect(showConsole).not.toHaveBeenCalled();
+      expect(posted).toEqual([]);
+      expect(activities).toEqual([]);
+    });
+
+    it('says nothing once the console has been revealed', async () => {
+      const { handler, posted, activities, showConsole } = logsHandler('strata', {
+        followers: { show: vi.fn(() => false) },
+        consoleRevealed: true,
+      });
+
+      await handler.handle('logs');
+
+      expect(showConsole).toHaveBeenCalledWith('strata');
+      expect(posted).toEqual([]);
+      expect(activities).toEqual([]);
+    });
   });
 
   it('routes the selected /context option through the existing context command', async () => {

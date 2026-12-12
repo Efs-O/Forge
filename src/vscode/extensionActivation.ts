@@ -41,7 +41,6 @@ import { TemplateEngine } from '../llm/TemplateEngine';
 import { createForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
 import { BackendStatusBar } from './BackendStatusBar';
 import { SessionTimeStatusBar } from './SessionTimeStatusBar';
-import { ServerLogFollowers } from '../backend/serverLogFollower';
 import { ModelManagerPanel } from '../sidebar/modelManager/ModelManagerPanel';
 
 export async function initializeMemoriesAndTemplates(
@@ -279,7 +278,9 @@ export function wireSidebarLifecycle(params: {
     sessionTimeBarRef,
     recoverPendingReplies,
   } = params;
-  const { pool } = backendSetup;
+  // The window's one log-follower registry, from the backend setup: the slash
+  // handler reveals a followed `server_log` for the chat's own model through it.
+  const { pool, serverLogs } = backendSetup;
   const {
     indexManager,
     workspaceRoot,
@@ -323,6 +324,7 @@ export function wireSidebarLifecycle(params: {
     historyArchive: HistoryArchive.inStorageDir(context.storageUri?.fsPath, workspaceRoot),
     jobsStore,
     globalState: context.globalState,
+    modelLogFollowers: serverLogs,
   });
   trackSidebarLifecycle({
     context,
@@ -473,9 +475,11 @@ function registerConfigWatcherAndCommands(params: {
   } = params;
   const log = getLogger();
   const initialConfig = getConfig();
+  // The registry the sidebar was handed at construction: this starts it
+  // following and disposes it with the window, and never builds a second one.
+  const { serverLogs } = backendSetup;
   log.info('[Forge] backend will start on first prompt');
   statusBar.setStopped(initialConfig.active_model);
-  const serverLogs = new ServerLogFollowers();
   serverLogs.apply(initialConfig);
   context.subscriptions.push(serverLogs);
 

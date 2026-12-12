@@ -190,7 +190,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     id: 'logs',
     trigger: 'logs',
     title: 'Show Logs',
-    description: 'Open the Forge backend output channel.',
+    description: 'Open the log of this chat’s model (server log, else the llama-server console).',
     availableWhileStreaming: true,
   },
   {

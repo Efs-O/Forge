@@ -17,7 +17,7 @@ These commands are currently contributed by the extension.
 | `Forge: Open Sidebar`         | Open the Forge sidebar               |
 | `Forge: Start Backend`        | Start the active backend             |
 | `Forge: Stop Backend`         | Stop the active backend              |
-| `Forge: Show Backend Console` | Reveal backend logs or console       |
+| `Forge: Show Backend Console` | Reveal the active chat's model log: its server log, else the llama-server console |
 | `Forge: Restart Backend`      | Restart the managed backend          |
 | `Forge: Show Live Claude Sessions` | Copy a live Claude Code session id to link it to the intended Forge chat with `/link` |
 | `Forge: Set Up Agent Note` | Write or update Forge's marked agent-note section in this workspace's `AGENTS.md` and `CLAUDE.md`, so other coding agents there know which Forge skills to load before they work with it. This command is the only thing that adds the section in a workspace: Forge starts in a workspace that has none and writes nothing there. The AI setup agent can add the same note to your own files after you say yes. A missing `CLAUDE.md` is created holding only a one-line `@AGENTS.md` import, which is how Claude Code reads the section without a second copy of it; a `CLAUDE.md` that already imports `AGENTS.md` is left exactly as it is |

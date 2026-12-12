@@ -122,7 +122,11 @@ export class FakeStarterPool {
     this.loaded.clear();
   }
   applyForgeConfig(): void {}
-  showConsole(): void {}
+  /** True only when this fake actually has somewhere to show: the model is loaded
+   *  (or, with no name asked, anything is), like the real pool's answer. */
+  showConsole(name?: string): boolean {
+    return name === undefined ? this.loaded.size > 0 : this.loaded.has(name);
+  }
   isAnyReady(): boolean {
     return this.loaded.size > 0;
   }

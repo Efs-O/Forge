@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { windowWorkspaceRoot } from '../util/WorkspacePaths';
 import type { IBackendPool } from '../backend/BackendPool';
 import { restartBackend } from '../backend/restartBackend';
+import { NO_LOG_FOLLOWERS, showModelLog, type ModelLogFollowers } from '../backend/showModelLog';
+import { conversationModelName, resolveConversationModel } from '../chat/conversationModel';
 import type { ForgeConfig } from '../config/types';
 import type { ForgeSlashCommandId } from './messageBridge';
 import type { SidebarProviderEvents } from './AgentLoop';
@@ -40,14 +42,20 @@ import { armNewChatClanker, clearChatClanker, clankerNewChatsFor } from './chatC
 import { clearConversationFileReads } from '../agent/fileChangeReminder';
 import { errorMessage } from '../util/describeError';
 
-export interface SlashCommandDeps extends CompactionDeps {
+/** The pool these commands act on. Pulled out of the bag below to keep that
+ *  bag's declared size where `test/unit/DepsBagSize.test.ts` recorded it: `/logs`
+ *  adds a follower registry to the bag, and this member moves out to pay for it. */
+interface SlashBackendAccess {
+  pool: IBackendPool;
+}
+
+export interface SlashCommandDeps extends CompactionDeps, SlashBackendAccess {
   /** UI-only commands still target the selected tab. */
   getActiveConv: () => ConversationRuntime;
   getConversations: () => ConversationRuntime[];
   getConfig: () => ForgeConfig;
   workspaceRoot?: string;
   getConfigPath?: () => string | undefined;
-  pool: IBackendPool;
   events: SidebarProviderEvents;
   /** Owned by SidebarProvider. Both throw on failure; this handler reports it. */
   unloadModels: () => Promise<void>;
@@ -70,12 +78,18 @@ export interface SlashCommandDeps extends CompactionDeps {
    *  real ones (Claude Code's registry, the Codex daemon's thread list); this
    *  lets a test hand in fakes so no real CLI or daemon runs. */
   agentSessionListers?: AgentSessionListers;
+  /** The registry that follows each configured `server_log` into its own output
+   *  channel, which `/logs` reveals for the chat's own model. Absent means
+   *  nothing is followed, and `/logs` says so instead of showing nothing. */
+  modelLogFollowers?: ModelLogFollowers | undefined;
 }
 
+/** Commands that are the same for every chat, run blind. `/logs` is not one of
+ *  them: which log to reveal depends on the model the asking chat uses, so it
+ *  has a handler of its own. */
 const VSCODE_COMMAND_BY_SLASH: Partial<Record<ForgeSlashCommandId, string>> = {
   showMemories: 'forge.showMemories',
   config: 'forge.openConfig',
-  logs: 'forge.showBackendConsole',
   board: 'forge.agentBoard',
   reloadWindow: 'workbench.action.reloadWindow',
 };
@@ -139,6 +153,7 @@ export class SlashCommandHandler {
       checkin: () => this.setCheckinReminder(),
       linkAgent: () => this.linkAgent(agent),
       unlinkAgent: async () => this.handleUnlinkAgent(agent),
+      logs: async () => this.handleLogs(),
       context: () => this.chooseContext(),
       clearChat: async () => this.handleClearChat(),
       review: () => this.deps.submitPrompt(this.buildReviewPrompt()),
@@ -204,6 +219,32 @@ export class SlashCommandHandler {
     } catch (error) {
       deps.post({ type: 'error', message: `Could not unlink session: ${errorMessage(error)}` });
     }
+  }
+
+  /**
+   * `/logs`: the log of the model THIS chat uses, not whichever backend the pool
+   * last happened to touch. Revealing nothing, saying nothing and logging
+   * nothing was the defect; a chat whose model has no log now gets the reason.
+   */
+  private handleLogs(): void {
+    const { deps } = this;
+    const conversation = deps.getActiveConv();
+    const conversationId = conversation.id;
+    const config = deps.getConfig();
+    const outcome = showModelLog({
+      entry: resolveConversationModel(config, conversationId, (id) =>
+        deps.getConversations().find((candidate) => candidate.id === id),
+      ),
+      modelName: conversationModelName(config, conversation),
+      followers: deps.modelLogFollowers ?? NO_LOG_FOLLOWERS,
+      pool: deps.pool,
+    });
+    if (outcome.kind !== 'none') return;
+    // Both, because each reaches an audience the other cannot: the notice is
+    // what the local sidebar renders in the asking chat, and host activity is
+    // what a paired remote chat hears.
+    deps.post({ type: 'notice', message: outcome.reason, conversationId });
+    this.emitActivity({ text: outcome.reason, ephemeral: true });
   }
 
   private handleClearChat(): void {

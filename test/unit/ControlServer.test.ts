@@ -80,7 +80,9 @@ class FakePool implements IBackendPool {
   }
   async refreshExternalResidency(): Promise<void> {}
   applyForgeConfig(): void {}
-  showConsole(): void {}
+  showConsole(): boolean {
+    return false;
+  }
   isAnyReady(): boolean {
     return this.loaded.size > 0;
   }

@@ -1,5 +1,23 @@
 # Forge — Recent Changes
 
+## Unreleased
+
+**Fixed.** Sidebar `/logs` now opens the log of the chat's own model. With a model
+that has a server log (a local server Forge starts, or one it follows) it reveals
+that log without stealing focus from the chat; with a direct llama.cpp model it
+reveals the llama-server console as before; and where there is no log to show (a
+cloud model, or no server started yet) it now says so in the chat you asked, naming
+the model, instead of doing nothing at all. `Forge: Show Backend Console` uses the
+same lookup; when the chat's model has no log it still opens the last server's
+console, so a status-bar click after a server error reaches it. `/logs` works
+while a turn is running.
+
+**New.** Forge's own chats can load `forge-feature-pipeline`. It was a CLI-agent
+skill, so a chat planning a feature never saw it. The nine stages now live in one
+tool-neutral file read by both kinds of agent, and each side gets a manifest that
+maps the actions to its own verbs — for a chat, opening a lane is `message_chat`,
+waiting is ending your turn, and reloading the window is the user's.
+
 ## 0.17.266
 
 **New.** Three more skills ship with Forge, one per local media engine family:

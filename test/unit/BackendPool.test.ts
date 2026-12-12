@@ -27,6 +27,8 @@ const harness = vi.hoisted(() => ({
   exitCbs: [] as Array<() => void>,
   /** hotSwap/stop calls in order, so eviction ordering is observable. */
   events: [] as string[],
+  /** Which port's console was revealed, so a test can tell whose slot was shown. */
+  consoleShown: [] as number[],
   /** While true, stop() parks until the test releases it. */
   blockStops: false,
   failStops: false,
@@ -40,6 +42,7 @@ function resetHarness(): void {
   harness.pending.length = 0;
   harness.exitCbs.length = 0;
   harness.events.length = 0;
+  harness.consoleShown.length = 0;
   harness.pendingStops.length = 0;
   harness.blockStops = false;
   harness.failStops = false;
@@ -87,7 +90,10 @@ vi.mock('../../src/backend/DirectBackend', () => {
       return null;
     }
     applyForgeConfig(): void {}
-    showConsole(): void {}
+    showConsole(): boolean {
+      harness.consoleShown.push(this.port);
+      return true;
+    }
     async start(): Promise<void> {}
     onUnexpectedExit(cb: () => void): void {
       harness.exitCbs.push(cb);
@@ -978,5 +984,61 @@ describe('the model-server-ready listener the pool owns', () => {
     harness.pending[0].resolve();
     await expect(acquireA).resolves.toBeDefined();
     expect(pool.isLoaded('A')).toBe(true);
+  });
+});
+
+describe('BackendPool.showConsole', () => {
+  beforeEach(resetHarness);
+
+  /** Boot a model through the fake DirectBackend, which parks every hotSwap on a
+   *  deferred: resolve the one this acquire just created, then await it. */
+  async function boot(pool: BackendPool, name: string): Promise<void> {
+    const acquired = pool.acquire(name);
+    harness.pending[harness.pending.length - 1].resolve();
+    await acquired;
+  }
+
+  it('answers false when there is no slot at all - the case that used to be silent', () => {
+    const pool = new BackendPool(makeConfig(1));
+
+    expect(pool.showConsole()).toBe(false);
+    expect(harness.consoleShown).toEqual([]);
+  });
+
+  it('reveals the named model slot, not the last acquired one', async () => {
+    const pool = new BackendPool(makeConfig(2)); // freePorts [8080, 8081]
+    await boot(pool, 'A');
+    await boot(pool, 'B'); // the most recently acquired model
+    harness.consoleShown.length = 0;
+
+    expect(pool.showConsole('A')).toBe(true);
+    expect(harness.consoleShown).toEqual([8080]);
+
+    // With no name asked, the most recently acquired model is the fair answer.
+    expect(pool.showConsole()).toBe(true);
+    expect(harness.consoleShown).toEqual([8080, 8081]);
+  });
+
+  it('reaches the same slot through a profiled or aliased name', async () => {
+    const pool = new BackendPool(makeConfig(1));
+    // A migration-shim alias, read live by `poolKey`: `a-alias` is model `A`.
+    configOf(pool).aliases = { 'a-alias': 'A' };
+    await boot(pool, 'A');
+    harness.consoleShown.length = 0;
+
+    expect(pool.showConsole('A@fast')).toBe(true);
+    expect(pool.showConsole('a-alias')).toBe(true);
+    expect(harness.consoleShown).toEqual([8080, 8080]);
+  });
+
+  it('answers false for a model this window never spawns a slot for', async () => {
+    const pool = new BackendPool(makeConfig(1));
+    await boot(pool, 'A');
+    harness.consoleShown.length = 0;
+
+    // Ollama (and a Strata server) owns no port slot: the caller has to hear
+    // that, so it can reveal the followed log or say what is missing.
+    expect(pool.showConsole('ollama-local')).toBe(false);
+    expect(harness.consoleShown).toEqual([]);
   });
 });
