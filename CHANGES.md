@@ -1,5 +1,15 @@
 # Forge — Recent Changes
 
+## 0.17.271
+
+**Added.** `generate_music` gains the music edit modes. With a starting audio file the tool can now continue a track past its end — inpainting fills the masked tail, which is how a two-minute sketch becomes a five-minute piece without re-rolling the opening — or re-render it audio-to-audio with a denoise amount that decides how much of the original survives. Both modes keep the source out of the way afterwards. A tone stage adds a gentle bright or warm tilt after decoding, and a label field names the output files after the track instead of `track.*`. All six additions are optional; absent, every run behaves byte-for-byte as before.
+
+**Added.** The advertised tool schema grows from 75,906 to 77,673 characters (about 440 estimated tokens) for the six `generate_music` fields above. Its budget rises from 76,500 to 78,000 characters.
+
+**Fixed.** The music analysis stage no longer prints a false "Media job completed" before rendering has started, and the tool labels the returned execution as the analysis stage. The analyzer's mood, instruments and structure fields are parsed from its own dict line instead of regex fragments that could clip at the first comma.
+
+**Changed.** The shipped music-track skill gains the batch's practice rules — caption practice, the seed lottery, cover scope, the edit modes, the tone stage, and the rename-before-send rule — plus a measured-fingerprint helper script. `AI_SETUP.md` Step 11 lists the three optional music helpers with what each unlocks.
+
 ## 0.17.270
 
 **Fixed.** A worker chat on a second engine whose GPU cards do not overlap. The
