@@ -48,7 +48,11 @@ const FORBIDDEN = [
   '--lora',
   '--lora-scaled',
   '--lora-init-without-apply',
+  '-mm',
   '--mmproj',
+  '-mmu',
+  '--mmproj-url',
+  '-a',
   '--alias',
   '--embd-gemma-default',
   // static file server / MCP / UI / template / slot-save / mode switches
@@ -73,6 +77,16 @@ const FORBIDDEN = [
   '--n-gpu-layers',
   '-b',
   '--batch-size',
+  // Forge-managed attention, KV cache type and template engine, including the
+  // short spellings llama.cpp answers to (BL-085).
+  '--flash-attn',
+  '-fa',
+  '--cache-type-k',
+  '-ctk',
+  '--cache-type-v',
+  '-ctv',
+  '--jinja',
+  '--no-jinja',
 ];
 
 /** Tuning flags that must keep working, including the ones that merely LOOK like
@@ -101,7 +115,10 @@ const ALLOWED = [
   '--ctx-checkpoints',
   '--verbose',
   '--metrics',
-  '--jinja',
+  // The speculative-decoding cache types are a different flag from -ctk/-ctv, and
+  // whole-token matching must keep them through (BL-085).
+  '-ctkd',
+  '-ctvd',
 ];
 
 function modelConfig(extra: string[]): Record<string, unknown> {

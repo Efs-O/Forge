@@ -66,7 +66,11 @@ const FORBIDDEN_GROUPS: readonly FlagGroup[] = [
       '--lora',
       '--lora-scaled',
       '--lora-init-without-apply',
+      '-mm',
       '--mmproj',
+      '-mmu',
+      '--mmproj-url',
+      '-a',
       '--alias',
       '--embd-gemma-default',
     ],
@@ -110,6 +114,26 @@ const FORBIDDEN_GROUPS: readonly FlagGroup[] = [
       'Forge sizes every slot against its own context budget, and a raw value here ' +
       'silently splits ctx across slots or strands layers on the CPU; set num_ctx, ' +
       'n_parallel, n_gpu_layers or n_batch on the model instead',
+  },
+  {
+    flags: [
+      '--flash-attn',
+      '-fa',
+      '--cache-type-k',
+      '-ctk',
+      '--cache-type-v',
+      '-ctv',
+      '--jinja',
+      '--no-jinja',
+    ],
+    why:
+      'Forge sets these on every launch — flash attention, the KV cache types its ' +
+      'context budget was sized against, and the jinja template it speaks chat ' +
+      'protocol with — and llama.cpp keeps only the last value of a flag given ' +
+      'twice, so an extra arg here overrides Forge after the fact while the model ' +
+      'entry and the budget report keep naming the value that no longer applies. ' +
+      'The speculative-decoding spellings (-ctkd, -ctvd) are a different flag and ' +
+      'stay allowed',
   },
 ];
 
