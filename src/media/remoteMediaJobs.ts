@@ -75,12 +75,6 @@ export interface RemoteMediaJobsDeps {
   upscaleDeps?: Partial<UpscaleImageDeps>;
   /** Injectable clock, for the TTL sweep. */
   now?: () => number;
-  /**
-   * Injectable answer to "is the window that wrote this record still the one
-   * behind its pid?". Production pairs the pid with the recorded owner start
-   * time; a test can answer directly instead of waiting on a real process table.
-   */
-  ownerAlive?: (record: JobRecord) => Promise<boolean>;
 }
 
 /** What the standing-consent gate knows about one call. */
@@ -381,7 +375,6 @@ export class RemoteMediaJobs implements RemoteMediaPort {
    * must never call a live job lost.
    */
   private async ownerIsAlive(record: JobRecord): Promise<boolean> {
-    if (this.deps.ownerAlive) return this.deps.ownerAlive(record);
     try {
       return await isHostAliveAsync({
         pid: record.pid,

@@ -22,7 +22,7 @@ import type { UpscaleRun, UpscaleRunResult } from '../../src/tools/imageGenerati
 import { makeGenerateImageTool } from '../../src/tools/imageGeneration/generateImageTool';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { isProcessAlive } from '../../src/util/processLiveness';
-import { Job, recordOf, type JobRecord } from '../../src/media/remoteMediaJobStore';
+import { Job, recordOf } from '../../src/media/remoteMediaJobStore';
 import { getHostIdentity } from '../../src/agentMesh/state/hostIdentity';
 import { REMOTE_MEDIA_TEXT } from '../../src/media/remoteMediaContract';
 import { RemoteMediaJobs } from '../../src/media/remoteMediaJobs';
@@ -156,7 +156,6 @@ function rig(
   options: {
     generate?: (request: { signal?: AbortSignal }) => Promise<unknown>;
     now?: () => number;
-    ownerAlive?: (record: JobRecord) => Promise<boolean>;
   } = {},
 ): Rig {
   const generate = vi.fn(options.generate ?? (async () => ({ bytes: PNG, mime: 'image/png' })));
@@ -179,7 +178,6 @@ function rig(
     secrets: undefined,
     sdServers: () => new Map(),
     now: options.now,
-    ownerAlive: options.ownerAlive,
     imageDeps: { generate: generate as never, generateLocal: generateLocal as never },
     upscaleDeps: {
       run: run as unknown as UpscaleRun,
@@ -367,20 +365,7 @@ describe('remote media jobs: the ledger sweep', () => {
 
   it('asks the owner pair for every left-behind job, and never guesses on an old record', async () => {
     const now = 1_700_000_000_000;
-    const seen: JobRecord[] = [];
-    // The fake mirrors the production rule: a record that carries no owner start
-    // time cannot be proven dead, so it stays; one that carries a start time is
-    // answered from the pair.
-    const { jobs: runner, directory } = rig(
-      {},
-      {
-        now: () => now,
-        ownerAlive: async (record) => {
-          seen.push(record);
-          return record.owner_started_at === undefined;
-        },
-      },
-    );
+    const { jobs: runner, directory } = rig({}, { now: () => now });
     const write = async (id: string, extra: Record<string, unknown>): Promise<string> => {
       const dir = path.join(directory, id);
       await fs.promises.mkdir(dir, { recursive: true });
@@ -399,14 +384,23 @@ describe('remote media jobs: the ledger sweep', () => {
       );
       return dir;
     };
+    // This window's own pid with its own start time: alive, so the job stays.
+    const paired = await write('pairedjob0', { owner_started_at: getHostIdentity().startedAt });
+    // The same pid, written before the pair existed: death cannot be proven, so
+    // the sweep leaves it alone rather than guessing.
     const old = await write('oldrecord0', {});
-    const paired = await write('pairedjob0', { owner_started_at: now - 120_000 });
+    // A pid that is not alive: dead, whatever the start time claims.
+    const dead = spawnSync(process.execPath, ['-e', '0'])?.pid ?? 0;
+    expect(isProcessAlive(dead)).toBe(false);
+    const gone = await write('deadpid000', { pid: dead, owner_started_at: now - 120_000 });
 
     expect(await runner.runSweep()).toEqual({ deleted: 0, failed: 1 });
-    expect(seen.map((record) => record.id).sort()).toEqual(['oldrecord0', 'pairedjob0']);
+    expect(JSON.parse(await fs.promises.readFile(path.join(gone, 'job.json'), 'utf8')).state).toBe(
+      'failed',
+    );
     expect(
       JSON.parse(await fs.promises.readFile(path.join(paired, 'job.json'), 'utf8')).state,
-    ).toBe('failed');
+    ).toBe('running');
     expect(JSON.parse(await fs.promises.readFile(path.join(old, 'job.json'), 'utf8')).state).toBe(
       'running',
     );
