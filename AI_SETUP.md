@@ -973,6 +973,18 @@ When requested:
    GPU memory. Render startup checks the configured free-VRAM threshold. A
    missing text-to-video still backend or music analyzer is optional when that
    path is not part of the user's chosen workflow.
+7. Optional music helpers — offer these to the user; each unlocks one extra
+   workflow and each costs something. Install only what the user's workflow
+   needs:
+   - **yt-dlp** (`pip install yt-dlp`): unlocks fetching reference audio from a
+     video link for `generate_music`. Pure Python, no GPU, no model download.
+   - **librosa** (`pip install librosa numpy`): unlocks the measured fingerprint
+     in the shipped music-track skill (duration, tempo, onset density, loudness
+     range, brightness, key estimate). CPU only; adds a few seconds per minute
+     of audio.
+   - **Demucs** (`pip install demucs`): unlocks stem separation (vocals/drums/
+     bass) from a reference. The heavy one: torch plus a model download and GPU
+     minutes per track. Only when the user wants stems.
 
 **Check:** confirm the setup report matches the requested engines and files.
 For full setup instructions, see [docs/MEDIA.md](docs/MEDIA.md).
