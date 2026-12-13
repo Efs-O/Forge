@@ -345,6 +345,34 @@ function sqlAndWindowsRules(): ShellTokenRule[] {
       true,
     ),
     dangerous(
+      'git worktree remove --force',
+      'Remove it without --force, or use delete_file for a folder you mean to lose. ' +
+        'Uncommitted work in a work folder has no stash and no reflog, so it is gone.',
+      // Only the `remove` subcommand discards work: `git worktree add -f` and
+      // `git worktree prune` force their own way through a different check.
+      // `-ff` is git's double force for a locked or dirty worktree.
+      (t) =>
+        commandIndexes(t, ['git']).some((i) => {
+          const rest = lower(t.slice(i + 1));
+          return (
+            rest[0] === 'worktree' &&
+            rest[1] === 'remove' &&
+            rest.slice(2).some((token) => token === '--force' || /^-f+$/u.test(token))
+          );
+        }),
+    ),
+    dangerous(
+      'robocopy mirror delete',
+      'Copy without /MIR or /PURGE, or use delete_file for the destination content you mean to lose.',
+      // `/MIR` is `/E /PURGE`, and `/PURGE` on its own is the switch that deletes
+      // everything at the destination the source does not have. Without either,
+      // robocopy only copies.
+      (t) =>
+        commandIndexes(t, ['robocopy']).some((i) =>
+          t.slice(i + 1).some((token) => /^\/(?:mir|purge)(:|$)/iu.test(token)),
+        ),
+    ),
+    dangerous(
       'PowerShell expression evaluation',
       'Use a reviewed local script file.',
       (t) => commandIndexes(t, ['invoke-expression', 'iex']).length > 0,

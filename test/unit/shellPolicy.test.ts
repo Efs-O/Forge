@@ -255,6 +255,25 @@ const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refu
   ['timeout 30 git -C /repo reset --hard', 'bash', 'dangerous'],
   ['nice -n 5 git -C /repo reset --hard', 'bash', 'dangerous'],
   ['sudo -u root git -C /repo reset --hard', 'bash', 'dangerous'],
+  // BL-089: `git worktree remove --force` deletes that folder and the uncommitted
+  // work in it, which lives in no stash and no reflog. Without `--force` git
+  // refuses a dirty tree, so the forced spelling is the one that discards.
+  ['git worktree remove --force ../lane-b', 'bash', 'dangerous'],
+  ['git worktree remove -f ../lane-b', 'bash', 'dangerous'],
+  // git's double force for a locked or dirty worktree.
+  ['git worktree remove -ff ../lane-b', 'bash', 'dangerous'],
+  ['git worktree remove ../lane-b', 'bash', 'normal'],
+  ['git worktree add -f ../lane-b C:/x', 'bash', 'normal'],
+  ['git worktree prune', 'bash', 'normal'],
+  // BL-092: `/MIR` deletes everything at the destination the source does not have,
+  // so a thin or empty source is a tree wipe. Without it robocopy only copies.
+  ['robocopy N:/empty N:/proj /MIR', 'bash', 'dangerous'],
+  ['robocopy /MIR C:/a D:/b', 'pwsh', 'dangerous'],
+  ['robocopy N:/src N:/dst /MIR /NFL', 'pwsh', 'dangerous'],
+  // `/PURGE` is the destination wipe on its own; `/MIR` is `/E /PURGE`.
+  ['robocopy N:/empty N:/proj /PURGE', 'bash', 'dangerous'],
+  ['robocopy /purge C:/a D:/b', 'pwsh', 'dangerous'],
+  ['robocopy N:/src N:/dst', 'bash', 'normal'],
   // The wrapper's own operand is consumed rather than read as the program, and a
   // wrapper in front of a named folder keeps the ordinary card.
   ['timeout 30 rm -rf build', 'bash', 'dangerous'],
