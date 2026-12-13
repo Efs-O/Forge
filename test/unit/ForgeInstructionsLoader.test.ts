@@ -136,7 +136,12 @@ describe('ensureForgeInstructionsFile', () => {
     // only about a decision that is truly theirs. A chat that ended with a "left
     // for later" list left the owner to find each item again. Cap 11,349 keeps the
     // same 75 bytes.
-    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(11349);
+    // 2026-12-13: 11,554 bytes. The pipeline pointer strengthened: multi-phase tasks
+    // run all nine stages and no ad-hoc step lists — a 2026-12-13 three-phase bug-fix
+    // plan got a hand-written step list instead of the skill because the old line keyed
+    // on "whole feature", a size judgment the chat got wrong. Cap 11,629 keeps the same
+    // 75 bytes.
+    expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(11629);
   });
 
   it('carries the review items that took this repo to 0.8% failed calls', () => {

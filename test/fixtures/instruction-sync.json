@@ -307,7 +307,7 @@
     "general": [
       {
         "file": "resources/instructions/FORGE.starter.md",
-        "anchor": "For a whole feature, refactor, multi-file fix or release, `load_skill forge-feature-pipeline`"
+        "anchor": "Multi-phase work runs every stage"
       }
     ]
   }
