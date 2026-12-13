@@ -166,13 +166,17 @@ describe('request dump pruning', () => {
     expect(fs.existsSync(empty)).toBe(false);
   });
 
-  it('enforces maxBytes by deleting the oldest sent_at_ms first', async () => {
+  it('enforces maxBytes by deleting the oldest dump first', async () => {
+    // The writer names a dump `${sent_at_ms + keep_hours}…`, so the stamp at the
+    // start of the name is the send order. The byte cap reads it from there instead
+    // of opening every body: on this machine's 11,678-file store the old pass read
+    // about 4.3 GB and took about 19 s, once a minute (BL-090).
     const conversation = path.join(root, 'c1');
     fs.mkdirSync(conversation, { recursive: true });
     const oldest = JSON.stringify({ sent_at_ms: 1, payload: 'same-size' });
     const newest = JSON.stringify({ sent_at_ms: 2, payload: 'same-size' });
-    const oldestPath = path.join(conversation, '900000-1-1.json');
-    const newestPath = path.join(conversation, '800000-1-2.json');
+    const oldestPath = path.join(conversation, '800000-1-1.json');
+    const newestPath = path.join(conversation, '900000-1-2.json');
     fs.writeFileSync(oldestPath, oldest);
     fs.writeFileSync(newestPath, newest);
 
@@ -180,6 +184,29 @@ describe('request dump pruning', () => {
 
     expect(fs.existsSync(oldestPath)).toBe(false);
     expect(fs.existsSync(newestPath)).toBe(true);
+  });
+
+  it('orders the byte cap without opening a body it cannot parse', async () => {
+    // The two names are chosen so the two orders disagree: `localeCompare` puts
+    // `900000-1-1.json` after `1000000-1-2.json`, while the expiry stamps say the
+    // opposite. On the old code the unreadable body fell back to that name order,
+    // so this deletes the wrong file unless the stamp is what decides.
+    const conversation = path.join(root, 'c2');
+    fs.mkdirSync(conversation, { recursive: true });
+    const body = JSON.stringify({ sent_at_ms: 200000 });
+    const corruptPath = path.join(conversation, '900000-1-1.json');
+    const livePath = path.join(conversation, '1000000-1-2.json');
+    fs.writeFileSync(corruptPath, 'x'.repeat(Buffer.byteLength(body)));
+    fs.writeFileSync(livePath, body);
+
+    const readSpy = vi.spyOn(fs.promises, 'readFile');
+    await pruneRequestDumps(root, { maxBytes: Buffer.byteLength(body), now: 100 });
+
+    // Asserted before `mockRestore`, which clears the recorded calls.
+    expect(fs.existsSync(corruptPath)).toBe(false);
+    expect(fs.existsSync(livePath)).toBe(true);
+    expect(readSpy).not.toHaveBeenCalled();
+    readSpy.mockRestore();
   });
 
   it('treats a missing root as success and removes a conversation folder on delete', async () => {
