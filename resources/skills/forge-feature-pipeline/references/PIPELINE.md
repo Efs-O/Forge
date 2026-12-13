@@ -74,8 +74,10 @@ other agents.
 Its gate is the repo's own checks, in this order: type-check, the test type
 check, lint over **every changed src and test file** (not the src folder alone),
 the dead-export check, then the test runner over the changed, new and related
-test files. Run gates from the working directory the repo documents (on Windows,
-an uppercase drive letter), and never two full CI runs at once.
+test files — including every secondary language's test suite when the diff
+touches files in that language (for example Python tests beside TypeScript). Run
+gates from the working directory the repo documents (on Windows, an uppercase
+drive letter), and never two full CI runs at once.
 
 Commit rules are the repo's: stage files by name, never pass `--author` or set
 `GIT_AUTHOR_*`/`GIT_COMMITTER_*`, and exactly one co-author trailer as the last
@@ -90,9 +92,17 @@ the foreground: wait for its reply out of band, and read a wait that times out a
 Before anything lands, is packaged, or is pushed, a **fresh** chat — not the one
 that wrote the code — reads `git diff <base>..HEAD` in that lane's worktree against
 every acceptance criterion, confirms no baseline or lint ceiling was quietly raised,
-and re-runs the type, lint and targeted test checks. It answers **PASS** or **FAIL**
-with `file:line`. On FAIL, send that list back to the implementing lane and validate
-again.
+and re-runs the type, lint and targeted test checks (for every language touched by
+the diff). Check three things explicitly:
+
+- **Exact boundaries & cross-layer agreement:** every cap, threshold or range has
+  tests at the exact boundary (`N` and `N+1`, or `0` vs `>0`), and schema, guard
+  and downstream adapter agree on inclusive vs exclusive bounds.
+- **Promoted scratch or ported code:** when a lane promotes an existing script or
+  ports logic into the repo, review its core logic and math too, not only the
+  wrapper or CLI delta.
+- **Verdict:** answer **PASS** or **FAIL** with `file:line`. On FAIL, send that
+  list back to the implementing lane and validate again.
 
 **No leftovers.** A PASS that still lists Lows, notes or follow-ups is not the end:
 send them to the lane too and validate again. Nothing is left for later except a
