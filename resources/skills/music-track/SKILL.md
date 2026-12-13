@@ -118,5 +118,7 @@ Pass `label` when the user names the track: the run then lands as
 `<label>.flac` / `<label>.mp3` in the run folder instead of `track.*`. When no
 label is used and you send the file yourself with `send_file`, copy/rename it
 to a descriptive name BEFORE `send_file`, so the remote chat and the disk do not
-both show `track.mp3`. The tool normally queues the finished track to the remote
-chat by itself; do not also `send_file` it in that flow.
+both show `track.mp3`. The tool queues the finished track to a chat that is
+bound to the user's remote chat; if your own chat is not bound — worker chats
+usually are not — nothing arrives and you must `send_file` it yourself. When
+auto-delivery does reach a bound chat, do not also `send_file` the same file.
