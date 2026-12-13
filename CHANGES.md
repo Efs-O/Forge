@@ -1,5 +1,44 @@
 # Forge — Recent Changes
 
+## 0.17.268
+
+**Fixed.** A refused command that a helper wraps (BL-088). `nohup rm -rf /`,
+`timeout 30 git reset --hard`, `time sudo rm -rf ..` — the safety rules read only the first word of
+a command, so putting a wrapper in front of one turned a card into a plain run, and in the modes
+where nobody answers a card that meant no prompt at all. The wrappers (`nohup`, `time`, `nice`,
+`stdbuf`, `timeout`, `watch`, `strace`, `gsudo`, and the `command`/`env`/`sudo`/`runuser` set the
+rules already knew) are now peeled off before every deny rule, so the rule judges what the command
+actually runs.
+
+**Fixed.** PowerShell's own abbreviations of `-Recurse` (BL-086). `ri -rec -Force ..\` deletes a
+whole tree two folders up — PowerShell accepts any unambiguous prefix of a parameter name, and none
+of the gates knew it, so a recursive delete that `rm -rf` would have refused ran without a word. One
+shared test now answers that question for both the outright refusal and the card, and
+`-Recurse:$false` still means "do not recurse".
+
+**Fixed.** `git checkout -f`, `git switch -f` and `git switch --discard-changes` (BL-091).
+`git reset --hard` was carded; these throw away uncommitted work just as surely and were not.
+`git checkout -bfix` and `git switch -cfeat` still pass, because those letters begin a branch name
+rather than carry a force.
+
+**Fixed.** `git worktree remove --force` (BL-089), including git's double force `-ff`. It throws
+away whatever a lane had left uncommitted in its folder. `git worktree add -f` and `git worktree
+prune` are unchanged.
+
+**Fixed.** `robocopy /MIR` and `robocopy /PURGE` (BL-092). Both empty the destination folder —
+`/MIR` is `/E /PURGE` — and neither was gated.
+
+**Fixed.** A model's extra llama-server arguments undoing a decision Forge already made (BL-085).
+The guard that refuses arguments Forge sets itself had no entry for flash attention, the KV cache
+types or the jinja template, and listed only the long spelling of two flags it already refused;
+llama.cpp keeps only the last value of a flag given twice, so one extra argument silently flipped
+the engine off the value the model entry and the context-budget report were still naming. The
+speculative-decoding spellings `-ctkd` and `-ctvd` stay allowed, and a test pins that.
+
+**Fixed.** The request-dump disk cap reading every stored request to decide what to delete
+(BL-090). On a store near its limit that was about 19 seconds and 4.3 GB of reading every minute,
+for files whose names already carry the answer; it now orders by that stamp and opens nothing.
+
 ## 0.17.267
 
 **Fixed.** A chat an agent opened keeps saying who opened it. The sessions panel
