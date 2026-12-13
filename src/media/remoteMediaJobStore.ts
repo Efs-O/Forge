@@ -19,20 +19,26 @@ import { parseJson } from '../util/jsonInput';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import { errorCode } from '../util/errorCode';
+import { getHostIdentity } from '../agentMesh/state/hostIdentity';
 
 export type JobState = RemoteMediaJobStatus['state'];
 export type JobFile = NonNullable<RemoteMediaJobStatus['files']>[number];
 /** A listed file plus where it sits inside the job folder, for the file route. */
 export type StoredFile = JobFile & { path: string };
 
-/** What `job.json` holds. `pid` + `started_at` are the dead-owner pair the
- *  sweep reads: a `queued` job whose owner window is gone can never start. */
+/** What `job.json` holds. `pid` + `owner_started_at` are the dead-owner pair the
+ *  sweep reads: a `queued` job whose owner window is gone can never start. The
+ *  start time is the pid-reuse guard — after a reboot the recorded pid is
+ *  somebody else's process, and a pid alone then reads as an alive owner
+ *  (BL-095). Absent means a record written before the pair existed, which the
+ *  sweep treats as alive rather than guessing. */
 const jobRecordSchema = z.object({
   id: z.string().min(1),
   tool: z.enum(REMOTE_MEDIA_TOOLS),
   client: z.string(),
   state: z.enum(REMOTE_MEDIA_JOB_STATES),
   pid: z.number(),
+  owner_started_at: z.number().optional(),
   started_at: z.number(),
   created_at: z.number(),
   ended_at: z.number().optional(),
@@ -166,12 +172,21 @@ export class Job {
 
 /** The record for a job's current state, as `job.json` holds it. */
 export function recordOf(job: Job): JobRecord {
+  // One source for the dead-owner pair (BL-095): `getHostIdentity` reads this
+  // process's OS start time, caches it, and falls back to the stable
+  // `process.uptime()` estimate only when that read fails. Recording a call-time
+  // `Date.now()` instead is the mistake `hostIdentity.ts:144-155` names: a later
+  // reader that CAN ask the OS sees a gap wider than `START_TIME_TOLERANCE_MS`
+  // and calls this live process a recycled pid, which is how a live window's lock
+  // once got stolen.
+  const host = getHostIdentity();
   return {
     id: job.id,
     tool: job.tool,
     client: job.client,
     state: job.state,
-    pid: process.pid,
+    pid: host.pid,
+    owner_started_at: host.startedAt,
     started_at: job.createdAt,
     created_at: job.createdAt,
     ...(job.error === undefined ? {} : { error: job.error }),

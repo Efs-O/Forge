@@ -15,7 +15,7 @@ import type * as vscode from 'vscode';
 import type { SdServerBackend } from '../backend/SdServerBackend';
 import type { ForgeConfig } from '../config/types';
 import { getLogger } from '../util/logger';
-import { isProcessAlive } from '../util/processLiveness';
+import { isHostAliveAsync, START_TIME_UNKNOWN } from '../agentMesh/state/hostIdentity';
 import { isPathInside } from '../util/pathContainment';
 import { backendCostTag, pickBackend } from '../tools/imageGeneration/generateImageToolFormat';
 import type { GenerateImageDeps } from '../tools/imageGeneration/generateImageTool';
@@ -75,6 +75,12 @@ export interface RemoteMediaJobsDeps {
   upscaleDeps?: Partial<UpscaleImageDeps>;
   /** Injectable clock, for the TTL sweep. */
   now?: () => number;
+  /**
+   * Injectable answer to "is the window that wrote this record still the one
+   * behind its pid?". Production pairs the pid with the recorded owner start
+   * time; a test can answer directly instead of waiting on a real process table.
+   */
+  ownerAlive?: (record: JobRecord) => Promise<boolean>;
 }
 
 /** What the standing-consent gate knows about one call. */
@@ -365,6 +371,34 @@ export class RemoteMediaJobs implements RemoteMediaPort {
   private now = (): number => this.deps.now?.() ?? Date.now();
 
   /**
+   * Is the window that wrote this record still the one behind its pid? A pid
+   * alone is not proof: Windows recycles pids, and after a reboot — the normal
+   * way a window dies and the machine comes back — the recorded pid belongs to
+   * an unrelated process, so the job read as alive forever and its folder, its
+   * files and the laptop's poller outlived the TTL (BL-095). The record's pid
+   * plus the owner's process start time is the pair that answers it; a record
+   * from before the pair existed is treated as alive, because unprovable death
+   * must never call a live job lost.
+   */
+  private async ownerIsAlive(record: JobRecord): Promise<boolean> {
+    if (this.deps.ownerAlive) return this.deps.ownerAlive(record);
+    try {
+      return await isHostAliveAsync({
+        pid: record.pid,
+        // A record from before the pair existed says "unknown", which the mesh
+        // rule answers as alive; a dead pid is still caught, because the pid
+        // check runs before this one.
+        startedAt: record.owner_started_at ?? START_TIME_UNKNOWN,
+      });
+    } catch (error) {
+      log.warn(
+        `[remote-media] could not verify the owner of job "${record.id}": ${errText(error)}`,
+      );
+      return true;
+    }
+  }
+
+  /**
    * The plan's ledger sweep: a folder with a corrupt or missing `job.json` is
    * deleted, a finished job past `job_ttl_minutes` is deleted, and a job its
    * dead window left behind is failed. Runs at start and every 10 minutes.
@@ -393,7 +427,7 @@ export class RemoteMediaJobs implements RemoteMediaPort {
       const owned = this.active.get(record.id);
       if (owned && !owned.terminal) continue;
       if (record.state === 'queued' || record.state === 'running') {
-        if (!isProcessAlive(record.pid)) {
+        if (!(await this.ownerIsAlive(record))) {
           await writeFileRecord(dir, {
             ...record,
             state: 'failed',

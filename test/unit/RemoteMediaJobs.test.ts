@@ -1,4 +1,4 @@
-import { spawnSync } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -22,6 +22,8 @@ import type { UpscaleRun, UpscaleRunResult } from '../../src/tools/imageGenerati
 import { makeGenerateImageTool } from '../../src/tools/imageGeneration/generateImageTool';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { isProcessAlive } from '../../src/util/processLiveness';
+import { Job, recordOf, type JobRecord } from '../../src/media/remoteMediaJobStore';
+import { getHostIdentity } from '../../src/agentMesh/state/hostIdentity';
 import { REMOTE_MEDIA_TEXT } from '../../src/media/remoteMediaContract';
 import { RemoteMediaJobs } from '../../src/media/remoteMediaJobs';
 import type { MediaReply } from '../../src/media/remoteMediaRoutes';
@@ -154,6 +156,7 @@ function rig(
   options: {
     generate?: (request: { signal?: AbortSignal }) => Promise<unknown>;
     now?: () => number;
+    ownerAlive?: (record: JobRecord) => Promise<boolean>;
   } = {},
 ): Rig {
   const generate = vi.fn(options.generate ?? (async () => ({ bytes: PNG, mime: 'image/png' })));
@@ -176,6 +179,7 @@ function rig(
     secrets: undefined,
     sdServers: () => new Map(),
     now: options.now,
+    ownerAlive: options.ownerAlive,
     imageDeps: { generate: generate as never, generateLocal: generateLocal as never },
     upscaleDeps: {
       run: run as unknown as UpscaleRun,
@@ -285,6 +289,125 @@ describe('remote media jobs: the ledger sweep', () => {
       }),
     );
     expect(JSON.parse(await fs.promises.readFile(path.join(live, 'job.json'), 'utf8')).state).toBe(
+      'running',
+    );
+  });
+
+  it('fails a queued job whose owner pid was recycled by another process', async () => {
+    const now = 1_700_000_000_000;
+    const { jobs: runner, directory } = rig({}, { now: () => now });
+    // A live process that is not this window. After a reboot — the normal way a
+    // window dies and the machine comes back — the recorded pid belongs to
+    // somebody else's process, and `isProcessAlive` alone then reads the owner
+    // as still here, so the job, its folder and the laptop's poller lived on
+    // past the TTL (BL-095).
+    const foreign = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)']);
+    if (foreign.pid === undefined) throw new Error('the spawned child reported no pid');
+    const foreignPid = foreign.pid;
+    try {
+      await vi.waitFor(() => expect(isProcessAlive(foreignPid)).toBe(true), { timeout: 5_000 });
+      const dir = path.join(directory, 'recycled0');
+      await fs.promises.mkdir(dir, { recursive: true });
+      await fs.promises.writeFile(
+        path.join(dir, 'job.json'),
+        JSON.stringify({
+          id: 'recycled0',
+          tool: 'generate_image',
+          client: 'laptop',
+          state: 'queued',
+          pid: foreignPid,
+          owner_started_at: 1_000, // nowhere near when that process started
+          started_at: now - 60_000,
+          created_at: now - 60_000,
+        }),
+      );
+      // A second job on the same recycled pid, written before the pair existed:
+      // death cannot be proven for it, so the sweep must leave it alone. This is
+      // the production answer for a missing start time — the injected fake in the
+      // other test cannot prove it.
+      const oldDir = path.join(directory, 'prefix000');
+      await fs.promises.mkdir(oldDir, { recursive: true });
+      await fs.promises.writeFile(
+        path.join(oldDir, 'job.json'),
+        JSON.stringify({
+          id: 'prefix000',
+          tool: 'generate_image',
+          client: 'laptop',
+          state: 'queued',
+          pid: foreignPid,
+          started_at: now - 60_000,
+          created_at: now - 60_000,
+        }),
+      );
+      expect(await runner.runSweep()).toEqual({ deleted: 0, failed: 1 });
+      const swept = JSON.parse(
+        await fs.promises.readFile(path.join(dir, 'job.json'), 'utf8'),
+      ) as Record<string, unknown>;
+      expect(swept.state).toBe('failed');
+      expect(swept.error).toBe('desktop window closed');
+      expect(
+        JSON.parse(await fs.promises.readFile(path.join(oldDir, 'job.json'), 'utf8')).state,
+      ).toBe('queued');
+    } finally {
+      foreign.kill();
+    }
+  }, 30_000);
+
+  it('writes the owner pair from the clock the liveness check reads', () => {
+    // The sweep compares the record's start time against the OS start time of
+    // the recorded pid (BL-095), so both halves come from `getHostIdentity`.
+    // Recording a call-time `Date.now()` instead is the mistake
+    // `hostIdentity.ts:144-155` names: a reader that CAN ask the OS sees a gap
+    // wider than `START_TIME_TOLERANCE_MS` and calls a live process recycled,
+    // which is how a live window's lock once got stolen.
+    const record = recordOf(new Job('pairjob000', 'generate_image', 'laptop', {}, 'unused-root'));
+    expect(record.pid).toBe(process.pid);
+    expect(record.owner_started_at).toBe(getHostIdentity().startedAt);
+  });
+
+  it('asks the owner pair for every left-behind job, and never guesses on an old record', async () => {
+    const now = 1_700_000_000_000;
+    const seen: JobRecord[] = [];
+    // The fake mirrors the production rule: a record that carries no owner start
+    // time cannot be proven dead, so it stays; one that carries a start time is
+    // answered from the pair.
+    const { jobs: runner, directory } = rig(
+      {},
+      {
+        now: () => now,
+        ownerAlive: async (record) => {
+          seen.push(record);
+          return record.owner_started_at === undefined;
+        },
+      },
+    );
+    const write = async (id: string, extra: Record<string, unknown>): Promise<string> => {
+      const dir = path.join(directory, id);
+      await fs.promises.mkdir(dir, { recursive: true });
+      await fs.promises.writeFile(
+        path.join(dir, 'job.json'),
+        JSON.stringify({
+          id,
+          tool: 'generate_image',
+          client: 'laptop',
+          state: 'running',
+          pid: process.pid,
+          started_at: now - 60_000,
+          created_at: now - 60_000,
+          ...extra,
+        }),
+      );
+      return dir;
+    };
+    const old = await write('oldrecord0', {});
+    const paired = await write('pairedjob0', { owner_started_at: now - 120_000 });
+
+    expect(await runner.runSweep()).toEqual({ deleted: 0, failed: 1 });
+    expect(seen.map((record) => record.id).sort()).toEqual(['oldrecord0', 'pairedjob0']);
+    expect(
+      JSON.parse(await fs.promises.readFile(path.join(paired, 'job.json'), 'utf8')).state,
+    ).toBe('failed');
+    expect(JSON.parse(await fs.promises.readFile(path.join(old, 'job.json'), 'utf8')).state).toBe(
       'running',
     );
   });
