@@ -8,6 +8,7 @@ import {
   EXCHANGES_LOCK_NAME,
   EXCHANGES_LOG_NAME,
   latestStates,
+  nextSeqOf,
   newEventId,
   readEvents,
   type ExchangeEvent,
@@ -306,5 +307,22 @@ describe('exchange log (M1/M8)', () => {
     fs.writeFileSync(paths.lock, JSON.stringify({ host_pid: 1, host_started_at: 1000 }));
     await appendEvent(paths, ev('x1', 'created', 1), d);
     expect(readEvents(paths.log)).toHaveLength(1);
+  });
+});
+
+describe('nextSeqOf (L1 spread hardening)', () => {
+  it('returns 1 for an empty list and one past the highest seq otherwise', () => {
+    expect(nextSeqOf([])).toBe(1);
+    expect(nextSeqOf([{ seq: 4 }, { seq: 9 }])).toBe(10);
+  });
+
+  it('survives 130k events where Math.max(...spread) throws', () => {
+    // The old spread sites threw Maximum call stack size exceeded between
+    // 100k and 125k elements on this Node, and the exchange log was the
+    // self-perpetuating site: append AND compact both threw, so the bus could
+    // not shrink its own log. The helper takes the events directly, so this
+    // needs no 130k-line log file.
+    const events = Array.from({ length: 130_000 }, (_, i) => ({ seq: i + 1 }));
+    expect(nextSeqOf(events)).toBe(130_001);
   });
 });

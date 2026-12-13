@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { z } from 'zod';
 import { ExecCommandError, spawnAndWait } from '../util/processSpawn';
+import { arrayMax } from '../util/arrayMax';
 import { FfmpegMissingError, type FfmpegTools } from './ffmpegLocate';
 import { parseJson } from '../util/jsonInput';
 
@@ -222,7 +223,7 @@ export async function probeMediaDuration(
   const all = streams
     .map((stream) => parseSeconds(stream.duration))
     .filter((seconds): seconds is number => seconds !== undefined);
-  return all.length > 0 ? Math.max(...all) : undefined;
+  return all.length > 0 ? arrayMax(all) : undefined;
 }
 
 // ── frame extraction ─────────────────────────────────────────────────────────

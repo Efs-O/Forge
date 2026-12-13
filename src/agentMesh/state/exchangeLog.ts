@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { getHostIdentity, type HostId, type HostLivenessDeps } from './hostIdentity';
 import { acquireLock, releaseLock } from './lock';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { arrayMax } from '../../util/arrayMax';
 import { canTransition, deriveLatestState, isTerminal, type ExchangeState } from './deliveryState';
 import { readTolerantNdjson } from '../../util/ndjsonTolerantRead';
 import { parseJson } from '../../util/jsonInput';
@@ -72,6 +73,21 @@ export const EXCHANGES_LOCK_NAME = 'exchanges.lock';
  *  different roots. */
 export function exchangeLogPaths(root: string): ExchangeLogPaths {
   return { log: path.join(root, EXCHANGES_LOG_NAME), lock: path.join(root, EXCHANGES_LOCK_NAME) };
+}
+
+/**
+ * The next sequence number for the log: one past the highest `seq` present, or
+ * 1 for an empty list — the same value the old spread-based Math.max sites
+ * produced, without the spread's call-stack limit (this Node throws between
+ * 100k and 125k elements; L1 hardening). Exported so the regression test can
+ * feed it 130k events without writing a 130k-line log file.
+ */
+export function nextSeqOf(events: readonly { seq: number }[]): number {
+  let max = Number.NEGATIVE_INFINITY;
+  for (const event of events) {
+    if (event.seq > max) max = event.seq;
+  }
+  return events.length > 0 ? max + 1 : 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -234,7 +250,7 @@ export function appendEvent(
       // exchange back to a live one.
       const prior = existing.filter((e) => e.exchangeId === event.exchangeId);
       if (!canAppendToExchange(prior, event)) return false;
-      const seq = existing.length > 0 ? Math.max(...existing.map((e) => e.seq)) + 1 : 1;
+      const seq = nextSeqOf(existing);
       const full: ExchangeEvent = { ...event, seq };
       fs.mkdirSync(path.dirname(paths.log), { recursive: true });
       await fs.promises.appendFile(paths.log, `${JSON.stringify(full)}\n`, 'utf8');
@@ -274,11 +290,11 @@ function timeoutExpiredExchanges(
 ): { timedOut: string[]; extra: ExchangeEvent[] } {
   const timedOut: string[] = [];
   const extra: ExchangeEvent[] = [];
-  let nextSeq = events.length > 0 ? Math.max(...events.map((e) => e.seq)) + 1 : 1;
+  let nextSeq = nextSeqOf(events);
   for (const [exchangeId, evs] of groups) {
     const state = states.get(exchangeId);
     if (state === undefined || isTerminal(state)) continue;
-    const lastTs = Math.max(...evs.map((e) => e.ts));
+    const lastTs = arrayMax(evs.map((e) => e.ts));
     if (now - lastTs <= deadlineMs) continue;
     const last = evs[evs.length - 1];
     timedOut.push(exchangeId);
@@ -337,7 +353,7 @@ export function compact(
         if (isTerminal(s)) {
           const evs = allGroups.get(id);
           if (!evs) continue;
-          terminal.push({ id, lastTs: Math.max(...evs.map((e) => e.ts)) });
+          terminal.push({ id, lastTs: arrayMax(evs.map((e) => e.ts)) });
         }
       }
       terminal.sort((a, b) => b.lastTs - a.lastTs);

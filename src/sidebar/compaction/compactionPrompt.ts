@@ -7,6 +7,7 @@ import type { PlanItem } from '../conversation/sessionTypes';
 import { PLAN_MODEL_WORDS } from '../../tools/planTools';
 import { summarySource, truncateText } from './compactionSummarySource';
 import { parseJsonValue } from '../../util/jsonInput';
+import { arrayMax } from '../../util/arrayMax';
 
 /** Keep the summary small enough to be useful, not a second transcript. */
 const COMPACTION_SUMMARY_MAX_CHARS = 8000;
@@ -195,7 +196,7 @@ export function fitSummaryToChars(summary: string, maxChars: number): string | u
   const text = summary.trim();
   if (text.length <= maxChars) return text;
   const sections = splitSummarySections(text);
-  const longest = Math.max(...sections.map((s) => s.body.length));
+  const longest = arrayMax(sections.map((s) => s.body.length));
   for (const all of [false, true]) {
     if (joinWithCap(sections, 0, all).trim().length > maxChars) continue;
     let low = 0;

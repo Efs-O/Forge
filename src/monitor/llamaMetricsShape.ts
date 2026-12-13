@@ -3,6 +3,7 @@
  * history series.
  */
 import * as os from 'os';
+import { arrayMax } from '../util/arrayMax';
 import type { ControlStats } from '../backend/controlStats';
 import {
   requestStatsRow,
@@ -375,7 +376,7 @@ const sumOf = (values: readonly (Numeric | undefined)[]): number | undefined => 
 
 const maxOf = (values: readonly (Numeric | undefined)[]): number | undefined => {
   const kept = finiteValues(values);
-  return kept.length ? Math.max(...kept) : undefined;
+  return kept.length ? arrayMax(kept) : undefined;
 };
 
 const meanOf = (values: readonly (Numeric | undefined)[]): number | undefined => {

@@ -5,6 +5,7 @@ import type { ControlStats } from '../backend/controlStats';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
 import { isStrataEngine } from '../llm/strataLane';
 import { readStrataMetrics } from './strataStats';
+import { arrayMax } from '../util/arrayMax';
 import { readLlamaStats } from './llamaServerStats';
 import { readLhmCpuStats } from './lhmCpuStats';
 import { readNutStats } from './nutClient';
@@ -280,7 +281,7 @@ const mean = (values: readonly (number | null | undefined)[]): number | null => 
 
 const hottest = (values: readonly (number | null | undefined)[]): number | null => {
   const kept = finite(values);
-  return kept.length ? Math.max(...kept) : null;
+  return kept.length ? arrayMax(kept) : null;
 };
 
 /** Used RAM, in bytes — the unit Strata's `hardware` and its history series use. */

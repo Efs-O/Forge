@@ -14,6 +14,7 @@ import {
   renderThreadPage,
   renderWaitPage,
 } from '../agentMesh/board/agentBoardRead';
+import { arrayMax } from '../util/arrayMax';
 
 /** What the board routes read: the store for the sender's workspace folder, the
  *  owner notice a post may queue, and the three chat checks that guard a wake.
@@ -125,13 +126,15 @@ function handleBoardWaitPoll(
     suppliedAfter !== undefined
       ? suppliedAfter
       : own.length
-        ? Math.max(...own.map((event) => event.seq))
+        ? arrayMax(own.map((event) => event.seq))
         : Math.max(
             0,
-            ...store
-              .readEvents()
-              .filter((event) => event.board === store.board)
-              .map((event) => event.seq),
+            arrayMax(
+              store
+                .readEvents()
+                .filter((event) => event.board === store.board)
+                .map((event) => event.seq),
+            ),
           );
   const events = store
     .readEvents()
