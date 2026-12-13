@@ -150,10 +150,10 @@ export const MUSIC_DEFINITION = {
         },
         denoise: {
           type: 'number',
-          minimum: 0,
+          exclusiveMinimum: 0,
           maximum: 1,
           description:
-            'How much of the source to regenerate, 0-1; with init_audio_path and no mask ' +
+            'How much of the source to regenerate, >0 to 1; with init_audio_path and no mask ' +
             'bounds this is audio-to-audio variation, and 0.8 is the recommended value — lower ' +
             'stays closer to the source. Refused without init_audio_path, and together with ' +
             'mask bounds (ambiguous mode).',

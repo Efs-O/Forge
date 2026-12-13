@@ -368,3 +368,23 @@ def test_fingerprint_keys_output_by_full_path_not_basename(tmp_path, capsys):
     assert data[str(second)]["duration_s"] > 5
     # The two tones measure differently, so the entries are distinct records.
     assert data[str(first)]["centroid_mean_hz"] < data[str(second)]["centroid_mean_hz"]
+
+
+def test_fingerprint_key_estimate_aligns_non_c_keys_without_mirroring():
+    import numpy as np
+
+    module = _load_fingerprint_script()
+    # Rolling the C-major profile right by +2 puts the tonic at index 2 (D), and
+    # rolling C-minor right by +9 puts the tonic at index 9 (A). The old +i roll
+    # mirrored these to A# major and D# minor.
+    d_major = np.roll(module.MAJOR, 2)
+    a_minor = np.roll(module.MINOR, 9)
+    assert module.key_estimate(d_major)["top"] == "D major"
+    assert module.key_estimate(a_minor)["top"] == "A minor"
+
+
+def test_sa3_rejects_zero_denoise(tmp_path):
+    job = _sa3_job(tmp_path)
+    job["music"]["denoise"] = 0
+    with pytest.raises(MediaJobError, match="greater than 0 and at most 1"):
+        music_sa3.build_graph(job)

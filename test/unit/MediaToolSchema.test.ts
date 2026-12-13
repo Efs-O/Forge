@@ -17,6 +17,7 @@ import type { IndexManager } from '../../src/search/IndexManager';
 import { UserQuestionService } from '../../src/sidebar/UserQuestionService';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { registerAllTools } from '../../src/tools/registerAllTools';
+import { numericRangeText } from '../../src/tools/toolArgumentTypes';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import {
   exfilTaintTestStore,
@@ -110,11 +111,12 @@ describe('media tool schemas: strict, structured, no blob argument', () => {
     expect(properties.bpm.minimum).toBe(30);
     expect(properties.bpm.maximum).toBe(300);
     expect(properties.time_signature.enum).toEqual(['2', '3', '4', '6']);
-    // The SA3 edit fields: label bounds the stem, denoise stays in 0-1, the
+    // The SA3 edit fields: label bounds the stem, denoise stays in (0, 1], the
     // mask bounds cannot go negative, and eq is a two-value enum (absent = off).
     expect(properties.label.maxLength).toBe(80);
-    expect(properties.denoise.minimum).toBe(0);
+    expect(properties.denoise.exclusiveMinimum).toBe(0);
     expect(properties.denoise.maximum).toBe(1);
+    expect(numericRangeText(properties.denoise)).toBe('greater than 0 and at most 1');
     expect(properties.mask_start_seconds.minimum).toBe(0);
     expect(properties.mask_end_seconds.minimum).toBe(0);
     expect(properties.eq.enum).toEqual(['bright', 'warm']);

@@ -34,7 +34,8 @@ def corr(a, b):
 def key_estimate(chroma_mean):
     results = []
     for i in range(12):
-        roll = np.roll(chroma_mean, i)
+        # Shift chroma LEFT by i so pitch class NOTES[i] aligns with tonic index 0.
+        roll = np.roll(chroma_mean, -i)
         results.append((corr(roll, MAJOR), f"{NOTES[i]} major"))
         results.append((corr(roll, MINOR), f"{NOTES[i]} minor"))
     results.sort(reverse=True)
@@ -49,6 +50,8 @@ def key_estimate(chroma_mean):
 def measure(path):
     y, sr = librosa.load(path, sr=22050)
     dur = librosa.get_duration(y=y, sr=sr)
+    if dur <= 0:
+        raise ValueError(f"Audio file has zero duration: {path}")
     tempo, beats = librosa.beat.beat_track(y=y, sr=sr)
     tempo = float(np.atleast_1d(tempo)[0])
     onset_env = librosa.onset.onset_strength(y=y, sr=sr)
@@ -64,7 +67,7 @@ def measure(path):
         # A file shorter than one window has no per-window density to report.
         counts = [0]
     rms = librosa.feature.rms(y=y)[0]
-    db = librosa.amplitude_to_db(rms, ref=np.max(rms))
+    db = librosa.amplitude_to_db(rms, ref=max(float(np.max(rms)), 1e-12))
     chroma = librosa.feature.chroma_cqt(y=y, sr=sr).mean(axis=1)
     cent = librosa.feature.spectral_centroid(y=y, sr=sr)[0]
     return {

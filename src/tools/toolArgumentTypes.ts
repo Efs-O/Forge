@@ -135,6 +135,12 @@ export function numericRangeText(schema: DeclaredProperty): string {
   const exclusiveMax =
     typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum : undefined;
   if (min !== undefined && max !== undefined) return `${min} to ${max}`;
+  if (exclusiveMin !== undefined && max !== undefined)
+    return `greater than ${exclusiveMin} and at most ${max}`;
+  if (min !== undefined && exclusiveMax !== undefined)
+    return `at least ${min} and less than ${exclusiveMax}`;
+  if (exclusiveMin !== undefined && exclusiveMax !== undefined)
+    return `greater than ${exclusiveMin} and less than ${exclusiveMax}`;
   if (min !== undefined) return `at least ${min}`;
   if (max !== undefined) return `at most ${max}`;
   if (exclusiveMin !== undefined) return `greater than ${exclusiveMin}`;

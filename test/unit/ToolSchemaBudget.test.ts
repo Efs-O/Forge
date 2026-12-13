@@ -343,11 +343,10 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // media tool at all: `load_tool_group`'s `media` group line names both tools in its member
 // list (2,382 chars with them, 2,350 without), and that line grows whenever a tool joins the
 // group. 594 chars of headroom left under the 76,500 ceiling.
-// 2026-12-13: 77,673 (+1,767) after the music skills batch added six `generate_music` fields
-// (label, init_audio_path, mask_start_seconds, mask_end_seconds, denoise, eq) — the SA3 edit
-// modes and the tone stage, priced here for the first time. 327 chars of headroom left under
-// the 78,000 ceiling.
-const MEASURED_CHARS = 77_673;
+// 2026-12-13: 77,686 (+13) after generate_music.denoise switched from minimum: 0 to
+// exclusiveMinimum: 0 and ">0 to 1" wording to match the TS guard and Python adapter.
+// 314 chars of headroom left under the 78,000 ceiling.
+const MEASURED_CHARS = 77_686;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

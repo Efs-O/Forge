@@ -83,8 +83,8 @@ def _settings(job: dict[str, Any]) -> dict[str, Any]:
         raise MediaJobError("Stable Audio 3 adapter supports one output track per job.")
     if isinstance(value["denoise"], bool) or not isinstance(value["denoise"], (int, float)):
         raise MediaJobError("Job field music.denoise must be numeric.")
-    if not 0 <= float(value["denoise"]) <= 1:
-        raise MediaJobError("Job field music.denoise must be between 0 and 1.")
+    if not 0 < float(value["denoise"]) <= 1:
+        raise MediaJobError("Job field music.denoise must be greater than 0 and at most 1.")
     if isinstance(value["cfg"], bool) or not isinstance(value["cfg"], (int, float)) or value["cfg"] < 0:
         raise MediaJobError("Job field music.cfg must be a nonnegative number.")
     for name in ("sampler_name", "scheduler"):
