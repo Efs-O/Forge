@@ -96,6 +96,16 @@ export function movesOrDeletesGitMetadata(tokens: readonly string[]): boolean {
 /** The current folder and the one above it, in every spelling the shell takes. */
 const CURRENT_OR_PARENT = new Set(['.', './', '.\\', '..', '../', '..\\']);
 
+/**
+ * A chain of parents: `../..`, `../../`, `..\..\`, and any deeper run of them.
+ * Strictly wider than `..`, which is already refused, so it belongs with it
+ * (BL-084): deleting the grandparent recursively takes the workspace's parent
+ * and every sibling folder under it.
+ */
+function isParentChain(target: string): boolean {
+  return /^\.\.(?:[/\\]\.\.)*[/\\]?$/u.test(target);
+}
+
 /** A bare wildcard: everything in the folder the command runs in. `.*` is the
  *  same shape once bash unescapes `.\*` — every dotfile in that folder. */
 const BARE_WILDCARDS = new Set(['*', './*', '.\\*', '/*', '\\*', '.*']);
@@ -141,6 +151,7 @@ function isCatastrophicTarget(raw: string): boolean {
   const target = unquote(raw).toLowerCase();
   if (
     CURRENT_OR_PARENT.has(target) ||
+    isParentChain(target) ||
     BARE_WILDCARDS.has(target) ||
     HOME_TARGETS.has(target) ||
     isFilesystemRoot(target)
@@ -148,10 +159,9 @@ function isCatastrophicTarget(raw: string): boolean {
     return true;
   }
   // Each pass removes one trailing wildcard segment and re-tests the rest, so
-  // `../*/*` and `$env:USERPROFILE\*` are caught as well as `../*`. A grandparent
-  // (`../..`) is not in CURRENT_OR_PARENT, so `../../*` keeps its card, exactly as
-  // `rm -rf ../..` does today: the rule's boundary is the folder the command runs
-  // in and the one above it, and both spellings are pinned in the tests.
+  // `../*/*` and `$env:USERPROFILE\*` are caught as well as `../*`, and a parent
+  // chain (`../../*`) is caught with the chain it is aimed at (BL-084). A folder
+  // the command named (`../build/*`) still only earns the ordinary card.
   let remainder = target;
   for (;;) {
     const stripped = remainder.replace(/[\\/]\*+$/u, '');
@@ -162,6 +172,7 @@ function isCatastrophicTarget(raw: string): boolean {
     if (
       remainder === '' ||
       CURRENT_OR_PARENT.has(remainder) ||
+      isParentChain(remainder) ||
       BARE_WILDCARDS.has(remainder) ||
       HOME_TARGETS.has(remainder)
     ) {

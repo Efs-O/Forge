@@ -121,6 +121,16 @@ describe('a recursive delete aimed at a root, home, wildcard or current dir is r
     ['rm -rf ..', 'bash'],
     ['rm -rf ../', 'bash'],
     ['rm -rf ..\\', 'bash'],
+    // A chain of parents is wider than the parent, so it is refused with it
+    // (BL-084): it takes the workspace's parent and every sibling under it.
+    ['rm -rf ../..', 'bash'],
+    ['rm -rf ../../', 'bash'],
+    ['rm -rf ../../*', 'bash'],
+    ['rm -rf ../../..', 'bash'],
+    // The backslash spelling is PowerShell's: bash would eat the escapes and see a
+    // folder literally named `...`.
+    ['Remove-Item -Recurse ..\\..', 'pwsh'],
+    ['Remove-Item -Recurse ..\\..\\*', 'pwsh'],
     ['rm -r .', 'bash'],
     ['rm --recursive .', 'bash'],
     ['rm -f -r .', 'bash'],
@@ -219,11 +229,6 @@ describe('a recursive delete aimed at a root, home, wildcard or current dir is r
       'rm -rf ../build/*',
       'rm -rf ..hidden/*',
       'rm -rf ~/Downloads/*',
-      // The rule's boundary is the folder the command runs in and the one above
-      // it, so a grandparent delete — wildcard or not — keeps its card. Pinned so
-      // the BL-082 fix cannot quietly move that boundary.
-      'rm -rf ../..',
-      'rm -rf ../../*',
     ];
     for (const command of stillDangerous) {
       const result = classifyShellCommand(command, 'bash');
