@@ -379,8 +379,27 @@ function describeStream(
   }
 }
 
-/** Caps the raw stream before ANSI stripping so resume cursors stay in buffer coordinates; `tail_lines` consumes the stream and returns its terminal cursor. */
-function shapeBackgroundOutput(
+/**
+ * Offset one past the end of the first `headLines` lines, terminator INCLUDED
+ * (pinned convention, review finding 1, 2026-12-13): the cursor returned from
+ * a `head_lines` read then points past the shown bytes, so resuming returns
+ * exactly the next line with no leading delimiter. A lone `\r` is never a
+ * boundary, matching `splitLines`, so CR-only output is untouched.
+ */
+export function headPrefixEnd(text: string, headLines: number): number {
+  let index = 0;
+  for (let line = 0; line < headLines; line++) {
+    const newline = text.indexOf('\n', index);
+    // Fewer lines than asked: the prefix is the whole text (and a `\r` before
+    // the final `\n` is inside it, so both terminators end at `newline + 1`).
+    if (newline === -1) return text.length;
+    index = newline + 1;
+  }
+  return index;
+}
+
+/** Caps the raw stream before ANSI stripping so resume cursors stay in buffer coordinates; `tail_lines` consumes the stream and returns its terminal cursor. Exported so the cursor-convention regression test can call it directly. */
+export function shapeBackgroundOutput(
   text: string,
   options: ReturnType<typeof parseExecOutputOptions>,
   start: number,
@@ -400,10 +419,12 @@ function shapeBackgroundOutput(
     };
   }
 
+  // Offset-preserving prefix: rebuilding via splitLines collapsed CRLF to LF
+  // and dropped the last terminator, so the cursor drifted one character back
+  // per shown line (F2). `headPrefixEnd` keeps the raw bytes, terminators
+  // included, so `nextCursor` matches the buffer for LF, CRLF and lone CR.
   const raw =
-    options.headLines !== undefined
-      ? splitLines(text).slice(0, options.headLines).join('\n')
-      : text;
+    options.headLines !== undefined ? text.slice(0, headPrefixEnd(text, options.headLines)) : text;
   const consumed = raw.slice(0, limit);
   return {
     text: stripAnsi(consumed),
