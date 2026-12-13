@@ -396,3 +396,22 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: allow it when the target engine is already alive (there is nothing to start), or when the two engines' GPU sets do not overlap. This chat's engine holds cards 0+1; the target is pinned to device 2. `externalPrimaryConflict` (`src/tools/messageChatModelGates.ts:112-123`) decides on model names and endpoint origins only — it never reads measured VRAM, nor whether the target process is already up.
 - Workaround: the owner opens the chat by hand from the model picker (the gate lives in the `message_chat` handler, not in the picker), or the request is sent from a chat whose own model is not a managed external engine.
 - Status: fixed 2026-12-13 on `main` — `externalPrimaryConflict` now compares the two engines' `gpus` with `poolAcquisition.gpusOverlap`, so an engine on cards of its own is allowed and a local load is still refused whatever the cards are. The "already alive" half of the Should is not implemented: the gate reads the loaded config only, and stays synchronous. Plan: `docs/plans/MESSAGE_CHAT_HANDOFF_GPU_GATE_PLAN.md`.
+
+## Large audio via `send_file` silently downgrades to a document (Telegram audio cap)
+
+- Seen: 2026-12-13, Forge 0.17.270 (installed build), chat dc38334d-63db-4baa-96cf-52d22e7e9db8
+- Tool: `send_file` with three `.mp3` previews queued for the bound Telegram chat (Q 11.4 MB; R/S 6.8 MB).
+- Observed: R and S arrived as playable audio messages (music-player icon); Q arrived as a plain file
+  attachment. Screenshot confirmed by the owner 2026-12-13.
+- Mechanism: Forge classifies audio extensions and sends them via Telegram's `sendAudio`
+  (`src/remote/TelegramMedia.ts` MIME map + `sendMedia`). Any `sendAudio` rejected with HTTP 400 is
+  retried once as `sendDocument`, silently (`TelegramMedia.ts:129-137`). Q was the only file over
+  Telegram's bot audio-upload limit — the 10 MB class Telegram enforced for years (the official docs
+  page now says 50 MB, so production either still enforces the older cap or it was raised very
+  recently). Its audio upload was rejected; the silent fallback delivered it as a document. Size is
+  the only difference between the three files.
+- Judgment: NOT a fault — the earlier diagnosis in this entry ("`send_file` has no audio branch") was
+  wrong: the audio path exists and works. The downgrade preserves the file and is reasonable behavior.
+  Open owner preference (not a bug): should the fallback announce itself ("too large for the music
+  player; sent as a file") instead of being silent?
+- Status: closed 2026-12-13 — diagnosis corrected; no code change required.
