@@ -1,5 +1,32 @@
 # Forge — Recent Changes
 
+## 0.17.269
+
+**Fixed.** The `head_lines` resume cursor on CRLF output. The head path rebuilt its
+prefix by re-joining counted lines, which collapsed `\r\n` to `\n` and dropped the last
+terminator, so the next watch returned duplicated characters with a lost `\r` — and even
+LF output re-read the trailing newline. The cursor is now the exact offset one past the
+shown lines in the raw buffer, terminators included, so a resume returns exactly the next
+line; the `max_output_chars` clamp still applies.
+
+**Fixed.** Session-log resume when the cursor row is lost. A transient Windows file-share
+error on the cursor append was swallowed at warn level, and the resume scan only looked at
+the last 1 MB of the log, so either loss seeded the count at 0 and the next flush re-appended
+every message already on disk. Resume now falls back to a whole-file scan for the last cursor
+row, and when a log has no cursor row at all, to a count of the written message rows; the
+cursor append itself goes through the shared contention-retry loop, and a final failure is
+logged at error level so the loss stays visible.
+
+**Fixed.** Nine `Math.max(...spread)` calls (the monitor's hottest read, the exchange log's
+sequence and timestamp scans, the board poll's `after` default, and five more). A spread of
+roughly 100k or more elements throws, and an empty spread poisons the result; all nine sites
+now use a loop-based helper that keeps each site's empty-guard behaviour bit-for-bit, and
+`src/jobs` is untouched.
+
+**Changed.** Chat-to-chat `view` reads now keep up to 7,000 characters per answer — double
+the phone cap — so a review read-back no longer loses its tail mid-sentence. Telegram and the
+`/view` command stay at 3,500.
+
 ## 0.17.268
 
 **Fixed.** A refused command that a helper wraps (BL-088). `nohup rm -rf /`,
