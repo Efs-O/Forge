@@ -5,6 +5,7 @@ import {
   renderQueuedStatus,
 } from '../../src/agentMesh/bus/busStatusView';
 import { describeBudget } from '../../src/remote/RemoteSessionCommands';
+import { CHAT_VIEW_ANSWER_CHARS } from '../../src/remote/RemoteTranscriptView';
 import type { TurnSnapshot } from '../../src/agentMesh/bus/busTurnWatch';
 import type { ForgeExchange } from '../../src/sidebar/conversation/sessionProjections';
 
@@ -204,6 +205,20 @@ describe('renderBusView', () => {
     expect(output.match(/\n\n---\n\n/g)).toHaveLength(1);
     expect(output).toContain('first answer');
     expect(output).toContain('second answer');
+  });
+
+  it('passes the answer cap through to the exchange renderer', () => {
+    const long: ForgeExchange[] = [{ prompt: 'p', answer: 'y'.repeat(5_000) }];
+    expect(renderBusView(long, { clamped: false, streaming: false })).toContain(
+      '… (cut; see the Forge window)',
+    );
+    const wide = renderBusView(long, {
+      clamped: false,
+      streaming: false,
+      maxAnswerChars: CHAT_VIEW_ANSWER_CHARS,
+    });
+    expect(wide).not.toContain('… (cut; see the Forge window)');
+    expect(wide).toContain('y'.repeat(5_000));
   });
 });
 

@@ -9,6 +9,9 @@ const DEFAULT_VIEW_COUNT = 3;
 export const MAX_VIEW_COUNT = 10;
 /** Telegram's own cap is 4096; the header and the cut marker take the rest. */
 const MAX_ANSWER_CHARS = 3_500;
+/** Chat-to-chat `view` doubles the phone cap (owner, 2026-12-13): a desk-sized
+ *  read must not lose the tail of a review again. Telegram stays at 3,500. */
+export const CHAT_VIEW_ANSWER_CHARS = MAX_ANSWER_CHARS * 2;
 /** A prompt is orientation, not content: one line, never a paragraph. */
 const MAX_PROMPT_CHARS = 120;
 
@@ -49,11 +52,12 @@ export function renderExchange(
   index: number,
   total: number,
   note?: string,
+  maxAnswerChars: number = MAX_ANSWER_CHARS,
 ): string {
   const bus = parseForgeInboundPrompt(exchange.prompt);
   const raw = bus ? bus.text : exchange.prompt;
   const prompt = clipLine(tidy(raw).replace(/\s+/gu, ' ') || '(no prompt)');
-  const answer = clipBody(tidy(exchange.answer));
+  const answer = clipBody(tidy(exchange.answer), maxAnswerChars);
   const header = `[${String(index)}/${String(total)}] ${bus ? bus.from : 'You'}: ${prompt}`;
   return `${note ? `Forge: ${note}\n\n` : ''}${header}\n\n${answer}`;
 }
@@ -117,8 +121,8 @@ function clipLine(text: string): string {
     : `${text.slice(0, MAX_PROMPT_CHARS - 1).trimEnd()}…`;
 }
 
-function clipBody(text: string): string {
-  return text.length <= MAX_ANSWER_CHARS
+function clipBody(text: string, maxAnswerChars: number): string {
+  return text.length <= maxAnswerChars
     ? text
-    : `${text.slice(0, MAX_ANSWER_CHARS).trimEnd()}\n\n… (cut; see the Forge window)`;
+    : `${text.slice(0, maxAnswerChars).trimEnd()}\n\n… (cut; see the Forge window)`;
 }

@@ -8,7 +8,7 @@
  * actions and one for the schema it advertises.
  */
 
-import { MAX_VIEW_COUNT } from '../remote/RemoteTranscriptView';
+import { CHAT_VIEW_ANSWER_CHARS, MAX_VIEW_COUNT } from '../remote/RemoteTranscriptView';
 import { renderBusView } from '../agentMesh/bus/busStatusView';
 import type { ForgeExchange } from '../sidebar/conversation/sessionProjections';
 import type { ChatRef } from './chatMessageResolver';
@@ -57,6 +57,7 @@ export function renderChatView(
     renderBusView(exchanges, {
       clamped,
       streaming: !closed && streaming,
+      maxAnswerChars: CHAT_VIEW_ANSWER_CHARS,
     })
   );
 }

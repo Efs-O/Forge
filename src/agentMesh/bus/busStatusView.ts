@@ -111,7 +111,7 @@ export function renderQueuedStatus(queued: number): string {
 
 export function renderBusView(
   exchanges: readonly ForgeExchange[],
-  options: { clamped: boolean; streaming: boolean },
+  options: { clamped: boolean; streaming: boolean; maxAnswerChars?: number | undefined },
 ): string {
   const notes = [
     ...(options.clamped ? [`Note: showing the last ${MAX_VIEW_COUNT}, the maximum.`] : []),
@@ -121,7 +121,15 @@ export function renderBusView(
     exchanges.length === 0
       ? 'No answers in this chat yet.'
       : exchanges
-          .map((exchange, index) => renderExchange(exchange, index + 1, exchanges.length))
+          .map((exchange, index) =>
+            renderExchange(
+              exchange,
+              index + 1,
+              exchanges.length,
+              undefined,
+              options.maxAnswerChars,
+            ),
+          )
           .join('\n\n---\n\n');
   return notes.length > 0 ? `${notes.join('\n')}\n\n${body}` : body;
 }

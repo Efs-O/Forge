@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import {
+  CHAT_VIEW_ANSWER_CHARS,
   MAX_VIEW_COUNT,
   parseViewCount,
   renderExchange,
@@ -63,6 +64,14 @@ describe('renderExchange', () => {
     const text = renderExchange({ prompt: 'p', answer: 'y'.repeat(9_000) }, 1, 1);
     expect(text).toContain('… (cut; see the Forge window)');
     expect(text.length).toBeLessThan(4_096);
+  });
+
+  it('doubles the cap for the chat-window view without touching the phone default', () => {
+    const exchange = { prompt: 'p', answer: 'y'.repeat(5_000) };
+    expect(renderExchange(exchange, 1, 1)).toContain('… (cut; see the Forge window)');
+    const wide = renderExchange(exchange, 1, 1, undefined, CHAT_VIEW_ANSWER_CHARS);
+    expect(wide).not.toContain('… (cut; see the Forge window)');
+    expect(wide).toContain('y'.repeat(5_000));
   });
 });
 
