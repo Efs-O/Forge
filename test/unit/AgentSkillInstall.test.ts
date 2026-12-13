@@ -10,7 +10,7 @@
  *
  * Every home and every extension folder here is a temporary folder this file
  * builds, so the operator's real `~/.claude` and `~/.agents` are never opened.
- * The one test that reads the real `resources/` does so read-only.
+ * The tests that read the real `resources/` do so read-only.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -71,6 +71,16 @@ function buildExtensionRoot(): void {
     path.join(extensionRoot, 'resources', 'skills', 'hf-download', 'scripts', 'hf_parallel_dl.py'),
     'print("downloader")\n',
   );
+}
+
+/** The layout the shared-body dedup leaves in git: one canonical body under
+ *  `resources/skills/<name>/references/`, which the installer hoists into the
+ *  installed CLI skill folder. `rel` may hold a `/` for a nested file. */
+function writeSharedReferences(name: string, files: Record<string, string>): void {
+  const references = path.join(extensionRoot, 'resources', 'skills', name, 'references');
+  for (const [rel, text] of Object.entries(files)) {
+    writeFile(path.join(references, ...rel.split('/')), text);
+  }
 }
 
 beforeEach(() => {
@@ -242,6 +252,118 @@ describe('installing the CLI-agent skills', () => {
   });
 });
 
+/**
+ * The shared skill bodies: one copy in git under `resources/skills/<name>/references/`,
+ * hoisted into the installed CLI skill folder so the CLI manifest's pointer to the
+ * bare file name resolves. The hoist is the only thing that keeps a Forge chat and a
+ * CLI agent reading the same text without the repo carrying it twice, so both halves
+ * of it — what moves, and what a collision refuses — are pinned here.
+ */
+describe('merging the shared skill bodies into the installed folder', () => {
+  it('hoists the top-level Markdown of a shared references folder to the installed root', () => {
+    writeSharedReferences('forge-agent-bus', {
+      'SHARED.md': '# Shared\n\nRun `__FORGE_BUS_DIR__/forge.sh who` first.\n',
+      'notes.txt': 'not markdown\n',
+      'nested/DEEP.md': 'nested markdown\n',
+    });
+    const results = installCliSkills(home, extensionRoot, BUS_DIR);
+    expect(results.every((result) => result.status === 'created')).toBe(true);
+    for (const target of targetsFor('forge-agent-bus')) {
+      // The body lands at the root, where the manifest's pointer resolves, and gets
+      // the same token fill as any other Markdown.
+      expect(read(path.join(target, 'SHARED.md'))).toContain(`${BUS_DIR}/forge.sh`);
+      // Only the top-level `.md` moves: a sibling that is not Markdown and a nested
+      // file belong to the folder that ships them, not to the installed root.
+      expect(fs.existsSync(path.join(target, 'notes.txt'))).toBe(false);
+      expect(fs.existsSync(path.join(target, 'nested', 'DEEP.md'))).toBe(false);
+      expect(fs.existsSync(path.join(target, 'references'))).toBe(false);
+    }
+  });
+
+  it('leaves a shared skill its own references folder, nested and un-hoisted', () => {
+    // `CLI_AGENT_SKILLS` entries are copied from `resources/skills/<name>/` as they
+    // are, because a Forge chat reads that same layout through `load_skill`. Hoisting
+    // one would put a file at a root its manifest never points at.
+    writeSharedReferences('hf-download', { 'TIPS.md': '# Tips\n' });
+    installCliSkills(home, extensionRoot, BUS_DIR);
+    for (const target of targetsFor('hf-download')) {
+      expect(read(path.join(target, 'references', 'TIPS.md'))).toBe('# Tips\n');
+      expect(fs.existsSync(path.join(target, 'TIPS.md'))).toBe(false);
+    }
+  });
+
+  it('replaces an install when the canonical body is edited, and not when it is not', () => {
+    writeSharedReferences('forge-agent-bus', { 'SHARED.md': 'first wording\n' });
+    installCliSkills(home, extensionRoot, BUS_DIR);
+    // The hash covers the merged list, so the same bytes again are still no work.
+    const same = installCliSkills(home, extensionRoot, BUS_DIR);
+    expect(same.every((result) => result.status === 'unchanged')).toBe(true);
+    const markerBefore = read(path.join(targetsFor('forge-agent-bus')[0], SKILL_MARKER_FILE));
+    writeSharedReferences('forge-agent-bus', { 'SHARED.md': 'second wording\n' });
+    const edited = byPath(installCliSkills(home, extensionRoot, BUS_DIR));
+    for (const target of targetsFor('forge-agent-bus')) {
+      expect(edited.get(target)?.status).toBe('replaced');
+      expect(read(path.join(target, 'SHARED.md'))).toBe('second wording\n');
+      const marker = JSON.parse(read(path.join(target, SKILL_MARKER_FILE))) as {
+        source_hash?: unknown;
+      };
+      expect(typeof marker.source_hash).toBe('string');
+      expect(read(path.join(target, SKILL_MARKER_FILE))).not.toBe(markerBefore);
+    }
+  });
+
+  it('refuses an exact-name collision and leaves the installed folder byte for byte', () => {
+    // The mistake the dedup fails closed on: a second copy of the same body checked
+    // in under `resources/agent-skills/` would settle which bytes an agent reads by
+    // copy order, so the install is refused instead, and what is already installed
+    // stays as it was — the merge happens before anything on disk is touched.
+    writeSharedReferences('forge-agent-bus', { 'SHARED.md': 'canonical body\n' });
+    installCliSkills(home, extensionRoot, BUS_DIR);
+    writeFile(
+      path.join(extensionRoot, 'resources', 'agent-skills', 'forge-agent-bus', 'SHARED.md'),
+      'the old duplicate\n',
+    );
+    const results = byPath(installCliSkills(home, extensionRoot, BUS_DIR));
+    for (const target of targetsFor('forge-agent-bus')) {
+      expect(results.get(target)?.status).toBe('error');
+      expect(results.get(target)?.reason).toContain('SHARED.md');
+      expect(read(path.join(target, 'SHARED.md'))).toBe('canonical body\n');
+      expect(read(path.join(target, SKILL_MARKER_FILE))).toContain('source_hash');
+    }
+    // Each target is decided on its own: the skill with nothing to merge still says
+    // what it said before.
+    expect(results.get(targetsFor('hf-download')[0])?.status).toBe('unchanged');
+  });
+
+  it('refuses a shared body whose name is a folder inside the skill it merges into', () => {
+    // The other shape of the same fault: the hoist wants to write `PIPELINE.md`, and
+    // the skill already holds a folder of that name, so one of the two writes throws
+    // and which one wins depends on the order.
+    writeFile(
+      path.join(
+        extensionRoot,
+        'resources',
+        'agent-skills',
+        'forge-agent-bus',
+        'PIPELINE.md',
+        'inner.md',
+      ),
+      'nested under a name the body wants\n',
+    );
+    installCliSkills(home, extensionRoot, BUS_DIR);
+    writeSharedReferences('forge-agent-bus', { 'PIPELINE.md': 'canonical body\n' });
+    const results = byPath(installCliSkills(home, extensionRoot, BUS_DIR));
+    for (const target of targetsFor('forge-agent-bus')) {
+      expect(results.get(target)?.status).toBe('error');
+      expect(results.get(target)?.reason).toContain('PIPELINE.md');
+      // The folder and its file are both still there, byte for byte.
+      expect(read(path.join(target, 'PIPELINE.md', 'inner.md'))).toBe(
+        'nested under a name the body wants\n',
+      );
+    }
+  });
+});
+
 describe('removing the skill folders through the note registry', () => {
   it('runUninstall deletes both homes of every recorded skill and empties the registry', async () => {
     const registry = noteFilesRegistryPath(home);
@@ -359,5 +481,44 @@ describe('the shipped forge-board skill, installed from the real resources/', ()
     expect(read(path.join(targetsFor('forge-board')[0], 'SKILL.md'))).toContain(
       `${BUS_DIR}/forge.sh`,
     );
+  });
+});
+
+/**
+ * The three shared skill bodies, merged from the real `resources/`: each ships once,
+ * under `resources/skills/<name>/references/`, and its CLI manifest points at the bare
+ * file name, so the hoist is the only thing that makes that pointer resolve. Checked
+ * against the real tree because a body under the wrong name, or a merge that only
+ * works on a fixture, is invisible to every other test in this file.
+ */
+describe('the shared skill bodies, installed from the real resources/', () => {
+  const BODIES = [
+    ['forge-feature-pipeline', 'PIPELINE.md'],
+    ['forge-local-agents', 'LOCAL_AGENTS.md'],
+    ['forge-board', 'BOARD_PROTOCOL.md'],
+  ] as const;
+
+  it('lands each body at the installed root beside its CLI manifest, in both homes', () => {
+    const results = installCliSkills(home, REPO_ROOT, BUS_DIR);
+    expect(results.some((result) => result.status === 'error')).toBe(false);
+    for (const [skill, body] of BODIES) {
+      // The one copy a Forge chat reads through `load_skill`.
+      const canonical = read(
+        path.join(REPO_ROOT, 'resources', 'skills', skill, 'references', body),
+      );
+      for (const target of targetsFor(skill)) {
+        expect(fs.existsSync(path.join(target, 'SKILL.md')), `${skill} has no manifest`).toBe(true);
+        const landed = path.join(target, body);
+        expect(fs.existsSync(landed), `${skill}: ${body} did not land at the root`).toBe(true);
+        expect(read(landed), `${skill}: ${body} still holds the token`).not.toContain(
+          '__FORGE_BUS_DIR__',
+        );
+        // Byte for byte the same text, not merely a file of the same name: these
+        // bodies are tool-neutral and carry no bus token, so the token fill is a
+        // no-op, and any difference means the merge installed something a Forge chat
+        // would never read.
+        expect(read(landed), `${skill}: ${body} is not the canonical bytes`).toBe(canonical);
+      }
+    }
   });
 });

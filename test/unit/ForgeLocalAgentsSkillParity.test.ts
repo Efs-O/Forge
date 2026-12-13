@@ -1,13 +1,16 @@
 /**
- * `forge-local-agents` ships twice, the way `forge-feature-pipeline` does: once
- * under `resources/agent-skills/` for the CLI agents (Claude Code, Codex, Copilot,
- * Antigravity), and once under `resources/skills/` for Forge's own chats, which read
- * skills through `load_skill` and never see the CLI folder. The owner wants both
- * kinds of agent to brief a lane, isolate it and review it the same way, so the
- * rules are one text in two homes and only the verbs differ.
+ * `forge-local-agents` ships one text to two kinds of agent, the way
+ * `forge-feature-pipeline` does. The rules live once, at
+ * `resources/skills/forge-local-agents/references/LOCAL_AGENTS.md`, which a Forge chat
+ * reads through `load_skill`; `src/agentMesh/bus/agentSkillInstall.ts` hoists that
+ * top-level `*.md` into the installed CLI skill folder, where the CLI manifest's
+ * pointer to `LOCAL_AGENTS.md` in its own folder resolves. A second copy used to be
+ * checked in under `resources/agent-skills/`, and every rule edit had to be made in
+ * both files, so this test now guards the single copy and the absence of the
+ * duplicate — the rules are one text and only the verbs differ.
  *
- * Two homes is where text drifts, so the rule bodies are pinned to be the same
- * bytes, and the ban lists are applied per file, not folder-wide:
+ * One text still has to serve both kinds of agent, so the ban lists are applied per
+ * file, not folder-wide:
  *
  * - the shared body must stay tool-neutral, because both kinds of agent read it —
  *   no `forge.sh` and no Forge tool name, and no CLI flag either, since a chat has
@@ -37,19 +40,21 @@ import {
 } from '../../src/skills/discover';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const CLI_BODY = path.join(
-  REPO_ROOT,
-  'resources',
-  'agent-skills',
-  'forge-local-agents',
-  'LOCAL_AGENTS.md',
-);
+/** The one copy of the rules in git: read by a Forge chat, hoisted for a CLI agent. */
 const SKILL_BODY = path.join(
   REPO_ROOT,
   'resources',
   'skills',
   'forge-local-agents',
   'references',
+  'LOCAL_AGENTS.md',
+);
+/** Where the duplicate used to sit; the installer recreates it at install time. */
+const OLD_DUPLICATE = path.join(
+  REPO_ROOT,
+  'resources',
+  'agent-skills',
+  'forge-local-agents',
   'LOCAL_AGENTS.md',
 );
 const CLI_MANIFEST = path.join(
@@ -152,20 +157,22 @@ function registeredToolNames(): Set<string> {
 }
 
 describe('forge-local-agents, shipped to both agent kinds', () => {
-  it('is one text: the skill body equals the CLI body byte for byte', () => {
-    expect(read(SKILL_BODY)).toBe(read(CLI_BODY));
+  it('ships one copy: the CLI duplicate is gone, so an edit cannot land in one file only', () => {
+    expect(fs.existsSync(SKILL_BODY), 'the canonical rules are missing').toBe(true);
+    expect(
+      fs.existsSync(OLD_DUPLICATE),
+      'the duplicate under resources/agent-skills/ is back',
+    ).toBe(false);
   });
 
-  it.each(ADDED_RULES)('keeps $id in both copies of the body', ({ id, phrases }) => {
+  it.each(ADDED_RULES)('keeps $id in the body', ({ id, phrases }) => {
     // Each of these was a rule that only this repository's local instruction files
     // carried. They are here so a later edit that trims the body has to notice it
     // is dropping a rule a user's agent needs, not just shortening a paragraph.
-    for (const body of [CLI_BODY, SKILL_BODY]) {
-      const text = collapsed(read(body));
-      for (const phrase of phrases) {
-        const file = path.relative(REPO_ROOT, body);
-        expect(text, `${id}: "${phrase}" is no longer in ${file}`).toContain(collapsed(phrase));
-      }
+    const text = collapsed(read(SKILL_BODY));
+    const file = path.relative(REPO_ROOT, SKILL_BODY);
+    for (const phrase of phrases) {
+      expect(text, `${id}: "${phrase}" is no longer in ${file}`).toContain(collapsed(phrase));
     }
   });
 
@@ -188,20 +195,17 @@ describe('forge-local-agents, shipped to both agent kinds', () => {
     }
   });
 
-  it('keeps this machine and this repo out of both bodies', () => {
-    for (const body of [CLI_BODY, SKILL_BODY]) {
-      const text = read(body);
-      for (const ban of PORTABILITY_BANS) {
-        expect(text, `${path.relative(REPO_ROOT, body)} names ${ban}`).not.toContain(ban);
-      }
-      expect(DRIVE_ABSOLUTE.test(text), `${path.relative(REPO_ROOT, body)} has a drive path`).toBe(
-        false,
-      );
+  it('keeps this machine and this repo out of the body', () => {
+    const text = read(SKILL_BODY);
+    const file = path.relative(REPO_ROOT, SKILL_BODY);
+    for (const ban of PORTABILITY_BANS) {
+      expect(text, `${file} names ${ban}`).not.toContain(ban);
     }
+    expect(DRIVE_ABSOLUTE.test(text), `${file} has a drive path`).toBe(false);
   });
 
   it('ships the body and the Forge half without the CLI client or its bus folder', () => {
-    for (const file of [CLI_BODY, SKILL_BODY, SKILL_MANIFEST]) {
+    for (const file of [SKILL_BODY, SKILL_MANIFEST]) {
       const text = read(file);
       expect(text, `${path.relative(REPO_ROOT, file)} runs a script`).not.toContain('forge.sh');
       expect(text, `${path.relative(REPO_ROOT, file)} still carries the token`).not.toContain(
@@ -211,7 +215,7 @@ describe('forge-local-agents, shipped to both agent kinds', () => {
   });
 
   it('ships the body and the CLI half without any Forge tool name', () => {
-    for (const file of [CLI_BODY, SKILL_BODY, CLI_MANIFEST]) {
+    for (const file of [SKILL_BODY, CLI_MANIFEST]) {
       const text = read(file);
       for (const tool of FORGE_TOOLS) {
         expect(text, `${path.relative(REPO_ROOT, file)} names ${tool}`).not.toContain(tool);
@@ -223,7 +227,7 @@ describe('forge-local-agents, shipped to both agent kinds', () => {
     // The body is what a Forge chat reads, and a chat passes `folder:` to
     // `message_chat`, not `--folder`: a flag in the body is an instruction a chat
     // cannot follow, and the one place both readers agree would stop agreeing.
-    for (const file of [CLI_BODY, SKILL_BODY, SKILL_MANIFEST]) {
+    for (const file of [SKILL_BODY, SKILL_MANIFEST]) {
       const text = read(file);
       for (const flag of CLI_FLAGS) {
         expect(text, `${path.relative(REPO_ROOT, file)} passes ${flag}`).not.toContain(flag);
@@ -253,12 +257,12 @@ describe('forge-local-agents, shipped to both agent kinds', () => {
 
   it('points each manifest at the body that holds its rules', () => {
     // `load_skill` returns the manifest only, so the pointer is the one thing that
-    // makes the shared body reachable. The CLI copy sits beside its manifest; the
-    // Forge copy is under `references/`.
+    // makes the shared body reachable. A Forge chat reads it under `references/`;
+    // the CLI pointer names the bare file, which is where `agentSkillInstall.ts`
+    // hoists it in the installed folder (pinned by `AgentSkillInstall.test.ts`).
     expect(read(CLI_MANIFEST)).toContain('read `LOCAL_AGENTS.md` in this folder');
     expect(read(SKILL_MANIFEST)).toContain('read `references/LOCAL_AGENTS.md` in this skill');
-    expect(fs.existsSync(CLI_BODY), 'the CLI body is missing').toBe(true);
-    expect(fs.existsSync(SKILL_BODY), 'the Forge body is missing').toBe(true);
+    expect(fs.existsSync(SKILL_BODY), 'the rules are missing').toBe(true);
   });
 
   it('keeps the CLI manifest carrying the bus token and the bus-skill pointer', () => {
@@ -272,7 +276,7 @@ describe('forge-local-agents, shipped to both agent kinds', () => {
     expect(text).toContain('forge.sh');
     expect(text).toContain('`forge-agent-bus`');
     expect(
-      read(CLI_BODY),
+      read(SKILL_BODY),
       'the body still points at a skill a Forge chat cannot load',
     ).not.toContain('forge-agent-bus');
   });

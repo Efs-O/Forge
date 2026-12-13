@@ -20,15 +20,16 @@ import { parse as parseYaml } from 'yaml';
 
 const root = path.resolve(__dirname, '..', '..');
 
-// The lane rules moved out of the CLI manifest into `LOCAL_AGENTS.md` beside it, so
-// the manifest could carry the `forge.sh` verbs and a Forge chat could read the same
-// rules: the lesson anchors below are rule text, so they read the body.
-const LOCAL_AGENTS = 'resources/agent-skills/forge-local-agents/LOCAL_AGENTS.md';
+// The lane rules moved out of the CLI manifest into the shared body beside it, so the
+// manifest could carry the `forge.sh` verbs and a Forge chat could read the same
+// rules: the lesson anchors below are rule text, so they read the body. The body ships
+// once, under the root a Forge chat loads, and `agentSkillInstall.ts` hoists it into
+// the installed CLI skill folder.
+const LOCAL_AGENTS = 'resources/skills/forge-local-agents/references/LOCAL_AGENTS.md';
 const BUS_SKILL = 'resources/agent-skills/forge-agent-bus/SKILL.md';
-// The nine stages moved out of the CLI manifest into `PIPELINE.md` beside it, so the
-// manifest could carry CLI verbs and a Forge chat could read the same rules: the
-// lesson anchors below are stage text, so they read the body.
-const PIPELINE_BODY = 'resources/agent-skills/forge-feature-pipeline/PIPELINE.md';
+// The nine stages moved out of the CLI manifest into `PIPELINE.md`, the same single
+// shared body: the lesson anchors below are stage text, so they read it there.
+const PIPELINE_BODY = 'resources/skills/forge-feature-pipeline/references/PIPELINE.md';
 const STARTER = 'resources/instructions/FORGE.starter.md';
 
 /** One lesson, the file that carries it, and the phrase that proves it is there. */

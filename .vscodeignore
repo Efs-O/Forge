@@ -72,10 +72,12 @@ skills-lab/**
 # how-to the workspace agent note points at, so an installed extension without it
 # leaves a CLI agent with a pointer to nothing. Same `**/*.md` strip as above.
 !resources/agent-skills/**/SKILL.md
-# `forge-board` ships a second Markdown file beside its manifest: the consent-round
-# and lane-report protocol its SKILL.md tells an agent to read. Same `**/*.md` strip,
-# so the helper needs its own exception or the skill points at a file the VSIX has no
-# copy of.
+# Any other Markdown a CLI-only skill ships beside its manifest. The shared bodies
+# (`PIPELINE.md`, `LOCAL_AGENTS.md`, `BOARD_PROTOCOL.md`) no longer live here: they
+# ship once under `resources/skills/` and `src/agentMesh/bus/agentSkillInstall.ts`
+# hoists them into the installed folder, so today everything under this root is a
+# `SKILL.md`, which the line above already keeps. The exception stays so the next
+# CLI-only body is not stripped into a pointer at a file the VSIX has no copy of.
 !resources/agent-skills/**/*.md
 # The shipped coding-tips table (`resources/tips/`): `**/*.md` below the root strips
 # it, and an agent that cannot see the table re-makes the mistakes it lists. The VSIX

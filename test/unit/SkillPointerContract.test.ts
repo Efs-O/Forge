@@ -24,10 +24,12 @@
  * and a substring match would fail on `scripts/find_blender.py`. A span counts
  * only when it is exactly one known skill name.
  *
- * The shared bodies (`LOCAL_AGENTS.md`, `PIPELINE.md`, `BOARD_PROTOCOL.md`) sit
- * byte-identical under both roots, so both copies are scanned separately and any
- * skill name inside one has to be in **both** sets — which is why the
- * `forge-agent-bus` pointer moved out of the local-agents body and into its CLI
+ * The shared bodies (`LOCAL_AGENTS.md`, `PIPELINE.md`, `BOARD_PROTOCOL.md`) are one
+ * file each, checked in under `resources/skills/<name>/references/`, but two readers
+ * get them: a Forge chat reads that path through `load_skill`, and
+ * `agentSkillInstall.ts` hoists each top-level `*.md` into the installed CLI skill
+ * folder. So every shared body is scanned against **both** reader sets — which is why
+ * the `forge-agent-bus` pointer moved out of the local-agents body and into its CLI
  * manifest.
  */
 import * as fs from 'fs';
@@ -88,11 +90,35 @@ function markdownFiles(
     .map((file) => ({ file: path.relative(REPO_ROOT, file).replaceAll('\\', '/'), reader }));
 }
 
-/** The files the guard reads, each tagged with the reader that sees it. */
+/** The shared bodies `agentSkillInstall.ts` hoists into a CLI skill folder: the
+ *  top-level `*.md` of `resources/skills/<name>/references/` for every `<name>` that
+ *  also ships a CLI-only folder. A CLI agent reads these, so a name inside one has to
+ *  be loadable by the CLI set even though the file lives in the Forge root. */
+function hoistedBodies(): string[] {
+  const found: string[] = [];
+  for (const name of agentFolders) {
+    const references = path.join(SKILLS_ROOT, name, 'references');
+    try {
+      for (const entry of fs.readdirSync(references, { withFileTypes: true })) {
+        if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+          found.push(path.relative(REPO_ROOT, path.join(references, entry.name)));
+        }
+      }
+    } catch {
+      // No references folder for this skill: nothing is hoisted, nothing to guard.
+    }
+  }
+  return found.sort().map((file) => file.replaceAll('\\', '/'));
+}
+
+/** The files the guard reads, each tagged with the reader that sees it. A hoisted
+ *  shared body appears twice: once as the Forge-root file `load_skill` returns, once
+ *  as what a CLI agent finds at the root of its installed skill folder. */
 function scannedFiles(): { file: string; reader: 'cli' | 'forge' }[] {
   return [
     ...markdownFiles(AGENT_ROOT, 'cli'),
     ...markdownFiles(SKILLS_ROOT, 'forge'),
+    ...hoistedBodies().map((file) => ({ file, reader: 'cli' as const })),
     {
       file: path.relative(REPO_ROOT, NOTE).replaceAll('\\', '/'),
       reader: 'cli' as const,
@@ -151,19 +177,32 @@ describe('skill pointers in shipped instruction text', () => {
     }
   });
 
-  it('scans both copies of every shared body, never only one', () => {
-    // The bodies sit under both roots, so scanning one copy would let a
-    // CLI-only name slip into the text a Forge chat reads.
-    const files = scannedFiles().map((entry) => entry.file);
-    for (const shared of [
-      'resources/agent-skills/forge-local-agents/LOCAL_AGENTS.md',
+  it('scans every shared body for both readers, since both get it', () => {
+    // One file, two readers: `load_skill` hands a Forge chat the copy under
+    // `resources/skills/`, and `agentSkillInstall.ts` hoists the same bytes into the
+    // CLI skill folder. Scanning it only as a Forge file would let a CLI-only name
+    // slip into text a CLI agent is told to read, and the reverse would do the same
+    // to a chat.
+    const files = scannedFiles();
+    const forReader = (reader: 'cli' | 'forge'): string[] =>
+      files.filter((entry) => entry.reader === reader).map((entry) => entry.file);
+    const canonical = [
       'resources/skills/forge-local-agents/references/LOCAL_AGENTS.md',
-      'resources/agent-skills/forge-feature-pipeline/PIPELINE.md',
       'resources/skills/forge-feature-pipeline/references/PIPELINE.md',
-      'resources/agent-skills/forge-board/BOARD_PROTOCOL.md',
       'resources/skills/forge-board/references/BOARD_PROTOCOL.md',
+    ];
+    for (const shared of canonical) {
+      expect(forReader('forge'), `${shared} is not scanned for a Forge chat`).toContain(shared);
+      expect(forReader('cli'), `${shared} is not scanned for a CLI agent`).toContain(shared);
+    }
+    // The duplicate each body used to have: git holds one copy, and the CLI copy is
+    // an install artifact, so a second checked-in file here would be drift.
+    for (const duplicate of [
+      'resources/agent-skills/forge-local-agents/LOCAL_AGENTS.md',
+      'resources/agent-skills/forge-feature-pipeline/PIPELINE.md',
+      'resources/agent-skills/forge-board/BOARD_PROTOCOL.md',
     ]) {
-      expect(files, `${shared} is not scanned`).toContain(shared);
+      expect(fs.existsSync(path.join(REPO_ROOT, duplicate)), `${duplicate} is back`).toBe(false);
     }
   });
 

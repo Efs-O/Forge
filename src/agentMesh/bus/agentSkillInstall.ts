@@ -46,10 +46,18 @@ export interface SkillInstallResult {
   reason?: string;
 }
 
-/** A skill Forge has to ship: the folder it lives in, and the name it must keep. */
+/** A skill Forge has to ship: the folder it lives in, and the name it must keep.
+ *  `sharedReferencesDir` is set only for a skill discovered under
+ *  `resources/agent-skills/<name>/`: the `resources/skills/<name>/references/`
+ *  folder whose top-level `*.md` bodies are hoisted into the installed root, so
+ *  one copy of a shared body in git reaches both kinds of agent. A
+ *  `CLI_AGENT_SKILLS` entry never carries one — it is copied from
+ *  `resources/skills/<name>/` as it is, `references/` folder and all, which is
+ *  the same folder `load_skill` reads for a Forge chat. */
 interface SkillSource {
   name: string;
   folder: string;
+  sharedReferencesDir?: string;
 }
 
 /** `readdirSync` that answers "no folder" instead of throwing: an absent
@@ -98,10 +106,83 @@ function showPath(value: string): string {
   return value.replaceAll('\\', '/');
 }
 
+/** Top-level `*.md` in `folder`, sorted; direct children only, and a missing or
+ *  unreadable folder is no files rather than an error (a skill may ship no
+ *  shared body). Nested files stay where they are: they belong to the layout of
+ *  the skill that ships them, not to the folder being merged in. */
+function topLevelMarkdown(folder: string): string[] {
+  try {
+    return fs
+      .readdirSync(folder, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.md'))
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+/** One file to write into the installed folder: where it lands (a `/`-separated
+ *  path relative to the target) and the file its bytes come from — for a hoisted
+ *  shared body, a different folder from the skill's own. */
+interface InstallEntry {
+  rel: string;
+  sourcePath: string;
+}
+
+/** Why two entries cannot both land: the same relative path twice, or one entry
+ *  a file whose name another entry uses as a folder (`PIPELINE.md` beside
+ *  `PIPELINE.md/foo.md`). One of the two writes then throws, and which one wins
+ *  depends on the order, so the install is refused outright instead of racing.
+ *  Returns `''` when every entry has a place of its own. */
+function findCollision(entries: readonly InstallEntry[]): string {
+  const names = new Set<string>();
+  for (const { rel } of entries) {
+    if (names.has(rel)) return `two sources both write ${rel}`;
+    names.add(rel);
+  }
+  for (const { rel } of entries) {
+    const parts = rel.split('/');
+    for (let depth = 1; depth < parts.length; depth += 1) {
+      const folder = parts.slice(0, depth).join('/');
+      if (names.has(folder)) return `${folder} would be both a file and a folder`;
+    }
+  }
+  return '';
+}
+
+/** Every file to install for one source, sorted by relative path: the skill's
+ *  own tree, plus the top-level `*.md` of its `sharedReferencesDir` hoisted to
+ *  the installed root. Hoisting is what lets one copy of a shared body serve a
+ *  Forge chat (`load_skill` reads `references/`) and a CLI agent (whose skill
+ *  folder has to hold the body its own `SKILL.md` points at). Only the merge can
+ *  put two entries in the same place, so the collision check lives here, before
+ *  anything is read, hashed or written. */
+function installEntries(source: SkillSource): InstallEntry[] {
+  const entries: InstallEntry[] = relativeFiles(source.folder).map((rel) => ({
+    rel,
+    sourcePath: path.join(source.folder, ...rel.split('/')),
+  }));
+  const shared = source.sharedReferencesDir;
+  if (shared) {
+    for (const name of topLevelMarkdown(shared)) {
+      entries.push({ rel: name, sourcePath: path.join(shared, name) });
+    }
+    const collision = findCollision(entries);
+    if (collision) {
+      throw new Error(
+        `refusing to install ${source.name}: ${collision} — ` +
+          `${showPath(source.folder)} and ${showPath(shared)} cannot both write there`,
+      );
+    }
+  }
+  return entries.sort((left, right) => (left.rel < right.rel ? -1 : left.rel > right.rel ? 1 : 0));
+}
+
 /** One file's bytes as they will be written: token-filled when it is Markdown. */
-function filledFile(sourceFolder: string, rel: string, busDir: string): Buffer {
-  const bytes = fs.readFileSync(path.join(sourceFolder, ...rel.split('/')));
-  if (!rel.toLowerCase().endsWith('.md')) return bytes;
+function filledFile(filePath: string, busDir: string): Buffer {
+  const bytes = fs.readFileSync(filePath);
+  if (!filePath.toLowerCase().endsWith('.md')) return bytes;
   return Buffer.from(bytes.toString('utf8').replaceAll(BUS_DIR_TOKEN, showPath(busDir)), 'utf8');
 }
 
@@ -110,12 +191,12 @@ function filledFile(sourceFolder: string, rel: string, busDir: string): Buffer {
  * token fill. The fill is inside the hash on purpose: two installs whose bus
  * folders differ are genuinely different files, and a refresh has to see that.
  */
-function sourceHash(sourceFolder: string, busDir: string): string {
+function sourceHash(entries: readonly InstallEntry[], busDir: string): string {
   const hash = createHash('sha256');
-  for (const rel of relativeFiles(sourceFolder)) {
-    hash.update(rel);
+  for (const entry of entries) {
+    hash.update(entry.rel);
     hash.update('\u0000');
-    hash.update(filledFile(sourceFolder, rel, busDir));
+    hash.update(filledFile(entry.sourcePath, busDir));
     hash.update('\u0000');
   }
   return hash.digest('hex');
@@ -194,12 +275,12 @@ function writeMarker(targetFolder: string, hash: string, forgeVersion: string): 
   fs.renameSync(temporary, path.join(targetFolder, SKILL_MARKER_FILE));
 }
 
-/** Copy the source tree into `targetFolder`, filling every Markdown token. */
-function copyFolder(sourceFolder: string, targetFolder: string, busDir: string): void {
-  for (const rel of relativeFiles(sourceFolder)) {
-    const dest = path.join(targetFolder, ...rel.split('/'));
+/** Write every entry into `targetFolder`, filling every Markdown token. */
+function copyFolder(entries: readonly InstallEntry[], targetFolder: string, busDir: string): void {
+  for (const entry of entries) {
+    const dest = path.join(targetFolder, ...entry.rel.split('/'));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, filledFile(sourceFolder, rel, busDir));
+    fs.writeFileSync(dest, filledFile(entry.sourcePath, busDir));
   }
 }
 
@@ -221,6 +302,8 @@ function removeTempFolders(skillHome: string): void {
  * renamed into place, so a reader (a CLI agent listing its skills) sees either
  * the old folder or the new one, never a half-copied skill. An existing folder
  * is removed only after the new copy is complete, and the marker is written last.
+ * The entry list and its hash are both settled before anything is touched, so a
+ * refused install (a collision) leaves an existing target byte for byte.
  */
 function installOne(
   source: SkillSource,
@@ -229,7 +312,8 @@ function installOne(
   forgeVersion: string,
 ): SkillInstallResult {
   try {
-    const hash = sourceHash(source.folder, busDir);
+    const entries = installEntries(source);
+    const hash = sourceHash(entries, busDir);
     let exists = true;
     try {
       fs.lstatSync(target);
@@ -253,7 +337,7 @@ function installOne(
     const temporary = `${target}.tmp-${process.pid}`;
     fs.rmSync(temporary, { recursive: true, force: true });
     try {
-      copyFolder(source.folder, temporary, busDir);
+      copyFolder(entries, temporary, busDir);
       if (exists) fs.rmSync(target, { recursive: true, force: false });
       fs.renameSync(temporary, target);
     } catch (error) {
@@ -271,20 +355,30 @@ function installOne(
 /** The skills to ship: every folder under `resources/agent-skills/` (CLI-only
  *  text, with unfilled tokens) plus each `CLI_AGENT_SKILLS` name under
  *  `resources/skills/` (shared with Forge's own model). A name in both places
- *  installs once, from `agent-skills/`. */
+ *  installs once, from `agent-skills/`. An `agent-skills/` source also carries
+ *  the `resources/skills/<name>/references/` folder, whose top-level `*.md`
+ *  bodies `installEntries` hoists into the installed root: the shared bodies
+ *  (`PIPELINE.md`, `LOCAL_AGENTS.md`, `BOARD_PROTOCOL.md`) live once in git,
+ *  under the root a Forge chat reads, and reach a CLI agent only as an install
+ *  step. */
 function skillSources(extensionRoot: string): SkillSource[] {
   const agentRoot = path.join(extensionRoot, 'resources', 'agent-skills');
+  const skillsRoot = path.join(extensionRoot, 'resources', 'skills');
   const found: SkillSource[] = [];
   const seen = new Set<string>();
   for (const name of folderNames(agentRoot)) {
     const folder = path.join(agentRoot, name);
     if (!isDirectory(folder) || seen.has(name)) continue;
     seen.add(name);
-    found.push({ name, folder });
+    found.push({
+      name,
+      folder,
+      sharedReferencesDir: path.join(skillsRoot, name, 'references'),
+    });
   }
   for (const name of CLI_AGENT_SKILLS) {
     if (seen.has(name)) continue;
-    const folder = path.join(extensionRoot, 'resources', 'skills', name);
+    const folder = path.join(skillsRoot, name);
     if (!isDirectory(folder)) continue;
     seen.add(name);
     found.push({ name, folder });

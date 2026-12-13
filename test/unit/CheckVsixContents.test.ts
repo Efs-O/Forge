@@ -42,6 +42,9 @@ const todaysFiles = [
   'resources/skills/qwen-image/SKILL.md',
   'resources/skills/ltx-video/SKILL.md',
   'resources/skills/ace-stable-audio-music/SKILL.md',
+  // The three shared skill bodies ship once, under `resources/skills/.../references/`;
+  // `agentSkillInstall.ts` hoists them into the installed CLI skill folders, so the
+  // CLI-only root carries manifests only.
   'resources/skills/forge-board/SKILL.md',
   'resources/skills/forge-board/references/BOARD_PROTOCOL.md',
   'resources/skills/forge-feature-pipeline/SKILL.md',
@@ -50,11 +53,8 @@ const todaysFiles = [
   'resources/skills/forge-local-agents/references/LOCAL_AGENTS.md',
   'resources/agent-skills/forge-agent-bus/SKILL.md',
   'resources/agent-skills/forge-board/SKILL.md',
-  'resources/agent-skills/forge-board/BOARD_PROTOCOL.md',
   'resources/agent-skills/forge-feature-pipeline/SKILL.md',
-  'resources/agent-skills/forge-feature-pipeline/PIPELINE.md',
   'resources/agent-skills/forge-local-agents/SKILL.md',
-  'resources/agent-skills/forge-local-agents/LOCAL_AGENTS.md',
   'resources/tips/CODING_TIPS.md',
   'resources/instructions/FORGE.starter.md',
 ];

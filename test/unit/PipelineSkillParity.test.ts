@@ -1,13 +1,15 @@
 /**
- * The feature pipeline ships twice: once under `resources/agent-skills/` for the CLI
- * agents (Claude Code, Codex, Copilot, Antigravity), and once under
- * `resources/skills/` for Forge's own chats, which read skills through `load_skill`
- * and never see the CLI folder. The owner wants both kinds of agent to run a feature
- * the same way, so the nine stages are one text in two homes and only the verbs
- * differ.
+ * The feature pipeline ships one text to two kinds of agent. The stages live once, at
+ * `resources/skills/forge-feature-pipeline/references/PIPELINE.md`, which a Forge chat
+ * reads through `load_skill`; `src/agentMesh/bus/agentSkillInstall.ts` hoists that
+ * top-level `*.md` into the installed CLI skill folder, where the CLI manifest's
+ * pointer to `PIPELINE.md` in its own folder resolves. A second copy used to be
+ * checked in under `resources/agent-skills/`, and every stage edit had to be made in
+ * both files, so this test now guards the single copy and the absence of the
+ * duplicate — the nine stages are one text and only the verbs differ.
  *
- * Two homes is where text drifts, so the stage bodies are pinned to be the same
- * bytes, and the ban lists below are applied per file, not folder-wide:
+ * One text still has to serve both kinds of agent, so the ban lists below are applied
+ * per file, not folder-wide:
  *
  * - the shared body must stay tool-neutral, because both kinds of agent read it;
  * - the CLI manifest keeps `forge.sh` and the bus folder token on purpose — those
@@ -26,19 +28,21 @@ import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const CLI_BODY = path.join(
-  REPO_ROOT,
-  'resources',
-  'agent-skills',
-  'forge-feature-pipeline',
-  'PIPELINE.md',
-);
+/** The one copy of the stages in git: read by a Forge chat, hoisted for a CLI agent. */
 const SKILL_BODY = path.join(
   REPO_ROOT,
   'resources',
   'skills',
   'forge-feature-pipeline',
   'references',
+  'PIPELINE.md',
+);
+/** Where the duplicate used to sit; the installer recreates it at install time. */
+const OLD_DUPLICATE = path.join(
+  REPO_ROOT,
+  'resources',
+  'agent-skills',
+  'forge-feature-pipeline',
   'PIPELINE.md',
 );
 const CLI_MANIFEST = path.join(
@@ -104,19 +108,21 @@ function registeredToolNames(): Set<string> {
 }
 
 describe('the feature pipeline, shipped to both agent kinds', () => {
-  it('is one text: the skill body equals the CLI body byte for byte', () => {
-    expect(read(SKILL_BODY)).toBe(read(CLI_BODY));
+  it('ships one copy: the CLI duplicate is gone, so an edit cannot land in one file only', () => {
+    expect(fs.existsSync(SKILL_BODY), 'the canonical stages are missing').toBe(true);
+    expect(
+      fs.existsSync(OLD_DUPLICATE),
+      'the duplicate under resources/agent-skills/ is back',
+    ).toBe(false);
   });
 
-  it('says in both copies that the push is the only consent gate', () => {
+  it('says the push is the only consent gate', () => {
     // Stage 2 ends with the rule that a review verdict starts the lanes: a
     // coordinator that re-asks at every stage stalls a feature the owner already
-    // agreed to. Pinned here so a one-sided edit cannot drop it from one reader.
-    for (const body of [CLI_BODY, SKILL_BODY]) {
-      expect(read(body), path.relative(REPO_ROOT, body)).toContain(
-        'the only consent gate is the push',
-      );
-    }
+    // agreed to. Pinned here so an edit that drops it fails by name, not quietly.
+    expect(read(SKILL_BODY), path.relative(REPO_ROOT, SKILL_BODY)).toContain(
+      'the only consent gate is the push',
+    );
   });
 
   it('keeps stage 1 as the two-part check it always was', () => {
@@ -124,42 +130,35 @@ describe('the feature pipeline, shipped to both agent kinds', () => {
     // manifest opened stage 1 with `git status` AND the session list, and the body
     // kept only the sessions. A lane that plans before reading the working tree
     // overwrites whatever another session left uncommitted.
-    for (const body of [CLI_BODY, SKILL_BODY]) {
-      const text = collapsed(read(body));
-      expect(text, path.relative(REPO_ROOT, body)).toContain(
-        'Check the working tree (`git status`) and list the sessions running',
-      );
-      expect(text, path.relative(REPO_ROOT, body)).toContain(
-        'never touch a file another session owns',
-      );
-    }
+    const text = collapsed(read(SKILL_BODY));
+    expect(text, path.relative(REPO_ROOT, SKILL_BODY)).toContain(
+      'Check the working tree (`git status`) and list the sessions running',
+    );
+    expect(text, path.relative(REPO_ROOT, SKILL_BODY)).toContain(
+      'never touch a file another session owns',
+    );
   });
 
-  it('keeps stage 9 consent in both bodies', () => {
+  it('keeps stage 9 consent in the body', () => {
     // The one consent gate the pipeline has. Stage 2 now says nothing else waits
     // for a go, so if this sentence goes the body reads as "push when you are
     // done" — the mistake the repo's own push rule exists to stop.
-    for (const body of [CLI_BODY, SKILL_BODY]) {
-      expect(collapsed(read(body)), path.relative(REPO_ROOT, body)).toContain(
-        'Push only when the owner asks in their own words — never inferred from "do it", "go", or a commit/build request.',
-      );
-    }
+    expect(collapsed(read(SKILL_BODY)), path.relative(REPO_ROOT, SKILL_BODY)).toContain(
+      'Push only when the owner asks in their own words — never inferred from "do it", "go", or a commit/build request.',
+    );
   });
 
-  it('keeps this machine and this repo out of both bodies', () => {
-    for (const body of [CLI_BODY, SKILL_BODY]) {
-      const text = read(body);
-      for (const ban of PORTABILITY_BANS) {
-        expect(text, `${path.relative(REPO_ROOT, body)} names ${ban}`).not.toContain(ban);
-      }
-      expect(DRIVE_ABSOLUTE.test(text), `${path.relative(REPO_ROOT, body)} has a drive path`).toBe(
-        false,
-      );
+  it('keeps this machine and this repo out of the body', () => {
+    const text = read(SKILL_BODY);
+    const file = path.relative(REPO_ROOT, SKILL_BODY);
+    for (const ban of PORTABILITY_BANS) {
+      expect(text, `${file} names ${ban}`).not.toContain(ban);
     }
+    expect(DRIVE_ABSOLUTE.test(text), `${file} has a drive path`).toBe(false);
   });
 
   it('ships the body and the Forge half without the CLI client or its bus folder', () => {
-    for (const file of [CLI_BODY, SKILL_BODY, SKILL_MANIFEST]) {
+    for (const file of [SKILL_BODY, SKILL_MANIFEST]) {
       const text = read(file);
       expect(text, `${path.relative(REPO_ROOT, file)} runs a script`).not.toContain('forge.sh');
       expect(text, `${path.relative(REPO_ROOT, file)} still carries the token`).not.toContain(
@@ -169,7 +168,7 @@ describe('the feature pipeline, shipped to both agent kinds', () => {
   });
 
   it('ships the body and the CLI half without any Forge tool name', () => {
-    for (const file of [CLI_BODY, SKILL_BODY, CLI_MANIFEST]) {
+    for (const file of [SKILL_BODY, CLI_MANIFEST]) {
       const text = read(file);
       for (const tool of FORGE_TOOLS) {
         expect(text, `${path.relative(REPO_ROOT, file)} names ${tool}`).not.toContain(tool);
@@ -199,15 +198,15 @@ describe('the feature pipeline, shipped to both agent kinds', () => {
 
   it('points each manifest at the body that holds its stages', () => {
     // `load_skill` returns the manifest only, so the pointer is the one thing that
-    // makes the shared body reachable. The CLI copy sits beside its manifest; the
-    // Forge copy is under `references/`.
+    // makes the shared body reachable. A Forge chat reads it under `references/`;
+    // the CLI pointer names the bare file, which is where `agentSkillInstall.ts`
+    // hoists it in the installed folder (pinned by `AgentSkillInstall.test.ts`).
     // The pointer sentence, not just the file name: the CLI manifest names
     // `PIPELINE.md` in two more places, so a manifest that only mentions it in
     // passing would pass a name check while leaving the stages unreachable.
     expect(read(CLI_MANIFEST)).toContain('read `PIPELINE.md` in this folder');
     expect(read(SKILL_MANIFEST)).toContain('read `references/PIPELINE.md` in this skill');
-    expect(fs.existsSync(CLI_BODY), 'the CLI body is missing').toBe(true);
-    expect(fs.existsSync(SKILL_BODY), 'the Forge body is missing').toBe(true);
+    expect(fs.existsSync(SKILL_BODY), 'the stages are missing').toBe(true);
   });
 
   it('keeps the CLI manifest carrying the bus token the installer fills', () => {
