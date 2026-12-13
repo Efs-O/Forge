@@ -377,7 +377,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: watching that execution, it exited 0 after 32 s printing `Media job completed. Manifest: n:\vs code apps\Forge\media\music\mmxllijmk-d2e176\manifest.json` — but that was the *analysis* stage finishing. `manifest.json` did not exist, `output/` held only `analysis.json`, and the render was still initialising in a second, unnamed background execution (`logs/comfyui.log` stopped at `0/8 Model Initializing ...`). A watcher that trusts the exit code reads "completed" and finds no audio. The real render finished 54 s later as its own job and woke the chat separately.
 - Should: the analysis stage should say the analysis is done and name the render execution id to watch, or the tool should hand back one id that covers both stages. "Media job completed" plus a manifest path that does not yet exist is a false completion.
 - Workaround: after an `analyze: true` call, do not treat the first execution's exit 0 as the track being ready — poll `media/music/<run>/output/track.*` or wait for the separate `media_job.py <run>/job.json` completion notice.
-- Status: open
+- Status: fixed in c53d6832 — the analysis stage prints "Analysis stage completed" naming the record kept as analysis-manifest.json (resources/media/media_job.py), and `generate_music` labels the returned execution as the ANALYSIS stage whose exit does not mean the track is ready (src/tools/media/generateMusicTool.ts). Regression tests: test_main_names_the_analysis_stage_for_the_analysis_engine (resources/media/tests/test_media_job.py) and "labels the returned execution as the analysis stage when analyze runs" (test/unit/MediaMusicRouting.test.ts)
 
 ## `analysis.json` `fields.*` extraction returns string fragments, not values
 
@@ -386,7 +386,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Did: `fields.mood` held `': ['Intense', 'Aggressive', ... 'uncertain_fields': []}` — each field value is a slice of the raw Python-dict-looking string beginning with `': `, so `mood`, `instruments` and `structure` all carry the whole rest of the document rather than their own value. Any code reading `fields` for a value gets the entire tail of the analysis.
 - Should: parse the analyzer output into real typed fields, or drop `fields` and rely on `raw_text`. The slice looks like a split on the first `:` of a dict-repr line.
 - Workaround: read `analysis.json` `raw_text` (intact, 2020 chars) and parse it yourself; the analysis content itself was correct and complete.
-- Status: open
+- Status: fixed in c53d6832 — `_extract_fields` parses the analyzer's dict-repr line with `ast.literal_eval` before any regex fallback, so each field carries its own value (resources/media/music_analyze.py). Regression test: test_flamingo_fields_come_from_the_parsed_dict_line_not_repr_fragments (resources/media/tests/test_music_adapters.py)
 
 ## `message_chat action:new model:` refuses a second Strata engine even when that engine is already running and its card is free
 
