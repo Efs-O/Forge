@@ -79,6 +79,9 @@ export function scanStatements(input: {
   folderContext: ReturnType<typeof folderContextFor>;
   assignmentOnly: boolean;
   cdReadonly: boolean;
+  /** Whether this command opened a `$( … )` anywhere; decides the
+   *  closed-substitution pass (`shellCommandSubstitution.ts`, BL-073). */
+  substitutionSeen: boolean;
   strongest: ShellClassification;
 }): {
   strongest: ShellClassification;
@@ -113,7 +116,8 @@ export function scanStatements(input: {
           classification:
             (input.parsed.disqualifiesReadOnly && !input.assignmentOnly) ||
             input.parsed.redirects.length > 0 ||
-            (!input.assignmentOnly && !isReadOnly(statement, input.shell, input.cdReadonly))
+            (!input.assignmentOnly &&
+              !isReadOnly(statement, input.shell, input.cdReadonly, input.substitutionSeen))
               ? 'normal'
               : 'read_only',
         };
@@ -180,6 +184,9 @@ export function applyPolicyRewrites(input: {
   check: ShellSecretCheck;
   ownerSet: ReturnType<typeof ownerOnlySetForGuard>;
   cdReadonly: boolean;
+  /** Whether this command opened a `$( … )` anywhere; the owner guard needs it to
+   *  judge a statement whose `)` may be a substitution close (BL-073). */
+  substitutionSeen: boolean;
   redirectHit: ReturnType<typeof firstOwnerOnlyRedirect>;
   cardSecretRead: ReturnType<typeof secretReadInStatements>;
 }): { strongest: ShellClassification; secretApprovalFile: string | undefined } {
@@ -196,6 +203,7 @@ export function applyPolicyRewrites(input: {
         shell: input.shell,
         ...(input.check.cwd ? { cwd: input.check.cwd } : {}),
         cdReadonly: input.cdReadonly,
+        substitutionSeen: input.substitutionSeen,
         set: input.ownerSet,
         ...(input.redirectHit ? { redirectHit: input.redirectHit } : {}),
       })

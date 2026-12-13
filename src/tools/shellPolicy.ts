@@ -3,6 +3,7 @@ import { extractHeredocs, feedsHeredocToShell, openHeredocRule } from './shellHe
 import { baseProgram, type ShellKind } from './shellCommandTokens';
 import { parseCommand } from './shellCommandParse';
 import { commandIsAllReadOnly } from './shellReadOnlyRules';
+import { commandOpensSubstitution } from './shellCommandSubstitution';
 import {
   executableStatements,
   expandLiteralBashAssignments,
@@ -315,7 +316,14 @@ function classifyShellCommandAtDepth(
     ownerSet && parsed.redirection
       ? firstOwnerOnlyRedirect(sourceStatements, parsed.redirects, ownerSet, check.cwd)
       : undefined;
-  const cdReadonly = commandIsAllReadOnly(statements, shell) && redirectHit === undefined;
+  // Whether this command opened a command substitution anywhere. The tokeniser
+  // strips quotes, so a token ending in `)` cannot be told apart from a quoted
+  // regex by looking at the tokens alone; only the raw command can say whether a
+  // `)` has anything to close (BL-073). `scriptDepth` is not the fact: it counts
+  // script FILES (`bash foo.sh`), not the inside of a `$( … )`.
+  const substitutionSeen = commandOpensSubstitution(command);
+  const cdReadonly =
+    commandIsAllReadOnly(statements, shell, substitutionSeen) && redirectHit === undefined;
   const scan = scanStatements({
     statements,
     shell,
@@ -325,6 +333,7 @@ function classifyShellCommandAtDepth(
     folderContext: folderContextFor(check),
     assignmentOnly,
     cdReadonly,
+    substitutionSeen,
     strongest,
   });
   strongest = scan.strongest;
@@ -346,6 +355,7 @@ function classifyShellCommandAtDepth(
     check,
     ownerSet,
     cdReadonly,
+    substitutionSeen,
     redirectHit,
     cardSecretRead: secretReads.cardSecretRead,
   });

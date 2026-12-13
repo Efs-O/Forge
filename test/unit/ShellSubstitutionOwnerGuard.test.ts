@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { ownerOnlySetFor } from '../../src/tools/ownerPaths';
 import {
   closedSubstitutionRemainder,
+  commandOpensSubstitution,
   judgedBashStatement,
   loopMarkerStatement,
   substitutedPipelineTokens,
@@ -108,6 +109,53 @@ done`;
     ).toBe('refused');
   });
 
+  it('reads a quoted pattern that ends in a paren, with no substitution in the command (BL-073)', () => {
+    // Three reads the guard refused as writes to Forge's own files. The
+    // tokeniser strips quotes before this pass runs, so `"(a-b)"` arrives as
+    // `(a-b)` and looked like the close of a `$( … )`, which turned the rest of
+    // the statement into a command.
+    expect(judged('rg -o "(a-b)" ~/.forge/sessions').classification).toBe('read_only');
+    expect(judged('grep -c "foo(bar)" ~/.forge/policy.yaml').classification).toBe('read_only');
+    // With a real substitution in the command the close pass still runs, so the
+    // write after it stays refused — the case `da2d28bc` reverted a fix for.
+    expect(
+      judged(
+        'for f in a; do F=$(ls ~/.forge/sessions/ | grep "(") touch ~/.forge/policy.yaml; done',
+      ).classification,
+    ).toBe('refused');
+  });
+
+  it('still refuses the write when bash joins the $ across a line continuation (BL-073)', () => {
+    // Bash strips `\<newline>` before it parses, so this opens a substitution the
+    // command text never contains. A check that looked only for the two
+    // characters side by side would read the command's `)` as an ordinary paren
+    // and let the write to the policy file through as a read.
+    const command = 'F=$\\\n(ls ~/.forge/sessions/ | grep "(") touch ~/.forge/policy.yaml';
+    expect(judged(command).classification).toBe('refused');
+  });
+
+  it('still refuses a write that follows a process substitution (BL-073)', () => {
+    // `< <( … )` and `> >( … )` are process substitutions: bash runs the command
+    // after them. The tokeniser splits at `|`, so the stage arrives as
+    // `grep y) touch …` and needs the same close pass as `$( … )` — a check that
+    // looked only for `$(` would read the write as part of a read-only grep.
+    expect(
+      judged('< <(ls ~/.forge/sessions/ | grep y) touch ~/.forge/policy.yaml').classification,
+    ).toBe('refused');
+    expect(
+      judged('> >(ls ~/.forge/sessions/ | grep y) touch ~/.forge/policy.yaml').classification,
+    ).toBe('refused');
+  });
+
+  it('still refuses a write that follows a case pattern (BL-073)', () => {
+    // `case ls in a | ls ) touch …;; esac` matches and runs the write. Split at
+    // `|`, the statement is `ls ) touch …`: the `)` closes the case pattern, not
+    // a substitution, and only the close pass judges what follows it.
+    expect(judged('case ls in a | ls ) touch ~/.forge/policy.yaml;; esac').classification).toBe(
+      'refused',
+    );
+  });
+
   it('still refuses the write that follows a closing stage, outside any loop', () => {
     expect(
       judged('F=$(ls ~/.forge/sessions/ | grep x); touch ~/.forge/policy.yaml').classification,
@@ -149,15 +197,55 @@ describe('the shapes the tokeniser does not keep as units', () => {
   });
 
   it('separates the stage that closes a substitution from the command after it', () => {
-    expect(closedSubstitutionRemainder(['grep', 'x)', 'touch', '~/.forge/policy.yaml'])).toEqual([
+    expect(
+      closedSubstitutionRemainder(['grep', 'x)', 'touch', '~/.forge/policy.yaml'], true),
+    ).toEqual([
       ['grep', 'x'],
       ['touch', '~/.forge/policy.yaml'],
     ]);
     // Nothing followed the close: the statement is the substitution's last stage.
-    expect(closedSubstitutionRemainder(['grep', 'x)'])).toEqual([['grep', 'x'], []]);
+    expect(closedSubstitutionRemainder(['grep', 'x)'], true)).toEqual([['grep', 'x'], []]);
     // A pattern that merely ends in a quote is an argument, not a close.
-    expect(closedSubstitutionRemainder(['grep', '-i', "'x)'", 'file'])).toBeUndefined();
-    expect(closedSubstitutionRemainder(['ls', '-la'])).toBeUndefined();
+    expect(closedSubstitutionRemainder(['grep', '-i', "'x)'", 'file'], true)).toBeUndefined();
+    expect(closedSubstitutionRemainder(['ls', '-la'], true)).toBeUndefined();
+  });
+
+  it('never reads a close when the command opened no substitution (BL-073)', () => {
+    // `rg -o "(a-b)" ~/.forge/sessions` reaches this pass as
+    // `rg -o (a-b) ~/.forge/sessions`: the tokeniser stripped the quotes, so the
+    // token looks exactly like the close of a `$( … )`, and the read was refused
+    // as a write to Forge's own files. Only the raw command knows that no `$( `
+    // was ever opened, and `shellPolicy.ts` is the one place that has it.
+    expect(
+      closedSubstitutionRemainder(['rg', '-o', '(a-b)', '~/.forge/sessions'], false),
+    ).toBeUndefined();
+    // The same tokens with the fact that a substitution WAS opened are split, so
+    // a command after the close is still judged as a command.
+    expect(closedSubstitutionRemainder(['rg', '-o', '(a-b)', '~/.forge/sessions'], true)).toEqual([
+      ['rg', '-o', '(a-b'],
+      ['~/.forge/sessions'],
+    ]);
+  });
+
+  it('answers whether the command opened a substitution at all (BL-073)', () => {
+    expect(commandOpensSubstitution('rg -o "(a-b)" ~/.forge/sessions')).toBe(false);
+    expect(commandOpensSubstitution('F=$(ls ~/.forge/sessions/)')).toBe(true);
+    // Bash strips `\<newline>` before it parses, so the `$` and the `(` of a real
+    // substitution are not adjacent in the text.
+    expect(commandOpensSubstitution('F=$\\\n(ls x) touch y')).toBe(true);
+    // A backtick closes with a backtick, never a `)`, so it is not this question.
+    expect(commandOpensSubstitution('rg -o "`b`(c)" ~/.forge/sessions')).toBe(false);
+    // A process substitution and a case pattern both leave an unquoted `)` that
+    // closes a grammar unit, so the close pass must still run on them.
+    expect(commandOpensSubstitution('< <(ls x | grep y) touch y')).toBe(true);
+    expect(commandOpensSubstitution('case ls in a | ls ) touch y;; esac')).toBe(true);
+    // A `)` inside quotes, or escaped by a backslash, is data and never a closer.
+    expect(commandOpensSubstitution("rg -o '\\)(a' file")).toBe(false);
+    expect(commandOpensSubstitution("rg -o $'(a-b)' ~/.forge/sessions")).toBe(false);
+    // A quote that never closes hides everything after it, so the answer is the
+    // fail-closed side: the close pass runs.
+    expect(commandOpensSubstitution('rg -o "(a-b)" ~/.forge/sessions # don\'t')).toBe(true);
+    expect(commandOpensSubstitution("echo 'unclosed ) tail")).toBe(true);
   });
 
   it('refuses to judge a nested substitution or a backtick', () => {
@@ -173,6 +261,6 @@ describe('the shapes the tokeniser does not keep as units', () => {
   });
 
   it('returns undefined for a plain command, so the caller judges it', () => {
-    expect(judgedBashStatement(['ls', '-la'], () => true)).toBeUndefined();
+    expect(judgedBashStatement(['ls', '-la'], () => true, true)).toBeUndefined();
   });
 });

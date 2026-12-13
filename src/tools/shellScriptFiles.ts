@@ -6,6 +6,7 @@ import { parseCommand } from './shellCommandParse';
 import type { RedirectTarget } from './shellCommandParse';
 import type { ShellTokenRule } from './DenyList';
 import { commandIsAllReadOnly } from './shellReadOnlyRules';
+import { commandOpensSubstitution } from './shellCommandSubstitution';
 import { errorCode } from '../util/errorCode';
 
 const MAX_SCRIPT_BYTES = 256 * 1024;
@@ -269,7 +270,11 @@ function scriptCommandsFor(
     const otherArgument = parsed.statements.some((statement, index) => {
       if (index === launch.statementIndex) return false;
       const program = baseProgram(statement[0] ?? '');
-      if (program === 'chmod' || commandIsAllReadOnly([statement], shell)) return false;
+      if (
+        program === 'chmod' ||
+        commandIsAllReadOnly([statement], shell, commandOpensSubstitution(command))
+      )
+        return false;
       return statement
         .slice(1)
         .some(

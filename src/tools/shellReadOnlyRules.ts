@@ -258,12 +258,17 @@ const DIRECTORY_CHANGES = new Set([
 ]);
 
 /** True when every statement in this command reads, `cd` included. Asked with
- *  `cd` allowed, because its own answer depends on the answer. */
+ *  `cd` allowed, because its own answer depends on the answer.
+ *  `substitutionSeen` says whether the command opened a `$( … )` at all; the
+ *  closed-substitution pass needs it (BL-073). Default true is the fail-closed
+ *  side: without the fact a `)`-ending token is still read as a close, so a
+ *  caller that does not know cannot call a write a read. */
 export function commandIsAllReadOnly(
   statements: readonly (readonly string[])[],
   shell: ShellKind,
+  substitutionSeen = true,
 ): boolean {
-  return statements.every((statement) => isReadOnly(statement, shell, true));
+  return statements.every((statement) => isReadOnly(statement, shell, true, substitutionSeen));
 }
 
 /** Is this statement a directory change? `shellPolicy.ts` asks, because a `cd`
@@ -346,6 +351,7 @@ function isBashPrefixReadOnly(
   tokens: readonly string[],
   shell: ShellKind,
   cdReadonly: boolean,
+  substitutionSeen: boolean,
 ): boolean | undefined {
   const assignments = tokens[0] === 'export' ? tokens.slice(1) : tokens;
   if (
@@ -359,37 +365,49 @@ function isBashPrefixReadOnly(
   // inside them. Anything `judgedBashStatement` cannot follow falls through to
   // the write check below, which is today's behaviour for a shape this pass
   // has not proved read-only.
-  return judgedBashStatement(assignments, (stage) => isReadOnly(stage, shell, cdReadonly));
+  return judgedBashStatement(
+    assignments,
+    (stage) => isReadOnly(stage, shell, cdReadonly, substitutionSeen),
+    substitutionSeen,
+  );
 }
 
 function isPwshPrefixReadOnly(
   tokens: readonly string[],
   shell: ShellKind,
   cdReadonly: boolean,
+  substitutionSeen: boolean,
 ): boolean | undefined {
   // PowerShell assignment expressions may invoke a read-only pipeline. Judge
   // the command they assign, then let the normal pipeline pass judge its stages.
   const assigned = pwshAssignedValue(tokens);
   if (assigned !== undefined) {
-    return assigned.length > 0 && isReadOnly(assigned, shell, cdReadonly);
+    return assigned.length > 0 && isReadOnly(assigned, shell, cdReadonly, substitutionSeen);
   }
   // `(Get-Item FILE).LastWriteTime` is a read, but the parentheses are glued to
   // their neighbours, so `(Get-Item` is never in the program table. Take the
   // group off and judge what is inside it.
   const group = pwshParenGroup(tokens);
-  return group !== undefined ? isReadOnly(group, shell, cdReadonly) : undefined;
+  return group !== undefined ? isReadOnly(group, shell, cdReadonly, substitutionSeen) : undefined;
 }
 
+/** `substitutionSeen` is the caller's answer to "did this command open a
+ *  `$( … )` anywhere?". It decides whether a token ending in `)` may be read as
+ *  the close of one (`shellCommandSubstitution.ts`, BL-073), so it is threaded
+ *  from `shellPolicy.ts`, which is the only place that still has the raw
+ *  command. It defaults to true — the fail-closed side: a caller that cannot
+ *  answer keeps the substitution pass, which can only refuse more, never fewer. */
 export function isReadOnly(
   tokens: readonly string[],
   shell: ShellKind,
   cdReadonly = false,
+  substitutionSeen = true,
 ): boolean {
   if (tokens.length === 0) return true;
   const prefixResult =
     shell === 'bash'
-      ? isBashPrefixReadOnly(tokens, shell, cdReadonly)
-      : isPwshPrefixReadOnly(tokens, shell, cdReadonly);
+      ? isBashPrefixReadOnly(tokens, shell, cdReadonly, substitutionSeen)
+      : isPwshPrefixReadOnly(tokens, shell, cdReadonly, substitutionSeen);
   if (prefixResult !== undefined) return prefixResult;
 
   const program = baseProgram(tokens[0] ?? '');

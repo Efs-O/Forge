@@ -71,15 +71,99 @@ export function loopMarkerStatement(
   return body.length === 0 || judge(body);
 }
 
+/** The index just past the quote that starts at `start`, or -1 when it is never
+ *  closed. `escapes` says whether a backslash inside swallows the next
+ *  character: bash says yes for `"…"` and `$'…'`, no for a plain `'…'`. */
+function skipQuoted(text: string, start: number, escapes: boolean): number {
+  const quote = text[start];
+  let index = start + 1;
+  while (index < text.length) {
+    if (escapes && text[index] === '\\') {
+      index += 2;
+      continue;
+    }
+    if (text[index] === quote) return index + 1;
+    index += 1;
+  }
+  return -1;
+}
+
+/** Whether any `)` here sits outside every quote and after no backslash — the
+ *  only position where bash reads it as a grammar closer, never as data
+ *  (BL-073). A quote that never closes answers true too: nothing past it can be
+ *  read, and claiming "no closer" there would be the fail-open side. */
+function hasUnquotedCloseParen(text: string): boolean {
+  let index = 0;
+  while (index < text.length) {
+    const char = text[index];
+    if (char === '\\') {
+      index += 2;
+      continue;
+    }
+    let quoteStart = -1;
+    let escapes = false;
+    if (char === "'") {
+      quoteStart = index;
+    } else if (char === '"') {
+      quoteStart = index;
+      escapes = true;
+    } else if (char === '$' && (text[index + 1] === "'" || text[index + 1] === '"')) {
+      quoteStart = index + 1;
+      escapes = true;
+    }
+    if (quoteStart >= 0) {
+      const after = skipQuoted(text, quoteStart, escapes);
+      if (after < 0) return true;
+      index = after;
+      continue;
+    }
+    if (char === ')') return true;
+    index += 1;
+  }
+  return false;
+}
+
+/** Whether this raw command holds anything a `)` could close — the fact that
+ *  decides whether a token ending in `)` may be read as the close of one
+ *  (`closedSubstitutionRemainder`, BL-073). Two answers are true:
+ *
+ *  - a `$( … )` anywhere, quoted or not, because bash performs a substitution
+ *    inside double quotes too, so `F="$(ls | grep x)" touch …` still has a close;
+ *  - a `)` outside every quote and after no backslash, because in bash an
+ *    unquoted `)` is always a grammar closer — the end of a `$( … )`, of a
+ *    process substitution `<( … )` / `>( … )`, of a `case` pattern, of a
+ *    subshell — and never an ordinary argument character.
+ *
+ *  A `)` inside `'…'`, `"…"`, `$'…'` or after a backslash is data, which is the
+ *  whole point: `rg -o "(a-b)" ~/.forge/sessions` reaches the close pass as
+ *  `rg -o (a-b) …` (the tokeniser strips quotes) and must stay a read, while
+ *  `< <(ls x | grep y) touch policy.yaml` must still have its write judged.
+ *
+ *  Bash strips `\<newline>` before it parses, so `F=$` + newline + `(ls …)`
+ *  opens a substitution the text never contained; continuations come out first.
+ *  A backtick closes with a backtick, never a `)`, so it is not this question. */
+export function commandOpensSubstitution(command: string): boolean {
+  const text = command.replace(/\\\r?\n/gu, '');
+  return text.includes('$(') || hasUnquotedCloseParen(text);
+}
+
 /** The two statements a substitution leaves behind when the tokeniser splits at
  *  `|`: the stage that CLOSES it (`grep x)`) and whatever follows the `)` —
  *  which is a real command, not an argument to the substitution, so
  *  `… | grep x) touch ~/.forge/policy.yaml` writes. Returns the stages to judge,
  *  the second empty when nothing followed the close. `undefined` says "no
  *  closing token here, not this shape". A token ending in a quote (`'x)'`) is an
- *  argument, so it is not treated as a close. */
-export function closedSubstitutionRemainder(tokens: readonly string[]): string[][] | undefined {
-  if (tokens.length === 0) return undefined;
+ *  argument, so it is not treated as a close.
+ *
+ *  `substitutionSeen` is required, not defaulted: it says whether the command
+ *  opened a `$( … )` at all, and a caller that guesses wrong in the permissive
+ *  direction turns a read into a refusal (BL-073) or a write into a read.
+ *  `commandOpensSubstitution` answers it from the raw command. */
+export function closedSubstitutionRemainder(
+  tokens: readonly string[],
+  substitutionSeen: boolean,
+): string[][] | undefined {
+  if (tokens.length === 0 || !substitutionSeen) return undefined;
   const at = tokens.findIndex((token) => token.endsWith(')'));
   if (at < 0) return undefined;
   const closer = tokens[at];
@@ -102,12 +186,13 @@ export function closedSubstitutionRemainder(tokens: readonly string[]): string[]
 export function judgedBashStatement(
   tokens: readonly string[],
   judge: (tokens: readonly string[]) => boolean,
+  substitutionSeen: boolean,
 ): boolean | undefined {
   const marker = loopMarkerStatement(tokens, judge);
   if (marker !== undefined) return marker;
   const stages = substitutedPipelineTokens(tokens);
   if (stages) return stages.every((stage) => stage.length === 0 || judge(stage));
-  const closed = closedSubstitutionRemainder(tokens);
+  const closed = closedSubstitutionRemainder(tokens, substitutionSeen);
   if (closed) return closed.every((stage) => stage.length === 0 || judge(stage));
   return undefined;
 }

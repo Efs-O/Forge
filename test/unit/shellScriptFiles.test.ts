@@ -114,6 +114,43 @@ describe('shell scripts are classified from their file contents', () => {
     );
   });
 
+  it('sees a write behind a substitution close as a change of the script it runs (BL-073)', async () => {
+    // `shellScriptFiles.ts` asks whether another statement in the same command
+    // changes the script it is about to run. The tokeniser splits the loop body
+    // at `|`, so the write arrives as `grep y) touch s.sh`; without the fact that
+    // the command opened a substitution this reads as one read-only grep, and the
+    // command runs a script it had just rewritten.
+    const result = classifyShellCommand(
+      'for f in a; do F=$(ls x | grep y) touch s.sh; done; bash s.sh',
+      'bash',
+      check({ [abs('s.sh')]: 'ls' }),
+    );
+    expect(result.classification).toBe('dangerous');
+    expect(result.rule?.description).toBe(
+      `runs a script this same command changes (${abs('s.sh')})`,
+    );
+    // The same shape with no substitution at all is a read, not a change: a
+    // quoted pattern that ends in a paren must not flag the script.
+    const read = classifyShellCommand(
+      'rg -o "(a-b)" s.sh; bash s.sh',
+      'bash',
+      check({ [abs('s.sh')]: 'ls' }),
+    );
+    expect(read.rule?.description ?? '').not.toContain('runs a script this same command changes');
+    // A process substitution and a case pattern are the same shape here: bash
+    // runs the command after the `)`, so the script is rewritten before launch.
+    for (const command of [
+      '< <(ls x | grep y) touch s.sh; bash s.sh',
+      'case ls in a | ls ) touch s.sh;; esac; bash s.sh',
+    ]) {
+      const rewritten = classifyShellCommand(command, 'bash', check({ [abs('s.sh')]: 'ls' }));
+      expect(rewritten.classification, command).toBe('dangerous');
+      expect(rewritten.rule?.description).toBe(
+        `runs a script this same command changes (${abs('s.sh')})`,
+      );
+    }
+  });
+
   it.each(['chmod +x s.sh && ./s.sh', 'cat s.sh && bash s.sh', 'ls -la s.sh; bash s.sh'])(
     'does not treat a non-writing mention in %s as a script rewrite',
     (command) => {

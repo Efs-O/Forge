@@ -71,6 +71,9 @@ export interface OwnerOnlyShellRuleInput {
   cwd?: string;
   /** Whether `cd` may count as a read for this command (`shellReadOnlyRules.ts`). */
   cdReadonly: boolean;
+  /** Whether this command opened a `$( … )` anywhere; decides the
+   *  closed-substitution pass (`shellCommandSubstitution.ts`, BL-073). */
+  substitutionSeen: boolean;
   set: OwnerOnlySet;
   /** A `>` that lands inside an owner-only root, judged by `ownerPaths.ts`'s `firstOwnerOnlyRedirect`. */
   redirectHit?: OwnerOnlyRedirect;
@@ -224,7 +227,7 @@ function cdUnfollowableWriteRuleFor(statement: readonly string[]): ShellTokenRul
 }
 
 export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRule | undefined {
-  const { statements, shell, cwd, cdReadonly, set, redirectHit } = input;
+  const { statements, shell, cwd, cdReadonly, set, redirectHit, substitutionSeen } = input;
   if (redirectHit) {
     return redirectHit.viaCd
       ? cdRedirectRuleFor(redirectHit.hit, redirectHit.target)
@@ -232,7 +235,7 @@ export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRu
   }
   for (let index = 0; index < statements.length; index += 1) {
     const statement = statements[index];
-    if (isReadOnly(statement, shell, cdReadonly)) continue;
+    if (isReadOnly(statement, shell, cdReadonly, substitutionSeen)) continue;
     const hit = ownerOnlyStatementTargetFor(statement, set, cwd);
     if (!hit) {
       // Judged from the start folder, `cd ~ && cp x .forge/policy.yaml` names
@@ -246,7 +249,7 @@ export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRu
     if (isDirectoryChange(statement)) {
       const laterWrite = statements
         .slice(index + 1)
-        .find((other) => !isReadOnly(other, shell, false));
+        .find((other) => !isReadOnly(other, shell, false, substitutionSeen));
       if (laterWrite) return cdRuleFor(statement, laterWrite);
       return cdUnjudgeableRuleFor(statement);
     }
