@@ -16,6 +16,7 @@ import type {
 } from '../compaction/compactionLogTypes';
 import { buildGateRefusalRow, type GateEventRow } from '../gateEventLog';
 import { readResumeCursor } from '../../sessions/sessionCursor';
+import { retryContendedSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { parseJsonValue } from '../../util/jsonInput';
 import { describeError } from '../../util/describeError';
@@ -409,11 +410,33 @@ export class SessionLogger {
     this.appendUsage(usage, model);
     // Written last so the value is only durable once the lines it accounts for are.
     if (this.writtenCount !== startedAt) {
-      this.append({
+      this.appendCursor({
         type: 'cursor',
         written_count: this.writtenCount,
         timestamp_ms: Date.now(),
       });
+    }
+  }
+
+  /**
+   * The cursor row, appended through the shared transient-contention retry
+   * (EPERM/EBUSY/EACCES, the ~2.5 s budget `atomicWrite` owns) instead of the
+   * plain swallow-everything append: a lost cursor row makes every reload fall
+   * back to the whole-file scan in `readResumeCursor` (F1). When the budget is
+   * spent the failure is logged at `error`, not `warn`, so the loss stays
+   * visible (review finding 4). The retry is synchronous and creates no timer
+   * or child process, so there is nothing to cancel; a persistently contended
+   * append can delay this flush by up to the budget (Known limitations).
+   */
+  private appendCursor(row: Record<string, unknown>): void {
+    try {
+      retryContendedSync(
+        () => fs.appendFileSync(this.filePath, JSON.stringify(row) + '\n', 'utf8'),
+        this.filePath,
+        `append the session cursor to ${this.filePath}`,
+      );
+    } catch (err) {
+      log.error(`[SessionLogger] session log cursor append failed: ${describeError(err)}`);
     }
   }
 
