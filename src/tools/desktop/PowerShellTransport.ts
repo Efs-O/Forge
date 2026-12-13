@@ -38,6 +38,8 @@ export class PowerShellTransport implements DesktopTransport {
   >();
   private startPromise: Promise<void> | undefined;
   private exitPromise: Promise<void> = Promise.resolve();
+  /** Why the last child died, so a request that finds no child names that instead of timing out. */
+  private lastExitError: Error | undefined;
 
   constructor(
     private readonly scriptSource: string = driverScript,
@@ -94,6 +96,13 @@ export class PowerShellTransport implements DesktopTransport {
       this.scriptPath = path.join(dir, `driver-${randomBytes(4).toString('hex')}.ps1`);
       await fs.writeFile(this.scriptPath, this.scriptSource, 'utf8');
     }
+    // A dispose() that ran while the script was being written has already deleted
+    // the temp dir and captured no child to kill, so a driver spawned now would
+    // be an orphan nothing can reach (BL-097).
+    if (this.disposed) {
+      await this.cleanup();
+      throw new Error('desktop driver is disposed');
+    }
     let child: ChildProcess;
     if (this.preferredExecutable === 'powershell') {
       // Pinned to the 5.1 fallback: no pwsh attempt, and no silent substitution
@@ -110,12 +119,25 @@ export class PowerShellTransport implements DesktopTransport {
         if (errorCode(err) !== 'ENOENT') {
           throw new Error(`desktop driver spawn failed: ${errorMessage(err)}`);
         }
+        if (this.disposed) {
+          // dispose() ran during the pwsh attempt: a second driver spawned now
+          // would be one it never saw, and args() may already be gone.
+          throw new Error('desktop driver is disposed');
+        }
         child = await this.spawnStarted('powershell', this.args());
         this.executable = 'powershell';
       }
     }
+    if (this.disposed) {
+      // Same race one await later: dispose() saw no child, so it killed nothing.
+      // Kill the child we just started and refuse to adopt it.
+      child.kill();
+      await this.cleanup();
+      throw new Error('desktop driver is disposed');
+    }
     this.child = child;
     this.stderrTail = '';
+    this.lastExitError = undefined;
     child.stderr?.on('data', (chunk: Buffer) => {
       // Drain stderr (an undrained pipe blocks the driver) and keep the tail
       // so an exit names the PowerShell error instead of a bare "exited".
@@ -123,14 +145,18 @@ export class PowerShellTransport implements DesktopTransport {
     });
     this.exitPromise = new Promise((resolve) => {
       child.on('exit', (code) => {
+        const tail = this.stderrTail.trim();
+        const err = new Error(
+          `desktop driver process exited (code ${code})${tail ? `: ${tail}` : ''}`,
+        );
         if (this.child === child) {
           this.child = undefined;
           this.startPromise = undefined;
+          // Only the child that is still "the" driver may set the reason a later
+          // request reads; a superseded child's late exit must not overwrite it.
+          this.lastExitError = err;
         }
-        const tail = this.stderrTail.trim();
-        this.failAll(
-          new Error(`desktop driver process exited (code ${code})${tail ? `: ${tail}` : ''}`),
-        );
+        this.failAll(err);
         resolve();
       });
     });
@@ -156,7 +182,7 @@ export class PowerShellTransport implements DesktopTransport {
     });
   }
 
-  private spawn(executable: string, args: string[]): ChildProcess {
+  protected spawn(executable: string, args: string[]): ChildProcess {
     return spawn(executable, args, {
       shell: false,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -190,6 +216,23 @@ export class PowerShellTransport implements DesktopTransport {
 
   async send(op: Record<string, unknown>): Promise<Record<string, unknown>> {
     await this.ensureStarted();
+    // dispose() can land while the start above is awaited, and it captured no
+    // child to kill (BL-097): refuse instead of writing to a driver the host
+    // already let go. dispose()'s own request runs before disposed is set.
+    if (this.disposed) throw new Error('desktop driver is disposed');
+    // The child can be gone by the time this await resumes: the exit handler
+    // clears `this.child` and fails everything pending, but this request is not
+    // in that map yet. An optional-chain write to a child that is not there is a
+    // silent no-op, so the call would sit out the whole timeout and report a
+    // timeout instead of the exit that already killed the driver (BL-096).
+    const stdin = this.child?.stdin;
+    if (!stdin) {
+      throw new Error(
+        this.lastExitError
+          ? `${this.lastExitError.message} (op "${String(op.op)}" was never sent)`
+          : `desktop driver is not running; op "${String(op.op)}" was never sent`,
+      );
+    }
     const id = ++this.counter;
     const line = JSON.stringify({ ...op, id });
     return new Promise<Record<string, unknown>>((resolve, reject) => {
@@ -215,7 +258,7 @@ export class PowerShellTransport implements DesktopTransport {
           reject(e);
         },
       });
-      this.child?.stdin?.write(`${line}\n`, (err) => {
+      stdin.write(`${line}\n`, (err) => {
         const entry = this.pending.get(id);
         if (err && entry) {
           this.pending.delete(id);
@@ -256,10 +299,16 @@ export class PowerShellTransport implements DesktopTransport {
     if (!this.scriptPath) return;
     await new Promise<void>((resolve) => {
       const oneShot = this.spawn(this.executable, this.args(['-ReleaseAll']));
-      oneShot.on('error', () => resolve());
-      oneShot.on('exit', () => resolve());
-      // A hung one-shot is killed, not left behind holding its own console.
-      setTimeout(() => (oneShot.kill(), resolve()), 2000);
+      // A hung one-shot is killed, not left behind holding its own console. The
+      // timer is cleared once the child is gone, so it cannot fire at a child
+      // that already exited.
+      const hung = setTimeout(() => (oneShot.kill(), resolve()), 2000);
+      const done = (): void => {
+        clearTimeout(hung);
+        resolve();
+      };
+      oneShot.on('error', done);
+      oneShot.on('exit', done);
     });
   }
 
