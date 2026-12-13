@@ -1,5 +1,26 @@
 # Forge — Recent Changes
 
+## 0.17.270
+
+**Fixed.** A worker chat on a second engine whose GPU cards do not overlap. The
+`message_chat action:new model:` gate compared server addresses only, so a chat
+running a Strata engine on cards 0+1 refused an engine pinned to card 2 even
+though the pool itself allows two engines on disjoint cards. The gate now mirrors
+the pool's own rule: a local model load is still refused whatever the cards are, an
+entry on the same server is allowed because it starts no second holder, and a
+different engine is allowed only when its claimed cards share nothing with this
+chat's. An engine that names no cards still overlaps everything, the safe default
+every config had before the field existed.
+
+**Fixed.** No Antigravity target in `list_agent_targets`, and no usable ask for one.
+Target discovery hardcoded Codex and Claude, so an Antigravity CLI session was never
+offered, and selecting one would have thrown anyway. A new-task listing now
+advertises Antigravity beside Claude, carrying the configured model when there is
+one, and the selected-ask path runs it: no minted session id is passed as its
+`--session-id`, model and effort stay optional because the runtime resolves both from
+`agent_bus`, and a finished run that reports no session id is refused instead of
+accepted under a placeholder. Both task agents now share one check for that.
+
 ## 0.17.269
 
 **Fixed.** The `head_lines` resume cursor on CRLF output. The head path rebuilt its
