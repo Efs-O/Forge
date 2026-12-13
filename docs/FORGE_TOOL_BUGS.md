@@ -369,3 +369,29 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: probe audio with an audio check (ffprobe `codec_type=audio`), or skip the video-stream requirement for `source_audio_path`. The analysis + replicate render feature is unreachable through the tool on this build.
 - Workaround: run the Music Flamingo DLT analyzer directly (convert mp3→wav into its source folder, run `Start-DLT.ps1`, read its output), then call `generate_music` with the analysis as the style caption and no `source_audio_path`.
 - Status: fixed in 92d8aeb9 — the source length is read with `probeMediaDuration` (`src/tools/videoExtract.ts`), which takes any audio or video file and has its own `media:` errors; a bare `media.ffmpeg` is now found on PATH (a27a197b)
+
+## `generate_music` with `analyze: true`: the analysis stage's own job prints "Media job completed. Manifest:" before the render has run
+
+- Seen: 2026-12-13, Forge 0.17.267, chat 5d029d57-0208-4cab-8bdd-82b82e241ff3
+- Tool: `generate_music` with `source_audio_path`, `analyze: true` (run `mmxllijmk-d2e176`). The call returned one execution id and said "This chat is woken when the render ends".
+- Did: watching that execution, it exited 0 after 32 s printing `Media job completed. Manifest: n:\vs code apps\Forge\media\music\mmxllijmk-d2e176\manifest.json` — but that was the *analysis* stage finishing. `manifest.json` did not exist, `output/` held only `analysis.json`, and the render was still initialising in a second, unnamed background execution (`logs/comfyui.log` stopped at `0/8 Model Initializing ...`). A watcher that trusts the exit code reads "completed" and finds no audio. The real render finished 54 s later as its own job and woke the chat separately.
+- Should: the analysis stage should say the analysis is done and name the render execution id to watch, or the tool should hand back one id that covers both stages. "Media job completed" plus a manifest path that does not yet exist is a false completion.
+- Workaround: after an `analyze: true` call, do not treat the first execution's exit 0 as the track being ready — poll `media/music/<run>/output/track.*` or wait for the separate `media_job.py <run>/job.json` completion notice.
+- Status: open
+
+## `analysis.json` `fields.*` extraction returns string fragments, not values
+
+- Seen: 2026-12-13, Forge 0.17.267, chat 5d029d57-0208-4cab-8bdd-82b82e241ff3
+- Tool: `generate_music` analysis stage (Music Flamingo DLT), output `media/music/mmxllijmk-d2e176/output/analysis.json` and the same `details.fields` in `analysis-manifest.json`.
+- Did: `fields.mood` held `': ['Intense', 'Aggressive', ... 'uncertain_fields': []}` — each field value is a slice of the raw Python-dict-looking string beginning with `': `, so `mood`, `instruments` and `structure` all carry the whole rest of the document rather than their own value. Any code reading `fields` for a value gets the entire tail of the analysis.
+- Should: parse the analyzer output into real typed fields, or drop `fields` and rely on `raw_text`. The slice looks like a split on the first `:` of a dict-repr line.
+- Workaround: read `analysis.json` `raw_text` (intact, 2020 chars) and parse it yourself; the analysis content itself was correct and complete.
+- Status: open
+
+## `message_chat action:new model:` refuses a second Strata engine even when that engine is already running and its card is free
+
+- Seen: 2026-12-13, Forge 0.17.268 (from package.json), chat 7df0667d-c689-463c-9d9e-938382531266
+- Tool: `message_chat action:new model: strata-qwen4-ista-iq3xxs-3060`, sent from a chat whose own model is `strata-flashnext-unsloth-iq2xs-multi df2` (:8091, cards 0+1).
+- Did: refused twice with `strata-qwen4-ista-iq3xxs-3060 needs the GPU that this chat's engine holds, so it cannot start while this chat runs.` The second attempt came after the target engine (:8094, pinned to CUDA device 2, the RTX 3060) had been started by hand and was answering `GET /health` with `"loaded": true`; `nvidia-smi` had shown 0 MiB used on card 2 beforehand. Nothing was created, so the refusal cannot be retried from inside the chat.
+- Should: allow it when the target engine is already alive (there is nothing to start), or when the two engines' GPU sets do not overlap. This chat's engine holds cards 0+1; the target is pinned to device 2. `externalPrimaryConflict` (`src/tools/messageChatModelGates.ts:112-123`) decides on model names and endpoint origins only — it never reads measured VRAM, nor whether the target process is already up.
+- Workaround: the owner opens the chat by hand from the model picker (the gate lives in the `message_chat` handler, not in the picker), or the request is sent from a chat whose own model is not a managed external engine.
