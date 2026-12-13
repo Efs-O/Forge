@@ -42,17 +42,19 @@ export interface HostLivenessDeps {
 
 /**
  * The OS start time of `pid` in epoch milliseconds, or undefined if it cannot
- * be determined. POSIX reads /proc; Windows asks PowerShell (a short,
- * synchronous, profile-less call — only used at lock acquisition and startup
- * recovery, never in a hot loop).
+ * be determined. Linux reads /proc; macOS has no /proc and asks `ps`; Windows
+ * asks PowerShell (a short, synchronous, profile-less call — only used at lock
+ * acquisition and startup recovery, never in a hot loop).
  */
 export function osProcessStartMs(pid: number): number | undefined {
   if (process.platform === 'win32') return windowsProcessStartMs(pid);
+  if (process.platform === 'darwin') return darwinProcessStartMs(pid);
   return posixProcessStartMs(pid);
 }
 
-/** Nonblocking Windows identity lookup for background execution registration and reaping. */
+/** Nonblocking identity lookup for background execution registration and reaping. */
 export async function osProcessStartMsAsync(pid: number): Promise<number | undefined> {
+  if (process.platform === 'darwin') return darwinProcessStartMsAsync(pid);
   if (process.platform !== 'win32') return posixProcessStartMs(pid);
   try {
     const { stdout } = await execFileAsync('powershell', windowsProcessStartArgs(pid), {
@@ -124,6 +126,52 @@ function windowsProcessStartArgs(pid: number): string[] {
 function parseProcessStartMs(output: string): number | undefined {
   const text = output.trim();
   const ms = Number(text);
+  return text !== '' && Number.isFinite(ms) && ms > 0 ? ms : undefined;
+}
+
+/** `ps -o lstart=` prints the start time as a date line, and nothing at all for
+ * a pid that is gone. LC_ALL=C pins the wording to the English form so the parse
+ * does not depend on the machine's locale. */
+function darwinProcessStartArgs(pid: number): string[] {
+  return ['-p', String(pid), '-o', 'lstart='];
+}
+
+function darwinProcessStartOptions() {
+  return { timeout: 5_000, encoding: 'utf8' as const, env: { ...process.env, LC_ALL: 'C' } };
+}
+
+function darwinProcessStartMs(pid: number): number | undefined {
+  try {
+    const out = execFileSync('ps', darwinProcessStartArgs(pid), darwinProcessStartOptions());
+    return parseDarwinProcessStartMs(out);
+  } catch {
+    return undefined;
+  }
+}
+
+async function darwinProcessStartMsAsync(pid: number): Promise<number | undefined> {
+  try {
+    const { stdout } = await execFileAsync(
+      'ps',
+      darwinProcessStartArgs(pid),
+      darwinProcessStartOptions(),
+    );
+    return parseDarwinProcessStartMs(stdout);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The epoch ms of a `ps -o lstart=` line, or undefined when there is nothing to
+ * read. `ps` prints local time and `Date.parse` reads a bare date line as local
+ * time, so the two agree on any machine. Exported because the parse, not the
+ * spawn, is where a wrong answer would hide, and a Windows or Linux test can
+ * hand it the exact bytes `ps` writes.
+ */
+export function parseDarwinProcessStartMs(output: string): number | undefined {
+  const text = output.trim();
+  const ms = Date.parse(text);
   return text !== '' && Number.isFinite(ms) && ms > 0 ? ms : undefined;
 }
 

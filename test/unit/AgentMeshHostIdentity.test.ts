@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   getHostIdentity,
   osProcessStartMs,
+  osProcessStartMsAsync,
+  parseDarwinProcessStartMs,
   isHostAlive,
   START_TIME_TOLERANCE_MS,
   START_TIME_UNKNOWN,
@@ -92,7 +94,8 @@ describe('host identity (M1/M2 staleness primitive)', () => {
         expect(second.startedAt).toBe(first.startedAt);
         expect(windowIdFor(first)).toBe(windowIdFor(second));
         // And it is near the truth, so a window that CAN read the OS time agrees.
-        // macOS has no /proc, so there is nothing to agree with there.
+        // The check below runs only when this platform's reader answers; a reader
+        // that cannot (an OS with no start-time read) leaves `real` undefined.
         const real = fresh.osProcessStartMs(process.pid);
         if (real !== undefined) {
           expect(Math.abs(first.startedAt - real)).toBeLessThan(fresh.START_TIME_TOLERANCE_MS);
@@ -122,8 +125,9 @@ describe('host identity (M1/M2 staleness primitive)', () => {
   });
 });
 
-// macOS has no /proc, so the reader reports unknown there by design.
-describe.skipIf(process.platform === 'darwin')('osProcessStartMs (real OS)', () => {
+// Every shipped platform now has a reader: /proc on Linux, `ps` on macOS,
+// PowerShell on Windows. A reader that answers must be near the truth.
+describe('osProcessStartMs (real OS)', () => {
   it('reads this process start time in any locale', { timeout: 15_000 }, () => {
     // Windows once returned the locale-formatted date (Greek on the dev box),
     // which Date.parse could not read — the PID-reuse guard was silently off.
@@ -131,5 +135,41 @@ describe.skipIf(process.platform === 'darwin')('osProcessStartMs (real OS)', () 
     const ms = osProcessStartMs(process.pid);
     expect(ms).toBeTypeOf('number');
     expect(Math.abs((ms as number) - started)).toBeLessThan(10_000);
+  });
+
+  it('the nonblocking reader answers for this process too', { timeout: 15_000 }, async () => {
+    // The remote-media ledger sweep goes through the async reader, so this is
+    // the exact path BL-095 relies on to catch a recycled pid.
+    const started = Date.now() - process.uptime() * 1000;
+    const ms = await osProcessStartMsAsync(process.pid);
+    expect(ms).toBeTypeOf('number');
+    expect(Math.abs((ms as number) - started)).toBeLessThan(10_000);
+  });
+});
+
+describe('parseDarwinProcessStartMs (the macOS `ps -o lstart=` parse)', () => {
+  // These are the bytes `ps -p <pid> -o lstart=` writes under LC_ALL=C, so the
+  // parse is pinned on every platform, not only on the one that runs `ps`.
+  it('reads a full date line, trailing newline included', () => {
+    const ms = parseDarwinProcessStartMs('Sun Dec 13 23:14:15 2026\n');
+    expect(ms).toBe(Date.parse('Sun Dec 13 23:14:15 2026'));
+    expect(ms).toBeGreaterThan(0);
+  });
+
+  it('reads a single-digit day, where ps pads the date with a second space', () => {
+    const ms = parseDarwinProcessStartMs('Mon Dec  7 09:05:01 2026\n');
+    expect(ms).toBe(Date.parse('Mon Dec  7 09:05:01 2026'));
+    expect(ms).toBeGreaterThan(0);
+  });
+
+  it('reports nothing for an empty or whitespace-only line (the pid is gone)', () => {
+    expect(parseDarwinProcessStartMs('')).toBeUndefined();
+    expect(parseDarwinProcessStartMs('\n')).toBeUndefined();
+    expect(parseDarwinProcessStartMs('   \n')).toBeUndefined();
+  });
+
+  it('reports nothing for text that is not a date', () => {
+    expect(parseDarwinProcessStartMs('ps: unknown process id\n')).toBeUndefined();
+    expect(parseDarwinProcessStartMs('not a date at all')).toBeUndefined();
   });
 });
