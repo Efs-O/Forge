@@ -242,6 +242,118 @@ describe('what a worker model costs', () => {
   });
 });
 
+/** The C2 card case: two engines that claim different cards. `gpus` lives on the
+ *  engine, because `modelSchema.ts` refuses it on a model entry, so the fixture
+ *  builds both engines and points the models at them; `mergeGroupsIntoModel`
+ *  folds each engine's cards onto its model, which is what the gate reads. */
+function cardConfig(): ForgeConfig {
+  return testConfig({
+    models: [
+      { name: 'primary' },
+      // A local load, the one case the pool refuses whatever the cards are.
+      { name: 'worker' },
+      // This chat's engine: the production pair.
+      {
+        name: 'strata',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8091/v1',
+        unload_path: 'N:/Strata/stop-strata.bat',
+        engine: 'prod-pair',
+      },
+      // Same origin as `strata`, so no second holder starts whatever the cards.
+      {
+        name: 'strata-twin-card',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8091/v1',
+        unload_path: 'N:/Strata/stop-strata-twin.bat',
+        engine: 'prod-pair',
+      },
+      // A different origin, on the 3060 alone: the case the pool allows.
+      {
+        name: 'strata-3060',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8092/v1',
+        unload_path: 'N:/Strata/stop-strata-3060.bat',
+        engine: 'coder-3060',
+      },
+      // A different origin that shares card 1 with the sender.
+      {
+        name: 'strata-shared',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8093/v1',
+        unload_path: 'N:/Strata/stop-strata-shared.bat',
+        engine: 'prod-and-3060',
+      },
+      // An engine that says nothing about cards, so it overlaps everything.
+      {
+        name: 'strata-silent',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8094/v1',
+        unload_path: 'N:/Strata/stop-strata-silent.bat',
+        engine: 'silent',
+      },
+    ] as ForgeConfig['models'],
+    engines: {
+      'prod-pair': { gpus: [0, 1] },
+      'coder-3060': { gpus: [2] },
+      'prod-and-3060': { gpus: [1, 2] },
+      silent: {},
+    },
+  } as Partial<ForgeConfig>);
+}
+
+describe('C2 cards: a second engine on cards of its own', () => {
+  const cfg = cardConfig();
+
+  it('lets a disjoint engine through, and refuses one that shares a card', () => {
+    expect(externalPrimaryConflict(cfg, 'strata', target(cfg, 'strata-3060'))).toBe(false);
+    expect(externalPrimaryConflict(cfg, 'strata', target(cfg, 'strata-shared'))).toBe(true);
+    // Same server process: allowed whatever the cards are.
+    expect(externalPrimaryConflict(cfg, 'strata', target(cfg, 'strata-twin-card'))).toBe(false);
+  });
+
+  it('refuses everything when either engine names no cards', () => {
+    // `gpusOverlap` reads a missing answer as "wants every card", the behaviour
+    // every config had before the field existed, so this fails closed.
+    expect(externalPrimaryConflict(cfg, 'strata', target(cfg, 'strata-silent'))).toBe(true);
+    expect(externalPrimaryConflict(cfg, 'strata-silent', target(cfg, 'strata-3060'))).toBe(true);
+  });
+
+  it('still shows the GPU card for an allowed disjoint engine, keyed to that model', () => {
+    // A8: the engine really does start, so the card must still be asked for — the
+    // gate letting the call through does not retire the card.
+    const decision = newChatApproval({
+      config: cfg,
+      requestedModel: 'strata-3060',
+      senderModel: 'strata',
+      conversationId: 'card-cards-1',
+    });
+    expect(decision.card).toBe(true);
+    if (!decision.card) throw new Error('expected a card');
+    expect(decision.approvalKey).toBe('delegate:strata-3060');
+    expect(decision.detail).toContain('GPU memory');
+  });
+
+  it('still refuses a local load whatever the cards are', () => {
+    // A local load with a live hold is refused by the pool itself, so the card
+    // comparison must not be able to wave it through.
+    expect(
+      newChatLoadRefusal({
+        config: cfg,
+        requestedModel: 'worker',
+        senderModel: 'strata',
+        pool: undefined,
+      }),
+    ).toBe(C2_REFUSAL);
+  });
+
+  function target(cfg: ForgeConfig, name: string) {
+    const found = handoffModelTarget(cfg, name);
+    if (!found) throw new Error(`fixture model missing: ${name}`);
+    return found;
+  }
+});
+
 describe('C2: the external-engine primary holds the GPU', () => {
   const cfg = config();
 
