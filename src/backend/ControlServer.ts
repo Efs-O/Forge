@@ -87,7 +87,17 @@ export interface EnsureResult {
   status: number;
   body:
     | { baseUrl: string; model: string; backend: 'llama.cpp' | 'ollama' | 'managed-external' }
-    | { error: string; candidates?: string[] };
+    | {
+        error: string;
+        candidates?: string[];
+        /**
+         * `POST /unload` only: will this refusal clear by itself? A chat turn or a
+         * server still serving a request does (retryable: true); an active `/ensure`
+         * hold does not until someone posts `/release` (retryable: false). Absent
+         * means unknown, and a caller must not retry on a guess.
+         */
+        retryable?: boolean;
+      };
 }
 
 export interface ControlStatus {

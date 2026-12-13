@@ -320,7 +320,10 @@ function validateUnloadRequest(
       ok: false,
       result: {
         status: 409,
-        body: { error: `"${model}" is in use by a chat turn — wait for it to end` },
+        body: {
+          error: `"${model}" is in use by a chat turn — wait for it to end`,
+          retryable: true,
+        },
       },
     };
   }
@@ -329,7 +332,12 @@ function validateUnloadRequest(
       ok: false,
       result: {
         status: 409,
-        body: { error: `"${model}" has active holds — POST /release them first` },
+        body: {
+          error: `"${model}" has active holds — POST /release them first`,
+          // A hold is somebody's explicit claim: it does not clear on its own, so
+          // waiting it out only burns the caller's time (BL-093 review).
+          retryable: false,
+        },
       },
     };
   }
@@ -363,11 +371,12 @@ export async function unloadModel(
   } catch (err) {
     // A server that answered 409 to the unload POST, or a model a turn took
     // while we were looking, are refusals to explain — not a crash to 500.
+    // Both clear by themselves, so the caller may wait them out (BL-093).
     if (err instanceof ExternalServerBusyError || err instanceof ExternalBusyError) {
-      return { status: 409, body: { error: errText(err) } };
+      return { status: 409, body: { error: errText(err), retryable: true } };
     }
     if (ctx.pool.isBusy(model)) {
-      return { status: 409, body: { error: errText(err) } };
+      return { status: 409, body: { error: errText(err), retryable: true } };
     }
     return { status: 500, body: { error: errText(err) } };
   }

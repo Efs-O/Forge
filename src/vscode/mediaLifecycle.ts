@@ -120,7 +120,16 @@ export function mediaLifecycleFor(
         'error' in result.body && typeof result.body.error === 'string'
           ? result.body.error
           : `the model control server answered ${result.status}`;
-      return { unloaded: false, error };
+      return {
+        unloaded: false,
+        // `POST /unload` marks which 409s clear by themselves. A chat turn or a
+        // server still serving a request does, and the GPU freeing path waits
+        // that out instead of refusing the render at once (BL-093); an active
+        // `/ensure` hold does not, and a 409 that names nothing is not retried
+        // on a guess.
+        busy: result.status === 409 && 'retryable' in result.body && result.body.retryable === true,
+        error,
+      };
     },
   };
 }

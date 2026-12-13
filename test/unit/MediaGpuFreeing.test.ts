@@ -181,3 +181,138 @@ describe('freeGpusForEngine: overlap selection', () => {
     ).rejects.toThrow(/media GPU free aborted/);
   });
 });
+
+/**
+ * BL-093: two chats on one managed model. The pool's busy counter is a per-model
+ * pin count with no conversation on it, so the calling chat's own skip hides the
+ * other chat's turn and the unload comes back 409. The engine's own answer is
+ * what says someone is still running, so it is waited out.
+ */
+describe('freeGpusForEngine: an engine that refuses the unload as busy', () => {
+  function engine(busyTimes: number, opts: { abortDuringWait?: boolean } = {}) {
+    let unloads = 0;
+    const waits: number[] = [];
+    return {
+      waits,
+      unloads: () => unloads,
+      lifecycle: {
+        loadedModels: (): readonly MediaLoadedModel[] => [{ name: 'strata', gpus: [2] }],
+        isBusy: () => false,
+        unloadModel: async () => {
+          unloads += 1;
+          return unloads <= busyTimes
+            ? {
+                unloaded: false,
+                busy: true,
+                error: 'Could not unload "strata": HTTP 409 — a request is still running on it',
+              }
+            : { unloaded: true };
+        },
+      } satisfies MediaModelLifecycle,
+      wait: async (ms: number): Promise<void> => {
+        waits.push(ms);
+        if (opts.abortDuringWait) throw new Error('aborted');
+      },
+    };
+  }
+
+  it('retries the unload once the engine is free, instead of refusing the render', async () => {
+    const fake = engine(1);
+    const result = await freeGpusForEngine([2], {
+      lifecycle: fake.lifecycle,
+      wait: fake.wait,
+      idlePollMs: 250,
+      idleWaitMs: 5_000,
+      log: () => {},
+    });
+    expect(result.unloaded).toEqual(['strata']);
+    expect(fake.unloads()).toBe(2);
+    expect(fake.waits).toEqual([250]);
+  });
+
+  it('refuses with the engine’s own reason when it never frees', async () => {
+    const fake = engine(10);
+    await expect(
+      freeGpusForEngine([2], {
+        lifecycle: fake.lifecycle,
+        wait: fake.wait,
+        idlePollMs: 1,
+        idleWaitMs: 0,
+        log: () => {},
+      }),
+    ).rejects.toThrow(/would not unload after 0s of waiting.*a request is still running on it/s);
+    expect(fake.unloads()).toBe(1);
+  });
+
+  it('does not retry an error that is not a busy refusal', async () => {
+    let unloads = 0;
+    await expect(
+      freeGpusForEngine([2], {
+        lifecycle: {
+          loadedModels: (): readonly MediaLoadedModel[] => [{ name: 'strata', gpus: [2] }],
+          isBusy: () => false,
+          unloadModel: async () => {
+            unloads += 1;
+            return { unloaded: false, error: 'no model control server in this window' };
+          },
+        } satisfies MediaModelLifecycle,
+        wait: neverWaits,
+        log: () => {},
+      }),
+    ).rejects.toThrow(/Could not unload "strata".*no model control server/);
+    expect(unloads).toBe(1);
+  });
+
+  it('reports the abort, not a busy refusal, when the turn is cancelled while waiting', async () => {
+    const fake = engine(10, { abortDuringWait: true });
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      freeGpusForEngine(
+        [2],
+        {
+          lifecycle: fake.lifecycle,
+          wait: fake.wait,
+          idlePollMs: 250,
+          idleWaitMs: 5_000,
+          log: () => {},
+        },
+        controller.signal,
+      ),
+    ).rejects.toThrow(/media GPU free aborted/);
+    // The abort is checked before the unload, so a cancelled turn never asks the
+    // engine to unload anything.
+    expect(fake.unloads()).toBe(0);
+  });
+
+  it('names the abort, not the busy refusal, when the cancel lands during the retry wait', async () => {
+    let unloads = 0;
+    const controller = new AbortController();
+    await expect(
+      freeGpusForEngine(
+        [2],
+        {
+          lifecycle: {
+            loadedModels: (): readonly MediaLoadedModel[] => [{ name: 'strata', gpus: [2] }],
+            isBusy: () => false,
+            unloadModel: async () => {
+              unloads += 1;
+              return { unloaded: false, busy: true, error: 'a request is still running on it' };
+            },
+          } satisfies MediaModelLifecycle,
+          // The cancel lands while the loop sleeps, so the wait throws: the
+          // message must name the cancelled turn, not the engine.
+          wait: async () => {
+            controller.abort();
+            throw new Error('sleep interrupted');
+          },
+          idlePollMs: 250,
+          idleWaitMs: 5_000,
+          log: () => {},
+        },
+        controller.signal,
+      ),
+    ).rejects.toThrow(/media GPU free aborted/);
+    expect(unloads).toBe(1);
+  });
+});

@@ -197,3 +197,59 @@ describe('mediaLifecycleFor: what a media render may free', () => {
     expect(pinned.isBusy('strata')).toBe(false);
   });
 });
+
+/**
+ * BL-093: two chats on one managed model. The unload comes back 409, and the
+ * GPU freeing path can only wait that out if the answer says the refusal clears
+ * by itself — `POST /unload` marks it, and this seam passes the mark through.
+ */
+describe('unloadModel: which refusals the GPU freeing path may wait out', () => {
+  function withUnloadAnswer(status: number, body: Record<string, unknown>, controlServer = true) {
+    const server = { unloadModel: async () => ({ status, body }) };
+    type ServerGetter = Parameters<typeof mediaLifecycleFor>[1];
+    return mediaLifecycleFor(
+      { loadedModelNames: () => [], isBusy: () => false } as unknown as IBackendPool,
+      (() => (controlServer ? server : undefined)) as unknown as ServerGetter,
+      () => config,
+    );
+  }
+
+  it('marks a retryable busy refusal so the render waits it out', async () => {
+    const result = await withUnloadAnswer(409, {
+      error: 'Could not unload "strata": HTTP 409 — a request is still running on it',
+      retryable: true,
+    }).unloadModel('strata');
+    expect(result.unloaded).toBe(false);
+    expect(result.busy).toBe(true);
+    expect(result.error).toContain('still running on it');
+  });
+
+  it('does not mark an /ensure hold, which no waiting clears', async () => {
+    const result = await withUnloadAnswer(409, {
+      error: '"strata" has active holds — POST /release them first',
+      retryable: false,
+    }).unloadModel('strata');
+    expect(result.busy).toBe(false);
+    expect(result.error).toContain('active holds');
+  });
+
+  it('does not guess on a 409 that names no reason', async () => {
+    const result = await withUnloadAnswer(409, { error: '"strata" is in use' }).unloadModel(
+      'strata',
+    );
+    expect(result.busy).toBe(false);
+  });
+
+  it('reports a successful unload', async () => {
+    const result = await withUnloadAnswer(200, { unloaded: true }).unloadModel('strata');
+    expect(result).toEqual({ unloaded: true });
+  });
+
+  it('reports the missing control server as a plain failure', async () => {
+    const result = await withUnloadAnswer(200, { unloaded: true }, false).unloadModel('strata');
+    expect(result.unloaded).toBe(false);
+    // Only the 409 path answers the retry question; this one never asked it.
+    expect(result.busy).toBeUndefined();
+    expect(result.error).toContain('no model control server');
+  });
+});
