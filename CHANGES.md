@@ -1,5 +1,97 @@
 # Forge — Recent Changes
 
+## 0.17.272
+
+**Fixed.** A busy model unload that gave up at once. Two chats can share one
+managed model, and the pool's busy counter is a per-model pin count with no
+conversation on it, so a render that needed the GPU skipped the idle wait when the
+model to free was its own chat's, and asked the engine to unload exactly once: the
+other chat's turn answered 409 and the render failed immediately with "the engine
+says a request is still running on it", when waiting a few seconds would have freed
+the card. The engine's refusal now says which refusals clear by themselves — a chat
+turn or a request still being served does, an active hold does not until somebody
+releases it — and a refusal that names nothing is never retried on a guess. Only a
+clearing refusal is retried, against one deadline per model, so a render never
+spends more than the documented idle wait on one model, and a cancelled turn neither
+asks for the unload nor blames another chat.
+
+**Fixed.** A left-behind remote media job that read as alive forever. The ledger
+sweep asked only whether the recorded process id was still running. Windows
+recycles ids, and after a reboot — the ordinary way a window dies and the machine
+comes back — that id belongs to an unrelated live process, so a `queued` or
+`running` job was never failed: its folder and files stayed, and a laptop's poller
+waited past the timeout. Each job record now carries the owner's process start time
+beside its id, both halves from one read of the operating system, and the sweep
+checks the pair. A record from before the pair existed counts as alive, so an
+unprovable death never calls a live job lost, and a dead id is still caught because
+the id check runs first.
+
+**Fixed.** A second window on the same folder was invisible to the running-chat
+cap. Peer discovery drops any window whose folder equals this window's — correct for
+the chat-list tool, since two windows on one folder share one chat store — but the
+cap reused that same filtered list, and the demand flags are per-window. A chat the
+other window was holding between model calls, running a tool or parked on an
+approval card, appeared in neither window's list, so a new chat could get past the
+cap onto an engine that was already loaded. The drop now happens only for the
+callers that address chats; counting keeps same-folder peers, and a record both
+windows report is still charged once.
+
+**Fixed.** Two races in the desktop driver's transport. When the child process was
+gone by the time the start await resumed, writing through an optional chain on its
+stdin was a silent no-op, and the call sat out the whole request timeout reporting a
+timeout instead of the exit that had killed the driver. Sending now binds the stream,
+refuses at once with the captured exit reason, and writes through it. A dispose
+during a start in flight saw nothing, killed nothing and returned, leaving a live
+child that no later call could reach: start now checks for disposal before the
+fallback spawn and again once the spawn resolves, killing the child it just started
+instead of adopting it.
+
+**Fixed.** Supplied lyrics over the engine's character ceiling. The resolver trimmed
+the text, reported that the last characters were cut, and returned the caller's own
+file path — so the engine read the user's file verbatim and sang the words the run
+notes said had been removed. Over the ceiling the cut text is now written into the
+run's own input folder and that path goes to the job; the user's file is never
+rewritten, and the notes name both paths.
+
+**Fixed.** `rm -rf ../..` and every longer chain of parents now refuses outright.
+The catastrophic-delete rule's boundary was the folder the command runs in and the
+one above it, so a grandparent earned only an approval card, and in the modes where
+nobody answers a card that meant a plain run. A grandparent is strictly wider than a
+parent — it takes the workspace's parent and every sibling folder under it — so a
+pure chain of parents is refused at any depth, directly and after each trailing
+wildcard is stripped. Named targets keep the ordinary card: `../build/*`,
+`..hidden/*` and `...` are untouched.
+
+**Fixed.** The music fingerprint helper estimated keys other than C and F sharp as
+the mirror of the real one, because its chroma row was shifted the wrong way; it now
+aligns the tonic to index 0, and rejects zero-duration and silent inputs instead of
+dividing by nothing. `generate_music`'s `denoise` bound is now `(0, 1]` in all three
+places that state it — schema, guard and engine script — where 0 had been accepted
+and meant different things in different modes. A range that mixes an exclusive and
+an inclusive bound now renders both halves. The advertised tool schema grows by 13
+characters, to 77,686 of its 78,000 budget.
+
+**Changed.** The music-track skill's delivery section no longer promises the finished
+track was queued to the remote chat. That only happens when the chat that ran the
+tool is bound to the user's remote chat; a worker chat is usually unbound, and its
+auto-delivery went nowhere while the skill told it the track had arrived. The wording
+names the condition and tells an unbound chat to send the file itself.
+
+**Changed.** The shipped pipeline skill's Stage 4 and Stage 5 now require running
+every secondary language's test suite the diff touches, verifying exact boundary
+tests (N and N+1, 0 versus above 0) and that bounds agree across layers, and
+reviewing the core logic and math of any promoted scratch or ported code.
+
+**Changed.** Three shared skill bodies — the pipeline, local-agents and
+board-protocol documents — were each checked in twice, byte identical, once for CLI
+agents and once for Forge's own chats, so every edit had to be made twice and the
+only guard against drift was a parity test. There is now one copy, under each skill's
+references folder, and the installer merges it into the installed CLI skill folder so
+a CLI agent still finds the body its own instructions point at. A name clash between
+the two trees reports an error and leaves an existing install byte for byte. Because
+the pairs were identical, the install hash is unchanged and existing installs read as
+unchanged on upgrade.
+
 ## 0.17.271
 
 **Added.** `generate_music` gains the music edit modes. With a starting audio file the tool can now continue a track past its end — inpainting fills the masked tail, which is how a two-minute sketch becomes a five-minute piece without re-rolling the opening — or re-render it audio-to-audio with a denoise amount that decides how much of the original survives. Both modes keep the source out of the way afterwards. A tone stage adds a gentle bright or warm tilt after decoding, and a label field names the output files after the track instead of `track.*`. All six additions are optional; absent, every run behaves byte-for-byte as before.
