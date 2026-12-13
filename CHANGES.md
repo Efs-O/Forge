@@ -1,5 +1,24 @@
 # Forge — Recent Changes
 
+## 0.17.273
+
+**Fixed.** A read of Forge's own files that was refused as if it wrote them.
+Searching with a pattern whose text ends in a closing paren —
+`rg -o "(a-b)" ~/.forge/sessions`, `grep -c "foo(bar)" ~/.forge/policy.yaml` —
+asked for approval instead of just running. The shell parser drops the quotes
+before the read-only check ever sees the command, so `"(a-b)"` arrived as
+`(a-b)` and looked like the end of a `$( … )` command substitution; everything
+after that paren was then judged as its own command, and the folder you were
+reading turned into the file it would write. The check now asks the command text
+itself whether anything there could be closing: a `$( … )` anywhere, or a paren
+that sits outside every quote and after no backslash. Quoted patterns stay reads,
+while a write that really does follow a substitution, a process substitution
+`<( … )` or `>( … )`, or a `case` pattern is still refused — including the case
+where the same command rewrites a shell script and then runs it. A command with
+an unclosed quote answers on the safe side too. This only ever refuses more,
+never fewer, so the worst case is one extra approval card on a command that
+mixes an unquoted paren with a read of Forge's own files.
+
 ## 0.17.272
 
 **Fixed.** A busy model unload that gave up at once. Two chats can share one
