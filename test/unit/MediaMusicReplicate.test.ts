@@ -866,13 +866,33 @@ describe('mediaLyrics: the text is copied, not rewritten', () => {
       path.join(root, 'words-ws.txt'),
       '  One two three, four five six.\n\n',
     );
-    const resolved = await resolveSuppliedLyrics(file, 'user');
+    const resolved = await resolveSuppliedLyrics(file, 'user', root);
     expect(resolved.text).toBe('  One two three, four five six.\n\n');
+    expect(resolved.path).toBe(file); // nothing was cut, so the user's file is the path
+    expect(resolved.reports).toEqual([]);
   });
 
   it('refuses lyrics that are only whitespace', async () => {
     const file = await writeFileFixture(path.join(root, 'blank.txt'), '  \n');
-    await expect(resolveSuppliedLyrics(file, 'user')).rejects.toThrow(/is empty/);
+    await expect(resolveSuppliedLyrics(file, 'user', root)).rejects.toThrow(/is empty/);
+  });
+
+  it('writes the cut text out when supplied lyrics are over the ceiling', async () => {
+    const file = await writeFileFixture(
+      path.join(root, 'long-lyrics.txt'),
+      `${'A'.repeat(4_096)}BBBB`,
+    );
+    const inputDir = path.join(root, 'run-input');
+    await fs.mkdir(inputDir, { recursive: true });
+    const resolved = await resolveSuppliedLyrics(file, 'user', inputDir);
+    // The worker reads inputs.lyrics_path verbatim, so the cut has to be a file
+    // (BL-094): the report says the tail was cut, and the engine must not get it.
+    expect(resolved.path).toBe(path.join(inputDir, 'lyrics.trimmed.txt'));
+    expect(resolved.text).toBe('A'.repeat(4_096));
+    expect(await fs.readFile(resolved.path, 'utf8')).toBe('A'.repeat(4_096));
+    expect(await fs.readFile(file, 'utf8')).toBe(`${'A'.repeat(4_096)}BBBB`);
+    expect(resolved.reports[0]).toContain('the last 4 were cut');
+    expect(resolved.reports[1]).toContain('was left unchanged');
   });
 
   it('cuts an over-limit lyric text and says how much was cut', async () => {

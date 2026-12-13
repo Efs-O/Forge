@@ -78,11 +78,15 @@ export interface MediaLyricsResolution {
 /**
  * `lyrics: user` and `lyrics: agent` both arrive as a file the model already
  * wrote — the user's own words, or words the agent wrote and the user approved.
- * The tool never rewrites them beyond the engine's 4096-character ceiling.
+ * The tool never rewrites them beyond the engine's 4096-character ceiling, and a
+ * cut that happens is written out, because the worker reads `inputs.lyrics_path`
+ * verbatim: returning the original file after reporting a cut would sing the
+ * words the run notes say were removed (BL-094).
  */
 export async function resolveSuppliedLyrics(
   lyricsPath: string,
   source: string,
+  inputDir: string,
 ): Promise<MediaLyricsResolution> {
   const text = await readTextFile(
     lyricsPath,
@@ -97,11 +101,28 @@ export async function resolveSuppliedLyrics(
     );
   }
   const trimmed = trimTo(text, ACE_LYRICS_LIMIT_CHARS, 'Lyrics');
+  if (!trimmed.report) {
+    return {
+      path: lyricsPath,
+      text: trimmed.text,
+      source: `the ${source}'s own words, read unchanged from "${lyricsPath}"`,
+      reports: [],
+    };
+  }
+  // The cut copy goes in this run's input folder; the user's own file is never
+  // rewritten, and the run notes name both paths.
+  const target = path.join(inputDir, 'lyrics.trimmed.txt');
+  await writeFileAtomic(target, trimmed.text);
   return {
-    path: lyricsPath,
+    path: target,
     text: trimmed.text,
-    source: `the ${source}'s own words, read unchanged from "${lyricsPath}"`,
-    reports: trimmed.report ? [trimmed.report] : [],
+    source:
+      `the ${source}'s own words, read from "${lyricsPath}" and cut to the engine's ` +
+      `${ACE_LYRICS_LIMIT_CHARS}-character ceiling`,
+    reports: [
+      trimmed.report,
+      `The cut text was written to "${target}"; "${lyricsPath}" was left unchanged.`,
+    ],
   };
 }
 

@@ -256,6 +256,7 @@ async function resolveRenderStageLyrics(
   return await resolveSuppliedLyrics(
     requireMusicField(plan.lyricsPathResolved, 'lyrics_path'),
     lyricsMode,
+    plan.folders.inputDir,
   );
 }
 
@@ -501,6 +502,7 @@ export async function startMusicDirectStage(
       : await resolveSuppliedLyrics(
           requireMusicField(lyricsPathResolved, 'lyrics_path'),
           parsed.lyricsMode,
+          folders.inputDir,
         );
   const reports = lyrics
     ? [...lyrics.reports, `Lyrics: ${lyrics.source}`]
