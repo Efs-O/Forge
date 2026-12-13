@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from pathlib import Path
@@ -25,6 +26,45 @@ _FIELD_PATTERNS = {
     "instruments": re.compile(r"\binstruments?\s*[:=\-]?\s*([^\r\n]+)", re.I),
     "structure": re.compile(r"\bstructure\s*[:=\-]?\s*([^\r\n]+)", re.I),
 }
+# The analyzer prints its result as one Python dict repr line ('mood': ['Intense',
+# ...]); the regexes above were written for "Key: A minor" prose and slice the
+# repr from its first quote, which is the `fields.*` fragment bug. These aliases
+# read the parsed dict instead; the regexes stay as the fallback for prose text.
+_FIELD_KEY_ALIASES = {
+    "tempo_bpm": ("tempo_bpm", "tempo_bpm_estimate", "tempo", "bpm"),
+    "key": ("key", "key_estimate"),
+    "mood": ("mood",),
+    "instruments": ("instruments", "instrument"),
+    "structure": ("structure",),
+}
+
+
+def _parsed_dict_line(raw_text: str) -> dict[str, Any] | None:
+    """Parse the analyzer's dict-repr line with `ast.literal_eval`, so a field
+    value is the value itself and never a slice of the repr starting at its quote."""
+    for line in raw_text.splitlines():
+        candidate = line.strip()
+        if not candidate.startswith("{"):
+            continue
+        try:
+            value = ast.literal_eval(candidate)
+        except (ValueError, SyntaxError):
+            continue
+        if isinstance(value, dict):
+            return value
+    return None
+
+
+def _field_value(value: Any) -> Any:
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, (list, tuple)):
+        return ", ".join(str(item) for item in value)
+    if isinstance(value, dict):
+        return "; ".join(f"{key}: {item}" for key, item in value.items())
+    return str(value)
 
 
 def _analyzer_settings(job: dict[str, Any]) -> dict[str, Any]:
@@ -64,6 +104,25 @@ def _extract_fields(raw_text: str, records: list[Any]) -> dict[str, Any]:
             value = record.get(key)
             if value is not None:
                 fields[key] = value
+    parsed = _parsed_dict_line(raw_text)
+    if parsed is not None:
+        lowered = {str(key).lower(): value for key, value in parsed.items()}
+        for name, aliases in _FIELD_KEY_ALIASES.items():
+            if name in fields:
+                continue
+            for alias in aliases:
+                if alias not in lowered:
+                    continue
+                value = _field_value(lowered[alias])
+                if name == "tempo_bpm" and isinstance(value, str):
+                    try:
+                        value = float(value)
+                    except ValueError:
+                        continue
+                    if value.is_integer():
+                        value = int(value)
+                fields[name] = value
+                break
     for name, pattern in _FIELD_PATTERNS.items():
         if name in fields:
             continue

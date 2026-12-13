@@ -87,10 +87,16 @@ describe('media tool schemas: strict, structured, no blob argument', () => {
     expect(Object.keys(properties).sort()).toEqual([
       'analyze',
       'bpm',
+      'denoise',
       'engine',
+      'eq',
+      'init_audio_path',
       'key',
+      'label',
       'lyrics',
       'lyrics_path',
+      'mask_end_seconds',
+      'mask_start_seconds',
       'replicate',
       'seconds',
       'seed',
@@ -104,6 +110,14 @@ describe('media tool schemas: strict, structured, no blob argument', () => {
     expect(properties.bpm.minimum).toBe(30);
     expect(properties.bpm.maximum).toBe(300);
     expect(properties.time_signature.enum).toEqual(['2', '3', '4', '6']);
+    // The SA3 edit fields: label bounds the stem, denoise stays in 0-1, the
+    // mask bounds cannot go negative, and eq is a two-value enum (absent = off).
+    expect(properties.label.maxLength).toBe(80);
+    expect(properties.denoise.minimum).toBe(0);
+    expect(properties.denoise.maximum).toBe(1);
+    expect(properties.mask_start_seconds.minimum).toBe(0);
+    expect(properties.mask_end_seconds.minimum).toBe(0);
+    expect(properties.eq.enum).toEqual(['bright', 'warm']);
     for (const [name, spec] of Object.entries(properties)) {
       expect(['object', 'array'], `${name} is a blob`).not.toContain(spec.type);
     }

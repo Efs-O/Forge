@@ -654,3 +654,269 @@ describe('generate_music: a call that fails setup leaves no run folder behind', 
     expect(text).toContain('source-audio.mp3');
   });
 });
+
+describe('generate_music: the seed reaches the job file', () => {
+  it('writes a sent seed into job.json so the render is reproducible', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    await tool.handler(
+      { lyrics: 'none', style: 'Ambient bed.', seed: 42, analyze: false },
+      CONTEXT,
+    );
+    const job = await jobOf(starts, 0);
+    expect(job.seed).toBe(42);
+  });
+
+  it('carries a seed through ACE-Step too, where the adapter picks it when absent', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    const lyricsPath = path.join(root, 'seed-lyrics.txt');
+    await fs.writeFile(lyricsPath, 'Words for the seed run.', 'utf8');
+    await tool.handler(
+      { lyrics: 'user', lyrics_path: lyricsPath, style: 'Folk.', seed: 7 },
+      CONTEXT,
+    );
+    const job = await jobOf(starts, 0);
+    expect(job.engine).toBe('ace_step');
+    expect(job.seed).toBe(7);
+  });
+});
+
+describe('generate_music: the label names the output files', () => {
+  it('writes the label into job.json and names the labeled track in the result', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    const text = (await tool.handler(
+      { lyrics: 'none', style: 'Ambient bed.', analyze: false, label: 'demo-take_2' },
+      CONTEXT,
+    )) as string;
+    const job = await jobOf(starts, 0);
+    expect(job.label).toBe('demo-take_2');
+    expect(text).toContain('demo-take_2.mp3');
+    expect(text).not.toContain('track.mp3');
+  });
+
+  it('refuses a label that would escape the run folder, before any folder exists', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    await expect(
+      tool.handler(
+        { lyrics: 'none', style: 'Ambient bed.', analyze: false, label: '../escape' },
+        CONTEXT,
+      ),
+    ).rejects.toThrow(/label/);
+    expect(starts).toHaveLength(0);
+    expect(await musicRunFolders()).toEqual([]);
+  });
+});
+
+describe('generate_music: the Stable Audio 3 edit modes', () => {
+  it('writes resolved mask bounds for a continuation and no denoise override', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const source = path.join(root, 'edit-source.mp3');
+    await fs.writeFile(source, 'fake source bytes', 'utf8');
+    const { tool } = toolFor(media, root, starts, undefined, undefined, {
+      probeDuration: async () => 210,
+    });
+    const text = (await tool.handler(
+      {
+        lyrics: 'none',
+        style: 'Continue the bed.',
+        analyze: false,
+        init_audio_path: source,
+        mask_start_seconds: 100,
+        mask_end_seconds: 180,
+      },
+      CONTEXT,
+    )) as string;
+    const job = await jobOf(starts, 0);
+    const inputs = job.inputs as Record<string, unknown>;
+    expect(String(inputs.init_audio_path)).toContain('init-audio.mp3');
+    expect(inputs.mask_start_seconds).toBe(100);
+    expect(inputs.mask_end_seconds).toBe(180);
+    // Audio-to-audio is the only mode that overrides denoise; a continuation
+    // keeps the block default of 1.
+    expect((job.music as Record<string, unknown>).denoise).toBe(1);
+    expect(text).toContain('continuation of the region 100-180 s');
+  });
+
+  it('defaults the continuation region to the source length and the requested track end', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const source = path.join(root, 'edit-source.mp3');
+    await fs.writeFile(source, 'fake source bytes', 'utf8');
+    const { tool } = toolFor(media, root, starts, undefined, undefined, {
+      probeDuration: async () => 210,
+    });
+    // No mask bounds: the region starts at the source's own length and runs to
+    // the requested track length, so the continuation grows past the source.
+    await tool.handler(
+      {
+        lyrics: 'none',
+        style: 'Continue the bed.',
+        analyze: false,
+        init_audio_path: source,
+        seconds: 300,
+      },
+      CONTEXT,
+    );
+    const job = await jobOf(starts, 0);
+    const inputs = job.inputs as Record<string, unknown>;
+    expect(inputs.mask_start_seconds).toBe(210);
+    expect(inputs.mask_end_seconds).toBe(300);
+  });
+
+  it('refuses a defaulted region that cannot end after it starts', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const source = path.join(root, 'edit-source.mp3');
+    await fs.writeFile(source, 'fake source bytes', 'utf8');
+    const { tool } = toolFor(media, root, starts, undefined, undefined, {
+      probeDuration: async () => 210,
+    });
+    // No seconds given: the track length falls back to the configured default,
+    // below the source's length, so the region would run backwards.
+    await expect(
+      tool.handler(
+        {
+          lyrics: 'none',
+          style: 'Continue the bed.',
+          analyze: false,
+          init_audio_path: source,
+        },
+        CONTEXT,
+      ),
+    ).rejects.toThrow(/must end after it starts/);
+    expect(starts).toHaveLength(0);
+    expect(await musicRunFolders()).toEqual([]);
+  });
+
+  it('omits the mask bounds for audio-to-audio and carries the denoise', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const source = path.join(root, 'edit-source.mp3');
+    await fs.writeFile(source, 'fake source bytes', 'utf8');
+    const { tool } = toolFor(media, root, starts);
+    const text = (await tool.handler(
+      {
+        lyrics: 'none',
+        style: 'Vary the bed.',
+        analyze: false,
+        init_audio_path: source,
+        denoise: 0.8,
+      },
+      CONTEXT,
+    )) as string;
+    const job = await jobOf(starts, 0);
+    const inputs = job.inputs as Record<string, unknown>;
+    expect(String(inputs.init_audio_path)).toContain('init-audio.mp3');
+    expect(inputs.mask_start_seconds).toBeUndefined();
+    expect(inputs.mask_end_seconds).toBeUndefined();
+    expect((job.music as Record<string, unknown>).denoise).toBe(0.8);
+    expect(text).toContain('whole-track variation (audio-to-audio) at denoise 0.8');
+  });
+
+  it('writes the eq into the music block, and omits it when absent', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    await tool.handler(
+      { lyrics: 'none', style: 'Ambient bed.', analyze: false, eq: 'bright' },
+      CONTEXT,
+    );
+    const job = await jobOf(starts, 0);
+    expect((job.music as Record<string, unknown>).eq).toBe('bright');
+  });
+
+  it('refuses the ambiguous and misrouted edit combinations before any folder', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    const source = path.join(root, 'edit-source.mp3');
+    await fs.writeFile(source, 'fake source bytes', 'utf8');
+    // Mask bounds without an edit source.
+    await expect(
+      tool.handler(
+        {
+          lyrics: 'none',
+          style: 'Ambient bed.',
+          analyze: false,
+          mask_start_seconds: 10,
+          mask_end_seconds: 20,
+        },
+        CONTEXT,
+      ),
+    ).rejects.toThrow(/need init_audio_path/);
+    // The two edit arguments together: the mode is ambiguous.
+    await expect(
+      tool.handler(
+        {
+          lyrics: 'none',
+          style: 'Ambient bed.',
+          analyze: false,
+          init_audio_path: source,
+          mask_start_seconds: 10,
+          mask_end_seconds: 20,
+          denoise: 0.8,
+        },
+        CONTEXT,
+      ),
+    ).rejects.toThrow(/ambiguous/);
+    // An edit on ACE-Step, which cannot edit.
+    const lyricsPath = path.join(root, 'edit-lyrics.txt');
+    await fs.writeFile(lyricsPath, 'Words.', 'utf8');
+    await expect(
+      tool.handler(
+        {
+          lyrics: 'user',
+          lyrics_path: lyricsPath,
+          style: 'Folk.',
+          engine: 'ace_step',
+          init_audio_path: source,
+        },
+        CONTEXT,
+      ),
+    ).rejects.toThrow(/cannot edit audio/);
+    expect(starts).toHaveLength(0);
+    expect(await musicRunFolders()).toEqual([]);
+  });
+});
+
+describe('generate_music: the analysis-stage wording names the stage', () => {
+  it('labels the returned execution as the analysis stage when analyze runs', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const source = path.join(root, 'analysis-wording.mp3');
+    await fs.writeFile(source, 'fake mp3 bytes', 'utf8');
+    const { tool } = toolFor(media, root, starts, undefined, undefined, {
+      probeDuration: async () => 210,
+    });
+    const text = (await tool.handler(
+      { lyrics: 'none', style: 'Ambient bed.', source_audio_path: source },
+      CONTEXT,
+    )) as string;
+    expect(text).toContain('analysis stage started');
+    expect(text).toContain('is the ANALYSIS stage');
+    expect(text).toContain('its exit does not mean the track is ready');
+    // The track landing is still named, with the labeled or default file name.
+    expect(text).toContain('track.mp3');
+  });
+
+  it('does not call a plain render the analysis stage', async () => {
+    const media = await configuredMedia();
+    const starts: Started[] = [];
+    const { tool } = toolFor(media, root, starts);
+    const text = (await tool.handler(
+      { lyrics: 'none', style: 'Ambient bed.', analyze: false },
+      CONTEXT,
+    )) as string;
+    expect(text).toContain('render started');
+    expect(text).not.toContain('ANALYSIS stage');
+    expect(text).not.toContain('analysis stage started');
+  });
+});

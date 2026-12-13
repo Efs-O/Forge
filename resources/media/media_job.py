@@ -43,6 +43,7 @@ _JOB_KEYS = {
     "music",
     "ace",
     "analyzer",
+    "label",
 }
 _ENGINE_KIND = {
     "ltx25": "video",
@@ -52,6 +53,9 @@ _ENGINE_KIND = {
     "flamingo_dlt": "music",
 }
 _RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+# The output-label rule (`generateMusicTool.ts` enforces it before a run folder
+# exists; this re-check is defense-in-depth after they do).
+_LABEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 
 
 def _mapping(value: Any, name: str) -> dict[str, Any]:
@@ -147,6 +151,13 @@ def validate_job(value: Any) -> dict[str, Any]:
         or any(not isinstance(report, str) for report in job["tool_reports"])
     ):
         raise MediaJobError("Job field tool_reports must be an array of strings.")
+    if "label" in job:
+        label = _string(job["label"], "label")
+        if not _LABEL.fullmatch(label):
+            raise MediaJobError(
+                "Job field label must start with a letter or digit and then contain only "
+                f"letters, digits, '_', '.' or '-'; got {label!r}."
+            )
     if "seconds" in job:
         _positive_number(job["seconds"], "seconds")
     if "seed" in job:
@@ -403,6 +414,50 @@ def _adapter(job: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def _apply_label(job: dict[str, Any], output_files: list[Any]) -> list[str]:
+    """Rename the adapter's `track.*` outputs to the requested label, centrally
+    and before validation and manifest construction, so the manifest names files
+    that exist. Runs for every music engine (Stable Audio 3 and ACE-Step both
+    land `track.flac`/`track.mp3`); an absent label leaves the names untouched."""
+    if "label" not in job:
+        return [_absolute_path_str(item) for item in output_files]
+    label = _string(job["label"], "label")
+    if not _LABEL.fullmatch(label):
+        raise MediaJobError(
+            "Job field label must start with a letter or digit and then contain only "
+            f"letters, digits, '_', '.' or '-'; got {label!r}."
+        )
+    renamed: list[str] = []
+    renamed_any = False
+    for item in output_files:
+        path = _absolute_path(item, "output_files[]")
+        if path.stem != "track":
+            renamed.append(str(path))
+            continue
+        destination = path.with_name(f"{label}{path.suffix}")
+        if destination == path:
+            # label "track" renames nothing: the file already carries that
+            # name, and the overwrite guard must not trip on the file itself.
+            renamed.append(str(path))
+            renamed_any = True
+            continue
+        if destination.exists():
+            raise MediaJobError(f"Refusing to overwrite existing labeled output: {destination}")
+        path.rename(destination)
+        renamed.append(str(destination))
+        renamed_any = True
+    if output_files and not renamed_any:
+        raise MediaJobError(
+            f"Job field label {label!r} was requested, but the adapter produced no "
+            "track.* output to rename."
+        )
+    return renamed
+
+
+def _absolute_path_str(item: Any) -> str:
+    return str(_absolute_path(item, "output_files[]"))
+
+
 def run_job(job: dict[str, Any]) -> Path:
     """Run a validated adapter and atomically write its manifest after validation."""
     job = validate_job(job)
@@ -421,6 +476,7 @@ def run_job(job: dict[str, Any]) -> Path:
         raise MediaJobError(f"Adapter {job['engine']!r} returned an invalid validation_inputs list.")
     if not output_files and not validation_inputs:
         raise MediaJobError(f"Adapter {job['engine']!r} produced no media files to validate.")
+    output_files = _apply_label(job, output_files)
     validations = []
     for item in output_files:
         path = _absolute_path(item, "output_files[]")
@@ -496,14 +552,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("job", type=Path, help="absolute path to the validated job JSON")
     args = parser.parse_args(argv)
     try:
-        manifest = run_job(load_job(args.job))
+        job = load_job(args.job)
+        manifest = run_job(job)
     except MediaJobError as exc:
         print(f"Media job failed: {exc}", file=sys.stderr)
         return 1
     except Exception as exc:  # surfaced with a traceback for adapter defects
         print(f"Media adapter failed unexpectedly: {type(exc).__name__}: {exc}", file=sys.stderr)
         raise
-    print(f"Media job completed. Manifest: {manifest}")
+    if job["engine"] == "flamingo_dlt":
+        # The analysis stage is not the track: its manifest is moved aside to
+        # `analysis-manifest.json` when the render stage starts, so claiming a
+        # finished media job here read as a false completion (FORGE_TOOL_BUGS).
+        print(
+            f"Analysis stage completed. Manifest: {manifest} "
+            "(the render stage starts next; this record is kept as analysis-manifest.json)."
+        )
+    else:
+        print(f"Media job completed. Manifest: {manifest}")
     return 0
 
 

@@ -19,12 +19,7 @@ import {
   COMFYUI_STARTUP_TIMEOUT_SECONDS,
   comfyUiBlock,
 } from './mediaJobFile';
-import {
-  MUSIC_DEFINITION,
-  MUSIC_PROMPT_ARGUMENT_LIMIT,
-  MUSIC_TOOL_NAME,
-  withMusicEngineEnum,
-} from './generateMusicSchema';
+import { MUSIC_DEFINITION, MUSIC_TOOL_NAME, withMusicEngineEnum } from './generateMusicSchema';
 import {
   isFileQuiet,
   prepareRunFolders,
@@ -32,11 +27,9 @@ import {
   type MediaRunFolders,
 } from './mediaRun';
 import { copyRunInputFile, isSupportedMusicAudioPath } from './mediaInputFiles';
-import { enumArg, pathArg, textArg } from './mediaArgs';
-import { optionalBooleanArg, optionalNumberArg } from '../toolArgs';
 import {
-  normaliseMusicKeyArg,
-  refuseInvalidMusicRequest,
+  parseMusicArgs,
+  refuseInvalidMusicEditRequest,
   refuseOverlongAceStyle,
 } from './generateMusicGuards';
 import { replicateModeResult, replicateSourceNote } from './mediaLyrics';
@@ -79,59 +72,6 @@ function kindLabel(lyricsMode: string): string {
   return lyricsMode === 'none'
     ? 'stable_audio (Stable Audio 3 post-trained)'
     : 'ace_step (ACE-Step 1.5)';
-}
-
-function parseMusicArgs(args: Record<string, unknown>, media: MediaConfig): ParsedMusicArgs {
-  const lyricsMode = enumArg(
-    args,
-    'lyrics',
-    MUSIC_TOOL_NAME,
-    ['user', 'agent', 'analysis', 'none'],
-    { required: true },
-  );
-  const style = textArg(args, 'style', MUSIC_TOOL_NAME, MUSIC_PROMPT_ARGUMENT_LIMIT);
-  const lyricsPathArg = pathArg(args, 'lyrics_path', MUSIC_TOOL_NAME);
-  const sourceAudioArg = pathArg(args, 'source_audio_path', MUSIC_TOOL_NAME);
-  const analyzeArg = optionalBooleanArg(args, 'analyze', MUSIC_TOOL_NAME);
-  const replicate = optionalBooleanArg(args, 'replicate', MUSIC_TOOL_NAME) === true;
-  const requestedEngine = media.music.engines.length
-    ? enumArg(
-        args,
-        'engine',
-        MUSIC_TOOL_NAME,
-        media.music.engines.map((engine) => engine.id),
-      )
-    : textArg(args, 'engine', MUSIC_TOOL_NAME, 120);
-  const seconds = optionalNumberArg(args, 'seconds', MUSIC_TOOL_NAME, { min: 1, max: 3_600 });
-  const seed = optionalNumberArg(args, 'seed', MUSIC_TOOL_NAME, { integer: true, min: 0 });
-  const bpm = optionalNumberArg(args, 'bpm', MUSIC_TOOL_NAME, { integer: true, min: 30, max: 300 });
-  const keyArg = textArg(args, 'key', MUSIC_TOOL_NAME, 24);
-  const timeSignature = enumArg(args, 'time_signature', MUSIC_TOOL_NAME, ['2', '3', '4', '6']);
-  const analyze = analyzeArg ?? sourceAudioArg !== undefined;
-
-  refuseInvalidMusicRequest({
-    lyricsMode,
-    ...(style !== undefined ? { style } : {}),
-    ...(lyricsPathArg !== undefined ? { lyricsPath: lyricsPathArg } : {}),
-    ...(sourceAudioArg !== undefined ? { sourceAudio: sourceAudioArg } : {}),
-    analyze,
-    replicate,
-  });
-
-  return {
-    lyricsMode,
-    style,
-    lyricsPathArg,
-    sourceAudioArg,
-    analyze,
-    replicate,
-    requestedEngine,
-    seconds,
-    seed,
-    bpm,
-    key: keyArg === undefined ? undefined : normaliseMusicKeyArg(keyArg),
-    timeSignature,
-  };
 }
 
 function resolveAndCheckMusicEngine(
@@ -194,21 +134,70 @@ function resolveAndCheckMusicEngine(
 async function resolveMusicSourceAudio(
   sourceAudioArg: string | undefined,
   workspaceRoot: string,
+  fieldName: string,
 ): Promise<string | undefined> {
   if (!sourceAudioArg) return undefined;
   const resolved = await resolveRealWorkspacePath(sourceAudioArg, workspaceRoot);
   if (!(await isFileQuiet(resolved))) {
     throw new Error(
-      `generate_music: source_audio_path "${sourceAudioArg}" is not a file inside the workspace.`,
+      `generate_music: ${fieldName} "${sourceAudioArg}" is not a file inside the workspace.`,
     );
   }
   if (!isSupportedMusicAudioPath(resolved)) {
     throw new Error(
-      `generate_music: source_audio_path must be MP3, OGG/Opus, M4A, WAV, FLAC, AAC or WebM audio, not ` +
+      `generate_music: ${fieldName} must be MP3, OGG/Opus, M4A, WAV, FLAC, AAC or WebM audio, not ` +
         `"${path.basename(resolved)}".`,
     );
   }
   return resolved;
+}
+
+/**
+ * The Stable Audio 3 continuation region. Audio-to-audio (denoise, no mask
+ * bounds) carries no bounds at all — the guards have already refused every
+ * ambiguous combination, so the mode here is decided. Explicit bounds are
+ * validated; defaulted bounds start at the measured length of the edit source
+ * and end at the requested track length, so a continuation runs past the end
+ * of the source and a region that does not grow is refused with the fix named.
+ */
+async function resolveMusicEditBounds(
+  deps: MediaToolDeps,
+  selection: MusicSelection,
+  parsed: ParsedMusicArgs,
+  initAudio: string | undefined,
+  secondsValue: number,
+  ffmpegTools: FfmpegTools,
+): Promise<{ start: number; end: number } | undefined> {
+  if (initAudio === undefined || parsed.denoise !== undefined) return undefined;
+  const maxSeconds =
+    selection.engine.kind === 'comfyui_sa3' ? selection.engine.max_seconds : undefined;
+  let start = parsed.maskStartSeconds;
+  let end = parsed.maskEndSeconds;
+  if (start === undefined || end === undefined) {
+    const probed = await (deps.probeDuration ?? defaultProbeDuration)(initAudio, ffmpegTools);
+    if (probed === undefined || probed <= 0) {
+      throw new Error(
+        "generate_music: the edit source's length could not be measured, so the default " +
+          'continuation region is unknown. Pass mask_start_seconds and mask_end_seconds, or a ' +
+          'source whose length ffprobe can read.',
+      );
+    }
+    start = probed;
+    end = secondsValue;
+  }
+  if (start >= end) {
+    throw new Error(
+      `generate_music: the edit region must end after it starts (start ${start} s, end ${end} s). ` +
+        'For a continuation past the end of the source, pass seconds beyond the source length, ' +
+        'or explicit mask bounds.',
+    );
+  }
+  if (maxSeconds !== undefined && end > maxSeconds) {
+    throw new Error(
+      `generate_music: mask_end_seconds ${end} s is past the engine's max_seconds of ${maxSeconds} s.`,
+    );
+  }
+  return { start, end };
 }
 
 async function resolveMusicDuration(
@@ -244,12 +233,133 @@ async function resolveMusicDuration(
   return { secondsValue: secondsValue ?? media.music.default_seconds, secondsNotes };
 }
 
+/**
+ * Resolve every input that must be decided before a run folder exists: the source
+ * and edit audio, the lyrics path, the VRAM gate, the track length, and the
+ * continuation region. All of these can refuse cheaply — the VRAM gate reads engine
+ * config only, and a source the probe cannot measure is refused before anything is
+ * copied — so asking them first keeps a refused call from leaving an orphan folder.
+ */
+async function resolveMusicRunInputs(
+  deps: MediaToolDeps,
+  media: MediaConfig,
+  workspaceRoot: string,
+  ffmpegTools: FfmpegTools,
+  selection: MusicSelection,
+  parsed: ParsedMusicArgs,
+): Promise<{
+  sourceAudio: string | undefined;
+  initAudio: string | undefined;
+  lyricsPathResolved: string | undefined;
+  secondsValue: number;
+  secondsNotes: string[];
+  maskBounds: { start: number; end: number } | undefined;
+}> {
+  const sourceAudio = await resolveMusicSourceAudio(
+    parsed.sourceAudioArg,
+    workspaceRoot,
+    'source_audio_path',
+  );
+  const initAudio = await resolveMusicSourceAudio(
+    parsed.initAudioPathArg,
+    workspaceRoot,
+    'init_audio_path',
+  );
+  const lyricsPathResolved = parsed.lyricsPathArg
+    ? await resolveRealWorkspacePath(parsed.lyricsPathArg, workspaceRoot, { allowMissing: true })
+    : undefined;
+
+  await assertMediaEngineVram(deps, selection.engine, {
+    label: `generate_music: engine "${selection.id}"`,
+    configKey: `media.music.engines[${selection.index}]`,
+    modelPath:
+      selection.engine.kind === 'ace_standalone'
+        ? selection.engine.checkpoints
+        : selection.engine.checkpoint,
+    nothingRan: 'no music was generated',
+    alternativeMessage: 'another configured music engine or a GPU with enough free VRAM',
+  });
+
+  // The length comes from the workspace source. `copyRunInputFile` below is a plain
+  // `fs.copyFile`, so the copy measures the same thing, and reading the original
+  // first means a probe refusal costs no folder and no copy.
+  const { secondsValue, secondsNotes } = await resolveMusicDuration(
+    deps,
+    media,
+    selection,
+    sourceAudio,
+    ffmpegTools,
+    parsed.seconds,
+  );
+  // The continuation region, resolved and validated before any folder exists:
+  // explicit bounds, or the source's own length to the requested track length.
+  const maskBounds = await resolveMusicEditBounds(
+    deps,
+    selection,
+    parsed,
+    initAudio,
+    secondsValue,
+    ffmpegTools,
+  );
+  return {
+    sourceAudio,
+    initAudio,
+    lyricsPathResolved,
+    secondsValue,
+    secondsNotes,
+    maskBounds,
+  };
+}
+
+/** One line naming the edit source and the mode it selects, when there is one. */
+function formatEditSourceLine(plan: MusicRunPlan): string | undefined {
+  const { parsed } = plan;
+  if (plan.initAudio === undefined) return undefined;
+  const mode =
+    parsed.denoise !== undefined
+      ? `whole-track variation (audio-to-audio) at denoise ${parsed.denoise}`
+      : `continuation of the region ${plan.maskBounds?.start ?? '?'}-${plan.maskBounds?.end ?? '?'} s`;
+  return (
+    `Edit source ${displayPath(plan.initAudio)}: ${mode}` +
+    `${parsed.eq !== undefined ? `, tone stage "${parsed.eq}"` : ''}.`
+  );
+}
+
+/**
+ * The execution line: with `analyze: true` the id returned here is the ANALYSIS
+ * stage only (its wake is suppressed, and its manifest is moved aside when the
+ * render starts), so the text must not read as the track being ready (the
+ * false-completion entry in docs/FORGE_TOOL_BUGS.md).
+ */
+function formatExecutionNotice(
+  plan: MusicRunPlan,
+  started: MediaRenderStart,
+  trackName: string,
+): string {
+  const { parsed, folders } = plan;
+  const pid = started.pid ? ` (pid ${started.pid})` : '';
+  const landing = `the track lands at ${displayPath(path.join(folders.runDir, 'output', trackName))}.`;
+  if (parsed.analyze) {
+    return (
+      `Execution ${started.executionId}${pid} is the ANALYSIS stage: its exit does not mean the ` +
+      'track is ready. The render stage starts as its own execution when the analysis ends, and ' +
+      `this chat is woken when the render ends, with the run manifest summary; ${landing}`
+    );
+  }
+  return (
+    `Execution ${started.executionId}${pid}. This chat is woken when the render ends, with the ` +
+    `run manifest summary; ${landing}`
+  );
+}
+
 function formatMusicResult(plan: MusicRunPlan, started: MediaRenderStart): string {
   const { parsed, folders, selection, adapterEngine, secondsValue, secondsNotes, sourceAudio } =
     plan;
-  const { analyze, seed, lyricsMode, replicate } = parsed;
+  const { analyze, seed, lyricsMode, replicate, label } = parsed;
   const engine = selection.engine;
   const tempoKeyLine = explicitTempoKeyResultLine(parsed);
+  const trackName = label === undefined ? 'track.mp3' : `${label}.mp3`;
+  const editSourceLine = formatEditSourceLine(plan);
   return [
     `generate_music: ${analyze ? 'analysis stage started; the render stage starts when it ends' : 'render started'} in the background.`,
     `Run id ${folders.runId}, folder ${displayPath(folders.runDir)}.`,
@@ -273,6 +383,10 @@ function formatMusicResult(plan: MusicRunPlan, started: MediaRenderStart): strin
           }.`,
         ]
       : []),
+    ...(editSourceLine ? [editSourceLine] : []),
+    ...(parsed.eq !== undefined && !editSourceLine
+      ? [`Tone stage "${parsed.eq}": the equalizer sits between decode and save.`]
+      : []),
     ...(replicate ? [replicateModeResult(engine.kind)] : []),
     ...(lyricsMode === 'analysis'
       ? [
@@ -281,9 +395,7 @@ function formatMusicResult(plan: MusicRunPlan, started: MediaRenderStart): strin
         ]
       : []),
     `Models unloaded to free those cards: ${started.unloaded.length ? started.unloaded.join(', ') : 'none: no loaded model overlaps them'}.`,
-    `Execution ${started.executionId}${started.pid ? ` (pid ${started.pid})` : ''}. ` +
-      'This chat is woken when the render ends, with the run manifest summary; the track lands at ' +
-      `${displayPath(path.join(folders.runDir, 'output', 'track.mp3'))}.`,
+    formatExecutionNotice(plan, started, trackName),
   ].join('\n');
 }
 
@@ -304,38 +416,27 @@ async function runGenerateMusic(
   const parsed = parseMusicArgs(args, media);
   const ffmpegTools = deps.ffmpegTools ?? resolveFfmpeg(media.ffmpeg, 'media.ffmpeg');
   const selection = resolveAndCheckMusicEngine(deps, media, workspaceRoot, ffmpegTools, parsed);
-
-  let sourceAudio = await resolveMusicSourceAudio(parsed.sourceAudioArg, workspaceRoot);
-  const lyricsPathResolved = parsed.lyricsPathArg
-    ? await resolveRealWorkspacePath(parsed.lyricsPathArg, workspaceRoot, { allowMissing: true })
-    : undefined;
-
-  // Both of these need no run folder, and both used to throw after one had been
-  // made: the VRAM gate reads engine config only, and a source the probe cannot
-  // measure is refused before anything is copied. Asking them first is what keeps a
-  // refused call from leaving an orphan folder with just the copied input in it.
-  await assertMediaEngineVram(deps, selection.engine, {
-    label: `generate_music: engine "${selection.id}"`,
-    configKey: `media.music.engines[${selection.index}]`,
-    modelPath:
-      selection.engine.kind === 'ace_standalone'
-        ? selection.engine.checkpoints
-        : selection.engine.checkpoint,
-    nothingRan: 'no music was generated',
-    alternativeMessage: 'another configured music engine or a GPU with enough free VRAM',
+  refuseInvalidMusicEditRequest({
+    engineKind: selection.engine.kind,
+    lyricsMode: parsed.lyricsMode,
+    initAudioPath: parsed.initAudioPathArg,
+    maskStartSeconds: parsed.maskStartSeconds,
+    maskEndSeconds: parsed.maskEndSeconds,
+    denoise: parsed.denoise,
+    eq: parsed.eq,
   });
 
-  // The length comes from the workspace source. `copyRunInputFile` below is a plain
-  // `fs.copyFile`, so the copy measures the same thing, and reading the original
-  // first means a probe refusal costs no folder and no copy.
-  const { secondsValue, secondsNotes } = await resolveMusicDuration(
+  const inputs = await resolveMusicRunInputs(
     deps,
     media,
-    selection,
-    sourceAudio,
+    workspaceRoot,
     ffmpegTools,
-    parsed.seconds,
+    selection,
+    parsed,
   );
+  let sourceAudio = inputs.sourceAudio;
+  let initAudio = inputs.initAudio;
+  const { lyricsPathResolved, secondsValue, secondsNotes, maskBounds } = inputs;
 
   // From here a run folder exists, so every throw has to answer for it. The hand-off
   // flag says whether a render child really took over, which is the only thing that
@@ -351,6 +452,9 @@ async function runGenerateMusic(
       // copy: the run folder has to stay self-contained.
       sourceAudio = await copyRunInputFile(sourceAudio, folders.inputDir, 'source-audio');
     }
+    if (initAudio) {
+      initAudio = await copyRunInputFile(initAudio, folders.inputDir, 'init-audio');
+    }
     plan = {
       workspaceRoot,
       media,
@@ -359,6 +463,8 @@ async function runGenerateMusic(
       adapterEngine: adapterEngineName(selection.engine),
       folders,
       sourceAudio,
+      initAudio,
+      maskBounds,
       lyricsPathResolved,
       secondsValue,
       secondsNotes,
@@ -374,6 +480,7 @@ async function runGenerateMusic(
       workspaceRoot,
       ffmpegTools,
       context?.conversationId,
+      parsed.label,
     );
     started = parsed.analyze
       ? await startMusicAnalysisStage(deps, plan, onFinished)

@@ -116,6 +116,56 @@ export const MUSIC_DEFINITION = {
           description:
             'Reproduce a track. Absent means the adapter picks one and the manifest records it.',
         },
+        label: {
+          type: 'string',
+          maxLength: 80,
+          description:
+            'Name the output files: the run lands as <label>.flac and <label>.mp3 in the run ' +
+            'folder instead of track.*. First character a letter or digit, then letters, digits, ' +
+            '"." , "_" or "-". Omit it for the default track.* names.',
+        },
+        init_audio_path: {
+          type: 'string',
+          description:
+            'An audio file to edit with the engine that supports edit modes instead of ' +
+            'generating from scratch: instrumental only, refused on an engine that cannot edit ' +
+            'audio. With denoise and no mask bounds it is whole-track variation (audio-to-audio); ' +
+            'with mask bounds, or defaulted, the region between them is regenerated and the rest ' +
+            'is preserved (continuation).',
+        },
+        mask_start_seconds: {
+          type: 'number',
+          minimum: 0,
+          description:
+            'Where the edited region starts, in seconds. With init_audio_path and no mask ' +
+            'bounds it defaults to the source duration, so the edit continues past the end of ' +
+            'the source.',
+        },
+        mask_end_seconds: {
+          type: 'number',
+          minimum: 0,
+          description:
+            'Where the edited region ends, in seconds; must be after mask_start_seconds and ' +
+            'within the engine cap. Defaults to the requested track length.',
+        },
+        denoise: {
+          type: 'number',
+          minimum: 0,
+          maximum: 1,
+          description:
+            'How much of the source to regenerate, 0-1; with init_audio_path and no mask ' +
+            'bounds this is audio-to-audio variation, and 0.8 is the recommended value — lower ' +
+            'stays closer to the source. Refused without init_audio_path, and together with ' +
+            'mask bounds (ambiguous mode).',
+        },
+        eq: {
+          type: 'string',
+          enum: ['bright', 'warm'],
+          description:
+            'Optional tone stage on the rendered audio: "bright" lifts the high shelf +3 dB at ' +
+            '5 kHz (recommended), "warm" lifts the low shelf +2 dB at 100 Hz. Absent means off. ' +
+            'Available on the engine that supports edit modes, in every mode.',
+        },
       },
       required: ['lyrics'],
       additionalProperties: false,

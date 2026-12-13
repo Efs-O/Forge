@@ -17,7 +17,7 @@ const SUPPORTED_MUSIC_SOURCE_EXTENSIONS = new Set([
 export async function copyRunInputFile(
   sourcePath: string,
   inputDir: string,
-  prefix: 'source-still' | 'source-audio',
+  prefix: 'source-still' | 'source-audio' | 'init-audio',
 ): Promise<string> {
   const extension = path.extname(sourcePath).toLowerCase() || '.bin';
   const destination = path.join(inputDir, `${prefix}${extension}`);

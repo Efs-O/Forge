@@ -46,7 +46,7 @@ const SA3_BLOCK_DEFAULTS = {
   scheduler: 'simple',
   tile_size: 256,
   overlap: 32,
-  mp3_bitrate_kbps: 320,
+  mp3_bitrate_kbps: 192,
   negative_prompt: 'vocals, singing, spoken words, lyrics',
   batch_size: 1,
   denoise: 1,
@@ -70,7 +70,7 @@ const ACE_BLOCK_DEFAULTS = {
   offload_dit_to_cpu: false,
   batch_size: 1,
   audio_format: 'flac',
-  mp3_bitrate_kbps: 320,
+  mp3_bitrate_kbps: 192,
 } as const;
 
 /** What ACE wants when nobody asked for words; the adapter still needs a lyrics file. */
@@ -85,6 +85,8 @@ export interface MediaJobFile {
   prompt?: string;
   /** Tool-side edits or trims carried into the final adapter manifest. */
   tool_reports?: readonly string[];
+  /** Names the run's output files `<label>.flac`/`<label>.mp3` instead of `track.*`. */
+  label?: string | undefined;
   seconds?: number;
   seed?: number;
   cuda_devices: readonly number[];
@@ -92,7 +94,7 @@ export interface MediaJobFile {
   ffprobe: string;
   comfyui?: MediaComfyUiBlock;
   models?: Record<string, string>;
-  inputs?: Record<string, string>;
+  inputs?: Record<string, string | number>;
   video?: MediaVideoBlock;
   music?: MediaMusicBlock;
   ace?: MediaAceBlock;
@@ -141,6 +143,8 @@ export interface MediaMusicBlock {
   clip_type: string;
   clip_device: string;
   save_format: string;
+  /** Optional tone stage (`AudioEqualizer3Band`); absent means off. */
+  eq?: 'bright' | 'warm' | undefined;
 }
 
 /**
@@ -230,8 +234,16 @@ export function videoBlock(size: { width: number; height: number }, fps: number)
   return { width: size.width, height: size.height, fps, ...VIDEO_BLOCK_DEFAULTS };
 }
 
-export function musicBlock(maxSeconds: number): MediaMusicBlock {
-  return { max_seconds: maxSeconds, ...SA3_BLOCK_DEFAULTS };
+export function musicBlock(
+  maxSeconds: number,
+  overrides: { denoise?: number; eq?: 'bright' | 'warm' } = {},
+): MediaMusicBlock {
+  const block: MediaMusicBlock = { max_seconds: maxSeconds, ...SA3_BLOCK_DEFAULTS };
+  if (overrides.denoise !== undefined) block.denoise = overrides.denoise;
+  // Absent means off: the key is only written when the call asked for a tone,
+  // so every render without `eq` stays byte-for-byte identical.
+  if (overrides.eq !== undefined) block.eq = overrides.eq;
+  return block;
 }
 
 /**

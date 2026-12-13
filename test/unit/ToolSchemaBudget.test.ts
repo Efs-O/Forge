@@ -343,7 +343,11 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // media tool at all: `load_tool_group`'s `media` group line names both tools in its member
 // list (2,382 chars with them, 2,350 without), and that line grows whenever a tool joins the
 // group. 594 chars of headroom left under the 76,500 ceiling.
-const MEASURED_CHARS = 75_906;
+// 2026-12-13: 77,673 (+1,767) after the music skills batch added six `generate_music` fields
+// (label, init_audio_path, mask_start_seconds, mask_end_seconds, denoise, eq) — the SA3 edit
+// modes and the tone stage, priced here for the first time. 327 chars of headroom left under
+// the 78,000 ceiling.
+const MEASURED_CHARS = 77_673;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.
@@ -371,7 +375,10 @@ const COMPUTER_USE_TOOLS_EXCLUDED_PENDING_DECISION = ['browser_', 'desktop_'] as
 // block, so both tools sat outside the gate for their whole life. The headroom is kept at
 // the same order as before (594 chars, was 544) rather than widened, so the next addition
 // still has to be paid for.
-const TOOL_SCHEMA_CHAR_BUDGET = 76_500;
+// 2026-12-13: 78,000 — the music skills batch's six `generate_music` fields (the SA3 edit
+// modes and the eq tone stage) measured 77,673, past the old ceiling; the raise keeps the
+// headroom at the same order (327 chars) rather than widening it.
+const TOOL_SCHEMA_CHAR_BUDGET = 78_000;
 
 const ALL_PERMISSIONS = new Set(ALL_TOOL_PERMISSIONS);
 

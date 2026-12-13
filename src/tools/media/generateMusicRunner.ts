@@ -56,6 +56,18 @@ export interface ParsedMusicArgs {
   key: string | undefined;
   /** Beats per bar, one of 2, 3, 4 or 6; `undefined` means undecided. */
   timeSignature: string | undefined;
+  /** Output file stem; `undefined` keeps the default `track.*` names. */
+  label: string | undefined;
+  /** The audio to edit with Stable Audio 3; `undefined` means text2music. */
+  initAudioPathArg: string | undefined;
+  /** Where the edited region starts; `undefined` means defaulted or absent. */
+  maskStartSeconds: number | undefined;
+  /** Where the edited region ends; `undefined` means defaulted or absent. */
+  maskEndSeconds: number | undefined;
+  /** How much of the source to regenerate (audio-to-audio); `undefined` means absent. */
+  denoise: number | undefined;
+  /** The optional tone stage; `undefined` means off. */
+  eq: 'bright' | 'warm' | undefined;
 }
 
 export interface MusicRunPlan {
@@ -66,6 +78,10 @@ export interface MusicRunPlan {
   adapterEngine: ReturnType<typeof adapterEngineName>;
   folders: MediaRunFolders;
   sourceAudio: string | undefined;
+  /** The copied Stable Audio 3 edit source; `undefined` means text2music. */
+  initAudio: string | undefined;
+  /** Resolved continuation mask bounds; absent for text2music and audio-to-audio. */
+  maskBounds: { start: number; end: number } | undefined;
   lyricsPathResolved: string | undefined;
   secondsValue: number;
   secondsNotes: string[];
@@ -93,12 +109,17 @@ export function createMusicOnFinished(
   workspaceRoot: string,
   ffmpegTools: FfmpegTools,
   conversationId: string | undefined,
+  label: string | undefined,
 ): ((completion: BackgroundExecutionCompletion) => Promise<void>) | undefined {
   const deliverMediaFile = deps.deliverMediaFile;
   if (!conversationId || !deliverMediaFile) return undefined;
   return async (completion: BackgroundExecutionCompletion) => {
     if (completion.status !== 'completed') return;
-    const trackPath = path.join(folders.runDir, 'output', 'track.mp3');
+    const trackPath = path.join(
+      folders.runDir,
+      'output',
+      label === undefined ? 'track.mp3' : `${label}.mp3`,
+    );
     const workspacePath = workspaceRelativePath(trackPath, workspaceRoot);
     if (!workspacePath) throw new Error('the completed track is outside the workspace');
     const preview = await prepareTelegramPreview(trackPath, 'audio', ffmpegTools.ffmpeg);
@@ -129,6 +150,18 @@ function buildMusicStageTwoJob(
   // the prompt exactly as the caption builders wrote it.
   const sa3Sentence =
     selection.engine.kind === 'comfyui_sa3' ? tempoKeyPromptSentence(tempoKey) : undefined;
+  // The edit source and its region go into `inputs` the way the mode contract
+  // decided: mask bounds for a continuation, neither for audio-to-audio (the
+  // guards refused every ambiguous combination before the job was written).
+  const inputs: Record<string, string | number> = {};
+  if (lyrics) inputs.lyrics_path = lyrics.path;
+  if (plan.initAudio !== undefined) {
+    inputs.init_audio_path = plan.initAudio;
+    if (plan.maskBounds !== undefined) {
+      inputs.mask_start_seconds = plan.maskBounds.start;
+      inputs.mask_end_seconds = plan.maskBounds.end;
+    }
+  }
   const base: MediaJobFile = {
     schema_version: MEDIA_JOB_SCHEMA_VERSION,
     run_id: folders.runId,
@@ -138,12 +171,13 @@ function buildMusicStageTwoJob(
     prompt: sa3Sentence ? `${caption} ${sa3Sentence}` : caption,
     seconds: plan.secondsValue,
     ...(parsed.seed !== undefined ? { seed: parsed.seed } : {}),
+    ...(parsed.label !== undefined ? { label: parsed.label } : {}),
     cuda_devices: selection.engine.cuda_devices,
     ffmpeg: ffmpegTools.ffmpeg,
     ffprobe: ffmpegTools.ffprobe,
     ...(toolReports.length ? { tool_reports: [...toolReports] } : {}),
     // Stable Audio 3 has no lyrics input at all; a sung engine always does.
-    ...(lyrics ? { inputs: { lyrics_path: lyrics.path } } : {}),
+    ...(Object.keys(inputs).length ? { inputs } : {}),
   };
   if (selection.engine.kind === 'ace_standalone') {
     base.ace = aceBlock(selection.engine, workspaceRoot, tempoKey);
@@ -153,7 +187,10 @@ function buildMusicStageTwoJob(
       checkpoint: absolutePath(selection.engine.checkpoint, workspaceRoot),
       text_encoder: absolutePath(selection.engine.text_encoder, workspaceRoot),
     };
-    base.music = musicBlock(selection.engine.max_seconds);
+    base.music = musicBlock(selection.engine.max_seconds, {
+      ...(parsed.denoise !== undefined ? { denoise: parsed.denoise } : {}),
+      ...(parsed.eq !== undefined ? { eq: parsed.eq } : {}),
+    });
   }
   return base;
 }

@@ -27,7 +27,7 @@ def _settings():
         "offload_dit_to_cpu": False,
         "batch_size": 1,
         "audio_format": "flac",
-        "mp3_bitrate_kbps": 320,
+        "mp3_bitrate_kbps": 192,
         "timeout_seconds": 3600,
     }
 
@@ -135,7 +135,7 @@ class _FakedRun:
 
     def _fake_mp3(self, source, received_job, bitrate):
         assert source.name == "track.flac"
-        assert bitrate == 320
+        assert bitrate == 192
         destination = self.run_dir / "output" / "track.mp3"
         destination.write_bytes(b"fake mp3")
         return destination
