@@ -108,6 +108,49 @@ function discoveryFailure(prefix: string, error: unknown): string {
   return `${prefix}: ${error instanceof Error ? error.message : String(error)}`;
 }
 
+/** The bus agents that have no discovery command of their own — no model list, no
+ *  thread listing — so each is advertised by one row whenever its CLI resolves. A
+ *  row for an agent that never appears in an `existing_session` listing is dropped,
+ *  because a session it does not know about cannot be selected. */
+async function appendFreshSessions(
+  bus: NonNullable<ForgeConfig['agent_bus']>,
+  cwd: string,
+  signal: AbortSignal | undefined,
+  targets: Omit<AgentTarget, 'targetId'>[],
+  errors: string[],
+  kind: 'new_task' | 'existing_session' | undefined,
+): Promise<void> {
+  if (kind === 'existing_session') return;
+  // Claude names its own session: the runtime mints the id, so the row carries no
+  // model or effort pair.
+  try {
+    await resolveCliExecutable(bus.claude_cli, 'claude');
+    targets.push({ agent: 'claude', kind: 'new_task', cwd, title: 'Claude Code (new session)' });
+  } catch (error) {
+    signal?.throwIfAborted();
+    errors.push(discoveryFailure('Claude discovery failed', error));
+  }
+  // Antigravity's model and effort come from `agent_bus`, which the runtime already
+  // reads, so the row carries them only when configured and never demands a pair
+  // the owner did not pick.
+  try {
+    await resolveCliExecutable(bus.antigravity_cli, 'antigravity');
+    const model = bus.antigravity_model;
+    const effort = bus.antigravity_effort;
+    targets.push({
+      agent: 'antigravity',
+      kind: 'new_task',
+      cwd,
+      title: model ? `Antigravity (${model})` : 'Antigravity (new session)',
+      ...(model ? { model } : {}),
+      ...(effort ? { effort } : {}),
+    });
+  } catch (error) {
+    signal?.throwIfAborted();
+    errors.push(discoveryFailure('Antigravity discovery failed', error));
+  }
+}
+
 export async function discoverAgentTargets(
   config: ForgeConfig,
   cwd: string,
@@ -168,21 +211,6 @@ export async function discoverAgentTargets(
     signal?.throwIfAborted();
     errors.push(discoveryFailure('Codex discovery failed', error));
   }
-  // A fresh Claude Code session needs no Codex-style model/effort: the runtime
-  // mints its own session id, so one row advertises it whenever the CLI exists.
-  if (kind !== 'existing_session') {
-    try {
-      await resolveCliExecutable(config.agent_bus.claude_cli, 'claude');
-      targets.push({
-        agent: 'claude',
-        kind: 'new_task',
-        cwd,
-        title: 'Claude Code (new session)',
-      });
-    } catch (error) {
-      signal?.throwIfAborted();
-      errors.push(discoveryFailure('Claude discovery failed', error));
-    }
-  }
+  await appendFreshSessions(config.agent_bus, cwd, signal, targets, errors, kind);
   return { targets, errors };
 }

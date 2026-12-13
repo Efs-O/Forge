@@ -35,7 +35,15 @@ vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
 
 const cwd = process.cwd();
 const config = {
-  agent_bus: { enabled: true, codex_cli: 'codex', codex_model: 'saved-default' },
+  agent_bus: {
+    enabled: true,
+    codex_cli: 'codex',
+    codex_model: 'saved-default',
+    antigravity_cli: 'agy',
+    // The owner's review default: a configured model must be visible on the row
+    // rather than hidden behind a nameless entry.
+    antigravity_model: 'gemini-4-neon-medium',
+  },
 } as ForgeConfig;
 const fresh = {
   agent: 'codex' as const,
@@ -50,6 +58,15 @@ const claudeNew = {
   kind: 'new_task' as const,
   cwd,
   title: 'Claude Code (new session)',
+};
+/** Antigravity has no discovery command, so the row is one entry carrying the
+ *  configured model and nothing else — no effort pair it never asked about. */
+const antigravityNew = {
+  agent: 'antigravity' as const,
+  kind: 'new_task' as const,
+  cwd,
+  title: 'Antigravity (gemini-4-neon-medium)',
+  model: 'gemini-4-neon-medium',
 };
 
 beforeEach(() => {
@@ -85,34 +102,56 @@ describe('CLI target discovery and capabilities', () => {
   });
   it('discovers new model names and efforts, with explicit errors rather than hidden fallback', async () => {
     expect(await discoverAgentTargets(config, cwd)).toEqual({
-      targets: [fresh, claudeNew],
+      targets: [fresh, claudeNew, antigravityNew],
       errors: [],
     });
     mocks.discover.mockRejectedValueOnce(new Error('not logged in'));
     expect(await discoverAgentTargets(config, cwd)).toEqual({
-      targets: [claudeNew],
+      targets: [claudeNew, antigravityNew],
       errors: ['Codex discovery failed: not logged in'],
     });
   });
 
-  it('lists the fresh Claude Code session row last, and drops it when the CLI does not resolve', async () => {
+  it('lists the fresh session rows for both bus agents, and drops each when its CLI does not resolve', async () => {
     const resolved = await discoverAgentTargets(config, cwd);
-    expect(resolved.targets.filter((t) => t.agent === 'claude' && t.kind === 'new_task')).toEqual([
+    expect(resolved.targets.filter((t) => t.kind === 'new_task' && t.agent !== 'codex')).toEqual([
       claudeNew,
+      antigravityNew,
     ]);
-    expect(resolved.targets.at(-1)).toEqual(claudeNew);
     mocks.cli.mockImplementation(async (_cli, label) => {
       if (label === 'claude') throw new Error('claude CLI not found on PATH');
+      if (label === 'antigravity') throw new Error('agy CLI not found on PATH');
       return 'codex-executable';
     });
     const unresolved = await discoverAgentTargets(config, cwd);
     expect(unresolved.targets).toEqual([fresh]);
-    expect(unresolved.errors).toEqual(['Claude discovery failed: claude CLI not found on PATH']);
+    expect(unresolved.errors).toEqual([
+      'Claude discovery failed: claude CLI not found on PATH',
+      'Antigravity discovery failed: agy CLI not found on PATH',
+    ]);
   });
 
-  it('never lists the fresh Claude Code session for an existing_session listing', async () => {
+  it('carries no model on the Antigravity row when none is configured', async () => {
+    const bare = {
+      agent_bus: { enabled: true, codex_cli: 'codex', antigravity_cli: 'agy' },
+    } as ForgeConfig;
+    const resolved = await discoverAgentTargets(bare, cwd);
+    expect(resolved.targets.filter((t) => t.agent === 'antigravity')).toEqual([
+      {
+        agent: 'antigravity',
+        kind: 'new_task',
+        cwd,
+        title: 'Antigravity (new session)',
+      },
+    ]);
+  });
+
+  it('never lists a fresh session row for an existing_session listing', async () => {
     const result = await discoverAgentTargets(config, cwd, undefined, 'existing_session');
     expect(result.targets.some((t) => t.agent === 'claude' && t.kind === 'new_task')).toBe(false);
+    // B4: antigravity has no thread listing, so an existing_session listing has
+    // nothing to offer it either — a row here would name a session it never saw.
+    expect(result.targets.some((t) => t.agent === 'antigravity')).toBe(false);
     expect(result.errors).toEqual([]);
   });
 
@@ -133,6 +172,7 @@ describe('CLI target discovery and capabilities', () => {
       { agent: 'claude', kind: 'existing_session', title: 'Sol high', cwd, sessionId: 'live' },
       { agent: 'codex', kind: 'existing_session', title: 'Luna', cwd, sessionId: 'codex-live' },
       claudeNew,
+      antigravityNew,
     ]);
   });
 
