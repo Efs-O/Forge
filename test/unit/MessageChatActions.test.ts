@@ -844,6 +844,19 @@ describe('message_chat new and steer actions', () => {
     expect(wake).toContain('a turn started there');
   });
 
+  it('caps the chat-view answer at the doubled limit, not the phone one', async () => {
+    // Antigravity review 98a69d0c: `renderChatView` was the only path wired to
+    // `CHAT_VIEW_ANSWER_CHARS` and no test exercised it, so removing the wiring
+    // left the suite green. The 7,000-char answer survives the view; one more
+    // character is cut with the marker.
+    const rig = makeRig({ exchanges: [{ prompt: 'p', answer: 'y'.repeat(7_000) }] });
+    const atCap = await rig.tool.handler({ action: 'view', to: 'target' }, context());
+    expect(atCap).not.toContain('… (cut; see the Forge window)');
+    const over = makeRig({ exchanges: [{ prompt: 'p', answer: 'y'.repeat(7_001) }] });
+    const overCap = await over.tool.handler({ action: 'view', to: 'target' }, context());
+    expect(overCap).toContain('… (cut; see the Forge window)');
+  });
+
   it('clamps a long view at ten and says so', async () => {
     const names = [
       'alpha',

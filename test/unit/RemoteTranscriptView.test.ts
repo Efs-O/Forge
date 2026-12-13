@@ -67,11 +67,31 @@ describe('renderExchange', () => {
   });
 
   it('doubles the cap for the chat-window view without touching the phone default', () => {
-    const exchange = { prompt: 'p', answer: 'y'.repeat(5_000) };
-    expect(renderExchange(exchange, 1, 1)).toContain('… (cut; see the Forge window)');
-    const wide = renderExchange(exchange, 1, 1, undefined, CHAT_VIEW_ANSWER_CHARS);
-    expect(wide).not.toContain('… (cut; see the Forge window)');
-    expect(wide).toContain('y'.repeat(5_000));
+    // Antigravity review 98a69d0c: the old test only passed a 5,000-char
+    // answer, which would stay green at any cap from 5,000 up. Pin the number
+    // and both boundaries so a drifted cap cannot pass.
+    expect(CHAT_VIEW_ANSWER_CHARS).toBe(7_000);
+    const cut = '… (cut; see the Forge window)';
+    const phone = renderExchange({ prompt: 'p', answer: 'y'.repeat(3_500) }, 1, 1);
+    expect(phone).not.toContain(cut);
+    const overPhone = renderExchange({ prompt: 'p', answer: 'y'.repeat(3_501) }, 1, 1);
+    expect(overPhone).toContain(cut);
+    const wide = renderExchange(
+      { prompt: 'p', answer: 'y'.repeat(CHAT_VIEW_ANSWER_CHARS) },
+      1,
+      1,
+      undefined,
+      CHAT_VIEW_ANSWER_CHARS,
+    );
+    expect(wide).not.toContain(cut);
+    const overWide = renderExchange(
+      { prompt: 'p', answer: 'y'.repeat(CHAT_VIEW_ANSWER_CHARS + 1) },
+      1,
+      1,
+      undefined,
+      CHAT_VIEW_ANSWER_CHARS,
+    );
+    expect(overWide).toContain(cut);
   });
 });
 

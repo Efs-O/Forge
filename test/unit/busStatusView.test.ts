@@ -208,17 +208,28 @@ describe('renderBusView', () => {
   });
 
   it('passes the answer cap through to the exchange renderer', () => {
-    const long: ForgeExchange[] = [{ prompt: 'p', answer: 'y'.repeat(5_000) }];
-    expect(renderBusView(long, { clamped: false, streaming: false })).toContain(
-      '… (cut; see the Forge window)',
-    );
-    const wide = renderBusView(long, {
-      clamped: false,
-      streaming: false,
-      maxAnswerChars: CHAT_VIEW_ANSWER_CHARS,
-    });
-    expect(wide).not.toContain('… (cut; see the Forge window)');
-    expect(wide).toContain('y'.repeat(5_000));
+    // Antigravity review 98a69d0c: a 5,000-char answer only proves "below the
+    // wide cap"; pin both boundaries so a drifted cap cannot pass.
+    const cut = '… (cut; see the Forge window)';
+    const boundary = (chars: number): ForgeExchange[] => [
+      { prompt: 'p', answer: 'y'.repeat(chars) },
+    ];
+    expect(renderBusView(boundary(3_500), { clamped: false, streaming: false })).not.toContain(cut);
+    expect(renderBusView(boundary(3_501), { clamped: false, streaming: false })).toContain(cut);
+    expect(
+      renderBusView(boundary(CHAT_VIEW_ANSWER_CHARS), {
+        clamped: false,
+        streaming: false,
+        maxAnswerChars: CHAT_VIEW_ANSWER_CHARS,
+      }),
+    ).not.toContain(cut);
+    expect(
+      renderBusView(boundary(CHAT_VIEW_ANSWER_CHARS + 1), {
+        clamped: false,
+        streaming: false,
+        maxAnswerChars: CHAT_VIEW_ANSWER_CHARS,
+      }),
+    ).toContain(cut);
   });
 });
 
