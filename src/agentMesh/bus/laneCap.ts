@@ -108,7 +108,14 @@ export async function collectRunningChats(input: {
   });
   if (!input.peerContext) return running;
   const seen = new Set(running.map((chat) => chat.id));
-  const { peers } = await input.discover(input.peerContext, input.signal);
+  // Same-folder peers are kept here even though the chat-list tool drops them:
+  // a chat that window holds between model calls is in neither window's own
+  // demand list, and charging only the two lists undercounted the engine, so a
+  // new chat got past the cap on a server that was already loaded (BL-075). The
+  // `seen` set below keeps a shared chat record charged once.
+  const { peers } = await input.discover(input.peerContext, input.signal, {
+    includeSameWorkspacePeers: true,
+  });
   for (const peer of peers) {
     const folder = peer.workspace.trim() ? folderName(peer.workspace) : NO_FOLDER_LABEL;
     for (const chat of peer.chats) {

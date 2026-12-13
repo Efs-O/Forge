@@ -335,6 +335,51 @@ describe('collectRunningChats', () => {
       { id: 'local-run', title: 'Local lane', model: 'df2' },
       { id: 'peer-run', title: 'Peer lane', model: 'df2', folder: 'Forge-agy' },
     ]);
+    // Counting asks for same-folder peers, which the chat-list tool drops: a
+    // chat the other window on this folder holds between model calls is in
+    // neither window's own demand list (BL-075).
+    expect(discover).toHaveBeenCalledWith(expect.anything(), undefined, {
+      includeSameWorkspacePeers: true,
+    });
+  });
+
+  it('counts a chat the other window on this folder is holding, once per record', async () => {
+    const discover = vi.fn(async () => ({
+      peers: [
+        {
+          workspace: 'N:/vs code apps/Forge',
+          chats: [
+            {
+              id: 'peer-tool-run',
+              title: 'Peer between calls',
+              running: true,
+              closed: false,
+              modelDemand: true,
+              model: 'df2',
+            },
+            // The same chat record both windows share: charged once, not twice.
+            {
+              id: 'local-run',
+              title: 'Local lane',
+              running: true,
+              closed: false,
+              modelDemand: true,
+              model: 'df2',
+            },
+          ],
+        },
+      ],
+      unreachable: [],
+    }));
+    const running = await collectRunningChats({
+      local,
+      peerContext: { workspaceRoot: 'N:/vs code apps/Forge' } as PeerContext,
+      discover: discover as unknown as typeof discoverPeers,
+    });
+    expect(running).toEqual([
+      { id: 'local-run', title: 'Local lane', model: 'df2' },
+      { id: 'peer-tool-run', title: 'Peer between calls', model: 'df2', folder: 'Forge' },
+    ]);
   });
 
   it('reports a chat that pins nothing on its window default model', async () => {

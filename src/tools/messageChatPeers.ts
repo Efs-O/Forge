@@ -138,10 +138,23 @@ type ReadChat = z.infer<typeof ChatsReportSchema>['chats'][number];
  *  folder share one chat store, so their chats are the same records, and showing
  *  them twice would offer the same chat under two windows. That check needs the
  *  report, since an endpoint file carries no folder — so it happens after the
- *  read, and a peer that cannot answer is reported instead of guessed at. */
+ *  read, and a peer that cannot answer is reported instead of guessed at.
+ *  {@link PeerDiscoveryOptions.includeSameWorkspacePeers} keeps it for the one
+ *  caller that must count it rather than address it. */
+export interface PeerDiscoveryOptions {
+  /** Keep a window whose folder equals this window's folder. The chat-list tool
+   *  drops it, because the two windows offer the same chats; the running-chat cap
+   *  must keep it, because a chat that window holds between model calls — running
+   *  a tool, or parked on an approval card — is in neither window's own demand
+   *  list, so dropping it counted the server as freer than it is (BL-075). Peer
+   *  chats are deduped by id where counted, so a shared record is charged once. */
+  includeSameWorkspacePeers?: boolean;
+}
+
 export async function discoverPeers(
   ctx: PeerContext,
   signal?: AbortSignal,
+  options?: PeerDiscoveryOptions,
 ): Promise<{ peers: PeerWindow[]; unreachable: UnreachableWindow[] }> {
   const endpoints = liveWindowEndpoints(ctx.busRoot, ctx.windowId);
   const peers: PeerWindow[] = [];
@@ -164,10 +177,12 @@ export async function discoverPeers(
         return;
       }
       const report = answer.value;
-      // Two windows on one folder share one chat store, so that one is dropped.
-      // A window with no folder shares no chat store with anything, so it is kept
-      // even though this window's own folder is a real one (BUG-26).
+      // Two windows on one folder share one chat store, so that one is dropped —
+      // unless the caller counts rather than addresses (BL-075). A window with no
+      // folder shares no store with anything, so it is kept even though this
+      // window's own folder is real (BUG-26).
       if (
+        !options?.includeSameWorkspacePeers &&
         report.workspace.trim() &&
         normalizeFolder(report.workspace) === normalizeFolder(ctx.workspaceRoot)
       )

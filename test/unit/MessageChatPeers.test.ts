@@ -127,6 +127,31 @@ describe('peer discovery', () => {
     expect(peers).toEqual([]);
   });
 
+  it('keeps a second window on this folder when the caller is counting it (BL-075)', async () => {
+    report = {
+      windowId: WINDOW_A,
+      workspace: 'N:/repo-b',
+      models: [],
+      chats: [
+        {
+          id: 'chat-9',
+          title: 'Other window',
+          running: true,
+          closed: false,
+          awaitingApproval: false,
+        },
+      ],
+    };
+    // The running-chat cap has to see that window: a chat it holds between model
+    // calls is in neither window's own demand list, and dropping the window
+    // counted the engine as freer than it is.
+    const { peers } = await discoverPeers({ ...ctx, busRoot }, undefined, {
+      includeSameWorkspacePeers: true,
+    });
+    expect(peers.map((peer) => peer.windowId)).toEqual([WINDOW_A]);
+    expect(peers[0]!.chats.map((chat) => chat.id)).toEqual(['chat-9']);
+  });
+
   it('lists a window that has no folder open, and names it (BUG-26)', async () => {
     report = { windowId: WINDOW_A, workspace: '', models: [], chats: [] };
     const { peers, unreachable } = await discoverPeers({ ...ctx, busRoot });
