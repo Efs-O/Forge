@@ -42,4 +42,81 @@ Use `ask_user` to ask about the style and lyrics before calling
    are technical checks, not a judgment of musical quality.
 
 Use the tools directly. Do not run adapters or model programs through `shell`.
-If a skill for the configured engine exists, load it first.
+If a skill for the configured engine exists, load it first. The helpers below
+are plain scripts, not model programs, so running those through `shell` is fine.
+
+## Optional reference helpers
+
+Each one is optional; every render works without them.
+
+- **Fetch** (`yt-dlp`): when the user gives a video link instead of an audio
+  file, fetch the audio first with `yt-dlp`, then pass the downloaded file as
+  `source_audio_path`.
+- **Fingerprint**: run
+  `python resources/skills/music-track/scripts/measure_fingerprint.py <audio>`
+  (needs `librosa` and `numpy`) for measured duration, tempo, onset density per
+  10 s, loudness range, brightness and a key estimate. Use it to choose
+  `bpm`/`key` and to compare takes objectively; its numbers are estimates.
+- **Stems** (`Demucs`): separates vocals/drums/bass from a reference. The
+  heavy one (torch plus a GPU minute or more); reach for it only when the user
+  asks for stems.
+
+## Caption practice
+
+- Trust the analysis engine for structure, dynamics and instrumentation facts.
+  Its genre and mood reads can be wrong; for style words, identity and artist
+  reference, look the source up (a web search or the user's own words) instead
+  of trusting the analyzer's genre label.
+- A bare `bpm` tag moves the grid, not the feel. Perceived pace and density are
+  set by caption words: "fast driving breakbeat with double-time hi-hats,
+  urgent energetic pace" raised onset density ~60% at an unchanged grid. To
+  change how a track feels, edit the caption words, not just the tempo.
+- Long tracks: arc prompts are officially blessed — "set a realistic duration
+  that fits what you're describing". Describe the arc (intro → build → peak →
+  outro) in the caption instead of hoping one static mood carries 3+ minutes.
+
+## Seed lottery
+
+The instrumental engine follows a prompt loosely: identical prompt and settings
+still land as different songs. The seed lottery is a necessity, not a habit —
+for a track that matters, render 2+ takes (or re-render) and let the user pick.
+The `seed` field pins the starting noise: seed + prompt + seconds reproduce a
+song exactly; changing any one re-rolls everything downstream. To A/B one
+caption word, keep the seed fixed from a previous take so the drift is
+attributable to that word.
+
+## Cover scope
+
+The singing engine's cover workflow is trustworthy only for its home turf:
+guitar/vocal folk-rock sources. For electronic sources it reinterprets toward
+its training center even at strength 0.9; use the SA3 analysis-guided path
+(`source_audio_path` + `analyze`) instead.
+
+## Edit modes
+
+Instrumental only, on the engine that supports edit modes; refused elsewhere and
+with lyrics.
+
+- **Continuation/inpainting**: `init_audio_path` with `mask_start_seconds` /
+  `mask_end_seconds` regenerates only that region and preserves the rest. With
+  no mask bounds the edit continues past the source end — the official answer
+  to "hold this style for 5 minutes". Chains past the per-call cap.
+- **Whole-track variation (audio-to-audio)**: `init_audio_path` with `denoise`
+  and NO mask bounds. `0.8` is the recommended value; lower stays closer to the
+  source. Mask bounds together with `denoise` are refused as ambiguous.
+
+## Tone (eq)
+
+Optional `eq` on the engine that supports edit modes, all its modes:
+`"bright"` (high shelf +3 dB at 5 kHz — the recommended pick) or `"warm"`
+(low shelf +2 dB at 100 Hz). Absent means off and every existing render stays
+byte-identical. Ask the user which fit they want; never default it silently.
+
+## Naming and delivery
+
+Pass `label` when the user names the track: the run then lands as
+`<label>.flac` / `<label>.mp3` in the run folder instead of `track.*`. When no
+label is used and you send the file yourself with `send_file`, copy/rename it
+to a descriptive name BEFORE `send_file`, so the remote chat and the disk do not
+both show `track.mp3`. The tool normally queues the finished track to the remote
+chat by itself; do not also `send_file` it in that flow.
