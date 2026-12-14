@@ -1,32 +1,234 @@
 """Open or print a file the way Windows would, with paths that survive Git Bash.
 
 usage: python office_open_print.py <resolve|open|print> <file-or-glob>
+       [--printer "<name>"] [--output <file.pdf>] [--timeout <seconds>]
 
 resolve : print the one file the glob picked, and how many it matched
 open    : hand it to the default app (Word, Excel, a reader)
-print   : the shell "print" verb -> the DEFAULT PRINTER, no dialog
+print   : print it and answer with one outcome line. Without flags: the shell
+          "print" verb -> the DEFAULT PRINTER, no dialog, hands off at once.
+          With --printer/--output: Word/Excel/PowerPoint COM, which can name a
+          printer and a print-to-file output file; waits --timeout seconds
+          (default 60), never forever.
 
-`print` still lands in the printer driver's own preview if that driver has one
-(this machine's Canon MB2700 does): screenshot the screen afterwards, and check
-the queue with print_status.ps1. Greek and spaced paths go through Python because
-`cmd //c start` and `explorer.exe` mangle them from Git Bash.
+The system default printer is never changed. `print` without flags still lands
+in the printer driver's own preview if that driver has one (this machine's
+Canon MB2700 does): screenshot the screen afterwards, and check the queue with
+print_status.ps1. Excel prints the first worksheet. Greek and spaced paths go
+through Python because `cmd //c start` and `explorer.exe` mangle them from
+Git Bash.
 """
 
-import sys
-import os
 import glob
+import os
+import sys
+import threading
+import time
 
 sys.stdout.reconfigure(encoding="utf-8")
 
+WORD_EXTS = (".docx", ".docm")
+EXCEL_EXTS = (".xlsx", ".xlsm")
+PPT_EXTS = (".pptx",)
+DEFAULT_TIMEOUT = 60.0
+# After PrintOut returns, a print-to-file driver should have written the file;
+# poll that long before calling it "no file appeared", still inside --timeout.
+FILE_GRACE = 10.0
+
+
+def fail(line):
+    print(line)
+    return 1
+
+
+def printer_names():
+    import win32print
+
+    flags = win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS
+    return [info["pPrinterName"] for info in win32print.EnumPrinters(flags, None, 2)]
+
+
+def resolve_printer_device(name):
+    """The "Name on Port:" string Word/Excel accept, or None when none matches.
+
+    Word's ActivePrinter setter wants the device name with its port ("Microsoft
+    Print to PDF on PORTPROMPT:"); the bare printer name is not accepted.
+    """
+    import win32print
+
+    wanted = name.split(" on ")[0].strip().lower()
+    flags = win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS
+    for info in win32print.EnumPrinters(flags, None, 2):
+        printer = info["pPrinterName"]
+        if printer.lower() == wanted:
+            return "%s on %s" % (printer, info["pPortName"])
+    return None
+
+
+def default_printer_name():
+    try:
+        import win32print
+
+        return win32print.GetDefaultPrinter()
+    except Exception:
+        return "system default"
+
+
+def wait_for_file(output, deadline):
+    """True once a print-to-file driver has written a non-empty file at `output`."""
+    if not output:
+        return True
+    grace = min(deadline, time.monotonic() + FILE_GRACE)
+    while time.monotonic() < grace:
+        if os.path.exists(output) and os.path.getsize(output) > 0:
+            return True
+        time.sleep(0.2)
+    return os.path.exists(output) and os.path.getsize(output) > 0
+
+
+def print_word(path, device, output, deadline):
+    import win32com.client
+
+    word = win32com.client.DispatchEx("Word.Application")
+    word.Visible = False
+    word.DisplayAlerts = 0
+    try:
+        if device:
+            word.ActivePrinter = device
+        doc = word.Documents.Open(path, ReadOnly=True, AddToRecentFiles=False)
+        try:
+            if output:
+                doc.PrintOut(OutputFileName=output, PrintToFile=True)
+            else:
+                doc.PrintOut()
+        finally:
+            doc.Close(SaveChanges=0)
+    finally:
+        word.Quit()
+    return wait_for_file(output, deadline)
+
+
+def print_excel(path, device, output, deadline):
+    import win32com.client
+
+    excel = win32com.client.DispatchEx("Excel.Application")
+    excel.Visible = False
+    excel.DisplayAlerts = False
+    try:
+        wb = excel.Workbooks.Open(path, ReadOnly=True)
+        try:
+            kwargs = {}
+            if device:
+                # Excel's PrintOut takes the printer on the call itself.
+                kwargs["ActivePrinter"] = device
+            if output:
+                kwargs["PrintToFile"] = True
+                kwargs["PrToFileName"] = output
+            wb.Worksheets(1).PrintOut(**kwargs)
+        finally:
+            wb.Close(SaveChanges=False)
+    finally:
+        excel.Quit()
+    return wait_for_file(output, deadline)
+
+
+def print_ppt(path, device, output, deadline):
+    import win32com.client
+
+    ppt = win32com.client.DispatchEx("PowerPoint.Application")
+    try:
+        if device:
+            ppt.ActivePrinter = device
+        pres = ppt.Presentations.Open(path, ReadOnly=True, Untitled=False, WithWindow=False)
+        try:
+            # PowerPoint's PrintToFile is the OUTPUT FILE NAME, not a boolean.
+            if output:
+                pres.PrintOut(PrintToFile=output)
+            else:
+                pres.PrintOut()
+        finally:
+            pres.Close()
+    finally:
+        ppt.Quit()
+    return wait_for_file(output, deadline)
+
+
+HANDLERS = {
+    ".docx": print_word,
+    ".docm": print_word,
+    ".xlsx": print_excel,
+    ".xlsm": print_excel,
+    ".pptx": print_ppt,
+}
+
+
+def run_print(fn, timeout):
+    """Run fn in a daemon thread under `timeout`; never wait longer.
+
+    Returns (value, error, timed_out). A COM call that hangs is abandoned with
+    the process: the caller prints the timeout line and exits, because the
+    stuck call holds Word's lock and a clean shutdown would wait for it forever.
+    """
+    box = {}
+
+    def worker():
+        try:
+            import pythoncom
+
+            pythoncom.CoInitialize()
+            try:
+                box["value"] = fn()
+            finally:
+                pythoncom.CoUninitialize()
+        except BaseException as exc:  # one line out of the thread, never a traceback
+            box["error"] = exc
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    thread.join(timeout)
+    if thread.is_alive():
+        return None, None, True
+    return box.get("value"), box.get("error"), False
+
 
 def main():
-    if len(sys.argv) != 3:
-        print(__doc__)
-        return 1
-    mode, pattern = sys.argv[1], sys.argv[2]
+    args = sys.argv[1:]
+    mode = None
+    pattern = None
+    printer = None
+    output = None
+    timeout = DEFAULT_TIMEOUT
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--printer" and i + 1 < len(args):
+            printer = args[i + 1]
+            i += 2
+        elif arg == "--output" and i + 1 < len(args):
+            output = args[i + 1]
+            i += 2
+        elif arg == "--timeout" and i + 1 < len(args):
+            try:
+                timeout = float(args[i + 1])
+            except ValueError:
+                return fail("--timeout needs a number of seconds, got %r" % (args[i + 1],))
+            i += 2
+        elif mode is None:
+            mode = arg
+            i += 1
+        elif pattern is None:
+            pattern = arg
+            i += 1
+        else:
+            print(__doc__)
+            return 1
     if mode not in ("resolve", "open", "print"):
         print(__doc__)
         return 1
+    if (printer or output or timeout != DEFAULT_TIMEOUT) and mode != "print":
+        return fail("--printer/--output/--timeout apply to print only")
+    if timeout <= 0:
+        return fail("--timeout must be positive, got %s" % (timeout,))
     hits = sorted(glob.glob(pattern))
     if not hits:
         print("NO MATCH for " + pattern)
@@ -40,15 +242,87 @@ def main():
     print("FILE: " + path)
     if mode == "resolve":
         return 0
-    verb = None if mode == "open" else "print"
-    try:
-        os.startfile(path, verb) if verb else os.startfile(path)
-    except OSError as exc:
-        print("FAILED: %r" % (exc,))
-        return 1
-    print("opened with the default app" if mode == "open" else "sent to the default printer")
+    if mode == "open":
+        try:
+            os.startfile(path)
+        except OSError as exc:
+            return fail("FAILED: %r" % (exc,))
+        print("opened with the default app")
+        return 0
+
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in HANDLERS:
+        if printer or output:
+            return fail(
+                "REFUSED: --printer/--output need Word, Excel or PowerPoint; the shell "
+                "print verb always uses the system default printer and takes no output file"
+            )
+        started = time.monotonic()
+        try:
+            os.startfile(path, "print")
+        except OSError as exc:
+            return fail("FAILED: %r" % (exc,))
+        elapsed = time.monotonic() - started
+        print(
+            'PRINTED: printer "%s" (system default), no output file, handed to the '
+            "driver in %.1f s — the driver may still be previewing"
+            % (default_printer_name(), elapsed)
+        )
+        return 0
+
+    if ext == ".pptx" and printer:
+        return fail(
+            "REFUSED: PowerPoint cannot be given a printer from here (its "
+            "Application.ActivePrinter is read-only); print without --printer, or set "
+            "the printer inside PowerPoint first"
+        )
+    device = None
+    if printer:
+        device = resolve_printer_device(printer)
+        if device is None:
+            return fail(
+                'REFUSED: no printer named "%s"; installed: %s' % (printer, ", ".join(printer_names()))
+            )
+    out_abs = os.path.abspath(output) if output else None
+    if out_abs and not os.path.isdir(os.path.dirname(out_abs)):
+        return fail("REFUSED: %s is not a directory" % (os.path.dirname(out_abs),))
+
+    label = '"%s"' % (printer or default_printer_name())
+    started = time.monotonic()
+    deadline = started + timeout
+    value, error, timed_out = run_print(
+        lambda: HANDLERS[ext](path, device, out_abs, deadline), timeout + 2
+    )
+    elapsed = time.monotonic() - started
+    if timed_out:
+        where = (
+            "output %s — a partial PDF may sit there" % (out_abs,)
+            if out_abs
+            else "print-to-device"
+        )
+        print("TIMEOUT: printer %s still working after %.0f s (%s)" % (label, timeout, where))
+        # os._exit skips the stdout buffer's own flush, so flush AFTER the line.
+        sys.stdout.flush()
+        os._exit(1)
+    if error is not None:
+        return fail("FAILED: printer %s: %s" % (label, " ".join(str(error).split())))
+    if out_abs and not value:
+        return fail(
+            "no file appeared at %s: printer %s ran %.1f s" % (out_abs, label, elapsed)
+        )
+    if out_abs:
+        print("PRINTED: printer %s, output %s, elapsed %.1f s" % (label, out_abs, elapsed))
+    else:
+        print(
+            "PRINTED: printer %s, no output file (print-to-device), elapsed %.1f s"
+            % (label, elapsed)
+        )
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as exc:  # one honest line, never a traceback, out of main
+        print("FAILED: %r" % (exc,))
+        sys.exit(1)

@@ -75,9 +75,24 @@ owner) and **after**. Then:
   Print, take a `desktop_capture` (the driver's window by title, or the whole monitor) —
   that is the only evidence anything is moving.
 - Printing from the app (`ctrl+p`) is the reliable path. `office_open_print.py print`
-  uses the shell verb and still lands in the same driver preview if the driver has one.
+  without flags uses the shell verb — the default printer, no dialog, hands off at once —
+  and still lands in the same driver preview if the driver has one.
 - A finished print looks like: queue empty, printer state `idle`, preview window gone.
 - You cannot see the paper. Say what you checked, and ask the owner to confirm the page.
+
+### Printing with a chosen printer and a file
+
+```text
+python <skill folder>/scripts/office_open_print.py print "<file.docx>" --printer "Microsoft Print to PDF" --output "<out.pdf>" [--timeout 60]
+```
+
+- `--printer` names the printer through Word/Excel COM; the system default is never changed.
+- `--output` hands a print-to-file driver the file name it would otherwise ask for in a
+  dialog (Word gets `PrintOut(OutputFileName=…, PrintToFile=True)`).
+- `--timeout` caps the wait in seconds; the default is 60 and the script never waits forever.
+- The outcome line names the printer, the output path (or "no file appeared") and the
+  elapsed time. PowerPoint cannot be given a printer from here (its `ActivePrinter` is
+  read-only), so `--printer` with a `.pptx` is refused up front.
 
 ## 4. Driving a window with the desktop tools (the rules that cost the most)
 
