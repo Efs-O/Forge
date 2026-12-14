@@ -90,8 +90,7 @@ const RENDER_HTML_TO_IMAGE_DEFINITION: RegisteredTool['definition'] = {
         },
         html: {
           type: 'string',
-          description:
-            'Inline HTML — a full document or a fragment. Image mode only.',
+          description: 'Inline HTML — a full document or a fragment. Image mode only.',
         },
         path: {
           type: 'string',

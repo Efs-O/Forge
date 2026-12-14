@@ -86,7 +86,11 @@ export function mediaLifecycleFor(
           // for a managed entry; absent means its entry named no cards, which
           // `gpusOverlap` reads as wanting all of them — unloading, never sharing.
           const gpus = servers.gpusOf(name);
-          return { name, ...(gpus ? { gpus } : {}), ...identityFor(name) } satisfies MediaLoadedModel;
+          return {
+            name,
+            ...(gpus ? { gpus } : {}),
+            ...identityFor(name),
+          } satisfies MediaLoadedModel;
         });
       return [...local, ...external];
     },
