@@ -1,5 +1,30 @@
 # Forge — Recent Changes
 
+## 0.17.274
+
+**New.** `git push` now asks you first. A plain push from any chat raises an
+approval card, including `git -C repo push`, `git fetch && git push` and
+`bash -c "git push"`, and a stored "allow" rule does not answer it. A Clanker chat
+refuses on the spot and reports the push as yours to make; an unattended job is
+refused. Force pushes keep their own card.
+
+**New.** Staging the whole tree is refused. `git add -A`, `--all`, `.`, `-u`, `:/`
+and `git commit -a` stage every change in the folder, including another chat's
+half-finished edits, so they are refused with the alternative named: stage the
+files by name.
+
+**New.** Two checks before a chat answers, in a workspace that declares its gate
+commands (`gate_commands` in `.forge/config.yaml`). If the turn changed code and
+no declared test gate ran and passed, or the answer ends with a "left for later"
+list, the chat is sent back once more to fix it. After two such retries in a run
+the answer is published with a dated note saying what still fails.
+
+**New.** Heavy commands wait for a running CI. `vitest`, `tsc`, `eslint` and
+`npm run test|lint|type-check|check:*` wait while another `npm run ci` holds the
+CI lock, so two suites no longer run at once and exhaust memory. A background
+call returns at once and waits inside its job. The lock now also detects a
+recycled process id, so a crashed run no longer holds it for hours.
+
 ## 0.17.273
 
 **Fixed.** A read of Forge's own files that was refused as if it wrote them.
