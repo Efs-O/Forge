@@ -220,6 +220,28 @@ export async function runShellInBackground(input: {
   );
 }
 
+/** One result-note line: only when one is present, always newline-terminated. */
+function noteLine(note: string | undefined): string {
+  return note ? `${note}\n` : '';
+}
+
+/** The secret-path taint of a foreground read: the chat that ran the command is
+ *  marked so its next fetch is judged; the store may be the per-call or the
+ *  global one, and a background run never gets here. */
+function markSecretTaint(
+  context: ToolHandlerContext | undefined,
+  fallback: import('./exfilTaint').ExfilTaintStore | undefined,
+  classified: ShellClassification,
+  command: string,
+): void {
+  if (!classified.readSecretIgnoringAllowList) return;
+  (context?.exfilTaint ?? fallback)?.markConversationReadSecret(
+    context?.conversationId,
+    classified.readSecretIgnoringAllowList,
+    `shell "${command}"`,
+  );
+}
+
 /** Run the command to its exit and format what it printed. The spill-file
  *  collector is built per call, so a long run's tail is still readable after the
  *  inline cap; a command that printed a secret path taints the chat for its next
@@ -235,6 +257,8 @@ export async function runShellForeground(input: {
   shell: ShellKind;
   command: string;
   exfilTaint?: import('./exfilTaint').ExfilTaintStore | undefined;
+  /** One line naming the CI-lock holder this call waited for, when it waited. */
+  waitNote?: string | undefined;
 }): Promise<string> {
   const output = new ShellOutputCollector(
     input.context?.conversationId ?? 'unknown',
@@ -253,18 +277,17 @@ export async function runShellForeground(input: {
       },
       output,
     );
+    // The stop checks' evidence (plan §1C): this command ran, with its exit
+    // code. A refusal never reaches here, so only real runs are recorded.
+    input.context?.turnEvidence?.recordCommand(input.command, result.code);
     const capped = await output.finish();
     // The command printed a secret path into this chat, allow list or not,
     // so its next fetch is judged; a background run is not marked, as its
     // output never reaches the chat.
-    if (input.classified.readSecretIgnoringAllowList)
-      (input.context?.exfilTaint ?? input.exfilTaint)?.markConversationReadSecret(
-        input.context?.conversationId,
-        input.classified.readSecretIgnoringAllowList,
-        `shell "${input.command}"`,
-      );
+    markSecretTaint(input.context, input.exfilTaint, input.classified, input.command);
     return appendElevationResultNote(
-      (input.cwdNote ? `${input.cwdNote}\n` : '') +
+      noteLine(input.waitNote) +
+        noteLine(input.cwdNote) +
         formatResult(result.code, result.seconds, result.timedOut, capped.text) +
         pwshHint(input.shell, result.code, input.command) +
         andChainHint(input.shell, result.code, result.timedOut, input.command) +

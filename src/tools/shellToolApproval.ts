@@ -123,7 +123,9 @@ async function deleteGateFields(
   command: string,
   shell: ShellKind,
   gate: ShellDeleteGateContext,
-): Promise<Pick<ToolApprovalMetadata, 'gateKind' | 'denyRule' | 'clankerRedirect'>> {
+): Promise<
+  Pick<ToolApprovalMetadata, 'gateKind' | 'denyRule' | 'clankerRedirect' | 'clankerRefuse'>
+> {
   const fields = matchedRuleGate(rule);
   if (rule?.keyKind !== 'rdelete') return fields;
   const targets = singleStatementDeleteTargets(command, {
@@ -143,6 +145,9 @@ async function deleteGateFields(
     ...(fields.gateKind ? { gateKind: fields.gateKind } : {}),
     ...(fields.denyRule ? { denyRule: fields.denyRule } : {}),
     ...(redirectSurvives ? { clankerRedirect: true } : {}),
+    // Not target-dependent, so containment cannot revoke it: a rule that says a
+    // Clanker chat reports instead of waiting says so wherever it matched.
+    ...(fields.clankerRefuse ? { clankerRefuse: true } : {}),
   };
 }
 

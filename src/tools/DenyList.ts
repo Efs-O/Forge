@@ -1,14 +1,12 @@
-/** Whole-token destructive and refused shell rules. */
+/** Whole-token destructive and refused shell rules. The folder an `rdelete:` rule may
+ *  name lives beside them in `shellRdeleteKey.ts`, not here. */
 
-import * as os from 'os';
 import {
-  baseProgram,
   commandFlags,
   commandIndexes,
   gitCommandTokens,
   isGitRmCachedOnly,
 } from './shellCommandTokens';
-import { resolvePathForMatch, tokenPathCandidate } from './secretPaths';
 import {
   isCatastrophicRecursiveDelete,
   isPowerShellRecurseSwitch,
@@ -41,7 +39,21 @@ export interface ShellTokenRule {
    *  end. A rule with no `keyKind` decides for itself.
    */
   clankerRedirect?: boolean;
-  /** Approval-key category for a rule; explicit metadata prevents wording changes from silently changing which actions an approval covers. */
+  /** In a Clanker chat this deny-list stop is answered on the spot with a refusal
+   *  naming this rule and `alternative`, and no card is raised — the shape of
+   *  `clankerRedirect`, for the stops whose alternative is a PERSON's action rather
+   *  than a tool the agent can call. `git push` is the case: its answer is a click,
+   *  so the rule is `dangerous`, but a lane has nobody at its card, and a card there
+   *  is the hang `UnattendedDenyListRefusal.test.ts` exists to prevent. The refusal
+   *  tells the lane to report the result and that its supervisor pushes; an attended
+   *  chat with Clanker off still gets the card. Kept apart from `clankerRedirect`
+   *  because that refusal promises the file was snapshotted and Undo can bring it
+   *  back — true of a redirected delete, false of a push that never happened.
+   */
+  clankerRefuse?: boolean;
+  /** Approval-key category for a rule; explicit metadata prevents wording changes
+   *  from silently changing which actions an approval covers. The targets behind an
+   *  `rdelete:` key are read out of the command in `shellRdeleteKey.ts`. */
   keyKind?: 'rdelete';
   /** The whole refusal this rule throws, word for word, instead of the
    *  `"<description> (deny list) — <alternative>"` sentence `shellTool.ts` composes
@@ -146,19 +158,138 @@ function isDestructiveGitCheckout(tokens: readonly string[]): boolean {
   return rest.some((token) => token === '.' || token.endsWith('/'));
 }
 
-function isDestructiveGitPush(tokens: readonly string[]): boolean {
+/** The tokens after `git push`, or undefined when this statement is not a push.
+ *  Both push rules read through this so they cannot disagree about what a push is:
+ *  the classifier takes the FIRST match, so a plain-push rule that also matched
+ *  `--force` would quietly swallow force's card. */
+function gitPushArgs(tokens: readonly string[]): readonly string[] | undefined {
   const index = commandIndexes(tokens, ['git'])[0];
-  if (index === undefined || lower(tokens[index + 1] ? [tokens[index + 1]] : [])[0] !== 'push')
-    return false;
-  return tokens.slice(index + 2).some((token) => {
-    const value = token.toLowerCase();
-    return (
-      /^--(force|force-with-lease|force-if-includes|delete|mirror|prune)(=|$)/u.test(value) ||
-      /^-[a-z]*[fd][a-z]*$/u.test(value) ||
-      value.startsWith('+') ||
-      (value.startsWith(':') && value.length > 1)
-    );
+  if (index === undefined || tokens[index + 1]?.toLowerCase() !== 'push') return undefined;
+  return tokens.slice(index + 2);
+}
+
+function isDestructiveGitPush(tokens: readonly string[]): boolean {
+  return (
+    gitPushArgs(tokens)?.some((token) => {
+      const value = token.toLowerCase();
+      return (
+        /^--(force|force-with-lease|force-if-includes|delete|mirror|prune)(=|$)/u.test(value) ||
+        /^-[a-z]*[fd][a-z]*$/u.test(value) ||
+        value.startsWith('+') ||
+        (value.startsWith(':') && value.length > 1)
+      );
+    }) ?? false
+  );
+}
+
+/** A `git push` with nothing force-like in it. Every plain push now costs the owner
+ *  one click: pushing is the one command that takes work this chat did out to a
+ *  branch other people read, and the repo rule is that a push needs the owner's own
+ *  words, so the gate is code rather than a prompt a lane can talk itself past. */
+function isPlainGitPush(tokens: readonly string[]): boolean {
+  return gitPushArgs(tokens) !== undefined && !isDestructiveGitPush(tokens);
+}
+
+/** `git add` with a whole-tree pathspec or sweep flag: `-A`/`--all`, `-u`/`--update`,
+ *  `.`/`./`, `*`, or the repo-root magic pathspec `:/`. Whole-token, so a folder
+ *  named `all` is not one, and a cluster like `-Av` is. A dry run (`-n`) stages
+ *  nothing, so the sweep this rule guards against cannot happen and that call is
+ *  left to run. */
+function isBulkGitAdd(tokens: readonly string[]): boolean {
+  return commandIndexes(tokens, ['git']).some((index) => {
+    const rest = tokens.slice(index + 1);
+    if (rest[0]?.toLowerCase() !== 'add') return false;
+    const args = rest.slice(1);
+    if (args.some((token) => token === '-n' || token === '--dry-run')) return false;
+    return args.some((token) => {
+      const folded = token.toLowerCase();
+      return (
+        token === '.' ||
+        token === './' ||
+        token === '*' ||
+        token === ':/' ||
+        folded === '--all' ||
+        folded === '--update' ||
+        /^-[a-z]*[au][a-z]*$/u.test(folded)
+      );
+    });
   });
+}
+
+/** `git commit -a`, `--all`, or a short cluster carrying `a`: the same sweep as
+ *  `git add -A`, done inside the commit, so every tracked modification another
+ *  agent left behind rides along. `--amend` is not it, so long flags are matched
+ *  by name and short clusters letter by letter; `-m` and `-F` swallow the value
+ *  that follows, so a commit message cannot trip the rule by quoting a flag. */
+function isCommitAllTheTree(tokens: readonly string[]): boolean {
+  return commandIndexes(tokens, ['git']).some((index) => {
+    const rest = tokens.slice(index + 1);
+    if (rest[0]?.toLowerCase() !== 'commit') return false;
+    const args = rest.slice(1);
+    for (let position = 0; position < args.length; position++) {
+      const token = args[position] ?? '';
+      const folded = token.toLowerCase();
+      if (
+        folded === '-m' ||
+        folded === '--message' ||
+        folded === '-f' ||
+        folded === '--file' ||
+        folded === '-c' ||
+        folded === '--config'
+      ) {
+        // Its value is the next token: text, not a flag.
+        position += 1;
+        continue;
+      }
+      if (folded === '--all') return true;
+      if (!token.startsWith('-') || token.startsWith('--')) continue;
+      // Read letter by letter and stop at a letter that carries its value INSIDE
+      // the cluster: `git commit -m"add x"` arrives as the single token
+      // `-madd x`, and the message is not a flag. The same shape as
+      // `isDestructiveGitClean` stopping at `-e`.
+      for (const letter of token.slice(1).toLowerCase()) {
+        if (letter === 'm' || letter === 'f' || letter === 'c') break;
+        if (letter === 'a') return true;
+      }
+    }
+    return false;
+  });
+}
+
+/** `git clean` with force and without a dry run: it throws away every untracked file,
+ *  which is in no stash and no reflog. Read letter by letter, stopping at `e`: what
+ *  follows it is `-e`'s pattern value, not more flags, and `n` makes the whole call a
+ *  dry run, so a later `-f` in the same cluster stays safe. */
+function isDestructiveGitClean(tokens: readonly string[]): boolean {
+  return commandIndexes(tokens, ['git']).some((index) => {
+    const rest = lower(tokens.slice(index + 1));
+    if (rest[0] !== 'clean') return false;
+    let force = false;
+    let dry = false;
+    for (const arg of rest.slice(1)) {
+      if (arg === '--force') force = true;
+      else if (arg === '--dry-run') dry = true;
+      else if (arg.startsWith('-') && !arg.startsWith('--')) {
+        for (const letter of arg.slice(1)) {
+          if (letter === 'e') break;
+          if (letter === 'f') force = true;
+          else if (letter === 'n') dry = true;
+        }
+      }
+    }
+    return force && !dry;
+  });
+}
+
+/** A `git rebase` that is not just finishing one already in progress. Both timeouts
+ *  in the evidence table were `git rebase --continue`: the round that finishes a
+ *  rebase starts nothing and rewrites nothing of its own. */
+function isHistoryRewritingRebase(tokens: readonly string[]): boolean {
+  return (
+    commandIndexes(tokens, ['git']).some(
+      (index) => lower([tokens[index + 1] ?? ''])[0] === 'rebase',
+    ) && !isRebaseFinishing(tokens)
+  );
 }
 
 /** `forge.sh say … --new`: the bus's way to open a chat, from a shell that has a
@@ -229,28 +360,7 @@ function destructiveHistoryRules(): ShellTokenRule[] {
       'git clean -f',
       'List what would go first with `git clean -nd`, then remove the paths you want ' +
         'with delete_file, which moves each one to the recycle bin.',
-      (t) =>
-        commandIndexes(t, ['git']).some((i) => {
-          const rest = lower(t.slice(i + 1));
-          if (rest[0] !== 'clean') return false;
-          let force = false;
-          let dry = false;
-          for (const arg of rest.slice(1)) {
-            if (arg === '--force') force = true;
-            else if (arg === '--dry-run') dry = true;
-            else if (arg.startsWith('-') && !arg.startsWith('--')) {
-              // A short cluster, read letter by letter and stopping at `e`: what
-              // follows it is `-e`'s pattern value, not more flags. `n` makes the
-              // whole call a dry run, so a later `-f` in it stays safe.
-              for (const letter of arg.slice(1)) {
-                if (letter === 'e') break;
-                if (letter === 'f') force = true;
-                else if (letter === 'n') dry = true;
-              }
-            }
-          }
-          return force && !dry;
-        }),
+      isDestructiveGitClean,
       undefined,
       // Untracked files have no committed copy to restore, so the only safe route is
       // the Recycle Bin. `git clean` only ever works inside the repository the
@@ -273,15 +383,29 @@ function destructiveHistoryRules(): ShellTokenRule[] {
       'Push without force; remote history changes need explicit user intent.',
       isDestructiveGitPush,
     ),
+    {
+      // Plain `git push` goes on the deny list rather than getting a `net:prog:git-push`
+      // exemption, because a deny-list gate is never answered by Clanker, nor by a
+      // stored policy or chat rule, and it reads the compound and nested forms
+      // (`git fetch && git push`, `bash -c "git push"`) that carry no `net:prog:` key
+      // at all. Placed after the force rule, and matching only non-force pushes, so
+      // the first-match order cannot turn force's card into this one.
+      // What it cannot see, and nothing here can: a push behind an alias
+      // (`git -c alias.p=push p`) or inside a script (`npm run release`,
+      // `sh push.sh`). Those are the owner's to gate in their own scripts.
+      ...dangerous(
+        'git push sends commits to the remote',
+        'Ask the owner in your final reply and let them push; a lane or a Clanker chat ' +
+          'never pushes for itself, its supervisor pushes. To show what would go: ' +
+          'git log --oneline @{u}..HEAD.',
+        isPlainGitPush,
+      ),
+      clankerRefuse: true,
+    },
     dangerous(
       'git rebase rewrites history',
       'Use merge when preserving history is required.',
-      // Both timeouts in the evidence table were `git rebase --continue`: the round
-      // that finishes a rebase already in progress, which starts nothing and
-      // rewrites nothing of its own.
-      (t) =>
-        commandIndexes(t, ['git']).some((i) => lower(t[i + 1] ? [t[i + 1]] : [])[0] === 'rebase') &&
-        !isRebaseFinishing(t),
+      isHistoryRewritingRebase,
     ),
     dangerous(
       'git branch -d/-D deletes a branch',
@@ -446,6 +570,13 @@ function outrightRefusals(): ShellTokenRule[] {
         'A Forge chat opens a new chat with message_chat (action: "new"), which keeps this ' +
         "chat's Clanker setting. forge.sh say --new is for agents outside Forge.",
     },
+    refused(
+      'git add -A/--all/. or git commit -a stages the whole tree',
+      'Stage files by name (`git add <path> <path>`) and commit the names you staged. ' +
+        'A bulk add stages every change another agent, a build or a formatter left in ' +
+        'the tree beside yours, which is how one chat commits the work of another.',
+      (tokens) => isBulkGitAdd(tokens) || isCommitAllTheTree(tokens),
+    ),
   ];
 }
 
@@ -494,130 +625,4 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
     ...rule,
     match: (tokens: readonly string[]) => rule.match(gitCommandTokens(tokens)),
   }));
-}
-
-// ── the recursive-delete key ──────────────────────────────────────────────────
-
-/** The programs the four `keyKind: 'rdelete'` rules match. */
-const RDELETE_PROGRAMS = ['rm', 'rd', 'rmdir', 'del', 'remove-item', 'ri'];
-
-/** Switches this matcher recognizes; abbreviations remain unknown so a future parameter cannot silently broaden an approval. */
-const REMOVE_ITEM_SWITCHES: ReadonlyMap<string, 'flag' | 'value'> = new Map([
-  ['-recurse', 'flag'],
-  ['-force', 'flag'],
-  ['-path', 'value'],
-  ['-literalpath', 'value'],
-]);
-
-/** `cmd`'s switches for `rd`, `rmdir` and `del`: `/s` recurses, `/q` is quiet. */
-const CMD_SWITCHES = new Set(['/s', '-s', '-r', '/q', '-q']);
-
-/** Accepts only statically resolvable paths: no runtime expansion or glob, and `~` is expanded only at the start. */
-function targetIsLiteral(token: string): boolean {
-  if (token.length === 0) return false;
-  for (const char of ['$', '%', '`', '(', '*', '?', '[']) {
-    if (token.includes(char)) return false;
-  }
-  const firstTilde = token.indexOf('~');
-  return firstTilde < 0 || firstTilde === 0;
-}
-
-function resolveRdeleteTarget(
-  raw: string,
-  check: { home?: string; platform?: NodeJS.Platform; cwd?: string },
-): string | undefined {
-  const candidate = tokenPathCandidate(raw);
-  if (!targetIsLiteral(candidate)) return undefined;
-  return resolvePathForMatch(
-    candidate,
-    check.home ?? os.homedir(),
-    check.platform ?? process.platform,
-    check.cwd,
-  );
-}
-
-function consumeRemoveItemSwitch(
-  folded: string,
-  rest: readonly string[],
-  position: number,
-  check: { home?: string; platform?: NodeJS.Platform; cwd?: string },
-  targets: string[],
-): number | undefined {
-  const shape = REMOVE_ITEM_SWITCHES.get(folded);
-  if (shape === undefined) return undefined;
-  if (shape === 'flag') return position;
-  const next = rest[position + 1];
-  if (next === undefined) return undefined;
-  const resolved = resolveRdeleteTarget(next, check);
-  if (!resolved) return undefined;
-  targets.push(resolved);
-  return position + 1;
-}
-
-function consumeRdeleteDashToken(
-  token: string,
-  folded: string,
-  rest: readonly string[],
-  position: number,
-  check: { home?: string; platform?: NodeJS.Platform; cwd?: string },
-  targets: string[],
-  flags: { isRemoveItem: boolean; isCmdBuiltin: boolean },
-): { nextPosition: number; pathsOnly?: boolean } | undefined {
-  if (flags.isRemoveItem) {
-    const nextPos = consumeRemoveItemSwitch(folded, rest, position, check, targets);
-    return nextPos === undefined ? undefined : { nextPosition: nextPos };
-  }
-  if (token === '--') return { nextPosition: position, pathsOnly: true };
-  if (flags.isCmdBuiltin) {
-    return CMD_SWITCHES.has(folded) ? { nextPosition: position } : undefined;
-  }
-  // `rm`'s switches are letters, so `-$path` or `--$(flag)` is not one this
-  // matcher can read, and treating it as a path would put a stray word in the
-  // target list and widen the folder the key names.
-  return /^--?[a-z]+$/iu.test(token) ? { nextPosition: position } : undefined;
-}
-
-/** Resolves recursive-delete targets only when every token is statically readable in the command's execution environment; otherwise returns `undefined` so approval is required. */
-export function rdeleteTargetsFor(
-  statement: readonly string[],
-  check: { home?: string; platform?: NodeJS.Platform; cwd?: string },
-): string[] | undefined {
-  // The same predicate the four `keyKind: 'rdelete'` rules use, so a command that
-  // deletes nothing on disk can neither be gated as a delete nor be covered by a
-  // `rdelete:` approval key.
-  if (isGitRmCachedOnly(statement)) return undefined;
-  const index = commandIndexes(statement, RDELETE_PROGRAMS)[0];
-  if (index === undefined) return undefined;
-  const program = baseProgram(statement[index] ?? '');
-  const isRemoveItem = program === 'remove-item' || program === 'ri';
-  const isCmdBuiltin = program === 'rd' || program === 'rmdir' || program === 'del';
-  const rest = statement.slice(index + 1);
-  const targets: string[] = [];
-  /** `rm --`: after the separator every token is a path, not a switch. */
-  let pathsOnly = false;
-
-  for (let position = 0; position < rest.length; position += 1) {
-    const raw = rest[position] ?? '';
-    const token = tokenPathCandidate(raw);
-    if (token.length === 0) return undefined;
-    const folded = token.toLowerCase();
-    if (!pathsOnly && token.startsWith('-')) {
-      const consumed = consumeRdeleteDashToken(token, folded, rest, position, check, targets, {
-        isRemoveItem,
-        isCmdBuiltin,
-      });
-      if (!consumed) return undefined;
-      position = consumed.nextPosition;
-      if (consumed.pathsOnly) pathsOnly = true;
-      continue;
-    }
-    if (!pathsOnly && isCmdBuiltin && token.startsWith('/')) {
-      if (!CMD_SWITCHES.has(folded)) return undefined;
-      continue;
-    }
-    const resolved = resolveRdeleteTarget(raw, check);
-    if (!resolved) return undefined;
-    targets.push(resolved);
-  }
-  return targets.length > 0 ? targets : undefined;
 }

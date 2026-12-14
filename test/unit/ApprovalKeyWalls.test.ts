@@ -67,6 +67,7 @@ const REFUSED_ROWS = [
   ['forge.sh say --new opens a chat', 'forge.sh say claude --new'],
   ['git metadata delete/move', 'rm -rf .git'],
   ['catastrophic recursive delete', 'rm -rf .'],
+  ['git add -A/--all/. or git commit -a stages the whole tree', 'git add .'],
 ] as const;
 
 /** Rules whose refusal is quoted exactly: turned into an anchor-safe pattern. */

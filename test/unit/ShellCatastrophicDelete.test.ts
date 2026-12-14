@@ -78,13 +78,18 @@ describe('a delete or move aimed at a .git directory is refused', () => {
       ['git status', 'bash', 'read_only'],
       ['git diff --stat', 'bash', 'read_only'],
       ['git --git-dir=.git status', 'bash', 'read_only'],
-      ['git add .', 'bash', 'normal'],
+      ['git add src/a.ts', 'bash', 'normal'],
       ['git mv a.ts b.ts', 'bash', 'normal'],
       ['git rm --cached scripts/lab', 'bash', 'normal'],
       ['git rm -rf --cached scripts/lab', 'bash', 'normal'],
     ];
     for (const [command, shell, expected] of stillAllowed)
       expect(classifyShellCommand(command, shell).classification, command).toBe(expected);
+    // `git add .` left this table when `HOOKS_AND_AUTO_CI_HOLD_PLAN.md` §1B made bulk
+    // staging a refusal of its own. It is refused, and still not by this rule.
+    const bulkAdd = classifyShellCommand('git add .', 'bash');
+    expect(bulkAdd.classification).toBe('refused');
+    expect(bulkAdd.rule?.description).not.toBe(GIT_METADATA);
   });
 
   it('does not read .gitignore, .gitattributes, .githooks, .github or my.git.bak as one', () => {

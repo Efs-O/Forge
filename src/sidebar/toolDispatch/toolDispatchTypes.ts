@@ -7,6 +7,7 @@ import type { ToolOutputLimits } from '../../tools/toolOutputLimits';
 import type { CheckinStage } from '../../agent/elapsedTimeNote';
 import type { ConversationRuntime, PlanItem } from '../conversation/sessionTypes';
 import type { QuestionAnswerRecord } from '../../util/questionAnswers';
+import type { TurnEvidence } from '../../agent/turnEvidence';
 import type { QuestionWaitRunner } from '../../tools/toolContract';
 
 export interface RecordedFileDiff {
@@ -39,6 +40,9 @@ export interface ToolDispatchRoundContext {
   setPlan: ((items: PlanItem[]) => void) | undefined;
   tellArrived: ((callback: () => void) => () => void) | undefined;
   modelContext: ToolDispatchModelContext | undefined;
+  /** This turn's mutation/command evidence for the stop checks (`stopChecks.ts`).
+   *  Absent: nothing is collected, and the checks stay inert. */
+  turnEvidence?: TurnEvidence | undefined;
 }
 
 export function toolResultText(result: ToolHandlerResult): string {

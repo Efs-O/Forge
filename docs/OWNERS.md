@@ -108,6 +108,8 @@ overlaps with an existing owner, extend the owner instead.
 | Per-round chat request assembly (native vs fallback tools, thinking kwargs, sampling, output cap) | `src/agent/buildRoundRequest.ts` |
 | Tool-calling loop input and result contracts | `src/agent/toolCallingLoopTypes.ts` |
 | Once-per-run nudge when a round's answer is unparsed tool-call markup | `src/agent/brokenToolCallMarkup.ts` |
+| The two stop checks at the loop seam: a gate ran if code changed, and no leftovers list | `src/agent/stopChecks.ts` |
+| One turn's evidence for the stop checks: the paths it mutated and the commands it ran | `src/agent/turnEvidence.ts` |
 | Local backend startup turn                           | `src/sidebar/turn/ProviderTurn.ts`            |
 | Cloud provider turn: token resolve and direct API call | `src/sidebar/turn/cloudProviderTurn.ts` |
 | Turn served by a local CLI agent                     | `src/sidebar/turn/CliTurn.ts`                 |
@@ -743,6 +745,9 @@ overlaps with an existing owner, extend the owner instead.
 | `shell`: the eager definition the audit catalog reads, and the advertised one the describe step builds | `src/tools/shellToolSchema.ts` |
 | `shell`: the approval card per classification, and the rule that picks its approval key | `src/tools/shellToolApproval.ts` |
 | `shell`: the handler's steps — validate, refusal text, wake decision, child environment, background and foreground run | `src/tools/shellToolRun.ts` |
+| `shell`: the mechanical CI-lock wait before a heavy command — the matcher, the lock read, the liveness proof, the foreground wait and the background wrapper's spawn | `src/tools/shellCiWait.ts` |
+| The detached wrapper's own program text: waits for the CI lock, then spawns the command and enforces its timeout after the wait | `src/tools/ciWaitWrapperSource.ts` |
+| Which program each shell segment runs — the reading the heavy-command matcher and stop check S1 must agree on | `src/tools/shellProgramPosition.ts` |
 | Shell call classification cache and attended Clanker refusal release | `src/tools/shellToolCallGate.ts` |
 | Shell `timeout_ms` hint text and argument check | `src/tools/shellToolTimeout.ts` |
 | Hints appended to a command's result (PowerShell vs POSIX syntax, missing git identity) | `src/tools/commandHints.ts` |
@@ -790,6 +795,7 @@ overlaps with an existing owner, extend the owner instead.
 | Clipboard tools (copy/read_clipboard)      | `src/tools/clipboardTools.ts`         |
 | Power tools (sleep, wake timer, WoL info)  | `src/tools/powerTools.ts`             |
 | Denylist (dangerous command filter)        | `src/tools/DenyList.ts`               |
+| The recursive-delete approval key: which folder an owner may allow once for an `rdelete:` rule | `src/tools/shellRdeleteKey.ts` |
 | Shell deletes refused outright: a `.git` delete/move, and a recursive delete of `.`/a root/a home/a wildcard | `src/tools/shellCatastrophicRules.ts` |
 | Shell command-string extraction and control statement normalization | `src/tools/shellCommandStrings.ts` |
 | User confirmation request + response flow  | `src/sidebar/approval/ToolApprovalService.ts`  |

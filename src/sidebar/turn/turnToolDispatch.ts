@@ -17,6 +17,7 @@ import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
 import type { HostToWebview } from '../messageBridge';
 import type { ChatMessage, ToolCall } from '../../llm/types';
 import type { QuestionWaitRunner } from '../../tools/toolContract';
+import type { TurnEvidence } from '../../agent/turnEvidence';
 import type { ConversationRuntime } from '../conversation/sessionTypes';
 import type { ModelConfig } from '../../config/types';
 import type { CheckinStage } from '../../agent/elapsedTimeNote';
@@ -40,8 +41,21 @@ export function createTurnToolDispatcher(input: {
   surface: TurnToolSurface;
   checkpoint?: CheckpointSession | undefined;
   withQuestionWait?: QuestionWaitRunner | undefined;
+  /** This turn's stop-check evidence (plan §1C), created once by `ModelTurn`. */
+  turnEvidence: TurnEvidence;
 }): (toolCalls: ToolCall[], messages: ChatMessage[]) => Promise<void> {
-  const { ctx, conv, model, ctrl, postC, facts, surface, checkpoint, withQuestionWait } = input;
+  const {
+    ctx,
+    conv,
+    model,
+    ctrl,
+    postC,
+    facts,
+    surface,
+    checkpoint,
+    withQuestionWait,
+    turnEvidence,
+  } = input;
   // Bound once, like the rest of `input`: an optional collaborator read off `ctx`
   // inside a callback is not narrowed by the ternary that guards it, so the binding
   // is what keeps the two calls below free of an assertion.
@@ -74,6 +88,7 @@ export function createTurnToolDispatcher(input: {
         displayDiffs.push(diff);
       },
       unavailableTools: surface.unavailableTools,
+      turnEvidence,
       // The host stamps updatedAt, never the model: the staleness shown in
       // the injected block would be worthless if its writer could choose
       // it. onTranscriptChanged is what persists and syncs, so the plan is

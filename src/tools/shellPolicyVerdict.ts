@@ -10,7 +10,8 @@
  * classifications and there must be one order, not two.
  */
 import * as os from 'os';
-import { rdeleteTargetsFor, type ShellTokenRule } from './DenyList';
+import { type ShellTokenRule } from './DenyList';
+import { rdeleteTargetsFor } from './shellRdeleteKey';
 import { argumentLooksComputed, secretDeclineHint } from './secretPaths';
 import { secretReadInStatements } from './shellSecretReads';
 import { isReadOnly, pipeTargetReadsContents } from './shellReadOnlyRules';

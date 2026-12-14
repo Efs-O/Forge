@@ -51,6 +51,7 @@ export function approvalCallOptions(
   if (alternative !== undefined) options.alternative = alternative;
   if (metadata?.denyRule !== undefined) options.denyRule = metadata.denyRule;
   if (metadata?.clankerRedirect === true) options.clankerRedirect = true;
+  if (metadata?.clankerRefuse === true) options.clankerRefuse = true;
   if (isClankerStopped(metadata, gateKind, exitVerdict, reachesOut)) options.clankerStop = true;
   applyChatRuleOptions(options, chatRule);
   if (metadata?.softDenial === true) options.softDenial = true;

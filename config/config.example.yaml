@@ -1187,6 +1187,17 @@ elapsed_time_note:
 
 # Optional next-message hint in an empty composer (Tab fills it; never sends).
 # prompt_suggestions: false
+# The workspace's declared gate commands (plan §1C). Present, the stop checks
+# are on: a turn that mutated files under source_roots/test_roots must have run
+# a PASSING command that matches one of these, and a leftovers list at the end
+# of the answer blocks once. Absent, both checks are inert. Each gate takes one
+# command or a list of commands that may each satisfy it; they are matched as
+# programs, so `rg -n vitest src` does not count as running the tests.
+# gate_commands:
+#   tests: [vitest, "npm run test", "npm run ci"]
+#   typecheck: ["npm run type-check", tsc]
+#   source_roots: [src]
+#   test_roots: [test]
 # Automatically refresh this laptop's desktop-model inventory. Off by default.
 # remote_models: { auto_refresh: false }
 

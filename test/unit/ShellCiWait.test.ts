@@ -1,0 +1,338 @@
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  buildCiWaitSpawn,
+  ciLockHolderIsLive,
+  isHeavyShellCommand,
+  readCiLockFile,
+  shouldWaitForCiLock,
+  waitForCiLock,
+  type CiLockProbe,
+} from '../../src/tools/shellCiWait';
+import { osProcessStartMs } from '../../src/agentMesh/state/hostIdentity';
+
+let dir: string;
+let lockPath: string;
+
+function writeLock(record: Record<string, unknown>): void {
+  writeFileSync(lockPath, JSON.stringify(record));
+}
+
+function liveLock(command = 'npm run ci'): Record<string, unknown> {
+  return {
+    pid: process.pid,
+    childPid: null,
+    token: 'tok',
+    cwd: 'N:/x',
+    command,
+    started: new Date().toISOString(),
+    // The holder is this test process, so the record carries its REAL start
+    // time, as `ci-lock.mjs` writes it — not the lock-acquisition time, which
+    // would look like a recycled pid once the worker has run past the
+    // 2-second tolerance.
+    startedAt: osProcessStartMs(process.pid) ?? Date.now(),
+  };
+}
+
+/** Run the background wrapper and resolve with its exit code and output. */
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ci-wait-test-'));
+  lockPath = join(dir, 'forge-ci.lock');
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe('isHeavyShellCommand — whole-token match, decided before running', () => {
+  it('classifies vitest, tsc, eslint and the npm run gates heavy', () => {
+    for (const command of [
+      'npx vitest run test/unit/x.test.ts',
+      'vitest',
+      'npx tsc --noEmit',
+      'npx eslint src/a.ts',
+      'npm run test',
+      'npm run lint',
+      'npm run type-check',
+      'npm run check:changed',
+      'npm run check:push',
+    ]) {
+      expect(isHeavyShellCommand(command), command).toBe(true);
+    }
+  });
+
+  it('excludes npm run ci — ci-lock.mjs already waits for it', () => {
+    expect(isHeavyShellCommand('npm run ci')).toBe(false);
+    // A chain that also carries a heavy token is still heavy.
+    expect(isHeavyShellCommand('npm run ci && npx vitest run')).toBe(true);
+  });
+
+  it('never marks a command that only names a gate program in its arguments', () => {
+    // The false positive this answers: `rg -n vitest src` runs no gate, and a
+    // read-only search that waits on someone else's build lock is worse than
+    // the clash the wait prevents. Only the PROGRAM of a segment counts.
+    for (const command of [
+      'rg -n vitest src',
+      'grep -rn eslint test',
+      'git commit -m "run vitest first"',
+      'cat docs/plans/vitest-notes.md',
+      'npm run ci',
+      'npm ci',
+      'ls -la',
+    ]) {
+      expect(isHeavyShellCommand(command), command).toBe(false);
+    }
+  });
+
+  it('finds the gate program behind an introducer, a flag, or a chain', () => {
+    for (const command of [
+      'npx --no-install vitest run',
+      'time npx tsc --noEmit',
+      'cd "/n/vs code apps/Forge" && npx vitest run',
+      'npm test',
+      // An environment setting for one run is not the program.
+      'FOO=1 npx vitest run',
+      'env FOO=1 vitest run',
+    ]) {
+      expect(isHeavyShellCommand(command), command).toBe(true);
+    }
+  });
+
+  it('never marks a plain ls, and the undeclared skip stays on the command text', () => {
+    expect(isHeavyShellCommand('ls -la')).toBe(false);
+    expect(isHeavyShellCommand('git status')).toBe(false);
+    expect(shouldWaitForCiLock('ls -la', {})).toBe(false);
+  });
+
+  it('does not wait inside a lock-holding parent or on GitHub Actions', () => {
+    expect(shouldWaitForCiLock('npx vitest run', { FORGE_CI_LOCK_HELD: 'tok' })).toBe(false);
+    expect(shouldWaitForCiLock('npx vitest run', { GITHUB_ACTIONS: 'true' })).toBe(false);
+    expect(shouldWaitForCiLock('npx vitest run', {})).toBe(true);
+  });
+});
+
+describe('readCiLockFile', () => {
+  it('reads a record, null for no file, unreadable for garbage', () => {
+    expect(readCiLockFile(join(dir, 'missing.lock'))).toBeNull();
+    writeLock(liveLock());
+    expect(readCiLockFile(lockPath)).toMatchObject({ token: 'tok' });
+    writeFileSync(lockPath, '{{{ not json');
+    expect(readCiLockFile(lockPath)).toBe('unreadable');
+  });
+});
+
+describe('ciLockHolderIsLive — dead and recycled holders are free', () => {
+  it('treats a gone holder pid as free', async () => {
+    const lock = { ...liveLock(), pid: 999_999, childPid: 999_998 };
+    expect(await ciLockHolderIsLive(lock, { isAlive: () => false })).toBe(false);
+  });
+
+  it('treats a live pid whose recorded start time no longer matches as recycled', async () => {
+    const lock = { ...liveLock(), startedAt: Date.now() - 3_600_000 };
+    // The pid is alive, but the OS says it started minutes ago, not an hour ago.
+    expect(
+      await ciLockHolderIsLive(lock, {
+        isAlive: () => true,
+        processStartMsAsync: async () => Date.now() - 1_000,
+      }),
+    ).toBe(false);
+    // A still-running child keeps the lock even when the wrapper was recycled.
+    expect(
+      await ciLockHolderIsLive(
+        { ...lock, childPid: 4242 },
+        {
+          isAlive: (pid: number) => pid === 4242,
+          processStartMsAsync: async () => Date.now() - 1_000,
+        },
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps a holder whose start time cannot be read (unprovable death)', async () => {
+    const lock = { ...liveLock(), startedAt: Date.now() - 3_600_000 };
+    expect(
+      await ciLockHolderIsLive(lock, {
+        isAlive: () => true,
+        processStartMsAsync: async () => undefined,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe('waitForCiLock — the foreground wait', () => {
+  /** The seams every case here fakes. The holder is this test process, so the
+   *  liveness answer is fixed, and the notice is swallowed unless the case
+   *  reads it. Options and probe are separate arguments on purpose: a caller
+   *  configures the wait, and only a test injects the seams. */
+  const probe = (log?: (line: string) => void): CiLockProbe => ({
+    isAlive: () => true,
+    processStartMsAsync: async () => osProcessStartMs(process.pid),
+    log: log ?? (() => undefined),
+  });
+
+  it('waits while a live holder holds the lock and returns when it frees', async () => {
+    writeLock(liveLock());
+    const waited = waitForCiLock({ lockPath, pollMs: 5 }, probe());
+    // Free the lock a few polls later, as the holder's exit would.
+    setTimeout(() => rmSync(lockPath, { force: true }), 30);
+    const result = await waited;
+    expect(result.waitedMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('a chat that started npm run ci in the background then runs vitest in the foreground WAITS — that is the serialisation working', async () => {
+    writeLock(liveLock('npm run ci'));
+    const logs: string[] = [];
+    const waited = waitForCiLock(
+      { lockPath, pollMs: 5 },
+      probe((line) => logs.push(line)),
+    );
+    setTimeout(() => rmSync(lockPath, { force: true }), 30);
+    await waited;
+    expect(logs.join('\n')).toContain('waiting for the CI lock');
+    expect(logs.join('\n')).toContain('npm run ci');
+  });
+
+  it('refuses at the wait limit naming wait-ci-free.mjs and the holder pid and command', async () => {
+    writeLock(liveLock('npm run ci:steps'));
+    await expect(waitForCiLock({ lockPath, pollMs: 5, waitLimitMs: 10 }, probe())).rejects.toThrow(
+      /wait-ci-free\.mjs/,
+    );
+    try {
+      await waitForCiLock({ lockPath, pollMs: 5, waitLimitMs: 10 }, probe());
+    } catch (err) {
+      const message = String((err as Error).message);
+      expect(message).toContain(`pid ${process.pid}`);
+      expect(message).toContain('npm run ci:steps');
+    }
+  });
+
+  it('proceeds with one line when the lock file is unreadable', async () => {
+    writeFileSync(lockPath, '{{{ not json');
+    const logs: string[] = [];
+    const result = await waitForCiLock(
+      { lockPath, pollMs: 5 },
+      probe((line) => logs.push(line)),
+    );
+    expect(result.waitedMs).toBeGreaterThanOrEqual(0);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain('unreadable');
+  });
+
+  it('throws when the turn aborts mid-wait, and nothing ran', async () => {
+    writeLock(liveLock());
+    const controller = new AbortController();
+    const waited = waitForCiLock({ lockPath, pollMs: 5, signal: controller.signal }, probe());
+    setTimeout(() => controller.abort(), 20);
+    await expect(waited).rejects.toThrow(/cancelled while waiting for the CI lock/);
+  });
+});
+
+describe('the background wrapper — the job owns the wait', () => {
+  const WRITER = `require('fs').writeFileSync(process.env.MARKER, 'ran')`;
+
+  function wrapperEnv(payload: Record<string, unknown>, extra: Record<string, string> = {}) {
+    const plan = buildCiWaitSpawn(payload as never);
+    return {
+      ...process.env,
+      FORGE_CI_LOCK_PATH: lockPath,
+      ...plan.env,
+      ...extra,
+    };
+  }
+
+  function wrapperArgs(payload: Record<string, unknown>): string[] {
+    return buildCiWaitSpawn(payload as never).args;
+  }
+
+  it('names the flag that makes the host binary run the wrapper as node', () => {
+    // In the extension host `process.execPath` is Electron, and `-e` only runs
+    // under it with ELECTRON_RUN_AS_NODE set. The tests run under plain node, so
+    // nothing else would notice it missing.
+    expect(buildCiWaitSpawn({ command: 'node', args: [] }).env.ELECTRON_RUN_AS_NODE).toBe('1');
+  });
+
+  it('waits inside the job, then spawns the command once the lock frees', async () => {
+    writeLock(liveLock());
+    const marker = join(dir, 'ran.txt');
+    const payload = {
+      command: process.execPath,
+      args: ['-e', WRITER],
+      pollMs: 10,
+      limitMs: 60_000,
+    };
+    const waited = runWithEnv(payload, { MARKER: marker });
+    setTimeout(() => rmSync(lockPath, { force: true }), 60);
+    const { code } = await waited;
+    expect(code).toBe(0);
+    expect(readFileSync(marker, 'utf8')).toBe('ran');
+  });
+
+  it('stops before it spawned: killing the waiting job runs nothing', async () => {
+    writeLock(liveLock());
+    const marker = join(dir, 'never.txt');
+    const payload = {
+      command: process.execPath,
+      args: ['-e', WRITER],
+      pollMs: 10,
+      limitMs: 60_000,
+    };
+    const child = spawn(buildCiWaitSpawn(payload as never).command, wrapperArgs(payload), {
+      shell: false,
+      env: wrapperEnv(payload, { MARKER: marker }),
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    child.kill('SIGKILL');
+    await new Promise((resolve) => child.on('exit', resolve));
+    expect(existsSync(join(dir, 'never.txt'))).toBe(false);
+  });
+
+  it('refuses at the wait limit with exit 75, naming the holder', async () => {
+    writeLock(liveLock('npm run ci'));
+    const payload = {
+      command: process.execPath,
+      args: ['-e', WRITER],
+      pollMs: 10,
+      limitMs: 30,
+    };
+    const { code, out } = await runWithEnv(payload, { MARKER: join(dir, 'never.txt') });
+    expect(code).toBe(75);
+    expect(out).toContain('wait-ci-free.mjs');
+    expect(out).toContain('npm run ci');
+  });
+
+  it('enforces the command timeout AFTER the wait, so waiting never eats into it', async () => {
+    writeLock(liveLock());
+    const payload = {
+      command: process.execPath,
+      args: ['-e', `setTimeout(() => {}, 5000)`],
+      timeoutMs: 150,
+      pollMs: 10,
+      limitMs: 60_000,
+    };
+    const waited = runWithEnv(payload, {});
+    // The wait lasts ~60 ms; the command's own 150 ms timer starts only then.
+    setTimeout(() => rmSync(lockPath, { force: true }), 60);
+    const { code, out } = await waited;
+    expect(code).toBe(124);
+    expect(out).toContain('timed out');
+  });
+
+  function runWithEnv(payload: Record<string, unknown>, extra: Record<string, string>) {
+    const plan = buildCiWaitSpawn(payload as never);
+    return new Promise<{ code: number | null; out: string }>((resolve) => {
+      const child = spawn(plan.command, plan.args, {
+        shell: false,
+        env: wrapperEnv(payload, extra),
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+      let out = '';
+      child.stdout.on('data', (d: Buffer) => (out += d.toString()));
+      child.stderr.on('data', (d: Buffer) => (out += d.toString()));
+      child.on('exit', (code) => resolve({ code, out }));
+    });
+  }
+});

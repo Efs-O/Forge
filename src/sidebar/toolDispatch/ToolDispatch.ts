@@ -152,6 +152,7 @@ export class ToolDispatch {
       setPlan: round.setPlan,
       tellArrived: round.tellArrived,
       modelContext: round.modelContext,
+      turnEvidence: round.turnEvidence,
     };
     const withinRound = (
       call: ToolCall,
@@ -195,6 +196,7 @@ export class ToolDispatch {
       setPlan,
       tellArrived,
       modelContext,
+      turnEvidence,
     } = round;
     return this.dispatch([call], {
       allowed,
@@ -208,6 +210,7 @@ export class ToolDispatch {
       setPlan,
       tellArrived,
       modelContext,
+      turnEvidence,
       internal: {
         skipParallel: true,
         cachedApproval: approval,
@@ -440,6 +443,7 @@ export class ToolDispatch {
       conversationMessages: messages,
       ...(setPlan !== undefined ? { setPlan } : {}),
       ...(tellArrived !== undefined ? { tellArrived } : {}),
+      ...(round.turnEvidence ? { turnEvidence: round.turnEvidence } : {}),
     };
   }
 
@@ -492,6 +496,11 @@ export class ToolDispatch {
     effects: ToolDispatchEffects,
   ): void {
     const { convId } = context;
+    // The stop checks' evidence (plan §1C): every path this turn's mutating
+    // calls touched, from the evaluation's `mutationPaths` and the paths the
+    // handler reported at run time. Only a call that ran is recorded: a
+    // declined or refused call wrote nothing.
+    context.turnEvidence?.recordMutation(touchedPaths);
     // A call that ran clears this conversation's streak. The tracker counts
     // CONSECUTIVE failures: without this a model that recovered after nine
     // bad calls was still one call from losing its tools for the rest of

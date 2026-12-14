@@ -77,6 +77,14 @@ export interface ToolApprovalMetadata {
    *  so which rules answer themselves is decided where the rule is written.
    *  Every other deny-list stop stays the owner's. */
   clankerRedirect?: boolean;
+  /** True when the deny-list rule that stopped this call says a Clanker chat answers
+   *  the stop with a refusal naming `denyRule` and the alternative, and no card is
+   *  raised — for the stops whose alternative only a person can carry out (`git
+   *  push`: report the result, the supervisor pushes). From
+   *  `ShellTokenRule.clankerRefuse`, so which rules answer themselves is decided
+   *  where the rule is written. Distinct from `clankerRedirect`, whose refusal
+   *  promises the target was snapshotted and Undo can bring it back. */
+  clankerRefuse?: boolean;
   /** What made this card exist, in one line, from the gate that knows it: a
    *  matched secret pattern, a new host, a payload size. It is the reason the
    *  gate was raised, and it travels with the refusal so the agent can act on
@@ -175,6 +183,9 @@ export interface ToolHandlerContext {
   /** Full raw transcript for the current conversation. Read-only tools may use
    * this to recover an earlier result without widening the model prompt. */
   conversationMessages?: readonly ChatMessage[];
+  /** This turn's mutation/command evidence for the stop checks (`stopChecks.ts`).
+   *  The shell tool records what it ran here; absent means nothing collects. */
+  turnEvidence?: import('../agent/turnEvidence').TurnEvidence;
   /**
    * Records the conversation's task plan (`update_plan`).
    *

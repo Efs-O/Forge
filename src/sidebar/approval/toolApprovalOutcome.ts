@@ -160,6 +160,36 @@ export class ClankerDenyListRedirect extends ToolApprovalRefusal {
   }
 }
 
+/** A deny-list rule whose alternative only a person can carry out (`clankerRefuse`)
+ *  refuses at once in a Clanker chat: `git push` is the owner's or the supervising
+ *  chat's action, so the lane's next move is to report, not to wait on a card nobody
+ *  in a lane answers. Not `ClankerDenyListRedirect`: that one promises the target was
+ *  snapshotted and Undo can bring it back, which is nothing a push that never ran
+ *  can honour. */
+export class ClankerDenyListRefusal extends ToolApprovalRefusal {
+  constructor(
+    toolName: string,
+    stop: {
+      /** The rule that stopped the call, in the deny list's own words. */
+      rule: string;
+      /** What to do instead, from that same rule. */
+      alternative?: string;
+    },
+  ) {
+    super(
+      [
+        `Clanker: "${toolName}" was not run: ${asSentence(stop.rule)}`,
+        stop.alternative ? `Use this instead: ${asSentence(stop.alternative)}` : '',
+        'No approval card was raised: a Clanker chat has nobody at its card.',
+        'Report this step as not done in your final reply rather than retrying it.',
+      ]
+        .filter((part) => part !== '')
+        .join(' '),
+    );
+    this.name = 'ClankerDenyListRefusal';
+  }
+}
+
 /** Classify why a gate raised a card; it does not select the answerer.
  * Unattended owner/taint gates refuse; Clanker preserves deny-list, guard-file, and secret-egress stops.
  */
@@ -182,6 +212,9 @@ export interface ToolApprovalCallOptions {
    *  alternative, no card. From `ShellTokenRule.clankerRedirect`, so which rules
    *  answer themselves is decided where the rule is written, not here. */
   clankerRedirect?: boolean;
+  /** The stopping rule's own answer for a Clanker chat when its alternative is a
+   *  person's action: refuse and name it, no card. From `ShellTokenRule.clankerRefuse`. */
+  clankerRefuse?: boolean;
   /** The card's "Allow for this chat" offer: the keys this call needs that the
    *  owner could allow, and what they say in plain words. Written by
    *  `chatApprovalRules.ts` when nothing had already answered the call, and read

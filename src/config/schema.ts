@@ -214,6 +214,26 @@ export const McpServerConfigSchema = z.object({
   eager: z.boolean().optional(),
 });
 
+/** One gate, or the list of commands that may each satisfy it. A workspace that
+ *  lets `npm run ci` stand for its tests says so with a list, because matching
+ *  one fixed substring against the command gets it wrong both ways. */
+const GateCommandSchema = z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]);
+
+/** The workspace's declared gate commands (plan §1C, Q2). Present, the stop
+ *  checks fire; absent, they are inert. Mirrors `GateDeclaration` in
+ *  `src/agent/stopChecks.ts`. */
+const GateCommandsSchema = z.object({
+  /** Command(s) that satisfy the test gate, e.g. `vitest` or `npm run ci`. */
+  tests: GateCommandSchema,
+  /** Command(s) that satisfy the type-check gate, e.g. `npm run type-check`. */
+  typecheck: GateCommandSchema,
+  /** Roots whose changes are source changes (type-check required). Default `['src']`.
+   *  Never an empty list: `[]` would silently switch S1 off. */
+  source_roots: z.array(z.string().min(1)).min(1).optional(),
+  /** Roots whose changes are test-only. Default `['test']`. Same rule. */
+  test_roots: z.array(z.string().min(1)).min(1).optional(),
+});
+
 /** The top-level shape, kept as a value so `policySchema.ts` can pick the blocks
  *  that belong in `~/.forge/policy.yaml` without restating any of them. */
 export const ForgeConfigShape = {
@@ -387,6 +407,13 @@ export const ForgeConfigShape = {
    * (`toolsSchema.ts`).
    */
   skills: SkillsConfigSchema,
+  /**
+   * The workspace's declared gate commands (plan §1C). Present, the stop checks
+   * (S1 "a gate ran if code changed" and S2 "no leftovers list") are on; absent,
+   * both are inert. Tokens are whole-command substrings the shell must contain
+   * after a mutation, e.g. `vitest` and `npm run type-check`.
+   */
+  gate_commands: GateCommandsSchema.optional(),
   /**
    * Named engine definitions from `~/.forge/policy.yaml` (`policySchema.ts`).
    * A model says `engine: <name>` and `ConfigResolver.mergeGroupsIntoModel`

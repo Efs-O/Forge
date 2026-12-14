@@ -48,23 +48,26 @@ export function clankerShellRefusalApproval(
  * What the rule a shell command matched tells the approval queue.
  *
  * `shellTool.ts` sits at this repo's 500-line gate, so the shape is assembled
- * here, next to the classifier that produced the rule. Three facts travel:
- * which kind of gate the rule is, the deny list's own name for the rule
+ * here, next to the classifier that produced the rule. Four facts travel: which
+ * kind of gate the rule is, the deny list's own name for the rule
  * (`denyRule` — the card's `cardReason` is prose *around* that name, so a
  * decision that read the card back would break the day the card is reworded),
- * and whether that rule says a Clanker chat answers the stop itself
- * (`clankerRedirect`). For a rule with no `keyKind` that is decided where the
- * rule is written; for a target-dependent one (`keyKind: 'rdelete'`) the rule
- * carries only a candidate, and the gate layer (`shellToolApproval.ts`)
- * arbitrates it on containment before this shape is returned.
+ * and which of the two ways a Clanker chat answers the stop itself that rule
+ * picked — `clankerRedirect` (refuse naming a tool that does the same job behind
+ * a checkpoint) or `clankerRefuse` (refuse naming an alternative only a person
+ * can carry out). For a rule with no `keyKind` that is decided where the rule is
+ * written; for a target-dependent one (`keyKind: 'rdelete'`) the rule carries
+ * only a candidate, and the gate layer (`shellToolApproval.ts`) arbitrates it on
+ * containment before this shape is returned.
  */
 export function matchedRuleGate(
   rule: ShellTokenRule | undefined,
-): Pick<ToolApprovalMetadata, 'gateKind' | 'denyRule' | 'clankerRedirect'> {
+): Pick<ToolApprovalMetadata, 'gateKind' | 'denyRule' | 'clankerRedirect' | 'clankerRefuse'> {
   if (!rule) return {};
   return {
     ...(rule.gateKind ? { gateKind: rule.gateKind } : {}),
     ...(rule.gateKind === 'denyList' ? { denyRule: rule.description } : {}),
     ...(rule.clankerRedirect ? { clankerRedirect: true } : {}),
+    ...(rule.clankerRefuse ? { clankerRefuse: true } : {}),
   };
 }

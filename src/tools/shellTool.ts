@@ -11,9 +11,11 @@ import { execCwdPreview, resolveExecCwd } from './execHelpers';
 import { resolveGitBash, systemProbe } from './execProgramResolver';
 import { type ShellSecretCheck } from './shellPolicy';
 import { classifyShellCall } from './shellToolCallGate';
+import { applyCiWait } from './shellCiWait';
 import { shellApproval, type ShellDeleteGateContext } from './shellToolApproval';
 import type { ShellKind } from './shellCommandTokens';
 import type { RegisteredTool } from './ToolRegistry';
+import type { ToolHandlerContext, ToolHandlerResult } from './toolContract';
 import { workFolderPathRefusal } from './workFolderWriteGuard';
 import { shellToolAdvertisedDefinition, shellToolDefinition } from './shellToolSchema';
 import {
@@ -158,6 +160,93 @@ function deleteGateFor(
   };
 }
 
+/** One shell call, split out of the tool factory so the factory stays small.
+ *  Everything the handler needs from its closure travels through `params`. */
+interface ShellCallParams {
+  args: Record<string, unknown>;
+  context?: ToolHandlerContext | undefined;
+  options: ShellToolOptions;
+  platform: NodeJS.Platform;
+  shellFor: (requested: unknown) => ShellKind;
+  checkFor: (args: Record<string, unknown>) => ShellSecretCheck;
+  gitBash: () => string | undefined;
+  manager: BackgroundExecutionManager;
+}
+
+async function runShellCall(params: ShellCallParams): Promise<ToolHandlerResult> {
+  const { args, context, options, platform, shellFor, checkFor, gitBash, manager } = params;
+  const plan = planShellCall(args, platform, shellFor);
+  const classified = classifyShellCall(args, plan.shell, checkFor(args));
+  const refusal = shellRefusalMessage(classified, context);
+  if (refusal) throw new Error(refusal);
+  const wakeOnExit = shellWakePlan(args, plan.background, context?.conversationId);
+  const resolvedCwd = resolveExecCwd(plan.suppliedCwd);
+  const workFolderRefusal = plan.suppliedCwd
+    ? workFolderPathRefusal(plan.suppliedCwd, resolvedCwd.cwd)
+    : undefined;
+  if (workFolderRefusal) throw new Error(workFolderRefusal);
+  const resolved = invocation(plan.shell, plan.command, options);
+  // The mechanical CI-lock wait (plan Part 2): a heavy command waits for a
+  // live holder before it runs — the foreground waits here, and a background
+  // call gets a wrapper that owns the wait.
+  const ciWait = await applyCiWait({
+    command: plan.command,
+    background: plan.background,
+    resolved,
+    timeoutNamed: typeof args['timeout'] === 'number',
+    timeoutMs: plan.timeout,
+    ciEnv: options.env ?? process.env,
+    signal: context?.abortSignal,
+  });
+  const environment = shellEnvironment({
+    env: options.env,
+    ripgrepDir: options.ripgrepDir,
+    platform,
+    gitBash,
+    conversationId: context?.conversationId,
+    background: plan.background,
+    // Same rule as the kill timer below: a background call without a named
+    // timeout tells its child nothing, and the wait then uses its own limit.
+    timeoutMs: plan.background && typeof args['timeout'] !== 'number' ? undefined : plan.timeout,
+  });
+  if (plan.background) {
+    // The stop checks' evidence for a background run: recorded now with a
+    // null exit code, the run finishing later is not tracked.
+    context?.turnEvidence?.recordCommand(plan.command, null);
+    return runShellInBackground({
+      manager,
+      resolved: ciWait.backgroundResolved,
+      cwd: resolvedCwd.cwd,
+      cwdNote: resolvedCwd.note,
+      // The kill timer only travels when the caller named one: an omitted
+      // `timeout` keeps the manager's own default rather than the 120-second
+      // foreground one. A CI-wait wrapper job carries NO manager timer — the
+      // wrapper enforces the timeout after its wait, so the wait never eats
+      // into it (plan Part 2).
+      timeoutMs:
+        ciWait.needsCiWait || typeof args['timeout'] !== 'number' ? undefined : plan.timeout,
+      timeoutNote: plan.timeoutPlan.note,
+      env: ciWait.ciWaitEnv ? { ...environment, ...ciWait.ciWaitEnv } : environment,
+      wakeOnExit,
+      conversationId: context?.conversationId,
+      elevatedProcess: classified.elevatedProcess,
+    });
+  }
+  return runShellForeground({
+    resolved,
+    cwd: resolvedCwd.cwd,
+    cwdNote: resolvedCwd.note,
+    timeout: plan.timeout,
+    env: environment,
+    context,
+    classified,
+    shell: plan.shell,
+    command: plan.command,
+    exfilTaint: options.exfilTaint,
+    waitNote: ciWait.waitNote,
+  });
+}
+
 export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
   const platform = options.platform ?? process.platform;
   const manager = options.manager ?? backgroundExecutionManager;
@@ -211,59 +300,8 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
       ['read_only', 'refused'].includes(
         classifyShellCall(args, shellFor(args['shell']), checkFor(args)).classification,
       ),
-    handler: async (args, context) => {
-      const plan = planShellCall(args, platform, shellFor);
-      const classified = classifyShellCall(args, plan.shell, checkFor(args));
-      const refusal = shellRefusalMessage(classified, context);
-      if (refusal) throw new Error(refusal);
-      const wakeOnExit = shellWakePlan(args, plan.background, context?.conversationId);
-      const resolvedCwd = resolveExecCwd(plan.suppliedCwd);
-      const workFolderRefusal = plan.suppliedCwd
-        ? workFolderPathRefusal(plan.suppliedCwd, resolvedCwd.cwd)
-        : undefined;
-      if (workFolderRefusal) throw new Error(workFolderRefusal);
-      const resolved = invocation(plan.shell, plan.command, options);
-      const environment = shellEnvironment({
-        env: options.env,
-        ripgrepDir: options.ripgrepDir,
-        platform,
-        gitBash,
-        conversationId: context?.conversationId,
-        background: plan.background,
-        // Same rule as the kill timer below: a background call without a named
-        // timeout tells its child nothing, and the wait then uses its own limit.
-        timeoutMs:
-          plan.background && typeof args['timeout'] !== 'number' ? undefined : plan.timeout,
-      });
-      if (plan.background)
-        return runShellInBackground({
-          manager,
-          resolved,
-          cwd: resolvedCwd.cwd,
-          cwdNote: resolvedCwd.note,
-          // The kill timer only travels when the caller named one: an omitted
-          // `timeout` keeps the manager's own default rather than the 120-second
-          // foreground one.
-          timeoutMs: typeof args['timeout'] === 'number' ? plan.timeout : undefined,
-          timeoutNote: plan.timeoutPlan.note,
-          env: environment,
-          wakeOnExit,
-          conversationId: context?.conversationId,
-          elevatedProcess: classified.elevatedProcess,
-        });
-      return runShellForeground({
-        resolved,
-        cwd: resolvedCwd.cwd,
-        cwdNote: resolvedCwd.note,
-        timeout: plan.timeout,
-        env: environment,
-        context,
-        classified,
-        shell: plan.shell,
-        command: plan.command,
-        exfilTaint: options.exfilTaint,
-      });
-    },
+    handler: (args, context) =>
+      runShellCall({ args, context, options, platform, shellFor, checkFor, gitBash, manager }),
   };
   return tool;
 }

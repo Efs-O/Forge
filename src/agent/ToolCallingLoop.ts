@@ -13,6 +13,7 @@ import { getLogger } from '../util/logger';
 import { nudgeBrokenToolCall } from './brokenToolCallMarkup';
 import { RoundContextPlan } from './RoundContextPlan';
 import { RoundToolDispatch } from './RoundToolDispatch';
+import { applyStopChecks } from './stopChecks';
 import { StreamedAssistantTurn } from './StreamedAssistantTurn';
 import { sanitizeText, streamOnce } from './toolCallingStream';
 import type { ToolCallingLoopOptions, ToolCallingLoopResult } from './toolCallingLoopTypes';
@@ -521,6 +522,24 @@ export async function runToolCallingLoop(
       continue;
     }
     if (emptyStop.action === 'return') return emptyStop.result;
+
+    // The stop-check seam (plan §1C): after the model has stopped and before
+    // the answer is published. Inert unless the workspace declares its gates;
+    // a block pushes an internal mid-turn reason message and asks again, and
+    // the budget is read off the transcript, so it cannot be reset mid-turn.
+    const stopCheck = applyStopChecks({
+      wiring: options.stopChecks,
+      messages: options.messages,
+      signal: options.signal,
+      finishReason: streamed.finishReason,
+      assistantContent: parsed.assistantContent,
+      assistantReasoning: parsed.assistantReasoning,
+      completeAnswer: (content, reasoning) =>
+        state.streamedAssistant.completeAnswer(content, reasoning),
+      onMessagesChanged: options.onMessagesChanged,
+      onToken: options.onToken,
+    });
+    if (stopCheck.action === 'continue') continue;
 
     const finalized = finalizeAssistantRound({
       options,

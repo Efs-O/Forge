@@ -34,6 +34,7 @@ import type { LiveStreamMeter } from '../LiveStreamMeter';
 import type { RequestOfferedListener } from '../../sessions/requestFingerprint';
 import type { RequestCapture } from '../../sessions/requestStats';
 import { isMutatingTool, type QuestionWaitRunner } from '../../tools/toolContract';
+import { TurnEvidence } from '../../agent/turnEvidence';
 import { preflightModelTurn } from './turnModelPreflight';
 import { buildTurnToolSurface } from './turnToolSurface';
 import { createTurnToolDispatcher } from './turnToolDispatch';
@@ -168,6 +169,10 @@ export async function runModelTurn(
     nextSuggestion,
     getToolDefinitions: surface.getToolDefinitions,
   });
+  // This turn's stop-check evidence (plan §1C): one per turn, written by the
+  // mutating tools and the shell tool, read by the loop at the stop-check seam.
+  // In memory only: a window reload loses it and the plan names that limitation.
+  const turnEvidence = new TurnEvidence();
   // This turn's dispatch, bound once so a tool call cannot reach another chat's
   // clock, plan or diff list.
   const dispatchToolCalls = createTurnToolDispatcher({
@@ -180,6 +185,7 @@ export async function runModelTurn(
     surface,
     checkpoint,
     withQuestionWait,
+    turnEvidence,
   });
   const compactor = ctx.compactMidTurn;
   // Bound once, like `compactor` above: an optional collaborator read off `ctx`
@@ -220,6 +226,15 @@ export async function runModelTurn(
       laneLabel: strataLaneLabel(conv),
       prepareMessages,
       dispatchToolCalls,
+      // The stop checks (plan §1C): inert unless the workspace declares its
+      // gate commands (`gate_commands`), which this repo does.
+      stopChecks: {
+        evidence: turnEvidence,
+        ...(facts.config.gate_commands ? { declaration: facts.config.gate_commands } : {}),
+        // So a declared root like `src` means this workspace's `src`, not any
+        // folder on the disk that happens to be called `src`.
+        ...(turnRoot ? { workspaceRoot: turnRoot } : {}),
+      },
       // An owner approval card that timed out unanswered ends this turn: the
       // verdict is the queue's, read per round, and `beginTurn` cleared it when
       // this turn's message arrived, so a fresh message can wait for a card again.

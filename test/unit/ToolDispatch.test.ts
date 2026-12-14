@@ -22,6 +22,7 @@ import type { KeepUndoCodeLensProvider } from '../../src/sidebar/KeepUndoCodeLen
 import type { DiffDecorations } from '../../src/sidebar/DiffDecorations';
 import type { ToolFailureTracker } from '../../src/tools/StripTools';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
+import { TurnEvidence } from '../../src/agent/turnEvidence';
 import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';
 import { ToolBudget } from '../../src/tools/ToolBudget';
 import { makeWebFetchTool } from '../../src/tools/fetchTool';
@@ -775,6 +776,45 @@ describe('ToolDispatch', () => {
     );
     expect(checkpoint.snapshotBefore).toHaveBeenCalled();
     expect(codeLens.markPending).toHaveBeenCalled();
+  });
+
+  it("collects this turn's mutated paths — declared and run-time reported — into the turn evidence", async () => {
+    const evidence = new TurnEvidence();
+    toolRegistry.register({
+      definition: {
+        type: 'function',
+        function: {
+          name: 'write_file',
+          description: 'Write a file',
+          parameters: { type: 'object' },
+        },
+      },
+      permission: 'write',
+      mutation: { paths: (args) => [args['file_path'] as string], showDiff: false },
+      handler: vi
+        .fn()
+        .mockImplementation(async (_args: unknown, options: Record<string, unknown>) => {
+          // The run-time report path: a tool tells the dispatch about extra files.
+          (options['beforeMutate'] as (paths: string[]) => void)([path.join(WS, 'extra.txt')]);
+          return 'written';
+        }),
+    });
+
+    const messages: ChatMessage[] = [];
+    await dispatch.dispatch([makeToolCall('write_file', { file_path: 'a.txt' })], {
+      ...roundContext(allowed, { turnEvidence: evidence }),
+      messages: messages as never,
+    });
+    await dispatch.dispatch([makeToolCall('write_file', { file_path: 'b.txt' })], {
+      ...roundContext(allowed, { turnEvidence: evidence }),
+      messages: messages as never,
+    });
+
+    // Both calls landed in one turn's evidence: the declared `mutation.paths`
+    // (a.txt, b.txt) and the run-time reported path (extra.txt), from both.
+    expect([...evidence.mutatedPaths].sort()).toEqual(
+      [path.join(WS, 'a.txt'), path.join(WS, 'b.txt'), path.join(WS, 'extra.txt')].sort(),
+    );
   });
 
   it('does not open changed files when auto-open is disabled', async () => {

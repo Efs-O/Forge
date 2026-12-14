@@ -20,7 +20,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { workspaceTempDir } from './deleteSafety';
-import { rdeleteTargetsFor } from './DenyList';
+import { rdeleteTargetsFor } from './shellRdeleteKey';
 import { normalizePathForMatch } from './secretPaths';
 import { baseProgram, type ShellKind } from './shellCommandTokens';
 import { extractHeredocs } from './shellHeredoc';

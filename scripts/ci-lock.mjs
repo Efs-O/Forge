@@ -3,7 +3,7 @@
 // memory on 2026-10-30 (spawn ENOMEM) and killed the engine. Every agent and
 // worktree on the machine runs as one user, so they all share os.tmpdir().
 // Usage: node scripts/ci-lock.mjs <command...>
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,6 +17,11 @@ export const WAIT_LIMIT_MS = 45 * 60_000;
 export const MAX_AGE_MS = 3 * 60 * 60_000;
 export const UNREADABLE_GRACE_MS = 10_000;
 export const EXIT_WAIT_TIMED_OUT = 75;
+/** How close two OS start-time readings of the SAME live process may be and
+ *  still count as that process. Mirrors START_TIME_TOLERANCE_MS in
+ *  src/agentMesh/state/hostIdentity.ts: Windows reports ~15 ms jitter, a
+ *  recycled pid is seconds to hours later. */
+export const START_TIME_TOLERANCE_MS = 2_000;
 
 export function lockPath(env = process.env) {
   return env.FORGE_CI_LOCK_PATH || join(tmpdir(), 'forge-ci.lock');
@@ -40,6 +45,42 @@ export function pidAlive(pid) {
   }
 }
 
+/** The OS start time (epoch ms) of `pid`, or undefined when it cannot be read.
+ *  Windows asks PowerShell, Linux reads /proc; macOS has no cheap answer and
+ *  reports undefined, which callers treat as "unprovable death" (kept alive). */
+export function processStartMs(pid) {
+  if (!pidAlive(pid)) return undefined;
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync(
+        'powershell',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `([DateTimeOffset](Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CreationDate).ToUnixTimeMilliseconds()`,
+        ],
+        { timeout: 5_000, encoding: 'utf8', windowsHide: true },
+      );
+      const ms = Number(out.trim());
+      return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+    }
+    if (process.platform !== 'linux') return undefined;
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const close = stat.lastIndexOf(')');
+    if (close < 0) return undefined;
+    const starttimeTicks = Number(stat.slice(close + 1).trim().split(/\s+/)[19]);
+    if (!Number.isFinite(starttimeTicks)) return undefined;
+    const btimeLine = readFileSync('/proc/stat', 'utf8')
+      .split('\n')
+      .find((line) => line.startsWith('btime '));
+    if (!btimeLine) return undefined;
+    return Number(btimeLine.split(/\s+/)[1]) * 1000 + (starttimeTicks * 1000) / 100;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The lock record, null when there is no lock, or 'unreadable'. */
 export function readLock(path) {
   let text;
@@ -57,8 +98,12 @@ export function readLock(path) {
   }
 }
 
-/** Why a lock may be taken over, or null while its run may still be going. */
-export function staleReason(lock, { now, alive = pidAlive, mtimeMs }) {
+/** Why a lock may be taken over, or null while its run may still be going.
+ *  A holder pid that is alive but whose OS process start time no longer matches
+ *  the recorded one (`startedAt`, epoch ms) is a RECYCLED pid: some other
+ *  process took its number, so the run that wrote this lock is gone. An
+ *  unreadable start time is unprovable death and keeps the lock alive. */
+export function staleReason(lock, { now, alive = pidAlive, mtimeMs, processStart = processStartMs }) {
   if (lock === 'unreadable') {
     return now - mtimeMs > UNREADABLE_GRACE_MS ? 'the lock file is unreadable' : null;
   }
@@ -66,6 +111,22 @@ export function staleReason(lock, { now, alive = pidAlive, mtimeMs }) {
   if (!(age < MAX_AGE_MS)) return `the lock is older than ${MAX_AGE_MS / 3_600_000} h`;
   if (!alive(lock.pid) && !alive(lock.childPid))
     return `its processes (pid ${lock.pid}) have exited`;
+  // The recorded start time is the WRITER's (lock.pid). Only that pid can be
+  // judged recycled; a live childPid with a dead parent is an orphaned command
+  // still working, so it keeps the lock.
+  const recorded = lock.startedAt;
+  if (alive(lock.pid) && Number.isFinite(recorded) && recorded > 0) {
+    const live = processStart(lock.pid);
+    if (live !== undefined && Math.abs(live - recorded) > START_TIME_TOLERANCE_MS) {
+      // A live childPid means the run is still working even though the process
+      // that wrote this record is gone. Taking the lock over then runs two
+      // suites at once — the out-of-memory this lock exists to prevent — so a
+      // recycled writer with a live child keeps the lock. `shellCiWait.ts` and
+      // the wait wrapper answer the same record the same way.
+      if (alive(lock.childPid)) return null;
+      return `pid ${lock.pid} was recycled (started ${new Date(recorded).toISOString()}, now ${new Date(live).toISOString()})`;
+    }
+  }
   return null;
 }
 
@@ -191,6 +252,10 @@ async function main(argv) {
       cwd: process.cwd(),
       command,
       started: new Date().toISOString(),
+      // The OS start time of THIS process (epoch ms), so a later holder can tell
+      // a live writer from a recycled pid. Absent when it cannot be read (macOS),
+      // which staleReason treats as unprovable and keeps the lock alive.
+      startedAt: processStartMs(process.pid),
     };
     if (!(await acquire(path, record))) process.exit(EXIT_WAIT_TIMED_OUT);
     process.on('exit', () => release(path, token));

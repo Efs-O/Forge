@@ -1,6 +1,7 @@
 import type { ModelConfig } from '../config/types';
 import type { ToolCallProgressHandler, UsageHandler } from '../llm/OpenAIClient';
 import type { ChatMessage, ToolCall, ToolDefinition } from '../llm/types';
+import type { StopChecksWiring } from './stopChecks';
 import type { HeldSchemaProperty } from './truncationRecovery';
 import type { ToolResultContextResult } from './toolResultContext';
 import type { OutputRoomBudget, PromptRequestSnapshot } from '../util/contextBudget';
@@ -79,6 +80,10 @@ export interface ToolCallingLoopOptions {
     tools: ToolDefinition[],
   ) => number | OutputRoomBudget | undefined;
   isMutatingTool?: (name: string) => boolean;
+  /** The stop checks (plan §1C): this turn's mutation/command evidence and the
+   *  workspace's `gate_commands` declaration. Absent, or without a declaration,
+   *  both checks are inert and the seam costs nothing. */
+  stopChecks?: StopChecksWiring | undefined;
   /** Compacts between rounds; `exhausted` means the next round cannot fit. */
   compactMidTurn?: (
     request: {

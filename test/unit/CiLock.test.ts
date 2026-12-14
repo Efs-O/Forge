@@ -71,6 +71,58 @@ describe('ci-lock', () => {
     ).toBeNull();
   });
 
+  it('treats a live pid whose start time no longer matches as recycled and stale', () => {
+    const now = Date.now();
+    const rec = { ...record('a'), startedAt: now - 10 * 60_000 };
+    expect(
+      staleReason(rec, {
+        now,
+        alive: (pid) => pid === rec.pid,
+        mtimeMs: now,
+        processStart: () => now - 5_000,
+      }),
+    ).toContain('recycled');
+    // A recycled writer whose CHILD is still running keeps the lock. Taking it
+    // over then runs two suites at once — the out-of-memory this lock exists to
+    // prevent — and `shellCiWait.ts` answers the same record the same way.
+    const withChild = { ...rec, childPid: 4242 };
+    expect(
+      staleReason(withChild, {
+        now,
+        alive: (pid) => pid === 4242,
+        mtimeMs: now,
+        processStart: () => now - 5_000,
+      }),
+    ).toBeNull();
+    // A start time inside the tolerance is the same process, not a recycle.
+    expect(
+      staleReason(rec, {
+        now,
+        alive: () => true,
+        mtimeMs: now,
+        processStart: () => rec.startedAt + 500,
+      }),
+    ).toBeNull();
+    // An unreadable start time is unprovable and keeps the lock alive.
+    expect(
+      staleReason(rec, {
+        now,
+        alive: () => true,
+        mtimeMs: now,
+        processStart: () => undefined,
+      }),
+    ).toBeNull();
+    // A record with no startedAt (older build) is judged by liveness alone.
+    expect(
+      staleReason(record('a'), {
+        now,
+        alive: (pid: number) => pid === process.pid,
+        mtimeMs: now,
+        processStart: () => now - 10 * 60_000,
+      }),
+    ).toBeNull();
+  });
+
   it('expires a lock older than the age limit and an unreadable one past the grace', () => {
     const now = Date.now();
     const old = { ...record('a'), started: new Date(now - MAX_AGE_MS - 1).toISOString() };
