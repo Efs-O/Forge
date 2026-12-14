@@ -51,9 +51,18 @@ NEXT_STEP = (
 TIMEOUT_BOX = {}
 
 
+class PrinterNotTaken(Exception):
+    """Word kept its own printer instead of the requested one."""
+
+
 def fail(line):
     print(line)
     return 1
+
+
+def printer_name_of(device):
+    """The printer-name part of a "Name on Port:" string, lower-cased."""
+    return (device or "").split(" on ")[0].strip().lower()
 
 
 def note_process_pid(app):
@@ -81,7 +90,7 @@ def resolve_printer_device(name):
     """
     import win32print
 
-    wanted = name.split(" on ")[0].strip().lower()
+    wanted = printer_name_of(name)
     flags = win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS
     for info in win32print.EnumPrinters(flags, None, 2):
         printer = info["pPrinterName"]
@@ -146,6 +155,16 @@ def print_word(path, device, output, deadline):
             # default printer too, so save it and put it back below.
             TIMEOUT_BOX["saved_default"] = win32print.GetDefaultPrinter()
             word.ActivePrinter = device
+            # Word may ignore the assignment and keep its own printer; the job
+            # would then go to a device the caller did not name. Read it back
+            # and refuse before printing anything.
+            actual = word.ActivePrinter
+            if printer_name_of(actual) != printer_name_of(device):
+                raise PrinterNotTaken(
+                    "REFUSED: Word reports its printer as %r, asked for %r — the job "
+                    "would have gone to the wrong device; nothing was printed and "
+                    "no file was written" % (actual, device)
+                )
         doc = word.Documents.Open(path, ReadOnly=True, AddToRecentFiles=False)
         try:
             if output:
@@ -175,7 +194,8 @@ def print_excel(path, device, output, deadline):
         try:
             kwargs = {}
             if device:
-                # Excel's PrintOut takes the printer on the call itself.
+                # Excel's PrintOut takes the printer on the call itself; there is
+                # no ActivePrinter to read back, so no read-back refusal here.
                 kwargs["ActivePrinter"] = device
             if output:
                 kwargs["PrintToFile"] = True
@@ -380,6 +400,8 @@ def main():
         sys.stdout.flush()
         os._exit(1)
     if error is not None:
+        if isinstance(error, PrinterNotTaken):
+            return fail(str(error))
         line = "FAILED: printer %s: %s" % (label, " ".join(str(error).split()))
         saved = TIMEOUT_BOX.get("saved_default")
         if saved:

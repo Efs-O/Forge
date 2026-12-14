@@ -281,6 +281,31 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
     }
   });
 
+  it('refuses before printing when Word keeps its own printer instead of the requested one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'forge-office-print-'));
+    try {
+      const docx = join(dir, 'ignored.docx');
+      writeFileSync(docx, 'x', 'utf8');
+      const outPdf = join(dir, 'out.pdf');
+      const { result, recordFile } = runPrint(
+        ['print', docx, '--printer', 'Microsoft Print to PDF', '--output', outPdf],
+        'printer-ignored',
+        dir,
+      );
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('REFUSED');
+      // The line names what Word reports and what was asked for.
+      expect(result.stdout).toContain('Canon MB2700 series Printer');
+      expect(result.stdout).toContain('Microsoft Print to PDF');
+      expect(result.stdout).toContain('no file was written');
+      // Refused BEFORE printing: the document was never opened and nothing written.
+      expect(records(recordFile).some((c) => c.call === 'Word.Open')).toBe(false);
+      expect(existsSync(outPdf)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('refuses an unknown printer up front and lists the installed ones', () => {
     const dir = mkdtempSync(join(tmpdir(), 'forge-office-print-'));
     try {

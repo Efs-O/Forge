@@ -4,8 +4,9 @@ DispatchEx returns a fake Word or Excel application that answers like the real C
 objects: property sets stick, `Documents.Open` returns a document, and `PrintOut`
 behaves per FORGE_FAKE_PRINT_MODE — `ok` writes the output file the way a
 print-to-file driver does, `hang` never returns (the timeout path), `nofile`
-returns without writing anything. Every interesting call lands as one JSON line
-in FORGE_FAKE_RECORD so a test can assert the flags reached PrintOut.
+returns without writing anything, `printer-ignored` keeps Word's own printer
+after the ActivePrinter assignment. Every interesting call lands as one JSON
+line in FORGE_FAKE_RECORD so a test can assert the flags reached PrintOut.
 """
 
 import json
@@ -72,7 +73,11 @@ class FakeWordApp:
     @ActivePrinter.setter
     def ActivePrinter(self, value):
         _record({"call": "Word.ActivePrinter", "value": value})
-        self._active_printer = value
+        # `printer-ignored` mode answers the way Word 2007 on this machine's
+        # probes did: the assignment does not stick, so the read-back keeps
+        # the Canon device and the script must refuse before printing.
+        if _mode() != "printer-ignored":
+            self._active_printer = value
 
     def Quit(self):
         _record({"call": "Word.Quit"})
