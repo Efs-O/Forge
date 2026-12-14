@@ -10,6 +10,13 @@
  * the chat's own server loaded. `freeingForCall` is the one place that decides, so
  * it is pinned here directly, and the tools' own tests pin only that they carry the
  * context through.
+ *
+ * The model name comes from the call alone. The same review found a fallback name
+ * on the wiring with no production setter — every chat turn fills `modelName`
+ * (`turnToolDispatch.ts`), and the only other production caller, a remote media job
+ * (`src/media/remoteMediaJobTools.ts`), gets tool deps with no lifecycle at all, so
+ * it never reaches here. The fallback is gone rather than wired to something that
+ * does not exist.
  */
 import { describe, expect, it } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
@@ -86,19 +93,19 @@ describe('freeingForCall — the guards both request paths share', () => {
     expect(busyCalls[0]?.[1], 'no conversation id passed to the unscoped guard').toBeUndefined();
   });
 
-  it('uses the wiring fallback name, and still spares the model it resolves to', async () => {
+  it('spares the model this conversation is generating with, and scopes the guard', async () => {
     const { busyCalls, unloadCalls, lifecycle } = recordingLifecycle([
       { name: 'chat', gpus: [2] },
       { name: 'other-chat', gpus: [2] },
     ]);
     const freeing = freeingForCall(
-      { lifecycle, getConfig: () => config, ownModelName: 'chat' },
-      callContext({ conversationId: 'conv-1' }),
+      { lifecycle, getConfig: () => config },
+      callContext({ conversationId: 'conv-1', modelName: 'chat' }),
     );
     const result = await freeing.free([2]);
     expect(unloadCalls, 'only the foreign model is unloaded').toEqual(['other-chat']);
     expect(result.untouched).toEqual([{ name: 'chat', reason: REASON_OWN_CONVERSATION_MODEL }]);
-    // The fallback identity is an identity, so the guard is scoped after all.
+    // The identity came from the call, so the guard is scoped to this conversation.
     expect(busyCalls).toEqual([['other-chat', 'conv-1']]);
   });
 });

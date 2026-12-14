@@ -386,7 +386,9 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     // ran. Nothing was unloaded, so no lease is taken: nothing was going to render.
     expect(leaseTakes).toBe(0);
     expect(releases).toBe(0);
-    expect(failure?.message).toMatch(/Models unloaded to free GPU 2: none\./);
+    expect(failure?.message).toMatch(
+      /Nothing was unloaded: no model this tool may unload overlaps GPU 2\./,
+    );
     expect(starts).toHaveLength(0);
   });
 

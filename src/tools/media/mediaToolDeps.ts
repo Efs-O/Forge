@@ -10,7 +10,7 @@ import { probeMediaDuration, type RunFfmpeg } from '../videoExtract';
 import type { FfmpegTools } from '../ffmpegLocate';
 import { renderMediaStill } from './mediaStill';
 import {
-  REASON_OWN_CONVERSATION_MODEL,
+  freedContextFor,
   freeGpusForEngine,
   type MediaGpuFreeingResult,
   type MediaModelLifecycle,
@@ -32,8 +32,6 @@ export interface MediaToolDeps {
   lifecycle: MediaModelLifecycle;
   /** The `sd-server` handles `generate_image` dispatches through. */
   sdServers?: () => ReadonlyMap<string, SdServerHandle>;
-  /** The model this conversation is generating with, when the context says it. */
-  ownModelName?: string;
 
   /** ── Injectable seams (production uses the real owners) ───────────────── */
   acquireLease?: typeof acquireMediaGpuLease;
@@ -76,45 +74,6 @@ export interface MediaToolDeps {
     runDir: string;
     reason: string;
   }) => Promise<void>;
-}
-
-interface FreedContext {
-  /** The sentences that answer for what the free did. */
-  text: string;
-  /**
-   * True when what is left on the card is the model serving this conversation.
-   * The refusal then drops its "stop whatever holds that card" advice, because
-   * the agent cannot stop its own chat model and this tool will not either.
-   */
-  ownModelHoldsCard: boolean;
-}
-
-/**
- * What the guard adds when the render already tried to free the card: what it
- * freed, and the one thing it would not free. Without these the refusal says
- * "stop whatever holds that card" for a card the tool has just explained it will
- * not touch.
- */
-function freedContextFor(
-  freed: MediaGpuFreeingResult,
-  cudaDevices: readonly number[],
-): FreedContext {
-  const cards = cudaDevices.join(', ');
-  const parts = [
-    freed.unloaded.length
-      ? `This call already unloaded ${freed.unloaded.join(', ')} for GPU ${cards}, and that ` +
-        'was not enough; the next turn loads them again.'
-      : `Nothing was unloaded: no model this tool may unload overlaps GPU ${cards}.`,
-  ];
-  const own = freed.untouched.filter((entry) => entry.reason === REASON_OWN_CONVERSATION_MODEL);
-  if (own.length) {
-    parts.push(
-      `Still on GPU ${cards}: ${own.map((entry) => `"${entry.name}"`).join(', ')} — the chat ` +
-        'model serving this conversation. This tool does not unload it, because the reply this ' +
-        'turn has yet to write would load it back onto that card while the render runs.',
-    );
-  }
-  return { text: parts.join(' '), ownModelHoldsCard: own.length > 0 };
 }
 
 export async function assertMediaEngineVram(
@@ -189,8 +148,6 @@ export interface MediaFreeingWiring {
   lifecycle: MediaModelLifecycle;
   /** Read live per call, so a config reload changes the identity with it. */
   getConfig: () => ForgeConfig;
-  /** Fallback model name for a call that carries none — a job or delegated run. */
-  ownModelName?: string;
 }
 
 /** What one call may do to free cards, with the own-model guards already applied. */
@@ -206,23 +163,31 @@ export interface MediaCallFreeing {
 /**
  * The own-model guards, for one call, in the one place both request paths read them.
  *
- * The model this conversation is generating with is resolved from the call's own
- * model name, falling back to the wiring's, and through `modelIdentity` — the same
- * call the loaded side makes — so a second config entry naming the same engine or
- * the same address is recognised as the same server and left loaded.
+ * The model this conversation is generating with comes from the call's own
+ * `modelName`, and goes through `modelIdentity` — the same call the loaded side
+ * makes — so a second config entry naming the same engine or the same address is
+ * recognised as the same server and left loaded. There is no fallback name: every
+ * production chat turn fills `modelName` (`turnToolDispatch.ts` builds the context
+ * with it), and the only other production caller of these tools — a remote media
+ * job (`src/media/remoteMediaJobTools.ts`) — is handed tool deps with no lifecycle
+ * at all, so it never reaches this function. An unwired fallback was the half of a
+ * bug (review 4d8a1722, 2026-12-14).
  *
  * `isBusy` is scoped to the conversation only **when that identity was found**
  * (BL-031). The calling chat holds a managed server for its own turn, and scoping
  * the answer is what stops the free from waiting out that hold forever; but the
  * unscoped answer is also what keeps an *unidentified* own server loaded, so
  * scoping without an identity would let a job run unload the very model serving
- * its own turn. Conservative direction first, optimisation second.
+ * its own turn. Conservative direction first, optimisation second. A call that
+ * lands on the unscoped answer never hangs on it: `waitUntilIdle` gives each model
+ * one deadline (`IDLE_WAIT_MS` in `mediaGpuFreeing.ts`), after which the render
+ * refuses and that model is left loaded.
  */
 export function freeingForCall(
   wiring: MediaFreeingWiring,
   context?: ToolHandlerContext,
 ): MediaCallFreeing {
-  const name = context?.modelName ?? wiring.ownModelName;
+  const name = context?.modelName;
   const ownModel: MediaOwnModelRef | undefined = name
     ? { name, ...modelIdentity(wiring.getConfig(), name) }
     : undefined;
@@ -253,7 +218,6 @@ export function renderDepsFrom(deps: MediaToolDeps, context?: ToolHandlerContext
     {
       lifecycle: deps.lifecycle,
       getConfig: deps.getConfig,
-      ...(deps.ownModelName ? { ownModelName: deps.ownModelName } : {}),
     },
     context,
   );

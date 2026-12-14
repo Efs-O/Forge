@@ -3,7 +3,13 @@ import {
   assertDevicesVramAvailable,
   type VramGateDevicesRequest,
 } from '../../src/tools/imageGeneration/sdcppVramGate';
-import { REASON_OWN_CONVERSATION_MODEL } from '../../src/tools/media/mediaGpuFreeing';
+import {
+  REASON_OWN_CONVERSATION_MODEL,
+  freedContextFor,
+} from '../../src/tools/media/mediaGpuFreeing';
+import { assertMediaEngineVram } from '../../src/tools/media/mediaToolDeps';
+import type { MediaMusicEngineConfig } from '../../src/config/mediaSchema';
+import { testConfig } from '../support/configFixture';
 
 function gpu(index: number, memoryTotalMb = 16_000, memoryUsedMb = 4_000) {
   return {
@@ -160,7 +166,10 @@ describe('the free-on-refusal seam (F-22)', () => {
     // The re-gate carries what the free did (the unloaded sentence names it),
     // and the own model on the card drops the holders advice: the agent cannot
     // stop the model serving its own conversation.
-    expect(failure?.message).toContain('Models unloaded to free GPU 0: other-chat-model.');
+    expect(failure?.message).toContain(
+      'This call already unloaded other-chat-model for GPU 0, and that was not enough; ' +
+        'the next turn loads them again.',
+    );
     expect(failure?.message).toContain('Use another GPU with enough free memory.');
   });
 
@@ -187,5 +196,70 @@ describe('the free-on-refusal seam (F-22)', () => {
     ).resolves.toBeUndefined();
     expect(free).toHaveBeenCalledTimes(1);
     expect(settle).not.toHaveBeenCalled();
+  });
+});
+
+describe('one refusal wording for both gates (review 4d8a1722, 2026-12-14)', () => {
+  /** The same free result both gates can be handed: one model went, one stayed. */
+  const FREED = {
+    unloaded: ['other-chat-model'],
+    untouched: [{ name: 'chat-model', reason: REASON_OWN_CONVERSATION_MODEL }],
+  };
+
+  const engine: MediaMusicEngineConfig = {
+    id: 'gate-test',
+    kind: 'comfyui_sa3',
+    checkpoint: 'c.safetensors',
+    text_encoder: 'te.safetensors',
+    cuda_devices: [0],
+    min_free_vram_mb: 11_000,
+    max_seconds: 380,
+  };
+
+  it('sends one freed result through both gates and gets one sentence back', async () => {
+    const short = async () => [gpu(0, 16_000, 12_000)];
+    const shared = freedContextFor(FREED, [0]).text;
+    // Gate 1: the shared device gate, which both image tools and the video
+    // engine's early check go through.
+    const viaImageGate = await assertDevicesVramAvailable({
+      ...request(short),
+      cudaDevices: [0],
+      freeing: { cards: [0], free: async () => FREED, settle: async () => undefined },
+    }).then(
+      () => undefined,
+      (error: unknown) => (error as Error).message,
+    );
+    // Gate 2: the media runner's guard, under the lease.
+    const viaMediaGuard = await assertMediaEngineVram(
+      {
+        getConfig: () => testConfig(),
+        adaptersDir: '',
+        lifecycle: {
+          loadedModels: () => [],
+          isBusy: () => false,
+          unloadModel: async () => ({ unloaded: true }),
+        },
+        gpuProbe: short,
+      },
+      engine,
+      {
+        label: 'generate_music: engine "gate-test"',
+        configKey: 'media.music.engines[0]',
+        modelPath: 'c.safetensors',
+        nothingRan: 'no track was generated',
+        alternativeMessage: 'another configured music engine',
+        freed: FREED,
+      },
+    ).then(
+      () => undefined,
+      (error: unknown) => (error as Error).message,
+    );
+
+    expect(viaImageGate).toContain(shared);
+    expect(viaMediaGuard).toContain(shared);
+    // Neither may tell the agent to stop what holds the card: both have just
+    // said they will not unload the model sitting on it.
+    expect(viaImageGate).not.toContain('Stop whatever holds that card');
+    expect(viaMediaGuard).not.toContain('Stop whatever holds that card');
   });
 });

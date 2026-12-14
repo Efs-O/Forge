@@ -272,8 +272,8 @@ function validateLtx25GridAndFrames(
  * measured here by the F-03 test passing only because the probe answered the first
  * read as free. Built through `renderDepsFrom` so the guards that path has are not
  * lost: the calling conversation's own server hold is scoped out of `isBusy`
- * (BL-031), and the own-model identity keeps the `ownModelName` fallback a job or
- * delegated run needs. A card short only because a foreign model holds it is
+ * (BL-031), and the own-model identity is resolved from the model name the call
+ * itself carries. A card short only because a foreign model holds it is
  * unloaded and re-read; a card short because of this conversation's own model, or
  * held by something Forge cannot see, still refuses up front — with what was tried.
  */

@@ -322,7 +322,7 @@ describe('upscale_image', () => {
       (error: unknown) => (error as Error).message,
     ))!;
     expect(message).toMatch(
-      /Models unloaded to free GPU 0: none.*"chat-model".*the chat model serving this conversation/s,
+      /Nothing was unloaded: no model this tool may unload overlaps GPU 0\..*"chat-model".*the chat model serving this conversation/s,
     );
     // The card is still held by the model serving this conversation, so the
     // refusal must not tell the agent to stop whatever holds the card.

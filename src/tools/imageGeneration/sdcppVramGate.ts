@@ -2,11 +2,7 @@ import * as path from 'path';
 import type { SdcppImageBackendConfig } from '../../config/types';
 import { abortableSleep } from '../../util/abortableSleep';
 import { describeProbeFailure, probeGpus, type GpuInfo } from '../../system/systemProbes';
-import {
-  describeGpuFreeing,
-  REASON_OWN_CONVERSATION_MODEL,
-  type MediaGpuFreeingResult,
-} from '../media/mediaGpuFreeing';
+import { freedContextFor, type MediaGpuFreeingResult } from '../media/mediaGpuFreeing';
 import { alternativeText } from './sdcppErrors';
 
 /** Shared fail-closed VRAM gate for both sd-server request paths; an unavailable probe refuses, and the gate runs before spawn. */
@@ -139,11 +135,14 @@ export async function assertDeviceVramAvailable(subject: VramGateSubject): Promi
     // moment later. Nothing was unloaded, nothing to wait for.
     await (freeing.settle ?? abortableSleep)(VRAM_SETTLE_MS, freeing.signal);
   }
-  const ownHolds = freed.untouched.some((entry) => entry.reason === REASON_OWN_CONVERSATION_MODEL);
+  // One wording for every gate that refuses after a free: this one and the media
+  // runner's guard answer for the same card in the same sentences, so a refusal
+  // cannot read two ways depending on which check fired (review 4d8a1722).
+  const gate = freedContextFor(freed, freeing.cards);
   const again = await shortVramRefusal({
     ...subject,
-    freedContext: describeGpuFreeing(freed, freeing.cards).join(' '),
-    ...(ownHolds ? { ownModelHoldsCard: true } : {}),
+    freedContext: gate.text,
+    ...(gate.ownModelHoldsCard ? { ownModelHoldsCard: true } : {}),
   });
   if (again) throw again;
 }

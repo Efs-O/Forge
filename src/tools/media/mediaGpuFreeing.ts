@@ -267,12 +267,17 @@ export async function freeGpusForEngine(
 }
 
 /**
- * The tool result's own lines about the cards, for both media tools. Two things
- * it must not do: say "no loaded model overlaps those cards" as if that meant
+ * The tool result's own lines about the cards, for the two media tools' **success**
+ * results: the render did start, and this says what went away to make room. Two
+ * things it must not do: say "no loaded model overlaps those cards" as if that meant
  * the card is clear (the chat model's vision tower, loaded by `view_image`, sits
  * on the card and is not a model in the list — the free-VRAM read counts it as
  * used, but nothing here can free it), and leave the caller guessing which of its
  * own engines went away.
+ *
+ * A refusal says something else — what was tried and still was not enough — and
+ * gets it from {@link freedContextFor}, so one refusal cannot read two ways
+ * depending on which gate fired (review 4d8a1722, 2026-12-14).
  */
 export function describeGpuFreeing(
   result: MediaGpuFreeingResult,
@@ -298,4 +303,45 @@ export function describeGpuFreeing(
       'vision tower, a program outside Forge — is already counted as used memory, and this ' +
       'tool cannot free it.',
   ];
+}
+
+/** What a guard adds to a refusal when the render already tried to free the card. */
+export interface FreedContext {
+  /** The sentences that answer for what the free did. */
+  text: string;
+  /**
+   * True when what is left on the card is the model serving this conversation.
+   * The refusal then drops its "stop whatever holds that card" advice, because
+   * the agent cannot stop its own chat model and this tool will not either.
+   */
+  ownModelHoldsCard: boolean;
+}
+
+/**
+ * The one wording for "the free ran, and the card is still short": what it
+ * freed, and the one thing it would not free. Every gate that refuses after a
+ * free reads this, so the same refusal cannot arrive phrased two ways
+ * (review 4d8a1722, 2026-12-14). Without it the refusal says "stop whatever
+ * holds that card" for a card the tool has just explained it will not touch.
+ */
+export function freedContextFor(
+  freed: MediaGpuFreeingResult,
+  cudaDevices: readonly number[],
+): FreedContext {
+  const cards = cudaDevices.join(', ');
+  const parts = [
+    freed.unloaded.length
+      ? `This call already unloaded ${freed.unloaded.join(', ')} for GPU ${cards}, and that ` +
+        'was not enough; the next turn loads them again.'
+      : `Nothing was unloaded: no model this tool may unload overlaps GPU ${cards}.`,
+  ];
+  const own = freed.untouched.filter((entry) => entry.reason === REASON_OWN_CONVERSATION_MODEL);
+  if (own.length) {
+    parts.push(
+      `Still on GPU ${cards}: ${own.map((entry) => `"${entry.name}"`).join(', ')} — the chat ` +
+        'model serving this conversation. This tool does not unload it, because the reply this ' +
+        'turn has yet to write would load it back onto that card while the render runs.',
+    );
+  }
+  return { text: parts.join(' '), ownModelHoldsCard: own.length > 0 };
 }
