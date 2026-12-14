@@ -54,7 +54,7 @@ jobs:
           # ci-static.mjs runs eslint; macos-latest ran out of the default heap
           # on 2026-12-05, so the heap lift stays.
           NODE_OPTIONS: --max-old-space-size=6144
-        run: node scripts/ci-static.mjs && npm run build && npm run check:bundle
+        run: node scripts/ci-static.mjs && npm run build && npm run check:bundle && node scripts/documents-bundle-smoke.mjs
 
       # The release is the artifact the canonical `npm run package` gate built
       # (version check, release build, changelog sync), published as-is to

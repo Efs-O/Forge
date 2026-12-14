@@ -1,5 +1,5 @@
 import { logDetachedRejection } from '../util/detachedPromise';
-import { ensureDomMatrix } from './pdfDomMatrix';
+import { withDomMatrix } from './pdfDomMatrix';
 
 interface ExtractedPdfPage {
   page: number;
@@ -177,39 +177,43 @@ export async function extractPdfPages(
   options: PdfReadOptions = {},
 ): Promise<ExtractedPdfDocument> {
   if (abortSignal?.aborted) throw new Error('PDF parsing cancelled.');
-  // Before the import, not after: the legacy build this resolves to throws at
-  // module scope (`const SCALE_MATRIX = new DOMMatrix();`) when the host has no
-  // DOMMatrix, which is every packaged run — see src/documents/pdfDomMatrix.ts.
-  ensureDomMatrix();
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const loading = pdfjs.getDocument({
-    data: new Uint8Array(bytes),
-    useWorkerFetch: false,
-    isEvalSupported: false,
+  // The legacy build this resolves to throws at module scope
+  // (`const SCALE_MATRIX = new DOMMatrix();`) when the host has no DOMMatrix,
+  // which is every packaged run, and its worker asks for one again mid-read for
+  // a PDF with Type3 glyphs — so the shim has to span the read, and
+  // `withDomMatrix` puts the global back when it ends so no other extension in
+  // the shared host sees it. See src/documents/pdfDomMatrix.ts.
+  return withDomMatrix(async () => {
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const loading = pdfjs.getDocument({
+      data: new Uint8Array(bytes),
+      useWorkerFetch: false,
+      isEvalSupported: false,
+    });
+    const onAbort = () => {
+      logDetachedRejection(loading.destroy(), 'documents: close a parsed PDF document');
+    };
+    abortSignal?.addEventListener('abort', onAbort, { once: true });
+    let document: PdfDocument | undefined;
+    try {
+      document = await loading.promise;
+      const numPages = document.numPages;
+      const { first, last } = checkedRange(options, numPages);
+      // Reserve room for the trailing note before accepting pages, so the cap includes the full result.
+      const bodyBudget =
+        options.maxTextChars === undefined
+          ? undefined
+          : options.maxTextChars - OMISSION_NOTE_RESERVE_CHARS;
+      const collected = await collectPages(document, first, last, bodyBudget, abortSignal);
+      return documentResult(collected, numPages, first);
+    } catch (error) {
+      throw pdfFailure(error, abortSignal);
+    } finally {
+      if (document) await document.destroy();
+      else await loading.destroy();
+      abortSignal?.removeEventListener('abort', onAbort);
+    }
   });
-  const onAbort = () => {
-    logDetachedRejection(loading.destroy(), 'documents: close a parsed PDF document');
-  };
-  abortSignal?.addEventListener('abort', onAbort, { once: true });
-  let document: PdfDocument | undefined;
-  try {
-    document = await loading.promise;
-    const numPages = document.numPages;
-    const { first, last } = checkedRange(options, numPages);
-    // Reserve room for the trailing note before accepting pages, so the cap includes the full result.
-    const bodyBudget =
-      options.maxTextChars === undefined
-        ? undefined
-        : options.maxTextChars - OMISSION_NOTE_RESERVE_CHARS;
-    const collected = await collectPages(document, first, last, bodyBudget, abortSignal);
-    return documentResult(collected, numPages, first);
-  } catch (error) {
-    throw pdfFailure(error, abortSignal);
-  } finally {
-    if (document) await document.destroy();
-    else await loading.destroy();
-    abortSignal?.removeEventListener('abort', onAbort);
-  }
 }
 
 export async function readPdf(

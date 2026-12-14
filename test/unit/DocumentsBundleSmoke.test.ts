@@ -10,6 +10,7 @@
  * and asserts the whole child output rather than a mock.
  */
 import { spawnSync } from 'child_process';
+import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { describe, expect, it } from 'vitest';
 
@@ -33,4 +34,39 @@ describe('documents bundle smoke test (F-01, F-10)', () => {
     expect(output).toContain('--- page 2 ---\nSecond page text');
     expect(output).toContain('documents-bundle-smoke: PDFs read');
   }, 120_000);
+});
+
+describe('the build-options split (F-10, review 2026-12-14)', () => {
+  // The options used to be exported from `esbuild.config.mjs` behind an
+  // "am I the main module?" guard. Node realpaths the main module, so when the
+  // repo is reached through a junction (Windows) or a symlink (POSIX)
+  // `import.meta.url` names the target while `argv[1]` keeps the link path: the
+  // guard answered false, `npm run build` exited 0 having built nothing, and the
+  // old `dist/` shipped. The options now live in `scripts/esbuild-options.mjs`,
+  // which has no side effects and therefore needs no guard, so the failure mode
+  // is gone rather than narrowed — and these two pins keep it gone.
+  it('leaves esbuild.config.mjs with no main-module guard that could be defeated', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('../../esbuild.config.mjs', import.meta.url)),
+      'utf8',
+    );
+    // Comments are dropped first: the file explains the defect it no longer has,
+    // and that prose names `import.meta.url` on purpose.
+    const code = source
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('//'))
+      .join('\n');
+    expect(code, 'esbuild.config.mjs must not compare import.meta.url again').not.toMatch(
+      /import\.meta\.url/u,
+    );
+    expect(code, 'the build has to run when the file is invoked').toContain('build().catch(');
+  });
+
+  it('keeps scripts/esbuild-options.mjs free of the bundler, so importing it builds nothing', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('../../scripts/esbuild-options.mjs', import.meta.url)),
+      'utf8',
+    );
+    expect(source, 'importing the options must not start a build').not.toMatch(/from 'esbuild'/u);
+  });
 });

@@ -50,6 +50,15 @@ const ALLOW_LIST = [
 
 const REQUIRED_VSIX_FILES = [
   'docs/AGENT_BRIDGE.md',
+  // The three pdf.js files the read path needs. The two under `dist/pdfjs/` are
+  // the browser copies the isolated renderer loads from blob URLs; the third is
+  // the legacy build's worker for the pdf.js inlined into dist/extension.js, and
+  // without it every `read_file` on a PDF fails "Setting up fake worker failed"
+  // (F-01). A build step that stopped copying any of them now fails here instead
+  // of shipping a package that cannot read a PDF.
+  'dist/pdfjs/pdf.mjs',
+  'dist/pdfjs/pdf.worker.mjs',
+  'dist/pdf.worker.mjs',
   'resources/media/media_job.py',
   'resources/media/media_comfy.py',
   'resources/media/video_ltx25.py',

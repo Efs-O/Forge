@@ -705,6 +705,7 @@ overlaps with an existing owner, extend the owner instead.
 | read_file's one-range read of one file (binary refusal, document pages, line slicing) | `src/tools/readFileRange.ts` |
 | Document extension dispatch + Telegram PDF text facade | `src/documents/index.ts` |
 | PDF text extraction per page | `src/documents/pdf.ts` |
+| Pure-JS DOMMatrix + scoped global install for the packaged read | `src/documents/pdfDomMatrix.ts` |
 | DOCX text, headings and tables | `src/documents/docx.ts` |
 | XLSX sheets, shared strings and formulas | `src/documents/xlsx.ts` |
 | PPTX slides and speaker notes | `src/documents/pptx.ts` |
@@ -1183,8 +1184,9 @@ the configured override stays the existing `video.ffmpeg_path` key.
 
 | Concern                                                    | Owner                                     |
 | ---------------------------------------------------------- | ----------------------------------------- |
-| Extension + webview bundles, webview asset copy            | `esbuild.config.mjs`                      |
+| Extension + webview bundles, webview asset copy            | `esbuild.config.mjs`, `scripts/esbuild-options.mjs` |
 | playwright-core ship (external + dist/node_modules copy)   | `esbuild.config.mjs` (`copyPlaywrightCore`) |
+| pdf.js ship (browser pair + legacy worker for the inlined read) | `scripts/esbuild-options.mjs` (`copyPdfJs`) |
 | Bundle load check (circular/TDZ + playwright-core resolve) | `scripts/bundle-load-check.js`            |
 | VSIX contents allow-list check                             | `scripts/check-vsix-contents.mjs`          |
 | One full `npm run ci` per machine (lock in os.tmpdir)       | `scripts/ci-lock.mjs`                      |

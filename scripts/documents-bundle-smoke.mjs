@@ -24,7 +24,7 @@ import { cpSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { copyPdfJs, extensionConfig } from '../esbuild.config.mjs';
+import { copyPdfJs, extensionConfig } from './esbuild-options.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -102,7 +102,7 @@ try {
   // folder the read cannot use.
   copyPdfJs(tempDir);
   await build({
-    ...extensionConfig,
+    ...extensionConfig({ release: false }),
     entryPoints: [path.join(repoRoot, 'src', 'documents', 'index.ts')],
     outfile: path.join(tempDir, 'documents-bundle.js'),
     sourcemap: false,
