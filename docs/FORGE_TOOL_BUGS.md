@@ -462,3 +462,23 @@ Entry shape (copy it, fill it, newest entry last):
   by `test/unit/SdcppJobPoll.test.ts` ("reports a malformed poll body as the server answer it is"), which
   proves it survives the `withDescribedCause` wrapper every throw on that path gets.
 
+## Every `read_file` on a `.pdf` fails in the installed build: `PDF parse error: DOMMatrix is not defined`
+
+- Seen: 2026-12-14, Forge 0.17.274 (installed VSIX), media test run, finding F-01
+- Tool: `read_file` on any `.pdf`; the same path backs a Telegram PDF attachment (`extractPdfText`)
+- Did: `PDF parse error: DOMMatrix is not defined` — every PDF, every page range. The same code under `npx vitest run test/unit/Documents.test.ts` passes, so CI was green over a shipped extension that could not read a PDF at all.
+- Should: extract the text whatever the host's globals.
+- Workaround: none inside the extension. The probe `.forge/tmp/mt/bundle-sim.mjs` reproduced the failure and showed a pure-JS DOMMatrix makes a real 19-page PDF read (21,974 chars).
+- Mechanism (measured, not inferred): `src/documents/pdf.ts` does `await import('pdfjs-dist/legacy/build/pdf.mjs')`. That specifier is not in esbuild's externals, so the legacy build is inlined into `dist/extension.js`, and esbuild rewrites its `import.meta` to `{}`. That build's Node polyfill then runs `createRequire(import.meta.url)` with `url === undefined`, which throws into a `warn` ("Cannot access the `require` function"), so `globalThis.DOMMatrix` is never set, and the module-level `const SCALE_MATRIX = new DOMMatrix();` throws the first time the module evaluates. `@napi-rs/canvas` is not in the VSIX either (`vsce package --no-dependencies`).
+- Never worked in a package, not a regression: VSIX 0.17.183-dev and the oldest release build on this machine, 0.17.246, carry the identical inlined pdf.js 5.5.207, the same `createRequire(<mangled import.meta>.url)` polyfill, no shim and no `@napi-rs/canvas` (`.forge/tmp/fix-a-vsix-probe-2.log`, `.forge/tmp/fix-a-vsix-probe-4.log`).
+- Second fault, found by the new gate rather than by the tester: with DOMMatrix in place the read then failed `PDF parse error: Setting up fake worker failed: "Cannot find module '…dist\pdf.worker.mjs'"`. In Node that build defaults `GlobalWorkerOptions.workerSrc` to `"./pdf.worker.mjs"` resolved against the bundle, and only the browser worker was ever copied — to `dist/pdfjs/`, where the inlined main never looks.
+- Status: fixed in d3625fd9 — `src/documents/pdfDomMatrix.ts` installs a pure-JS DOMMatrix on `globalThis` only when the host has none, called from `pdf.ts` before the dynamic import; `copyPdfJs` in `esbuild.config.mjs` now also ships `legacy/build/pdf.worker.mjs` as `dist/pdf.worker.mjs`. Still owed at stage 8: read a real PDF, and `view_image` with `pages`, in the installed build.
+
+## No gate sees a build-only runtime fault: the whole unit suite is green over a shipped bundle that cannot read a PDF
+
+- Seen: 2026-12-14, Forge 0.17.274, media test run, finding F-10
+- Tool: `npm run ci` — green on a tree whose shipped extension could not open a PDF
+- Did: every PDF test imports `src/documents` through vitest, which loads pdf.js as real ESM with a real `import.meta.url` and resolves `@napi-rs/canvas` from the repo's `node_modules`. `check:bundle` loads `dist/extension.js`, but from inside the repo where `node_modules` resolves, and pdf.js sits behind a lazy dynamic import, so it is never evaluated there. Nothing anywhere read a PDF from a bundle.
+- Should: a gate that runs the shipped shape — the real bundle, in a folder with no `node_modules` above it.
+- Workaround: the hand probe `.forge/tmp/mt/bundle-sim.mjs`, which had to be written after the fault shipped.
+- Status: fixed in d3625fd9 — `scripts/documents-bundle-smoke.mjs` bundles `src/documents/index.ts` with the extension's own esbuild options (imported from `esbuild.config.mjs`, not restated, so the gate cannot drift from the build), copies the output to `os.tmpdir()`, asserts that `@napi-rs/canvas` and `pdfjs-dist` do **not** resolve from there, and reads `sample.pdf` and a new committed `two-page.pdf` through plain node. It runs in `npm run ci` (`ci:steps`) and in `test/unit/DocumentsBundleSmoke.test.ts`, and it calls the build's own `copyPdfJs` so the folder it tests is the folder that ships. Negative control kept: `.forge/tmp/fix-a-negative-control-1.log` and `.forge/tmp/fix-a-negative-control-2.log` print `.pdf parse error: DOMMatrix is not defined`; the same command with the fix prints `READ two-page.pdf OK`.
