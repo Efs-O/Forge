@@ -286,7 +286,7 @@ describe('upscale_image', () => {
       return okRun();
     });
     const free = vi.fn(
-      async (_cards: readonly number[], _ownModelName?: string, _signal?: AbortSignal) => ({
+      async (_cards: readonly number[], _context?: ToolHandlerContext, _signal?: AbortSignal) => ({
         unloaded: ['other-chat-model'],
         untouched: [],
       }),

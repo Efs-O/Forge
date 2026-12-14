@@ -11,6 +11,7 @@ import type { FfmpegTools } from '../ffmpegLocate';
 import { renderMediaStill } from './mediaStill';
 import {
   REASON_OWN_CONVERSATION_MODEL,
+  freeGpusForEngine,
   type MediaGpuFreeingResult,
   type MediaModelLifecycle,
   type MediaOwnModelRef,
@@ -179,20 +180,66 @@ export function toolWorkspaceRoot(deps: MediaToolDeps): string {
 }
 
 /**
- * The model this conversation is generating with, with the identity its config
- * entry resolves to (`engine`, `endpoint`), so a second config entry naming the
- * same engine or the same address is recognised as the same server and left
- * loaded. Resolved through `modelIdentity`, the same call the loaded side makes,
- * so a value that comes from a model group or an engine definition is present on
- * both sides of the match instead of only one.
+ * Registration-time wiring for the free-on-refusal path: the lifecycle every media
+ * tool shares, and the config the own-model identity resolves against. Both the
+ * media tools and the image tools build their free from this, so the guards below
+ * exist in one place instead of one copy per caller.
  */
-function ownModelRefFor(
-  deps: MediaToolDeps,
+export interface MediaFreeingWiring {
+  lifecycle: MediaModelLifecycle;
+  /** Read live per call, so a config reload changes the identity with it. */
+  getConfig: () => ForgeConfig;
+  /** Fallback model name for a call that carries none — a job or delegated run. */
+  ownModelName?: string;
+}
+
+/** What one call may do to free cards, with the own-model guards already applied. */
+export interface MediaCallFreeing {
+  /** The lifecycle to hand `freeGpusForEngine`, with `isBusy` scoped as below. */
+  lifecycle: MediaModelLifecycle;
+  /** The model serving this call, resolved to its config identity. */
+  ownModel?: MediaOwnModelRef;
+  /** Unload every overlapping model this call may unload, once. */
+  free(cards: readonly number[], signal?: AbortSignal): Promise<MediaGpuFreeingResult>;
+}
+
+/**
+ * The own-model guards, for one call, in the one place both request paths read them.
+ *
+ * The model this conversation is generating with is resolved from the call's own
+ * model name, falling back to the wiring's, and through `modelIdentity` — the same
+ * call the loaded side makes — so a second config entry naming the same engine or
+ * the same address is recognised as the same server and left loaded.
+ *
+ * `isBusy` is scoped to the conversation only **when that identity was found**
+ * (BL-031). The calling chat holds a managed server for its own turn, and scoping
+ * the answer is what stops the free from waiting out that hold forever; but the
+ * unscoped answer is also what keeps an *unidentified* own server loaded, so
+ * scoping without an identity would let a job run unload the very model serving
+ * its own turn. Conservative direction first, optimisation second.
+ */
+export function freeingForCall(
+  wiring: MediaFreeingWiring,
   context?: ToolHandlerContext,
-): MediaOwnModelRef | undefined {
-  const name = context?.modelName ?? deps.ownModelName;
-  if (!name) return undefined;
-  return { name, ...modelIdentity(deps.getConfig(), name) };
+): MediaCallFreeing {
+  const name = context?.modelName ?? wiring.ownModelName;
+  const ownModel: MediaOwnModelRef | undefined = name
+    ? { name, ...modelIdentity(wiring.getConfig(), name) }
+    : undefined;
+  const conversationId = context?.conversationId;
+  const lifecycle =
+    conversationId && ownModel
+      ? {
+          ...wiring.lifecycle,
+          isBusy: (model: string): boolean => wiring.lifecycle.isBusy(model, conversationId),
+        }
+      : wiring.lifecycle;
+  return {
+    lifecycle,
+    ...(ownModel ? { ownModel } : {}),
+    free: (cards, signal) =>
+      freeGpusForEngine(cards, { lifecycle, ...(ownModel ? { ownModel } : {}) }, signal),
+  };
 }
 
 /**
@@ -202,19 +249,17 @@ function ownModelRefFor(
  * not ask for.
  */
 export function renderDepsFrom(deps: MediaToolDeps, context?: ToolHandlerContext): MediaRenderDeps {
-  // The calling chat holds a managed server for its own turn, and the freeing
-  // path must not read that hold as somebody else's work when it asks who is
-  // busy — otherwise a Strata chat cannot render on its own cards (BL-031).
-  const conversationId = context?.conversationId;
-  const ownModel = ownModelRefFor(deps, context);
+  const freeing = freeingForCall(
+    {
+      lifecycle: deps.lifecycle,
+      getConfig: deps.getConfig,
+      ...(deps.ownModelName ? { ownModelName: deps.ownModelName } : {}),
+    },
+    context,
+  );
   return {
-    lifecycle: conversationId
-      ? {
-          ...deps.lifecycle,
-          isBusy: (name: string) => deps.lifecycle.isBusy(name, conversationId),
-        }
-      : deps.lifecycle,
-    ...(ownModel ? { ownModel } : {}),
+    lifecycle: freeing.lifecycle,
+    ...(freeing.ownModel ? { ownModel: freeing.ownModel } : {}),
     ...(deps.acquireLease ? { acquireLease: deps.acquireLease } : {}),
     ...(deps.background ? { background: deps.background } : {}),
     ...(deps.leasePath ? { leasePath: deps.leasePath } : {}),

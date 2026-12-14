@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { ToolRegistry } from './ToolRegistry';
+import type { ToolHandlerContext, ToolRegistry } from './ToolRegistry';
 import { makeReadFileTool, makeWriteFileTool, makeGetEditorContextTool } from './builtinTools';
 import { makeFindFilesTool } from './dirTools';
 import { makeSearchCodeTool } from './searchCodeTool';
@@ -34,9 +34,8 @@ import { bundledRipgrepDir } from './RipgrepResolver';
 import { makeShellTool } from './shellTool';
 import { makeSystemStatusTool } from './systemStatusTool';
 import { makeLoadToolGroupTool } from './toolGroupTools';
-import type { MediaToolDeps } from './media/mediaToolDeps';
-import { freeGpusForEngine, type MediaGpuFreeingResult } from './media/mediaGpuFreeing';
-import { modelIdentity } from './media/mediaModelIdentity';
+import { freeingForCall, type MediaFreeingWiring, type MediaToolDeps } from './media/mediaToolDeps';
+import type { MediaGpuFreeingResult } from './media/mediaGpuFreeing';
 import { makeManageJobsTool } from './jobTools';
 import { makeAskAgentTool } from './askAgentTool';
 import { makeListAgentTargetsTool } from './listAgentTargetsTool';
@@ -273,29 +272,20 @@ function registerExecAndGitTools(ctx: ToolRegistrationSteps): void {
 function registerImageTools(ctx: ToolRegistrationSteps): SdServerRegistry | undefined {
   const { registry, getConfig, secrets, notifications, resolveChatAttachment } = ctx;
   // F-22 (2026-12-14): the free-on-refusal seam for the image tools, wired from
-  // the same lifecycle the media tools use. Absent (no media wiring) = gate
-  // only, exactly today's behaviour. The own-model identity is resolved per call
-  // from the conversation's model name, so a second config entry naming the same
-  // engine or address is recognised as the same server and left loaded.
+  // the same lifecycle the media tools use, through the same helper they use —
+  // `freeingForCall` owns which own-model guards apply, so a second copy of the
+  // wiring cannot drift from them. Absent (no media wiring) = gate only, exactly
+  // today's behaviour.
   const mediaWiring = ctx.mediaTools;
-  const freeCardsForMedia = mediaWiring
+  const freeingWiring: MediaFreeingWiring | undefined =
+    mediaWiring && getConfig ? { lifecycle: mediaWiring.lifecycle, getConfig } : undefined;
+  const freeCardsForMedia = freeingWiring
     ? async (
         cards: readonly number[],
-        ownModelName?: string,
+        context: ToolHandlerContext | undefined,
         signal?: AbortSignal,
       ): Promise<MediaGpuFreeingResult> =>
-        freeGpusForEngine(
-          cards,
-          {
-            lifecycle: mediaWiring.lifecycle,
-            ...(ownModelName && getConfig
-              ? {
-                  ownModel: { name: ownModelName, ...modelIdentity(getConfig(), ownModelName) },
-                }
-              : {}),
-          },
-          signal,
-        )
+        freeingForCall(freeingWiring, context).free(cards, signal)
     : undefined;
   // Self-suppressing until config.yaml has an image_generation block, so a
   // config without one keeps the tool list -- and the KV prefix -- unchanged.

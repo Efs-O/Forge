@@ -40,13 +40,16 @@ export interface UpscaleImageDeps {
   probe?: () => Promise<GpuInfo[]>;
   /**
    * F-22 (2026-12-14): free on refusal. The gate calls it once when it would
-   * refuse — with the cards the render wants, the model serving this conversation
-   * (which the free never unloads), and the turn's abort signal — then re-gates
-   * with what the free did. Absent = gate only, exactly today's behaviour.
+   * refuse — with the cards the render wants, the calling turn's context (so the
+   * free can identify and spare the model serving this conversation, and scope
+   * its "who is busy" answer to it), and the turn's abort signal — then re-gates
+   * with what the free did. Absent = gate only, exactly today's behaviour. The
+   * guards themselves live in `freeingForCall`; this seam only carries what they
+   * need.
    */
   freeCardsForMedia?: (
     cards: readonly number[],
-    ownModelName?: string,
+    context: ToolHandlerContext | undefined,
     signal?: AbortSignal,
   ) => Promise<MediaGpuFreeingResult>;
   /** Injectable: the ffprobe call that sizes a non-PNG input. */
@@ -334,7 +337,7 @@ async function gateVram(
       ? {
           freeing: {
             cards,
-            free: () => free(cards, context?.modelName, context?.abortSignal),
+            free: () => free(cards, context, context?.abortSignal),
             ...(context?.abortSignal ? { signal: context.abortSignal } : {}),
           },
         }

@@ -591,12 +591,18 @@ describe('generate_image with an sdcpp backend', () => {
     );
     const request = generateLocal.mock.calls[0]?.[0];
     // The seam reaches the backend on the request, pinned to the backend's own
-    // card, and calling it hands the turn's model name and abort signal through.
+    // card, and calling it hands the turn's context and abort signal through — the
+    // context is what lets the shared helper identify the own model and scope its
+    // busy answer, which a bare model name could not do.
     expect(request?.freeing?.cards).toEqual([2]);
     expect(request?.freeing?.signal).toBe(controller.signal);
     const result = await request?.freeing?.free();
     expect(result).toEqual({ unloaded: ['other-chat-model'], untouched: [] });
-    expect(free).toHaveBeenCalledWith([2], 'primary', controller.signal);
+    expect(free).toHaveBeenCalledWith(
+      [2],
+      expect.objectContaining({ modelName: 'primary' }),
+      controller.signal,
+    );
   });
 
   it('leaves the request without freeing when no seam is wired (F-22)', async () => {
