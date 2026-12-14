@@ -30,8 +30,19 @@ function pythonAvailable(): string | undefined {
 const python = pythonAvailable();
 if (!python) process.stdout.write('SKIP OfficePatchSkill: no python on this runner\n');
 
-function runPatch(docx: string, ...args: string[]): ReturnType<typeof spawnSync> {
-  return spawnSync(python as string, [script, docx, ...args], { encoding: 'utf8', maxBuffer: 8 << 20 });
+/** What the script answers with `encoding: 'utf8'`, spelled out so the
+ * overload union of `ReturnType<typeof spawnSync>` stays out of the tests. */
+interface ScriptResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+function runPatch(docx: string, ...args: string[]): ScriptResult {
+  return spawnSync(python as string, [script, docx, ...args], {
+    encoding: 'utf8',
+    maxBuffer: 8 << 20,
+  }) as ScriptResult;
 }
 
 /** Pack one XML part into a real .docx, the way OfficeDumpSkill.test.ts does. */
@@ -56,7 +67,11 @@ function packDocx(tempDir: string, name: string, xml: string): string {
 function documentXmlOf(docx: string): string {
   const out = spawnSync(
     python as string,
-    ['-c', 'import sys,zipfile;sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read("word/document.xml"))', docx],
+    [
+      '-c',
+      'import sys,zipfile;sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read("word/document.xml"))',
+      docx,
+    ],
     { encoding: 'buffer', maxBuffer: 8 << 20 },
   );
   expect(out.status, String(out.stderr)).toBe(0);

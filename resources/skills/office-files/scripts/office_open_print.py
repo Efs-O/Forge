@@ -34,6 +34,14 @@ DEFAULT_TIMEOUT = 60.0
 # After PrintOut returns, a print-to-file driver should have written the file;
 # poll that long before calling it "no file appeared", still inside --timeout.
 FILE_GRACE = 10.0
+# Some drivers open their own preview window and others do not, and the script
+# cannot know which; whenever a print ends without a finished job, the outcome
+# line ends with this, naming no vendor.
+NEXT_STEP = (
+    "A driver preview may be waiting: desktop_windows to find it, "
+    "desktop_capture it, desktop_focus_window, then click its print/start "
+    "button; re-run print_status.ps1 after."
+)
 
 
 def fail(line):
@@ -72,6 +80,27 @@ def default_printer_name():
         return win32print.GetDefaultPrinter()
     except Exception:
         return "system default"
+
+
+def queued_job_count(printer_name):
+    """How many jobs the spooler still holds for this printer. A non-zero count
+    means the job is parked (a driver preview, or a jammed queue) rather than
+    finished — the state the desktop tools have to take over from."""
+    import win32print
+
+    try:
+        handle = win32print.OpenPrinter(printer_name)
+    except Exception:
+        return 0
+    try:
+        return len(win32print.EnumJobs(handle, 1))
+    except Exception:
+        return 0
+    finally:
+        try:
+            win32print.ClosePrinter(handle)
+        except Exception:
+            pass
 
 
 def wait_for_file(output, deadline):
@@ -268,6 +297,7 @@ def main():
             "driver in %.1f s — the driver may still be previewing"
             % (default_printer_name(), elapsed)
         )
+        print(NEXT_STEP)
         return 0
 
     if ext == ".pptx" and printer:
@@ -301,17 +331,26 @@ def main():
             else "print-to-device"
         )
         print("TIMEOUT: printer %s still working after %.0f s (%s)" % (label, timeout, where))
-        # os._exit skips the stdout buffer's own flush, so flush AFTER the line.
+        print(NEXT_STEP)
+        # os._exit skips the stdout buffer's own flush, so flush AFTER the lines.
         sys.stdout.flush()
         os._exit(1)
     if error is not None:
         return fail("FAILED: printer %s: %s" % (label, " ".join(str(error).split())))
     if out_abs and not value:
-        return fail(
-            "no file appeared at %s: printer %s ran %.1f s" % (out_abs, label, elapsed)
-        )
+        print("no file appeared at %s: printer %s ran %.1f s" % (out_abs, label, elapsed))
+        print(NEXT_STEP)
+        return 1
     if out_abs:
         print("PRINTED: printer %s, output %s, elapsed %.1f s" % (label, out_abs, elapsed))
+        return 0
+    queued = queued_job_count(printer or default_printer_name())
+    if queued:
+        print(
+            "PRINTED: printer %s, no output file (print-to-device), elapsed %.1f s — "
+            "%d job(s) still in the queue" % (label, elapsed, queued)
+        )
+        print(NEXT_STEP)
     else:
         print(
             "PRINTED: printer %s, no output file (print-to-device), elapsed %.1f s"

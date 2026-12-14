@@ -37,6 +37,14 @@ interface FakeRecord {
   [key: string]: unknown;
 }
 
+/** What the script answers with `encoding: 'utf8'`, spelled out so the
+ * overload union of `ReturnType<typeof spawnSync>` stays out of the tests. */
+interface ScriptResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
 function records(recordFile: string): FakeRecord[] {
   if (!existsSync(recordFile)) return [];
   return readFileSync(recordFile, 'utf8')
@@ -50,7 +58,7 @@ function runPrint(
   args: string[],
   mode: string,
   dir: string,
-): { result: ReturnType<typeof spawnSync>; recordFile: string } {
+): { result: ScriptResult; recordFile: string } {
   const recordFile = join(dir, 'record.jsonl');
   const result = spawnSync(python as string, [script, ...args], {
     encoding: 'utf8',
@@ -62,7 +70,7 @@ function runPrint(
       FORGE_FAKE_RECORD: recordFile,
       FORGE_FAKE_PRINT_MODE: mode,
     },
-  });
+  }) as ScriptResult;
   return { result, recordFile };
 }
 
@@ -182,6 +190,8 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       expect(result.stdout).toContain('out.pdf');
       expect(result.stdout).toContain('partial');
       expect(result.stdout).toContain('after 3 s');
+      // The unfinished print ends with the desktop-tool next step, for any driver.
+      expect(result.stdout).toContain('desktop_capture');
       expect(result.stderr).toBe('');
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -197,7 +207,16 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       writeFileSync(docx, 'x', 'utf8');
       const outPdf = join(dir, 'out.pdf');
       const { result } = runPrint(
-        ['print', docx, '--printer', 'Microsoft Print to PDF', '--output', outPdf, '--timeout', '4'],
+        [
+          'print',
+          docx,
+          '--printer',
+          'Microsoft Print to PDF',
+          '--output',
+          outPdf,
+          '--timeout',
+          '4',
+        ],
         'nofile',
         dir,
       );
@@ -206,10 +225,48 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       expect(result.stdout).toContain('out.pdf');
       expect(result.stdout).toContain('Microsoft Print to PDF');
       expect(result.stdout).toContain('ran');
+      expect(result.stdout).toContain('desktop_capture');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
+
+  it('reports a parked job when the spooler still holds it, ending with the next step', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'forge-office-print-'));
+    try {
+      const docx = join(dir, 'parked.docx');
+      writeFileSync(docx, 'x', 'utf8');
+      const { result } = runPrint(
+        ['print', docx, '--printer', 'Microsoft Print to PDF'],
+        'parked',
+        dir,
+      );
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+      expect(result.stdout).toContain('PRINTED:');
+      expect(result.stdout).toContain('still in the queue');
+      expect(result.stdout).toContain('desktop_capture');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the success line plain when the job finished and the queue is empty', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'forge-office-print-'));
+    try {
+      const docx = join(dir, 'clean.docx');
+      writeFileSync(docx, 'x', 'utf8');
+      const { result } = runPrint(
+        ['print', docx, '--printer', 'Microsoft Print to PDF'],
+        'ok',
+        dir,
+      );
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+      expect(result.stdout).toContain('PRINTED:');
+      expect(result.stdout).not.toContain('desktop_capture');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   it('refuses an unknown printer up front and lists the installed ones', () => {
     const dir = mkdtempSync(join(tmpdir(), 'forge-office-print-'));
@@ -244,7 +301,11 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
     try {
       const pptx = join(dir, 'deck.pptx');
       writeFileSync(pptx, 'x', 'utf8');
-      const { result } = runPrint(['print', pptx, '--printer', 'Microsoft Print to PDF'], 'ok', dir);
+      const { result } = runPrint(
+        ['print', pptx, '--printer', 'Microsoft Print to PDF'],
+        'ok',
+        dir,
+      );
       expect(result.status).toBe(1);
       expect(result.stdout).toContain('PowerPoint cannot be given a printer');
     } finally {
@@ -257,7 +318,11 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
     try {
       const docx = join(dir, 'flags.docx');
       writeFileSync(docx, 'x', 'utf8');
-      const { result } = runPrint(['resolve', docx, '--printer', 'Microsoft Print to PDF'], 'ok', dir);
+      const { result } = runPrint(
+        ['resolve', docx, '--printer', 'Microsoft Print to PDF'],
+        'ok',
+        dir,
+      );
       expect(result.status).toBe(1);
       expect(result.stdout).toContain('apply to print only');
     } finally {

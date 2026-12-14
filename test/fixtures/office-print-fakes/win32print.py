@@ -37,3 +37,44 @@ def GetDefaultPrinter():
 def SetDefaultPrinter(name):
     _record({"call": "SetDefaultPrinter", "name": name})
     return name
+
+
+def _mode():
+    return os.environ.get("FORGE_FAKE_PRINT_MODE", "ok")
+
+
+def OpenPrinter(name):
+    _record({"call": "OpenPrinter", "name": name})
+    return name
+
+
+def ClosePrinter(handle):
+    _record({"call": "ClosePrinter"})
+
+
+def EnumJobs(handle, level=1):
+    """One job still spooling in `parked` mode — the parked-job state a driver
+    preview or a jammed queue leaves behind; empty otherwise."""
+    _record({"call": "EnumJobs", "mode": _mode()})
+    if _mode() != "parked":
+        return []
+    return [
+        (
+            8,  # JobId
+            handle,  # pPrinterName
+            "DEVBOX",  # pMachineName
+            "owner",  # UserName
+            "Microsoft Word - parked.docx",  # pDocumentName
+            2,  # Status: printing
+            1,  # Priority
+            0,  # Submitted
+            0,  # Time
+            "",  # TimeFormatted
+            0,  # Size
+            1,  # TotalPages
+            0,  # PagesPrinted
+            0,  # Delta
+            0,  # Attributes
+            None,  # DevMode
+        )
+    ]

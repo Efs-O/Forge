@@ -93,6 +93,10 @@ python <skill folder>/scripts/office_open_print.py print "<file.docx>" --printer
 - The outcome line names the printer, the output path (or "no file appeared") and the
   elapsed time. PowerPoint cannot be given a printer from here (its `ActivePrinter` is
   read-only), so `--printer` with a `.pptx` is refused up front.
+- When a print does **not** finish — a timeout, a job parked in the queue, or no file
+  appeared — the outcome line ends with the next step for the desktop tools: find the
+  driver's window with `desktop_windows`, capture and focus it, click its print/start
+  button, then re-run `print_status.ps1`. The success line stays plain.
 
 ## 4. Driving a window with the desktop tools (the rules that cost the most)
 
