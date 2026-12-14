@@ -11,12 +11,14 @@ print   : print it and answer with one outcome line. Without flags: the shell
           printer and a print-to-file output file; waits --timeout seconds
           (default 60), never forever.
 
-The system default printer is never changed. `print` without flags still lands
-in the printer driver's own preview if that driver has one (this machine's
-Canon MB2700 does): screenshot the screen afterwards, and check the queue with
-print_status.ps1. Excel prints the first worksheet. Greek and spaced paths go
-through Python because `cmd //c start` and `explorer.exe` mangle them from
-Git Bash.
+Pointing Word's ActivePrinter at another printer changes the Windows default
+printer too, so the saved default is put back after PrintOut returns; a
+timed-out print may leave it changed, and the outcome line then names the
+saved value. `print` without flags still lands in the printer driver's own
+preview if that driver has one: screenshot the screen afterwards, and check
+the queue with print_status.ps1. Excel prints the first worksheet. Greek and
+spaced paths go through Python because `cmd //c start` and `explorer.exe`
+mangle them from Git Bash.
 """
 
 import glob
@@ -42,11 +44,26 @@ NEXT_STEP = (
     "desktop_capture it, desktop_focus_window, then click its print/start "
     "button; re-run print_status.ps1 after."
 )
+# What the timeout line needs even when the worker never finishes: the Windows
+# default saved before Word was pointed at another printer, and the pid of the
+# hidden Office process the run spawned — an abandoned print leaves it alive,
+# possibly holding a dialog.
+TIMEOUT_BOX = {}
 
 
 def fail(line):
     print(line)
     return 1
+
+
+def note_process_pid(app):
+    try:
+        import win32process
+
+        _, pid = win32process.GetWindowThreadProcessId(app.Hwnd)
+        TIMEOUT_BOX["pid"] = pid
+    except Exception:
+        pass
 
 
 def printer_names():
@@ -117,12 +134,17 @@ def wait_for_file(output, deadline):
 
 def print_word(path, device, output, deadline):
     import win32com.client
+    import win32print
 
     word = win32com.client.DispatchEx("Word.Application")
     word.Visible = False
     word.DisplayAlerts = 0
+    note_process_pid(word)
     try:
         if device:
+            # Pointing Word's ActivePrinter at a device changes the Windows
+            # default printer too, so save it and put it back below.
+            TIMEOUT_BOX["saved_default"] = win32print.GetDefaultPrinter()
             word.ActivePrinter = device
         doc = word.Documents.Open(path, ReadOnly=True, AddToRecentFiles=False)
         try:
@@ -130,6 +152,10 @@ def print_word(path, device, output, deadline):
                 doc.PrintOut(OutputFileName=output, PrintToFile=True)
             else:
                 doc.PrintOut()
+            # Not in a finally: the timeout path ends the process with os._exit,
+            # so a finally may never run — restore right here, in the worker.
+            if device:
+                win32print.SetDefaultPrinter(TIMEOUT_BOX.pop("saved_default"))
         finally:
             doc.Close(SaveChanges=0)
     finally:
@@ -143,6 +169,7 @@ def print_excel(path, device, output, deadline):
     excel = win32com.client.DispatchEx("Excel.Application")
     excel.Visible = False
     excel.DisplayAlerts = False
+    note_process_pid(excel)
     try:
         wb = excel.Workbooks.Open(path, ReadOnly=True)
         try:
@@ -165,6 +192,7 @@ def print_ppt(path, device, output, deadline):
     import win32com.client
 
     ppt = win32com.client.DispatchEx("PowerPoint.Application")
+    note_process_pid(ppt)
     try:
         if device:
             ppt.ActivePrinter = device
@@ -330,13 +358,33 @@ def main():
             if out_abs
             else "print-to-device"
         )
-        print("TIMEOUT: printer %s still working after %.0f s (%s)" % (label, timeout, where))
+        line = "TIMEOUT: printer %s still working after %.0f s (%s)" % (label, timeout, where)
+        extras = []
+        saved = TIMEOUT_BOX.get("saved_default")
+        if saved:
+            extras.append(
+                'the default printer may have been left on "%s" — put it back '
+                "with SetDefaultPrinter" % saved
+            )
+        pid = TIMEOUT_BOX.get("pid")
+        if pid:
+            extras.append(
+                "a hidden Office process (pid %s) may be holding a dialog — "
+                "close it if nothing appears" % pid
+            )
+        if extras:
+            line += "; " + "; ".join(extras)
+        print(line)
         print(NEXT_STEP)
         # os._exit skips the stdout buffer's own flush, so flush AFTER the lines.
         sys.stdout.flush()
         os._exit(1)
     if error is not None:
-        return fail("FAILED: printer %s: %s" % (label, " ".join(str(error).split())))
+        line = "FAILED: printer %s: %s" % (label, " ".join(str(error).split()))
+        saved = TIMEOUT_BOX.get("saved_default")
+        if saved:
+            line += ' (the default printer may have been left on "%s")' % saved
+        return fail(line)
     if out_abs and not value:
         print("no file appeared at %s: printer %s ran %.1f s" % (out_abs, label, elapsed))
         print(NEXT_STEP)

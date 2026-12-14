@@ -124,6 +124,10 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       const close = calls.find((c) => c.call === 'Word.Close');
       expect(close?.SaveChanges).toBe(0);
       expect(calls.some((c) => c.call === 'Word.Quit')).toBe(true);
+      // Pointing Word at the device changed the Windows default too; the saved
+      // default is put back before the run ends.
+      const restore = calls.find((c) => c.call === 'SetDefaultPrinter');
+      expect(restore?.name).toBe('Canon MB2700 series Printer');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -159,6 +163,9 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       expect(printOut?.PrintToFile).toBe(true);
       expect(String(printOut?.PrToFileName ?? '').endsWith('out.pdf')).toBe(true);
       expect(existsSync(outPdf)).toBe(true);
+      // Excel's PrintOut takes the printer on the call itself; the system
+      // default is never touched on this path.
+      expect(records(recordFile).some((c) => c.call === 'SetDefaultPrinter')).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -190,6 +197,12 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       expect(result.stdout).toContain('out.pdf');
       expect(result.stdout).toContain('partial');
       expect(result.stdout).toContain('after 3 s');
+      // The hung PrintOut never restored the default, and the hidden process
+      // stays alive: the line must name both.
+      expect(result.stdout).toContain(
+        'default printer may have been left on "Canon MB2700 series Printer"',
+      );
+      expect(result.stdout).toContain('pid 4242');
       // The unfinished print ends with the desktop-tool next step, for any driver.
       expect(result.stdout).toContain('desktop_capture');
       expect(result.stderr).toBe('');

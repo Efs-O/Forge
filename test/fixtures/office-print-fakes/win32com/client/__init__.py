@@ -61,6 +61,7 @@ class FakeWordApp:
     def __init__(self):
         self.Visible = None
         self.DisplayAlerts = None
+        self.Hwnd = 40001
         self._active_printer = "Canon MB2700 series Printer on NE04:"
         self.Documents = FakeDocuments(self)
 
@@ -104,6 +105,7 @@ class FakeExcelApp:
     def __init__(self):
         self.Visible = None
         self.DisplayAlerts = None
+        self.Hwnd = 40002
         self._active_printer = "Canon MB2700 series Printer on NE04:"
         self.Workbooks = FakeWorkbooks(self)
 

@@ -84,7 +84,9 @@ owner) and **after**. Then:
 python <skill folder>/scripts/office_open_print.py print "<file.docx>" --printer "Microsoft Print to PDF" --output "<out.pdf>" [--timeout 60]
 ```
 
-- `--printer` names the printer through Word/Excel COM; the system default is never changed.
+- `--printer` names the printer through Word/Excel COM. Pointing Word at it changes the
+  Windows default printer too, so the saved default is put back after the print; a
+  timeout may leave it changed, and the outcome line then names it.
 - `--output` hands a print-to-file driver the file name it would otherwise ask for in a
   dialog (Word gets `PrintOut(OutputFileName=…, PrintToFile=True)`).
 - `--timeout` caps the wait in seconds; the default is 60 and the script never waits forever.
