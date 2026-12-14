@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  applyCiWait,
   buildCiWaitSpawn,
   ciLockHolderIsLive,
+  ciWaitNote,
   isHeavyShellCommand,
   readCiLockFile,
   shouldWaitForCiLock,
@@ -199,6 +201,24 @@ describe('waitForCiLock — the foreground wait', () => {
     setTimeout(() => rmSync(lockPath, { force: true }), 30);
     const result = await waited;
     expect(result.waitedMs).toBeGreaterThanOrEqual(0);
+    expect(result.waited).toBe(true);
+  });
+
+  it('says nothing was waited for when no one holds the lock', async () => {
+    // BL-101: the note in the tool result hangs off this flag. Measuring
+    // `waitedMs` alone cannot tell "sat behind a build" from "read a missing
+    // file", and 47 of 48 calls on 2026-12-14 printed "waited 0 s".
+    const result = await waitForCiLock({ lockPath, pollMs: 5 }, probe());
+    expect(result.waited).toBe(false);
+  });
+
+  it('says nothing was waited for when the recorded holder is gone', async () => {
+    writeLock({ ...liveLock(), pid: 999_999, childPid: null });
+    const result = await waitForCiLock(
+      { lockPath, pollMs: 5 },
+      { ...probe(), isAlive: () => false },
+    );
+    expect(result.waited).toBe(false);
   });
 
   it('a chat that started npm run ci in the background then runs vitest in the foreground WAITS — that is the serialisation working', async () => {
@@ -246,6 +266,64 @@ describe('waitForCiLock — the foreground wait', () => {
     const waited = waitForCiLock({ lockPath, pollMs: 5, signal: controller.signal }, probe());
     setTimeout(() => controller.abort(), 20);
     await expect(waited).rejects.toThrow(/cancelled while waiting for the CI lock/);
+  });
+});
+
+describe('applyCiWait — what the tool result says about the wait', () => {
+  /** A clock that always reports a few more milliseconds than the last call.
+   *  BL-101 turns on the difference between "spent a millisecond READING the
+   *  lock file" and "sat behind a live holder", so the test must be able to
+   *  make the first one cost something. */
+  const ticking = () => {
+    let t = 1_000;
+    return { now: () => (t += 5) };
+  };
+  const params = (command: string) => ({
+    command,
+    background: false,
+    resolved: { command: 'bash', args: ['--noprofile', '--norc', '-c', command] },
+    timeoutNamed: false,
+    ciEnv: { FORGE_CI_LOCK_PATH: lockPath },
+  });
+
+  it('adds no CI-lock line to a heavy command that met no holder', async () => {
+    // The normal case, no lock file. The note used to key on `waitedMs > 0`,
+    // so every heavy call opened with "waited 0 s for the CI lock."
+    const plan = await applyCiWait({ ...params('npx vitest run'), probe: ticking() });
+    expect(plan.needsCiWait).toBe(true);
+    expect(plan.waitNote).toBeUndefined();
+  });
+
+  it('says the same when the recorded holder is dead', async () => {
+    writeLock({ ...liveLock(), pid: 999_999, childPid: null });
+    const plan = await applyCiWait({
+      ...params('npx vitest run'),
+      wait: { pollMs: 5 },
+      probe: { ...ticking(), isAlive: () => false },
+    });
+    expect(plan.waitNote).toBeUndefined();
+  });
+
+  it('names the wait when a live holder held the lock, and never as "0 s"', async () => {
+    writeLock(liveLock());
+    const waited = applyCiWait({
+      ...params('npx vitest run'),
+      wait: { pollMs: 5 },
+      probe: {
+        ...ticking(),
+        isAlive: () => true,
+        processStartMsAsync: async () => osProcessStartMs(process.pid),
+      },
+    });
+    setTimeout(() => rmSync(lockPath, { force: true }), 30);
+    const plan = await waited;
+    expect(plan.waitNote).toMatch(/^waited \d+ s for the CI lock\.$/);
+    expect(plan.waitNote).not.toBe('waited 0 s for the CI lock.');
+  });
+
+  it('rounds a sub-second wait up, not down', () => {
+    expect(ciWaitNote(0)).toBe('waited 1 s for the CI lock.');
+    expect(ciWaitNote(103_400)).toBe('waited 103 s for the CI lock.');
   });
 });
 

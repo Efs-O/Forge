@@ -169,11 +169,13 @@ export interface CiLockProbe {
 /** Wait for a live holder to release the lock. Resolves once the lock is free
  *  (or was never held); throws when the wait limit passes — the call is then
  *  refused, naming `wait-ci-free.mjs` and the holder. An unreadable lock file
- *  proceeds with one logged line. The wait's own timer ends with the signal. */
+ *  proceeds with one logged line. The wait's own timer ends with the signal.
+ *  `waited` says whether a LIVE holder ever held the lock: `waitedMs` alone
+ *  cannot, because reading the (absent) lock file already costs a millisecond. */
 export async function waitForCiLock(
   options: CiWaitOptions = {},
   probe: CiLockProbe = {},
-): Promise<{ waitedMs: number; note?: string }> {
+): Promise<{ waitedMs: number; waited: boolean }> {
   const lockPath = options.lockPath ?? ciLockPathFrom(process.env);
   const waitLimitMs = options.waitLimitMs ?? CI_LOCK_WAIT_LIMIT_MS;
   const pollMs = options.pollMs ?? CI_LOCK_POLL_MS;
@@ -184,12 +186,13 @@ export async function waitForCiLock(
   for (;;) {
     options.signal?.throwIfAborted();
     const lock = readCiLockFile(lockPath);
-    if (lock === null) return { waitedMs: now() - begun };
+    if (lock === null) return { waitedMs: now() - begun, waited: announced };
     if (lock === 'unreadable') {
       log('ci-wait: the CI lock file is unreadable; running without the wait.');
-      return { waitedMs: now() - begun };
+      return { waitedMs: now() - begun, waited: announced };
     }
-    if (!(await ciLockHolderIsLive(lock, probe))) return { waitedMs: now() - begun };
+    if (!(await ciLockHolderIsLive(lock, probe)))
+      return { waitedMs: now() - begun, waited: announced };
     if (!announced) {
       log(`ci-wait: waiting for the CI lock held by ${describeCiLockHolder(lock)}.`);
       announced = true;
@@ -220,14 +223,22 @@ export interface CiWaitPlan {
   backgroundResolved: { command: string; args: string[] };
   /** The environment the wrapper needs; only when a wait was owned. */
   ciWaitEnv: Record<string, string> | undefined;
-  /** A foreground note; only when the wait actually waited. */
+  /** A foreground note; only when a live holder actually held the lock. */
   waitNote: string | undefined;
+}
+
+/** The one line a foreground wait adds to the tool result. Called only when a
+ *  live holder held the lock, and never allowed to print "waited 0 s": a wait
+ *  that rounds below a second still says one (BL-101). */
+export function ciWaitNote(waitedMs: number): string {
+  return `waited ${Math.max(1, Math.round(waitedMs / 1000))} s for the CI lock.`;
 }
 
 /** Decide whether this command is heavy, then wait in place (foreground) or
  *  build the wrapper that owns the wait (background). The command's own kill
  *  timer travels only when the caller named one, so waiting never eats into
- *  it: the wrapper enforces it AFTER the wait. */
+ *  it: the wrapper enforces it AFTER the wait. `wait` and `probe` reach
+ *  `waitForCiLock` unchanged; a production caller passes neither. */
 export async function applyCiWait(params: {
   command: string;
   background: boolean;
@@ -236,6 +247,8 @@ export async function applyCiWait(params: {
   timeoutMs?: number | undefined;
   ciEnv: NodeJS.ProcessEnv;
   signal?: AbortSignal | undefined;
+  wait?: CiWaitOptions | undefined;
+  probe?: CiLockProbe | undefined;
 }): Promise<CiWaitPlan> {
   const needsCiWait = shouldWaitForCiLock(params.command, params.ciEnv);
   if (!needsCiWait) {
@@ -260,18 +273,19 @@ export async function applyCiWait(params: {
       waitNote: undefined,
     };
   }
-  const wait = await waitForCiLock({
-    lockPath: ciLockPathFrom(params.ciEnv),
-    signal: params.signal,
-  });
+  const wait = await waitForCiLock(
+    {
+      lockPath: ciLockPathFrom(params.ciEnv),
+      signal: params.signal,
+      ...params.wait,
+    },
+    params.probe ?? {},
+  );
   return {
     needsCiWait: true,
     backgroundResolved: params.resolved,
     ciWaitEnv: undefined,
-    waitNote:
-      wait.waitedMs > 0
-        ? `waited ${Math.round(wait.waitedMs / 1000)} s for the CI lock.`
-        : undefined,
+    waitNote: wait.waited ? ciWaitNote(wait.waitedMs) : undefined,
   };
 }
 
