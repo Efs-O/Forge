@@ -68,7 +68,7 @@
     "MediaCardFreeingDeps": 1,
     "MediaGpuFreeingDeps": 6,
     "MediaGpuLeaseDeps": 8,
-    "MediaRenderDeps": 14,
+    "MediaRenderDeps": 13,
     "MediaStillDeps": 5,
     "MediaToolDeps": 21,
     "MidTurnCompactionDeps": 3,

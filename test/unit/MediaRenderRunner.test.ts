@@ -168,6 +168,11 @@ function depsFor(manager: FakeManager, overrides: Partial<MediaRenderDeps> = {})
   };
 }
 
+/** A chat model the fake lifecycle does not list, so the free never touches it. */
+function ownModelWanting(wants: boolean): NonNullable<MediaRenderDeps['ownModel']> {
+  return { name: 'own-model', wantsCards: () => wants };
+}
+
 async function readLease(): Promise<MediaGpuLeaseRecord> {
   return JSON.parse(await fs.readFile(leasePath, 'utf8')) as MediaGpuLeaseRecord;
 }
@@ -989,7 +994,7 @@ describe('startMediaRender: foreground when this chat’s own model wants the ca
   it('waits for the render inside the call, carries the notice, and schedules no wake', async () => {
     await completedManifest();
     const manager = fakeManager();
-    const deps = depsFor(manager, { ownModelOverlapsCards: () => true });
+    const deps = depsFor(manager, { ownModel: ownModelWanting(true) });
     const pending = startMediaRender(request(), deps);
     expect(await startedStages(manager, 1)).toBe(true);
     manager.resolve();
@@ -1005,7 +1010,7 @@ describe('startMediaRender: foreground when this chat’s own model wants the ca
 
   it('keeps the wake path when the own model wants none of the cards', async () => {
     const manager = fakeManager();
-    const deps = depsFor(manager, { ownModelOverlapsCards: () => false });
+    const deps = depsFor(manager, { ownModel: ownModelWanting(false) });
     const started = await startMediaRender(request(), deps);
     expect(started.finished).toBeUndefined();
     expect(manager.starts[0].notifyConversationId).toBe('conversation-1');
@@ -1018,7 +1023,7 @@ describe('startMediaRender: foreground when this chat’s own model wants the ca
     const second = request({ engineId: 'ace_step' });
     const pending = startMediaRender(
       { ...request(), next: () => Promise.resolve(second) },
-      depsFor(manager, { ownModelOverlapsCards: () => true }),
+      depsFor(manager, { ownModel: ownModelWanting(true) }),
     );
     expect(await startedStages(manager, 1)).toBe(true);
     manager.resolve();
@@ -1028,7 +1033,8 @@ describe('startMediaRender: foreground when this chat’s own model wants the ca
     void pending.then(() => {
       returned = true;
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Drain pending callbacks; the call can only return once stage 2 resolves.
+    await new Promise((resolve) => setImmediate(resolve));
     expect(returned).toBe(false);
     expect(manager.starts.map((spec) => spec.notifyConversationId)).toEqual([undefined, undefined]);
     manager.resolve();
@@ -1042,7 +1048,7 @@ describe('startMediaRender: foreground when this chat’s own model wants the ca
     // until it ends, and a second render starting over it is the fault.
     const controller = new AbortController();
     const manager = fakeManager();
-    const deps = depsFor(manager, { ownModelOverlapsCards: () => true });
+    const deps = depsFor(manager, { ownModel: ownModelWanting(true) });
     const pending = startMediaRender({ ...request(), abortSignal: controller.signal }, deps);
     expect(await startedStages(manager, 1)).toBe(true);
     controller.abort();

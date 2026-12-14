@@ -74,6 +74,19 @@ export interface MediaRenderRequest {
   handoff?: MediaRenderHandoff;
 }
 
+/**
+ * The own model as the render runner sees it: its config identity, plus whether it
+ * wants any of the cards a render asks for. `wantsCards` reads the config rather
+ * than what is loaded, so it answers the same way whether or not that model is up
+ * right now. It is the foreground switch: when it answers true, waiting for the
+ * render inside the tool call is the only way to keep the chat's next step from
+ * loading the model back onto the card the render is working on. A cloud model
+ * names no cards, so it answers false.
+ */
+interface MediaRenderOwnModel extends MediaOwnModelRef {
+  wantsCards(cards: readonly number[]): boolean;
+}
+
 /** The hand-off record: one boolean, written once, by `spawnStage` alone. */
 export interface MediaRenderHandoff {
   handedOff: boolean;
@@ -84,18 +97,10 @@ export interface MediaRenderDeps {
   lifecycle: MediaModelLifecycle;
   /**
    * The model this conversation is generating with, with the identity its config
-   * entry carries; see `freeGpusForEngine`.
+   * entry carries (see `freeGpusForEngine`) and whether it wants a render's cards.
+   * Absent means the call names no model, so the render runs in the background.
    */
-  ownModel?: MediaOwnModelRef;
-  /**
-   * Whether the model serving this conversation wants any of the cards a render
-   * asks for, read from the config rather than from what is loaded, so it answers
-   * the same way whether or not that model is up right now. This is the foreground
-   * switch: when it answers true, waiting for the render inside the tool call is
-   * the only way to keep the chat's next step from loading the model back onto the
-   * card the render is working on. Absent means no own model, so background.
-   */
-  ownModelOverlapsCards?: (cards: readonly number[]) => boolean;
+  ownModel?: MediaRenderOwnModel;
   /**
    * Injectable: the real manager spawns; a unit test hands in a fake. Only
    * these two methods are used, so the seam stays a `Pick` rather than the
@@ -442,7 +447,7 @@ async function runStages(
  * that identifies no model at all.
  */
 function renderRunsForeground(deps: MediaRenderDeps, req: MediaRenderRequest): boolean {
-  return deps.ownModelOverlapsCards?.(req.cudaDevices) ?? false;
+  return deps.ownModel?.wantsCards(req.cudaDevices) ?? false;
 }
 
 /**

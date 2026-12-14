@@ -255,8 +255,9 @@ export function renderDepsFrom(deps: MediaToolDeps, context?: ToolHandlerContext
   );
   return {
     lifecycle: freeing.lifecycle,
-    ...(freeing.ownModel ? { ownModel: freeing.ownModel } : {}),
-    ownModelOverlapsCards: freeing.overlapsOwnCards,
+    ...(freeing.ownModel
+      ? { ownModel: { ...freeing.ownModel, wantsCards: freeing.overlapsOwnCards } }
+      : {}),
     ...(deps.acquireLease ? { acquireLease: deps.acquireLease } : {}),
     ...(deps.background ? { background: deps.background } : {}),
     ...(deps.leasePath ? { leasePath: deps.leasePath } : {}),
