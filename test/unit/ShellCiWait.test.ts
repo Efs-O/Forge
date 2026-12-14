@@ -149,6 +149,27 @@ describe('ciLockHolderIsLive — dead and recycled holders are free', () => {
     ).toBe(true);
   });
 
+  it('treats a live child whose recorded start time no longer matches as recycled', async () => {
+    // 2026-12-14: the dead run's childPid belonged to the next run's own shell,
+    // so that run waited on itself. The writer is gone; the child number lives on
+    // in a process that started long after the record was written.
+    const lock = {
+      ...liveLock(),
+      pid: 999_999,
+      childPid: 4242,
+      childStartedAt: Date.now() - 3_600_000,
+    };
+    const probe = (childStart: number | undefined) => ({
+      isAlive: (pid: number) => pid === 4242,
+      processStartMsAsync: async () => childStart,
+    });
+    expect(await ciLockHolderIsLive(lock, probe(Date.now() - 1_000))).toBe(false);
+    // The same child, inside the tolerance, still holds the lock.
+    expect(await ciLockHolderIsLive(lock, probe(lock.childStartedAt + 500))).toBe(true);
+    // An unreadable start time is unprovable and keeps it.
+    expect(await ciLockHolderIsLive(lock, probe(undefined))).toBe(true);
+  });
+
   it('keeps a holder whose start time cannot be read (unprovable death)', async () => {
     const lock = { ...liveLock(), startedAt: Date.now() - 3_600_000 };
     expect(

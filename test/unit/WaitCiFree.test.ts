@@ -81,6 +81,24 @@ describe('wait-ci-free.mjs', () => {
     expect(result.stdout).toContain('STILL HELD');
   }, 20_000);
 
+  it('reads a lock whose only live number was recycled as free', () => {
+    // 2026-12-14: a dead run's childPid had been handed to the shell of the next
+    // run. Here the live number is this test process, recorded as starting an
+    // hour before it really did, so it is some other process's number now.
+    fs.writeFileSync(
+      lockPath,
+      JSON.stringify({
+        pid: 999_999,
+        childPid: process.pid,
+        childStartedAt: Date.now() - 3_600_000,
+        cwd: 'test',
+      }),
+    );
+    const result = runWait(['--grace-ms', '200'], childEnv(), 15_000);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/^ci lock free \(no gate took it within 0\.2 s\): go ahead\n$/u);
+  }, 20_000);
+
   it('a plain terminal run with no shell variables still reports a free lock', () => {
     const result = runWait(['--grace-ms', '200'], childEnv(), 15_000);
     expect(result.status).toBe(0);

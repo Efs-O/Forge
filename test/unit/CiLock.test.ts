@@ -112,6 +112,41 @@ describe('ci-lock', () => {
         processStart: () => undefined,
       }),
     ).toBeNull();
+    // 2026-12-14: the writer had exited and its childPid now belonged to the
+    // shell of the NEXT run, which waited on itself and never started. A child
+    // whose start time no longer matches `childStartedAt` is not the run.
+    const recycledChild = {
+      ...record('a', 999_999),
+      childPid: 4242,
+      childStartedAt: now - 60 * 60_000,
+    };
+    const childOnly = (pid: number) => pid === 4242;
+    expect(
+      staleReason(recycledChild, {
+        now,
+        alive: childOnly,
+        mtimeMs: now,
+        processStart: () => now - 5_000,
+      }),
+    ).toContain('have exited');
+    // The same child, inside the tolerance, or with an unreadable start time, holds it.
+    for (const start of [recycledChild.childStartedAt + 500, undefined]) {
+      expect(
+        staleReason(recycledChild, {
+          now,
+          alive: childOnly,
+          mtimeMs: now,
+          processStart: () => start,
+        }),
+      ).toBeNull();
+    }
+    // A recycled writer AND a recycled child: nothing of the run is left.
+    expect(
+      staleReason(
+        { ...recycledChild, pid: 77, startedAt: now - 60 * 60_000 },
+        { now, alive: () => true, mtimeMs: now, processStart: () => now - 5_000 },
+      ),
+    ).toContain('recycled');
     // A record with no startedAt (older build) is judged by liveness alone.
     expect(
       staleReason(record('a'), {

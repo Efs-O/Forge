@@ -23,6 +23,7 @@
 // The lock path comes from --lock, then FORGE_CI_LOCK_PATH, then the OS temp
 // folder, so a repo whose CI lock script writes it elsewhere can be waited on
 // too.
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -66,10 +67,7 @@ const shellTimeout = Number(process.env.FORGE_SHELL_TIMEOUT_MS);
 if (Number.isFinite(shellTimeout) && shellTimeout > 0)
   maxMs = Math.min(maxMs, Math.max(5_000, shellTimeout - 15_000));
 const GRACE_MS = 90_000;
-const graceMs = Math.min(
-  Number.isFinite(graceArg) && graceArg >= 0 ? graceArg : GRACE_MS,
-  maxMs,
-);
+const graceMs = Math.min(Number.isFinite(graceArg) && graceArg >= 0 ? graceArg : GRACE_MS, maxMs);
 const graceSeconds = Number((graceMs / 1000).toFixed(1));
 const start = Date.now();
 
@@ -83,6 +81,65 @@ function pidAlive(pid) {
   }
 }
 
+/** The OS start time (epoch ms) of `pid`, or undefined when it cannot be read. */
+function startMs(pid) {
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync(
+        'powershell',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `([DateTimeOffset](Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CreationDate).ToUnixTimeMilliseconds()`,
+        ],
+        {
+          encoding: 'utf8',
+          timeout: 5_000,
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
+      );
+      const ms = Number(out.trim());
+      return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+    }
+    if (process.platform !== 'linux') return undefined;
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const close = stat.lastIndexOf(')');
+    if (close < 0) return undefined;
+    const ticks = Number(
+      stat
+        .slice(close + 1)
+        .trim()
+        .split(/\s+/)[19],
+    );
+    const btime = readFileSync('/proc/stat', 'utf8')
+      .split('\n')
+      .find((line) => line.startsWith('btime '));
+    if (!Number.isFinite(ticks) || !btime) return undefined;
+    return Number(btime.split(/\s+/)[1]) * 1000 + (ticks * 1000) / 100;
+  } catch {
+    return undefined;
+  }
+}
+
+// One answer per (pid, recorded start): the poll runs every 3 s, a probe spawns.
+const recycledCache = new Map();
+
+/** True when `pid` is alive and is still the process the lock recorded. A
+ *  number another process inherited (its start time differs from `recorded`)
+ *  is not the run; an unrecorded or unreadable start time keeps it. */
+function stillRuns(pid, recorded) {
+  if (!pidAlive(pid)) return false;
+  if (!(Number.isFinite(recorded) && recorded > 0)) return true;
+  const key = `${pid}:${recorded}`;
+  if (!recycledCache.has(key)) {
+    const live = startMs(pid);
+    recycledCache.set(key, live !== undefined && Math.abs(live - recorded) > 2_000);
+  }
+  return !recycledCache.get(key);
+}
+
 /** The live lock record, or null when there is none or its processes exited. */
 function liveLock() {
   let rec;
@@ -92,7 +149,10 @@ function liveLock() {
     if (err.code === 'ENOENT') return null;
     return { cwd: '?', note: 'a run whose lock file is being written' };
   }
-  if (!pidAlive(rec.pid) && !pidAlive(rec.childPid)) return null;
+  // Both numbers can be recycled: on 2026-12-14 a dead run's childPid belonged
+  // to the shell of the next run, and every wait read the lock as held.
+  if (!stillRuns(rec.pid, rec.startedAt) && !stillRuns(rec.childPid, rec.childStartedAt))
+    return null;
   return rec;
 }
 

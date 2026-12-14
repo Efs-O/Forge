@@ -73,7 +73,7 @@ function startMs(pid) {
           '-Command',
           '([DateTimeOffset](Get-CimInstance Win32_Process -Filter "ProcessId=' + pid + '").CreationDate).ToUnixTimeMilliseconds()',
         ],
-        { encoding: 'utf8', timeout: 5000, windowsHide: true },
+        { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
       );
       const ms = Number(out.trim());
       return Number.isFinite(ms) && ms > 0 ? ms : undefined;
@@ -110,7 +110,12 @@ function startMs(pid) {
 function holderLive(rec) {
   const pid = typeof rec.pid === 'number' ? rec.pid : undefined;
   const childPid = typeof rec.childPid === 'number' ? rec.childPid : undefined;
-  const childAlive = childPid !== undefined && pidAlive(childPid);
+  let childAlive = childPid !== undefined && pidAlive(childPid);
+  // A recycled child number is not the run: its start time no longer matches.
+  if (childAlive && typeof rec.childStartedAt === 'number' && rec.childStartedAt > 0) {
+    const childLive = startMs(childPid);
+    if (childLive !== undefined && Math.abs(childLive - rec.childStartedAt) > TOLERANCE_MS) childAlive = false;
+  }
   if (pid !== undefined && pidAlive(pid) && typeof rec.startedAt === 'number' && rec.startedAt > 0) {
     const live = startMs(pid);
     if (live !== undefined && Math.abs(live - rec.startedAt) > TOLERANCE_MS) return childAlive;

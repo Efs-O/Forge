@@ -45,6 +45,8 @@ export interface CiLockRecord {
   command?: string;
   started?: string;
   startedAt?: number | null;
+  /** The child's OS start time, so a recycled child number is not read as the run. */
+  childStartedAt?: number | null;
 }
 
 /** Programs that make a command heavy when they ARE the program run. */
@@ -116,20 +118,28 @@ export async function ciLockHolderIsLive(
   const startMs = probe.processStartMsAsync ?? osProcessStartMsAsync;
   const pid = typeof lock.pid === 'number' ? lock.pid : undefined;
   const childPid = typeof lock.childPid === 'number' ? lock.childPid : undefined;
-  const childAlive = childPid !== undefined && isAlive(childPid);
-  if (
-    pid !== undefined &&
-    isAlive(pid) &&
-    typeof lock.startedAt === 'number' &&
-    lock.startedAt > 0
-  ) {
-    const live = await startMs(pid);
-    if (live !== undefined && Math.abs(live - lock.startedAt) > START_TIME_TOLERANCE_MS) {
-      // Recycled pid: the writer is gone; only a live child still holds it.
-      return childAlive;
-    }
-  }
-  return (pid !== undefined && isAlive(pid)) || childAlive;
+  // The child's number is recycled too: a dead run's childPid once belonged to
+  // the shell that started the next run, which then waited on itself forever.
+  const childAlive =
+    childPid !== undefined &&
+    isAlive(childPid) &&
+    !(await startTimeMoved(childPid, lock.childStartedAt, startMs));
+  if (pid === undefined || !isAlive(pid)) return childAlive;
+  // Recycled pid: the writer is gone; only a live child still holds it.
+  if (await startTimeMoved(pid, lock.startedAt, startMs)) return childAlive;
+  return true;
+}
+
+/** True when `pid`'s OS start time is readable and differs from the recorded
+ *  one: some other process took the number. Unrecorded or unreadable is false. */
+async function startTimeMoved(
+  pid: number,
+  recorded: number | null | undefined,
+  startMs: (pid: number) => Promise<number | undefined>,
+): Promise<boolean> {
+  if (typeof recorded !== 'number' || recorded <= 0) return false;
+  const live = await startMs(pid);
+  return live !== undefined && Math.abs(live - recorded) > START_TIME_TOLERANCE_MS;
 }
 
 function describeCiLockHolder(lock: CiLockRecord): string {

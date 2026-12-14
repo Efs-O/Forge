@@ -60,7 +60,14 @@ export function processStartMs(pid) {
           '-Command',
           `([DateTimeOffset](Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CreationDate).ToUnixTimeMilliseconds()`,
         ],
-        { timeout: 5_000, encoding: 'utf8', windowsHide: true },
+        // stderr ignored: a process that exited between the liveness check and
+        // this query makes PowerShell print a cast error into the CI's own output.
+        {
+          timeout: 5_000,
+          encoding: 'utf8',
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
       );
       const ms = Number(out.trim());
       return Number.isFinite(ms) && ms > 0 ? ms : undefined;
@@ -69,7 +76,12 @@ export function processStartMs(pid) {
     const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
     const close = stat.lastIndexOf(')');
     if (close < 0) return undefined;
-    const starttimeTicks = Number(stat.slice(close + 1).trim().split(/\s+/)[19]);
+    const starttimeTicks = Number(
+      stat
+        .slice(close + 1)
+        .trim()
+        .split(/\s+/)[19],
+    );
     if (!Number.isFinite(starttimeTicks)) return undefined;
     const btimeLine = readFileSync('/proc/stat', 'utf8')
       .split('\n')
@@ -98,22 +110,39 @@ export function readLock(path) {
   }
 }
 
+/** True while the recorded child may still be the run's command: alive, and not
+ *  a recycled number whose OS start time differs from `childStartedAt`. An
+ *  unreadable or unrecorded start time keeps the child alive. */
+export function childStillRuns(lock, alive = pidAlive, processStart = processStartMs) {
+  if (!alive(lock.childPid)) return false;
+  const recorded = lock.childStartedAt;
+  if (!(Number.isFinite(recorded) && recorded > 0)) return true;
+  const live = processStart(lock.childPid);
+  return live === undefined || Math.abs(live - recorded) <= START_TIME_TOLERANCE_MS;
+}
+
 /** Why a lock may be taken over, or null while its run may still be going.
  *  A holder pid that is alive but whose OS process start time no longer matches
  *  the recorded one (`startedAt`, epoch ms) is a RECYCLED pid: some other
  *  process took its number, so the run that wrote this lock is gone. An
  *  unreadable start time is unprovable death and keeps the lock alive. */
-export function staleReason(lock, { now, alive = pidAlive, mtimeMs, processStart = processStartMs }) {
+export function staleReason(
+  lock,
+  { now, alive = pidAlive, mtimeMs, processStart = processStartMs },
+) {
   if (lock === 'unreadable') {
     return now - mtimeMs > UNREADABLE_GRACE_MS ? 'the lock file is unreadable' : null;
   }
   const age = now - Date.parse(lock.started);
   if (!(age < MAX_AGE_MS)) return `the lock is older than ${MAX_AGE_MS / 3_600_000} h`;
-  if (!alive(lock.pid) && !alive(lock.childPid))
-    return `its processes (pid ${lock.pid}) have exited`;
-  // The recorded start time is the WRITER's (lock.pid). Only that pid can be
-  // judged recycled; a live childPid with a dead parent is an orphaned command
-  // still working, so it keeps the lock.
+  // The child's number can be recycled too. On 2026-12-14 a dead run's childPid
+  // had been handed to the bash that started the NEXT run, so that run waited on
+  // its own parent and never started. `childStartedAt` tells the two apart; a
+  // record without it is judged by liveness alone, as before.
+  const childAlive = childStillRuns(lock, alive, processStart);
+  if (!alive(lock.pid) && !childAlive) return `its processes (pid ${lock.pid}) have exited`;
+  // A live child with a dead parent is an orphaned command still working, so it
+  // keeps the lock.
   const recorded = lock.startedAt;
   if (alive(lock.pid) && Number.isFinite(recorded) && recorded > 0) {
     const live = processStart(lock.pid);
@@ -123,7 +152,7 @@ export function staleReason(lock, { now, alive = pidAlive, mtimeMs, processStart
       // suites at once — the out-of-memory this lock exists to prevent — so a
       // recycled writer with a live child keeps the lock. `shellCiWait.ts` and
       // the wait wrapper answer the same record the same way.
-      if (alive(lock.childPid)) return null;
+      if (childAlive) return null;
       return `pid ${lock.pid} was recycled (started ${new Date(recorded).toISOString()}, now ${new Date(live).toISOString()})`;
     }
   }
@@ -220,7 +249,10 @@ export async function acquire(path, record, opts = {}) {
 
 function recordChildPid(path, record, childPid) {
   const tmp = `${path}.${record.token}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ ...record, childPid }));
+  // The child's own start time, so a later waiter can tell this child from a
+  // process that inherits its number after it exits (see `childStillRuns`).
+  const childStartedAt = processStartMs(childPid);
+  writeFileSync(tmp, JSON.stringify({ ...record, childPid, childStartedAt }));
   try {
     renameSync(tmp, path);
   } catch (err) {
