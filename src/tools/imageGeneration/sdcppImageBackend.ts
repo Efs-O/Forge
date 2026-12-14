@@ -5,7 +5,7 @@ import { withDescribedCause } from '../../util/describeError';
 import { mimeFromHeader } from '../imageTool';
 import { MAX_GENERATED_IMAGE_BYTES, type GeneratedImage } from './cloudImageBackend';
 import { alternativeText, describeHttpFailure } from './sdcppErrors';
-import { assertVramAvailable } from './sdcppVramGate';
+import { assertVramAvailable, type VramGateFreeing } from './sdcppVramGate';
 import { z } from 'zod';
 import { readResponseJson } from '../../util/jsonInput';
 import { parseExternalValue } from '../toolErrorText';
@@ -71,6 +71,8 @@ export interface SdcppImageRequest {
   signal?: AbortSignal;
   /** Injectable: the real probe spawns nvidia-smi. */
   probe?: () => Promise<GpuInfo[]>;
+  /** F-22: free on refusal, then re-gate. Absent = check only. */
+  freeing?: VramGateFreeing;
   fetchImpl?: SdcppFetch;
   /** Injectable: the real seed is random, so a rerender is not a byte copy. */
   seed?: () => number;
@@ -143,6 +145,7 @@ export async function generateSdcppImage(request: SdcppImageRequest): Promise<Sd
             backend,
             alternatives: request.alternatives,
             ...(request.probe ? { probe: request.probe } : {}),
+            ...(request.freeing ? { freeing: request.freeing } : {}),
           }),
       },
     );

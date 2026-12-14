@@ -29,7 +29,12 @@ import {
   resolveOutputForCollision,
   type LocalRenderDeps,
 } from './generateImageToolLocal';
-import type { SdcppGeneratedImage, SdcppImageRequest } from './sdcppImageBackend';
+import {
+  generateSdcppImage,
+  type SdcppGeneratedImage,
+  type SdcppImageRequest,
+} from './sdcppImageBackend';
+import type { MediaGpuFreeingResult } from '../media/mediaGpuFreeing';
 import type { runSdcppImageJob, SdcppJobResult } from './sdcppJobPoll';
 
 const MAX_PROMPT_CHARS = 10_000;
@@ -53,6 +58,18 @@ export interface GenerateImageDeps {
   generateJob?: (request: Parameters<typeof runSdcppImageJob>[0]) => Promise<SdcppJobResult>;
   /** Injectable for tests: proves nothing was spawned for a refused reference. */
   onReferenceSpawn?: (argv: string[]) => void;
+  /**
+   * F-22 (2026-12-14): free on refusal. The VRAM gate calls it once when it
+   * would refuse — with the cards the render wants, the model serving this
+   * conversation (which the free never unloads), and the turn's abort signal —
+   * then re-gates with what the free did. Absent = gate only, exactly today's
+   * behaviour.
+   */
+  freeCardsForMedia?: (
+    cards: readonly number[],
+    ownModelName?: string,
+    signal?: AbortSignal,
+  ) => Promise<MediaGpuFreeingResult>;
   /** Injectable for tests: a located ffmpeg pair, so a unit test never spawns ffmpeg. */
   ffmpegTools?: FfmpegTools;
   /** Injectable for tests: the ffmpeg/ffprobe spawn itself. */
@@ -350,9 +367,30 @@ type SavedLocalVariation = SavedImage & {
   seconds: number;
 };
 
-function buildLocalRenderDeps(deps: GenerateImageDeps): LocalRenderDeps {
+function buildLocalRenderDeps(
+  deps: GenerateImageDeps,
+  context: ToolHandlerContext | undefined,
+): LocalRenderDeps {
+  const free = deps.freeCardsForMedia;
   return {
-    ...(deps.generateLocal ? { generateLocal: deps.generateLocal } : {}),
+    // F-22: `renderLocalVariation` builds the txt2img request field by field, so
+    // the freeing seam rides on the request through this wrapper instead of a
+    // change to the builder. An injected `generateLocal` receives the same
+    // request shape, freeing included.
+    generateLocal: (request) => {
+      const withFreeing = free
+        ? {
+            ...request,
+            freeing: {
+              cards: [request.backend.cuda_device],
+              free: () =>
+                free([request.backend.cuda_device], context?.modelName, context?.abortSignal),
+              ...(context?.abortSignal ? { signal: context.abortSignal } : {}),
+            },
+          }
+        : request;
+      return (deps.generateLocal ?? generateSdcppImage)(withFreeing);
+    },
     ...(deps.generateJob ? { generateJob: deps.generateJob } : {}),
     ...(deps.onReferenceSpawn ? { onReferenceSpawn: deps.onReferenceSpawn } : {}),
     ...(deps.ffmpegTools ? { ffmpegTools: deps.ffmpegTools } : {}),
@@ -454,7 +492,7 @@ async function runLocalVariations(
         `${alternatives.length ? `backend ${alternatives.join(' or ')}` : 'a cloud image backend'}.`,
     );
   }
-  const localDeps = buildLocalRenderDeps(deps);
+  const localDeps = buildLocalRenderDeps(deps, context);
   // References are read and downscaled BEFORE any GPU work, so a bad path, an
   // unsupported format, or a missing ffmpeg costs no render.
   const references = await prepareLocalReferences(

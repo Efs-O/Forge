@@ -3,6 +3,7 @@ import {
   assertDevicesVramAvailable,
   type VramGateDevicesRequest,
 } from '../../src/tools/imageGeneration/sdcppVramGate';
+import { REASON_OWN_CONVERSATION_MODEL } from '../../src/tools/media/mediaGpuFreeing';
 
 function gpu(index: number, memoryTotalMb = 16_000, memoryUsedMb = 4_000) {
   return {
@@ -92,5 +93,99 @@ describe('the shared media VRAM gate', () => {
     // The refusal still names what is on the card, and still names a way out.
     expect(failure?.message).toContain(freedContext);
     expect(failure?.message).toContain('Use another GPU with enough free memory.');
+  });
+});
+
+describe('the free-on-refusal seam (F-22)', () => {
+  /** One card, one read. `reads` is consumed in order; the last entry repeats. */
+  function sequencedProbe(reads: Array<{ total: number; used: number }>) {
+    let index = 0;
+    return vi.fn(async () => {
+      const read = reads[Math.min(index, reads.length - 1)]!;
+      index += 1;
+      return [gpu(0, read.total, read.used)];
+    });
+  }
+
+  it('runs the free zero times when the card already passes', async () => {
+    const free = vi.fn(async () => ({ unloaded: [], untouched: [] }));
+    await expect(
+      assertDevicesVramAvailable({
+        ...request(sequencedProbe([{ total: 16_000, used: 4_000 }])),
+        cudaDevices: [0],
+        freeing: { cards: [0], free, settle: vi.fn(async () => undefined) },
+      }),
+    ).resolves.toBeUndefined();
+    expect(free).not.toHaveBeenCalled();
+  });
+
+  it('frees once on refusal and passes the re-gate when the card clears', async () => {
+    const free = vi.fn(async () => ({ unloaded: ['other-chat-model'], untouched: [] }));
+    const settle = vi.fn(async () => undefined);
+    await expect(
+      assertDevicesVramAvailable({
+        ...request(
+          sequencedProbe([
+            { total: 16_000, used: 12_000 },
+            { total: 16_000, used: 4_000 },
+          ]),
+        ),
+        cudaDevices: [0],
+        freeing: { cards: [0], free, settle },
+      }),
+    ).resolves.toBeUndefined();
+    expect(free).toHaveBeenCalledTimes(1);
+    expect(settle).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-gates with what the free did and drops the holders advice for the own model', async () => {
+    const free = vi.fn(async () => ({
+      unloaded: ['other-chat-model'],
+      untouched: [{ name: 'chat-model', reason: REASON_OWN_CONVERSATION_MODEL }],
+    }));
+    const failure = await assertDevicesVramAvailable({
+      ...request(sequencedProbe([{ total: 16_000, used: 12_000 }])),
+      cudaDevices: [0],
+      freeing: { cards: [0], free, settle: vi.fn(async () => undefined) },
+    }).then(
+      () => undefined,
+      (error: unknown) => error as Error,
+    );
+    expect(free).toHaveBeenCalledTimes(1);
+    // The re-gate read still says the card is short, so the refusal answers for
+    // the card instead of telling the agent to stop a model the free just refused
+    // to stop.
+    expect(failure?.message).toMatch(/only 4[.,]000 MB free/);
+    expect(failure?.message).not.toContain('Stop whatever holds that card');
+    // The re-gate carries what the free did (the unloaded sentence names it),
+    // and the own model on the card drops the holders advice: the agent cannot
+    // stop the model serving its own conversation.
+    expect(failure?.message).toContain('Models unloaded to free GPU 0: other-chat-model.');
+    expect(failure?.message).toContain('Use another GPU with enough free memory.');
+  });
+
+  it('does not settle when the free unloaded nothing', async () => {
+    const settle = vi.fn(async () => undefined);
+    const free = vi.fn(async () => ({
+      unloaded: [],
+      untouched: [{ name: 'chat-model', reason: REASON_OWN_CONVERSATION_MODEL }],
+    }));
+    // First read short, second read clear (something outside Forge let go), so
+    // the seam runs and re-gates — but nothing was unloaded, so there is no
+    // driver reclaim to wait for.
+    await expect(
+      assertDevicesVramAvailable({
+        ...request(
+          sequencedProbe([
+            { total: 16_000, used: 12_000 },
+            { total: 16_000, used: 4_000 },
+          ]),
+        ),
+        cudaDevices: [0],
+        freeing: { cards: [0], free, settle },
+      }),
+    ).resolves.toBeUndefined();
+    expect(free).toHaveBeenCalledTimes(1);
+    expect(settle).not.toHaveBeenCalled();
   });
 });

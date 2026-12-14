@@ -23,6 +23,7 @@ import {
   makeGenerateImageTool,
   pickBackend,
   targetPath,
+  type GenerateImageDeps,
 } from '../../src/tools/imageGeneration/generateImageTool';
 import {
   generateCloudImage,
@@ -515,7 +516,13 @@ describe('generate_image with an sdcpp backend', () => {
     }) as ImageGenerationConfig;
   }
 
-  function localRig(options: { startDetail?: string; withServer?: boolean } = {}) {
+  function localRig(
+    options: {
+      startDetail?: string;
+      withServer?: boolean;
+      freeCardsForMedia?: GenerateImageDeps['freeCardsForMedia'];
+    } = {},
+  ) {
     const startApproval = vi.fn(() =>
       options.startDetail ? { detail: options.startDetail } : undefined,
     );
@@ -541,6 +548,7 @@ describe('generate_image with an sdcpp backend', () => {
       sdServers: () => servers,
       generate,
       generateLocal,
+      ...(options.freeCardsForMedia ? { freeCardsForMedia: options.freeCardsForMedia } : {}),
       reveal: async () => undefined,
       now: () => new Date('2026-09-14T10:20:30Z'),
     });
@@ -567,6 +575,34 @@ describe('generate_image with an sdcpp backend', () => {
     expect(result).toMatch(/Rendered locally at 1024x1024 in \d+ s\./);
     expect(result).toContain('Seed 1111 (random).');
     expect(result).not.toContain('paid');
+  });
+
+  it('rides the freeing seam on the request when the seam is wired (F-22)', async () => {
+    const controller = new AbortController();
+    const free = vi.fn(async () => ({ unloaded: ['other-chat-model'], untouched: [] }));
+    const { tool, generateLocal } = localRig({ freeCardsForMedia: free });
+    await tool.handler(
+      { prompt: 'a red fox' },
+      {
+        beforeMutate: () => undefined,
+        modelName: 'primary',
+        abortSignal: controller.signal,
+      },
+    );
+    const request = generateLocal.mock.calls[0]?.[0];
+    // The seam reaches the backend on the request, pinned to the backend's own
+    // card, and calling it hands the turn's model name and abort signal through.
+    expect(request?.freeing?.cards).toEqual([2]);
+    expect(request?.freeing?.signal).toBe(controller.signal);
+    const result = await request?.freeing?.free();
+    expect(result).toEqual({ unloaded: ['other-chat-model'], untouched: [] });
+    expect(free).toHaveBeenCalledWith([2], 'primary', controller.signal);
+  });
+
+  it('leaves the request without freeing when no seam is wired (F-22)', async () => {
+    const { tool, generateLocal } = localRig();
+    await tool.handler({ prompt: 'a red fox' }, noSnapshot);
+    expect(generateLocal.mock.calls[0]?.[0]?.freeing).toBeUndefined();
   });
 
   it('refuses when this window built no server, naming the fix and the alternative', async () => {

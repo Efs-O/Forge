@@ -13,6 +13,7 @@ import {
   type SdServerHandle,
 } from '../../src/tools/imageGeneration/sdcppImageBackend';
 import { describeWithBackends } from '../../src/tools/imageGeneration/generateImageToolFormat';
+import { REASON_OWN_CONVERSATION_MODEL } from '../../src/tools/media/mediaGpuFreeing';
 
 // The transport default is the point of two tests below, so the module that
 // owns the raised-timeout Agent is stood in for a spy rather than a real Agent.
@@ -407,6 +408,52 @@ describe('sdcpp VRAM gate (criterion 7)', () => {
     ).rejects.toThrow(/no memory figures for GPU 2.*grok-imagine/);
 
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('forwards the freeing seam to the gate and runs it once on refusal (F-22)', async () => {
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ images: [PNG.toString('base64')] })),
+    ) as unknown as typeof fetch;
+    const free = vi.fn(async () => ({
+      unloaded: ['other-chat-model'],
+      untouched: [{ name: 'chat-model', reason: REASON_OWN_CONVERSATION_MODEL }],
+    }));
+    const settle = vi.fn(async () => undefined);
+    await expect(
+      generateSdcppImage({
+        backend: sdcppConfig({ min_free_vram_mb: 7000 }),
+        server: fakeServer().handle,
+        prompt: 'fox',
+        alternatives: ['grok-imagine'],
+        probe: async () => [gpu(2, 28000)],
+        freeing: { cards: [2], free, settle },
+        fetchImpl,
+      }),
+    ).rejects.toThrow(/only 4[,.]?768 MB free on GPU 2/);
+    // The request's seam reached the gate: the free ran exactly once on the
+    // refusal, the settle waited for the driver's reclaim, and the refusal names
+    // what the free did instead of only telling the agent to chase a holder.
+    expect(free).toHaveBeenCalledTimes(1);
+    expect(settle).toHaveBeenCalledTimes(1);
+  });
+
+  it('never runs the freeing seam when no spawn is needed (F-22)', async () => {
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ images: [PNG.toString('base64')] })),
+    ) as unknown as typeof fetch;
+    const free = vi.fn(async () => ({ unloaded: [], untouched: [] }));
+    const warm = fakeServer({ spawnNeeded: false });
+    await generateSdcppImage({
+      backend: sdcppConfig(),
+      server: warm.handle,
+      prompt: 'fox',
+      alternatives: ['grok-imagine'],
+      probe: async () => [gpu(2, 1000)],
+      freeing: { cards: [2], free },
+      fetchImpl,
+    });
+    expect(fetchImpl).toHaveBeenCalled();
+    expect(free).not.toHaveBeenCalled();
   });
 });
 

@@ -19,7 +19,9 @@ import type { FfmpegTools } from '../../src/tools/ffmpegLocate';
 import {
   makeUpscaleImageTool,
   upscaleOutputName,
+  type UpscaleImageDeps,
 } from '../../src/tools/imageGeneration/upscaleImageTool';
+import { REASON_OWN_CONVERSATION_MODEL } from '../../src/tools/media/mediaGpuFreeing';
 import type {
   UpscaleRun,
   UpscaleRunResult,
@@ -91,6 +93,10 @@ interface ToolOptions {
   probeFails?: boolean;
   deliverFile?: (event: { imagePath: string }) => Promise<unknown>;
   ffprobe?: RunFfmpeg;
+  /** F-22: the free-on-refusal seam under test. */
+  freeCardsForMedia?: UpscaleImageDeps['freeCardsForMedia'];
+  /** F-22: free-VRAM figures per probe read, consumed in order; the last repeats. */
+  vramReads?: number[];
 }
 
 function configWith(upscale: Record<string, unknown> | undefined): ForgeConfig {
@@ -130,12 +136,22 @@ function build(options: ToolOptions = {}) {
       imagePath: string;
     }) => Promise<unknown>);
   const run: UpscaleRun = options.run ?? (vi.fn(async () => okRun()) as unknown as UpscaleRun);
+  // F-22: a sequenced read lets one test drive the gate through "short, then
+  // clear after the free" without a second injection point.
+  const reads = options.vramReads;
+  let readIndex = 0;
   const tool = makeUpscaleImageTool({
     getConfig: () => configWith(upscale),
     notifications: { deliverFile } as never,
     run,
+    ...(options.freeCardsForMedia ? { freeCardsForMedia: options.freeCardsForMedia } : {}),
     probe: async () => {
       if (options.probeFails) throw new Error('nvidia-smi not found');
+      if (reads) {
+        const freeMb = reads[Math.min(readIndex, reads.length - 1)]!;
+        readIndex += 1;
+        return gpu(freeMb);
+      }
       return gpu(options.freeVramMb ?? 8_000);
     },
     probeImage:
@@ -261,6 +277,58 @@ describe('upscale_image', () => {
     expect(spawn).not.toHaveBeenCalled();
     // The refused name is released, so the next call gets the base name back.
     expect(await fs.readdir(root)).toEqual(['ok.png']);
+  });
+
+  it('frees once on refusal and lets the render through when the re-gate passes (F-22)', async () => {
+    pngFile('ok.png', 800, 600);
+    const spawn = vi.fn(async (spec: UpscaleSpawnSpec) => {
+      await fs.writeFile(spec.args[spec.args.length - 1]!, pngBytes(3_200, 2_400));
+      return okRun();
+    });
+    const free = vi.fn(
+      async (_cards: readonly number[], _ownModelName?: string, _signal?: AbortSignal) => ({
+        unloaded: ['other-chat-model'],
+        untouched: [],
+      }),
+    );
+    // First read short (900 < 1500), the free unloads the holder, the re-gate
+    // reads the card clear — the upscale runs instead of refusing.
+    const { tool } = build({
+      run: spawn as unknown as UpscaleRun,
+      vramReads: [900, 8_000],
+      freeCardsForMedia: free,
+    });
+    const result = String(await tool.handler({ path: 'ok.png' }, context()));
+    expect(result).toContain('Generated image saved to ok_x4.png');
+    expect(free).toHaveBeenCalledTimes(1);
+    expect(free.mock.calls[0]?.[0]).toEqual([0]);
+    expect(spawn).toHaveBeenCalled();
+  });
+
+  it('answers for the card when the free leaves the own model holding it (F-22)', async () => {
+    pngFile('ok.png', 800, 600);
+    const spawn = vi.fn(async () => okRun());
+    const free = vi.fn(async () => ({
+      unloaded: [],
+      untouched: [{ name: 'chat-model', reason: REASON_OWN_CONVERSATION_MODEL }],
+    }));
+    const { tool } = build({
+      run: spawn as unknown as UpscaleRun,
+      vramReads: [900],
+      freeCardsForMedia: free,
+    });
+    const message = (await tool.handler({ path: 'ok.png' }, context()).then(
+      () => undefined,
+      (error: unknown) => (error as Error).message,
+    ))!;
+    expect(message).toMatch(
+      /Models unloaded to free GPU 0: none.*"chat-model".*the chat model serving this conversation/s,
+    );
+    // The card is still held by the model serving this conversation, so the
+    // refusal must not tell the agent to stop whatever holds the card.
+    expect(message).not.toContain('Stop whatever holds that card');
+    expect(free).toHaveBeenCalledTimes(1);
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it('refuses when the VRAM probe itself fails — the gate is fail-closed', async () => {

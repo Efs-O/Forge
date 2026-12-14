@@ -16,6 +16,7 @@ import { resolveFfmpeg, type FfmpegTools } from '../ffmpegLocate';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 import { probeImageArgv, defaultRunFfmpeg, type RunFfmpeg } from './sdcppReferenceInput';
 import { assertDeviceVramAvailable } from './sdcppVramGate';
+import type { MediaGpuFreeingResult } from '../media/mediaGpuFreeing';
 import { runUpscale, upscaleArgv, type UpscaleRun, type UpscaleRunResult } from './upscaleRunner';
 import { isJsonObject, parseJson } from '../../util/jsonInput';
 import { errorCode } from '../../util/errorCode';
@@ -37,6 +38,17 @@ export interface UpscaleImageDeps {
   run?: UpscaleRun;
   /** Injectable: the nvidia-smi probe behind the VRAM gate. */
   probe?: () => Promise<GpuInfo[]>;
+  /**
+   * F-22 (2026-12-14): free on refusal. The gate calls it once when it would
+   * refuse — with the cards the render wants, the model serving this conversation
+   * (which the free never unloads), and the turn's abort signal — then re-gates
+   * with what the free did. Absent = gate only, exactly today's behaviour.
+   */
+  freeCardsForMedia?: (
+    cards: readonly number[],
+    ownModelName?: string,
+    signal?: AbortSignal,
+  ) => Promise<MediaGpuFreeingResult>;
   /** Injectable: the ffprobe call that sizes a non-PNG input. */
   probeImage?: RunFfmpeg;
   /** Injectable: a located ffmpeg pair, so a unit test never resolves PATH. */
@@ -121,7 +133,7 @@ async function runUpscaleImage(
 
   const output = await claimOutput(input);
   try {
-    await gateVram(config, deps);
+    await gateVram(config, deps, context);
     // Keep/Undo covers the new file from here on: the snapshot happens before
     // the child writes a byte, so Undo removes the `_x4.png` rather than
     // restoring a half-written one. It is deliberately AFTER the gate: a refusal
@@ -299,7 +311,13 @@ async function releaseClaim(absolute: string): Promise<void> {
  * block. A resident `sd-server` on this device is exactly what usually trips
  * it, which is why the refusal names the holders.
  */
-async function gateVram(config: ImageUpscaleConfig, deps: UpscaleImageDeps): Promise<void> {
+async function gateVram(
+  config: ImageUpscaleConfig,
+  deps: UpscaleImageDeps,
+  context: ToolHandlerContext | undefined,
+): Promise<void> {
+  const free = deps.freeCardsForMedia;
+  const cards = [config.cuda_device];
   await assertDeviceVramAvailable({
     label: 'upscale_image',
     configKey: 'image_generation.upscale',
@@ -310,6 +328,17 @@ async function gateVram(config: ImageUpscaleConfig, deps: UpscaleImageDeps): Pro
     nothingRan: 'no image was upscaled',
     holdersHint: 'an idle sd-server, whisper, a game',
     ...(deps.probe ? { probe: deps.probe } : {}),
+    // F-22: free on refusal, then re-gate — the same seam the video path uses,
+    // so the refusal names what was freed instead of chasing an unnamed holder.
+    ...(free
+      ? {
+          freeing: {
+            cards,
+            free: () => free(cards, context?.modelName, context?.abortSignal),
+            ...(context?.abortSignal ? { signal: context.abortSignal } : {}),
+          },
+        }
+      : {}),
   });
 }
 

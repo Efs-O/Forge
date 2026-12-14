@@ -35,6 +35,8 @@ import { makeShellTool } from './shellTool';
 import { makeSystemStatusTool } from './systemStatusTool';
 import { makeLoadToolGroupTool } from './toolGroupTools';
 import type { MediaToolDeps } from './media/mediaToolDeps';
+import { freeGpusForEngine, type MediaGpuFreeingResult } from './media/mediaGpuFreeing';
+import { modelIdentity } from './media/mediaModelIdentity';
 import { makeManageJobsTool } from './jobTools';
 import { makeAskAgentTool } from './askAgentTool';
 import { makeListAgentTargetsTool } from './listAgentTargetsTool';
@@ -270,6 +272,31 @@ function registerExecAndGitTools(ctx: ToolRegistrationSteps): void {
  *  deactivate, and the media tools below can read the same handles. */
 function registerImageTools(ctx: ToolRegistrationSteps): SdServerRegistry | undefined {
   const { registry, getConfig, secrets, notifications, resolveChatAttachment } = ctx;
+  // F-22 (2026-12-14): the free-on-refusal seam for the image tools, wired from
+  // the same lifecycle the media tools use. Absent (no media wiring) = gate
+  // only, exactly today's behaviour. The own-model identity is resolved per call
+  // from the conversation's model name, so a second config entry naming the same
+  // engine or address is recognised as the same server and left loaded.
+  const mediaWiring = ctx.mediaTools;
+  const freeCardsForMedia = mediaWiring
+    ? async (
+        cards: readonly number[],
+        ownModelName?: string,
+        signal?: AbortSignal,
+      ): Promise<MediaGpuFreeingResult> =>
+        freeGpusForEngine(
+          cards,
+          {
+            lifecycle: mediaWiring.lifecycle,
+            ...(ownModelName && getConfig
+              ? {
+                  ownModel: { name: ownModelName, ...modelIdentity(getConfig(), ownModelName) },
+                }
+              : {}),
+          },
+          signal,
+        )
+    : undefined;
   // Self-suppressing until config.yaml has an image_generation block, so a
   // config without one keeps the tool list -- and the KV prefix -- unchanged.
   //
@@ -298,6 +325,7 @@ function registerImageTools(ctx: ToolRegistrationSteps): SdServerRegistry | unde
           secrets,
           notifications,
           sdServers: () => sdServers?.handles() ?? new Map(),
+          ...(freeCardsForMedia ? { freeCardsForMedia } : {}),
         }),
       );
     }
@@ -318,7 +346,13 @@ function registerImageTools(ctx: ToolRegistrationSteps): SdServerRegistry | unde
     // that is what suppresses it after the owner deletes the block and reloads
     // config.yaml without reloading the window.
     if (upscaleConfigFor(getConfig()) && !remoteMedia) {
-      registry.register(makeUpscaleImageTool({ getConfig, notifications }));
+      registry.register(
+        makeUpscaleImageTool({
+          getConfig,
+          notifications,
+          ...(freeCardsForMedia ? { freeCardsForMedia } : {}),
+        }),
+      );
     }
     if (remoteMedia) {
       for (const tool of remoteMedia.tools) registry.register(tool);
