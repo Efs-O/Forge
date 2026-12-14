@@ -731,3 +731,21 @@ Entry shape (copy it, fill it, newest entry last):
   nvidia-smi read", pinned in `test/unit/SdcppImageBackend.test.ts`. The separate fault of this same
   refusal — refusing before trying to free the card at all — is recorded in the Lane C entry for the
   same step.
+
+## An unattended render's wake still does not say where its file is
+
+- Seen: 2026-12-14, Forge 0.17.274, second review of the media render lane
+- Tool: `generate_video` / `generate_music` from a job run or a background lane — a run with no
+  conversation attached
+- Did: `Delivery: the clip was not queued. no conversation is attached to this run, so nothing was
+  queued.` The file's path was nowhere in the line. The report carried a bare clause as its `reason`,
+  and the reason branch prints that reason INSTEAD of the sentence that names the file — so F-02's
+  own case, an unattended run whose finished file reached nobody, woke with nothing the chat could
+  act on.
+- Should: every "not queued" line names the file and says what to do with it.
+- Workaround: read `render-notes.txt` in the run folder.
+- Status: fixed 2026-12-14 on `lane-c-review2` — both render paths build that reason through
+  `noConversationDeliveryReason` (`src/tools/media/mediaRunDelivery.ts`), a complete sentence that
+  names the file and the action, and `MediaDeliveryReport.reason` now documents that a reason must
+  carry the path. Pinned by `test/unit/MediaRenderRunner.test.ts` and
+  `test/unit/MediaMusicRouting.test.ts`.

@@ -26,8 +26,25 @@ export interface MediaDeliveryReport {
    * The delivery owner's own reason for not queueing the file, when it gave one
    * (per-turn limit reached). Passed through rather than guessed at here, so the
    * run names the reason that actually happened instead of listing all of them.
+   * It must be a complete sentence that NAMES THE FILE, because it is printed in
+   * place of the sentence below that carries the path — a reason without a path
+   * leaves an unattended run telling the chat nothing it can act on. Build one
+   * with `noConversationDeliveryReason` rather than writing it inline.
    */
   reason?: string;
+}
+
+/**
+ * The reason a run with no conversation attached cannot queue its file, in the
+ * shape `MediaDeliveryReport.reason` demands: a complete sentence that names the
+ * file and says what to do with it. Both render paths use this so the unattended
+ * wake carries the path however the run was started.
+ */
+export function noConversationDeliveryReason(filePath: string): string {
+  return (
+    `No conversation is attached to this run, so nothing was queued. The file is on ` +
+    `disk at ${filePath}: send_file it, or give the user that path.`
+  );
 }
 
 /**

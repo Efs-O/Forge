@@ -22,7 +22,10 @@ import type {
   BackgroundExecutionStatus,
 } from '../../src/tools/BackgroundExecutionManager';
 import { mediaOutcomeNotice } from '../../src/tools/media/mediaManifest';
-import { deliveryReportLine } from '../../src/tools/media/mediaRunDelivery';
+import {
+  deliveryReportLine,
+  noConversationDeliveryReason,
+} from '../../src/tools/media/mediaRunDelivery';
 import {
   startMediaRender,
   type MediaRenderDeps,
@@ -900,5 +903,26 @@ describe('deliveryReportLine', () => {
     // The owner's sentence already names the path: ours must not repeat it.
     expect(line.split('/run/output/clip.mp4').length).toBe(2);
     expect(line).not.toContain('no remote chat is watching');
+  });
+
+  it('names the file for a run with no conversation attached', () => {
+    // Review pass 2, item 1 (2026-12-14): the no-conversation report set `reason`
+    // to a bare clause, and the reason branch prints the reason INSTEAD of the
+    // sentence that carries the path — so the one case finding 4 was about, an
+    // unattended job run, woke with "…was not queued. no conversation is attached
+    // to this run, so nothing was queued." and no file to act on. A reason must
+    // name the file; `noConversationDeliveryReason` is what builds it.
+    const filePath = '/run/output/clip.mp4';
+    const line = deliveryReportLine({
+      label: 'clip',
+      filePath,
+      chats: 0,
+      reason: noConversationDeliveryReason(filePath),
+    });
+    expect(line).toBe(
+      'Delivery: the clip was not queued. No conversation is attached to this run, so ' +
+        'nothing was queued. The file is on disk at /run/output/clip.mp4: send_file it, ' +
+        'or give the user that path.',
+    );
   });
 });

@@ -46,6 +46,13 @@ export interface VramGateSubject {
    * conversation, which no media tool may unload. The refusal then drops the
    * "stop whatever holds that card" advice: the agent cannot stop its own chat
    * model, and being told to try is the part of the refusal that was wrong.
+   *
+   * The caller sets it from overlap, not from exclusivity, so it is also true when
+   * something outside Forge holds part of the same card — a stopped-when-idle
+   * server, a ComfyUI left running. The advice is dropped there too, which is the
+   * conservative direction: `freedContext` is the sentence that names the own
+   * model and says what was freed, so the refusal still says who is on the card
+   * even when it stops telling the agent to go stop them.
    */
   ownModelHoldsCard?: boolean;
   /** Injectable: the real probe spawns nvidia-smi. */

@@ -27,7 +27,7 @@ import {
   type MediaRenderStart,
 } from './mediaRenderRunner';
 import { adapterInvocation, isFileQuiet, writeRunNotes, type MediaRunFolders } from './mediaRun';
-import type { MediaDeliveryReport } from './mediaRunDelivery';
+import { noConversationDeliveryReason, type MediaDeliveryReport } from './mediaRunDelivery';
 import { renderMediaStill, stillSizeName } from './mediaStill';
 import { assertMediaEngineVram, renderDepsFrom, type MediaToolDeps } from './mediaToolDeps';
 
@@ -229,7 +229,7 @@ function createVideoOnFinished(
         label: 'clip',
         filePath: clipPath,
         chats: 0,
-        reason: 'no conversation is attached to this run, so nothing was queued',
+        reason: noConversationDeliveryReason(clipPath),
       };
     }
     const workspacePath = workspaceRelativePath(clipPath, plan.workspaceRoot);

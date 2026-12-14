@@ -43,7 +43,7 @@ import {
   type MediaRenderStart,
 } from './mediaRenderRunner';
 import { adapterInvocation, writeRunNotes, type MediaRunFolders } from './mediaRun';
-import type { MediaDeliveryReport } from './mediaRunDelivery';
+import { noConversationDeliveryReason, type MediaDeliveryReport } from './mediaRunDelivery';
 import type { MediaGpuFreeingResult } from './mediaGpuFreeing';
 import { assertMediaEngineVram, renderDepsFrom, type MediaToolDeps } from './mediaToolDeps';
 
@@ -136,7 +136,7 @@ export function createMusicOnFinished(
         label: 'track',
         filePath: trackPath,
         chats: 0,
-        reason: 'no conversation is attached to this run, so nothing was queued',
+        reason: noConversationDeliveryReason(trackPath),
       };
     }
     const workspacePath = workspaceRelativePath(trackPath, workspaceRoot);

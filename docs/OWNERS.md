@@ -864,6 +864,7 @@ overlaps with an existing owner, extend the owner instead.
 | Finished-run delivery report: how many chats got the file, or the one reason it did not | `src/tools/media/mediaRunDelivery.ts` |
 | Tempo, key and meter for a music run: which value was used and where it came from | `src/tools/media/musicTempoKey.ts` |
 | Staged input still picture size (ffprobe) and the aspect-mismatch line | `src/tools/media/mediaInputSize.ts` |
+| Which server a configured model name runs on (engine, endpoint), for the never-unload match | `src/tools/media/mediaModelIdentity.ts` |
 | `image_generation:` config schema          | `src/config/imageGenerationSchema.ts` |
 | `upscale_image` tool (input cap, VRAM gate, one-shot `sd-cli` pass, `_x4.png` naming/delivery) | `src/tools/imageGeneration/upscaleImageTool.ts` |
 | `image_generation.upscale:` config schema   | `src/config/imageUpscaleSchema.ts` |

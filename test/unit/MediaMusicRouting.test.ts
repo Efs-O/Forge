@@ -29,6 +29,9 @@ vi.mock('vscode', () => ({
 import type { ForgeConfig, MediaConfig } from '../../src/config/types';
 import { MediaConfigSchema } from '../../src/config/mediaSchema';
 import { makeGenerateMusicTool } from '../../src/tools/media/generateMusicTool';
+import { createMusicOnFinished } from '../../src/tools/media/generateMusicRunner';
+import { deliveryReportLine } from '../../src/tools/media/mediaRunDelivery';
+import type { MediaRunFolders } from '../../src/tools/media/mediaRun';
 import type { MediaRenderDeps } from '../../src/tools/media/mediaRenderRunner';
 import type { MediaToolDeps } from '../../src/tools/media/mediaToolDeps';
 import {
@@ -918,5 +921,41 @@ describe('generate_music: the analysis-stage wording names the stage', () => {
     expect(text).toContain('render started');
     expect(text).not.toContain('ANALYSIS stage');
     expect(text).not.toContain('analysis stage started');
+  });
+});
+
+describe('generate_music: a finished run with no conversation names its file', () => {
+  it('carries the path and the action in the wake line', async () => {
+    // Review pass 2, item 1 (2026-12-14): a run started by a job or a background
+    // lane has no conversation, and its report used to carry a bare clause as the
+    // reason — printed in place of the sentence that names the file — so the
+    // unattended wake read "Delivery: the track was not queued. no conversation is
+    // attached to this run, so nothing was queued." with nothing to act on.
+    const runDir = path.join(root, 'media', 'music', 'm-run-1');
+    const folders: MediaRunFolders = {
+      runId: 'm-run-1',
+      runDir,
+      inputDir: path.join(runDir, 'input'),
+      outputDir: path.join(runDir, 'output'),
+    };
+    const hook = createMusicOnFinished(
+      {} as unknown as MediaToolDeps,
+      folders,
+      root,
+      TOOLS,
+      undefined,
+      undefined,
+    );
+    const report = await hook({
+      status: 'completed',
+      exitCode: 0,
+    } as BackgroundExecutionCompletion);
+    expect(report).toBeDefined();
+    expect(report!.chats).toBe(0);
+    const line = deliveryReportLine(report!);
+    expect(line).toContain(path.join(runDir, 'output', 'track.mp3'));
+    expect(line).toContain('send_file it, or give the user that path');
+    // The reason must read as a sentence, not a clause glued after another.
+    expect(line).toContain('. No conversation is attached to this run');
   });
 });

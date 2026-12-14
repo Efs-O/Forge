@@ -15,6 +15,7 @@ import {
   type MediaModelLifecycle,
   type MediaOwnModelRef,
 } from './mediaGpuFreeing';
+import { modelIdentity } from './mediaModelIdentity';
 import type { MediaRenderDeps } from './mediaRenderRunner';
 import type { ToolHandlerContext } from '../ToolRegistry';
 import { defaultWorkspaceRoot } from '../../util/WorkspacePaths';
@@ -179,9 +180,11 @@ export function toolWorkspaceRoot(deps: MediaToolDeps): string {
 
 /**
  * The model this conversation is generating with, with the identity its config
- * entry carries (`engine`, `endpoint`), so a second config entry naming the same
- * engine or the same address is recognised as the same server and left loaded.
- * A profile suffix (`base@long`) falls back to the entry it was built from.
+ * entry resolves to (`engine`, `endpoint`), so a second config entry naming the
+ * same engine or the same address is recognised as the same server and left
+ * loaded. Resolved through `modelIdentity`, the same call the loaded side makes,
+ * so a value that comes from a model group or an engine definition is present on
+ * both sides of the match instead of only one.
  */
 function ownModelRefFor(
   deps: MediaToolDeps,
@@ -189,15 +192,7 @@ function ownModelRefFor(
 ): MediaOwnModelRef | undefined {
   const name = context?.modelName ?? deps.ownModelName;
   if (!name) return undefined;
-  const models = deps.getConfig().models;
-  const entry =
-    models.find((model) => model.name === name) ??
-    models.find((model) => model.name === name.split('@')[0]);
-  return {
-    name,
-    ...(entry?.engine ? { engine: entry.engine } : {}),
-    ...(entry?.endpoint ? { endpoint: entry.endpoint } : {}),
-  };
+  return { name, ...modelIdentity(deps.getConfig(), name) };
 }
 
 /**

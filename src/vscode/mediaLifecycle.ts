@@ -7,6 +7,7 @@ import type { ControlServer } from '../backend/ControlServer';
 import type { ExternalModelServers } from '../backend/ExternalModelServers';
 import type { ExternalTurnHold } from '../backend/SharedRuntimeRegistry';
 import type { MediaModelLifecycle, MediaLoadedModel } from '../tools/media/mediaGpuFreeing';
+import { modelIdentity, type ModelIdentity } from '../tools/media/mediaModelIdentity';
 
 /** What the lifecycle needs about managed externals, read per call. */
 export interface MediaExternals {
@@ -41,22 +42,15 @@ export function mediaLifecycleFor(
     return merged?.gpus ?? getExternals?.()?.servers?.gpusOf(name);
   };
   /**
-   * Which server a name runs on: the engine its config entry names, and the
+   * Which server a name runs on: the engine its config entry resolves to, and the
    * address that server answers on. A name alone cannot answer this — two config
    * entries with different names on one engine, or one address, are the same
-   * server, and unloading the other name would cut the chat's own turn off.
+   * server, and unloading the other name would cut the chat's own turn off. The
+   * calling conversation's own reference is built by the same `modelIdentity`, so
+   * a value that comes from a group or an engine definition cannot appear on only
+   * one side of that match.
    */
-  const identityFor = (name: string): { engine?: string; endpoint?: string } => {
-    const config = getConfig();
-    const entry =
-      config.models.find((model) => model.name === name) ??
-      config.models.find((model) => model.name === name.split('@')[0]);
-    const merged = entry ? mergeGroupsIntoModel(config, entry) : undefined;
-    return {
-      ...(merged?.engine ? { engine: merged.engine } : {}),
-      ...(merged?.endpoint ? { endpoint: merged.endpoint } : {}),
-    };
-  };
+  const identityFor = (name: string): ModelIdentity => modelIdentity(getConfig(), name);
   return {
     loadedModels: () => {
       const local = pool.loadedModelNames().map((name) => {
