@@ -48,6 +48,9 @@ full. Start a **fresh chat** when the plan changed direction, the context is ove
 about 60–70%, or a cold independent read is worth having. Stop when every blocker and
 high-priority finding is closed.
 
+If the owner asked only for the plan, stop here: report the verdict and wait.
+AGREE starts the lanes only for work the owner asked to have built, fixed or shipped.
+
 When the review says AGREE, start the lanes: do not ask the owner first. From here
 through validation, commit, CI and packaging, no stage waits for a go;
 the only consent gate is the push in stage 9. Stop early only for a hard stop in the
