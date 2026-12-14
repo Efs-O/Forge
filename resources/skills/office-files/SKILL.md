@@ -69,11 +69,9 @@ Run it **before** printing (it names the default printer, which is what you repo
 owner) and **after**. Then:
 
 - **The queue is not proof.** A job parked in `Printing` with the printer at `processing`
-  usually means the *driver* is waiting in its own preview window. Measured on one
-  machine (Canon MB2700, 2026-11-16): the queue sat like that for three minutes while
-  **Canon IJ Preview** waited on screen for a **Start Printing** click. So after clicking
-  Print, take a `desktop_capture` (the driver's window by title, or the whole monitor) —
-  that is the only evidence anything is moving.
+  usually means the *driver* is waiting in its own preview window for a **Start
+  Printing** click. So after clicking Print, take a `desktop_capture` (the driver's
+  window by title, or the whole monitor) — that is the only evidence anything is moving.
 - Printing from the app (`ctrl+p`) is the reliable path. `office_open_print.py print`
   without flags uses the shell verb — the default printer, no dialog, hands off at once —
   and still lands in the same driver preview if the driver has one.
@@ -106,9 +104,8 @@ python <skill folder>/scripts/office_open_print.py print "<file.docx>" --printer
    window wins the foreground constantly while a turn is live.
 2. **Read the focus line `desktop_click` reports.** It says whether keyboard focus moved
    and to which control — `Keyboard focus did not move (still Edit) — …`, or
-   `Keyboard focus moved to another control of the same kind`. This is the fix for a
-   measured case where a click on a dialog field reported `Clicked`, left the caret in the
-   field above, and the next `desktop_type` appended there. Until focus moves, do not
+   `Keyboard focus moved to another control of the same kind`. A click can report
+   `Clicked` and still leave the caret in the field above. Until focus moves, do not
    type. `tab` moves between fields reliably; `ctrl+a` then `delete` clears one.
 3. **Re-capture after any popup.** A capture of a second window drops the first window's
    `capture_id`, and coordinates from an old screenshot are guesses.
@@ -125,11 +122,11 @@ python <skill folder>/scripts/office_open_print.py print "<file.docx>" --printer
 Say which printer you used, and say what you *checked* versus what you *assumed*.
 "Job 4 is in the queue" is weaker than "queue empty, printer idle, preview closed".
 
-## Measured on one Windows box — examples, not promises
+## Windows notes — examples, not promises
 
-- Word 2010: `ctrl+p` opens the **classic Print dialog** as its own window, not a
+- Older Word (2010): `ctrl+p` opens the **classic Print dialog** as its own window, not a
   gallery; `Find and Replace` is its own window too, so it needs its own focus + capture.
-- No `PrintQueue` PowerShell module on that box, so `Get-PrintQueue` / `Get-PrintJob` do
+- Without the `PrintQueue` PowerShell module `Get-PrintQueue` / `Get-PrintJob` do
   not exist — `print_status.ps1` uses `Win32_PrintJob` and `Win32_Printer` instead.
 - A Python script that prints non-English text needs `sys.stdout.reconfigure` to UTF-8
   first, or a legacy console codepage dies on it.
