@@ -112,6 +112,64 @@ describe('s1Failures — a gate ran if code changed', () => {
     expect(s1Failures(DECLARATION, evidence)).toHaveLength(2);
   });
 
+  it('a gate whose exit code is masked by a later segment is not evidence (BL-098)', () => {
+    const evidence = new TurnEvidence();
+    evidence.recordMutation(['src/a.ts', 'test/b.test.ts']);
+    // Both lines exit 0, and neither exit code belongs to the gate: a pipeline
+    // answers with its last stage, a `;` chain with its last command. The suite
+    // can be red and the stop check still sees a passing gate.
+    evidence.recordCommand('npx vitest run test/unit/x.test.ts 2>&1 | tail -20', 0);
+    evidence.recordCommand('npm run type-check > .forge/tmp/tc.log; echo done', 0);
+    expect(s1Failures(DECLARATION, evidence)).toHaveLength(2);
+  });
+
+  it('a gate backgrounded before another command is not evidence either (BL-098)', () => {
+    const evidence = new TurnEvidence();
+    evidence.recordMutation(['src/a.ts']);
+    evidence.recordCommand('npm run ci & echo started', 0);
+    expect(s1Failures(DECLARATION, evidence)).toHaveLength(2);
+  });
+
+  it.each([
+    // A trailing `&` backgrounds the gate: the shell exits 0 on starting it.
+    'npm run ci &',
+    // The gate may never have run: the left side succeeded, so 0 proves nothing.
+    'true || npx vitest run',
+    // `FOO=1` runs no program, but it still ends the chain and its status wins.
+    'npx vitest run; FOO=1',
+    'npx vitest run; FOO=1 && echo done',
+  ])(
+    'a gate whose status is dropped by &, ||, or a wordless command after it is not evidence: %s',
+    (command) => {
+      const evidence = new TurnEvidence();
+      evidence.recordMutation(['src/a.ts']);
+      evidence.recordCommand(command, 0);
+      // Exactly 2: the test gate AND the type-check are both unproven. Asserting
+      // only "some failure" would pass even if the masked test gate were accepted,
+      // because these commands never satisfy the type-check gate either.
+      expect(s1Failures(DECLARATION, evidence)).toHaveLength(2);
+    },
+  );
+
+  it('counts the unmasked run when a command runs the gate twice (BL-098)', () => {
+    const evidence = evidenceWith(
+      ['test/unit/x.test.ts'],
+      ['npx vitest run | tail -20; npx vitest run'],
+    );
+    expect(s1Failures(DECLARATION, evidence)).toEqual([]);
+  });
+
+  it('a gate joined by && keeps its exit code visible (BL-098)', () => {
+    // `&&` short-circuits, so a 0 for the whole line can only mean every
+    // joined command, the gate included, returned 0. Rejecting this shape would
+    // block the form lanes actually type.
+    const evidence = evidenceWith(
+      ['src/a.ts', 'test/b.test.ts'],
+      ['npx vitest run test/unit/x.test.ts && echo done', 'npm run type-check && git status'],
+    );
+    expect(s1Failures(DECLARATION, evidence)).toEqual([]);
+  });
+
   it('a background run with no exit code yet is not evidence either', () => {
     const evidence = new TurnEvidence();
     evidence.recordMutation(['src/a.ts']);

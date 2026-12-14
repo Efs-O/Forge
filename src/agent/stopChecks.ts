@@ -21,7 +21,7 @@
  * third attempt publishes with a dated note naming what still fails.
  */
 import type { ChatMessage } from '../llm/types';
-import { commandRunsGate } from '../tools/shellProgramPosition';
+import { commandRanGateWithVisibleExit } from '../tools/shellProgramPosition';
 import type { TurnEvidence } from './turnEvidence';
 
 /** The workspace's declaration of its gate commands (`gate_commands` config).
@@ -168,15 +168,21 @@ export function s1Failures(
   const inDeclaredRoots = paths.some((path) => under(path, sourceRoots) || under(path, testRoots));
   if (!inDeclaredRoots) return [];
   const failures: string[] = [];
-  // The gate must have RUN and PASSED. Program position, not a substring
-  // (`shellProgramPosition.ts`): `rg -n vitest src` and `git commit -m "run
-  // vitest"` read the word and run nothing, and a red run is not evidence the
-  // change is good. A background run carries no exit code here, so it does not
-  // count either — and since this repo tells lanes to run full CI that way, the
-  // block says so instead of leaving the lane to guess why it was blocked.
+  // The gate must have RUN and PASSED, and the exit code in this record must be
+  // the gate's own. Program position, not a substring (`shellProgramPosition.ts`):
+  // `rg -n vitest src` and `git commit -m "run vitest"` read the word and run
+  // nothing. A red run is not evidence the change is good, and neither is a run
+  // whose status the shell threw away: `npx vitest run 2>&1 | tail -20` reports
+  // `tail`'s code and `npm run ci > log; echo done` reports `echo`'s, so a red
+  // suite reads as a passing gate (BL-098). A background run carries no exit
+  // code here, so it does not count either — and since this repo tells lanes to
+  // run full CI that way, the block says so instead of leaving the lane to
+  // guess why it was blocked.
   const ranGate = (gates: readonly string[]): boolean =>
     evidence.commandsRun.some(
-      (run) => run.exitCode === 0 && gates.some((gate) => commandRunsGate(run.command, gate)),
+      (run) =>
+        run.exitCode === 0 &&
+        gates.some((gate) => commandRanGateWithVisibleExit(run.command, gate)),
     );
   const testGates = asList(declaration.tests);
   if (!ranGate(testGates)) {
