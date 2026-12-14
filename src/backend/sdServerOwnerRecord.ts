@@ -280,11 +280,33 @@ export function sameModelPath(left: string, right: string): boolean {
   return normalizeExecutablePath(left) === normalizeExecutablePath(right);
 }
 
+/**
+ * Linux `btime` is derived from the wall clock, so an NTP slew or step moves it and
+ * it is truncated to whole seconds: two reads of the SAME process can differ by a
+ * second or more. A pid reused within this window of the original start is not a
+ * real risk, so Linux accepts this much drift.
+ */
+export const LINUX_START_TIME_TOLERANCE_MS = 5_000;
+
+/**
+ * Whether two readings of a process start time (epoch ms) name the same process.
+ * Windows CIM CreationDate is stable, so it stays exact. Every start-time comparison
+ * goes through here, so the tolerance rule lives in one place.
+ */
+export function sameProcessStartTime(
+  a: number,
+  b: number,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (platform === 'linux') return Math.abs(a - b) <= LINUX_START_TIME_TOLERANCE_MS;
+  return a === b;
+}
+
 export function sameProcessCreation(
   identity: SdProcessIdentity | undefined,
   expected: number,
 ): boolean {
-  return identity !== undefined && identity.createdAt === expected;
+  return identity !== undefined && sameProcessStartTime(identity.createdAt, expected);
 }
 
 /** Same server process under the same config: pid + creation time + signature. */

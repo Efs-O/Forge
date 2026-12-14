@@ -101,6 +101,35 @@ describe('media GPU lease protocol', () => {
     await fs.rm(root, { recursive: true });
   });
 
+  it('keeps a live linux holder whose btime-derived start time drifted by 1 s', async () => {
+    const realPlatform = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+    try {
+      const root = await tempRoot('forge-media-linux-drift-');
+      const leasePath = path.join(root, 'lease.json');
+      const holder = await acquireMediaGpuLease('forge-test', 2, {
+        leasePath,
+        pid: 10,
+        processStartTime: 1000,
+        lookupProcessStartTime: async () => 1000,
+      });
+      // btime moved by a second between the two reads of the same live holder
+      await expect(
+        acquireMediaGpuLease('python-test', 2, {
+          leasePath,
+          pid: 11,
+          processStartTime: 1100,
+          lookupProcessStartTime: async (pid: number) => (pid === 10 ? 2000 : undefined),
+        }),
+      ).rejects.toThrow(/one lock for every media GPU.*held by forge-test/);
+      expect(JSON.parse(await fs.readFile(leasePath, 'utf8'))).toEqual(holder.record);
+      await holder.release();
+      await fs.rm(root, { recursive: true });
+    } finally {
+      Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
+    }
+  });
+
   it('refuses malformed lease JSON with the path', async () => {
     const root = await tempRoot('forge-media-malformed-');
     const leasePath = path.join(root, 'lease.json');

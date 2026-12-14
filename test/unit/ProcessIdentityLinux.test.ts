@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { lookupLinuxProcess, lookupProcessIdentity } from '../../src/backend/sdServerOwnerRecord';
+import {
+  lookupLinuxProcess,
+  lookupProcessIdentity,
+  sameProcessStartTime,
+} from '../../src/backend/sdServerOwnerRecord';
 
 // Injected /proc files: the test never reads a real /proc, so it runs on Windows.
 function fakeProcFs(files: Record<string, string>, links: Record<string, string> = {}) {
@@ -79,5 +83,23 @@ describe('lookupProcessIdentity', () => {
     await expect(lookupProcessIdentity(1234)).rejects.toThrow(
       /requires Windows \(Get-CimInstance\) or Linux \(\/proc\); darwin has neither/,
     );
+  });
+});
+
+describe('sameProcessStartTime', () => {
+  const START = 1_800_000_000_000;
+
+  it('accepts a linux start time that btime drift moved by 1 s', () => {
+    expect(sameProcessStartTime(START, START + 1_000, 'linux')).toBe(true);
+    expect(sameProcessStartTime(START + 1_000, START, 'linux')).toBe(true);
+  });
+
+  it('rejects a linux start time 6 s apart', () => {
+    expect(sameProcessStartTime(START, START + 6_000, 'linux')).toBe(false);
+  });
+
+  it('stays exact on win32, so a 1 ms difference is a different process', () => {
+    expect(sameProcessStartTime(START, START + 1, 'win32')).toBe(false);
+    expect(sameProcessStartTime(START, START, 'win32')).toBe(true);
   });
 });

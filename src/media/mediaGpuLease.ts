@@ -2,7 +2,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
-import { lookupProcessIdentity } from '../backend/sdServerOwnerRecord';
+import { lookupProcessIdentity, sameProcessStartTime } from '../backend/sdServerOwnerRecord';
 import { errorMessage } from '../util/describeError';
 import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import { errorCode } from '../util/errorCode';
@@ -93,10 +93,10 @@ async function reclaimExistingLease(
 ): Promise<void> {
   const existing = await readLease(leasePath);
   const holderStart = await (deps.lookupProcessStartTime ?? lookupProcessStartTime)(existing.pid);
-  if (holderStart !== undefined && holderStart === existing.process_start_time) {
+  if (holderStart !== undefined && sameProcessStartTime(holderStart, existing.process_start_time)) {
     if (
       existing.pid === pid &&
-      existing.process_start_time === processStartTime &&
+      sameProcessStartTime(existing.process_start_time, processStartTime) &&
       existing.owner === owner
     ) {
       process.emitWarning(
