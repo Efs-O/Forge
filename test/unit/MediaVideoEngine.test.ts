@@ -331,18 +331,15 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     // F-03 (2026-12-14): the guard used to run before the tool unloaded anything,
     // so an engine that wanted more memory than its card had was refused outright
     // and its refusal told the agent to go stop something the tool had not tried to
-    // stop. It now runs under the lease, after the free, and says what the free did.
+    // stop. It now answers for a free it actually ran — here, one that found
+    // nothing to unload. The card reads short on **every** read: F-23 put a cheap
+    // engine check ahead of the still, and letting the first read look free was how
+    // this pin stopped proving anything about the order.
     const media = await configuredMedia(0);
     const still = await fixture(path.join(root, 'still.png'));
     const starts: Started[] = [];
     let leaseTakes = 0;
     let releases = 0;
-    // F-23 (2026-12-14) put a cheap engine check ahead of the still, so the
-    // guard under the lease is no longer the first read of the card: the
-    // fail-fast reads it full, and the second read — the one that refuses — is
-    // the guard's. That keeps the F-03 pin intact: after a real attempt to free,
-    // under the lease, the refusal answers for itself.
-    let probeReads = 0;
     const tool = toolFor(
       media,
       starts,
@@ -362,19 +359,16 @@ describe('generate_video: the engine default, the reserve flag and the size grid
           },
         };
       },
-      async () => {
-        probeReads += 1;
-        return [
-          {
-            index: 2,
-            name: 'RTX test',
-            memoryUsedMb: probeReads === 1 ? 0 : 6_000,
-            memoryTotalMb: 16_000,
-            utilizationPercent: 0,
-            temperatureC: 30,
-          },
-        ];
-      },
+      async () => [
+        {
+          index: 2,
+          name: 'RTX test',
+          memoryUsedMb: 6_000,
+          memoryTotalMb: 16_000,
+          utilizationPercent: 0,
+          temperatureC: 30,
+        },
+      ],
     );
     const failure = await tool
       .handler(
@@ -388,11 +382,71 @@ describe('generate_video: the engine default, the reserve flag and the size grid
         (error: unknown) => error as Error,
       );
     expect(failure?.message).toMatch(/only 10[.,]000 MB free.*11[.,]000 MB is required/);
-    // The free happens under the lease, and the refusal answers for itself.
-    expect(leaseTakes).toBe(1);
-    expect(releases).toBe(1);
-    expect(failure?.message).toContain('Nothing was unloaded');
+    // The refusal carries the free's own result, which is only true if the free
+    // ran. Nothing was unloaded, so no lease is taken: nothing was going to render.
+    expect(leaseTakes).toBe(0);
+    expect(releases).toBe(0);
+    expect(failure?.message).toMatch(/Models unloaded to free GPU 2: none\./);
     expect(starts).toHaveLength(0);
+  });
+
+  it('unloads a foreign model that holds the engine card instead of refusing up front', async () => {
+    // F-03 again, from the other side (review 4d8a1722, 2026-12-14): F-23's
+    // fail-fast must not refuse a card that freeing would clear. The engine card is
+    // short because another chat's model sits on it; the fail-fast carries the same
+    // free-on-refusal seam the image path uses, so that model is unloaded, the card
+    // is re-read, and the render starts.
+    const media = await configuredMedia(0);
+    const still = await fixture(path.join(root, 'still.png'));
+    const starts: Started[] = [];
+    const unloaded: string[] = [];
+    const loaded: { name: string; gpus: number[] }[] = [{ name: 'other-chat-model', gpus: [2] }];
+    let probeReads = 0;
+    const tool = toolFor(
+      media,
+      starts,
+      undefined,
+      async () => {
+        probeReads += 1;
+        return [
+          {
+            index: 2,
+            name: 'RTX test',
+            // Short for the first read; the free's unload answers before the
+            // re-gate reads the card again.
+            memoryUsedMb: probeReads === 1 ? 6_000 : 0,
+            memoryTotalMb: 16_000,
+            utilizationPercent: 0,
+            temperatureC: 30,
+          },
+        ];
+      },
+      {
+        // A list the unload actually empties: the render path frees again under the
+        // lease, and a fake that forgot the unload would unload twice.
+        lifecycle: {
+          loadedModels: () => loaded,
+          isBusy: () => false,
+          unloadModel: async (name) => {
+            const index = loaded.findIndex((model) => model.name === name);
+            if (index >= 0) loaded.splice(index, 1);
+            unloaded.push(name);
+            return { unloaded: true };
+          },
+        },
+        // The settle after an unload is a real timer by default; a unit test names
+        // its own so it never sleeps.
+        wait: async () => undefined,
+      },
+    );
+    await tool.handler(
+      { prompt: 'A slow lateral move over the still.', image_path: still },
+      { conversationId: 'conversation-1' },
+    );
+    expect(unloaded, 'the model holding the engine card was unloaded').toEqual([
+      'other-chat-model',
+    ]);
+    expect(starts, 'the render started').toHaveLength(1);
   });
 
   it('leaves no run folder behind when the render is refused before it starts', async () => {

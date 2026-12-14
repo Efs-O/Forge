@@ -23,6 +23,7 @@ import { displayPath } from '../displayPath';
 import { enumArg, pathArg, textArg } from './mediaArgs';
 import { optionalNumberArg } from '../toolArgs';
 import { assertDevicesVramAvailable } from '../imageGeneration/sdcppVramGate';
+import { freeGpusForEngine } from './mediaGpuFreeing';
 import {
   formatVideoResult,
   resolveVideoStill,
@@ -32,7 +33,7 @@ import {
   type VideoRunPlan,
   type VideoSelection,
 } from './generateVideoRunner';
-import { toolWorkspaceRoot, type MediaToolDeps } from './mediaToolDeps';
+import { renderDepsFrom, toolWorkspaceRoot, type MediaToolDeps } from './mediaToolDeps';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 
 const TOOL_NAME = 'generate_video';
@@ -261,14 +262,28 @@ function validateLtx25GridAndFrames(
  * F-23 (2026-12-14): the engine's own VRAM gate as a cheap fail-fast, run before
  * the still is rendered and before any lease or render. The still is ~40 s of GPU
  * work; an `engine: "h3"` request with no `image_path` used to die in the image
- * backend's refusal and never reach the h3 check. A cheap read only: no lease, no
- * render, no run folder. The authoritative guard stays where it is
- * (`generateVideoRunner.ts:305`, under the lease, after its own free), because the
- * still's model can take VRAM on the same card between the two checks. The field
- * list mirrors that guard and must stay in step with it.
+ * backend's refusal and never reach the h3 check. No lease, no render, no run
+ * folder. The authoritative guard stays where it is (`generateVideoRunner.ts:305`,
+ * under the lease), because the still's model can take VRAM on the same card
+ * between the two checks. The field list mirrors that guard and must stay in step.
+ *
+ * It carries the same free-on-refusal seam the image path uses (F-22), because a
+ * fail-fast that refuses before trying to free is F-03 again — the bug F-03 fixed,
+ * measured here by the F-03 test passing only because the probe answered the first
+ * read as free. Built through `renderDepsFrom` so the guards that path has are not
+ * lost: the calling conversation's own server hold is scoped out of `isBusy`
+ * (BL-031), and the own-model identity keeps the `ownModelName` fallback a job or
+ * delegated run needs. A card short only because a foreign model holds it is
+ * unloaded and re-read; a card short because of this conversation's own model, or
+ * held by something Forge cannot see, still refuses up front — with what was tried.
  */
-async function failFastEngineVram(deps: MediaToolDeps, selection: VideoSelection): Promise<void> {
+async function failFastEngineVram(
+  deps: MediaToolDeps,
+  selection: VideoSelection,
+  context: ToolHandlerContext | undefined,
+): Promise<void> {
   const engine = selection.engine;
+  const { lifecycle, ownModel } = renderDepsFrom(deps, context);
   await assertDevicesVramAvailable({
     label: `generate_video: engine "${selection.id}"`,
     configKey: `media.video.engines[${selection.index}]`,
@@ -280,6 +295,18 @@ async function failFastEngineVram(deps: MediaToolDeps, selection: VideoSelection
     alternativeMessage: 'another configured video engine or a GPU with enough free VRAM',
     nothingRan: 'no video was generated',
     holdersHint: 'another model or GPU process',
+    freeing: {
+      cards: engine.cuda_devices,
+      free: () =>
+        freeGpusForEngine(
+          engine.cuda_devices,
+          { lifecycle, ...(ownModel ? { ownModel } : {}) },
+          context?.abortSignal,
+        ),
+      // The settle after an unload is the deps' injectable timer, so a unit test
+      // never sleeps on the default 500 ms reclaim wait.
+      ...(deps.wait ? { settle: deps.wait } : {}),
+    },
     ...(deps.gpuProbe ? { probe: deps.gpuProbe } : {}),
   });
 }
@@ -330,8 +357,9 @@ async function runGenerateVideo(
   const secondsValue = parsed.seconds ?? media.video.default_seconds;
   validateLtx25GridAndFrames(engine, media, size, secondsValue, fpsValue);
   // F-23: the engine's config is checked above; this is its VRAM gate, before any
-  // GPU work — no run folder, no lease, no still render.
-  await failFastEngineVram(deps, selection);
+  // GPU work — no run folder, no lease, no still render. It may unload a foreign
+  // model to clear the card (F-03), which is why it is not a bare read.
+  await failFastEngineVram(deps, selection, context);
 
   // From here a run folder exists, so every throw has to answer for it. A refused
   // render used to leave a folder with an empty `output/`, a `job.json` and nothing
