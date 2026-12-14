@@ -570,6 +570,53 @@ config decides. A change applies at the next owned-session creation, not to a
 session already running. Codex/Claude reject an unknown model or effort value the same
 way they would from a terminal; Forge surfaces that error unchanged.
 
+## Platform support
+
+Forge itself runs on Windows, Linux and macOS. Most features work on all
+three; the ones with a platform or GPU floor are listed here. A feature not
+named below works wherever Forge runs.
+
+| Feature | Windows | Linux | macOS |
+| --- | --- | --- | --- |
+| PDF reading | Yes | Yes | Yes |
+| Office read and patch | Yes | Not tested | Not tested |
+| Office print, open in Word, printer list | Yes | No | No |
+| Desktop tools: pointer, keyboard, screen | Yes | No | No |
+| Power control: sleep, scheduled wake, power info | Yes | No | No |
+| Image generation, local sd.cpp backends | Yes, NVIDIA GPU | No | No |
+| Image generation, cloud backends | Yes | Yes | Yes |
+| Video and music generation, local engines | Yes, NVIDIA GPU | No | No |
+| Freeing VRAM for media renders | Yes, `nvidia-smi` | No | No |
+| GPU figures in `get_system_status` and Forge Monitor | With `nvidia-smi` | With `nvidia-smi` | With `nvidia-smi` |
+| Voice transcription (whisper.cpp) | Yes, CUDA optional | Yes | Yes |
+
+Why the limited rows are limited:
+
+- **Office print** drives Word through `win32com`, lists printers with
+  `win32print`, and opens files with `os.startfile`; the printer-status
+  script is PowerShell. Office read and patch (`office_dump.py` and
+  `office_patch.py` in the `office-files` skill) are pure Python standard
+  library, so nothing gates them — only Windows has been tested so far.
+- **Desktop tools** are PowerShell over Win32 (`DesktopDriver`), so every
+  desktop tool hides itself on any other platform. The browser tools work
+  everywhere.
+- **Power control** refuses every call on non-Windows (`PowerControl`).
+- **Image generation, local sd.cpp backends**: an sd.cpp server needs
+  Windows process identity (Get-CimInstance) and a `%LOCALAPPDATA%` owner
+  record, and its VRAM guard reads `nvidia-smi`. Cloud image backends need
+  neither.
+- **Video and music generation** run on the same sd.cpp stack plus a media
+  GPU lease, which also needs Windows process identity today; every VRAM
+  read goes through `nvidia-smi`.
+- **GPU figures** come from `nvidia-smi`; with no NVIDIA GPU present the
+  status report and Forge Monitor say so once instead of failing. Voice
+  transcription runs whisper.cpp on any platform and uses CUDA only when it
+  is configured.
+- **Local engines (llama.cpp / Strata)**: per-OS install lines live in
+  `AI_SETUP.md`, Step 2 — Windows + NVIDIA release zips,
+  `brew install llama.cpp` on macOS, the Linux release asset or a source
+  build with `-DGGML_CUDA=ON`.
+
 ## Backend Modes
 
 ### 1. Direct GGUF mode

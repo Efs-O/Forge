@@ -48,7 +48,10 @@ Forge" there.
 
 Where the extension is installed, `config/config.example.yaml` is the full,
 commented reference for every config key, and `config/starter/*.yaml` are
-minimal starting points. Read them instead of guessing a key.
+minimal starting points. Read them instead of guessing a key. The extension's
+`README.md` has a `## Platform support` section: which features work on
+Windows, Linux and macOS, which are Windows-only, and which need an NVIDIA
+GPU.
 
 ## Step 0 — Survey the machine
 
