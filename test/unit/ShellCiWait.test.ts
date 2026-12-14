@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,7 @@ import {
   waitForCiLock,
   type CiLockProbe,
 } from '../../src/tools/shellCiWait';
+import { CI_WAIT_WRAPPER_SOURCE } from '../../src/tools/ciWaitWrapperSource';
 import { osProcessStartMs } from '../../src/agentMesh/state/hostIdentity';
 
 let dir: string;
@@ -50,11 +51,66 @@ function liveLock(command = 'npm run ci'): Record<string, unknown> {
 
 /** Run the background wrapper and resolve with its exit code and output. */
 
+/** The bytes `ps -p <pid> -o lstart=` writes under LC_ALL=C, handed to the
+ *  wrapper in place of the real probe so its macOS branch runs on every
+ *  platform (BL-102). */
+const PS_START_LINE = 'Sun Dec 13 23:14:15 2026\n';
+
+/** Run the wait wrapper as `shellCiWait.ts` runs it, with `process.platform`
+ *  pinned to darwin and `execFileSync` answering `ps` with `PS_START_LINE`. */
+function runDarwinWrapper(record: Record<string, unknown>): {
+  status: number | null;
+  stdout: string;
+} {
+  writeLock(record);
+  const prelude =
+    "Object.defineProperty(process, 'platform', { value: 'darwin' });" +
+    'const __cp = require("child_process");' +
+    '__cp.execFileSync = function () { return process.env.FORGE_FAKE_PS_START; };';
+  const source = CI_WAIT_WRAPPER_SOURCE.replace("'use strict';", "'use strict';" + prelude);
+  return spawnSync(process.execPath, ['-e', source], {
+    encoding: 'utf8',
+    timeout: 30_000,
+    env: {
+      ...process.env,
+      FORGE_CI_LOCK_PATH: lockPath,
+      FORGE_FAKE_PS_START: PS_START_LINE,
+      FORGE_CI_WAIT_PAYLOAD: JSON.stringify({
+        command: process.execPath,
+        args: ['-e', 'console.log("CHILD RAN")'],
+        limitMs: 2_000,
+        pollMs: 200,
+      }),
+    },
+  }) as { status: number | null; stdout: string };
+}
+
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'ci-wait-test-'));
   lockPath = join(dir, 'forge-ci.lock');
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe('the wait wrapper on macOS (BL-102)', () => {
+  it('takes over a lock whose holder pid was recycled, instead of waiting the limit', () => {
+    // The record says the holder started long before `ps` says this pid did, so
+    // the run that wrote the lock is gone. Without a macOS probe the start time
+    // read as unknown, "unknown" meant "not recycled", and the job waited the
+    // whole bound while the in-window reader freed the same lock at once.
+    const run = runDarwinWrapper({
+      ...liveLock(),
+      startedAt: Date.parse('Mon Dec  7 09:05:01 2026'),
+    });
+    expect(run.stdout).toContain('CHILD RAN');
+    expect(run.status).toBe(0);
+  });
+
+  it('still waits when the start time `ps` reports matches the record', () => {
+    const run = runDarwinWrapper({ ...liveLock(), startedAt: Date.parse(PS_START_LINE) });
+    expect(run.stdout).toContain('ci-wait refused');
+    expect(run.status).toBe(75);
+  });
+});
 
 describe('isHeavyShellCommand — whole-token match, decided before running', () => {
   it('classifies vitest, tsc, eslint and the npm run gates heavy', () => {

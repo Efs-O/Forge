@@ -78,6 +78,20 @@ function startMs(pid) {
       const ms = Number(out.trim());
       return Number.isFinite(ms) && ms > 0 ? ms : undefined;
     }
+    if (process.platform === 'darwin') {
+      // macOS has no /proc: "ps -o lstart=" prints the start time as a date
+      // line, and nothing at all for a pid that is gone. LC_ALL=C pins the
+      // wording to the English form Date.parse reads (BL-102: with no probe
+      // here a recycled pid held the lock for the whole 45-minute bound).
+      const out = execFileSync('ps', ['-p', String(pid), '-o', 'lstart='], {
+        encoding: 'utf8',
+        timeout: 5000,
+        env: Object.assign({}, process.env, { LC_ALL: 'C' }),
+      });
+      const text = String(out).trim();
+      const started = Date.parse(text);
+      return text !== '' && Number.isFinite(started) && started > 0 ? started : undefined;
+    }
     if (process.platform !== 'darwin') {
       const stat = fs.readFileSync('/proc/' + pid + '/stat', 'utf8');
       const close = stat.lastIndexOf(')');

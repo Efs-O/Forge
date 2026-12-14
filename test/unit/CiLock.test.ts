@@ -7,6 +7,7 @@ import {
   acquire,
   lockPath,
   MAX_AGE_MS,
+  parseDarwinStartMs,
   readLock,
   release,
   skipReason,
@@ -259,4 +260,30 @@ describe('ci-lock', () => {
     // 5 s default in three full-suite runs on a loaded machine (the same runs
     // pass in isolation in 2 s), so the ceiling is this test's own.
   }, 30_000);
+});
+
+describe('parseDarwinStartMs (the macOS `ps -o lstart=` parse, BL-102)', () => {
+  // These are the bytes `ps -p <pid> -o lstart=` writes under LC_ALL=C, so the
+  // macOS branch of `processStartMs` is pinned on every platform, not only the
+  // one that can run `ps`. Without a probe here a recycled holder pid read as
+  // alive and the lock stayed taken for the whole 45-minute bound.
+  it('reads a full date line, trailing newline included', () => {
+    const ms = parseDarwinStartMs('Sun Dec 13 23:14:15 2026\n');
+    expect(ms).toBe(Date.parse('Sun Dec 13 23:14:15 2026'));
+    expect(ms).toBeGreaterThan(0);
+  });
+
+  it('reads a single-digit day, where ps pads the date with a second space', () => {
+    const ms = parseDarwinStartMs('Mon Dec  7 09:05:01 2026\n');
+    expect(ms).toBe(Date.parse('Mon Dec  7 09:05:01 2026'));
+    expect(ms).toBeGreaterThan(0);
+  });
+
+  it('reports nothing for a gone pid or text that is not a date', () => {
+    expect(parseDarwinStartMs('')).toBeUndefined();
+    expect(parseDarwinStartMs('\n')).toBeUndefined();
+    expect(parseDarwinStartMs('   \n')).toBeUndefined();
+    expect(parseDarwinStartMs('ps: unknown process id\n')).toBeUndefined();
+    expect(parseDarwinStartMs('not a date at all')).toBeUndefined();
+  });
 });

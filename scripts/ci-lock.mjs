@@ -45,9 +45,22 @@ export function pidAlive(pid) {
   }
 }
 
+/** The epoch ms of a `ps -o lstart=` line, or undefined when there is nothing to
+ *  read. `ps` prints local time and `Date.parse` reads a bare date line as local
+ *  time, so the two agree on any machine. Exported because the parse, not the
+ *  spawn, is where a wrong answer would hide, and a Windows or Linux test can
+ *  hand it the exact bytes `ps` writes. */
+export function parseDarwinStartMs(output) {
+  const text = String(output).trim();
+  const ms = Date.parse(text);
+  return text !== '' && Number.isFinite(ms) && ms > 0 ? ms : undefined;
+}
+
 /** The OS start time (epoch ms) of `pid`, or undefined when it cannot be read.
- *  Windows asks PowerShell, Linux reads /proc; macOS has no cheap answer and
- *  reports undefined, which callers treat as "unprovable death" (kept alive). */
+ *  Windows asks PowerShell, Linux reads /proc, macOS asks `ps -o lstart=`
+ *  (BL-102: with no probe here a recycled pid held the lock for the whole
+ *  45-minute bound). Any other platform reports undefined, which callers treat
+ *  as "unprovable death" (kept alive). */
 export function processStartMs(pid) {
   if (!pidAlive(pid)) return undefined;
   try {
@@ -71,6 +84,17 @@ export function processStartMs(pid) {
       );
       const ms = Number(out.trim());
       return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+    }
+    if (process.platform === 'darwin') {
+      // `ps` prints the start time as a date line and nothing at all for a pid
+      // that is gone. LC_ALL=C pins the wording to the English form the parse
+      // reads, so the probe does not depend on the machine's locale.
+      const out = execFileSync('ps', ['-p', String(pid), '-o', 'lstart='], {
+        timeout: 5_000,
+        encoding: 'utf8',
+        env: { ...process.env, LC_ALL: 'C' },
+      });
+      return parseDarwinStartMs(out);
     }
     if (process.platform !== 'linux') return undefined;
     const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
