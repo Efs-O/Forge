@@ -48,8 +48,10 @@ python <skill folder>/scripts/office_patch.py "<file.docx>" --replace "27/7" "24
 `--dry` prints what would change. Patching **flattens that paragraph's run formatting**
 into the first run's font: fine for a one-line notice, wrong for a styled document. The
 script refuses while Word holds the document open (its `~$name.docx` owner file sits next
-to it). Then **re-read the file** with `office_dump.py` — a save you did not re-read is
-not a save.
+to it), and refuses a `word/document.xml` that is not well-formed XML — the dumper reads
+such a file leniently, but the patcher would write a `.docx` Word cannot open; repair it
+in Word (open + save) first. Then **re-read the file** with `office_dump.py` — a save you
+did not re-read is not a save.
 
 ### Find and Replace through the screen
 

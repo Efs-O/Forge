@@ -7,11 +7,20 @@ This matches on a paragraph's joined text and rewrites it, which FLATTENS that
 paragraph's run formatting into the first run's font — fine for a one-line notice,
 wrong for a styled document (use the app's Find and Replace there).
 
-Refuses while Word holds the document open (a ~$name.docx lock file sits next to it).
+Refuses while Word holds the document open (a ~$name.docx lock file sits next to it),
+and refuses a word/document.xml that is not well-formed XML: the dumper may read such
+a file leniently, but writing XML that was parsed with namespaces stripped, or rebuilt
+from a regex scan, produces a .docx Word cannot open. Both scripts share the dumper's
+detector (office_dump.parse_part), so they never disagree about the same bytes.
 Always re-read the result with office_dump.py.
 """
 
 import sys
+
+# The shipped skill folder must stay free of __pycache__ (the package gate
+# refuses it), and importing the dumper below would otherwise write one.
+sys.dont_write_bytecode = True
+
 import os
 import re
 import shutil
@@ -19,9 +28,16 @@ import zipfile
 import tempfile
 from xml.etree import ElementTree as ET
 
+from office_dump import parse_part
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+NOT_WELL_FORMED = (
+    "word/document.xml is not well-formed XML (%s); the patcher writes only "
+    "well-formed parts — repair it in Word (open + save) or patch a copy saved by Word"
+)
 
 
 def register_namespaces(xml_bytes):
@@ -132,7 +148,18 @@ def main():
         ]
     raw = dict((n, b) for n, b, _, _ in items)["word/document.xml"]
     register_namespaces(raw)
-    root = ET.fromstring(raw)
+    # The dumper's own detector, so the two scripts name the same fallback class
+    # for the same bytes. A lenient read is safe to dump; it is NOT safe to write:
+    # namespaces-stripped XML or a regex rebuild makes a .docx Word cannot open,
+    # silently. So any fallback the dumper would take, the patcher refuses here.
+    try:
+        root, note = parse_part(raw)
+    except ET.ParseError as exc:
+        print(NOT_WELL_FORMED % exc)
+        return 1
+    if note:
+        print(NOT_WELL_FORMED % note)
+        return 1
     changed, chars = patch_paragraphs(root, pairs)
     print("paragraphs changed: %d  (net %d characters)" % (changed, chars))
     if changed == 0:
@@ -162,4 +189,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as exc:  # one honest line, never a traceback, out of main
+        print("FAILED: %r" % (exc,))
+        sys.exit(1)
