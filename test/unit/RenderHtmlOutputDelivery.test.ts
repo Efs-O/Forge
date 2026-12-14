@@ -295,6 +295,32 @@ describe('render_html_to_image output and delivery', () => {
     expect(result).not.toContain(`${STAMP}-poster.png`);
   });
 
+  it('writes an upper-case .PNG request as .png, so the -2 suffix stays coherent', async () => {
+    renderFake.png = pngWith(1024, 768, 1_000);
+    const { tool } = rig();
+    const result = await tool.handler(
+      { html: '<title>Poster</title>', output: 'out/Poster.PNG' },
+      context(),
+    );
+    // The claim builds candidates from `base` + `.png`; keeping the caller's case
+    // here would have handed a second render `Poster.PNG-2.png`.
+    expect(fsSync.existsSync(path.join(root, 'out', 'Poster.png'))).toBe(true);
+    expect(result).toContain('out/Poster.png (PNG, ');
+  });
+
+  it('shows an absolute output workspace-relative, like every other media tool shows its file', async () => {
+    renderFake.png = pngWith(1024, 768, 1_000);
+    const { tool } = rig();
+    const absolute = path.join(root, 'out', 'abs.png').replace(/\\/g, '/');
+    const result = await tool.handler(
+      { html: '<title>Poster</title>', output: absolute },
+      context(),
+    );
+    expect(fsSync.existsSync(path.join(root, 'out', 'abs.png'))).toBe(true);
+    expect(result).toContain('out/abs.png (PNG, ');
+    expect(result).not.toContain(absolute);
+  });
+
   it('refuses an output that is not a .png path', async () => {
     const { tool } = rig();
     await expect(

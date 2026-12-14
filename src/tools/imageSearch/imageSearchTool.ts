@@ -208,6 +208,9 @@ function thumbnailDeliverySummary(
   folder: string,
 ): string[] {
   const summary: string[] = [];
+  // The no-remote-chat sentence already names the folder and says to name it to
+  // the user, so the `unsent` line below would have said the same thing twice.
+  let folderAlreadyNamed = false;
   if (queued && chats) {
     summary.push(`Sent ${queued} thumbnail(s) to ${chats} remote chat(s).`);
   } else if (granted === 0) {
@@ -215,10 +218,15 @@ function thumbnailDeliverySummary(
       "No thumbnails were queued to a phone: this turn's file-delivery limit is already spent.",
     );
   } else {
-    summary.push(noRemoteChatDeliveryText(`${savedCount} thumbnail(s)`, folder));
+    summary.push(
+      noRemoteChatDeliveryText(`${savedCount} thumbnail${savedCount === 1 ? '' : 's'}`, folder, {
+        plural: savedCount !== 1,
+      }),
+    );
+    folderAlreadyNamed = true;
   }
   const unsent = savedCount - queued;
-  if (unsent) {
+  if (unsent && !folderAlreadyNamed) {
     summary.push(
       `${unsent} of ${savedCount} thumbnail(s) were not queued to a phone${stopped ? ` — ${stopped}` : ''}. ` +
         `All ${savedCount} are saved under ${folder}; name that folder to the user instead of sending them.`,

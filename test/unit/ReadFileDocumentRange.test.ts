@@ -135,6 +135,33 @@ describe('read_file document ranges', () => {
     );
   });
 
+  // Two different mistakes reach the refusal, so it must not call a reversed
+  // range a sheet name: "0" and "4-2" are numbers, they just do not form a range.
+  it('names the real fault when the numbers do not make an increasing range', async () => {
+    const target = path.join(dir, 'book.xlsx');
+    fs.writeFileSync(target, 'PK stub');
+    const fake = fakeReader('--- sheet Sales ---\n12');
+    for (const pages of ['0', '4-2']) {
+      await expect(
+        makeReadFileTool({ readDocument: fake.readDocument }).handler(
+          { file_path: target, pages },
+          { signal } as never,
+        ),
+      ).rejects.toThrow(/pages must be 1-based and increasing/);
+    }
+  });
+
+  it('accepts a range the model wrapped in spaces', async () => {
+    const target = path.join(dir, 'deck-spaces.pptx');
+    fs.writeFileSync(target, 'PK stub');
+    const fake = fakeReader('--- slide 1 ---\nfirst\n--- slide 2 ---\nsecond');
+    await makeReadFileTool({ readDocument: fake.readDocument }).handler(
+      { file_path: target, pages: ' 2 ' },
+      { signal } as never,
+    );
+    expect(fake.asked).toEqual([{ pages: { first: 2, last: 2 } }]);
+  });
+
   // The cause, not just the safety net: an agent reads the schema before it
   // guesses, so the description has to rule a name out in words.
   it('says in the schema that pages is numeric', () => {

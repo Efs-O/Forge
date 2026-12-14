@@ -9,6 +9,7 @@ import { codePointLength } from '../util/codePoints';
 import { fileDeliveryRefusal, inspectFileForDelivery } from '../util/fileDeliveryValidation';
 import { isPathInside } from '../util/pathContainment';
 import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
+import { displayPath } from './displayPath';
 import { noRemoteChatDeliveryText } from './noRemoteChatText';
 import { matchesSecretPattern, secretPathAllowListFor, secretPatternsFor } from './secretPaths';
 import { screenshotRoot } from './screenshots';
@@ -27,6 +28,28 @@ const OUTSIDE_REFUSAL =
   "conversation's screenshot directory. To send a file from elsewhere, copy it into the " +
   'workspace first (for example with the shell tool) and send the copy, or ask the user to add ' +
   'its folder to extra_file_roots.';
+
+/**
+ * The path to show the user. Inside the workspace this is the same
+ * workspace-relative form every other media tool prints; outside it (an
+ * `extra_file_roots` folder, a screenshot) the absolute path stays absolute,
+ * because `displayPath` would turn it into `../../..` and lose the folder.
+ */
+async function pathForUser(absolute: string): Promise<string> {
+  const root = defaultWorkspaceRoot();
+  if (!root) return absolute;
+  let realRoot = root;
+  try {
+    // The workspace folder can be spelled as an 8.3 short path while the path
+    // resolution above already realpath'd the target, and `isPathInside` would
+    // then call a file that is in the workspace outside it. `fs/promises`
+    // `realpath` expands the short form; `fs.realpathSync` keeps it.
+    realRoot = await fs.realpath(root);
+  } catch {
+    // The folder is gone or unreadable: show the path as it came in.
+  }
+  return isPathInside(realRoot, absolute) ? displayPath(absolute, realRoot) : absolute;
+}
 
 export interface SendFileDeps {
   notifications: UserNotificationService;
@@ -264,7 +287,7 @@ async function runSendFile(
   });
   if (result.kind === 'refused') return result.reason;
   if (result.chats === 0) {
-    return noRemoteChatDeliveryText(path.basename(absolute), absolute);
+    return noRemoteChatDeliveryText(path.basename(absolute), await pathForUser(absolute));
   }
   return `Queued ${path.basename(absolute)} for ${result.chats} remote chat(s).`;
 }

@@ -312,6 +312,7 @@ describe('thumbnails', () => {
       },
     ]);
     expect(result).toContain('No remote chat is watching this turn');
+    expect(result).toContain('It is still on disk at .forge/image-search/');
   });
 
   it('skips thumbnails when configured to 0 or no workspace is open', async () => {

@@ -6,6 +6,7 @@ import type { ForgeConfig } from '../config/types';
 import { hostApprovedForChat } from './fetchHostApprovals';
 import { agentWriteOptions, writeFileAtomic } from '../util/atomicWrite';
 import { RENDERED_IMAGE_PREFIX } from './toolResultView';
+import { displayPath } from './displayPath';
 import { noRemoteChatDeliveryText } from './noRemoteChatText';
 import type { UserNotificationService } from '../sidebar/UserNotificationService';
 import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
@@ -90,19 +91,17 @@ const RENDER_HTML_TO_IMAGE_DEFINITION: RegisteredTool['definition'] = {
         html: {
           type: 'string',
           description:
-            'Inline HTML — a full document or a fragment. Image mode only. Provide exactly one of html or path.',
+            'Inline HTML — a full document or a fragment. Image mode only.',
         },
         path: {
           type: 'string',
           description:
-            'Workspace-relative file to render or check (resolves against the workspace root). shader_check accepts .wgsl, .glsl, .vert, .frag, .js, .mjs, .ts, or .html. Provide exactly one of html or path; preview and shader_check require path. Relative preview assets (./tex.png) do not load.',
+            'Workspace-relative file to render or check. shader_check accepts .wgsl, .glsl, .vert, .frag, .js, .mjs, .ts, or .html. Required for preview and shader_check. Relative preview assets (./tex.png) do not load.',
         },
         output: {
           type: 'string',
           description:
-            'Image mode only. Where to save the PNG — a workspace-relative or absolute path ' +
-            'inside the workspace ending in .png. Omit it and the file goes to the configured ' +
-            'image output folder with a timestamped name.',
+            'Image mode only: workspace path ending in .png. Default: the image output folder, timestamped.',
         },
         width: {
           type: 'integer',
@@ -259,6 +258,30 @@ interface RenderInputPlan {
   base: string;
 }
 
+/**
+ * F-07: the caller's own output path. The extension is matched
+ * case-insensitively and written lower-case, because the exclusive claim builds
+ * its candidates from `base` + `.png`: a caller who asked for `card.PNG` would
+ * otherwise be handed `card.PNG-2.png` for the second render.
+ */
+function resolveRequestedOutput(requested: unknown): { outputPosixDir: string; base: string } {
+  if (typeof requested !== 'string' || requested.trim() === '') {
+    throw new Error('render_html_to_image: "output" must be a path ending in .png, or omitted.');
+  }
+  const cleaned = requested.trim().replace(/\\/g, '/');
+  if (!/\.png$/iu.test(cleaned)) {
+    throw new Error(
+      `render_html_to_image: "output" must end in .png (got ${JSON.stringify(requested)}).`,
+    );
+  }
+  const normalized = `${cleaned.slice(0, -'.png'.length)}.png`;
+  const dir = path.posix.dirname(normalized);
+  return {
+    outputPosixDir: dir === '.' ? '' : dir,
+    base: path.posix.basename(normalized, '.png'),
+  };
+}
+
 async function prepareRenderInput(
   deps: RenderHtmlDeps,
   args: Record<string, unknown>,
@@ -316,19 +339,8 @@ async function prepareRenderInput(
   let base: string;
   let target: string;
   if (requested !== undefined) {
-    if (typeof requested !== 'string' || requested.trim() === '') {
-      throw new Error('render_html_to_image: "output" must be a path ending in .png, or omitted.');
-    }
-    const cleaned = requested.trim().replace(/\\/g, '/');
-    if (!/\.png$/iu.test(cleaned)) {
-      throw new Error(
-        `render_html_to_image: "output" must end in .png (got ${JSON.stringify(requested)}).`,
-      );
-    }
-    const dir = path.posix.dirname(cleaned);
-    outputPosixDir = dir === '.' ? '' : dir;
-    base = path.posix.basename(cleaned, '.png');
-    target = cleaned;
+    ({ outputPosixDir, base } = resolveRequestedOutput(requested));
+    target = path.posix.join(outputPosixDir, `${base}.png`);
   } else {
     const outputDir = deps.getConfig?.().image_generation?.output_dir ?? DEFAULT_IMAGE_OUTPUT_DIR;
     base = `${stamp((deps.now ?? (() => new Date()))())}-${slugFor(html)}`;
@@ -336,7 +348,10 @@ async function prepareRenderInput(
     target = path.posix.join(outputPosixDir, `${base}.png`);
   }
   const wanted = await resolveRealWorkspacePath(target, undefined, { allowMissing: true });
-  return { html, width, height, fullPage, outputPosixDir, wanted, base };
+  // A caller-supplied absolute `output` is shown workspace-relative, the way every other
+  // media tool shows its file; the default case keeps printing the configured folder name.
+  const shownDir = requested === undefined ? outputPosixDir : displayPath(path.dirname(wanted));
+  return { html, width, height, fullPage, outputPosixDir: shownDir, wanted, base };
 }
 
 function formatRenderResult(
@@ -352,12 +367,11 @@ function formatRenderResult(
   if (reached.kind === 'refused') return `${head}\n${reached.reason}`;
   return reached.chats > 0
     ? `${head} Queued for ${reached.chats} remote chat(s).`
-    : `${head} ${noRemoteChatDeliveryText(
-        'the PNG',
-        workspacePath,
-        'send_file cannot send it either. You have not seen it: view_image shows it to you, ' +
+    : `${head} ${noRemoteChatDeliveryText('the PNG', workspacePath, {
+        detail:
+          'send_file cannot send it either. You have not seen it: view_image shows it to you, ' +
           'and for scripts or animation, mode "preview" with frames shows it running.',
-      )}`;
+      })}`;
 }
 
 async function runRender(

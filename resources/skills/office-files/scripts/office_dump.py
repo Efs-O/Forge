@@ -18,6 +18,7 @@ means "the text is not in there", not "this parser is stricter than that one".
 
 import sys
 import glob
+import html
 import re
 import zipfile
 import unicodedata
@@ -33,6 +34,16 @@ OLD_KIND = {".doc", ".xls", ".ppt"}
 # what the local-name lookups below then read.
 NS_DECL = re.compile(r"""\sxmlns(?::[\w.-]+)?\s*=\s*("[^"]*"|'[^']*')""")
 PREFIXED = re.compile(r"(</?|[\s=\"'])([\w.-]+):(?=[\w.-])")
+# Markup, so `PREFIXED` can be applied inside tags only. Run over the whole
+# document it also ate text content: " 10:30" became " 30", " Note:x" became
+# " x", " ID:7" became " 7" — output that looked normal and was wrong.
+MARKUP = re.compile(r"<[^>]*>", re.S)
+
+
+def strip_prefixes(text):
+    """Drop namespace declarations and `prefix:` on tags and attributes, leaving
+    the text between the tags untouched."""
+    return MARKUP.sub(lambda m: PREFIXED.sub(r"\1", m.group(0)), NS_DECL.sub("", text))
 # The last resort, and the same one `src/documents/zipXml.ts` uses: the contents
 # of every `<...:t>` element, in document order. The local name has to be pinned
 # to exactly `t` after an optional `prefix:` — a looser class also matches
@@ -64,7 +75,7 @@ def parse_part(xml):
     except ET.ParseError as strict:
         text = xml.decode("utf-8", "replace")
         try:
-            return ET.fromstring(PREFIXED.sub(r"\1", NS_DECL.sub("", text))), (
+            return ET.fromstring(strip_prefixes(text)), (
                 "namespaces were not usable (%s); read by local name" % strict
             )
         except ET.ParseError:
@@ -102,7 +113,10 @@ def dump_docx(path):
         # which is what the extension's reader does, and say so.
         print("LENIENT: not well-formed XML (%s); text pulled out by regex scan" % exc)
         for i, raw in enumerate(TEXT_ELEMENT.findall(xml.decode("utf-8", "replace"))):
-            joined = raw.strip()
+            # A regex scan does not decode entities the way a real parser does, and
+            # `zipXml.ts` decodes them, so this has to as well or the two readers
+            # disagree on exactly the files where the fallback runs.
+            joined = html.unescape(raw).strip()
             if joined:
                 print("TEXT %d %r" % (i, joined))
                 non_ascii(joined)
@@ -133,8 +147,9 @@ def dump_pptx(path):
             except ET.ParseError as exc:
                 print("  LENIENT: not well-formed XML (%s); text pulled out by regex scan" % exc)
                 for raw in TEXT_ELEMENT.findall(xml.decode("utf-8", "replace")):
-                    if raw.strip():
-                        print("  %r" % (raw.strip(),))
+                    value = html.unescape(raw).strip()
+                    if value:
+                        print("  %r" % (value,))
                 continue
             if note:
                 print("  LENIENT: " + note)
@@ -153,7 +168,10 @@ def dump_xlsx(path):
                 root, note = parse_part(xml)
             except ET.ParseError as exc:
                 print("LENIENT: workbook.xml is not well-formed (%s); sheet names pulled by regex" % exc)
-                found = [m[1] or m[2] for m in SHEET_NAME.findall(xml.decode("utf-8", "replace"))]
+                found = [
+                    html.unescape(m[1] or m[2] or "")
+                    for m in SHEET_NAME.findall(xml.decode("utf-8", "replace"))
+                ]
                 print("SHEETS: " + ", ".join(found) if found else "SHEETS: (none found)")
                 root, note = None, None
             if root is not None:
@@ -167,8 +185,9 @@ def dump_xlsx(path):
             except ET.ParseError as exc:
                 print("LENIENT: sharedStrings.xml is not well-formed (%s); strings pulled by regex" % exc)
                 for i, raw in enumerate(TEXT_ELEMENT.findall(xml.decode("utf-8", "replace"))):
-                    print("STRING %d %r" % (i, raw))
-                    non_ascii(raw)
+                    value = html.unescape(raw)
+                    print("STRING %d %r" % (i, value))
+                    non_ascii(value)
                 root, note = None, None
             if root is not None:
                 if note:

@@ -237,7 +237,10 @@ describe('generate_image', () => {
       vi.fn(async () => ({ bytes: PNG, mime: 'image/png' })),
     );
     const result = await tool.handler({ prompt: 'x' }, noSnapshot);
+    // The point of the shared wording is the path: without it the model has
+    // nothing to hand the user, which is what F-04 was about.
     expect(result).toContain('No remote chat is watching this turn');
+    expect(result).toMatch(/It is still on disk at \S*generated-images\/\S+\.png/);
   });
 
   it('reports that a cloud backend ignored a supplied seed', async () => {

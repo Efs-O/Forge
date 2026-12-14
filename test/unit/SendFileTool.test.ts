@@ -447,8 +447,22 @@ describe('send_file', () => {
       'No remote chat is watching this turn, so report.md was not queued to a phone.',
     );
     // The whole point of the shared wording: the refusal leaves a path the model
-    // can name to the user instead of an empty sentence.
-    expect(result).toMatch(/It is still on disk at .+report\.md —/u);
+    // can name to the user instead of an empty sentence — and it is the same
+    // workspace-relative form the rest of the tool prints.
+    expect(result).toContain('It is still on disk at report.md — give the user that path');
+  });
+
+  it('keeps the absolute path for a file outside the workspace', async () => {
+    // A screenshot lives outside the workspace folder, so `displayPath` would
+    // have turned it into `../../../…` and lost the folder it is in.
+    const shot = await screenshotPath('conv-a', 'shot.png');
+    const { tool } = makeTool(vi.fn(async () => ({ kind: 'queued' as const, chats: 0 })));
+    const result = await tool.handler({ path: shot }, context('conv-a'));
+    // Absolute, drive letter and all, naming the screenshot folder — not the
+    // `../../../…` a relative form would have produced.
+    expect(result).toMatch(
+      /It is still on disk at [A-Z]:\\.+screenshots\\conv-a\\shot\.png — give the user that path/u,
+    );
   });
 
   it('passes captions through and sends an empty caption when omitted', async () => {

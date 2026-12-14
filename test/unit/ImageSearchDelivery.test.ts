@@ -228,6 +228,12 @@ describe('image_search thumbnail delivery budget', () => {
     const result = String(await h.run());
     expect(h.sinkCalls()).toBe(4);
     expect(result).toContain('No remote chat is watching this turn');
+    // Plural subject takes "were", and the folder has to be named — the two
+    // halves of F-04. The `unsent` line used to repeat the folder right after.
+    expect(result).toContain('4 thumbnails were not queued to a phone');
+    expect(result).toContain('It is still on disk at .forge/image-search/');
+    expect(result).not.toContain('saved under');
+    expect(result.match(/still on disk at/g)).toHaveLength(1);
     expect(result).not.toContain('Sent ');
     // The grant is still spent: an unwatched search must not farm slots.
     expect(h.remaining()).toBe(FILE_DELIVERY_TURN_LIMIT - 4);

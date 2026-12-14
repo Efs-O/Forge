@@ -6,8 +6,8 @@
  * sheets for the very same files, because it parsed strictly and the reader does
  * not. These cases run the real script against the real fixtures.
  *
- * CI has no Python (no workflow installs it), so the whole block skips on a
- * runner without one — and says so, rather than quietly passing.
+ * GitHub's runner images ship Python 3, so this runs in CI; it skips, and says
+ * so, only on a machine that has no Python at all.
  */
 import { spawnSync } from 'child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
@@ -43,6 +43,25 @@ describe.skipIf(!python)('the office-files dumper agrees with read_file (F-06)',
       `office_dump.py failed:\n${result.stdout}\n${result.stderr}`,
     ).toMatchObject({ status: 0, stderr: '' });
     return result.stdout;
+  }
+
+  /** Pack one XML part into a real .docx with python's zipfile, so each case is bytes. */
+  function packDocx(tempDir: string, name: string, xml: string): string {
+    const docx = join(tempDir, name);
+    const source = join(tempDir, `${name}.xml`);
+    writeFileSync(source, xml, 'utf8');
+    const pack = spawnSync(
+      python as string,
+      [
+        '-c',
+        'import sys,zipfile;zipfile.ZipFile(sys.argv[1],"w").writestr("word/document.xml",open(sys.argv[2],"rb").read())',
+        docx,
+        source,
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(pack.status, pack.stderr).toBe(0);
+    return docx;
   }
 
   it('pulls the text out of the malformed-docx fixture instead of a ParseError', () => {
@@ -105,6 +124,45 @@ describe.skipIf(!python)('the office-files dumper agrees with read_file (F-06)',
       expect(out).toContain("PARA 0 runs=1 'Quarterly Report'");
       expect(out).toContain("PARA 1 runs=2 'Revenue grew this year'");
       expect(out).toContain("as runs: ['Revenue grew', ' this year']");
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves colons in the text alone while it strips namespace prefixes', () => {
+    // The prefix strip used to run over the whole part, so a lenient read turned
+    // " 10:30" into " 30" and " ID:7" into " 7": text that looked normal and was
+    // wrong. It now runs inside markup only.
+    const tempDir = mkdtempSync(join(tmpdir(), 'forge-office-dump-'));
+    try {
+      // `w:` prefixes with no declaration, so the strict parse fails and the strip runs.
+      const docx = packDocx(
+        tempDir,
+        'prefixes.docx',
+        '<w:document><w:body><w:p><w:r><w:t>Meeting 10:30 and ID:7 and Note:x</w:t></w:r></w:p>' +
+          '</w:body></w:document>',
+      );
+      const out = run(docx);
+      expect(out).toContain('LENIENT');
+      expect(out).toContain("'Meeting 10:30 and ID:7 and Note:x'");
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('decodes entities in the regex fallback, the way zipXml.ts does', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'forge-office-dump-'));
+    try {
+      // No closing tags at all, so nothing parses and only the regex scan reads it.
+      const docx = packDocx(
+        tempDir,
+        'entities.docx',
+        '<w:document xmlns:w="x"><w:body><w:p><w:r><w:t>R&amp;D &#x3A9; cost</w:t></w:r></w:p>',
+      );
+      const out = run(docx);
+      expect(out).toContain('LENIENT');
+      expect(out).toContain("'R&D Ω cost'");
+      expect(out).not.toContain('&amp;');
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }

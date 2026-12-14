@@ -19,15 +19,23 @@ describe('the shared no-remote-chat wording (F-13, F-14)', () => {
       'No remote chat is watching this turn, so report.md was not queued to a phone. ' +
         'It is still on disk at /work/report.md — give the user that path instead of sending it.',
     );
-    const withDetail = noRemoteChatDeliveryText(
-      'the PNG',
-      'generated-images/card.png',
-      'view_image shows it to you.',
-    );
+    const withDetail = noRemoteChatDeliveryText('the PNG', 'generated-images/card.png', {
+      detail: 'view_image shows it to you.',
+    });
     expect(withDetail).toBe(
       'No remote chat is watching this turn, so the PNG was not queued to a phone. ' +
         'It is still on disk at generated-images/card.png — give the user that path instead of ' +
         'sending it. view_image shows it to you.',
+    );
+  });
+
+  it('says "were" for a plural subject, so "3 thumbnails was" never ships', () => {
+    expect(
+      noRemoteChatDeliveryText('3 thumbnails', '.forge/image-search/0', { plural: true }),
+    ).toBe(
+      'No remote chat is watching this turn, so 3 thumbnails were not queued to a phone. ' +
+        'It is still on disk at .forge/image-search/0 — give the user that path instead of ' +
+        'sending it.',
     );
   });
 

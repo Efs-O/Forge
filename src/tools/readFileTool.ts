@@ -120,9 +120,9 @@ export function makeReadFileTool(deps: ReadFileDeps = {}): RegisteredTool {
             pages: {
               type: 'string',
               description:
-                'PDF, PPTX or XLSX only: a 1-based numeric page, slide or sheet index or range ' +
-                'such as "2" or "2-4" — never a sheet name. offset and limit then count lines of ' +
-                'the text that range extracts. Refused for any other file, including DOCX.',
+                'PDF, PPTX or XLSX only: 1-based numbers such as "2" or "2-4", never a sheet ' +
+                'name. offset and limit count lines of that text. Refused for other files, DOCX ' +
+                'included.',
             },
           },
           required: ['file_path'],

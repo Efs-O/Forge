@@ -149,18 +149,25 @@ function binaryRefusal(bytes: Buffer, requestedPath: string, extension: string):
 
 /** Parse the `pages` argument before the read, so the reader can act on it. */
 function parsePageRange(pages: string): PdfPageRange {
-  const match = pages.match(/^(\d+)(?:-(\d+))?$/);
+  const trimmed = pages.trim();
+  const match = trimmed.match(/^(\d+)(?:-(\d+))?$/);
   const first = match ? Number(match[1]) : Number.NaN;
   const last = match?.[2] ? Number(match[2]) : first;
-  if (!Number.isInteger(first) || first < 1 || !Number.isInteger(last) || last < first)
+  if (!match || !Number.isInteger(first) || first < 1 || !Number.isInteger(last) || last < first) {
     // F-05: the old wording said "sheet range" and still refused a sheet *name*,
     // which is the first thing an agent tries after reading `--- sheet Sales ---`
-    // out of the previous call. Say the value has to be a number, quote what was
-    // handed in, and show the form that works.
+    // out of the previous call. Two different mistakes reach this line, so name
+    // the one that happened: a value that is not numbers at all, and numbers that
+    // do not make an increasing 1-based range ("0", "4-2").
     throw new Error(
-      `read_file: pages must be 1-based numbers such as "2" or "2-4"; a page, slide or sheet ` +
-        `name is not accepted (got ${JSON.stringify(pages)}).`,
+      match
+        ? `read_file: pages must be 1-based and increasing, first ≤ last, such as "2" or ` +
+            `"2-4" (got ${JSON.stringify(pages)}).`
+        : `read_file: pages must be 1-based numbers such as "2" or "2-4"; a page, slide or ` +
+            `sheet name is not accepted (got ${JSON.stringify(pages)}). For a sheet, count its ` +
+            `"--- sheet … ---" header from the top of the previous result and send that number.`,
     );
+  }
   return { first, last };
 }
 
