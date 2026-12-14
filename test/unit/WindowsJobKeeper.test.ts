@@ -553,7 +553,9 @@ describe.skipIf(process.platform !== 'win32')('a background execution', () => {
 
 /** The token the module gave this pid, recovered from the recorded `job` line. */
 async function tokenFor(pid: number): Promise<string> {
-  const line = await waitForLine(new RegExp(`^job \\d+ ${String(pid)}$`, 'u'));
+  // The first line of a test waits for a cold keeper process start, which a
+  // loaded full CI can push past the 5 s default; the tests themselves allow 20 s.
+  const line = await waitForLine(new RegExp(`^job \\d+ ${String(pid)}$`, 'u'), 15_000);
   return line.split(' ')[1]!;
 }
 
