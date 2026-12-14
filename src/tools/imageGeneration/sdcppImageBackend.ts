@@ -8,6 +8,7 @@ import { alternativeText, describeHttpFailure } from './sdcppErrors';
 import { assertVramAvailable } from './sdcppVramGate';
 import { z } from 'zod';
 import { readResponseJson } from '../../util/jsonInput';
+import { parseExternalValue } from '../toolErrorText';
 
 /**
  * The `size` argument: Qwen-Image's native training resolutions (about 1.7 MP). Owned here so the tool's enum and
@@ -130,7 +131,11 @@ export async function generateSdcppImage(request: SdcppImageRequest): Promise<Sd
             await describeHttpFailure(backend, response, request.alternatives, '/sdapi/v1/txt2img'),
           );
         }
-        return txt2ImgResponseSchema.parse(await readResponseJson(response));
+        return parseExternalValue(
+          txt2ImgResponseSchema,
+          await readResponseJson(response),
+          'the image server txt2img response',
+        );
       },
       {
         beforeSpawn: () =>

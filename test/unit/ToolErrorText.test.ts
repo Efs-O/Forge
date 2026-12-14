@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { brokenJsonArgumentMismatch, toolErrorText } from '../../src/tools/toolErrorText';
+import {
+  brokenJsonArgumentMismatch,
+  parseExternalValue,
+  toolErrorText,
+} from '../../src/tools/toolErrorText';
 
 describe('toolErrorText enum issues', () => {
   it('names the allowed values and the received value', () => {
@@ -85,5 +89,58 @@ describe('brokenJsonArgumentMismatch', () => {
     ).toBeUndefined();
     // A field that does not expect a container is none of this function's business.
     expect(brokenJsonArgumentMismatch('read_file', 'end_line', 'integer', '[1]')).toBeUndefined();
+  });
+});
+
+/**
+ * F-15, measured 2026-12-14: `generate_image` with `reference_paths` refused with
+ * `generate_image result is missing; the schema wants an object.` while what had
+ * actually failed was a poll body from the image server. Dispatch validates the
+ * arguments and runs the handler under one try, so an internal parse failure was
+ * worded as an argument problem — and pointed at an argument that does not exist,
+ * which is exactly what makes a model resend the same call.
+ */
+describe('an internal parse failure is not an argument failure', () => {
+  const statusSchema = z.object({
+    result: z.object({ images: z.unknown().exactOptional() }),
+  });
+
+  it('names the answer that failed and says the arguments are not the problem', () => {
+    let thrown: unknown;
+    try {
+      parseExternalValue(statusSchema, { result: null }, 'the image server job-status response');
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(z.ZodError);
+    // zod's own wording is allowed to move; the sentence around it is pinned.
+    const detail = (thrown as z.ZodError).issues
+      .map((issue) => `${issue.path.length ? issue.path.join('.') : 'the body'}: ${issue.message}`)
+      .join('; ');
+    expect(toolErrorText('generate_image', thrown, { prompt: 'a fiddler' })).toBe(
+      `Error: generate_image: the image server job-status response did not match the shape ` +
+        `this tool expects (${detail}). This is an answer Forge received, not a problem with ` +
+        `your arguments, so resending them will not help.`,
+    );
+  });
+
+  it('does not claim an argument is missing when the argument does not exist', () => {
+    let thrown: unknown;
+    try {
+      parseExternalValue(statusSchema, { result: null }, 'the image server job-status response');
+    } catch (error) {
+      thrown = error;
+    }
+    expect(toolErrorText('generate_image', thrown, { prompt: 'a fiddler' })).not.toContain(
+      'is missing; the schema wants',
+    );
+  });
+
+  it('still words an unmarked ZodError as the argument refusal it is', () => {
+    const parsed = z.object({ path: z.string() }).safeParse({});
+    if (parsed.success) throw new Error('Expected the missing field to be rejected.');
+    expect(toolErrorText('send_file', parsed.error, {})).toBe(
+      'Error: send_file path is missing; the schema wants a string.',
+    );
   });
 });

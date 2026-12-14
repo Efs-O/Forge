@@ -205,6 +205,8 @@ export function toolErrorText(
   if (!(error instanceof z.ZodError)) {
     return `Error: ${error instanceof Error ? error.message : String(error)}`;
   }
+  const internal = (error as MaybeInternalZodError)[INTERNAL_PARSE];
+  if (internal !== undefined) return internalParseText(name, internal, error.issues);
   return describeToolIssues(name, error.issues, args).join('\n');
 }
 
@@ -221,6 +223,58 @@ export function describeToolIssues(
   if (rest > 0) lines.push(`Error: ${name} has ${rest} more argument problem(s).`);
   if (lines.length > 1) lines.push('Resend the call with these fixed.');
   return lines;
+}
+
+/**
+ * Marks a ZodError raised while parsing something OTHER than the call's own
+ * arguments — a backend response, or a file read back from disk. `dispatch`
+ * validates the arguments and runs the handler under one try, so without this
+ * marker an internal parse failure is worded as "argument `x` is missing" and
+ * the model re-sends the same call. Measured 2026-12-14: `generate_image` with
+ * `reference_paths` failed exactly this way on a poll body carrying
+ * `"result": null`, and the refusal blamed an argument that does not exist.
+ */
+const INTERNAL_PARSE = Symbol.for('forge.tool.internalParse');
+
+interface MaybeInternalZodError extends z.ZodError {
+  [INTERNAL_PARSE]?: string;
+}
+
+/**
+ * Parse a value the tool did NOT author, and label the failure as theirs. Use
+ * this for every response body or on-disk record a handler reads; a plain
+ * `.parse()` there reports a backend problem as an argument problem.
+ */
+export function parseExternalValue<T>(
+  schema: { parse(value: unknown): T },
+  value: unknown,
+  what: string,
+): T {
+  try {
+    return schema.parse(value);
+  } catch (error) {
+    if (error instanceof z.ZodError) (error as MaybeInternalZodError)[INTERNAL_PARSE] = what;
+    throw error;
+  }
+}
+
+/** The issue path as text: `result`, or `the body` for a top-level failure. */
+function issuePathText(path: readonly PropertyKey[]): string {
+  return path.length ? path.map(String).join('.') : 'the body';
+}
+
+function internalParseText(name: string, what: string, issues: readonly ZodIssue[]): string {
+  const detail = issues
+    .slice(0, ISSUES_PER_REFUSAL)
+    .map((issue) => `${issuePathText(issue.path)}: ${issue.message}`)
+    .join('; ');
+  const rest = issues.length - ISSUES_PER_REFUSAL;
+  return (
+    `Error: ${name}: ${what} did not match the shape this tool expects (${detail})` +
+    `${rest > 0 ? `, plus ${rest} more issue(s)` : ''}. ` +
+    `This is an answer Forge received, not a problem with your arguments, so resending ` +
+    `them will not help.`
+  );
 }
 
 /** One issue as the sentence the model can act on. */

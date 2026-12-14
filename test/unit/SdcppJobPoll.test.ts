@@ -162,6 +162,45 @@ describe('the async reference-edit job (A15)', () => {
     expect(fetchImpl.calls).toHaveLength(3); // second poll lands on the completed answer
   });
 
+  /**
+   * F-15, measured 2026-12-14 against sd-server build 929: every poll while the job
+   * is queued or generating carries `"result": null` (and `"error": null`), not an
+   * absent key. `exactOptional()` alone accepts absent but refuses null, so the
+   * FIRST poll threw and no edit ever returned — with a message blaming an argument.
+   */
+  it('keeps polling a real server body that carries "result": null', async () => {
+    const fetchImpl = fetchFor({
+      polls: [
+        {
+          status: 200,
+          body: {
+            completed: null,
+            created: 1797250295,
+            error: null,
+            id: 'job_1',
+            kind: 'img_gen',
+            queue_position: 0,
+            result: null,
+            started: 1797250296,
+            status: 'generating',
+          },
+        },
+        {
+          status: 200,
+          body: {
+            id: 'job_1',
+            status: 'completed',
+            error: null,
+            result: { images: [{ b64_json: PNG.toString('base64'), index: 0 }] },
+          },
+        },
+      ],
+    });
+    const result = await runSdcppImageJob(request({ fetchImpl, pollIntervalMs: 5 }));
+    expect(result.bytes).toEqual(PNG);
+    expect(fetchImpl.calls).toHaveLength(3);
+  });
+
   it('sends ref_images only when references were given', async () => {
     const withRefs = fetchFor({});
     await runSdcppImageJob(request({ fetchImpl: withRefs, pollIntervalMs: 5 }));

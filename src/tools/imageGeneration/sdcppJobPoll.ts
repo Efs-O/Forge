@@ -10,6 +10,7 @@ import { assertVramAvailable } from './sdcppVramGate';
 import { abortableSleep } from '../../util/abortableSleep';
 import { z } from 'zod';
 import { readResponseJson } from '../../util/jsonInput';
+import { parseExternalValue } from '../toolErrorText';
 
 /** Owns the asynchronous `sdcpp/v1/img_gen` reference-conditioned job loop: submit, poll, and fetch. The synchronous endpoints do not provide equivalent reference conditioning. */
 
@@ -24,11 +25,16 @@ export const jobStatusSchema = z.object({
   status: z.string().exactOptional(),
   error: z.string().nullable().exactOptional(),
   queue_position: z.number().exactOptional(),
+  // Measured 2026-12-14 against sd-server build 929 (`.forge/tmp/fix-b-pollcapture-1.log`):
+  // every poll while the job is `queued` or `generating` carries `"result": null`, and only
+  // the completed body carries the object. `exactOptional()` accepts the key being ABSENT,
+  // not null, so the first poll threw — and the throw was worded as a missing argument.
   result: z
     .object({
       images: z.unknown().exactOptional(),
       output_format: z.string().exactOptional(),
     })
+    .nullable()
     .exactOptional(),
 });
 
@@ -93,7 +99,11 @@ async function pollSdcppJobStatus(
     if (!polled.ok) {
       throw new Error(await describeHttpFailure(backend, polled, request.alternatives, pollPath));
     }
-    const status = jobStatusSchema.parse(await readResponseJson(polled));
+    const status = parseExternalValue(
+      jobStatusSchema,
+      await readResponseJson(polled),
+      'the image server job-status response',
+    );
     onStatus(status);
     const state = String(status.status ?? '').toLowerCase();
     if (TERMINAL_FAILURE.has(state)) {
@@ -184,7 +194,11 @@ export async function runSdcppImageJob(request: SdcppImageJobRequest): Promise<S
             await describeHttpFailure(backend, response, request.alternatives, endpoint),
           );
         }
-        const submission = jobSubmissionSchema.parse(await readResponseJson(response));
+        const submission = parseExternalValue(
+          jobSubmissionSchema,
+          await readResponseJson(response),
+          'the image server job-submission response',
+        );
         const pollPath = submission.poll_url;
         jobId = submission.id ?? pollPath ?? 'unknown';
         if (!pollPath) {
