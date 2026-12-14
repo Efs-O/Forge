@@ -1,5 +1,56 @@
 # Forge — Recent Changes
 
+## 0.17.275
+
+**Fixed.** Reading a PDF. Every `.pdf` read answered `PDF parse error: DOMMatrix is not
+defined`, so PDFs were unreadable in the installed extension while every test passed. The
+bundle inlines the legacy pdf.js build, and that build finds `DOMMatrix` only through a
+Node polyfill that needs a real `import.meta.url` — the bundler replaces it with `{}`.
+Forge now supplies a pure-JS `DOMMatrix` and installs it on the global scope **for the
+duration of one read only**, putting back exactly what was there afterwards, so other
+extensions in the same host keep their own feature detection and are never handed a
+partial one. The worker that build asks for is now shipped beside the bundle. A new gate
+catches the class of bug rather than just this instance: the document reader is bundled
+with the build's own options and reads the sample PDFs through plain node, once per CI
+pass and again in the publish workflow.
+
+**Fixed.** Editing an image. `generate_image` with `reference_paths` answered
+`generate_image result is missing; the schema wants an object` and wrote no file. The
+backend answers `null` for a job field the result shape did not allow; `null` is now
+accepted in every one of those fields.
+
+**Fixed.** An internal error no longer blames your arguments. A parse error raised inside
+a tool was worded as "argument is missing", which sent you off re-typing an argument that
+was fine. The real failure now reaches the chat, and a render that made a partial result
+says what survived and how to reuse it.
+
+**Fixed.** Media renders report what they did. A finished clip or track now says whether
+its file reached a chat, how many, or that no chat was watching and where the file sits on
+disk. An unattended run, which used to say nothing at all, now names the path. A
+run-notes write that fails is reported as that, not as a failed delivery.
+
+**Fixed.** Memory refusals. The guard now runs after the tool has tried to free the card,
+and says what it freed. It no longer offers to stop the model that is running this very
+chat. The free figure says it is as of that read. A source still whose shape differs from
+the clip warns and names both sizes instead of reframing silently.
+
+**Fixed.** A refused render no longer leaves an empty run folder behind. When the still
+was already made, the folder is kept and the refusal names the still, so a later call can
+reuse it instead of rendering again.
+
+**Fixed.** Documents and file paths. `send_file` with nothing watching now names the
+file's path, and shows a workspace file as a workspace path rather than a raw absolute
+one. `read_file` says the `pages` values are numeric and never a sheet name, and quotes
+the value it was given. The office-files dumper and `read_file` now agree on the same
+bytes: the dumper falls back the same way the reader does, and says which path it took.
+`render_html_to_image` takes `output` (image mode only; the other modes refuse it rather
+than ignore it), claims the path so a taken name gets `-2`, no longer turns `x.PNG` into
+`x.PNG-2.png`, and shows an absolute request as an absolute path.
+
+**Fixed.** The wake line for a rendered clip no longer reads as a check it never ran.
+Every clip carries an audio track, and `no_silence_detected` was being printed as if it
+had verified the track was audible; the line now states what the check actually looks for.
+
 ## 0.17.274
 
 **New.** `git push` now asks you first. A plain push from any chat raises an
