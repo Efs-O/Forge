@@ -583,10 +583,10 @@ named below works wherever Forge runs.
 | Office print, open in Word, printer list | Yes | No | No |
 | Desktop tools: pointer, keyboard, screen | Yes | No | No |
 | Power control: sleep, scheduled wake, power info | Yes | No | No |
-| Image generation, local sd.cpp backends | Yes, NVIDIA GPU | No | No |
+| Image generation, local sd.cpp backends | Yes, NVIDIA GPU | Yes, NVIDIA GPU | No |
 | Image generation, cloud backends | Yes | Yes | Yes |
-| Video and music generation, local engines | Yes, NVIDIA GPU | No | No |
-| Freeing VRAM for media renders | Yes, `nvidia-smi` | No | No |
+| Video and music generation, local engines | Yes, NVIDIA GPU | Yes, NVIDIA GPU | No |
+| Freeing VRAM for media renders | Yes, `nvidia-smi` | Yes, NVIDIA GPU | No |
 | GPU figures in `get_system_status` and Forge Monitor | With `nvidia-smi` | With `nvidia-smi` | With `nvidia-smi` |
 | Voice transcription (whisper.cpp) | Yes, CUDA optional | Yes | Yes |
 
@@ -602,12 +602,12 @@ Why the limited rows are limited:
   everywhere.
 - **Power control** refuses every call on non-Windows (`PowerControl`).
 - **Image generation, local sd.cpp backends**: an sd.cpp server needs
-  Windows process identity (Get-CimInstance) and a `%LOCALAPPDATA%` owner
-  record, and its VRAM guard reads `nvidia-smi`. Cloud image backends need
-  neither.
+  process identity (Get-CimInstance on Windows, `/proc` on Linux) and an
+  owner record (`%LOCALAPPDATA%` on Windows, `~/.local/state` on Linux), and
+  its VRAM guard reads `nvidia-smi`. Cloud image backends need neither.
 - **Video and music generation** run on the same sd.cpp stack plus a media
-  GPU lease, which also needs Windows process identity today; every VRAM
-  read goes through `nvidia-smi`.
+  GPU lease, which uses the same process identity on Windows and Linux;
+  every VRAM read goes through `nvidia-smi`.
 - **GPU figures** come from `nvidia-smi`; with no NVIDIA GPU present the
   status report and Forge Monitor say so once instead of failing. Voice
   transcription runs whisper.cpp on any platform and uses CUDA only when it

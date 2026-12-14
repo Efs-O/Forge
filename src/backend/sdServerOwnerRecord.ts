@@ -106,6 +106,100 @@ export async function deleteSdServerRecord(recordPath: string): Promise<void> {
   }
 }
 
+/** Linux reads of /proc, injected so tests feed text instead of touching the real /proc. */
+interface ProcFs {
+  /** File text, or undefined when the file is gone (the process exited). */
+  readText(file: string): Promise<string | undefined>;
+  /** Link target, or undefined when the link is gone. */
+  readLink(file: string): Promise<string | undefined>;
+}
+
+const realProcFs: ProcFs = {
+  async readText(file) {
+    try {
+      return await fs.readFile(file, 'utf8');
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT') return undefined;
+      throw new Error(`Could not read "${file}": ${errorMessage(error)}`);
+    }
+  },
+  async readLink(file) {
+    try {
+      return await fs.readlink(file);
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT') return undefined;
+      throw new Error(`Could not read link "${file}": ${errorMessage(error)}`);
+    }
+  },
+};
+
+const LINUX_CLOCK_TICKS_PER_SECOND = 100;
+
+/** Start time in epoch ms from `/proc/<pid>/stat` field 22 and the `btime` line of `/proc/stat`. */
+export async function lookupLinuxProcess(
+  pid: number,
+  procFs: ProcFs = realProcFs,
+): Promise<SdProcessIdentity | undefined> {
+  const stat = await procFs.readText(`/proc/${pid}/stat`);
+  if (stat === undefined) return undefined;
+  // The comm field (field 2) is in parentheses and may hold spaces or ')', so
+  // fields are counted from after the LAST ')'. The first field after it is
+  // field 3, so field 22 is index 19.
+  const commEnd = stat.lastIndexOf(')');
+  if (commEnd < 0) throw new Error(`/proc/${pid}/stat has no comm field.`);
+  const ticks = Number(
+    stat
+      .slice(commEnd + 1)
+      .trim()
+      .split(/\s+/)[19],
+  );
+  if (!Number.isSafeInteger(ticks) || ticks < 0) {
+    throw new Error(`/proc/${pid}/stat has no valid starttime field.`);
+  }
+  const procStat = await procFs.readText('/proc/stat');
+  if (procStat === undefined) throw new Error('Could not read /proc/stat for the boot time.');
+  const bootLine = procStat.split('\n').find((line) => line.startsWith('btime '));
+  const bootSeconds = Number(bootLine?.slice('btime '.length));
+  if (bootLine === undefined || !Number.isSafeInteger(bootSeconds) || bootSeconds <= 0) {
+    throw new Error('/proc/stat has no valid btime line.');
+  }
+  const executablePath = await procFs.readLink(`/proc/${pid}/exe`);
+  if (executablePath === undefined) return undefined;
+  return {
+    executablePath,
+    createdAt: bootSeconds * 1000 + (ticks * 1000) / LINUX_CLOCK_TICKS_PER_SECOND,
+  };
+}
+
+/** Process identity (executable path + start time) on Windows (CIM) or Linux (/proc). */
+export async function lookupProcessIdentity(pid: number): Promise<SdProcessIdentity | undefined> {
+  if (process.platform === 'win32') return lookupWindowsProcess(pid);
+  if (process.platform === 'linux') return lookupLinuxProcess(pid);
+  throw new Error(
+    `sdcpp process identity requires Windows (Get-CimInstance) or Linux (/proc); ` +
+      `${process.platform} has neither, so sdcpp backends cannot run here.`,
+  );
+}
+
+/**
+ * Owner-record directory: `%LOCALAPPDATA%\Forge\sdcpp` on Windows, else
+ * `$XDG_STATE_HOME/forge/sdcpp` (a relative XDG_STATE_HOME is ignored, per the
+ * XDG spec) or `<home>/.local/state/forge/sdcpp`.
+ */
+export function sdServerRecordDirectory(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  home: string,
+): string | undefined {
+  if (platform === 'win32') {
+    return env['LOCALAPPDATA'] ? path.join(env['LOCALAPPDATA'], 'Forge', 'sdcpp') : undefined;
+  }
+  const stateHome = env['XDG_STATE_HOME'];
+  const base =
+    stateHome && path.isAbsolute(stateHome) ? stateHome : path.join(home, '.local', 'state');
+  return path.join(base, 'forge', 'sdcpp');
+}
+
 /** Reads Windows process identity from CIM; there is intentionally no wmic fallback. */
 export async function lookupWindowsProcess(pid: number): Promise<SdProcessIdentity | undefined> {
   if (process.platform !== 'win32') {
@@ -144,10 +238,25 @@ export async function lookupWindowsProcess(pid: number): Promise<SdProcessIdenti
   return parsed.data;
 }
 
-export async function terminateWindowsProcessTree(pid: number): Promise<void> {
+/**
+ * Kills a pid the caller has just verified as an orphaned sd-server: `taskkill /T /F`
+ * on Windows, SIGKILL on Linux (sd-server is spawned without `detached`, so it has no
+ * process group of its own to signal).
+ */
+export async function terminateSdProcessTree(pid: number): Promise<void> {
+  if (process.platform === 'linux') {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch (error) {
+      throw new Error(
+        `Could not terminate verified orphaned sd-server pid ${pid}: ${errorMessage(error)}.`,
+      );
+    }
+    return;
+  }
   if (process.platform !== 'win32') {
     throw new Error(
-      `Cannot safely terminate orphaned sd-server pid ${pid}: Windows taskkill is required.`,
+      `Cannot safely terminate orphaned sd-server pid ${pid}: Windows taskkill or Linux SIGKILL is required.`,
     );
   }
   try {
@@ -198,5 +307,7 @@ export async function waitForSdProcessExit(
 }
 
 function normalizeExecutablePath(value: string): string {
+  // Windows paths ignore case and accept either slash; Linux paths are exact.
+  if (process.platform !== 'win32') return value.replace(/\/+$/, '');
   return value.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
 }

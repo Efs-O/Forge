@@ -52,14 +52,14 @@ export class SdServerRegistry implements vscode.Disposable {
     }
     for (const [name, backend] of wanted) {
       if (this.servers.has(name)) continue;
-      if (process.platform !== 'win32') {
-        // `sd-server` ownership depends on Windows process identity (pid + creation
-        // time via Get-CimInstance) and a %LOCALAPPDATA% record, so this backend
-        // cannot be run safely here. Refuse the backend, not the activation: the
-        // tool reports the same thing when it finds no handle.
+      if (process.platform !== 'win32' && process.platform !== 'linux') {
+        // `sd-server` ownership depends on process identity (pid + start time via
+        // Get-CimInstance on Windows, /proc on Linux) and an owner record, so this
+        // backend cannot be run safely here. Refuse the backend, not the activation:
+        // the tool reports the same thing when it finds no handle.
         log.warn(
           `[sdcpp] image_generation.backends.${name} was skipped: sdcpp image backends need ` +
-            `Windows process identity and a %LOCALAPPDATA% owner record, so they cannot run on ` +
+            `Windows or Linux process identity and an owner record, so they cannot run on ` +
             `${process.platform}. Remove this backend on this machine, or use a cloud image backend.`,
         );
         continue;

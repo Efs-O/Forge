@@ -85,7 +85,10 @@ const FEATURES: Feature[] = [
     name: 'local sd.cpp backends',
     files: [
       { file: 'src/backend/sdServerRegistry.ts', marker: /sdcpp image backends need/ },
-      { file: 'src/backend/sdServerOwnerRecord.ts', marker: /requires Windows/ },
+      {
+        file: 'src/backend/sdServerOwnerRecord.ts',
+        marker: /requires Windows \(Get-CimInstance\) or Linux/,
+      },
       {
         file: 'src/tools/imageGeneration/generateImageTool.ts',
         marker: /sdcpp backends need Windows/,
@@ -99,7 +102,7 @@ const FEATURES: Feature[] = [
   {
     name: 'Video and music generation',
     files: [
-      { file: 'src/media/mediaGpuLease.ts', marker: /requires Windows/ },
+      { file: 'src/media/mediaGpuLease.ts', marker: /lookupProcessIdentity/ },
       { file: 'src/tools/media/mediaRenderRunner.ts', marker: /lookupWindowsProcess/ },
       { file: 'src/tools/media/mediaGpuFreeing.ts', marker: /nvidia-smi/ },
       { file: 'src/tools/media/mediaToolDeps.ts', marker: /nvidia-smi/ },

@@ -2,7 +2,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
-import { lookupWindowsProcess } from '../backend/sdServerOwnerRecord';
+import { lookupProcessIdentity } from '../backend/sdServerOwnerRecord';
 import { errorMessage } from '../util/describeError';
 import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import { errorCode } from '../util/errorCode';
@@ -382,8 +382,5 @@ function isLeaseRecord(value: unknown): value is MediaGpuLeaseRecord {
 }
 
 async function lookupProcessStartTime(pid: number): Promise<number | undefined> {
-  if (process.platform !== 'win32') {
-    throw new Error('Media GPU process identity currently requires Windows Get-CimInstance.');
-  }
-  return (await lookupWindowsProcess(pid))?.createdAt;
+  return (await lookupProcessIdentity(pid))?.createdAt;
 }

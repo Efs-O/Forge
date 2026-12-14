@@ -1,4 +1,5 @@
 import { type ChildProcess } from 'child_process';
+import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { SdcppImageBackendConfig } from '../config/types';
@@ -17,11 +18,12 @@ import { isConnectionRefused, SdServerReadiness } from './sdServerReadiness';
 import { acquireMediaGpuLease, type MediaGpuLeaseHandle } from '../media/mediaGpuLease';
 import {
   deleteSdServerRecord,
-  lookupWindowsProcess,
+  lookupProcessIdentity,
   readSdServerRecord,
   sameServer,
+  sdServerRecordDirectory,
   sdServerRecordPath,
-  terminateWindowsProcessTree,
+  terminateSdProcessTree,
   writeSdServerRecord,
   type SdProcessIdentity,
   type SdServerOwnerRecord,
@@ -79,17 +81,14 @@ export class SdServerBackend {
   ) {
     this.spawn = deps.spawn ?? spawnLlamaServer;
     this.fetchImpl = deps.fetch ?? fetch;
-    this.lookupProcess = deps.lookupProcess ?? lookupWindowsProcess;
-    this.terminateProcess = deps.terminateProcess ?? terminateWindowsProcessTree;
+    this.lookupProcess = deps.lookupProcess ?? lookupProcessIdentity;
+    this.terminateProcess = deps.terminateProcess ?? terminateSdProcessTree;
     this.killProcess = deps.killProcess ?? killLlamaProcess;
     this.now = deps.now ?? Date.now;
     this.ownerPid = deps.ownerPid ?? process.pid;
     this.acquireMediaLease = deps.acquireMediaGpuLease ?? acquireMediaGpuLease;
     const directory =
-      deps.recordDir ??
-      (process.env['LOCALAPPDATA']
-        ? path.join(process.env['LOCALAPPDATA'], 'Forge', 'sdcpp')
-        : undefined);
+      deps.recordDir ?? sdServerRecordDirectory(process.env, process.platform, os.homedir());
     if (!directory) {
       throw new Error(
         'sdcpp owner record requires LOCALAPPDATA; set it before starting this backend.',

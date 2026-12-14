@@ -475,7 +475,7 @@ async function runLocalVariations(
         `${backend.name}, so nothing was rendered. ` +
         (process.platform === 'win32'
           ? 'Reload the window after adding the backend, or use '
-          : 'sdcpp backends need Windows, so remove this backend here, or use ') +
+          : 'sdcpp backends need Windows or Linux, so remove this backend here, or use ') +
         `${alternatives.length ? `backend ${alternatives.join(' or ')}` : 'a cloud image backend'}.`,
     );
   }
