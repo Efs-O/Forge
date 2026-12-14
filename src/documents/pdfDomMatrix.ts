@@ -523,7 +523,10 @@ function acquireHold(): void {
     // `undefined`. Ignoring that answer would leave the read failing with the same
     // F-19 error and no clue as to why, so it is refused by name instead. Nothing
     // installed by this hold survives the throw: `restoreInstalls` puts the names
-    // already in back before the error leaves.
+    // already in back before the error leaves. And only the first reader can get
+    // here at all — a nested `acquireHold` raises the count and returns before any
+    // install — so the `HOLD` delete below can never tear down an outer read's
+    // record (review 6cee1c9e, 2026-12-14).
     if (
       !Reflect.defineProperty(globalThis, name, {
         value,
