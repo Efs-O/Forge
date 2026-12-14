@@ -36,6 +36,11 @@ def GetDefaultPrinter():
 
 def SetDefaultPrinter(name):
     _record({"call": "SetDefaultPrinter", "name": name})
+    if os.environ.get("FORGE_FAKE_SET_DEFAULT_FAILS"):
+        # The real call raises when the named printer has gone away or access is
+        # denied. The script must not lose the print result over it, and the
+        # outcome line must still name the printer that may be wrong.
+        raise RuntimeError("SetDefaultPrinter failed: the printer is unavailable")
     return name
 
 

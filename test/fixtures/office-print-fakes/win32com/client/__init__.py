@@ -5,7 +5,8 @@ objects: property sets stick, `Documents.Open` returns a document, and `PrintOut
 behaves per FORGE_FAKE_PRINT_MODE — `ok` writes the output file the way a
 print-to-file driver does, `hang` never returns (the timeout path), `nofile`
 returns without writing anything, `printer-ignored` keeps Word's own printer
-after the ActivePrinter assignment. Every interesting call lands as one JSON
+after the ActivePrinter assignment, `open-fails` raises out of `Documents.Open`
+the way a locked file does. Every interesting call lands as one JSON
 line in FORGE_FAKE_RECORD so a test can assert the flags reached PrintOut.
 """
 
@@ -55,6 +56,11 @@ class FakeDocuments:
 
     def Open(self, path, **kwargs):
         _record({"call": "Word.Open", "path": path, **kwargs})
+        if _mode() == "open-fails":
+            # The real call raises pywintypes.com_error when the file is locked
+            # or Word sits on a dialog; the script treats any exception the
+            # same way, so the type here is the least interesting part.
+            raise RuntimeError("Word could not open the document: the file is in use")
         return FakeDocument(path)
 
 

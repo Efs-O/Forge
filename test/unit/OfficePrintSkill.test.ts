@@ -200,10 +200,12 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       expect(result.stdout).toContain('partial');
       expect(result.stdout).toContain('after 3 s');
       // The hung PrintOut never restored the default, and the hidden process
-      // stays alive: the line must name both.
+      // stays alive: the line must name both, and name the device it may now
+      // BE as well as the one to put back.
       expect(result.stdout).toContain(
-        'default printer may have been left on "Canon MB2700 series Printer"',
+        'default printer may have been left on "Microsoft Print to PDF on PORTPROMPT:"',
       );
+      expect(result.stdout).toContain('put it back to "Canon MB2700 series Printer"');
       expect(result.stdout).toContain('pid 4242');
       // The unfinished print ends with the desktop-tool next step, for any driver.
       expect(result.stdout).toContain('desktop_capture');
@@ -303,6 +305,87 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       // Refused BEFORE printing: the document was never opened and nothing written.
       expect(records(recordFile).some((c) => c.call === 'Word.Open')).toBe(false);
       expect(existsSync(outPdf)).toBe(false);
+      // BL-100: the ActivePrinter assignment had already moved the Windows
+      // default, so the refusal puts it back — nothing else in the script does.
+      expect(records(recordFile).find((c) => c.call === 'SetDefaultPrinter')?.name).toBe(
+        'Canon MB2700 series Printer',
+      );
+      // Restored, so the refusal line does not warn about a wrong default.
+      expect(result.stdout).not.toContain('may have been left on');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('puts the Windows default back when Word cannot open the document (BL-100)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'forge-office-print-'));
+    try {
+      const docx = join(dir, 'locked.docx');
+      writeFileSync(docx, 'x', 'utf8');
+      const { result, recordFile } = runPrint(
+        ['print', docx, '--printer', 'Microsoft Print to PDF'],
+        'open-fails',
+        dir,
+      );
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('FAILED');
+      expect(result.stdout).toContain('file is in use');
+      expect(records(recordFile).find((c) => c.call === 'SetDefaultPrinter')?.name).toBe(
+        'Canon MB2700 series Printer',
+      );
+      // The restore ran, so the FAILED line carries no stale warning.
+      expect(result.stdout).not.toContain('may have been left on');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('names the printer that may be left wrong when the restore itself fails (BL-100)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'forge-office-print-'));
+    try {
+      const docx = join(dir, 'restore-fails.docx');
+      writeFileSync(docx, 'x', 'utf8');
+      const { result, recordFile } = runPrint(
+        ['print', docx, '--printer', 'Microsoft Print to PDF'],
+        'printer-ignored',
+        dir,
+        { FORGE_FAKE_SET_DEFAULT_FAILS: '1' },
+      );
+      expect(result.status).toBe(1);
+      // The refusal stands on its own: a failed restore is not the run's error.
+      expect(result.stdout).toContain('REFUSED');
+      expect(records(recordFile).some((c) => c.call === 'SetDefaultPrinter')).toBe(true);
+      expect(result.stdout).toContain(
+        'may have been left on "Microsoft Print to PDF on PORTPROMPT:"',
+      );
+      expect(result.stdout).toContain('put it back to "Canon MB2700 series Printer"');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('still names the printer that may be left wrong when the print itself succeeded (BL-100)', () => {
+    // The restore failure is swallowed so the print result survives, which means
+    // a `PRINTED` line says nothing about the Windows default. It must still say
+    // the default may be wrong, or the user reads success and never looks.
+    const dir = mkdtempSync(join(tmpdir(), 'forge-office-print-'));
+    try {
+      const docx = join(dir, 'printed-restore-fails.docx');
+      const outPdf = join(dir, 'out.pdf');
+      writeFileSync(docx, 'x', 'utf8');
+      const { result, recordFile } = runPrint(
+        ['print', docx, '--printer', 'Microsoft Print to PDF', '--output', outPdf],
+        'ok',
+        dir,
+        { FORGE_FAKE_SET_DEFAULT_FAILS: '1' },
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('PRINTED:');
+      expect(records(recordFile).some((c) => c.call === 'SetDefaultPrinter')).toBe(true);
+      expect(result.stdout).toContain(
+        'may have been left on "Microsoft Print to PDF on PORTPROMPT:"',
+      );
+      expect(result.stdout).toContain('put it back to "Canon MB2700 series Printer"');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

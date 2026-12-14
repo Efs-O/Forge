@@ -141,6 +141,44 @@ def wait_for_file(output, deadline):
     return os.path.exists(output) and os.path.getsize(output) > 0
 
 
+def restore_default_printer(saved):
+    """Put the Windows default printer back after Word's ActivePrinter change.
+
+    Called on every path that reaches it (BL-100). A failure here must not
+    become the run's error — the print already happened — so the exception is
+    swallowed and TIMEOUT_BOX stays filled, which is what makes the outcome
+    line name the printer that may still be wrong.
+    """
+    import win32print
+
+    try:
+        win32print.SetDefaultPrinter(saved)
+    except Exception:
+        return False
+    TIMEOUT_BOX.pop("saved_default", None)
+    return True
+
+
+def default_printer_note(device, saved):
+    """The tail naming a Windows default this run may have left wrong: `device`
+    is what it may now BE, `saved` what to put back."""
+    return (
+        'the default printer may have been left on "%s" — put it back to "%s" '
+        "with SetDefaultPrinter" % (device, saved)
+    )
+
+
+def leftover_default_printer_suffix(device):
+    """` (...)` for ANY outcome line while TIMEOUT_BOX still holds a saved
+    default — the restore did not run or failed (BL-100). Empty when the
+    restore popped it, so a clean run says nothing. A successful print is not
+    evidence the default came back: `restore_default_printer` swallows its own
+    failure so the print result is not lost, and this suffix is the only thing
+    that still says the default may be wrong."""
+    saved = TIMEOUT_BOX.get("saved_default")
+    return " (%s)" % default_printer_note(device, saved) if saved else ""
+
+
 def print_word(path, device, output, deadline):
     import win32com.client
     import win32print
@@ -149,11 +187,13 @@ def print_word(path, device, output, deadline):
     word.Visible = False
     word.DisplayAlerts = 0
     note_process_pid(word)
+    saved_default = None
     try:
         if device:
             # Pointing Word's ActivePrinter at a device changes the Windows
             # default printer too, so save it and put it back below.
-            TIMEOUT_BOX["saved_default"] = win32print.GetDefaultPrinter()
+            saved_default = win32print.GetDefaultPrinter()
+            TIMEOUT_BOX["saved_default"] = saved_default
             word.ActivePrinter = device
             # Word may ignore the assignment and keep its own printer; the job
             # would then go to a device the caller did not name. Read it back
@@ -171,13 +211,18 @@ def print_word(path, device, output, deadline):
                 doc.PrintOut(OutputFileName=output, PrintToFile=True)
             else:
                 doc.PrintOut()
-            # Not in a finally: the timeout path ends the process with os._exit,
-            # so a finally may never run — restore right here, in the worker.
-            if device:
-                win32print.SetDefaultPrinter(TIMEOUT_BOX.pop("saved_default"))
         finally:
             doc.Close(SaveChanges=0)
     finally:
+        # Restore BEFORE Quit: Quit is the COM call that can hang, the restore
+        # is one win32print call. Every path reaches this now — the read-back
+        # refusal, a failed Open and a failed PrintOut all used to leave the
+        # Windows default on the asked-for device (BL-100). The timeout is the
+        # one path that cannot: the caller ends the process with os._exit while
+        # this thread sits in a COM call, so TIMEOUT_BOX stays filled and that
+        # line warns the user instead.
+        if saved_default is not None:
+            restore_default_printer(saved_default)
         word.Quit()
     return wait_for_file(output, deadline)
 
@@ -382,10 +427,7 @@ def main():
         extras = []
         saved = TIMEOUT_BOX.get("saved_default")
         if saved:
-            extras.append(
-                'the default printer may have been left on "%s" — put it back '
-                "with SetDefaultPrinter" % saved
-            )
+            extras.append(default_printer_note(device, saved))
         pid = TIMEOUT_BOX.get("pid")
         if pid:
             extras.append(
@@ -400,31 +442,39 @@ def main():
         sys.stdout.flush()
         os._exit(1)
     if error is not None:
+        # A saved default still in TIMEOUT_BOX means the restore in print_word
+        # did not happen or failed; print_word pops it when it succeeds.
         if isinstance(error, PrinterNotTaken):
-            return fail(str(error))
+            return fail("%s%s" % (str(error), leftover_default_printer_suffix(device)))
         line = "FAILED: printer %s: %s" % (label, " ".join(str(error).split()))
-        saved = TIMEOUT_BOX.get("saved_default")
-        if saved:
-            line += ' (the default printer may have been left on "%s")' % saved
-        return fail(line)
+        return fail(line + leftover_default_printer_suffix(device))
+    # Every outcome line carries the suffix: a print that succeeded, or printed
+    # nothing, says nothing about whether the Windows default came back (BL-100).
     if out_abs and not value:
-        print("no file appeared at %s: printer %s ran %.1f s" % (out_abs, label, elapsed))
+        print(
+            "no file appeared at %s: printer %s ran %.1f s%s"
+            % (out_abs, label, elapsed, leftover_default_printer_suffix(device))
+        )
         print(NEXT_STEP)
         return 1
     if out_abs:
-        print("PRINTED: printer %s, output %s, elapsed %.1f s" % (label, out_abs, elapsed))
+        print(
+            "PRINTED: printer %s, output %s, elapsed %.1f s%s"
+            % (label, out_abs, elapsed, leftover_default_printer_suffix(device))
+        )
         return 0
     queued = queued_job_count(printer or default_printer_name())
     if queued:
         print(
             "PRINTED: printer %s, no output file (print-to-device), elapsed %.1f s — "
-            "%d job(s) still in the queue" % (label, elapsed, queued)
+            "%d job(s) still in the queue%s"
+            % (label, elapsed, queued, leftover_default_printer_suffix(device))
         )
         print(NEXT_STEP)
     else:
         print(
-            "PRINTED: printer %s, no output file (print-to-device), elapsed %.1f s"
-            % (label, elapsed)
+            "PRINTED: printer %s, no output file (print-to-device), elapsed %.1f s%s"
+            % (label, elapsed, leftover_default_printer_suffix(device))
         )
     return 0
 
