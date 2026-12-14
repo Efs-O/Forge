@@ -131,7 +131,11 @@ Fast-forward the linear, CI-green branch into the base branch
 call at a time, delete the temporary branches, `git worktree prune`, and confirm
 `git worktree list` shows only live worktrees and the paths are gone from disk.
 
-## 8 — Release / package (when asked)
+## 8 — Release / package
+
+This stage runs without being asked once the work changed runtime behaviour: build
+and install the local package so it can be checked live. Only the push (stage 9)
+waits for the owner. Skip this stage only when the owner says so, and name the skip.
 
 If the base branch carries another session's uncommitted edits, package from a
 clean temporary worktree off `HEAD`, so half-finished work never ships. Write
