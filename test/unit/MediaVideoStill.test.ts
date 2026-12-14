@@ -241,6 +241,33 @@ describe('generate_video: the still comes from the configured image backend', ()
     expect(text).toContain('made by image_generation.backends.sdcpp-local');
   });
 
+  it('says so when the still is not the clip’s shape, in the result and in the run notes', async () => {
+    // F-11 (2026-12-14): a square card animated into a wide clip came back
+    // reframed with no word about it. Forge does not resize the still, so all it
+    // can do is name both sizes and what the engine does to reconcile them — and
+    // keep that line in the run folder, where the wake minutes later can read it.
+    const media = await configuredMedia();
+    const started: Started[] = [];
+    const stillCalls: { sizeName: string; outDir: string }[] = [];
+    const tool = toolFor(media, started, stillCalls);
+    const text = await tool.handler(
+      {
+        prompt: 'Slow lateral move over a neutral landscape.',
+        width: 1344,
+        height: 768,
+      },
+      { conversationId: 'conversation-1' },
+    );
+    expect(text).toContain('Aspect mismatch: the still is 1152x896 and the clip is 1344x768');
+    expect(text).toContain('Nothing in Forge cropped or padded your still');
+    const job = JSON.parse(await fs.readFile(started[0].args[1], 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    const notes = await fs.readFile(path.join(String(job.run_dir), 'render-notes.txt'), 'utf8');
+    expect(notes).toContain('Aspect mismatch: the still is 1152x896 and the clip is 1344x768');
+  });
+
   it('refuses text-to-video when still_backend names no sd-server, and honours an image_path', async () => {
     const media = await configuredMedia();
     const withoutBackend = MediaConfigSchema.parse({

@@ -9,7 +9,11 @@ import type { BackgroundExecutionManager } from '../BackgroundExecutionManager';
 import { probeMediaDuration, type RunFfmpeg } from '../videoExtract';
 import type { FfmpegTools } from '../ffmpegLocate';
 import { renderMediaStill } from './mediaStill';
-import type { MediaModelLifecycle } from './mediaGpuFreeing';
+import {
+  REASON_OWN_CONVERSATION_MODEL,
+  type MediaGpuFreeingResult,
+  type MediaModelLifecycle,
+} from './mediaGpuFreeing';
 import type { MediaRenderDeps } from './mediaRenderRunner';
 import type { ToolHandlerContext } from '../ToolRegistry';
 import { defaultWorkspaceRoot } from '../../util/WorkspacePaths';
@@ -66,6 +70,31 @@ export interface MediaToolDeps {
   }) => Promise<void>;
 }
 
+/**
+ * What the guard adds when the render already tried to free the card: what it
+ * freed, and the one thing it would not free. Without these the refusal says
+ * "stop whatever holds that card" for a card the tool has just explained it will
+ * not touch.
+ */
+function freedContextFor(freed: MediaGpuFreeingResult, cudaDevices: readonly number[]): string {
+  const cards = cudaDevices.join(', ');
+  const parts = [
+    freed.unloaded.length
+      ? `This call already unloaded ${freed.unloaded.join(', ')} for GPU ${cards}, and that ` +
+        'was not enough; the next turn loads them again.'
+      : `Nothing was unloaded: no model this tool may unload overlaps GPU ${cards}.`,
+  ];
+  const own = freed.untouched.filter((entry) => entry.reason === REASON_OWN_CONVERSATION_MODEL);
+  if (own.length) {
+    parts.push(
+      `Still on GPU ${cards}: ${own.map((entry) => `"${entry.name}"`).join(', ')} — the chat ` +
+        'model serving this conversation. This tool does not unload it, because the reply this ' +
+        'turn has yet to write would load it back onto that card while the render runs.',
+    );
+  }
+  return parts.join(' ');
+}
+
 export async function assertMediaEngineVram(
   deps: MediaToolDeps,
   engine: MediaVideoEngineConfig | MediaMusicEngineConfig,
@@ -75,15 +104,23 @@ export async function assertMediaEngineVram(
     modelPath: string;
     nothingRan: string;
     alternativeMessage: string;
+    /**
+     * What the GPU free did immediately before this check. Pass it, and the
+     * refusal answers for itself instead of sending the agent off to stop a model
+     * the tool has just refused to stop.
+     */
+    freed?: MediaGpuFreeingResult;
   },
 ): Promise<void> {
+  const { freed, ...rest } = request;
   await assertDevicesVramAvailable({
-    ...request,
+    ...rest,
     deviceConfigKey: `${request.configKey}.cuda_devices`,
     cudaDevices: engine.cuda_devices,
     minFreeVramMb: engine.min_free_vram_mb,
     alternatives: [],
     holdersHint: 'another model or GPU process',
+    ...(freed ? { freedContext: freedContextFor(freed, engine.cuda_devices) } : {}),
     ...(deps.gpuProbe ? { probe: deps.gpuProbe } : {}),
   });
 }

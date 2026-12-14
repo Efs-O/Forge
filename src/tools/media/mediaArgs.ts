@@ -81,7 +81,7 @@ export function enumArg<const T extends string>(
   const match = typeof value === 'string' ? allowed.find((entry) => entry === value) : undefined;
   if (match === undefined) {
     throw new Error(
-      `${toolName}: "${name}" must be one of ${allowed.join(', ')}` +
+      `${toolName}: "${name}" must be one of ${allowed.join(', ')} ` +
         `(got ${typeof value === 'string' ? JSON.stringify(value) : typeof value}).`,
     );
   }

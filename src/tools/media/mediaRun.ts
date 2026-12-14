@@ -109,15 +109,45 @@ export function adapterInvocation(
   };
 }
 
+/** `render-notes.txt`, the one file a run's own reports live in. */
+const RUN_NOTES_FILE = 'render-notes.txt';
+
 /**
  * Notes the tool itself produced for a run — an engine-limit trim, a lyric
  * source, or a sentence removed for SA3. The final job also carries these in
  * `tool_reports`; the exit notice keeps the text available if the adapter did
- * not write a manifest.
+ * not write a manifest. This is the FIRST write of the file: it replaces what
+ * is there, which is right for the stage that owns the report list and wrong
+ * for anything that comes after it.
  */
 export async function writeRunNotes(runDir: string, lines: readonly string[]): Promise<void> {
   if (lines.length === 0) return;
-  await writeFileAtomic(path.join(runDir, 'render-notes.txt'), `${lines.join('\n')}\n`);
+  await writeFileAtomic(path.join(runDir, RUN_NOTES_FILE), `${lines.join('\n')}\n`);
+}
+
+/**
+ * Add lines to the run's notes without losing what is already there: the later
+ * reports — did the finished file reach a chat, why a render was refused — come
+ * after the stage that wrote the caption and tempo notes, and overwriting there
+ * would delete them. A line the file already carries is not written twice, so a
+ * delivery that runs again cannot double the report.
+ */
+export async function appendRunNotes(runDir: string, lines: readonly string[]): Promise<void> {
+  const file = path.join(runDir, RUN_NOTES_FILE);
+  const additions = lines.map((line) => line.trim()).filter(Boolean);
+  if (additions.length === 0) return;
+  let existing: string[] = [];
+  try {
+    existing = (await fs.readFile(file, 'utf8'))
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+  } catch {
+    // No notes file yet is the normal case: a video run never had a first write.
+  }
+  const fresh = additions.filter((line) => !existing.includes(line));
+  if (fresh.length === 0) return;
+  await writeFileAtomic(file, [...existing, ...fresh].join('\n') + '\n');
 }
 
 /** A quiet file check: a path that cannot be stat'd is simply not a file. */

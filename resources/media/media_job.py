@@ -332,7 +332,7 @@ def run_ffprobe(path: Path, executable: str) -> dict[str, Any]:
         "-v",
         "error",
         "-show_entries",
-        "format=duration:stream=codec_type",
+        "format=duration:stream=codec_type,codec_name,duration",
         "-of",
         "json",
         str(path),
@@ -346,12 +346,31 @@ def run_ffprobe(path: Path, executable: str) -> dict[str, Any]:
     try:
         raw = json.loads(result.stdout)
         duration = float(raw["format"]["duration"])
-        stream_types = [stream.get("codec_type") for stream in raw.get("streams", [])]
+        streams = raw.get("streams", [])
+        audio = next(
+            (stream for stream in streams if stream.get("codec_type") == "audio"),
+            None,
+        )
     except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise MediaJobError(f"ffprobe returned an invalid result for {path}: {exc}") from exc
     if not 0 < duration < 24 * 60 * 60:
         raise MediaJobError(f"ffprobe returned an invalid duration for {path}: {duration}")
-    return {"duration_seconds": round(duration, 3), "has_audio": "audio" in stream_types}
+    # The audio facts travel with the output, because "there is an audio track"
+    # is the answer an agent actually wants, and `no_silence_detected` did not
+    # give it: that string only says the track was not silent.
+    audio_duration = None
+    if audio is not None:
+        try:
+            value = audio.get("duration")
+            audio_duration = round(float(value), 3) if value is not None else None
+        except (TypeError, ValueError):
+            audio_duration = None
+    return {
+        "duration_seconds": round(duration, 3),
+        "has_audio": audio is not None,
+        "audio_codec": audio.get("codec_name") if audio is not None else None,
+        "audio_duration_seconds": audio_duration,
+    }
 
 
 def detect_silence(path: Path, executable: str) -> dict[str, Any]:
@@ -491,7 +510,11 @@ def run_job(job: dict[str, Any]) -> Path:
     if not isinstance(artifacts, list):
         raise MediaJobError(f"Adapter {job['engine']!r} returned an invalid artifacts list.")
     artifact_paths = [str(require_file(item, "artifacts[]")) for item in artifacts]
-    warnings = ["ffprobe duration and silence detection are gross checks, not a quality judgment."]
+    warnings = [
+        "ffprobe duration and silence detection are gross checks, not a quality judgment: "
+        "silence detection only asks whether any stretch of the audio is under -45 dB for 2 s "
+        "or longer.",
+    ]
     if isinstance(result.get("warnings"), list):
         warnings.extend(str(item) for item in result["warnings"])
     details = result.get("details", {})

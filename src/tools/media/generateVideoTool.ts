@@ -12,7 +12,12 @@ import {
   setupMessage,
 } from './mediaEngineSetup';
 import { VIDEO_PROMPT_LIMIT_CHARS } from './mediaJobFile';
-import { prepareRunFolders } from './mediaRun';
+import type { MediaRenderHandoff, MediaRenderStart } from './mediaRenderRunner';
+import {
+  prepareRunFolders,
+  removeRunFolderAfterFailedSetup,
+  type MediaRunFolders,
+} from './mediaRun';
 import { enumArg, pathArg, textArg } from './mediaArgs';
 import { optionalNumberArg } from '../toolArgs';
 import {
@@ -35,14 +40,15 @@ const DEFINITION = {
   function: {
     name: TOOL_NAME,
     description:
-      'Render a short video clip with the configured engine. With no image_path, a still is made first ' +
-      'from the configured image backend. The render starts in the background and this call ' +
+      'Render a short video clip with the configured engine. With no image_path, a still is made ' +
+      'first from the configured image backend. The render starts in the background and this call ' +
       'returns the run id, the run folder and what it will do; the chat is woken with the run ' +
-      'manifest when it ends. When the render completes, the finished clip is queued to the remote ' +
-      'chat watching this conversation, within the per-turn file limit; do not also send_file it. ' +
-      'The engine takes ' +
-      'the media GPU lease and may unload the chat model to free its cards; the next turn loads its ' +
-      'model again.',
+      'manifest when it ends. When the render completes, the finished clip is queued to any ' +
+      'remote chat bound to this conversation, within the per-turn file limit; do not also ' +
+      'send_file it. With no remote chat bound nothing is queued; the wake names the file on ' +
+      'disk — send_file it or give the user that path. The engine takes the ' +
+      'media GPU lease and may unload other loaded models to free its cards; the next turn loads ' +
+      'them again. The model serving this conversation is never unloaded.',
     parameters: {
       type: 'object',
       properties: {
@@ -203,6 +209,16 @@ function resolveAndCheckVideoEngine(
   return selection;
 }
 
+/**
+ * How long one frame step (8 frames) is at this fps, as the number a person
+ * would write: three decimals, no trailing zeros. The raw division answered
+ * `a multiple of 0.26666666666666666 s`, which reads like a measured figure and
+ * is really 8/30.
+ */
+function frameStepSeconds(fps: number): string {
+  return String(Number((8 / fps).toFixed(3)));
+}
+
 function validateLtx25GridAndFrames(
   engine: VideoSelection['engine'],
   media: MediaConfig,
@@ -233,7 +249,8 @@ function validateLtx25GridAndFrames(
     throw new Error(
       `generate_video: ${secondsValue} s at ${fpsValue} fps is ${frames} frames, which LTX-2.5 ` +
         'cannot render: duration x fps must land on 8k+1 frames. Ask for a duration that does ' +
-        `at this fps (for ${fpsValue} fps, a multiple of ${8 / fpsValue} s), or change fps.`,
+        `at ${fpsValue} fps — each step is 8 frames, so ${frameStepSeconds(fpsValue)} s at that ` +
+        'fps — or change fps.',
     );
   }
 }
@@ -271,22 +288,46 @@ async function runGenerateVideo(
   const secondsValue = parsed.seconds ?? media.video.default_seconds;
   validateLtx25GridAndFrames(engine, media, size, secondsValue, fpsValue);
 
-  const folders = await prepareRunFolders(media, 'video', workspaceRoot);
-  const plan: VideoRunPlan = {
-    config,
-    media,
-    workspaceRoot,
-    ffmpegTools,
-    selection,
-    size,
-    fpsValue,
-    secondsValue,
-    folders,
-    parsed,
-    context,
-  };
-  const { stillSource, stillNote } = await resolveVideoStill(deps, plan);
-  const { jobFile, started } = await startVideoRenderJob(deps, plan, stillSource);
-
-  return formatVideoResult(plan, jobFile, stillNote, started);
+  // From here a run folder exists, so every throw has to answer for it. A refused
+  // render used to leave a folder with an empty `output/`, a `job.json` and nothing
+  // on disk saying why; the hand-off flag says whether a render child really took
+  // the folder over, which is the only thing that makes it worth keeping.
+  const handoff: MediaRenderHandoff = { handedOff: false };
+  let folders: MediaRunFolders | undefined;
+  let plan: VideoRunPlan;
+  let stillNote: string;
+  let aspectNote: string | undefined;
+  let jobFile: string;
+  let started: MediaRenderStart;
+  try {
+    folders = await prepareRunFolders(media, 'video', workspaceRoot);
+    plan = {
+      config,
+      media,
+      workspaceRoot,
+      ffmpegTools,
+      selection,
+      size,
+      fpsValue,
+      secondsValue,
+      folders,
+      parsed,
+      context,
+      handoff,
+    };
+    const still = await resolveVideoStill(deps, plan);
+    stillNote = still.stillNote;
+    aspectNote = still.aspectNote;
+    ({ jobFile, started } = await startVideoRenderJob(deps, plan, still.stillSource, aspectNote));
+  } catch (error) {
+    // Setup failed while nothing was running — a still that turned out not to be a
+    // file, a card the render could not be given — so the folder this call made
+    // goes and the original error is rethrown unchanged. Once a child was spawned
+    // the folder stays its owner's, even if the manager then refused to record it.
+    if (folders && !handoff.handedOff) await removeRunFolderAfterFailedSetup(folders.runDir);
+    throw error;
+  }
+  // Outside the catch on purpose: the render is running, and a formatting fault must
+  // not delete the folder a live child is writing into.
+  return formatVideoResult(plan, jobFile, stillNote, aspectNote, started);
 }

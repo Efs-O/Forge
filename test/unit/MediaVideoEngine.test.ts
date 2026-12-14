@@ -46,6 +46,16 @@ async function fixture(candidate: string): Promise<string> {
   return candidate;
 }
 
+/** Every video run folder left in the workspace: a refused render must add none. */
+async function videoRunFolders(): Promise<string[]> {
+  try {
+    return await fs.readdir(path.join(root, 'media', 'video'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
 /** H3 is listed FIRST on purpose: config order must not decide the default. */
 async function configuredMedia(reserveVramGb: number): Promise<MediaConfig> {
   const comfyRoot = path.join(root, 'comfyui');
@@ -116,6 +126,7 @@ function toolFor(
       utilizationPercent: 0,
       temperatureC: 30,
     })),
+  overrides: Partial<MediaToolDeps> = {},
 ): VideoTool {
   const fakeAcquireLease: NonNullable<MediaToolDeps['acquireLease']> = async (owner, gpu) => ({
     record: {
@@ -158,6 +169,7 @@ function toolFor(
     ffmpegTools: { ffmpeg: '/bin/ffmpeg', ffprobe: '/bin/ffprobe' },
     acquireLease: acquireLease ?? fakeAcquireLease,
     log: () => {},
+    ...overrides,
   });
   return tool as unknown as VideoTool;
 }
@@ -268,17 +280,34 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     expect(starts).toHaveLength(0);
   });
 
-  it('refuses low free VRAM before taking the lease or spawning', async () => {
+  it('refuses low free VRAM after a real attempt to free, and spawns nothing', async () => {
+    // F-03 (2026-12-14): the guard used to run before the tool unloaded anything,
+    // so an engine that wanted more memory than its card had was refused outright
+    // and its refusal told the agent to go stop something the tool had not tried to
+    // stop. It now runs under the lease, after the free, and says what the free did.
     const media = await configuredMedia(0);
     const still = await fixture(path.join(root, 'still.png'));
     const starts: Started[] = [];
     let leaseTakes = 0;
+    let releases = 0;
     const tool = toolFor(
       media,
       starts,
-      async () => {
+      async (owner, gpu) => {
         leaseTakes += 1;
-        throw new Error('lease must not be reached');
+        return {
+          record: {
+            pid: 10,
+            process_start_time: 1_000,
+            owner,
+            gpu,
+            started_at: new Date().toISOString(),
+          },
+          transfer: async () => undefined,
+          release: async () => {
+            releases += 1;
+          },
+        };
       },
       async () => [
         {
@@ -291,13 +320,112 @@ describe('generate_video: the engine default, the reserve flag and the size grid
         },
       ],
     );
+    const failure = await tool
+      .handler(
+        { prompt: 'A slow lateral move over the still.', image_path: still },
+        {
+          conversationId: 'conversation-1',
+        },
+      )
+      .then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      );
+    expect(failure?.message).toMatch(/only 10[.,]000 MB free.*11[.,]000 MB is required/);
+    // The free happens under the lease, and the refusal answers for itself.
+    expect(leaseTakes).toBe(1);
+    expect(releases).toBe(1);
+    expect(failure?.message).toContain('Nothing was unloaded');
+    expect(starts).toHaveLength(0);
+  });
+
+  it('leaves no run folder behind when the render is refused before it starts', async () => {
+    // F-17 (2026-12-14): four refused attempts left three folders, one with a
+    // `job.json` and an empty `output/`, and nothing on disk said why.
+    const media = await configuredMedia(0);
+    const still = await fixture(path.join(root, 'still.png'));
+    const starts: Started[] = [];
+    const tool = toolFor(media, starts, async () => {
+      throw new Error('the GPU is already held by another render');
+    });
     await expect(
       tool.handler(
         { prompt: 'A slow lateral move over the still.', image_path: still },
+        {
+          conversationId: 'conversation-1',
+        },
+      ),
+    ).rejects.toThrow(/already held by another render/);
+    expect(starts).toHaveLength(0);
+    expect(await videoRunFolders()).toEqual([]);
+  });
+
+  it('states the frame step in frames, not as a raw float', async () => {
+    // C7 (2026-12-14): the refusal read `a multiple of 0.26666666666666666 s`.
+    const media = await configuredMedia(0);
+    const still = await fixture(path.join(root, 'still.png'));
+    const starts: Started[] = [];
+    const tool = toolFor(media, starts);
+    const failure = await tool
+      .handler(
+        { prompt: 'A slow lateral move over the still.', image_path: still, seconds: 0.9, fps: 30 },
+        { conversationId: 'conversation-1' },
+      )
+      .then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      );
+    expect(failure?.message).toContain('is 28 frames, which LTX-2.5 cannot render');
+    expect(failure?.message).toContain('each step is 8 frames, so 0.267 s at that fps');
+    expect(failure?.message).not.toMatch(/0\.26666666/);
+    expect(starts).toHaveLength(0);
+  });
+
+  it('keeps the space between the allowed list and the value it refused', async () => {
+    // C7 (2026-12-14): the refusal read `must be one of ltx25, h3(got "runway")`,
+    // which a reader parses as one of the values being `h3(got "runway")`.
+    const media = await configuredMedia(0);
+    const still = await fixture(path.join(root, 'still.png'));
+    const starts: Started[] = [];
+    const tool = toolFor(media, starts);
+    await expect(
+      tool.handler(
+        { prompt: 'A slow lateral move over the still.', image_path: still, engine: 'runway' },
         { conversationId: 'conversation-1' },
       ),
-    ).rejects.toThrow(/only 10[.,]000 MB free.*11[.,]000 MB is required/);
-    expect(leaseTakes).toBe(0);
+    ).rejects.toThrow(/must be one of h3, ltx25 \(got "runway"\)/);
     expect(starts).toHaveLength(0);
+  });
+
+  it('leaves the chat model answering this turn loaded, and names it in the result', async () => {
+    // The rule that goes with the VRAM guard: a media tool never unloads an engine
+    // it cannot reclaim, and the model serving the calling conversation is exactly
+    // that. Unloading it does not free the card for the render — this turn's next
+    // model call loads it straight back onto the card the render is working on.
+    const media = await configuredMedia(0);
+    const still = await fixture(path.join(root, 'still.png'));
+    const starts: Started[] = [];
+    const unloads: string[] = [];
+    const tool = toolFor(media, starts, undefined, undefined, {
+      lifecycle: {
+        loadedModels: () => [{ name: 'chat-model', gpus: [2] }],
+        isBusy: () => false,
+        unloadModel: async (name) => {
+          unloads.push(name);
+          return { unloaded: true };
+        },
+      },
+    });
+    const text = await tool.handler(
+      { prompt: 'A slow lateral move over the still.', image_path: still },
+      { conversationId: 'conversation-1', modelName: 'chat-model' },
+    );
+    expect(unloads).toEqual([]);
+    expect(text).toContain('Models unloaded to free GPU 2: none.');
+    expect(text).toContain('GPU 2 is held by "chat-model"');
+    expect(text).toContain('This tool does not unload it');
+    // And the card is not claimed to be clear: the vision tower this chat loads
+    // with `view_image` sits there too, and is not a model in the list.
+    expect(text).toContain('That is not the same as the card being clear');
   });
 });

@@ -27,6 +27,11 @@ export const mediaManifestSchema = z.object({
       z.object({
         path: z.string().optional(),
         duration_seconds: z.number().optional(),
+        // The audio facts, because "is there sound, and what is it" is the answer
+        // an agent wants and `silence.result` never gave it.
+        has_audio: z.boolean().optional(),
+        audio_codec: z.string().nullable().optional(),
+        audio_duration_seconds: z.number().nullable().optional(),
         silence: z.object({ result: z.string().optional() }).optional(),
       }),
     )
@@ -36,6 +41,7 @@ export const mediaManifestSchema = z.object({
 });
 
 export type MediaManifest = z.infer<typeof mediaManifestSchema>;
+type MediaManifestOutput = NonNullable<MediaManifest['outputs']>[number];
 
 export interface MediaOutcomeNotice {
   /** Only true when a complete manifest says the run completed. */
@@ -146,14 +152,45 @@ async function logTail(runDir: string): Promise<string | undefined> {
   }
 }
 
+/**
+ * What the silence check found, in words. `no_silence_detected` used to be shown
+ * verbatim, and it reads like a quality check that passed when it only says the
+ * track was not silent; `not_applicable` (no audio at all) says nothing.
+ */
+function silenceFact(output: MediaManifestOutput, separator: string): string {
+  if (output.silence?.result === 'silence_detected') {
+    return `${separator}contains at least one silent stretch`;
+  }
+  if (output.silence?.result === 'no_silence_detected') {
+    return `${separator}audible throughout`;
+  }
+  return '';
+}
+
+/**
+ * The audio facts about one output. Every clip this engine renders carries an
+ * audio track whether or not anybody asked for sound, so the notice names the
+ * track, its codec and its length instead of leaving the agent to guess from a
+ * silence string.
+ */
+function audioFact(output: MediaManifestOutput): string {
+  if (output.has_audio === false) return ', no audio track';
+  if (output.has_audio !== true) return silenceFact(output, '');
+  const codec = output.audio_codec ?? 'codec unknown';
+  const seconds =
+    typeof output.audio_duration_seconds === 'number'
+      ? ` ${output.audio_duration_seconds}s`
+      : ' length not reported';
+  return `, audio ${codec}${seconds}${silenceFact(output, ', ')}`;
+}
+
 function manifestLines(manifest: MediaManifest): string[] {
   const outputs = (manifest.outputs ?? []).map((output) => {
     const duration =
       typeof output.duration_seconds === 'number'
         ? `${output.duration_seconds}s`
         : 'duration unknown';
-    const silence = output.silence?.result ? `, ${output.silence.result}` : '';
-    return `- ${output.path ?? 'unnamed output'} (${duration}${silence})`;
+    return `- ${output.path ?? 'unnamed output'} (${duration}${audioFact(output)})`;
   });
   return [
     `Media run ${manifest.run_id ?? 'unknown'}: ${manifest.status ?? 'unknown'} (${manifest.engine ?? 'unknown'} engine).`,

@@ -34,9 +34,10 @@ import {
 } from './generateMusicGuards';
 import { replicateModeResult, replicateSourceNote } from './mediaLyrics';
 import type { MediaRenderHandoff, MediaRenderStart } from './mediaRenderRunner';
+import { describeGpuFreeing } from './mediaGpuFreeing';
+import { explicitTempoKeyResultLine } from './musicTempoKey';
 import {
   createMusicOnFinished,
-  explicitTempoKeyResultLine,
   requireMusicField,
   startMusicAnalysisStage,
   startMusicDirectStage,
@@ -45,12 +46,7 @@ import {
   type ParsedMusicArgs,
 } from './generateMusicRunner';
 import type { FfmpegTools } from '../ffmpegLocate';
-import {
-  assertMediaEngineVram,
-  defaultProbeDuration,
-  toolWorkspaceRoot,
-  type MediaToolDeps,
-} from './mediaToolDeps';
+import { defaultProbeDuration, toolWorkspaceRoot, type MediaToolDeps } from './mediaToolDeps';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 
 export function makeGenerateMusicTool(deps: MediaToolDeps): RegisteredTool {
@@ -269,16 +265,9 @@ async function resolveMusicRunInputs(
     ? await resolveRealWorkspacePath(parsed.lyricsPathArg, workspaceRoot, { allowMissing: true })
     : undefined;
 
-  await assertMediaEngineVram(deps, selection.engine, {
-    label: `generate_music: engine "${selection.id}"`,
-    configKey: `media.music.engines[${selection.index}]`,
-    modelPath:
-      selection.engine.kind === 'ace_standalone'
-        ? selection.engine.checkpoints
-        : selection.engine.checkpoint,
-    nothingRan: 'no music was generated',
-    alternativeMessage: 'another configured music engine or a GPU with enough free VRAM',
-  });
+  // The free-VRAM guard no longer runs here: it belongs after the render has
+  // freed the cards that overlap it, and that happens inside `startMediaRender`
+  // (see `buildMusicStageRequest`). Nothing here costs a folder or a lease.
 
   // The length comes from the workspace source. `copyRunInputFile` below is a plain
   // `fs.copyFile`, so the copy measures the same thing, and reading the original
@@ -394,7 +383,10 @@ function formatMusicResult(plan: MusicRunPlan, started: MediaRenderStart): strin
             'real words get in.',
         ]
       : []),
-    `Models unloaded to free those cards: ${started.unloaded.length ? started.unloaded.join(', ') : 'none: no loaded model overlaps them'}.`,
+    ...describeGpuFreeing(
+      { unloaded: started.unloaded, untouched: started.untouched },
+      engine.cuda_devices,
+    ),
     formatExecutionNotice(plan, started, trackName),
   ].join('\n');
 }

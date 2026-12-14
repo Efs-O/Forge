@@ -15,11 +15,14 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { acquireMediaGpuLease, type MediaGpuLeaseRecord } from '../../src/media/mediaGpuLease';
 import type {
+  BackgroundExecutionCompletion,
   BackgroundExecutionManager,
   BackgroundExecutionStartOptions,
   BackgroundExecutionStatus,
 } from '../../src/tools/BackgroundExecutionManager';
 import { mediaOutcomeNotice } from '../../src/tools/media/mediaManifest';
+import { appendRunNotes } from '../../src/tools/media/mediaRun';
+import { deliveryReportLine } from '../../src/tools/media/mediaRunDelivery';
 import {
   startMediaRender,
   type MediaRenderDeps,
@@ -599,5 +602,183 @@ describe('startMediaRender: the hand-off record says whether a child took over',
     // leave it alone rather than delete the evidence out from under it.
     expect(handoff.handedOff).toBe(true);
     expect(await leaseReleased()).toBe(true);
+  });
+});
+
+/**
+ * F-03 (2026-12-14): the free-VRAM guard used to run in the tool, before
+ * `startMediaRender` unloaded anything, so a render was refused for want of memory
+ * the tool had not yet tried to free — and its refusal told the agent to go stop
+ * something else. The guard now runs here, after the free, and is told what the
+ * free did so its refusal can say so too.
+ */
+describe('startMediaRender: the free-VRAM guard runs after the free', () => {
+  it('unloads the overlapping model first, then guards with what it freed', async () => {
+    const manager = fakeManager();
+    const order: string[] = [];
+    const deps = depsFor(manager, {
+      lifecycle: {
+        loadedModels: () => [{ name: 'coder', gpus: [2] }],
+        isBusy: () => false,
+        unloadModel: async (model) => {
+          order.push(`unload:${model}`);
+          return { unloaded: true };
+        },
+      },
+      wait: async () => undefined,
+    });
+    const started = await startMediaRender(
+      request({
+        vramGuard: async (freed) => {
+          order.push(`guard:${freed.unloaded.join('+') || 'nothing'}`);
+        },
+      }),
+      deps,
+    );
+    expect(order).toEqual(['unload:coder', 'guard:coder']);
+    expect(started.unloaded).toEqual(['coder']);
+    manager.resolve();
+    expect(await leaseReleased()).toBe(true);
+  });
+
+  it('refuses the render, releases the lease and spawns nothing when the guard refuses', async () => {
+    const manager = fakeManager();
+    const deps = depsFor(manager, { wait: async () => undefined });
+    await expect(
+      startMediaRender(
+        request({
+          vramGuard: async () => {
+            throw new Error('only 958 MB free on GPU 2; 15,000 MB is required');
+          },
+        }),
+        deps,
+      ),
+    ).rejects.toThrow(/only 958 MB free/);
+    expect(manager.starts).toHaveLength(0);
+    expect(await leaseExists()).toBe(false);
+  });
+});
+
+/**
+ * F-02 (2026-12-14): the delivery hook used to be called after the wake notice
+ * had already been read, and the number of chats the file reached was thrown
+ * away. The summary the runner hands the background manager now waits for the
+ * hook, so the delivery report — written into the run notes — is part of what the
+ * chat is woken with.
+ */
+describe('startMediaRender: the wake carries the delivery report', () => {
+  async function completedManifest(): Promise<void> {
+    await fs.writeFile(
+      path.join(root, 'manifest.json'),
+      JSON.stringify({
+        run_id: 'm-run-1',
+        engine: 'ltx25',
+        status: 'completed',
+        outputs: [
+          {
+            path: 'output/clip.mp4',
+            duration_seconds: 5.042,
+            has_audio: true,
+            audio_codec: 'aac',
+            audio_duration_seconds: 5.01,
+            silence: { result: 'no_silence_detected' },
+          },
+        ],
+      }),
+      'utf8',
+    );
+  }
+
+  it('queues the file before the notice is read, so the wake line says what arrived', async () => {
+    await completedManifest();
+    const manager = fakeManager();
+    const onFinished = vi.fn(async () => {
+      await appendRunNotes(root, [
+        deliveryReportLine({ label: 'clip', filePath: '/run/output/clip.mp4', chats: 2 }),
+      ]);
+    });
+    await startMediaRender(request({ onFinished }), depsFor(manager));
+    const spec = manager.starts[0];
+    const summary = await spec.exitSummary!({
+      status: 'completed',
+      exitCode: 0,
+    } as BackgroundExecutionCompletion);
+    expect(onFinished).toHaveBeenCalledOnce();
+    expect(summary).toContain('Delivery: the clip was queued to 2 remote chat(s)');
+    expect(summary).toContain('audio aac 5.01s, audible throughout');
+    manager.resolve();
+    expect(await leaseReleased()).toBe(true);
+  });
+
+  it('runs the hook once even though both the summary and the wait ask for it', async () => {
+    await completedManifest();
+    const manager = fakeManager();
+    const onFinished = vi.fn(async () => undefined);
+    await startMediaRender(request({ onFinished }), depsFor(manager));
+    await manager.starts[0].exitSummary!({
+      status: 'completed',
+      exitCode: 0,
+    } as BackgroundExecutionCompletion);
+    manager.resolve();
+    expect(await leaseReleased()).toBe(true);
+    expect(onFinished).toHaveBeenCalledOnce();
+  });
+
+  it('still sends the notice when delivery throws, and says the files remain', async () => {
+    await completedManifest();
+    const manager = fakeManager();
+    const logs: string[] = [];
+    const onFinished = vi.fn(async () => {
+      throw new Error('the video preview is outside the workspace');
+    });
+    await startMediaRender(
+      request({ onFinished }),
+      depsFor(manager, { log: (line) => logs.push(line) }),
+    );
+    const summary = await manager.starts[0].exitSummary!({
+      status: 'completed',
+      exitCode: 0,
+    } as BackgroundExecutionCompletion);
+    // A delivery that failed must not cost the chat the wake that tells it the
+    // render finished: the manifest summary still comes back.
+    expect(summary).toContain('Media run m-run-1: completed');
+    expect(logs.join(' ')).toContain('Completed output delivery failed');
+    expect(logs.join(' ')).toContain('the video preview is outside the workspace');
+    // F-02: the log line was the ONLY record, and a chat never reads the log. The
+    // failure has to reach the run notes, which is what the wake is built from.
+    expect(summary).toContain('Delivery failed: the finished clip could not be queued');
+    expect(summary).toContain('the video preview is outside the workspace');
+    const notes = await fs.readFile(path.join(root, 'render-notes.txt'), 'utf8');
+    expect(notes).toContain('Delivery failed: the finished clip could not be queued');
+    expect(notes).toContain(`at ${root}: send_file from there, or give the user that path.`);
+    manager.resolve();
+    expect(await leaseReleased()).toBe(true);
+  });
+});
+
+/**
+ * F-02's other half: what the run notes say about delivery. The number of chats
+ * `deliverMediaFile` reached is the whole point, and zero of them used to be
+ * indistinguishable from two of them.
+ */
+describe('deliveryReportLine', () => {
+  it('names the chats and the path when the file went out', () => {
+    expect(deliveryReportLine({ label: 'clip', filePath: '/run/output/clip.mp4', chats: 2 })).toBe(
+      'Delivery: the clip was queued to 2 remote chat(s) at /run/output/clip.mp4. ' +
+        'Do not send_file it again.',
+    );
+  });
+
+  it('says nothing arrived, why that can happen, and where the file is', () => {
+    const line = deliveryReportLine({
+      label: 'track',
+      filePath: '/run/output/track.mp3',
+      chats: 0,
+    });
+    expect(line).toContain('was not queued — no chat received it');
+    expect(line).toContain('no remote chat is watching this conversation');
+    expect(line).toContain('file limit was already spent');
+    expect(line).toContain('The file is on disk at /run/output/track.mp3');
+    expect(line).toContain('send_file it, or give the user that path');
   });
 });

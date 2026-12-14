@@ -182,6 +182,24 @@ describe('media tool schemas: strict, structured, no blob argument', () => {
     expect(engineSpec.enum).toEqual(['ace_step']);
   });
 
+  it('says what happens to the finished file when no chat is bound to the conversation', () => {
+    // F-02's other half: both descriptions promised the file "is queued to the
+    // remote chat watching this conversation … do not also send_file it", so a
+    // conversation with nothing bound heard nothing and trusted the promise.
+    for (const [name, tool] of [
+      ['generate_video', makeGenerateVideoTool(DEPS)],
+      ['generate_music', makeGenerateMusicTool(DEPS)],
+    ] as const) {
+      const description = tool.definition.function.description;
+      expect(description, name).toContain('remote chat bound to this conversation');
+      expect(description, name).toContain('do not also send_file it');
+      expect(description, name).toContain(
+        'With no remote chat bound nothing is queued; the wake names the file on disk — ' +
+          'send_file it or give the user that path.',
+      );
+    }
+  });
+
   it('registers both tools only while media.enabled is true', () => {
     const registry = registryFor({ enabled: true, output_dir: 'media' });
     expect(registry.names()).toContain('generate_video');

@@ -24,10 +24,11 @@ export interface MediaModelLifecycle {
 export interface MediaGpuFreeingDeps {
   lifecycle: MediaModelLifecycle;
   /**
-   * The model this conversation is generating with. Its turn pin is held by the
-   * turn that is calling the tool, so waiting on it would wait forever: the plan
-   * says the calling turn does not count as busy, and the model is still
-   * unloaded — the next round re-acquires it through the pool.
+   * The model this conversation is generating with. It is never unloaded: its
+   * turn pin is held by the very turn calling the tool, so waiting on it would
+   * wait forever, and unloading it only makes the next model call of this same
+   * turn load it back onto the card the render is using. It is reported in
+   * `untouched` with `REASON_OWN_CONVERSATION_MODEL` instead.
    */
   ownModelName?: string;
   idleWaitMs?: number;
@@ -40,6 +41,19 @@ export interface MediaGpuFreeingDeps {
 export interface MediaGpuFreeingResult {
   unloaded: readonly string[];
   untouched: readonly { name: string; reason: string }[];
+}
+
+/** Why an overlapping entry was left loaded because it serves the calling chat. */
+export const REASON_OWN_CONVERSATION_MODEL =
+  'the chat model serving this conversation, which this tool does not unload';
+/**
+ * Does a loaded entry name the model this conversation is generating with? Pool
+ * names carry a profile suffix (`base@long`), the context names the config entry,
+ * so both the exact name and the base name count as the same engine.
+ */
+function isOwnConversationModel(name: string, ownModelName: string | undefined): boolean {
+  if (!ownModelName) return false;
+  return name === ownModelName || name.split('@')[0] === ownModelName.split('@')[0];
 }
 
 function abortSignalError(signal?: AbortSignal): Error {
@@ -77,7 +91,6 @@ async function waitUntilIdle(
   signal?: AbortSignal,
 ): Promise<boolean> {
   if (!deps.lifecycle.isBusy(model)) return true;
-  if (deps.ownModelName === model) return true;
   const wait = deps.wait ?? sleep;
   const pollMs = deps.idlePollMs ?? IDLE_POLL_MS;
   for (;;) {
@@ -159,6 +172,14 @@ async function unloadUntilFree(
  * models already unloaded when a later one refuses are named, because the
  * render did not start but those backends are already gone and the next turn
  * has to reload them.
+ *
+ * An entry is reclaimable only when it is idle AND not the model serving the
+ * calling conversation. That last model is never unloaded, whatever its cards:
+ * the turn asking for the render still has to write its reply, and the next
+ * model call would load it back onto the card the render is working on
+ * (measured: a render that unloaded the chat model was followed by a reload of
+ * it onto the same card mid-render). It is reported in `untouched`, and the
+ * refusal the VRAM guard then raises names it as what holds the card.
  */
 export async function freeGpusForEngine(
   cudaDevices: readonly number[],
@@ -171,6 +192,15 @@ export async function freeGpusForEngine(
   for (const model of deps.lifecycle.loadedModels()) {
     if (!gpusOverlap(model.gpus, cudaDevices)) {
       untouched.push({ name: model.name, reason: 'its GPUs do not overlap this engine' });
+      continue;
+    }
+    if (isOwnConversationModel(model.name, deps.ownModelName)) {
+      untouched.push({ name: model.name, reason: REASON_OWN_CONVERSATION_MODEL });
+      log(
+        `[media] left "${model.name}" loaded: it serves the conversation asking for the ` +
+          `render on GPU ${cudaDevices.join(', ')}, and unloading it would only have this ` +
+          'turn load it back onto that card.',
+      );
       continue;
     }
     // One deadline per model: the idle wait and the unload retries share it, so
@@ -196,4 +226,38 @@ export async function freeGpusForEngine(
     );
   }
   return { unloaded, untouched };
+}
+
+/**
+ * The tool result's own lines about the cards, for both media tools. Two things
+ * it must not do: say "no loaded model overlaps those cards" as if that meant
+ * the card is clear (the chat model's vision tower, loaded by `view_image`, sits
+ * on the card and is not a model in the list — the free-VRAM read counts it as
+ * used, but nothing here can free it), and leave the caller guessing which of its
+ * own engines went away.
+ */
+export function describeGpuFreeing(
+  result: MediaGpuFreeingResult,
+  cudaDevices: readonly number[],
+): string[] {
+  const cards = cudaDevices.join(', ');
+  if (result.unloaded.length > 0) {
+    return [
+      `Models unloaded to free GPU ${cards}: ${result.unloaded.join(', ')}. ` +
+        'The next turn loads them again.',
+    ];
+  }
+  const own = result.untouched.filter((entry) => entry.reason === REASON_OWN_CONVERSATION_MODEL);
+  return [
+    `Models unloaded to free GPU ${cards}: none.`,
+    own.length
+      ? `GPU ${cards} is held by ${own.map((entry) => `"${entry.name}"`).join(', ')}: the chat ` +
+        'model serving this conversation. This tool does not unload it — the reply this turn ' +
+        'has yet to write would load it back onto that card while the render runs.'
+      : `No model in Forge\u2019s model list overlaps GPU ${cards}.`,
+    `That is not the same as the card being clear: free VRAM was read from nvidia-smi, so ` +
+      `anything else on GPU ${cards} that Forge does not manage as a model — this chat\u2019s ` +
+      'vision tower, a program outside Forge — is already counted as used memory, and this ' +
+      'tool cannot free it.',
+  ];
 }

@@ -9,7 +9,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { prepareRunFolders } from '../../src/tools/media/mediaRun';
+import { appendRunNotes, prepareRunFolders, writeRunNotes } from '../../src/tools/media/mediaRun';
 
 let root: string;
 
@@ -73,5 +73,47 @@ describe('prepareRunFolders', () => {
       prepareRunFolders({ output_dir: 'media' }, 'music', root, 'bad id'),
     ).rejects.toThrow(/not one the adapter will accept/);
     expect(await exists(path.resolve(root, 'media'))).toBe(false);
+  });
+});
+
+/**
+ * `render-notes.txt` has two writers: the stage that owns the run's report list,
+ * and whatever happens after the child is gone (a delivery report). The second
+ * must add to the file, not replace it — losing a run's caption and tempo notes
+ * to say "the clip reached two chats" is the worse bug.
+ */
+describe('appendRunNotes', () => {
+  const notesFile = (dir: string): string => path.join(dir, 'render-notes.txt');
+
+  it('adds to what is already there, in order', async () => {
+    const dir = path.join(root, 'm-notes');
+    await fs.mkdir(dir, { recursive: true });
+    await writeRunNotes(dir, [
+      'Tempo: automatic, nothing was given.',
+      'Lyrics: none: instrumental',
+    ]);
+    await appendRunNotes(dir, ['Delivery: the clip was queued to 1 remote chat(s) at X.']);
+    const text = await fs.readFile(notesFile(dir), 'utf8');
+    expect(text.split('\n')).toEqual([
+      'Tempo: automatic, nothing was given.',
+      'Lyrics: none: instrumental',
+      'Delivery: the clip was queued to 1 remote chat(s) at X.',
+      '',
+    ]);
+  });
+
+  it('creates the file when there were no notes, and never repeats a line', async () => {
+    const dir = path.join(root, 'm-notes-new');
+    await fs.mkdir(dir, { recursive: true });
+    await appendRunNotes(dir, ['Delivery: nothing queued.']);
+    await appendRunNotes(dir, ['Delivery: nothing queued.', '  ']);
+    expect(await fs.readFile(notesFile(dir), 'utf8')).toBe('Delivery: nothing queued.\n');
+  });
+
+  it('writes nothing at all when there is nothing to add', async () => {
+    const dir = path.join(root, 'm-notes-empty');
+    await fs.mkdir(dir, { recursive: true });
+    await appendRunNotes(dir, []);
+    expect(await exists(notesFile(dir))).toBe(false);
   });
 });

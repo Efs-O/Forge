@@ -8,7 +8,9 @@ import type { FfmpegTools } from '../ffmpegLocate';
 import type { ToolHandlerContext } from '../ToolRegistry';
 import { prepareTelegramPreview, workspaceRelativePath } from './mediaDelivery';
 import { adapterEngineName, resolveVideoEngine } from './mediaEngineSetup';
+import { describeGpuFreeing } from './mediaGpuFreeing';
 import { copyRunInputFile } from './mediaInputFiles';
+import { aspectMismatchNote, probePictureSize } from './mediaInputSize';
 import {
   COMFYUI_JOB_TIMEOUT_SECONDS,
   COMFYUI_STARTUP_TIMEOUT_SECONDS,
@@ -19,8 +21,19 @@ import {
   writeJobFile,
   type MediaJobFile,
 } from './mediaJobFile';
-import { startMediaRender, type MediaRenderStart } from './mediaRenderRunner';
-import { adapterInvocation, isFileQuiet, type MediaRunFolders } from './mediaRun';
+import {
+  startMediaRender,
+  type MediaRenderHandoff,
+  type MediaRenderStart,
+} from './mediaRenderRunner';
+import {
+  adapterInvocation,
+  appendRunNotes,
+  isFileQuiet,
+  writeRunNotes,
+  type MediaRunFolders,
+} from './mediaRun';
+import { deliveryReportLine } from './mediaRunDelivery';
 import { renderMediaStill, stillSizeName } from './mediaStill';
 import { assertMediaEngineVram, renderDepsFrom, type MediaToolDeps } from './mediaToolDeps';
 
@@ -49,6 +62,11 @@ export interface VideoRunPlan {
   folders: MediaRunFolders;
   parsed: ParsedVideoArgs;
   context: ToolHandlerContext | undefined;
+  /**
+   * Shared with the render request, so the tool that created this run folder can
+   * tell whether a child took it over before deciding to remove it.
+   */
+  handoff: MediaRenderHandoff;
 }
 
 /** The configured local sd-server backends, narrowed once for both uses. */
@@ -62,11 +80,31 @@ export function sdcppBackendNames(config: ForgeConfig): string[] {
   return sdcppBackends(config).map((backend) => backend.name);
 }
 
+/**
+ * What this engine really does when the still it was handed is not the clip's
+ * shape, said from the shipped graphs: LTX-2.5 scales the still to a 1536 px
+ * longer side with lanczos and keeps its aspect ratio, then generates at the
+ * requested size; a workflow graph takes the still as its first frame. Neither
+ * crops to fit, which is why the framing changes.
+ */
+function engineReconciliation(
+  engine: VideoSelection['engine'],
+  clip: { width: number; height: number },
+): string {
+  return engine.kind === 'ltx25'
+    ? `the shipped graph scales your still so its longer side is 1536 px (lanczos, aspect ` +
+        `kept) and generates the clip at ${clip.width}x${clip.height}`
+    : `the workflow takes the still as its first frame and produces the clip at ` +
+        `${clip.width}x${clip.height}`;
+}
+
 export async function resolveVideoStill(
   deps: MediaToolDeps,
   plan: VideoRunPlan,
-): Promise<{ stillSource: string; stillNote: string }> {
-  const { config, media, folders, workspaceRoot, parsed, size, context } = plan;
+): Promise<{ stillSource: string; stillNote: string; aspectNote: string | undefined }> {
+  const { config, media, folders, workspaceRoot, parsed, size, context, selection, ffmpegTools } =
+    plan;
+  const reconcile = engineReconciliation(selection.engine, size);
   if (parsed.imagePath) {
     const resolved = await resolveRealWorkspacePath(parsed.imagePath, workspaceRoot);
     if (!(await isFileQuiet(resolved))) {
@@ -75,9 +113,13 @@ export async function resolveVideoStill(
           'Pass a workspace-relative path to the still, or omit it to make one.',
       );
     }
+    const stillSource = await copyRunInputFile(resolved, folders.inputDir, 'source-still');
+    // Measured on the staged copy, which is exactly the bytes the adapter gets.
+    const source = await probePictureSize(ffmpegTools, stillSource);
     return {
-      stillSource: await copyRunInputFile(resolved, folders.inputDir, 'source-still'),
+      stillSource,
       stillNote: `from the user's image "${displayPath(resolved)}"`,
+      aspectNote: source ? aspectMismatchNote(source, size, reconcile) : undefined,
     };
   }
   const backendName = media.video.still_backend.trim();
@@ -114,6 +156,8 @@ export async function resolveVideoStill(
     stillNote:
       `made by image_generation.backends.${backendName} at ${still.width}x${still.height} ` +
       `(seed ${still.seed})`,
+    // The backend answers with the size it really rendered, so this needs no probe.
+    aspectNote: aspectMismatchNote({ width: still.width, height: still.height }, size, reconcile),
   };
 }
 
@@ -181,13 +225,19 @@ function createVideoOnFinished(
     if (preview && !previewPath) {
       throw new Error('the video preview is outside the workspace');
     }
-    await deliverMediaFile({
+    const chats = await deliverMediaFile({
       conversationId,
       kind: 'video',
       workspacePath,
       ...(previewPath ? { previewPath } : {}),
       text: 'Forge: video render completed.',
     });
+    // The count used to be discarded: with no bound remote chat the clip stayed on
+    // disk, the wake said nothing, and the tool description had already told the
+    // agent not to send the file itself.
+    await appendRunNotes(plan.folders.runDir, [
+      deliveryReportLine({ label: 'clip', filePath: clipPath, chats }),
+    ]);
   };
 }
 
@@ -195,10 +245,15 @@ export async function startVideoRenderJob(
   deps: MediaToolDeps,
   plan: VideoRunPlan,
   stillSource: string,
+  aspectNote: string | undefined,
 ): Promise<{ jobFile: string; started: MediaRenderStart }> {
   const { folders, selection, media, context } = plan;
   const engine = selection.engine;
   const jobFile = await writeJobFile(folders.runDir, buildVideoJobFile(plan, stillSource));
+  // The still-shape warning belongs with the run, not only with this call: the
+  // chat is woken minutes later, and that is where it decides whether the clip is
+  // the picture it asked for.
+  if (aspectNote) await writeRunNotes(folders.runDir, [aspectNote]);
   const invocation = adapterInvocation(
     deps.adaptersDir,
     media.comfyui.python,
@@ -207,13 +262,6 @@ export async function startVideoRenderJob(
     engine.cuda_devices,
     { ...(context?.conversationId ? { FORGE_CONVERSATION_ID: context.conversationId } : {}) },
   );
-  await assertMediaEngineVram(deps, engine, {
-    label: `generate_video: engine "${selection.id}"`,
-    configKey: `media.video.engines[${selection.index}]`,
-    modelPath: engine.models.diffusion,
-    nothingRan: 'no video was generated',
-    alternativeMessage: 'another configured video engine or a GPU with enough free VRAM',
-  });
   const onFinished = createVideoOnFinished(deps, plan);
   const started = await startMediaRender(
     {
@@ -231,6 +279,18 @@ export async function startVideoRenderJob(
       ...(context?.conversationId ? { conversationId: context.conversationId } : {}),
       ...(context?.abortSignal ? { abortSignal: context.abortSignal } : {}),
       ...(onFinished ? { onFinished } : {}),
+      handoff: plan.handoff,
+      // The guard runs AFTER the cards were freed, so its refusal describes the
+      // card as the render left it and can name the one model it would not unload.
+      vramGuard: (freed) =>
+        assertMediaEngineVram(deps, engine, {
+          label: `generate_video: engine "${selection.id}"`,
+          configKey: `media.video.engines[${selection.index}]`,
+          modelPath: engine.models.diffusion,
+          nothingRan: 'no video was generated',
+          alternativeMessage: 'another configured video engine or a GPU with enough free VRAM',
+          freed,
+        }),
     },
     renderDepsFrom(deps, context),
   );
@@ -241,24 +301,27 @@ export function formatVideoResult(
   plan: VideoRunPlan,
   jobFile: string,
   stillNote: string,
+  aspectNote: string | undefined,
   started: MediaRenderStart,
 ): string {
   const { folders, selection, parsed, size, fpsValue, secondsValue } = plan;
   const engine = selection.engine;
-  const unloaded = started.unloaded.length
-    ? started.unloaded.join(', ')
-    : 'none: no loaded model overlaps those cards';
   return [
     'generate_video: render started in the background.',
     `Run id ${folders.runId}, folder ${displayPath(folders.runDir)} (job file ${displayPath(jobFile)}).`,
     `Engine ${selection.id} on GPU ${engine.cuda_devices.join(', ')}: ${secondsValue} s at ` +
       `${size.width}x${size.height}, ${fpsValue} fps${parsed.seed !== undefined ? `, seed ${parsed.seed}` : ''}.`,
     `Still ${stillNote}; clip output ${displayPath(path.join(folders.runDir, 'output', 'clip.mp4'))} when it finishes.`,
-    `Models unloaded to free those cards: ${unloaded}.`,
+    ...(aspectNote ? [aspectNote] : []),
+    ...describeGpuFreeing(
+      { unloaded: started.unloaded, untouched: started.untouched },
+      engine.cuda_devices,
+    ),
     ...(engine.kind === 'comfyui_workflow'
       ? [
-          'Note: an H3 render needs its configured 16 GB card reserved, so it unloads the chat model; ' +
-            'the next turn loads it again.',
+          'Note: this engine wants its whole configured card. The chat model serving this ' +
+            'conversation is never unloaded, so a card this chat is generating on cannot ' +
+            'host this render.',
         ]
       : []),
     `Execution ${started.executionId}${started.pid ? ` (pid ${started.pid})` : ''}. ` +

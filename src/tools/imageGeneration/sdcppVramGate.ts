@@ -34,6 +34,13 @@ export interface VramGateSubject {
   nothingRan: string;
   /** What to stop, named in the too-little-VRAM refusal. */
   holdersHint: string;
+  /**
+   * Sentences for a caller that had already tried to free the card before asking:
+   * what it freed, what it refused to free and why. A refusal that says "stop
+   * whatever holds that card" while the tool has just refused to free the chat
+   * model holding it is the refusal that sends the agent chasing.
+   */
+  freedContext?: string;
   /** Injectable: the real probe spawns nvidia-smi. */
   probe?: () => Promise<GpuInfo[]>;
 }
@@ -106,7 +113,8 @@ export async function assertDeviceVramAvailable(subject: VramGateSubject): Promi
       `${label}: only ${free.toLocaleString()} MB free on GPU ${gpu.index} (${gpu.name}); ` +
         `${minFreeVramMb.toLocaleString()} MB is required to load ` +
         `"${path.win32.basename(subject.modelPath)}". Stop whatever holds that card ` +
-        `(${subject.holdersHint}) or use ${alternative}.`,
+        `(${subject.holdersHint}) or use ${alternative}.` +
+        (subject.freedContext ? ` ${subject.freedContext}` : ''),
     );
   }
 }

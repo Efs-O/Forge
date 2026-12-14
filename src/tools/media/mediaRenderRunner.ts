@@ -1,14 +1,20 @@
 /** Starts a render by acquiring the GPU lease before unloading overlapping models, then launches the adapter in background; every exit releases the lease. */
 import { acquireMediaGpuLease, type MediaGpuLeaseHandle } from '../../media/mediaGpuLease';
+import { abortableSleep } from '../../util/abortableSleep';
 import { getLogger } from '../../util/logger';
 import { lookupWindowsProcess } from '../../backend/sdServerOwnerRecord';
 import {
   backgroundExecutionManager,
-  type BackgroundExecutionManager,
   type BackgroundExecutionCompletion,
+  type BackgroundExecutionManager,
 } from '../BackgroundExecutionManager';
-import { freeGpusForEngine, type MediaModelLifecycle } from './mediaGpuFreeing';
+import {
+  freeGpusForEngine,
+  type MediaGpuFreeingResult,
+  type MediaModelLifecycle,
+} from './mediaGpuFreeing';
 import { warmWindowsJobKeeper } from '../../util/windowsJobKeeper';
+import { runFinishedHookOnce } from './mediaRunDelivery';
 import { archiveAnalysisManifest, mediaOutcomeNotice } from './mediaManifest';
 
 export interface MediaRenderRequest {
@@ -42,6 +48,14 @@ export interface MediaRenderRequest {
   abortSignal?: AbortSignal;
   /** Runs once the final child is terminal, even if its exit notice was observed early. */
   onFinished?: (completion: BackgroundExecutionCompletion) => Promise<void>;
+  /**
+   * The free-VRAM check, run AFTER the overlapping models have been freed and
+   * BEFORE the child is spawned, with what the free actually did. A guard that
+   * runs before the free refuses a render that the free would have made room for,
+   * and its refusal then tells the agent to go stop something the tool was about
+   * to stop itself.
+   */
+  vramGuard?: (freed: MediaGpuFreeingResult) => Promise<void>;
   /**
    * The caller's own record of whether this request became a running child.
    * `spawnStage` sets it the instant `background.start` returns, and nothing else
@@ -96,6 +110,9 @@ export interface MediaRenderStart {
   unloaded: readonly string[];
   untouched: readonly { name: string; reason: string }[];
 }
+
+/** How long a freed card is given to hand its memory back before the VRAM guard reads it. */
+const VRAM_SETTLE_MS = 500;
 
 const defaultLog = (line: string): void => {
   getLogger().info(line);
@@ -157,8 +174,13 @@ async function spawnStage(
     // the manifest it does write is moved aside before the next stage starts.
     ...(final
       ? {
-          exitSummary: () =>
-            mediaOutcomeNotice(req.runDir).then((outcome) => outcome.lines.join('\n')),
+          exitSummary: async (completion: BackgroundExecutionCompletion) => {
+            // The delivery report is part of what the chat is woken with, so the
+            // finished file is queued — or its failure recorded in the run notes —
+            // before the run folder is read for the notice.
+            await runFinishedHookOnce(req, log, completion);
+            return (await mediaOutcomeNotice(req.runDir)).lines.join('\n');
+          },
         }
       : {}),
     // From the instant a child exists it owns this run folder. A caller catching a
@@ -236,14 +258,9 @@ async function waitCurrentStage(
   try {
     const completion = await background.waitFinished(current.executionId);
     if (currentReq.next) return true;
-    try {
-      await currentReq.onFinished?.(completion);
-    } catch (error) {
-      log(
-        `[media] Completed output delivery failed for run ${currentReq.runId}: ` +
-          `${error instanceof Error ? error.message : String(error)}. The files remain in the run folder.`,
-      );
-    }
+    // The backstop half of the one delivery: when the exit notice was silenced
+    // or observed elsewhere, nothing else ran the caller's finished-file hook.
+    await runFinishedHookOnce(currentReq, log, completion);
     return false;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -388,6 +405,22 @@ export async function startMediaRender(
       },
       req.abortSignal,
     );
+    if (req.vramGuard) {
+      if (freed.unloaded.length > 0) {
+        // Let the freed memory land before the guard reads the card: an unload
+        // answers when the engine confirms it, and the driver's reclaim comes a
+        // moment later. Nothing was unloaded, nothing to wait for. `wait` is the
+        // same injected timer the idle poll uses, so a unit test never sleeps.
+        await (deps.wait ?? abortableSleep)(VRAM_SETTLE_MS, req.abortSignal);
+        if (req.abortSignal?.aborted) {
+          throw new Error(
+            `media render for run ${req.runId} was cancelled before the free-VRAM check; ` +
+              'nothing was started.',
+          );
+        }
+      }
+      await req.vramGuard(freed);
+    }
     const started = await spawnStage(req, lease, deps, background, log);
     started.unloaded = freed.unloaded;
     started.untouched = freed.untouched;

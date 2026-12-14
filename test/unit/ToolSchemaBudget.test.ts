@@ -346,7 +346,12 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // 2026-12-13: 77,686 (+13) after generate_music.denoise switched from minimum: 0 to
 // exclusiveMinimum: 0 and ">0 to 1" wording to match the TS guard and Python adapter.
 // 314 chars of headroom left under the 78,000 ceiling.
-const MEASURED_CHARS = 77_686;
+// 2026-12-14: 77,981 (+295) — the media fix (F-02/F-03) states in both tool descriptions
+// what actually happens when no remote chat is bound to the conversation, and that the
+// model serving the calling conversation is never unloaded. The first draft cost 337
+// chars and tripped the ceiling, so the sentence was shortened rather than the ceiling
+// raised. 19 chars of headroom left under the 78,000 ceiling.
+const MEASURED_CHARS = 77_981;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

@@ -11,7 +11,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  describeGpuFreeing,
   freeGpusForEngine,
+  REASON_OWN_CONVERSATION_MODEL,
   type MediaLoadedModel,
   type MediaModelLifecycle,
 } from '../../src/tools/media/mediaGpuFreeing';
@@ -148,7 +150,10 @@ describe('freeGpusForEngine: overlap selection', () => {
     ]);
   });
 
-  it('does not wait on the calling conversation\u2019s own model, and still unloads it', async () => {
+  it('never unloads the chat model serving the calling conversation, and says why', async () => {
+    // The rule: an entry is reclaimable only when it is idle AND not the model
+    // this conversation is generating with. Unloading that one only makes this
+    // turn's reply load it back onto the card the render is working on.
     const calls: LifecycleCall[] = [];
     const result = await freeGpusForEngine([0], {
       lifecycle: lifecycle([{ name: 'chat-model', gpus: [0] }], () => true, calls),
@@ -158,9 +163,77 @@ describe('freeGpusForEngine: overlap selection', () => {
       },
       log: () => {},
     });
-    expect(result.unloaded).toEqual(['chat-model']);
+    expect(result.unloaded).toEqual([]);
+    expect(result.untouched).toEqual([
+      { name: 'chat-model', reason: REASON_OWN_CONVERSATION_MODEL },
+    ]);
+    expect(calls.filter((call) => call.kind === 'unload')).toEqual([]);
   });
 
+  it('matches the calling model through its profile suffix, and frees the others', async () => {
+    const calls: LifecycleCall[] = [];
+    const result = await freeGpusForEngine([0], {
+      lifecycle: lifecycle(
+        [
+          { name: 'chat-model@long', gpus: [0] },
+          { name: 'coder', gpus: [0] },
+        ],
+        () => false,
+        calls,
+      ),
+      ownModelName: 'chat-model',
+      wait: neverWaits,
+      log: () => {},
+    });
+    expect(result.unloaded).toEqual(['coder']);
+    expect(result.untouched).toEqual([
+      { name: 'chat-model@long', reason: REASON_OWN_CONVERSATION_MODEL },
+    ]);
+  });
+});
+
+/**
+ * The tool result's own words about the cards. Two lies it must not tell: that
+ * "nothing overlaps" means the card is clear (the chat model's vision tower sits
+ * there and is not a model in the list), and that a model this call unloaded will
+ * somehow still be loaded.
+ */
+describe('describeGpuFreeing', () => {
+  it('names what was unloaded and says the next turn reloads them', () => {
+    const lines = describeGpuFreeing({ unloaded: ['coder', 'worker'], untouched: [] }, [2]);
+    expect(lines).toEqual([
+      'Models unloaded to free GPU 2: coder, worker. The next turn loads them again.',
+    ]);
+  });
+
+  it('says nothing overlaps, and never lets that read as the card being clear', () => {
+    const lines = describeGpuFreeing(
+      {
+        unloaded: [],
+        untouched: [{ name: 'strata', reason: 'its GPUs do not overlap this engine' }],
+      },
+      [2],
+    );
+    expect(lines[0]).toBe('Models unloaded to free GPU 2: none.');
+    expect(lines[1]).toBe('No model in Forge\u2019s model list overlaps GPU 2.');
+    expect(lines.join(' ')).toContain('That is not the same as the card being clear');
+    expect(lines.join(' ')).toContain('vision tower');
+  });
+
+  it('names the chat model when it is what holds the card', () => {
+    const lines = describeGpuFreeing(
+      {
+        unloaded: [],
+        untouched: [{ name: 'strata-flash', reason: REASON_OWN_CONVERSATION_MODEL }],
+      },
+      [0],
+    );
+    expect(lines.join(' ')).toContain('GPU 0 is held by "strata-flash"');
+    expect(lines.join(' ')).toContain('This tool does not unload it');
+  });
+});
+
+describe('freeGpusForEngine: overlap selection (rest)', () => {
   it('stops waiting when the turn is aborted and reports an abort rather than a timeout', async () => {
     const controller = new AbortController();
     controller.abort();

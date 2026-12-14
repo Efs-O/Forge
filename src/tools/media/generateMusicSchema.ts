@@ -24,8 +24,9 @@ export const MUSIC_DEFINITION = {
       'removed sentence is reported. The render starts in the ' +
       'background and this call returns the run id, the run folder and what it will do; the chat is ' +
       'woken with the run manifest when it ends. When the render completes, the finished track is ' +
-      'queued to the remote chat watching this conversation, within the per-turn file limit; do ' +
-      'not also send_file it.',
+      'queued to any remote chat bound to this conversation, within the per-turn file limit; do ' +
+      'not also send_file it. With no remote chat bound nothing is queued; the wake names the ' +
+      'file on disk — send_file it or give the user that path.',
     parameters: {
       type: 'object',
       properties: {
