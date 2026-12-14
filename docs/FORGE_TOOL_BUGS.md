@@ -421,9 +421,13 @@ Entry shape (copy it, fill it, newest entry last):
 - Seen: 2026-12-14, Forge 0.17.274 (installed build), chat 6537cd42 step D2; reproduced twice by the
   teacher chat e4ecb29a in the same build.
 - Tool: `generate_image` with `reference_paths` (one PNG inside the workspace).
-- Observed: `Error: generate_image result is missing; the schema wants an object.` — twice, identically,
+- Did: `Error: generate_image result is missing; the schema wants an object.` — twice, identically,
   and nothing was written to `generated-images/`. Plain text-to-image on the same backend and the same
   minutes worked, so the fault was the edit branch only.
+- Should: return the rendered image; when it cannot, name the stage that failed and the server's answer
+  instead of a field of the tool's own schema.
+- Workaround: none in 0.17.274 — the whole edit-with-`reference_paths` path was unusable, so test step D2
+  was logged BLOCKED and the round continued on text-to-image only.
 - Mechanism: the reference path uses the asynchronous `/sdcpp/v1/img_gen` job loop
   (`src/tools/imageGeneration/sdcppJobPoll.ts`); the sync path uses `txt2ImgResponseSchema` and is not
   affected. Captured against sd-server build 929 (`.forge/tmp/fix-b-pollcapture-1.log`): submit answers
@@ -431,18 +435,21 @@ Entry shape (copy it, fill it, newest entry last):
   or generating carries `"result": null`** — only the completed body carries the object.
   `jobStatusSchema` declared `result: z.object({…}).exactOptional()`, which accepts the key being
   absent but refuses null, so the FIRST poll (3 s in) threw.
-- Judgment: a fault. The shipped feature could not work at all, and its unit tests never sent a body
-  with `result: null`, so CI was green over it.
 - Status: fixed 2026-12-14 on `main` `03c18634` — `result` is now `.nullable().exactOptional()`, and
   `test/unit/SdcppJobPoll.test.ts` ("keeps polling a real server body that carries \"result\": null")
-  replays the captured body.
+  replays the captured body. The shipped feature could not work at all, and its unit tests never sent a
+  body with `result: null`, so CI was green over it.
 
 ## A parse error inside a tool is worded as a missing argument
 
 - Seen: 2026-12-14, Forge 0.17.274, the same `generate_image` call as the entry above.
 - Tool: any tool that parses a backend response body.
-- Observed: the refusal blamed `result`, which is not an argument `generate_image` has. A model reading
-  it resends the same call, because the sentence tells it its arguments were wrong.
+- Did: the refusal blamed `result`, which is not an argument `generate_image` has. A model reading it
+  resends the same call, because the sentence tells it its arguments were wrong.
+- Should: name the answer that failed — the backend's job-status body — and never an argument of the call
+  that only triggered the parse.
+- Workaround: the teacher chat did not trust the wording and captured the poll bodies to a file
+  (`.forge/tmp/fix-b-pollcapture-1.log`), which is where the real cause came from.
 - Mechanism: `src/sidebar/toolDispatch/ToolDispatch.ts:341` hands any error thrown by a handler to
   `toolErrorText`, and that formats a `ZodError` as an argument problem by looking the issue path up in
   the call's args. An internal parse failure has no such argument, so the value is `undefined` and the
@@ -450,9 +457,8 @@ Entry shape (copy it, fill it, newest entry last):
   reachable from a handler were `sdcppJobPoll.ts:96`, `sdcppJobPoll.ts:187` and
   `sdcppImageBackend.ts:133`. The two on-disk record parses (`backgroundRegistry.ts:111`,
   `backgroundExecutionLedger.ts:236`) already catch and skip locally, so they cannot tell this lie.
-- Judgment: a fault. Every tool that parses something it did not author could report its own failure as
-  the model's.
-- Status: fixed 2026-12-14 on `main` `03c18634` for the image path. `parseExternalValue(schema, value,
+- Status: fixed 2026-12-14 on `main` `03c18634` for the image path. Without this, every tool that parses
+  something it did not author could report its own failure as the model's. `parseExternalValue(schema, value,
   what)` in `src/tools/toolErrorText.ts` marks the error, and `toolErrorText` then names the answer that
   failed instead of the call. Pinned by `test/unit/ToolErrorText.test.ts`, which also proves an
   unmarked `ZodError` still reads as the argument refusal it is.
@@ -645,3 +651,83 @@ Entry shape (copy it, fill it, newest entry last):
   notes failure separately and logging it as what it is; `silenceFact` (`src/tools/media/mediaManifest.ts`)
   says `no silent stretch (under -45 dB for 2 s+)` and passes the separator when the audio track is
   unknown. Pinned by `test/unit/MediaRenderRunner.test.ts`.
+
+## `send_file` names no path when nothing is watching this turn
+
+- Seen: 2026-12-14, Forge 0.17.274, chat 6537cd42 step B4; the same sentence came from
+  `upscale_image`, `generate_image`, `image_search` and `render_html_to_image` in steps B2, B3 and D3.
+- Tool: `send_file` with no remote chat bound to the conversation.
+- Did: `No remote chat is watching this turn, so nothing was queued.` — no path, so the model had
+  nothing to name for the user, while the per-turn file-limit refusal two lines above it has always
+  named the file. Five tools wrote the sentence themselves, in five shapes.
+- Should: every one of them name what was not queued and the path it is still on disk at, in one
+  wording, so the five cannot drift apart again.
+- Workaround: the test read the path back off disk and reported it by hand.
+- Status: fixed 2026-12-14 on `lane-d-refusals` `21156d31` — `noRemoteChatDeliveryText()` in
+  `src/tools/noRemoteChatText.ts` owns the sentence and all five tools call it;
+  `test/unit/NoRemoteChatText.test.ts` proves the literal exists in exactly one source file.
+
+## The page-range refusal never says sheet names are not accepted
+
+- Seen: 2026-12-14, Forge 0.17.274, chat 6537cd42 step A6.
+- Tool: `read_file` with `pages: "Costs"` on an xlsx.
+- Did: `pages must be an increasing 1-based page, slide, or sheet range such as "2-4".` The schema
+  text said "sheet" and invited a name; the refusal refused the name without ever saying that is what
+  it does, so the model had to guess that `1` was what it wanted.
+- Should: the description say the values are numeric and never a sheet name, and the refusal quote the
+  value it was given and show the numeric form.
+- Workaround: the test retried with `pages: "1"` and read that sheet.
+- Status: fixed 2026-12-14 on `lane-d-refusals` `21156d31` — both sides of it, pinned in
+  `test/unit/ReadFileDocumentRange.test.ts`.
+
+## `render_html_to_image` cannot be told where to save its PNG
+
+- Seen: 2026-12-14, Forge 0.17.274, chat 6537cd42 step B2.
+- Tool: `render_html_to_image` in image mode, wanting the PNG in a scratch folder.
+- Did: `give exactly one of html or path, not both. path is an HTML file to render, not where the PNG
+  is saved: with html, leave path out.` That refusal is right and clear; the gap is that the output
+  always lands in the configured image output folder under a timestamped name, so a caller cannot put
+  it anywhere else and cannot overwrite its own earlier render.
+- Should: take an output path, or state where the PNG will go before the call.
+- Workaround: the test accepted the generated name and quoted it back from the result.
+- Status: fixed 2026-12-14 on `lane-d-refusals` `21156d31` — `output` (image mode only; the other
+  modes refuse it rather than ignore it), claimed exclusively like a generated name so a taken path
+  gets `-2`; pinned in `test/unit/RenderHtmlOutputDelivery.test.ts`.
+
+## The shipped office-files dumper fails on bytes `read_file` reads
+
+- Seen: 2026-12-14, Forge 0.17.274, chat 6537cd42 step A14.
+- Tool: `office_dump.py` from the `office-files` skill, on `test/fixtures/documents/sample.docx`,
+  `sample.xlsx` and `sample.pptx`.
+- Did: `ParseError('mismatched tag: line 1, column 387')`, `SHEETS:` with zero sheets, and
+  `ParseError('unbound prefix: line 1, column 0')` — for the same three files `read_file` reads fine,
+  one call each.
+- Should: the two shipped readers agree on the same bytes, and when one has to fall back, say so
+  instead of printing a traceback or an empty answer.
+- Workaround: use `read_file`, which has always fallen back to a text scan.
+- Status: fixed 2026-12-14 on `lane-d-refusals` `ca125576`. The cause sits on both sides: the fixtures
+  are hand-written minimal OOXML whose `word/document.xml` closes a `<w:tc>` while its `<w:p>` is
+  still open and declares only the `w` prefix, so ElementTree refuses them while the extension's
+  `zipXml.ts` regex fallback does not. The dumper now tries strict, then namespace-stripped, then the
+  same regex scan the reader uses, and prints a `LENIENT:` line naming the fallback that ran. Pinned
+  against the real fixtures by `test/unit/OfficeDumpSkill.test.ts`, which skips and says so on a runner
+  with no Python. Real `.xlsx` and `.pptx` files are still untested: none on this machine within reach.
+
+## A VRAM refusal states a free-memory figure that reads as permanent
+
+- Seen: 2026-12-14, Forge 0.17.274, chat 6537cd42 step C9; the same gate sits behind `generate_image`
+  and `upscale_image`.
+- Tool: `generate_video` with engine `h3`.
+- Did: `engine "h3": only 958 MB free on GPU 0 (NVIDIA GeForce RTX 5060 Ti); 15,000 MB is required to
+  load "minimax_h3_fl2va_pruned_nvfp4_20261019.safetensors". Stop whatever holds that card (another
+  model or GPU process) or use another configured video engine or a GPU with enough free VRAM.` The
+  figure is a snapshot read for that one refusal, but it reads as a standing fact, so a model treats
+  the engine as unusable instead of retrying once the card frees.
+- Should: say the figure was read now, so retrying after something else releases the card is a visible
+  option.
+- Workaround: the test read `nvidia-smi` itself, watched card 2 go from 6,284 MB free to 11,662 MB
+  free between two calls, and retried.
+- Status: fixed 2026-12-14 on `lane-d-refusals` `21156d31` — the refusal now says "as of this
+  nvidia-smi read", pinned in `test/unit/SdcppImageBackend.test.ts`. The separate fault of this same
+  refusal — refusing before trying to free the card at all — is recorded in the Lane C entry for the
+  same step.
