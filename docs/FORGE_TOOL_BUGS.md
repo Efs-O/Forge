@@ -482,3 +482,114 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: a gate that runs the shipped shape — the real bundle, in a folder with no `node_modules` above it.
 - Workaround: the hand probe `.forge/tmp/mt/bundle-sim.mjs`, which had to be written after the fault shipped.
 - Status: fixed in d3625fd9, reworked after the 2026-12-14 review — `scripts/documents-bundle-smoke.mjs` bundles `src/documents/index.ts` with the extension's own esbuild options (imported from `scripts/esbuild-options.mjs`, not restated, so the gate cannot drift from the build), copies the output to `os.tmpdir()`, asserts that `@napi-rs/canvas` and `pdfjs-dist` do **not** resolve from there, and reads `sample.pdf` and a new committed `two-page.pdf` through plain node. It runs once per CI pass — from `test/unit/DocumentsBundleSmoke.test.ts`, which `npm run ci` runs through `test:coverage` — and again in `publish.yml`'s quality gates, the one place that ships the artifact. It calls the build's own `copyPdfJs`, so the folder it tests is the folder that ships. Negative controls kept: `.forge/tmp/fix-a-negative-control-3.log` prints `.pdf parse error: DOMMatrix is not defined` with the install disabled, `.forge/tmp/fix-a-negative-control-4.log` prints `Setting up fake worker failed` with the worker copy disabled, and the same command with both in place prints `READ two-page.pdf OK`. The review also found that the options used to sit behind a main-module guard that answered false through a junction, so `npm run build` exited 0 having built nothing; the options are now in a side-effect-free module and `test/unit/DocumentsBundleSmoke.test.ts` pins the guard away.
+
+## A finished render never says whether its file reached a chat
+
+- Seen: 2026-12-14, Forge 0.17.274, media test batch (F-02)
+- Tool: `generate_video` / `generate_music`, the wake notice they promise
+- Did: the clip finished and the notice said only `Media run …: completed`. The chat count
+  `deliverMediaFile` answers with was discarded in `generateVideoRunner.ts` (`createVideoOnFinished`),
+  and the tool description had already told the model not to `send_file` it. A delivery that threw was
+  logged `[media] Completed output delivery failed for run …`, which the chat never reads.
+- Should: say whether the file was queued, to how many chats, or that no chat was watching and where
+  the file is on disk.
+- Workaround: none from the chat; the file sat in the run folder unnoticed.
+- Status: fixed on `lane-c-media` — `deliveryReportLine` (`src/tools/media/mediaRunDelivery.ts`) writes
+  the line into `render-notes.txt`, which `mediaOutcomeNotice` merges into the wake; the failure path
+  writes a `Delivery failed:` line there too. Pinned by `test/unit/MediaRenderRunner.test.ts` and
+  `test/unit/MediaToolSchema.test.ts`.
+
+## The free-VRAM refusal blamed a card the tool had not tried to free
+
+- Seen: 2026-12-14, Forge 0.17.274, media test batch (F-03)
+- Tool: `generate_video` / `generate_music`
+- Did: `only 10,000 MB free on GPU 2 (RTX test); 11,000 MB is required … Stop whatever holds that card
+  (another model or GPU process)` — raised before `startMediaRender` had unloaded anything.
+- Should: check after the free, and say what the free unloaded and what it refused to unload.
+- Workaround: none; the refusal sent the agent off to stop something the tool was about to stop itself.
+- Status: fixed on `lane-c-media` — `vramGuard` runs inside `startMediaRender` after
+  `freeGpusForEngine`, and `freedContextFor` (`src/tools/media/mediaToolDeps.ts`) composes the
+  sentence. Pinned by `test/unit/MediaRenderRunner.test.ts` and `test/unit/MediaVideoEngine.test.ts`.
+
+## A media render unloaded the chat model that was still answering
+
+- Seen: 2026-12-14, Forge 0.17.274, media test batch (the rule that goes with F-03)
+- Tool: `generate_video` (the GPU free)
+- Did: the model serving the calling conversation was unloaded to free its card, and this turn's next
+  model call loaded it straight back onto the card the render was working on.
+- Should: count a loaded entry as reclaimable only when it is idle AND not the model serving this
+  conversation.
+- Workaround: end the turn before asking for a render.
+- Status: fixed on `lane-c-media` — `freeGpusForEngine` (`src/tools/media/mediaGpuFreeing.ts`) never
+  unloads it and reports it in `untouched` with `REASON_OWN_CONVERSATION_MODEL`; the refusal and the
+  result both name it as what holds the card. Pinned by `test/unit/MediaGpuFreeing.test.ts` and
+  `test/unit/MediaVideoEngine.test.ts`.
+
+## The GPU free said a card was clear when this chat's vision tower was on it
+
+- Seen: 2026-12-14, Forge 0.17.274, media test batch (F-13)
+- Tool: `generate_video`, its result line about the cards
+- Did: `Models unloaded to free those cards: none: no loaded model overlaps them`, immediately after a
+  `view_image` had put the chat model's vision tower on card 2. The tower is not a model in Forge's
+  list, so nothing here can free it — and the sentence read as a claim that the card was free.
+- Should: keep the tower out of the free (it is not a managed model) and never imply the card is clear.
+- Workaround: read `nvidia-smi` by hand.
+- Status: fixed on `lane-c-media` — the tower is declared out of scope, and `describeGpuFreeing`
+  (`src/tools/media/mediaGpuFreeing.ts`) says in words what was unloaded, what holds the card, and that
+  free VRAM was read from nvidia-smi so anything outside Forge is already counted as used memory.
+  Pinned by `test/unit/MediaGpuFreeing.test.ts`.
+
+## A refused render leaves an empty run folder with nothing to explain it
+
+- Seen: 2026-12-14, Forge 0.17.274, media test batch (F-17)
+- Tool: `generate_video`
+- Did: four refused attempts left three run folders on disk, one with `job.json` and an empty
+  `output/`; nothing in or near them said why.
+- Should: keep the folder only when a render child really took it over.
+- Workaround: delete the folders by hand.
+- Status: fixed on `lane-c-media` — `generate_video` mirrors `generate_music`'s hand-off flag and calls
+  `removeRunFolderAfterFailedSetup` when nothing was spawned. Pinned by
+  `test/unit/MediaVideoEngine.test.ts` ("leaves no run folder behind when the render is refused before
+  it starts").
+
+## `no_silence_detected` in the wake reads like a quality check that passed
+
+- Seen: 2026-12-14, Forge 0.17.274, media test batch (F-12)
+- Tool: `generate_video`, the wake notice
+- Did: `- output/clip.mp4 (5.042s, no_silence_detected)`. Every clip this engine renders carries an
+  audio track whether or not anyone asked for sound, and the string only says the track was not silent.
+- Should: say what is there — audio track, codec, duration — and stop presenting silence detection as a
+  check that passed.
+- Workaround: `ffprobe` the clip.
+- Status: fixed on `lane-c-media` — `run_ffprobe` (`resources/media/media_job.py`) now reports
+  `has_audio`, `audio_codec` and `audio_duration_seconds`; `mediaManifest.ts` renders
+  `audio aac 5.01s, audible throughout`; and the manifest warning states what the silence check actually
+  measures. Pinned by `resources/media/tests/test_media_job.py` and `test/unit/MediaRenderRunner.test.ts`.
+
+## A still of one shape animated into a clip of another is reframed with no word
+
+- Seen: 2026-12-14, Forge 0.17.274, media test batch (F-11)
+- Tool: `generate_video` with `image_path`
+- Did: a 1024x1024 still into a 1344x768 clip; the result and the wake said nothing about the framing
+  changing.
+- Should: name the source size, the clip size, and what the engine does to reconcile them.
+- Workaround: none available from the tool.
+- Status: fixed (warn, not refuse) on `lane-c-media` — `probePictureSize` and `aspectMismatchNote`
+  (`src/tools/media/mediaInputSize.ts`) put the line in the tool result and in `render-notes.txt`. The
+  reconciliation sentence is read from the shipped graphs: LTX-2.5 scales the still so its longer side
+  is 1536 px (lanczos, aspect kept) and generates at the requested size; the H3 workflow takes the
+  still as its first frame. Pinned by `test/unit/MediaInputSize.test.ts` and
+  `test/unit/MediaVideoStill.test.ts`.
+
+## A refusal prints a raw float, and a list runs into the value it refused
+
+- Seen: 2026-12-14, Forge 0.17.274, media test batch (C7)
+- Tool: `generate_video` (the frame-count refusal), and `enumArg` for any media argument
+- Did: `duration x fps must land on 8k+1 frames … at this fps (for 30 fps, a multiple of
+  0.26666666666666666 s)`, which reads like a measured figure; and `"engine" must be one of ltx25,
+  h3(got "runway")`, where the refused value is glued to the last allowed name.
+- Should: `0.267 s`, and a space before `(got …)`.
+- Workaround: do the arithmetic by hand.
+- Status: fixed on `lane-c-media` — `frameStepSeconds` (`src/tools/media/generateVideoTool.ts`) formats
+  8/fps to three decimals without trailing zeros, and `enumArg` (`src/tools/media/mediaArgs.ts`) has the
+  space. Pinned by `test/unit/MediaVideoEngine.test.ts`.
