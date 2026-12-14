@@ -182,20 +182,21 @@ describe('media tool schemas: strict, structured, no blob argument', () => {
     expect(engineSpec.enum).toEqual(['ace_step']);
   });
 
-  it('says what happens to the finished file when no chat is bound to the conversation', () => {
+  it('says what happens to the finished file when no chat is watching this turn', () => {
     // F-02's other half: both descriptions promised the file "is queued to the
     // remote chat watching this conversation … do not also send_file it", so a
-    // conversation with nothing bound heard nothing and trusted the promise.
+    // conversation with nothing bound heard nothing and trusted the promise. The
+    // wake now carries the truth in its own line, so the schema only has to say
+    // where to look, and it uses the repo's one phrase for a bound chat.
     for (const [name, tool] of [
       ['generate_video', makeGenerateVideoTool(DEPS)],
       ['generate_music', makeGenerateMusicTool(DEPS)],
     ] as const) {
       const description = tool.definition.function.description;
-      expect(description, name).toContain('remote chat bound to this conversation');
+      expect(description, name).toContain('remote chat watching this turn');
       expect(description, name).toContain('do not also send_file it');
       expect(description, name).toContain(
-        'With no remote chat bound nothing is queued; the wake names the file on disk — ' +
-          'send_file it or give the user that path.',
+        'With no chat watching, the wake names the file on disk.',
       );
     }
   });

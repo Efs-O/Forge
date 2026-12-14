@@ -860,6 +860,9 @@ overlaps with an existing owner, extend the owner instead.
 | `generate_music` stage runner               | `src/tools/media/generateMusicRunner.ts` |
 | Media source-file copies and accepted audio extensions | `src/tools/media/mediaInputFiles.ts` |
 | Telegram media previews and workspace-relative paths | `src/tools/media/mediaDelivery.ts` |
+| Finished-run delivery report: how many chats got the file, or the one reason it did not | `src/tools/media/mediaRunDelivery.ts` |
+| Tempo, key and meter for a music run: which value was used and where it came from | `src/tools/media/musicTempoKey.ts` |
+| Staged input still picture size (ffprobe) and the aspect-mismatch line | `src/tools/media/mediaInputSize.ts` |
 | `image_generation:` config schema          | `src/config/imageGenerationSchema.ts` |
 | `upscale_image` tool (input cap, VRAM gate, one-shot `sd-cli` pass, `_x4.png` naming/delivery) | `src/tools/imageGeneration/upscaleImageTool.ts` |
 | `image_generation.upscale:` config schema   | `src/config/imageUpscaleSchema.ts` |

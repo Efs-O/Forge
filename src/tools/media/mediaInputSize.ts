@@ -5,12 +5,10 @@
  * and an agent that animated a square card into a wide clip had no way to learn
  * the composition had changed.
  */
-import * as path from 'path';
 import { z } from 'zod';
-import { spawnAndWait } from '../../util/processSpawn';
 import { parseJson } from '../../util/jsonInput';
 import type { FfmpegTools } from '../ffmpegLocate';
-import type { RunFfmpeg } from '../videoExtract';
+import { defaultRunFfmpeg, type RunFfmpeg } from '../videoExtract';
 
 /** ffprobe is a metadata read; a still that needs longer than this is pathological. */
 const PROBE_TIMEOUT_MS = 20_000;
@@ -22,11 +20,6 @@ const streamSchema = z.object({
 });
 
 const probeSchema = z.object({ streams: z.array(streamSchema).optional() });
-
-const defaultRun: RunFfmpeg = async (bin, argv, opts) => {
-  const result = await spawnAndWait(bin, argv, path.dirname(bin), opts.timeoutMs, {}, opts.signal);
-  return { code: result.exitCode ?? -1, stdout: result.stdout, stderr: result.stderr };
-};
 
 export interface PictureSize {
   width: number;
@@ -42,7 +35,7 @@ export interface PictureSize {
 export async function probePictureSize(
   tools: FfmpegTools,
   file: string,
-  run: RunFfmpeg = defaultRun,
+  run: RunFfmpeg = defaultRunFfmpeg,
 ): Promise<PictureSize | undefined> {
   if (!file.trim()) return undefined;
   try {

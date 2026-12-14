@@ -351,7 +351,11 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // model serving the calling conversation is never unloaded. The first draft cost 337
 // chars and tripped the ceiling, so the sentence was shortened rather than the ceiling
 // raised. 19 chars of headroom left under the 78,000 ceiling.
-const MEASURED_CHARS = 77_981;
+// 2026-12-14 review pass: 77,837 (−144) — the same two descriptions now say "watching
+// this turn", the one phrase the rest of the repo uses, and the no-chat sentence is
+// "With no chat watching, the wake names the file on disk." The run's own notes carry the
+// detail, so the schema only has to point at them. 163 chars of headroom left.
+const MEASURED_CHARS = 77_837;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

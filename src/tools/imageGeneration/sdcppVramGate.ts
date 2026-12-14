@@ -41,6 +41,13 @@ export interface VramGateSubject {
    * model holding it is the refusal that sends the agent chasing.
    */
   freedContext?: string;
+  /**
+   * True when the thing still holding the card is the model serving this very
+   * conversation, which no media tool may unload. The refusal then drops the
+   * "stop whatever holds that card" advice: the agent cannot stop its own chat
+   * model, and being told to try is the part of the refusal that was wrong.
+   */
+  ownModelHoldsCard?: boolean;
   /** Injectable: the real probe spawns nvidia-smi. */
   probe?: () => Promise<GpuInfo[]>;
 }
@@ -109,12 +116,17 @@ export async function assertDeviceVramAvailable(subject: VramGateSubject): Promi
   }
   const free = gpu.memoryTotalMb - gpu.memoryUsedMb;
   if (free < minFreeVramMb) {
-    throw new Error(
+    const head =
       `${label}: only ${free.toLocaleString()} MB free on GPU ${gpu.index} (${gpu.name}); ` +
-        `${minFreeVramMb.toLocaleString()} MB is required to load ` +
-        `"${path.win32.basename(subject.modelPath)}". Stop whatever holds that card ` +
-        `(${subject.holdersHint}) or use ${alternative}.` +
-        (subject.freedContext ? ` ${subject.freedContext}` : ''),
-    );
+      `${minFreeVramMb.toLocaleString()} MB is required to load ` +
+      `"${path.win32.basename(subject.modelPath)}". `;
+    // When the holder is the model serving this conversation the tool has just
+    // said it will not unload it, so "stop whatever holds that card (another
+    // model or GPU process)" would send the agent chasing its own tail.
+    const tail = subject.ownModelHoldsCard
+      ? `${subject.freedContext ? `${subject.freedContext} ` : ''}Use ${alternative}.`
+      : `Stop whatever holds that card (${subject.holdersHint}) or use ${alternative}.` +
+        (subject.freedContext ? ` ${subject.freedContext}` : '');
+    throw new Error(`${head}${tail}`);
   }
 }

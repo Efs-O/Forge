@@ -40,6 +40,23 @@ export function mediaLifecycleFor(
     const merged = entry ? mergeGroupsIntoModel(config, entry) : undefined;
     return merged?.gpus ?? getExternals?.()?.servers?.gpusOf(name);
   };
+  /**
+   * Which server a name runs on: the engine its config entry names, and the
+   * address that server answers on. A name alone cannot answer this — two config
+   * entries with different names on one engine, or one address, are the same
+   * server, and unloading the other name would cut the chat's own turn off.
+   */
+  const identityFor = (name: string): { engine?: string; endpoint?: string } => {
+    const config = getConfig();
+    const entry =
+      config.models.find((model) => model.name === name) ??
+      config.models.find((model) => model.name === name.split('@')[0]);
+    const merged = entry ? mergeGroupsIntoModel(config, entry) : undefined;
+    return {
+      ...(merged?.engine ? { engine: merged.engine } : {}),
+      ...(merged?.endpoint ? { endpoint: merged.endpoint } : {}),
+    };
+  };
   return {
     loadedModels: () => {
       const local = pool.loadedModelNames().map((name) => {
@@ -50,6 +67,7 @@ export function mediaLifecycleFor(
           // absent means the entry never named its cards, which `gpusOverlap`
           // treats as wanting every one of them.
           ...(gpus ? { gpus } : {}),
+          ...identityFor(name),
         } satisfies MediaLoadedModel;
       });
       const externals = getExternals?.();
@@ -68,7 +86,7 @@ export function mediaLifecycleFor(
           // for a managed entry; absent means its entry named no cards, which
           // `gpusOverlap` reads as wanting all of them — unloading, never sharing.
           const gpus = servers.gpusOf(name);
-          return { name, ...(gpus ? { gpus } : {}) } satisfies MediaLoadedModel;
+          return { name, ...(gpus ? { gpus } : {}), ...identityFor(name) } satisfies MediaLoadedModel;
         });
       return [...local, ...external];
     },

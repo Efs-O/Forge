@@ -10,6 +10,29 @@ export interface MediaLoadedModel {
   name: string;
   /** The engine's `gpus` (`ExternalModelServers.gpusOf`); absent = never said. */
   gpus?: readonly number[];
+  /**
+   * `models[].engine` — the named engine in `~/.forge/policy.yaml` this entry
+   * runs on. Two config entries on one engine are one server, and unloading
+   * either would cut the chat's own turn off.
+   */
+  engine?: string;
+  /**
+   * `models[].endpoint` — the address the server answers on, when it has one.
+   * The other way two differently-named entries turn out to be one server.
+   */
+  endpoint?: string;
+}
+
+/**
+ * The model this conversation is generating with, plus the identity its config
+ * entry carries. A name alone is not enough: a second config entry naming the
+ * same engine or the same port is the same server, and unloading it takes the
+ * chat's engine with it.
+ */
+export interface MediaOwnModelRef {
+  name: string;
+  engine?: string;
+  endpoint?: string;
 }
 
 export interface MediaModelLifecycle {
@@ -30,7 +53,7 @@ export interface MediaGpuFreeingDeps {
    * turn load it back onto the card the render is using. It is reported in
    * `untouched` with `REASON_OWN_CONVERSATION_MODEL` instead.
    */
-  ownModelName?: string;
+  ownModel?: MediaOwnModelRef;
   idleWaitMs?: number;
   idlePollMs?: number;
   /** Injectable: the real wait is a timer, so a unit test never sleeps. */
@@ -46,14 +69,29 @@ export interface MediaGpuFreeingResult {
 /** Why an overlapping entry was left loaded because it serves the calling chat. */
 export const REASON_OWN_CONVERSATION_MODEL =
   'the chat model serving this conversation, which this tool does not unload';
+function baseName(name: string): string {
+  return name.split('@')[0];
+}
+
 /**
- * Does a loaded entry name the model this conversation is generating with? Pool
- * names carry a profile suffix (`base@long`), the context names the config entry,
- * so both the exact name and the base name count as the same engine.
+ * Is this loaded entry the server this conversation is generating on? The name
+ * answers first (pool names carry a profile suffix, so the base name counts
+ * too), and the engine and endpoint answer the rest: two config entries with
+ * different names but the same engine, or the same address, are one server, and
+ * unloading the other one would cut this turn's own engine off.
  */
-function isOwnConversationModel(name: string, ownModelName: string | undefined): boolean {
-  if (!ownModelName) return false;
-  return name === ownModelName || name.split('@')[0] === ownModelName.split('@')[0];
+function isOwnConversationModel(
+  model: MediaLoadedModel,
+  own: MediaOwnModelRef | undefined,
+): boolean {
+  if (!own) return false;
+  if (model.name === own.name || baseName(model.name) === baseName(own.name)) return true;
+  if (model.engine !== undefined && own.engine !== undefined && model.engine === own.engine) {
+    return true;
+  }
+  if (model.endpoint === undefined || own.endpoint === undefined) return false;
+  const address = (value: string): string => value.replace(/\/+$/, '').toLowerCase();
+  return address(model.endpoint) === address(own.endpoint);
 }
 
 function abortSignalError(signal?: AbortSignal): Error {
@@ -194,7 +232,7 @@ export async function freeGpusForEngine(
       untouched.push({ name: model.name, reason: 'its GPUs do not overlap this engine' });
       continue;
     }
-    if (isOwnConversationModel(model.name, deps.ownModelName)) {
+    if (isOwnConversationModel(model, deps.ownModel)) {
       untouched.push({ name: model.name, reason: REASON_OWN_CONVERSATION_MODEL });
       log(
         `[media] left "${model.name}" loaded: it serves the conversation asking for the ` +

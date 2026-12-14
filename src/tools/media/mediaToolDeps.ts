@@ -13,6 +13,7 @@ import {
   REASON_OWN_CONVERSATION_MODEL,
   type MediaGpuFreeingResult,
   type MediaModelLifecycle,
+  type MediaOwnModelRef,
 } from './mediaGpuFreeing';
 import type { MediaRenderDeps } from './mediaRenderRunner';
 import type { ToolHandlerContext } from '../ToolRegistry';
@@ -49,14 +50,19 @@ export interface MediaToolDeps {
   /** The source audio's duration, for a music default the user did not set. */
   probeDuration?: (file: string, tools: FfmpegTools) => Promise<number | undefined>;
   ffmpegTools?: FfmpegTools;
-  /** Queues the finished file through the existing remote notification/outbox owner. */
+  /**
+   * Queues the finished file through the existing remote notification/outbox
+   * owner. Its answer is passed through to the run notes as it came — how many
+   * chats got the file, and the owner's own reason when it refused — so the run
+   * names the reason that actually happened instead of listing all of them.
+   */
   deliverMediaFile?: (event: {
     conversationId: string;
     kind: 'video' | 'audio';
     workspacePath: string;
     previewPath?: string;
     text: string;
-  }) => Promise<number>;
+  }) => Promise<{ chats: number; reason?: string }>;
   /**
    * Told when a staged run ends before its final stage ran, so the chat that was
    * promised a wake hears the reason instead of waiting forever (BL-033). The
@@ -70,13 +76,27 @@ export interface MediaToolDeps {
   }) => Promise<void>;
 }
 
+interface FreedContext {
+  /** The sentences that answer for what the free did. */
+  text: string;
+  /**
+   * True when what is left on the card is the model serving this conversation.
+   * The refusal then drops its "stop whatever holds that card" advice, because
+   * the agent cannot stop its own chat model and this tool will not either.
+   */
+  ownModelHoldsCard: boolean;
+}
+
 /**
  * What the guard adds when the render already tried to free the card: what it
  * freed, and the one thing it would not free. Without these the refusal says
  * "stop whatever holds that card" for a card the tool has just explained it will
  * not touch.
  */
-function freedContextFor(freed: MediaGpuFreeingResult, cudaDevices: readonly number[]): string {
+function freedContextFor(
+  freed: MediaGpuFreeingResult,
+  cudaDevices: readonly number[],
+): FreedContext {
   const cards = cudaDevices.join(', ');
   const parts = [
     freed.unloaded.length
@@ -92,7 +112,7 @@ function freedContextFor(freed: MediaGpuFreeingResult, cudaDevices: readonly num
         'turn has yet to write would load it back onto that card while the render runs.',
     );
   }
-  return parts.join(' ');
+  return { text: parts.join(' '), ownModelHoldsCard: own.length > 0 };
 }
 
 export async function assertMediaEngineVram(
@@ -113,6 +133,7 @@ export async function assertMediaEngineVram(
   },
 ): Promise<void> {
   const { freed, ...rest } = request;
+  const gate = freed ? freedContextFor(freed, engine.cuda_devices) : undefined;
   await assertDevicesVramAvailable({
     ...rest,
     deviceConfigKey: `${request.configKey}.cuda_devices`,
@@ -120,7 +141,12 @@ export async function assertMediaEngineVram(
     minFreeVramMb: engine.min_free_vram_mb,
     alternatives: [],
     holdersHint: 'another model or GPU process',
-    ...(freed ? { freedContext: freedContextFor(freed, engine.cuda_devices) } : {}),
+    ...(gate
+      ? {
+          freedContext: gate.text,
+          ...(gate.ownModelHoldsCard ? { ownModelHoldsCard: true } : {}),
+        }
+      : {}),
     ...(deps.gpuProbe ? { probe: deps.gpuProbe } : {}),
   });
 }
@@ -152,6 +178,29 @@ export function toolWorkspaceRoot(deps: MediaToolDeps): string {
 }
 
 /**
+ * The model this conversation is generating with, with the identity its config
+ * entry carries (`engine`, `endpoint`), so a second config entry naming the same
+ * engine or the same address is recognised as the same server and left loaded.
+ * A profile suffix (`base@long`) falls back to the entry it was built from.
+ */
+function ownModelRefFor(
+  deps: MediaToolDeps,
+  context?: ToolHandlerContext,
+): MediaOwnModelRef | undefined {
+  const name = context?.modelName ?? deps.ownModelName;
+  if (!name) return undefined;
+  const models = deps.getConfig().models;
+  const entry =
+    models.find((model) => model.name === name) ??
+    models.find((model) => model.name === name.split('@')[0]);
+  return {
+    name,
+    ...(entry?.engine ? { engine: entry.engine } : {}),
+    ...(entry?.endpoint ? { endpoint: entry.endpoint } : {}),
+  };
+}
+
+/**
  * Bridge the tool's deps onto the render runner's, so the same injected seams
  * (lease, background manager, timers, log) reach both. Built per call because
  * `exactOptionalPropertyTypes` forbids handing the runner an `undefined` it did
@@ -162,6 +211,7 @@ export function renderDepsFrom(deps: MediaToolDeps, context?: ToolHandlerContext
   // path must not read that hold as somebody else's work when it asks who is
   // busy — otherwise a Strata chat cannot render on its own cards (BL-031).
   const conversationId = context?.conversationId;
+  const ownModel = ownModelRefFor(deps, context);
   return {
     lifecycle: conversationId
       ? {
@@ -169,9 +219,7 @@ export function renderDepsFrom(deps: MediaToolDeps, context?: ToolHandlerContext
           isBusy: (name: string) => deps.lifecycle.isBusy(name, conversationId),
         }
       : deps.lifecycle,
-    ...(context?.modelName
-      ? { ownModelName: context.modelName }
-      : { ...(deps.ownModelName ? { ownModelName: deps.ownModelName } : {}) }),
+    ...(ownModel ? { ownModel } : {}),
     ...(deps.acquireLease ? { acquireLease: deps.acquireLease } : {}),
     ...(deps.background ? { background: deps.background } : {}),
     ...(deps.leasePath ? { leasePath: deps.leasePath } : {}),

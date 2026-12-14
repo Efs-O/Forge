@@ -157,7 +157,7 @@ describe('freeGpusForEngine: overlap selection', () => {
     const calls: LifecycleCall[] = [];
     const result = await freeGpusForEngine([0], {
       lifecycle: lifecycle([{ name: 'chat-model', gpus: [0] }], () => true, calls),
-      ownModelName: 'chat-model',
+      ownModel: { name: 'chat-model' },
       wait: () => {
         throw new Error('the calling turn must not be waited out');
       },
@@ -181,13 +181,43 @@ describe('freeGpusForEngine: overlap selection', () => {
         () => false,
         calls,
       ),
-      ownModelName: 'chat-model',
+      ownModel: { name: 'chat-model' },
       wait: neverWaits,
       log: () => {},
     });
     expect(result.unloaded).toEqual(['coder']);
     expect(result.untouched).toEqual([
       { name: 'chat-model@long', reason: REASON_OWN_CONVERSATION_MODEL },
+    ]);
+  });
+
+  it('refuses to unload a differently-named entry that is the same engine or port', async () => {
+    // Review finding 8 (2026-12-14): matching by base name alone meant a second
+    // config entry with its own name but the chat's engine, or the chat's address,
+    // was read as somebody else's model — and unloading it cut this turn's own
+    // server off mid-turn.
+    const calls: LifecycleCall[] = [];
+    const result = await freeGpusForEngine([0], {
+      lifecycle: lifecycle(
+        [
+          { name: 'chat-secondary', gpus: [0], engine: 'strata-multi' },
+          { name: 'chat-by-port', gpus: [0], endpoint: 'http://127.0.0.1:8091/' },
+          { name: 'unrelated', gpus: [0], engine: 'maya', endpoint: 'http://127.0.0.1:8070' },
+        ],
+        () => false,
+        calls,
+      ),
+      ownModel: { name: 'chat-model', engine: 'strata-multi', endpoint: 'http://127.0.0.1:8091' },
+      wait: neverWaits,
+      log: () => {},
+    });
+    expect(result.unloaded).toEqual(['unrelated']);
+    expect(result.untouched).toEqual([
+      { name: 'chat-secondary', reason: REASON_OWN_CONVERSATION_MODEL },
+      { name: 'chat-by-port', reason: REASON_OWN_CONVERSATION_MODEL },
+    ]);
+    expect(calls.filter((call) => call.kind === 'unload')).toEqual([
+      { kind: 'unload', model: 'unrelated' },
     ]);
   });
 });

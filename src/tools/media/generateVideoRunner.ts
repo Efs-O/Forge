@@ -26,14 +26,8 @@ import {
   type MediaRenderHandoff,
   type MediaRenderStart,
 } from './mediaRenderRunner';
-import {
-  adapterInvocation,
-  appendRunNotes,
-  isFileQuiet,
-  writeRunNotes,
-  type MediaRunFolders,
-} from './mediaRun';
-import { deliveryReportLine } from './mediaRunDelivery';
+import { adapterInvocation, isFileQuiet, writeRunNotes, type MediaRunFolders } from './mediaRun';
+import type { MediaDeliveryReport } from './mediaRunDelivery';
 import { renderMediaStill, stillSizeName } from './mediaStill';
 import { assertMediaEngineVram, renderDepsFrom, type MediaToolDeps } from './mediaToolDeps';
 
@@ -101,7 +95,13 @@ function engineReconciliation(
 export async function resolveVideoStill(
   deps: MediaToolDeps,
   plan: VideoRunPlan,
-): Promise<{ stillSource: string; stillNote: string; aspectNote: string | undefined }> {
+): Promise<{
+  stillSource: string;
+  stillNote: string;
+  aspectNote: string | undefined;
+  /** True only when this call spent a GPU render making the still, not copying one. */
+  generated: boolean;
+}> {
   const { config, media, folders, workspaceRoot, parsed, size, context, selection, ffmpegTools } =
     plan;
   const reconcile = engineReconciliation(selection.engine, size);
@@ -120,6 +120,8 @@ export async function resolveVideoStill(
       stillSource,
       stillNote: `from the user's image "${displayPath(resolved)}"`,
       aspectNote: source ? aspectMismatchNote(source, size, reconcile) : undefined,
+      // The user's own file is still on disk, so losing this copy costs nothing.
+      generated: false,
     };
   }
   const backendName = media.video.still_backend.trim();
@@ -158,6 +160,8 @@ export async function resolveVideoStill(
       `(seed ${still.seed})`,
     // The backend answers with the size it really rendered, so this needs no probe.
     aspectNote: aspectMismatchNote({ width: still.width, height: still.height }, size, reconcile),
+    // A sd-server render this call paid for, with a seed nobody chose again.
+    generated: true,
   };
 }
 
@@ -211,13 +215,23 @@ function buildVideoJobFile(plan: VideoRunPlan, stillSource: string): MediaJobFil
 function createVideoOnFinished(
   deps: MediaToolDeps,
   plan: VideoRunPlan,
-): ((completion: BackgroundExecutionCompletion) => Promise<void>) | undefined {
+): (completion: BackgroundExecutionCompletion) => Promise<MediaDeliveryReport | undefined> {
   const conversationId = plan.context?.conversationId;
   const deliverMediaFile = deps.deliverMediaFile;
-  if (!conversationId || !deliverMediaFile) return undefined;
   return async (completion: BackgroundExecutionCompletion) => {
-    if (completion.status !== 'completed') return;
+    if (completion.status !== 'completed') return undefined;
     const clipPath = path.join(plan.folders.runDir, 'output', 'clip.mp4');
+    // A run with no conversation attached — a job, a background lane — used to get
+    // no finished hook at all, so the delivery line was written zero times for
+    // exactly the unattended runs the missing report was about.
+    if (!conversationId || !deliverMediaFile) {
+      return {
+        label: 'clip',
+        filePath: clipPath,
+        chats: 0,
+        reason: 'no conversation is attached to this run, so nothing was queued',
+      };
+    }
     const workspacePath = workspaceRelativePath(clipPath, plan.workspaceRoot);
     if (!workspacePath) throw new Error('the completed clip is outside the workspace');
     const preview = await prepareTelegramPreview(clipPath, 'video', plan.ffmpegTools.ffmpeg);
@@ -225,19 +239,23 @@ function createVideoOnFinished(
     if (preview && !previewPath) {
       throw new Error('the video preview is outside the workspace');
     }
-    const chats = await deliverMediaFile({
+    // The count used to be discarded: with nothing watching the clip stayed on
+    // disk, the wake said nothing, and the tool description had already told the
+    // agent not to send the file itself. The report goes back to the runner,
+    // which writes it: a notes write that fails is not a delivery that failed.
+    const delivery = await deliverMediaFile({
       conversationId,
       kind: 'video',
       workspacePath,
       ...(previewPath ? { previewPath } : {}),
       text: 'Forge: video render completed.',
     });
-    // The count used to be discarded: with no bound remote chat the clip stayed on
-    // disk, the wake said nothing, and the tool description had already told the
-    // agent not to send the file itself.
-    await appendRunNotes(plan.folders.runDir, [
-      deliveryReportLine({ label: 'clip', filePath: clipPath, chats }),
-    ]);
+    return {
+      label: 'clip',
+      filePath: clipPath,
+      chats: delivery.chats,
+      ...(delivery.reason ? { reason: delivery.reason } : {}),
+    };
   };
 }
 
@@ -278,7 +296,9 @@ export async function startVideoRenderJob(
       timeoutMs: (COMFYUI_STARTUP_TIMEOUT_SECONDS + COMFYUI_JOB_TIMEOUT_SECONDS) * 1_000,
       ...(context?.conversationId ? { conversationId: context.conversationId } : {}),
       ...(context?.abortSignal ? { abortSignal: context.abortSignal } : {}),
-      ...(onFinished ? { onFinished } : {}),
+      // Always created now: a run with no conversation still has to report that
+      // nothing was queued, so there is no "no hook" case left to guard.
+      onFinished,
       handoff: plan.handoff,
       // The guard runs AFTER the cards were freed, so its refusal describes the
       // card as the render left it and can name the one model it would not unload.

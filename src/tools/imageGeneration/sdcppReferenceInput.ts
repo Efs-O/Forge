@@ -2,10 +2,11 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { z } from 'zod';
-import { ExecCommandError, spawnAndWait } from '../../util/processSpawn';
+import { ExecCommandError } from '../../util/processSpawn';
 import { FfmpegMissingError, type FfmpegTools } from '../ffmpegLocate';
 import { mimeFromHeader } from '../imageTool';
 import { parseJsonValue } from '../../util/jsonInput';
+import { defaultRunFfmpeg, type RunFfmpeg } from '../videoExtract';
 
 /** Validates and downscales reference images before GPU work; the pure Node module keeps resize rules testable without a server or VS Code. */
 
@@ -32,17 +33,10 @@ export const DIMENSION_MULTIPLE = 32;
 /** One reference decode. A hung ffmpeg must not hang the round. */
 const REFERENCE_DECODE_TIMEOUT_MS = 30_000;
 
-/** Injection seam, mirroring `videoExtract.RunFfmpeg`; tests assert on argv. */
-export type RunFfmpeg = (
-  bin: string,
-  argv: string[],
-  opts: { timeoutMs: number; signal?: AbortSignal },
-) => Promise<{ code: number; stdout: string; stderr: string }>;
-
-export const defaultRunFfmpeg: RunFfmpeg = async (bin, argv, opts) => {
-  const result = await spawnAndWait(bin, argv, path.dirname(bin), opts.timeoutMs, {}, opts.signal);
-  return { code: result.exitCode ?? -1, stdout: result.stdout, stderr: result.stderr };
-};
+/** The injection seam and its default wrapper both live in `videoExtract`; both are
+ *  re-exported here so this module's own callers keep one import. */
+export type { RunFfmpeg } from '../videoExtract';
+export { defaultRunFfmpeg } from '../videoExtract';
 
 export interface PreparedReference {
   /** Base64 PNG, the shape the async `ref_images` field takes. */

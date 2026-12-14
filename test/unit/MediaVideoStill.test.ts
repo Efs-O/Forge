@@ -45,6 +45,18 @@ async function fixture(candidate: string): Promise<string> {
   return candidate;
 }
 
+/** Every video run folder left in the workspace, full path. */
+async function videoRunFolders(): Promise<string[]> {
+  try {
+    return (await fs.readdir(path.join(root, 'media', 'video'))).map((name) =>
+      path.join(root, 'media', 'video', name),
+    );
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
 async function configuredMedia(): Promise<ReturnType<typeof MediaConfigSchema.parse>> {
   const comfyRoot = path.join(root, 'comfyui');
   await fixture(path.join(comfyRoot, 'main.py'));
@@ -346,5 +358,57 @@ describe('generate_video: the still comes from the configured image backend', ()
       };
       expect(job.video).toMatchObject({ width, height: 1024 });
     }
+  });
+
+  it('keeps the rendered still when the clip is refused before it starts', async () => {
+    // Review finding 10 (2026-12-14): a refusal deleted the run folder, and with it
+    // the still an sd-server render had already paid for. A refusal about the
+    // CLIP's card is no reason to throw away the picture that was going into it, so
+    // the folder stays, carries the refusal, and the error names the still.
+    const media = await configuredMedia();
+    const acquireLease: NonNullable<MediaToolDeps['acquireLease']> = async () => {
+      throw new Error('the GPU is already held by another render');
+    };
+    const started: Started[] = [];
+    const stillCalls: { sizeName: string; outDir: string }[] = [];
+    const tool = toolFor(media, started, stillCalls, acquireLease);
+    const failure = await tool
+      .handler({ prompt: 'Slow lateral move over a neutral landscape.' }, { conversationId: 'c' })
+      .then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      );
+    expect(failure?.message).toMatch(/already held by another render/);
+    expect(failure?.message).toContain('The rendered still is kept at');
+    expect(failure?.message).toContain('image_path');
+    expect(started).toHaveLength(0);
+    expect(stillCalls).toHaveLength(1);
+    const runs = await videoRunFolders();
+    expect(runs).toHaveLength(1);
+    const keptStill = path.join(runs[0], 'input', 'still.png');
+    expect((await fs.stat(keptStill)).isFile()).toBe(true);
+    const notes = await fs.readFile(path.join(runs[0], 'render-notes.txt'), 'utf8');
+    expect(notes).toContain('Refused before the render started: the GPU is already held');
+  });
+
+  it('still removes the run folder when the refusal follows a copied still', async () => {
+    // The other side of the same rule: a still copied from the user's own file is
+    // cheap to redo, so nothing is worth keeping and the folder must not linger.
+    const media = await configuredMedia();
+    const image = await fixture(path.join(root, 'given.png'));
+    const acquireLease: NonNullable<MediaToolDeps['acquireLease']> = async () => {
+      throw new Error('the GPU is already held by another render');
+    };
+    const started: Started[] = [];
+    const stillCalls: { sizeName: string; outDir: string }[] = [];
+    const tool = toolFor(media, started, stillCalls, acquireLease);
+    await expect(
+      tool.handler(
+        { prompt: 'Animate the picture I attached.', image_path: image },
+        { conversationId: 'c' },
+      ),
+    ).rejects.toThrow(/already held by another render/);
+    expect(stillCalls).toHaveLength(0);
+    expect(await videoRunFolders()).toEqual([]);
   });
 });

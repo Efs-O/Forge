@@ -28,7 +28,13 @@ export type RunFfmpeg = (
   opts: { timeoutMs: number; signal?: AbortSignal },
 ) => Promise<{ code: number; stdout: string; stderr: string }>;
 
-const defaultRunFfmpeg: RunFfmpeg = async (bin, argv, opts) => {
+/**
+ * The one `RunFfmpeg` implementation: shell out through the shared process
+ * helper and answer in the shape every ffmpeg/ffprobe reader expects. The image
+ * reference reader, the one-shot upscaler and the video still-shape probe all
+ * take this same wrapper, so it lives beside the type and is exported once.
+ */
+export const defaultRunFfmpeg: RunFfmpeg = async (bin, argv, opts) => {
   const result = await spawnAndWait(bin, argv, path.dirname(bin), opts.timeoutMs, {}, opts.signal);
   return { code: result.exitCode ?? -1, stdout: result.stdout, stderr: result.stderr };
 };

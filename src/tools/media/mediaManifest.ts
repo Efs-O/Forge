@@ -153,16 +153,18 @@ async function logTail(runDir: string): Promise<string | undefined> {
 }
 
 /**
- * What the silence check found, in words. `no_silence_detected` used to be shown
- * verbatim, and it reads like a quality check that passed when it only says the
- * track was not silent; `not_applicable` (no audio at all) says nothing.
+ * What the silence check found, in words that match what it measures. It looks
+ * for any stretch under -45 dB lasting 2 s or longer (`media_job.py`'s
+ * `silencedetect=noise=-45dB:d=2`), so "audible throughout" would claim more than
+ * it knows: a track sitting at -40 dB, or gaps shorter than 2 s, both answer
+ * `no_silence_detected`. `not_applicable` (no audio at all) says nothing.
  */
 function silenceFact(output: MediaManifestOutput, separator: string): string {
   if (output.silence?.result === 'silence_detected') {
     return `${separator}contains at least one silent stretch`;
   }
   if (output.silence?.result === 'no_silence_detected') {
-    return `${separator}audible throughout`;
+    return `${separator}no silent stretch (under -45 dB for 2 s+)`;
   }
   return '';
 }
@@ -175,7 +177,9 @@ function silenceFact(output: MediaManifestOutput, separator: string): string {
  */
 function audioFact(output: MediaManifestOutput): string {
   if (output.has_audio === false) return ', no audio track';
-  if (output.has_audio !== true) return silenceFact(output, '');
+  // An older manifest carries no `has_audio`: the silence result is all there is,
+  // and it still needs the comma that separates it from the duration.
+  if (output.has_audio !== true) return silenceFact(output, ', ');
   const codec = output.audio_codec ?? 'codec unknown';
   const seconds =
     typeof output.audio_duration_seconds === 'number'

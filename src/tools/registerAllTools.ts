@@ -464,7 +464,12 @@ function registerShippedMediaTools(
             ...(event.previewPath ? { previewPath: event.previewPath } : {}),
           },
         });
-        return result.kind === 'queued' ? result.chats : 0;
+        // The refusal reason travels with the count: a run that told the chat "no
+        // remote chat is watching" when it was this turn's file limit that stopped
+        // the send would be telling the same class of lie the discarded count did.
+        return result.kind === 'queued'
+          ? { chats: result.chats }
+          : { chats: 0, reason: result.reason };
       },
       // A staged run that dies before its render stage has no completion notice
       // to carry its failure, so it says so through the same text path (BL-033).

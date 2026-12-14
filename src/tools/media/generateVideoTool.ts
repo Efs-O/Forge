@@ -14,10 +14,12 @@ import {
 import { VIDEO_PROMPT_LIMIT_CHARS } from './mediaJobFile';
 import type { MediaRenderHandoff, MediaRenderStart } from './mediaRenderRunner';
 import {
+  appendRunNotes,
   prepareRunFolders,
   removeRunFolderAfterFailedSetup,
   type MediaRunFolders,
 } from './mediaRun';
+import { displayPath } from '../displayPath';
 import { enumArg, pathArg, textArg } from './mediaArgs';
 import { optionalNumberArg } from '../toolArgs';
 import {
@@ -44,9 +46,8 @@ const DEFINITION = {
       'first from the configured image backend. The render starts in the background and this call ' +
       'returns the run id, the run folder and what it will do; the chat is woken with the run ' +
       'manifest when it ends. When the render completes, the finished clip is queued to any ' +
-      'remote chat bound to this conversation, within the per-turn file limit; do not also ' +
-      'send_file it. With no remote chat bound nothing is queued; the wake names the file on ' +
-      'disk — send_file it or give the user that path. The engine takes the ' +
+      'remote chat watching this turn, within the per-turn file limit; do not also send_file ' +
+      'it. With no chat watching, the wake names the file on disk. The engine takes the ' +
       'media GPU lease and may unload other loaded models to free its cards; the next turn loads ' +
       'them again. The model serving this conversation is never unloaded.',
     parameters: {
@@ -255,6 +256,19 @@ function validateLtx25GridAndFrames(
   }
 }
 
+/**
+ * Write the refusal into a run folder that is being kept for its rendered still.
+ * The failure that needs reporting is already reaching the chat, so a notes write
+ * that cannot happen is swallowed here rather than allowed to replace it.
+ */
+async function recordRefusal(runDir: string, reason: string): Promise<void> {
+  try {
+    await appendRunNotes(runDir, [`Refused before the render started: ${reason}`]);
+  } catch {
+    // The folder and the error stand on their own.
+  }
+}
+
 async function runGenerateVideo(
   deps: MediaToolDeps,
   args: Record<string, unknown>,
@@ -297,6 +311,8 @@ async function runGenerateVideo(
   let plan: VideoRunPlan;
   let stillNote: string;
   let aspectNote: string | undefined;
+  let stillSource: string | undefined;
+  let stillWasRendered = false;
   let jobFile: string;
   let started: MediaRenderStart;
   try {
@@ -318,13 +334,34 @@ async function runGenerateVideo(
     const still = await resolveVideoStill(deps, plan);
     stillNote = still.stillNote;
     aspectNote = still.aspectNote;
+    stillSource = still.stillSource;
+    stillWasRendered = still.generated;
     ({ jobFile, started } = await startVideoRenderJob(deps, plan, still.stillSource, aspectNote));
   } catch (error) {
     // Setup failed while nothing was running — a still that turned out not to be a
     // file, a card the render could not be given — so the folder this call made
     // goes and the original error is rethrown unchanged. Once a child was spawned
     // the folder stays its owner's, even if the manager then refused to record it.
-    if (folders && !handoff.handedOff) await removeRunFolderAfterFailedSetup(folders.runDir);
+    //
+    // One refusal is not free to undo: on the text-to-video path the image backend
+    // has already rendered a still by the time the CLIP's card is refused, and
+    // deleting the folder threw that GPU render away — the next attempt paid for it
+    // again and could not have reused it even if it knew. That folder stays, the
+    // refusal is written into it, and the error names the still so `image_path` can
+    // reuse it. A still copied from the user's own file is not worth keeping: the
+    // original is still on disk.
+    if (folders && !handoff.handedOff) {
+      if (stillWasRendered && stillSource) {
+        const message = error instanceof Error ? error.message : String(error);
+        await recordRefusal(folders.runDir, message);
+        throw new Error(
+          `${message} The rendered still is kept at ${displayPath(stillSource)}: pass it as ` +
+            `image_path to reuse it. The run folder ${displayPath(folders.runDir)} holds it ` +
+            'and says why this attempt stopped.',
+        );
+      }
+      await removeRunFolderAfterFailedSetup(folders.runDir);
+    }
     throw error;
   }
   // Outside the catch on purpose: the render is running, and a formatting fault must

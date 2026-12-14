@@ -129,25 +129,31 @@ export async function writeRunNotes(runDir: string, lines: readonly string[]): P
  * Add lines to the run's notes without losing what is already there: the later
  * reports — did the finished file reach a chat, why a render was refused — come
  * after the stage that wrote the caption and tempo notes, and overwriting there
- * would delete them. A line the file already carries is not written twice, so a
+ * would delete them. What is already written is kept byte for byte: a re-write
+ * that trimmed every line and dropped the blank ones would reformat lines this
+ * call did not write. A line the file already carries is not written twice, so a
  * delivery that runs again cannot double the report.
  */
 export async function appendRunNotes(runDir: string, lines: readonly string[]): Promise<void> {
   const file = path.join(runDir, RUN_NOTES_FILE);
   const additions = lines.map((line) => line.trim()).filter(Boolean);
   if (additions.length === 0) return;
-  let existing: string[] = [];
+  let existing = '';
   try {
-    existing = (await fs.readFile(file, 'utf8'))
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean);
+    existing = await fs.readFile(file, 'utf8');
   } catch {
     // No notes file yet is the normal case: a video run never had a first write.
   }
-  const fresh = additions.filter((line) => !existing.includes(line));
+  const known = new Set(existing.split('\n').map((line) => line.trim()));
+  const fresh = additions.filter((line) => !known.has(line));
   if (fresh.length === 0) return;
-  await writeFileAtomic(file, [...existing, ...fresh].join('\n') + '\n');
+  const joined = fresh.join('\n');
+  await writeFileAtomic(
+    file,
+    existing === '' || existing.endsWith('\n')
+      ? `${existing}${joined}\n`
+      : `${existing}\n${joined}\n`,
+  );
 }
 
 /** A quiet file check: a path that cannot be stat'd is simply not a file. */

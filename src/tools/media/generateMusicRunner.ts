@@ -42,8 +42,9 @@ import {
   type MediaRenderRequest,
   type MediaRenderStart,
 } from './mediaRenderRunner';
-import { appendRunNotes, adapterInvocation, writeRunNotes, type MediaRunFolders } from './mediaRun';
-import { deliveryReportLine } from './mediaRunDelivery';
+import { adapterInvocation, writeRunNotes, type MediaRunFolders } from './mediaRun';
+import type { MediaDeliveryReport } from './mediaRunDelivery';
+import type { MediaGpuFreeingResult } from './mediaGpuFreeing';
 import { assertMediaEngineVram, renderDepsFrom, type MediaToolDeps } from './mediaToolDeps';
 
 export type MusicSelection = NonNullable<ReturnType<typeof resolveMusicEngine>>;
@@ -118,16 +119,26 @@ export function createMusicOnFinished(
   ffmpegTools: FfmpegTools,
   conversationId: string | undefined,
   label: string | undefined,
-): ((completion: BackgroundExecutionCompletion) => Promise<void>) | undefined {
+): (completion: BackgroundExecutionCompletion) => Promise<MediaDeliveryReport | undefined> {
   const deliverMediaFile = deps.deliverMediaFile;
-  if (!conversationId || !deliverMediaFile) return undefined;
   return async (completion: BackgroundExecutionCompletion) => {
-    if (completion.status !== 'completed') return;
+    if (completion.status !== 'completed') return undefined;
     const trackPath = path.join(
       folders.runDir,
       'output',
       label === undefined ? 'track.mp3' : `${label}.mp3`,
     );
+    // A run with no conversation attached — a job, a background lane — used to get
+    // no finished hook at all, so its delivery line was written zero times for
+    // exactly the unattended runs the missing report was about.
+    if (!conversationId || !deliverMediaFile) {
+      return {
+        label: 'track',
+        filePath: trackPath,
+        chats: 0,
+        reason: 'no conversation is attached to this run, so nothing was queued',
+      };
+    }
     const workspacePath = workspaceRelativePath(trackPath, workspaceRoot);
     if (!workspacePath) throw new Error('the completed track is outside the workspace');
     const preview = await prepareTelegramPreview(trackPath, 'audio', ffmpegTools.ffmpeg);
@@ -135,18 +146,23 @@ export function createMusicOnFinished(
     if (preview && !previewPath) {
       throw new Error('the audio preview is outside the workspace');
     }
-    const chats = await deliverMediaFile({
+    // The count used to be discarded, so a finished track that reached no chat and
+    // a track that reached one looked the same from the chat. The report goes back
+    // to the runner, which writes it: a notes write that fails is not a delivery
+    // that failed.
+    const delivery = await deliverMediaFile({
       conversationId,
       kind: 'audio',
       workspacePath,
       ...(previewPath ? { previewPath } : {}),
       text: 'Forge: music render completed.',
     });
-    // The count used to be discarded, so a finished track that reached no chat and
-    // a track that reached one looked the same from the chat.
-    await appendRunNotes(folders.runDir, [
-      deliveryReportLine({ label: 'track', filePath: trackPath, chats }),
-    ]);
+    return {
+      label: 'track',
+      filePath: trackPath,
+      chats: delivery.chats,
+      ...(delivery.reason ? { reason: delivery.reason } : {}),
+    };
   };
 }
 
@@ -213,7 +229,11 @@ function buildMusicStageRequest(
   plan: MusicRunPlan,
   jobFile: string,
   stageLabel: string,
-  onFinished: ((completion: BackgroundExecutionCompletion) => Promise<void>) | undefined,
+  onFinished: (
+    completion: BackgroundExecutionCompletion,
+  ) => Promise<MediaDeliveryReport | undefined>,
+  /** False for a stage that loads something else (the analyzer), where these numbers describe no model that will start. */
+  loadsMusicEngine: boolean,
 ): MediaRenderRequest {
   const { media, folders, selection, context, handoff } = plan;
   const invocation = adapterInvocation(
@@ -238,22 +258,31 @@ function buildMusicStageRequest(
     timeoutMs: plan.timeoutMs,
     ...(context?.conversationId ? { conversationId: context.conversationId } : {}),
     ...(context?.abortSignal ? { abortSignal: context.abortSignal } : {}),
-    ...(onFinished ? { onFinished } : {}),
+    onFinished,
     handoff,
     // The guard runs AFTER the cards were freed, so a refusal describes the card
-    // as the render left it and names the one model it would not unload.
-    vramGuard: (freed) =>
-      assertMediaEngineVram(deps, selection.engine, {
-        label: `generate_music: engine "${selection.id}"`,
-        configKey: `media.music.engines[${selection.index}]`,
-        modelPath:
-          selection.engine.kind === 'ace_standalone'
-            ? selection.engine.checkpoints
-            : selection.engine.checkpoint,
-        nothingRan: 'no music was generated',
-        alternativeMessage: 'another configured music engine or a GPU with enough free VRAM',
-        freed,
-      }),
+    // as the render left it and names the one model it would not unload. Its
+    // numbers are the render engine's own checkpoint and `min_free_vram_mb`, so it
+    // belongs only on a stage that loads that checkpoint: on the analysis path it
+    // used to measure the music model before Flamingo ran, while the stage that
+    // really loads it was never measured at all. The analyzer's config carries no
+    // VRAM floor, so that stage gets no guard rather than a wrong one.
+    ...(loadsMusicEngine
+      ? {
+          vramGuard: (freed: MediaGpuFreeingResult) =>
+            assertMediaEngineVram(deps, selection.engine, {
+              label: `generate_music: engine "${selection.id}"`,
+              configKey: `media.music.engines[${selection.index}]`,
+              modelPath:
+                selection.engine.kind === 'ace_standalone'
+                  ? selection.engine.checkpoints
+                  : selection.engine.checkpoint,
+              nothingRan: 'no music was generated',
+              alternativeMessage: 'another configured music engine or a GPU with enough free VRAM',
+              freed,
+            }),
+        }
+      : {}),
   };
 }
 
@@ -291,7 +320,9 @@ async function resolveRenderStageLyrics(
 async function prepareMusicRenderStage(
   deps: MediaToolDeps,
   plan: MusicRunPlan,
-  onFinished: ((completion: BackgroundExecutionCompletion) => Promise<void>) | undefined,
+  onFinished: (
+    completion: BackgroundExecutionCompletion,
+  ) => Promise<MediaDeliveryReport | undefined>,
 ): Promise<MediaRenderRequest | undefined> {
   const { folders, selection, parsed } = plan;
   const analysis = await readAnalysis(folders.runDir, MUSIC_TOOL_NAME);
@@ -320,13 +351,15 @@ async function prepareMusicRenderStage(
     folders.runDir,
     buildMusicStageTwoJob(plan, caption.text, lyrics, tempoKey, reports),
   );
-  return buildMusicStageRequest(deps, plan, jobFile, selection.id, onFinished);
+  return buildMusicStageRequest(deps, plan, jobFile, selection.id, onFinished, true);
 }
 
 export async function startMusicAnalysisStage(
   deps: MediaToolDeps,
   plan: MusicRunPlan,
-  onFinished: ((completion: BackgroundExecutionCompletion) => Promise<void>) | undefined,
+  onFinished: (
+    completion: BackgroundExecutionCompletion,
+  ) => Promise<MediaDeliveryReport | undefined>,
 ): Promise<MediaRenderStart> {
   const { folders, selection, parsed, ffmpegTools, media, workspaceRoot, context } = plan;
   const analysisJob: MediaJobFile = {
@@ -346,7 +379,14 @@ export async function startMusicAnalysisStage(
   const analysisJobFile = await writeJobFile(folders.runDir, analysisJob, 'job.analyze.json');
   return startMediaRender(
     {
-      ...buildMusicStageRequest(deps, plan, analysisJobFile, `${selection.id}+analyze`, onFinished),
+      ...buildMusicStageRequest(
+        deps,
+        plan,
+        analysisJobFile,
+        `${selection.id}+analyze`,
+        onFinished,
+        false,
+      ),
       // The render stage is prepared only once the analysis exists: its caption
       // and, in analysis mode, its lyric text are read from this run's own
       // files, never retyped by the model.
@@ -359,7 +399,9 @@ export async function startMusicAnalysisStage(
 export async function startMusicDirectStage(
   deps: MediaToolDeps,
   plan: MusicRunPlan,
-  onFinished: ((completion: BackgroundExecutionCompletion) => Promise<void>) | undefined,
+  onFinished: (
+    completion: BackgroundExecutionCompletion,
+  ) => Promise<MediaDeliveryReport | undefined>,
 ): Promise<MediaRenderStart> {
   const { folders, selection, parsed, lyricsPathResolved, context } = plan;
   const caption = requireMusicField(parsed.style, 'style');
@@ -387,7 +429,7 @@ export async function startMusicDirectStage(
   );
   await writeRunNotes(folders.runDir, reports);
   return startMediaRender(
-    buildMusicStageRequest(deps, plan, jobFile, selection.id, onFinished),
+    buildMusicStageRequest(deps, plan, jobFile, selection.id, onFinished, true),
     renderDepsFrom(deps, context),
   );
 }

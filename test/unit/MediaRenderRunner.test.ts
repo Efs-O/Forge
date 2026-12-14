@@ -13,6 +13,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MediaGpuFreeingResult } from '../../src/tools/media/mediaGpuFreeing';
 import { acquireMediaGpuLease, type MediaGpuLeaseRecord } from '../../src/media/mediaGpuLease';
 import type {
   BackgroundExecutionCompletion,
@@ -21,7 +22,6 @@ import type {
   BackgroundExecutionStatus,
 } from '../../src/tools/BackgroundExecutionManager';
 import { mediaOutcomeNotice } from '../../src/tools/media/mediaManifest';
-import { appendRunNotes } from '../../src/tools/media/mediaRun';
 import { deliveryReportLine } from '../../src/tools/media/mediaRunDelivery';
 import {
   startMediaRender,
@@ -324,6 +324,53 @@ describe('startMediaRender: the lease is released on every exit path', () => {
     expect(await leaseReleased()).toBe(true);
     expect(manager.starts.length).toBe(1);
   });
+
+  it('guards the SECOND stage on its own free-VRAM check and never spawns it', async () => {
+    // Review finding 1 (2026-12-14): the guard used to run only in
+    // `startMediaRender`, i.e. before the FIRST stage. On the analyze→render
+    // chain that measured the render engine's checkpoint and `min_free_vram_mb`
+    // while Flamingo was the model about to start, and the stage that really
+    // loads that checkpoint started unchecked — straight into an engine-level
+    // out-of-memory with no refusal in the run notes.
+    const manager = fakeManager();
+    const logs: string[] = [];
+    const notices: string[] = [];
+    const guards: MediaGpuFreeingResult[] = [];
+    const second = request({
+      engineId: 'ace_step',
+      vramGuard: async (freed) => {
+        guards.push(freed);
+        throw new Error('only 4,000 MB free on GPU 0; 15,000 MB is required to load h3');
+      },
+    });
+    await startMediaRender(
+      { ...request(), next: () => Promise.resolve(second) },
+      depsFor(manager, {
+        log: (line) => logs.push(line),
+        notifyChainFailure: async (event) => {
+          notices.push(event.reason);
+        },
+      }),
+    );
+    manager.resolve();
+    // The chain continues on its own clock after the first stage's exit, so the
+    // wait is on the lease: it is released only once the chain has stopped.
+    expect(await leaseReleased()).toBe(true);
+    expect(guards).toHaveLength(1);
+    // No re-free: this lease has held the cards since stage 1 freed them, so the
+    // stage-2 guard is handed stage 1's real freeing result — including why
+    // nothing was freed — rather than a fresh one or an empty one.
+    expect(guards[0]).toEqual({
+      unloaded: [],
+      untouched: [{ name: 'strata', reason: 'its GPUs do not overlap this engine' }],
+    });
+    expect(manager.starts).toHaveLength(1);
+    expect(logs.join(' ')).toContain('refused by the free-VRAM check before it started');
+    expect(logs.join(' ')).toContain('15,000 MB is required');
+    // The chat asked for a track, so it hears why the chain stopped short of it.
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain('15,000 MB is required');
+  }, 40_000);
 
   it('reports the reason to the chat when the chain ends before the render stage (BL-033)', async () => {
     // Only the final stage carries a notice, so a run that dies at its analysis
@@ -692,11 +739,14 @@ describe('startMediaRender: the wake carries the delivery report', () => {
   it('queues the file before the notice is read, so the wake line says what arrived', async () => {
     await completedManifest();
     const manager = fakeManager();
-    const onFinished = vi.fn(async () => {
-      await appendRunNotes(root, [
-        deliveryReportLine({ label: 'clip', filePath: '/run/output/clip.mp4', chats: 2 }),
-      ]);
-    });
+    // The hook reports; the runner writes. That split is the whole point: the
+    // number of chats the file reached has to reach the run notes without the
+    // notes write ever being able to make a finished delivery look failed.
+    const onFinished = vi.fn(async () => ({
+      label: 'clip',
+      filePath: '/run/output/clip.mp4',
+      chats: 2,
+    }));
     await startMediaRender(request({ onFinished }), depsFor(manager));
     const spec = manager.starts[0];
     const summary = await spec.exitSummary!({
@@ -705,15 +755,61 @@ describe('startMediaRender: the wake carries the delivery report', () => {
     } as BackgroundExecutionCompletion);
     expect(onFinished).toHaveBeenCalledOnce();
     expect(summary).toContain('Delivery: the clip was queued to 2 remote chat(s)');
-    expect(summary).toContain('audio aac 5.01s, audible throughout');
+    expect(summary).toContain('audio aac 5.01s, no silent stretch (under -45 dB for 2 s+)');
     manager.resolve();
     expect(await leaseReleased()).toBe(true);
   });
 
-  it('runs the hook once even though both the summary and the wait ask for it', async () => {
+  it('calls a notes write that fails a notes failure, never a delivery failure', async () => {
+    // Review finding 2 (2026-12-14): the report used to be written inside the
+    // delivery's own `try`, so an EPERM here (a locked file, an antivirus pass)
+    // logged "Completed output delivery failed" and appended "could not be queued
+    // to any chat" — for a file that had in fact been queued.
+    await completedManifest();
+    // A directory where the notes file belongs: every write to it fails.
+    await fs.mkdir(path.join(root, 'render-notes.txt'), { recursive: true });
+    const manager = fakeManager();
+    const logs: string[] = [];
+    const onFinished = vi.fn(async () => ({
+      label: 'clip',
+      filePath: '/run/output/clip.mp4',
+      chats: 3,
+    }));
+    await startMediaRender(
+      request({ onFinished }),
+      depsFor(manager, { log: (line) => logs.push(line) }),
+    );
+    await manager.starts[0].exitSummary!({
+      status: 'completed',
+      exitCode: 0,
+    } as BackgroundExecutionCompletion);
+    const joined = logs.join(' ');
+    expect(joined).toContain('could not be written');
+    expect(joined).toContain('delivery are unaffected');
+    expect(joined).not.toContain('Completed output delivery failed');
+    manager.resolve();
+    expect(await leaseReleased()).toBe(true);
+  });
+
+  it('runFinishedHookOnce: one hook, one delivery line, whichever caller arrives first', async () => {
+    // Review finding 6 (2026-12-14). Both callers ask for the hook on the SAME
+    // request object: the exit summary needs the delivery report before it reads
+    // the run folder, and the wait calls it as a backstop. The guard lives in
+    // `runFinishedHookOnce`, keyed on that object — so a second caller must reuse
+    // the first one's promise rather than deliver the file twice or write the
+    // report twice.
+    //
+    // After a Forge restart the request object is gone, so the hook never runs
+    // again for that run: whether its file is ever reported depends on whether the
+    // render child survives the restart or is reattached, which is outside this
+    // module and unverified here.
     await completedManifest();
     const manager = fakeManager();
-    const onFinished = vi.fn(async () => undefined);
+    const onFinished = vi.fn(async () => ({
+      label: 'clip',
+      filePath: '/run/output/clip.mp4',
+      chats: 1,
+    }));
     await startMediaRender(request({ onFinished }), depsFor(manager));
     await manager.starts[0].exitSummary!({
       status: 'completed',
@@ -722,6 +818,13 @@ describe('startMediaRender: the wake carries the delivery report', () => {
     manager.resolve();
     expect(await leaseReleased()).toBe(true);
     expect(onFinished).toHaveBeenCalledOnce();
+    const notes = await fs.readFile(path.join(root, 'render-notes.txt'), 'utf8');
+    const lines = notes.split('\n').filter((line) => line.trim() !== '');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toBe(
+      'Delivery: the clip was queued to 1 remote chat(s) at /run/output/clip.mp4. ' +
+        'Do not send_file it again.',
+    );
   });
 
   it('still sends the notice when delivery throws, and says the files remain', async () => {
@@ -769,16 +872,33 @@ describe('deliveryReportLine', () => {
     );
   });
 
-  it('says nothing arrived, why that can happen, and where the file is', () => {
+  it('says nothing arrived and where the file is, when the owner gave no reason', () => {
     const line = deliveryReportLine({
       label: 'track',
       filePath: '/run/output/track.mp3',
       chats: 0,
     });
-    expect(line).toContain('was not queued — no chat received it');
-    expect(line).toContain('no remote chat is watching this conversation');
-    expect(line).toContain('file limit was already spent');
-    expect(line).toContain('The file is on disk at /run/output/track.mp3');
-    expect(line).toContain('send_file it, or give the user that path');
+    expect(line).toBe(
+      'Delivery: the track was not queued — no remote chat is watching this turn. ' +
+        'The file is on disk at /run/output/track.mp3: send_file it, or give the user that path.',
+    );
+  });
+
+  it('passes through the owner’s own refusal reason instead of guessing', () => {
+    // Review finding 5 (2026-12-14): every non-queued outcome used to print the
+    // same "nothing watching or the file limit was spent" sentence, so a run
+    // refused by the per-turn limit read exactly like one with no chat at all.
+    const reason =
+      'the per-turn file limit was already spent; the file is on disk at ' + '/run/output/clip.mp4';
+    const line = deliveryReportLine({
+      label: 'clip',
+      filePath: '/run/output/clip.mp4',
+      chats: 0,
+      reason,
+    });
+    expect(line).toBe(`Delivery: the clip was not queued. ${reason}`);
+    // The owner's sentence already names the path: ours must not repeat it.
+    expect(line.split('/run/output/clip.mp4').length).toBe(2);
+    expect(line).not.toContain('no remote chat is watching');
   });
 });

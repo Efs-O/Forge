@@ -12,9 +12,10 @@ import {
   freeGpusForEngine,
   type MediaGpuFreeingResult,
   type MediaModelLifecycle,
+  type MediaOwnModelRef,
 } from './mediaGpuFreeing';
 import { warmWindowsJobKeeper } from '../../util/windowsJobKeeper';
-import { runFinishedHookOnce } from './mediaRunDelivery';
+import { runFinishedHookOnce, type MediaDeliveryReport } from './mediaRunDelivery';
 import { archiveAnalysisManifest, mediaOutcomeNotice } from './mediaManifest';
 
 export interface MediaRenderRequest {
@@ -46,8 +47,15 @@ export interface MediaRenderRequest {
    * running keeps its lease until its child is terminal.
    */
   abortSignal?: AbortSignal;
-  /** Runs once the final child is terminal, even if its exit notice was observed early. */
-  onFinished?: (completion: BackgroundExecutionCompletion) => Promise<void>;
+  /**
+   * Runs once the final child is terminal, even if its exit notice was observed
+   * early. What it reports about delivery is written into the run notes by
+   * `runFinishedHookOnce`, so a notes write that fails cannot be read back as a
+   * delivery that failed.
+   */
+  onFinished?: (
+    completion: BackgroundExecutionCompletion,
+  ) => Promise<MediaDeliveryReport | undefined>;
   /**
    * The free-VRAM check, run AFTER the overlapping models have been freed and
    * BEFORE the child is spawned, with what the free actually did. A guard that
@@ -74,8 +82,11 @@ export interface MediaRenderHandoff {
 export interface MediaRenderDeps {
   /** Loaded models, their busy state, and Forge's unload path. */
   lifecycle: MediaModelLifecycle;
-  /** The model this conversation is generating with; see `freeGpusForEngine`. */
-  ownModelName?: string;
+  /**
+   * The model this conversation is generating with, with the identity its config
+   * entry carries; see `freeGpusForEngine`.
+   */
+  ownModel?: MediaOwnModelRef;
   /**
    * Injectable: the real manager spawns; a unit test hands in a fake. Only
    * these two methods are used, so the seam stays a `Pick` rather than the
@@ -347,6 +358,31 @@ async function runStages(
       }
       const nextReq = await resolveNextStageRequest(currentReq, deps, log);
       if (!nextReq) break;
+      // The next stage loads a different model than the one that just ran — the
+      // analysis stage loads Flamingo, the render stage loads the music engine's
+      // checkpoint — so the free-VRAM check belongs here too, not only before the
+      // first spawn. No re-free: this lease has been held since the first stage
+      // freed the cards, so the freeing result handed over is the one stage 1
+      // worked from, and the refusal says what that free did.
+      if (nextReq.vramGuard) {
+        try {
+          await nextReq.vramGuard({ unloaded: first.unloaded, untouched: first.untouched });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          log(
+            `[media] The next stage of run ${currentReq.runId} was refused by the free-VRAM ` +
+              `check before it started: ${message}. The lease is released now.`,
+          );
+          await reportChainFailure(
+            nextReq,
+            `the free-VRAM check refused it before it started (${message}), so nothing more ` +
+              'was rendered',
+            deps,
+            log,
+          );
+          break;
+        }
+      }
       try {
         current = await spawnStage(nextReq, lease, deps, background, log);
       } catch (error) {
@@ -397,7 +433,7 @@ export async function startMediaRender(
       req.cudaDevices,
       {
         lifecycle: deps.lifecycle,
-        ...(deps.ownModelName ? { ownModelName: deps.ownModelName } : {}),
+        ...(deps.ownModel ? { ownModel: deps.ownModel } : {}),
         ...(deps.wait ? { wait: deps.wait } : {}),
         ...(deps.idleWaitMs ? { idleWaitMs: deps.idleWaitMs } : {}),
         ...(deps.idlePollMs ? { idlePollMs: deps.idlePollMs } : {}),
