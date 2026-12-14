@@ -255,5 +255,8 @@ describe('ci-lock', () => {
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
-  });
+    // Five `git` spawns plus a node child, all synchronous. Measured over the
+    // 5 s default in three full-suite runs on a loaded machine (the same runs
+    // pass in isolation in 2 s), so the ceiling is this test's own.
+  }, 30_000);
 });

@@ -602,7 +602,7 @@ Why the limited rows are limited:
   everywhere.
 - **Power control** refuses every call on non-Windows (`PowerControl`).
 - **Image generation, local sd.cpp backends**: an sd.cpp server needs
-  process identity (Get-CimInstance on Windows, `/proc` on Linux) and an
+  process identity (Get-CimInstance on Windows, /proc on Linux) and an
   owner record (`%LOCALAPPDATA%` on Windows, `~/.local/state` on Linux), and
   its VRAM guard reads `nvidia-smi`. Cloud image backends need neither.
 - **Video and music generation** run on the same sd.cpp stack plus a media

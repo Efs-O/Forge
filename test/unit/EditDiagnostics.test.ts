@@ -892,7 +892,14 @@ describe('the three write tools call it from the same point', () => {
         new_string: 'const qq = 1;',
       }),
     );
-    expect(edited).toBe(`Replaced in ${target}`);
+    // "adds nothing" means the watcher adds nothing. `atomicWrite` may still
+    // append its own contention note — under a loaded full-suite run Windows
+    // blocked this rename and the note is truthful — so the pin is the prefix and
+    // the absence of any diagnostics text, not byte equality.
+    expect(edited.startsWith(`Replaced in ${target}`)).toBe(true);
+    expect(edited.slice(`Replaced in ${target}`.length)).toMatch(
+      /^(|\nNote: Windows blocked the save.*)$/,
+    );
     const written = String(
       await makeWriteFileTool().handler({ file_path: target, content: 'const q = 1;\n' }),
     );

@@ -19,6 +19,15 @@ import { osProcessStartMs } from '../../src/agentMesh/state/hostIdentity';
 let dir: string;
 let lockPath: string;
 
+/**
+ * This process's real start time, read ONCE. `osProcessStartMs` shells out to
+ * PowerShell, and the liveness probe calls it on every lock poll: measured under
+ * a loaded full-suite run that cost seconds per poll and put four tests in this
+ * file over the 5 s cap. The value cannot change while the test process lives, so
+ * reading it at collection is the same answer for less machine cost.
+ */
+const SELF_START_MS = osProcessStartMs(process.pid);
+
 function writeLock(record: Record<string, unknown>): void {
   writeFileSync(lockPath, JSON.stringify(record));
 }
@@ -35,7 +44,7 @@ function liveLock(command = 'npm run ci'): Record<string, unknown> {
     // time, as `ci-lock.mjs` writes it — not the lock-acquisition time, which
     // would look like a recycled pid once the worker has run past the
     // 2-second tolerance.
-    startedAt: osProcessStartMs(process.pid) ?? Date.now(),
+    startedAt: SELF_START_MS ?? Date.now(),
   };
 }
 
@@ -190,7 +199,7 @@ describe('waitForCiLock — the foreground wait', () => {
    *  configures the wait, and only a test injects the seams. */
   const probe = (log?: (line: string) => void): CiLockProbe => ({
     isAlive: () => true,
-    processStartMsAsync: async () => osProcessStartMs(process.pid),
+    processStartMsAsync: async () => SELF_START_MS,
     log: log ?? (() => undefined),
   });
 
@@ -312,7 +321,7 @@ describe('applyCiWait — what the tool result says about the wait', () => {
       probe: {
         ...ticking(),
         isAlive: () => true,
-        processStartMsAsync: async () => osProcessStartMs(process.pid),
+        processStartMsAsync: async () => SELF_START_MS,
       },
     });
     setTimeout(() => rmSync(lockPath, { force: true }), 30);

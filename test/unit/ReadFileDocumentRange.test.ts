@@ -179,5 +179,8 @@ describe('read_file document ranges', () => {
     await expect(
       makeReadFileTool().handler({ file_path: target, pages: '2-3' }, { signal } as never),
     ).rejects.toThrow(/outside this document's 1-1 range/);
-  });
+    // The real reader, so the first call pays pdf.js's module load. Timed at
+    // 5.1 s against the default cap in a full-suite run on a loaded machine and
+    // green in isolation, so this refusal gets a ceiling of its own.
+  }, 20_000);
 });
