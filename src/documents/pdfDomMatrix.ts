@@ -394,6 +394,8 @@ export class AffineMatrix {
   }
 }
 
+// One per extension host: both guard `globalThis.DOMMatrix`, which no caller can
+// own, and the install has to span every concurrent read at once.
 /** How many reads are currently holding the global `DOMMatrix`. */
 let holdDepth = 0;
 /** Whether this module is the one that put `DOMMatrix` on the global scope. */

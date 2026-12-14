@@ -256,9 +256,9 @@ describe('the reshaped descriptions', () => {
       properties: { pages: { description: string } };
     };
     expect(pages.properties.pages.description).toBe(
-      'PDF, PPTX or XLSX only: a 1-based page, slide or sheet range such as "2-4". ' +
-        'offset and limit then count lines of the text that range extracts. Refused ' +
-        'for any other file, including DOCX.',
+      'PDF, PPTX or XLSX only: 1-based numbers such as "2" or "2-4", never a sheet ' +
+        'name. offset and limit count lines of that text. Refused for other files, DOCX ' +
+        'included.',
     );
   });
 });

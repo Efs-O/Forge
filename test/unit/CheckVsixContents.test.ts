@@ -25,6 +25,9 @@ const todaysFiles = [
   'dist/node_modules/playwright-core/index.js',
   'dist/pdfjs/pdf.mjs',
   'dist/pdfjs/pdf.worker.mjs',
+  // The legacy build's worker, beside the bundle for the pdf.js inlined into
+  // dist/extension.js — see `copyPdfJs` in scripts/esbuild-options.mjs.
+  'dist/pdf.worker.mjs',
   'dist/webview/index.js',
   'resources/skills/hf-download/SKILL.md',
   'resources/skills/blender/SKILL.md',
