@@ -22,6 +22,7 @@ import {
 import { displayPath } from '../displayPath';
 import { enumArg, pathArg, textArg } from './mediaArgs';
 import { optionalNumberArg } from '../toolArgs';
+import { assertDevicesVramAvailable } from '../imageGeneration/sdcppVramGate';
 import {
   formatVideoResult,
   resolveVideoStill,
@@ -257,6 +258,33 @@ function validateLtx25GridAndFrames(
 }
 
 /**
+ * F-23 (2026-12-14): the engine's own VRAM gate as a cheap fail-fast, run before
+ * the still is rendered and before any lease or render. The still is ~40 s of GPU
+ * work; an `engine: "h3"` request with no `image_path` used to die in the image
+ * backend's refusal and never reach the h3 check. A cheap read only: no lease, no
+ * render, no run folder. The authoritative guard stays where it is
+ * (`generateVideoRunner.ts:305`, under the lease, after its own free), because the
+ * still's model can take VRAM on the same card between the two checks. The field
+ * list mirrors that guard and must stay in step with it.
+ */
+async function failFastEngineVram(deps: MediaToolDeps, selection: VideoSelection): Promise<void> {
+  const engine = selection.engine;
+  await assertDevicesVramAvailable({
+    label: `generate_video: engine "${selection.id}"`,
+    configKey: `media.video.engines[${selection.index}]`,
+    deviceConfigKey: `media.video.engines[${selection.index}].cuda_devices`,
+    cudaDevices: engine.cuda_devices,
+    minFreeVramMb: engine.min_free_vram_mb,
+    modelPath: engine.models.diffusion,
+    alternatives: [],
+    alternativeMessage: 'another configured video engine or a GPU with enough free VRAM',
+    nothingRan: 'no video was generated',
+    holdersHint: 'another model or GPU process',
+    ...(deps.gpuProbe ? { probe: deps.gpuProbe } : {}),
+  });
+}
+
+/**
  * Write the refusal into a run folder that is being kept for its rendered still.
  * The failure that needs reporting is already reaching the chat, so a notes write
  * that cannot happen is swallowed here rather than allowed to replace it.
@@ -301,6 +329,9 @@ async function runGenerateVideo(
   const fpsValue = parsed.fps ?? media.video.default_fps;
   const secondsValue = parsed.seconds ?? media.video.default_seconds;
   validateLtx25GridAndFrames(engine, media, size, secondsValue, fpsValue);
+  // F-23: the engine's config is checked above; this is its VRAM gate, before any
+  // GPU work — no run folder, no lease, no still render.
+  await failFastEngineVram(deps, selection);
 
   // From here a run folder exists, so every throw has to answer for it. A refused
   // render used to leave a folder with an empty `output/`, a `job.json` and nothing

@@ -25,6 +25,9 @@ vi.mock('vscode', () => ({
 
 import type { MediaConfig } from '../../src/config/mediaSchema';
 import { MediaConfigSchema } from '../../src/config/mediaSchema';
+import type { ForgeConfig } from '../../src/config/types';
+import { ImageGenerationConfigSchema } from '../../src/config/imageGenerationSchema';
+import type { SdServerBackend } from '../../src/backend/SdServerBackend';
 import type { MediaToolDeps } from '../../src/tools/media/mediaToolDeps';
 import { makeGenerateVideoTool } from '../../src/tools/media/generateVideoTool';
 import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
@@ -174,6 +177,50 @@ function toolFor(
   return tool as unknown as VideoTool;
 }
 
+/** The fakes that make the text-to-video path whole: a configured sdcpp still
+ *  backend and a server this window "owns". The F-23 pins use them to prove the
+ *  fail-fast answers before any of them is reached. */
+function fakeSdServer(): SdServerBackend {
+  return {
+    baseUrl: () => 'http://127.0.0.1:8099',
+    withActivity: (operation: () => Promise<unknown>) => operation(),
+    stopAfterAbort: async () => 'the server was stopped',
+  } as unknown as SdServerBackend;
+}
+
+/** The media config plus a configured still backend, named by `still_backend`. */
+function stillCapableConfig(media: MediaConfig): ForgeConfig {
+  return testConfig({
+    active_model: 'primary',
+    llama_server: { binary: 'llama-server' },
+    models: [{ name: 'primary', gguf_path: '/p.gguf' }],
+    media,
+    image_generation: ImageGenerationConfigSchema.parse({
+      default: 'qwen-test',
+      backends: [
+        {
+          name: 'qwen-test',
+          provider: 'sdcpp',
+          binary: 'V:/Tools/sd.cpp/sd-server.exe',
+          diffusion_model: 'V:/models/qwen.gguf',
+          text_encoder: 'V:/models/qwen-text.gguf',
+          vae: 'V:/models/qwen-vae.safetensors',
+          cuda_device: 0,
+          text_encoder_on_cpu: true,
+          port: 8099,
+          min_free_vram_mb: 7_000,
+          idle_timeout_ms: 600_000,
+          request_timeout_ms: 300_000,
+          defaults: { steps: 20, cfg_scale: 6, sampler: 'euler', width: 1024, height: 1024 },
+          extra_args: [],
+          confirm_on_start: true,
+          confirm_each: false,
+        },
+      ],
+    }),
+  });
+}
+
 async function jobOf(starts: Started[], index: number): Promise<Record<string, unknown>> {
   return JSON.parse(await fs.readFile(starts[index].args[1], 'utf8')) as Record<string, unknown>;
 }
@@ -290,6 +337,12 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     const starts: Started[] = [];
     let leaseTakes = 0;
     let releases = 0;
+    // F-23 (2026-12-14) put a cheap engine check ahead of the still, so the
+    // guard under the lease is no longer the first read of the card: the
+    // fail-fast reads it full, and the second read — the one that refuses — is
+    // the guard's. That keeps the F-03 pin intact: after a real attempt to free,
+    // under the lease, the refusal answers for itself.
+    let probeReads = 0;
     const tool = toolFor(
       media,
       starts,
@@ -309,16 +362,19 @@ describe('generate_video: the engine default, the reserve flag and the size grid
           },
         };
       },
-      async () => [
-        {
-          index: 2,
-          name: 'RTX test',
-          memoryUsedMb: 6_000,
-          memoryTotalMb: 16_000,
-          utilizationPercent: 0,
-          temperatureC: 30,
-        },
-      ],
+      async () => {
+        probeReads += 1;
+        return [
+          {
+            index: 2,
+            name: 'RTX test',
+            memoryUsedMb: probeReads === 1 ? 0 : 6_000,
+            memoryTotalMb: 16_000,
+            utilizationPercent: 0,
+            temperatureC: 30,
+          },
+        ];
+      },
     );
     const failure = await tool
       .handler(
@@ -427,5 +483,117 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     // And the card is not claimed to be clear: the vision tower this chat loads
     // with `view_image` sits there too, and is not a model in the list.
     expect(text).toContain('That is not the same as the card being clear');
+  });
+
+  it('F-23: refuses an h3 request before the still backend renders anything', async () => {
+    // The still is ~40 s of GPU work. Without the fail-fast, an `engine: "h3"`
+    // request with no `image_path` died in the image backend's VRAM refusal and
+    // never reached the h3 card check; the still must not be rendered to earn
+    // an engine refusal. The still path here is whole — backend, server and a
+    // render spy — so only the fail-fast can keep the spy at zero calls.
+    const media = await configuredMedia(0);
+    media.video.still_backend = 'qwen-test';
+    const starts: Started[] = [];
+    let leaseTakes = 0;
+    const renderStill = vi.fn(async () => ({
+      path: path.join(root, 'made-still.png'),
+      seed: 7,
+      width: 928,
+      height: 1664,
+    }));
+    const tool = toolFor(
+      media,
+      starts,
+      async (owner, gpu) => {
+        leaseTakes += 1;
+        return {
+          record: {
+            pid: 10,
+            process_start_time: 1_000,
+            owner,
+            gpu,
+            started_at: new Date().toISOString(),
+          },
+          transfer: async () => undefined,
+          release: async () => undefined,
+        };
+      },
+      // h3 wants card 0 and 15,000 MB free (its schema default); GPU 0 has 4,000.
+      async () => [
+        {
+          index: 0,
+          name: 'RTX test',
+          memoryUsedMb: 12_000,
+          memoryTotalMb: 16_000,
+          utilizationPercent: 0,
+          temperatureC: 30,
+        },
+        {
+          index: 1,
+          name: 'RTX test',
+          memoryUsedMb: 0,
+          memoryTotalMb: 16_000,
+          utilizationPercent: 0,
+          temperatureC: 30,
+        },
+        {
+          index: 2,
+          name: 'RTX test',
+          memoryUsedMb: 0,
+          memoryTotalMb: 16_000,
+          utilizationPercent: 0,
+          temperatureC: 30,
+        },
+      ],
+      {
+        getConfig: () => stillCapableConfig(media),
+        renderStill,
+        sdServers: () => new Map([['qwen-test', fakeSdServer()]]),
+      },
+    );
+    const failure = await tool
+      .handler(
+        { prompt: 'A slow lateral move over the still.', engine: 'h3' },
+        { conversationId: 'conversation-1' },
+      )
+      .then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      );
+    expect(failure?.message).toContain('engine "h3"');
+    expect(failure?.message).toMatch(/only 4[.,]000 MB free/);
+    expect(failure?.message).toMatch(/15[,.]000 MB is required/);
+    expect(renderStill).not.toHaveBeenCalled();
+    expect(leaseTakes).toBe(0);
+    expect(starts).toHaveLength(0);
+    expect(await videoRunFolders()).toEqual([]);
+  });
+
+  it('F-23: an over-long prompt is refused before the still backend renders', async () => {
+    // Step C7d was never reached live: the prompt length check answers before
+    // any GPU work, whatever the engine and whatever the still path would do.
+    const media = await configuredMedia(0);
+    media.video.still_backend = 'qwen-test';
+    const starts: Started[] = [];
+    const renderStill = vi.fn(async () => ({
+      path: path.join(root, 'made-still.png'),
+      seed: 7,
+      width: 928,
+      height: 1664,
+    }));
+    const tool = toolFor(media, starts, undefined, undefined, {
+      getConfig: () => stillCapableConfig(media),
+      renderStill,
+      sdServers: () => new Map([['qwen-test', fakeSdServer()]]),
+    });
+    await expect(
+      tool.handler(
+        { prompt: 'x'.repeat(2_001), engine: 'h3' },
+        { conversationId: 'conversation-1' },
+      ),
+    ).rejects.toThrow(/2001 characters, over the 2000/);
+    expect(renderStill).not.toHaveBeenCalled();
+    expect(starts).toHaveLength(0);
+    expect(await videoRunFolders()).toEqual([]);
   });
 });
