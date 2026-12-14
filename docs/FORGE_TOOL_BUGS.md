@@ -803,3 +803,22 @@ Entry shape (copy it, fill it, newest entry last):
   printed and no file was written`, with the Windows default printer `Canon MB2700 series Printer`
   before and after. Still open on this machine: whether print-to-file can work at all — Word 2007
   refuses the PDF printer even with its full "Name on Port:" string.
+
+## The office print test reaches a real app and a real printer
+
+- Seen: 2026-12-14, Forge 0.17.275, lane F chat `614c482d`; four `Notepad.exe /p` processes (pids
+  28980, 2404, 18460, 29064, started 20:47–21:11) left by office test runs.
+- Tool: `test/unit/OfficePrintSkill.test.ts` shell-verb test — runs the real `os.startfile(path,
+  "print")` in `office_open_print.py`.
+- Did: every run launched a real app and queued a real job on the default printer (Canon); the
+  round's proofs added JobId 17 and 18, document "r4-handoff.txt - Notepad". A test that passes
+  while touching the machine's printers and processes is a defect even when green.
+- Should: record the shell verb instead of reaching it.
+- Workaround: none needed — the spooler job drains on its own.
+- Status: fixed 2026-12-14 in `12111621` — `test/fixtures/office-print-fakes/sitecustomize.py`
+  (imported automatically from PYTHONPATH) replaces `os.startfile` with a recorder when
+  `FORGE_FAKE_STARTFILE_LOG` names a file; the test asserts the recorded call is exactly
+  `(path, "print")`. The real startfile stays in place when the env var is unset. Measured live
+  after the fix: 0 Notepad processes before and after the suite (23 tests green). On this machine
+  the print verb's Notepad prints and exits, while the script's open verb leaves Notepads running —
+  the recorder covers both.
