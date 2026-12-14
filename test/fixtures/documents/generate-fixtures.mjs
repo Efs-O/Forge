@@ -43,22 +43,32 @@ function zip(parts, { encrypted = false, bomb = false, cutCentral = 0, pastEndLo
   if (pastEndLocalOffset) out.writeUInt32LE(out.length + 500, offset + 42);
   return out;
 }
-function pdf(text = '') {
-  const escaped = text.replaceAll('\\', '\\\\').replaceAll('(', '\\(').replaceAll(')', '\\)');
-  const stream = text ? `BT /F1 18 Tf 72 720 Td (${escaped}) Tj ET` : '';
+function pdfPages(texts) {
+  const pageIds = texts.map((_, index) => 3 + index * 2);
+  const contentIds = texts.map((_, index) => 4 + index * 2);
+  const fontId = 3 + texts.length * 2;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
-    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${texts.length} >>`,
   ];
+  for (const [index, text] of texts.entries()) {
+    const escaped = text.replaceAll('\\', '\\\\').replaceAll('(', '\\(').replaceAll(')', '\\)');
+    const stream = text ? `BT /F1 18 Tf 72 720 Td (${escaped}) Tj ET` : '';
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${contentIds[index]} 0 R >>`,
+      `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+    );
+  }
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
   let body = '%PDF-1.4\n'; const offsets = [0];
   for (let i = 0; i < objects.length; i++) { offsets.push(Buffer.byteLength(body)); body += `${i + 1} 0 obj\n${objects[i]}\nendobj\n`; }
   const xref = Buffer.byteLength(body); body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
   for (const offset of offsets.slice(1)) body += `${String(offset).padStart(10, '0')} 00000 n \n`;
   body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(body);
+}
+function pdf(text = '') {
+  return pdfPages([text]);
 }
 function png() {
   const chunk = (type, data) => {
@@ -100,6 +110,10 @@ const pptx = {
   'ppt/notesSlides/notesSlide3.xml': '<p:notes><a:p><a:r><a:t>Speaker note</a:t></a:r></a:p></p:notes>',
 };
 write('sample.pdf', pdf('PDF sample text'));
+// A second page, because `sample.pdf` answers for the one-page case only: the
+// bundle smoke test has to prove a real multi-page PDF reads in the package, and
+// every real PDF on disk sits under gitignored `docs/`.
+write('two-page.pdf', pdfPages(['First page text', 'Second page text']));
 write('scanned.pdf', pdf());
 write('sample.docx', zip(docx)); write('ordered.docx', zip(orderedDocx)); write('sample.xlsx', zip(xlsx)); write('sample.pptx', zip(pptx));
 write('sample.png', png());

@@ -1,4 +1,6 @@
 import { logDetachedRejection } from '../util/detachedPromise';
+import { ensureDomMatrix } from './pdfDomMatrix';
+
 interface ExtractedPdfPage {
   page: number;
   text: string;
@@ -175,6 +177,10 @@ export async function extractPdfPages(
   options: PdfReadOptions = {},
 ): Promise<ExtractedPdfDocument> {
   if (abortSignal?.aborted) throw new Error('PDF parsing cancelled.');
+  // Before the import, not after: the legacy build this resolves to throws at
+  // module scope (`const SCALE_MATRIX = new DOMMatrix();`) when the host has no
+  // DOMMatrix, which is every packaged run — see src/documents/pdfDomMatrix.ts.
+  ensureDomMatrix();
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const loading = pdfjs.getDocument({
     data: new Uint8Array(bytes),

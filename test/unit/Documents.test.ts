@@ -16,6 +16,15 @@ describe('document readers', () => {
     );
   });
 
+  // The committed two-page fixture `scripts/documents-bundle-smoke.mjs` reads
+  // from a bundle (F-01). Pinned here too, so a fixture generator that stops
+  // writing the second page fails a unit test, not only the build gate.
+  it('reads both pages of the two-page PDF fixture', async () => {
+    expect(await readDocument('two-page.pdf', fixture('two-page.pdf'))).toBe(
+      '--- page 1 ---\nFirst page text\n--- page 2 ---\nSecond page text',
+    );
+  });
+
   it('reads Word headings, paragraphs and tables', async () => {
     const result = await readDocument('sample.docx', fixture('sample.docx'));
     expect(result).toContain('# Quarterly Report');

@@ -1,5 +1,7 @@
 import * as esbuild from 'esbuild';
+import path from 'path';
 import { argv } from 'process';
+import { fileURLToPath } from 'url';
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { buildAgentMeshMcp } from './scripts/buildAgentMeshMcp.mjs';
 
@@ -163,12 +165,22 @@ function copyPlaywrightCore() {
 // PDF pages are rendered from self-contained pdf.js modules loaded from blob
 // URLs in the isolated browser. Keep both beside the extension bundle because
 // node_modules is excluded from the VSIX.
-function copyPdfJs() {
-  const src = 'node_modules/pdfjs-dist/build';
-  const dest = 'dist/pdfjs';
-  mkdirSync(dest, { recursive: true });
-  copyFileSync(`${src}/pdf.mjs`, `${dest}/pdf.mjs`);
-  copyFileSync(`${src}/pdf.worker.mjs`, `${dest}/pdf.worker.mjs`);
+//
+// The third file is not for the browser. `await import('pdfjs-dist/legacy/build/pdf.mjs')`
+// in src/documents/pdf.ts is inlined into dist/extension.js (that specifier is
+// not an esbuild external), and in Node that build defaults
+// `GlobalWorkerOptions.workerSrc` to "./pdf.worker.mjs", resolved against the
+// bundle — so the legacy worker has to sit next to extension.js or every PDF
+// read fails with "Setting up fake worker failed" (F-01, found by
+// scripts/documents-bundle-smoke.mjs). Exported so that gate lays out the same
+// folder the build does: the gate cannot drift from what actually ships.
+export function copyPdfJs(dest = 'dist') {
+  const browser = 'node_modules/pdfjs-dist/build';
+  const legacy = 'node_modules/pdfjs-dist/legacy/build';
+  mkdirSync(`${dest}/pdfjs`, { recursive: true });
+  copyFileSync(`${browser}/pdf.mjs`, `${dest}/pdfjs/pdf.mjs`);
+  copyFileSync(`${browser}/pdf.worker.mjs`, `${dest}/pdfjs/pdf.worker.mjs`);
+  copyFileSync(`${legacy}/pdf.worker.mjs`, `${dest}/pdf.worker.mjs`);
 }
 
 async function build() {
@@ -215,7 +227,16 @@ async function build() {
   }
 }
 
-build().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// Exported so `scripts/documents-bundle-smoke.mjs` can bundle a document-only
+// entry point with these exact options (F-10: a gate that restated the externals,
+// format and platform would drift from the build it is meant to reproduce).
+// The build itself still runs only when this file is invoked as the build, so
+// importing the config does not start a second one.
+export { extensionConfig };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  build().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

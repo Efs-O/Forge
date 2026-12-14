@@ -27,6 +27,11 @@ const ALLOW_LIST = [
   'dist/node_modules/**',
   'dist/pdfjs/pdf.mjs',
   'dist/pdfjs/pdf.worker.mjs',
+  // The legacy build's worker, for the pdf.js that is inlined into
+  // dist/extension.js: it defaults `GlobalWorkerOptions.workerSrc` to
+  // "./pdf.worker.mjs" relative to the bundle, so this file has to sit beside
+  // it or every PDF read fails with "Setting up fake worker failed".
+  'dist/pdf.worker.mjs',
   'dist/webview/**',
   'resources/media/media_job.py',
   'resources/media/media_comfy.py',
