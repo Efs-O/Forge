@@ -1,5 +1,70 @@
 # Forge — Recent Changes
 
+## 0.17.276
+
+**Fixed.** Reading a PDF in the installed extension. The 0.17.275 fix got the PDF
+reader past `DOMMatrix`, and the next wall was behind it: every `.pdf` read answered
+`PDF parse error: Cannot destructure property 'platform' of 'navigator' as it is
+undefined`. The extension host has no `navigator`, and the reader's feature test
+reads it without a guard. Forge now supplies the globals the host is missing for the
+duration of one read and puts each one back exactly as it was — deleted when the host
+had no such property, restored to its earlier value when it did — so no other
+extension is handed a global Forge invented. If the host carries the name as a
+property that cannot be redefined, the read now refuses and names that global instead
+of failing with the original parse error and no clue. The bundle gate that reads the
+sample PDFs now runs in the host's global shape (Electron marks set, the missing
+globals deleted), so it fails on this class of bug rather than only on this instance.
+
+**Fixed.** Printing from Word, Excel or PowerPoint. The print mode now takes
+`--printer` and `--output`, so a job can be sent to a named device or written to a
+PDF file instead of always going to the Windows default. Word's printer assignment is
+read back before anything prints: if Word did not take it, the job is refused with one
+line naming both devices, rather than silently printing to a printer you did not name.
+The Windows default printer is put back afterwards. A print that does not finish now
+says so within a bounded wait (`--timeout`), names the hidden Office process (pid) that
+may be holding a dialog, and points at the desktop tool to finish it.
+
+**Fixed.** `office_patch.py` on a damaged document. A `document.xml` that is not
+well-formed XML is now refused with the parser's reason, and nothing is written —
+previously the patcher could write a file it had not understood.
+
+**Fixed.** Reading a `.docx` table. `read_file` emitted a markdown separator row after
+every row of a table; now there is exactly one, after the header.
+
+**Fixed.** A render that finds the card full. Both image tools and the video engine's
+early memory check now try to free the card before refusing: a foreign model on it is
+unloaded and the card is re-read, and the refusal answers for itself — what was
+unloaded, and the one model it would not touch (a model another conversation is
+streaming on right now, which unloading would cut off). Every gate now words that refusal the
+same way, whichever one fired.
+
+**Changed.** What a video or music render does with this chat's own model. It used to
+leave that model loaded and start the render in the background; the chat's next step
+then loaded the model back onto the card the render was working on. The own model is
+now unloaded when it is idle, and a render that wants one of its cards is waited for
+inside the tool call — the result carries the run notice and how long it took, instead
+of promising a wake that would only reload the model. A model another conversation is
+using is still never cut off, and that render is refused at once. A chat on a cloud
+model, which has no cards of its own, keeps the background wake exactly as before.
+
+**Fixed.** Video and music renders on Linux. Forge read the identity of a render
+process through Windows `Get-CimInstance` only, so a render on Linux could not check or
+hand over its GPU lease. It now reads it from `/proc` there, and compares Linux start
+times with a small tolerance, because the same process read twice can differ by a
+second.
+
+**Fixed.** The README and setup guide now say which features need Windows, which need
+Linux, and which run anywhere: local image, video and music generation need an NVIDIA
+GPU with CUDA and `nvidia-smi`, and work on Windows and Linux; cloud image backends
+work on any operating system.
+
+**Fixed.** A test that printed to your printer. The office print test reached the real
+shell print verb, so every run launched an app and queued a real job; the verb is now
+recorded instead.
+
+**Changed.** The shipped office and agent-bus skill guides lost their dated history
+notes, so what they say is what to do now.
+
 ## 0.17.275
 
 **Fixed.** Reading a PDF. Every `.pdf` read answered `PDF parse error: DOMMatrix is not
