@@ -29,7 +29,16 @@ export function readDocx(bytes: Buffer, abortSignal?: AbortSignal): string {
       ),
     );
     const text = rows
-      .map((cells) => `| ${cells.join(' | ')} |\n| ${cells.map(() => '---').join(' | ')} |`)
+      // F-24 (2026-12-14): a markdown table takes exactly one separator row, after
+      // the header row. The old code emitted one after every row, so `| North | 12 |`
+      // was followed by a second `| --- | --- |` and the table never parsed. The
+      // separator is sized from the header row even when later rows carry a
+      // different number of cells (Word allows ragged tables via gridSpan).
+      .map((cells, index) =>
+        index === 0
+          ? `| ${cells.join(' | ')} |\n| ${cells.map(() => '---').join(' | ')} |`
+          : `| ${cells.join(' | ')} |`,
+      )
       .join('\n');
     blocks.push({ index: match.index ?? 0, text });
   }

@@ -1,4 +1,5 @@
 import { readFileSync } from 'fs';
+import { deflateRawSync } from 'zlib';
 import { describe, expect, it } from 'vitest';
 import { readDocument } from '../../src/documents/index';
 import { sheetRowCells } from '../../src/documents/xlsx';
@@ -118,5 +119,89 @@ describe('xlsx cell parsing', () => {
       { attributes: ' r="A1" t="s"', body: '<v>1</v>' },
       { attributes: ' r="B1"', body: '<v>2</v>' },
     ]);
+  });
+});
+
+function crc32(bytes: Buffer): number {
+  let crc = -1;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ -1) >>> 0;
+}
+
+/**
+ * A one-entry `.docx` zip carrying the given document body, built in the test so
+ * the table pins below need no new fixture file. Mirrors the zip layout of
+ * `test/fixtures/documents/generate-fixtures.mjs`.
+ */
+function singlePartDocx(bodyXml: string): Buffer {
+  const name = Buffer.from('word/document.xml');
+  const raw = Buffer.from(`<w:document xmlns:w="x"><w:body>${bodyXml}</w:body></w:document>`);
+  const compressed = deflateRawSync(raw);
+  const crc = crc32(raw);
+  const local = Buffer.alloc(30 + name.length);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(8, 8);
+  local.writeUInt32LE(crc, 14);
+  local.writeUInt32LE(compressed.length, 18);
+  local.writeUInt32LE(raw.length, 22);
+  local.writeUInt16LE(name.length, 26);
+  name.copy(local, 30);
+  const central = Buffer.alloc(46 + name.length);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(crc, 16);
+  central.writeUInt32LE(compressed.length, 20);
+  central.writeUInt32LE(raw.length, 24);
+  central.writeUInt16LE(name.length, 28);
+  central.writeUInt32LE(0, 42);
+  name.copy(central, 46);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length, 12);
+  end.writeUInt32LE(local.length + compressed.length, 16);
+  return Buffer.concat([local, compressed, central, end]);
+}
+
+const cell = (text: string): string => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+const row = (...texts: string[]): string => `<w:tr>${texts.map(cell).join('')}</w:tr>`;
+
+describe('docx tables render as valid markdown (F-24)', () => {
+  it('emits exactly one separator, after the header, sized from the header row', async () => {
+    // Ragged rows: Word allows a different cell count per row (gridSpan). The
+    // separator is sized from the header row, and no `| --- |` may follow a
+    // non-header row — the old code emitted one after every row.
+    const result = await readDocument(
+      'ragged.docx',
+      singlePartDocx(
+        `<w:tbl>${row('Region', 'Sales', 'Notes')}${row('North', '12')}${row('South', '7', 'x', 'y')}</w:tbl>`,
+      ),
+    );
+    expect(result.split('\n')).toEqual([
+      '| Region | Sales | Notes |',
+      '| --- | --- | --- |',
+      '| North | 12 |',
+      '| South | 7 | x | y |',
+    ]);
+    // The output parses as a single markdown table: every line is a pipe row,
+    // and the only separator sits directly under the header.
+    const lines = result.split('\n');
+    expect(lines.every((line) => line.startsWith('|'))).toBe(true);
+    expect(lines.filter((line) => /^\|( --- \|)+$/.test(line))).toEqual(['| --- | --- | --- |']);
+  });
+
+  it('gives a header-only table exactly one separator', async () => {
+    const result = await readDocument(
+      'header-only.docx',
+      singlePartDocx(`<w:tbl>${row('Only')}</w:tbl>`),
+    );
+    expect(result.split('\n')).toEqual(['| Only |', '| --- |']);
   });
 });
