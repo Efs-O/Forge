@@ -153,8 +153,13 @@ function parsePageRange(pages: string): PdfPageRange {
   const first = match ? Number(match[1]) : Number.NaN;
   const last = match?.[2] ? Number(match[2]) : first;
   if (!Number.isInteger(first) || first < 1 || !Number.isInteger(last) || last < first)
+    // F-05: the old wording said "sheet range" and still refused a sheet *name*,
+    // which is the first thing an agent tries after reading `--- sheet Sales ---`
+    // out of the previous call. Say the value has to be a number, quote what was
+    // handed in, and show the form that works.
     throw new Error(
-      'read_file: pages must be an increasing 1-based page, slide, or sheet range such as "2-4".',
+      `read_file: pages must be 1-based numbers such as "2" or "2-4"; a page, slide or sheet ` +
+        `name is not accepted (got ${JSON.stringify(pages)}).`,
     );
   return { first, last };
 }

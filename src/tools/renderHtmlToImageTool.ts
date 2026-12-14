@@ -6,6 +6,7 @@ import type { ForgeConfig } from '../config/types';
 import { hostApprovedForChat } from './fetchHostApprovals';
 import { agentWriteOptions, writeFileAtomic } from '../util/atomicWrite';
 import { RENDERED_IMAGE_PREFIX } from './toolResultView';
+import { noRemoteChatDeliveryText } from './noRemoteChatText';
 import type { UserNotificationService } from '../sidebar/UserNotificationService';
 import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import { pngDimensions } from './browser/BrowserSessionManager';
@@ -96,6 +97,13 @@ const RENDER_HTML_TO_IMAGE_DEFINITION: RegisteredTool['definition'] = {
           description:
             'Workspace-relative file to render or check (resolves against the workspace root). shader_check accepts .wgsl, .glsl, .vert, .frag, .js, .mjs, .ts, or .html. Provide exactly one of html or path; preview and shader_check require path. Relative preview assets (./tex.png) do not load.',
         },
+        output: {
+          type: 'string',
+          description:
+            'Image mode only. Where to save the PNG — a workspace-relative or absolute path ' +
+            'inside the workspace ending in .png. Omit it and the file goes to the configured ' +
+            'image output folder with a timestamped name.',
+        },
         width: {
           type: 'integer',
           description: `Viewport width in CSS px (default 1024). ${MIN_VIEWPORT_PX}–${MAX_VIEWPORT_PX}.`,
@@ -174,12 +182,26 @@ export function makeRenderHtmlToImageTool(deps: RenderHtmlDeps): RegisteredTool 
   return tool;
 }
 
+/**
+ * F-07: `output` names where the PNG goes, and only image mode writes a PNG.
+ * Refused in the other modes rather than ignored, so a caller that meant to
+ * choose a file knows it did not.
+ */
+function refuseOutputOutsideImageMode(mode: unknown, args: Record<string, unknown>): void {
+  if (mode !== 'image' && args['output'] !== undefined) {
+    throw new Error(
+      `render_html_to_image: "output" applies to mode "image" only; ${JSON.stringify(mode)} writes no PNG.`,
+    );
+  }
+}
+
 async function dispatch(
   deps: RenderHtmlDeps,
   args: Record<string, unknown>,
   context: ToolHandlerContext | undefined,
 ): Promise<ToolHandlerResult> {
   const mode = args['mode'] ?? 'image';
+  refuseOutputOutsideImageMode(mode, args);
   if (mode === 'shader_check') {
     if (typeof args['path'] !== 'string' || args['path'].trim() === '') {
       throw new Error('render_html_to_image: shader_check mode requires path.');
@@ -250,7 +272,7 @@ async function prepareRenderInput(
   // meant `path` render the stale `html` it left in the call.
   if (hasHtml && hasPath) {
     throw new Error(
-      "render_html_to_image: give exactly one of html or path, not both. path is an HTML file to render, not where the PNG is saved: with html, leave path out. The tool picks the PNG's name and the result names it; move it afterwards if it belongs elsewhere.",
+      "render_html_to_image: give exactly one of html or path, not both. path is an HTML file to render, not where the PNG is saved: with html, leave path out. The tool picks the PNG's name and the result names it, or name it yourself with output.",
     );
   }
   if (!hasHtml && !hasPath) {
@@ -286,10 +308,33 @@ async function prepareRenderInput(
     );
   }
 
-  const outputDir = deps.getConfig?.().image_generation?.output_dir ?? DEFAULT_IMAGE_OUTPUT_DIR;
-  const base = `${stamp((deps.now ?? (() => new Date()))())}-${slugFor(html)}`;
-  const outputPosixDir = outputDir.replace(/\\/g, '/');
-  const target = path.posix.join(outputPosixDir, `${base}.png`);
+  // F-07: `output` puts the PNG where the caller asked for it instead of in the
+  // image output folder. The same exclusive-claim step that protects a generated
+  // name protects this one, so a requested name already on disk gets `-2`.
+  const requested = args['output'];
+  let outputPosixDir: string;
+  let base: string;
+  let target: string;
+  if (requested !== undefined) {
+    if (typeof requested !== 'string' || requested.trim() === '') {
+      throw new Error('render_html_to_image: "output" must be a path ending in .png, or omitted.');
+    }
+    const cleaned = requested.trim().replace(/\\/g, '/');
+    if (!/\.png$/iu.test(cleaned)) {
+      throw new Error(
+        `render_html_to_image: "output" must end in .png (got ${JSON.stringify(requested)}).`,
+      );
+    }
+    const dir = path.posix.dirname(cleaned);
+    outputPosixDir = dir === '.' ? '' : dir;
+    base = path.posix.basename(cleaned, '.png');
+    target = cleaned;
+  } else {
+    const outputDir = deps.getConfig?.().image_generation?.output_dir ?? DEFAULT_IMAGE_OUTPUT_DIR;
+    base = `${stamp((deps.now ?? (() => new Date()))())}-${slugFor(html)}`;
+    outputPosixDir = outputDir.replace(/\\/g, '/');
+    target = path.posix.join(outputPosixDir, `${base}.png`);
+  }
   const wanted = await resolveRealWorkspacePath(target, undefined, { allowMissing: true });
   return { html, width, height, fullPage, outputPosixDir, wanted, base };
 }
@@ -307,7 +352,12 @@ function formatRenderResult(
   if (reached.kind === 'refused') return `${head}\n${reached.reason}`;
   return reached.chats > 0
     ? `${head} Queued for ${reached.chats} remote chat(s).`
-    : `${head} No remote chat is watching this turn, so the PNG is only saved in the workspace; send_file cannot send it either. You have not seen it: view_image shows it to you, and for scripts or animation, mode "preview" with frames shows it running.`;
+    : `${head} ${noRemoteChatDeliveryText(
+        'the PNG',
+        workspacePath,
+        'send_file cannot send it either. You have not seen it: view_image shows it to you, ' +
+          'and for scripts or animation, mode "preview" with frames shows it running.',
+      )}`;
 }
 
 async function runRender(

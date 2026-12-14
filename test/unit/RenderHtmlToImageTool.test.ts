@@ -100,7 +100,7 @@ describe('render_html_to_image input validation', () => {
       .then(() => undefined)
       .catch((e: unknown) => e as Error);
     expect(error?.message).toBe(
-      "render_html_to_image: give exactly one of html or path, not both. path is an HTML file to render, not where the PNG is saved: with html, leave path out. The tool picks the PNG's name and the result names it; move it afterwards if it belongs elsewhere.",
+      "render_html_to_image: give exactly one of html or path, not both. path is an HTML file to render, not where the PNG is saved: with html, leave path out. The tool picks the PNG's name and the result names it, or name it yourself with output.",
     );
   });
 

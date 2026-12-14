@@ -117,6 +117,30 @@ describe('read_file document ranges', () => {
     ).rejects.toThrow(/pages 5-9 is outside this document's 1-3 range/);
   });
 
+  // F-05: the refusal used to say "page, slide, or sheet range" and still refuse
+  // a sheet *name*, which is exactly what an agent tries after seeing
+  // `--- sheet Sales ---` in the previous answer. It now says the value has to be
+  // a number, quotes what was handed in, and shows the form that works.
+  it('refuses a sheet name by quoting it and showing the numeric form', async () => {
+    const target = path.join(dir, 'book.xlsx');
+    fs.writeFileSync(target, 'PK stub');
+    const fake = fakeReader('--- sheet Sales ---\n12');
+    await expect(
+      makeReadFileTool({ readDocument: fake.readDocument }).handler(
+        { file_path: target, pages: 'Costs' },
+        { signal } as never,
+      ),
+    ).rejects.toThrow(
+      /pages must be 1-based numbers such as "2" or "2-4"; a page, slide or sheet name is not accepted \(got "Costs"\)/,
+    );
+  });
+
+  // The cause, not just the safety net: an agent reads the schema before it
+  // guesses, so the description has to rule a name out in words.
+  it('says in the schema that pages is numeric', () => {
+    expect(JSON.stringify(makeReadFileTool().definition)).toContain('never a sheet name');
+  });
+
   it('refuses a PDF range the document cannot answer, by its real page count', async () => {
     // No fake here: this one runs the real reader on the one-page fixture, so it
     // proves the refusal the PDF reader gives reaches `read_file` unwrapped.

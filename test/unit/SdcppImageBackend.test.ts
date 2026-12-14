@@ -373,7 +373,7 @@ describe('sdcpp VRAM gate (criterion 7)', () => {
         fetchImpl,
       }),
     ).rejects.toThrow(
-      /qwen-local: only 4[,.]?768 MB free on GPU 2.*7[,.]?000 MB is required to load "qwen_image_2\.1-Q4_K\.gguf".*grok-imagine/,
+      /qwen-local: only 4[,.]?768 MB free on GPU 2.*as of this nvidia-smi read; 7[,.]?000 MB is required to load "qwen_image_2\.1-Q4_K\.gguf".*grok-imagine/,
     );
     expect(fetchImpl).not.toHaveBeenCalled();
   });

@@ -8,6 +8,7 @@ import { resolveRealWorkspacePath } from '../../util/WorkspacePaths';
 import type { FfmpegTools } from '../ffmpegLocate';
 import type { RunFfmpeg } from './sdcppReferenceInput';
 import { GENERATED_IMAGE_PREFIX } from '../toolResultView';
+import { noRemoteChatDeliveryText } from '../noRemoteChatText';
 import { toolErrorText } from '../toolErrorText';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 import { displayPath } from '../displayPath';
@@ -322,7 +323,7 @@ async function saveImage(
         ? `Saved to ${displayPath(absolute)}, not sent: per-turn file limit (${delivery.reason})`
         : delivery.chats > 0
           ? `Queued for ${delivery.chats} remote chat(s).`
-          : 'No remote chat is watching this turn, so nothing was sent to a phone.',
+          : noRemoteChatDeliveryText('the image', displayPath(absolute)),
   };
 }
 

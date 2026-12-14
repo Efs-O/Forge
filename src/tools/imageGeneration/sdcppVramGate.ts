@@ -116,8 +116,13 @@ export async function assertDeviceVramAvailable(subject: VramGateSubject): Promi
   }
   const free = gpu.memoryTotalMb - gpu.memoryUsedMb;
   if (free < minFreeVramMb) {
+    // The free figure is a snapshot taken for this refusal, not a standing
+    // reservation: a card that is busy while something else renders can be free
+    // seconds later. Saying "as of this read" is what tells the agent that
+    // freeing the card and retrying is a real option.
     const head =
-      `${label}: only ${free.toLocaleString()} MB free on GPU ${gpu.index} (${gpu.name}); ` +
+      `${label}: only ${free.toLocaleString()} MB free on GPU ${gpu.index} (${gpu.name}) as of this ` +
+      `nvidia-smi read; ` +
       `${minFreeVramMb.toLocaleString()} MB is required to load ` +
       `"${path.win32.basename(subject.modelPath)}". `;
     // When the holder is the model serving this conversation the tool has just

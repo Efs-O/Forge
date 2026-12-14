@@ -439,11 +439,16 @@ describe('send_file', () => {
     expect(result).not.toContain('Sent');
   });
 
-  it('reports when no remote chat is watching', async () => {
+  it('reports when no remote chat is watching, and names where the file went', async () => {
     await writeFile(path.join(root, 'report.md'));
     const { tool } = makeTool(vi.fn(async () => ({ kind: 'queued' as const, chats: 0 })));
     const result = await tool.handler({ path: 'report.md' }, context('conv-a'));
-    expect(result).toBe('No remote chat is watching this turn, so nothing was queued.');
+    expect(result).toContain(
+      'No remote chat is watching this turn, so report.md was not queued to a phone.',
+    );
+    // The whole point of the shared wording: the refusal leaves a path the model
+    // can name to the user instead of an empty sentence.
+    expect(result).toMatch(/It is still on disk at .+report\.md —/u);
   });
 
   it('passes captions through and sends an empty caption when omitted', async () => {

@@ -9,6 +9,7 @@ import { codePointLength } from '../util/codePoints';
 import { fileDeliveryRefusal, inspectFileForDelivery } from '../util/fileDeliveryValidation';
 import { isPathInside } from '../util/pathContainment';
 import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
+import { noRemoteChatDeliveryText } from './noRemoteChatText';
 import { matchesSecretPattern, secretPathAllowListFor, secretPatternsFor } from './secretPaths';
 import { screenshotRoot } from './screenshots';
 import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
@@ -263,7 +264,7 @@ async function runSendFile(
   });
   if (result.kind === 'refused') return result.reason;
   if (result.chats === 0) {
-    return 'No remote chat is watching this turn, so nothing was queued.';
+    return noRemoteChatDeliveryText(path.basename(absolute), absolute);
   }
   return `Queued ${path.basename(absolute)} for ${result.chats} remote chat(s).`;
 }

@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import type { ForgeConfig, ImageSearchConfig } from '../../config/types';
 import type { ChatAttachmentRef, ChatMessage } from '../../llm/types';
 import { formatThumbnailLine } from '../toolResultView';
+import { noRemoteChatDeliveryText } from '../noRemoteChatText';
 import type { UserNotificationService } from '../../sidebar/UserNotificationService';
 import { MAX_VIEW_IMAGE_BYTES, mimeFromHeader } from '../imageTool';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
@@ -214,7 +215,7 @@ function thumbnailDeliverySummary(
       "No thumbnails were queued to a phone: this turn's file-delivery limit is already spent.",
     );
   } else {
-    summary.push('No remote chat is watching this turn, so no thumbnails were sent to a phone.');
+    summary.push(noRemoteChatDeliveryText(`${savedCount} thumbnail(s)`, folder));
   }
   const unsent = savedCount - queued;
   if (unsent) {

@@ -5,6 +5,7 @@ import type { ForgeConfig } from '../../config/types';
 import { upscaleBlock, type ImageUpscaleConfig } from '../../config/imageUpscaleSchema';
 import type { GpuInfo } from '../../system/systemProbes';
 import { GENERATED_IMAGE_PREFIX } from '../toolResultView';
+import { noRemoteChatDeliveryText } from '../noRemoteChatText';
 import type { UserNotificationService } from '../../sidebar/UserNotificationService';
 import { inspectFileForDelivery, MAX_FILE_DELIVERY_BYTES } from '../../util/fileDeliveryValidation';
 import { resolveRealWorkspacePath } from '../../util/WorkspacePaths';
@@ -412,6 +413,6 @@ async function deliver(
       ? `Saved to ${displayPath(output)}, not sent: per-turn file limit (${delivery.reason})`
       : delivery.chats > 0
         ? `Queued for ${delivery.chats} remote chat(s).`
-        : 'No remote chat is watching this turn, so nothing was sent to a phone.';
+        : noRemoteChatDeliveryText('the ×4 image', displayPath(output));
   return `${head}\n${deliveryLine}\n${footer}`;
 }

@@ -141,6 +141,7 @@ overlaps with an existing owner, extend the owner instead.
 | Guarded apply + save of a language-server WorkspaceEdit | `src/tools/workspaceEditApply.ts`     |
 | Filesystem-miss error text for tools                 | `src/tools/pathErrorHint.ts`             |
 | Pure filesystem-miss error text                      | `src/tools/pathMissText.ts`              |
+| The one wording for "no remote chat is watching this turn", with the path it is still on disk at | `src/tools/noRemoteChatText.ts` |
 | Owner-only write roots and open memory/skill exceptions | `src/tools/ownerPaths.ts` + `src/tools/ownerPathsOpen.ts` |
 | Owner-only wall applied to a shell command line (which token writes, which `cd`-moved folder, which `>`) | `src/tools/ownerPathsShell.ts` |
 | Owner-only wall attached to a file tool (`refuseBeforeApproval` + handler, before any card) | `src/tools/ownerPathsWriteGuard.ts` |

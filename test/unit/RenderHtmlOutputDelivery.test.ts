@@ -280,6 +280,35 @@ describe('render_html_to_image output and delivery', () => {
     expect(fsSync.existsSync(delivered.imagePath)).toBe(true);
   });
 
+  // F-07: the PNG used to always land in the image output folder under a
+  // timestamped name, with no way to choose, and the refusal for `path` told the
+  // caller to move it afterwards.
+  it('writes the PNG where output names it, creating the folder', async () => {
+    renderFake.png = pngWith(1024, 768, 1_000);
+    const { tool } = rig();
+    const result = await tool.handler(
+      { html: '<title>Poster</title>', output: 'out/poster.png' },
+      context(),
+    );
+    expect(fsSync.existsSync(path.join(root, 'out', 'poster.png'))).toBe(true);
+    expect(result).toContain('out/poster.png (PNG, ');
+    expect(result).not.toContain(`${STAMP}-poster.png`);
+  });
+
+  it('refuses an output that is not a .png path', async () => {
+    const { tool } = rig();
+    await expect(
+      tool.handler({ html: '<title>Card</title>', output: 'out/poster.jpg' }, context()),
+    ).rejects.toThrow(/"output" must end in \.png/);
+  });
+
+  it('refuses output in a mode that writes no PNG', async () => {
+    const { tool } = rig();
+    await expect(
+      tool.handler({ mode: 'preview', path: 'page.html', output: 'out/poster.png' }, context()),
+    ).rejects.toThrow(/"output" applies to mode "image" only/);
+  });
+
   it('reports Queued with the size and dimensions, never Sent', async () => {
     const bytes = pngWith(1024, 768, 1_000);
     renderFake.png = bytes;
@@ -295,8 +324,9 @@ describe('render_html_to_image output and delivery', () => {
     const { tool } = rig({ deliver: async () => ({ kind: 'queued' as const, chats: 0 }) });
     const result = await tool.handler({ html: '<title>Card</title>' }, context());
     expect(result).toContain(
-      'No remote chat is watching this turn, so the PNG is only saved in the workspace',
+      'No remote chat is watching this turn, so the PNG was not queued to a phone.',
     );
+    expect(result).toMatch(/It is still on disk at \S*\.png/u);
     // The model reached for send_file after the bare notice; it shares the same remote chat.
     expect(result).toContain('send_file cannot send it either');
     expect(result).toContain('You have not seen it: view_image shows it to you');

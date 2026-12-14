@@ -486,7 +486,8 @@ describe('remote media jobs: the result text', () => {
     // fetches the file by.
     expect(String(status.result)).toBe(
       'Generated image saved to cat.png (image/png, 8 bytes) with backend grok-imagine.\n' +
-        'No remote chat is watching this turn, so nothing was sent to a phone.\n' +
+        'No remote chat is watching this turn, so the image was not queued to a phone. ' +
+        'It is still on disk at cat.png — give the user that path instead of sending it.\n' +
         'This was a paid openai API call, billed per image.\n' +
         'To inspect it, call view_image on that path.',
     );
