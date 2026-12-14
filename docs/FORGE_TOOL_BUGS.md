@@ -749,3 +749,33 @@ Entry shape (copy it, fill it, newest entry last):
   names the file and the action, and `MediaDeliveryReport.reason` now documents that a reason must
   carry the path. Pinned by `test/unit/MediaRenderRunner.test.ts` and
   `test/unit/MediaMusicRouting.test.ts`.
+
+## Every PDF read in the packaged build fails, and the gate that covers it cannot see why
+
+- Seen: 2026-12-14, Forge 0.17.275 (`95a9613c`), tester chat `e60fb858` steps A1/A2/A9/A10/A11/A13/P-2.
+- Tool: `read_file` on any `.pdf`.
+- Did: `.pdf parse error: Cannot destructure property 'platform' of 'navigator' as it is undefined.`
+  for every PDF, every file, every attempt. The gate meant to catch the class
+  (`scripts/documents-bundle-smoke.mjs`) ran the same bundle in plain node — which has had a
+  `navigator` global since node 21 — and passed.
+- Should: read the PDF, and have a gate that runs the bundle in the extension host's global shape, so
+  this class of defect fails CI instead of the user.
+- Workaround before the fix: none for the user — no PDF was readable in the packaged build; the only
+  route was reading the file outside Forge.
+- Cause: pdf.js `FeatureTest.platform` destructures `navigator` with no guard
+  (`pdfjs-dist/legacy/build/pdf.mjs:6869-6881`) and the extension host has no value for that name.
+  Behind it sits a second wall the host shape exposes: with pdf.js's `isNodeJS` test false, the static
+  block at `pdf.mjs:21915-21918` neither disables the worker nor defaults
+  `GlobalWorkerOptions.workerSrc`, and `PDFWorker.#initialize` reads that getter outside its try
+  (`pdf.mjs:21987`), so a read dies with `No "GlobalWorkerOptions.workerSrc" specified`.
+- Status: fixed 2026-12-14 in `21b44c7d` and `1cda00bf`, folded to `main`. `withDomMatrix` supplies
+  every name in the exported `HOST_MISSING_GLOBALS` list (plus `DOMMatrix`) for the duration of one
+  read only, never over a host that already has the name, and restores the descriptor that was there
+  before the first read; `extractPdfPages` points `workerSrc` at the `dist/pdf.worker.mjs` the build
+  already ships, which lands pdf.js on its main-thread fake worker. The gate now puts on the Electron
+  marks (`process.versions.electron`, `process.type`) that make `isNodeJS` answer false as it does in
+  the host, and clears the value of every name in that list — before-log
+  `READ sample.pdf FAILED: .pdf parse error: Cannot destructure property 'platform' of 'navigator' as
+  it is undefined.` vs after-log `READ sample.pdf OK 30 chars`. Still owed: a live read in the real
+  host (the `isNodeJS` answer there is an inference from two measurements, not a direct read), and
+  the large/scanned/encrypted fixtures beyond the two the gate covers.
