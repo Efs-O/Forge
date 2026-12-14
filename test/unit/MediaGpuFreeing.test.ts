@@ -150,10 +150,11 @@ describe('freeGpusForEngine: overlap selection', () => {
     ]);
   });
 
-  it('never unloads the chat model serving the calling conversation, and says why', async () => {
-    // The rule: an entry is reclaimable only when it is idle AND not the model
-    // this conversation is generating with. Unloading that one only makes this
-    // turn's reply load it back onto the card the render is working on.
+  it('leaves the chat model serving this conversation loaded when another conversation is using it', async () => {
+    // The one rule the own model gets (owner's decision, 2026-12-14): it IS
+    // unloaded when idle, but a busy answer here is somebody else's turn on that
+    // server, and cutting it off is the BL-025 fault this guard exists for. No
+    // waiting either — that chat holds its server for its whole turn.
     const calls: LifecycleCall[] = [];
     const result = await freeGpusForEngine([0], {
       lifecycle: lifecycle([{ name: 'chat-model', gpus: [0] }], () => true, calls),
@@ -170,7 +171,55 @@ describe('freeGpusForEngine: overlap selection', () => {
     expect(calls.filter((call) => call.kind === 'unload')).toEqual([]);
   });
 
-  it('matches the calling model through its profile suffix, and frees the others', async () => {
+  it('unloads the idle chat model serving this conversation, and reports it as its own', async () => {
+    // The foreground switch depends on this being reported separately: a render
+    // that dropped this chat's model must wait for itself rather than wake the
+    // chat, whose next step would load that model back onto the working card.
+    const calls: LifecycleCall[] = [];
+    const logs: string[] = [];
+    const result = await freeGpusForEngine([0], {
+      lifecycle: lifecycle(
+        [
+          { name: 'chat-model', gpus: [0] },
+          { name: 'coder', gpus: [0] },
+        ],
+        () => false,
+        calls,
+      ),
+      ownModel: { name: 'chat-model' },
+      wait: () => {
+        throw new Error('an idle model is unloaded without a wait');
+      },
+      log: (line) => logs.push(line),
+    });
+    expect(result.unloaded).toEqual(['chat-model', 'coder']);
+    expect(result.unloadedOwnModel).toEqual(['chat-model']);
+    expect(result.untouched).toEqual([]);
+    expect(logs.join(' ')).toContain('the model serving this conversation');
+    expect(logs.join(' ')).toContain('foreground');
+  });
+
+  it('refuses at once when the own model turns busy under it, without waiting it out', async () => {
+    // `isBusy` said idle and the engine disagreed: the disagreement is somebody
+    // else's stream, so this refuses rather than parking the call for idleWaitMs.
+    await expect(
+      freeGpusForEngine([0], {
+        lifecycle: lifecycle(
+          [{ name: 'chat-model', gpus: [0] }],
+          () => false,
+          [],
+          () => 'a request is running on it',
+        ),
+        ownModel: { name: 'chat-model' },
+        wait: () => {
+          throw new Error('the own model is never waited out');
+        },
+        log: () => {},
+      }),
+    ).rejects.toThrow(/is the model serving this conversation.*a request is running on it/su);
+  });
+
+  it('matches the calling model through its profile suffix, and frees it too', async () => {
     const calls: LifecycleCall[] = [];
     const result = await freeGpusForEngine([0], {
       lifecycle: lifecycle(
@@ -185,17 +234,16 @@ describe('freeGpusForEngine: overlap selection', () => {
       wait: neverWaits,
       log: () => {},
     });
-    expect(result.unloaded).toEqual(['coder']);
-    expect(result.untouched).toEqual([
-      { name: 'chat-model@long', reason: REASON_OWN_CONVERSATION_MODEL },
-    ]);
+    expect(result.unloaded).toEqual(['chat-model@long', 'coder']);
+    expect(result.unloadedOwnModel).toEqual(['chat-model@long']);
+    expect(result.untouched).toEqual([]);
   });
 
-  it('refuses to unload a differently-named entry that is the same engine or port', async () => {
+  it('recognises a differently-named entry that is the same engine or port as this chat\u2019s own', async () => {
     // Review finding 8 (2026-12-14): matching by base name alone meant a second
     // config entry with its own name but the chat's engine, or the chat's address,
-    // was read as somebody else's model — and unloading it cut this turn's own
-    // server off mid-turn.
+    // was read as somebody else's model. It is now reported as the own model —
+    // which is what decides foreground versus background — not left loaded.
     const calls: LifecycleCall[] = [];
     const result = await freeGpusForEngine([0], {
       lifecycle: lifecycle(
@@ -211,14 +259,9 @@ describe('freeGpusForEngine: overlap selection', () => {
       wait: neverWaits,
       log: () => {},
     });
-    expect(result.unloaded).toEqual(['unrelated']);
-    expect(result.untouched).toEqual([
-      { name: 'chat-secondary', reason: REASON_OWN_CONVERSATION_MODEL },
-      { name: 'chat-by-port', reason: REASON_OWN_CONVERSATION_MODEL },
-    ]);
-    expect(calls.filter((call) => call.kind === 'unload')).toEqual([
-      { kind: 'unload', model: 'unrelated' },
-    ]);
+    expect(result.unloaded).toEqual(['chat-secondary', 'chat-by-port', 'unrelated']);
+    expect(result.unloadedOwnModel).toEqual(['chat-secondary', 'chat-by-port']);
+    expect(result.untouched).toEqual([]);
   });
 });
 
@@ -259,7 +302,7 @@ describe('describeGpuFreeing', () => {
       [0],
     );
     expect(lines.join(' ')).toContain('GPU 0 is held by "strata-flash"');
-    expect(lines.join(' ')).toContain('This tool does not unload it');
+    expect(lines.join(' ')).toContain('another conversation is using that server');
   });
 });
 

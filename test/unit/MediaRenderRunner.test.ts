@@ -782,10 +782,39 @@ describe('startMediaRender: the wake carries the delivery report', () => {
       request({ onFinished }),
       depsFor(manager, { log: (line) => logs.push(line) }),
     );
-    await manager.starts[0].exitSummary!({
-      status: 'completed',
-      exitCode: 0,
-    } as BackgroundExecutionCompletion);
+    // That failure is EPERM, which `writeFileAtomic` reads as rename contention
+    // and retries with backoff for its whole 2.5 s budget — real time, measured
+    // at 3,164 ms for this test alone, which is what tipped it over the 5 s cap in
+    // a loaded full-CI run. The retry path is the thing under test, so the test
+    // advances that budget on a clock instead of sleeping through it: `setTimeout`
+    // and `Date` are both faked, so the budget check sees the elapsed time grow
+    // and the write gives up on the spot.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const summary = manager.starts[0].exitSummary!({
+        status: 'completed',
+        exitCode: 0,
+      } as BackgroundExecutionCompletion);
+      let settled = false;
+      void Promise.resolve(summary).then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        },
+      );
+      // Each advance also yields to the real loop, so the write's own file calls
+      // land between the retries; one big advance would run out the fake clock
+      // while the first call was still in flight and leave the chain parked on a
+      // timer nothing is left to fire.
+      for (let tick = 0; tick < 40 && !settled; tick += 1) {
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      await summary;
+    } finally {
+      vi.useRealTimers();
+    }
     const joined = logs.join(' ');
     expect(joined).toContain('could not be written');
     expect(joined).toContain('delivery are unaffected');
@@ -924,5 +953,104 @@ describe('deliveryReportLine', () => {
         'nothing was queued. The file is on disk at /run/output/clip.mp4: send_file it, ' +
         'or give the user that path.',
     );
+  });
+});
+
+/**
+ * The foreground switch (owner's decision, 2026-12-14). When the model serving
+ * this conversation wants one of the cards a render wants, a background render is
+ * the measured failure: this chat's next step loads that model back onto the card
+ * the render is working on. So the call waits instead, and must then carry
+ * itself what a wake would have carried — and promise no wake it will never send.
+ */
+describe('startMediaRender: foreground when this chat’s own model wants the card', () => {
+  async function completedManifest(): Promise<void> {
+    await fs.writeFile(
+      path.join(root, 'manifest.json'),
+      JSON.stringify({
+        run_id: 'm-run-1',
+        engine: 'ltx25',
+        status: 'completed',
+        outputs: [
+          {
+            path: 'output/clip.mp4',
+            duration_seconds: 5.042,
+            has_audio: true,
+            audio_codec: 'aac',
+            audio_duration_seconds: 5.01,
+            silence: { result: 'no_silence_detected' },
+          },
+        ],
+      }),
+      'utf8',
+    );
+  }
+
+  it('waits for the render inside the call, carries the notice, and schedules no wake', async () => {
+    await completedManifest();
+    const manager = fakeManager();
+    const deps = depsFor(manager, { ownModelOverlapsCards: () => true });
+    const pending = startMediaRender(request(), deps);
+    expect(await startedStages(manager, 1)).toBe(true);
+    manager.resolve();
+    const started = await pending;
+    expect(started.finished?.notice).toContain('clip.mp4');
+    expect(started.finished?.elapsedMs).toBeGreaterThanOrEqual(0);
+    // No wake for a render the caller is already sitting on: the child would
+    // otherwise wake this chat a second time, right after it read this result.
+    expect(manager.starts[0].notifyConversationId).toBeUndefined();
+    // The lease is back by the time the call returns, not left to staleness.
+    expect(await leaseExists()).toBe(false);
+  });
+
+  it('keeps the wake path when the own model wants none of the cards', async () => {
+    const manager = fakeManager();
+    const deps = depsFor(manager, { ownModelOverlapsCards: () => false });
+    const started = await startMediaRender(request(), deps);
+    expect(started.finished).toBeUndefined();
+    expect(manager.starts[0].notifyConversationId).toBe('conversation-1');
+    manager.resolve();
+    expect(await leaseReleased()).toBe(true);
+  });
+
+  it('waits for every stage of a two-stage foreground run before returning', async () => {
+    const manager = fakeManager();
+    const second = request({ engineId: 'ace_step' });
+    const pending = startMediaRender(
+      { ...request(), next: () => Promise.resolve(second) },
+      depsFor(manager, { ownModelOverlapsCards: () => true }),
+    );
+    expect(await startedStages(manager, 1)).toBe(true);
+    manager.resolve();
+    expect(await startedStages(manager, 2)).toBe(true);
+    // Still waiting: stage 2's child has not ended, and neither does the call.
+    let returned = false;
+    void pending.then(() => {
+      returned = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(returned).toBe(false);
+    expect(manager.starts.map((spec) => spec.notifyConversationId)).toEqual([undefined, undefined]);
+    manager.resolve();
+    const started = await pending;
+    expect(started.finished).toBeDefined();
+    expect(await leaseReleased()).toBe(true);
+  }, 20_000);
+
+  it('returns at once when the turn is cancelled while it waits, and keeps the lease held', async () => {
+    // Cancellation stops the WAIT, never the render: the child owns the card
+    // until it ends, and a second render starting over it is the fault.
+    const controller = new AbortController();
+    const manager = fakeManager();
+    const deps = depsFor(manager, { ownModelOverlapsCards: () => true });
+    const pending = startMediaRender({ ...request(), abortSignal: controller.signal }, deps);
+    expect(await startedStages(manager, 1)).toBe(true);
+    controller.abort();
+    const started = await pending;
+    expect(started.cancelledWhileRendering).toBe(true);
+    expect(started.finished).toBeUndefined();
+    expect(await leaseExists()).toBe(true);
+    manager.resolve();
+    expect(await leaseReleased()).toBe(true);
   });
 });

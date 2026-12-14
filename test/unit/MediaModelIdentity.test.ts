@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
-import { modelIdentity } from '../../src/tools/media/mediaModelIdentity';
+import { modelIdentity, ownModelWantsCards } from '../../src/tools/media/mediaModelIdentity';
 
 const config = {
   engines: {
@@ -66,5 +66,33 @@ describe('modelIdentity', () => {
 
   it('answers nothing for a name no entry carries, rather than guessing', () => {
     expect(modelIdentity(config, 'not-configured')).toEqual({});
+  });
+});
+
+/**
+ * `ownModelWantsCards` is the foreground/background switch for a media render, so
+ * its three answers are the whole contract: a name the config does not carry is a
+ * cloud model and never competes; an entry that never named cards may want any of
+ * them; an entry that named them competes only where they overlap.
+ */
+describe('ownModelWantsCards', () => {
+  it('says yes for the cards the engine names, and no for the rest', () => {
+    expect(ownModelWantsCards(config, 'chat', [1])).toBe(true);
+    expect(ownModelWantsCards(config, 'chat', [2, 3])).toBe(false);
+    expect(ownModelWantsCards(config, 'chat@long', [0])).toBe(true);
+  });
+
+  it('says yes for an entry that names no cards, because it may want any of them', () => {
+    // The same fail-closed rule `gpusOverlap` applies to every other GPU decision.
+    const cardless = {
+      engines: {},
+      groups: {},
+      models: [{ name: 'cardless', endpoint: 'http://127.0.0.1:8080' }],
+    } as unknown as ForgeConfig;
+    expect(ownModelWantsCards(cardless, 'cardless', [7])).toBe(true);
+  });
+
+  it('says no for a name no entry carries: a cloud model has no cards to compete for', () => {
+    expect(ownModelWantsCards(config, 'gpt-remote', [0, 1, 2])).toBe(false);
   });
 });

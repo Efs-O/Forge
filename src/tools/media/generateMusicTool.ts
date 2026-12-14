@@ -34,7 +34,7 @@ import {
 } from './generateMusicGuards';
 import { replicateModeResult, replicateSourceNote } from './mediaLyrics';
 import type { MediaRenderHandoff, MediaRenderStart } from './mediaRenderRunner';
-import { describeGpuFreeing } from './mediaGpuFreeing';
+import { describeGpuFreeing, unloadedOwnModelNote } from './mediaGpuFreeing';
 import { explicitTempoKeyResultLine } from './musicTempoKey';
 import {
   createMusicOnFinished,
@@ -328,6 +328,15 @@ function formatExecutionNotice(
   const { parsed, folders } = plan;
   const pid = started.pid ? ` (pid ${started.pid})` : '';
   const landing = `the track lands at ${displayPath(path.join(folders.runDir, 'output', trackName))}.`;
+  if (started.finished) {
+    return `Execution ${started.executionId}${pid} finished here, in the foreground; ${landing}`;
+  }
+  if (started.cancelledWhileRendering) {
+    return (
+      `Execution ${started.executionId}${pid} is still rendering after the turn was cancelled and ` +
+      `still holds the GPU lease until it ends; ${landing} then.`
+    );
+  }
   if (parsed.analyze) {
     return (
       `Execution ${started.executionId}${pid} is the ANALYSIS stage: its exit does not mean the ` +
@@ -341,6 +350,21 @@ function formatExecutionNotice(
   );
 }
 
+/** The first line: what happened to the render, and where the caller is sitting. */
+function musicResultHeader(plan: MusicRunPlan, started: MediaRenderStart): string {
+  const finished = started.finished;
+  if (finished) {
+    return (
+      `generate_music: ${plan.parsed.analyze ? 'analysis and render stages finished' : 'render finished'} ` +
+      `in the foreground after ${Math.round(finished.elapsedMs / 1000)} s.`
+    );
+  }
+  if (started.cancelledWhileRendering) {
+    return 'generate_music: the turn was cancelled while the render was still running.';
+  }
+  return `generate_music: ${plan.parsed.analyze ? 'analysis stage started; the render stage starts when it ends' : 'render started'} in the background.`;
+}
+
 function formatMusicResult(plan: MusicRunPlan, started: MediaRenderStart): string {
   const { parsed, folders, selection, adapterEngine, secondsValue, secondsNotes, sourceAudio } =
     plan;
@@ -349,8 +373,15 @@ function formatMusicResult(plan: MusicRunPlan, started: MediaRenderStart): strin
   const tempoKeyLine = explicitTempoKeyResultLine(parsed);
   const trackName = label === undefined ? 'track.mp3' : `${label}.mp3`;
   const editSourceLine = formatEditSourceLine(plan);
+  const finished = started.finished;
+  const freed = {
+    unloaded: started.unloaded,
+    untouched: started.untouched,
+    ...(started.unloadedOwnModel ? { unloadedOwnModel: started.unloadedOwnModel } : {}),
+  };
+  const ownNote = unloadedOwnModelNote(freed, engine.cuda_devices);
   return [
-    `generate_music: ${analyze ? 'analysis stage started; the render stage starts when it ends' : 'render started'} in the background.`,
+    musicResultHeader(plan, started),
     `Run id ${folders.runId}, folder ${displayPath(folders.runDir)}.`,
     `Engine ${selection.id} (${adapterEngine}) on GPU ${engine.cuda_devices.join(', ')}: ` +
       `${secondsValue} s${seed !== undefined ? `, seed ${seed}` : ''}${
@@ -383,10 +414,9 @@ function formatMusicResult(plan: MusicRunPlan, started: MediaRenderStart): strin
             'real words get in.',
         ]
       : []),
-    ...describeGpuFreeing(
-      { unloaded: started.unloaded, untouched: started.untouched },
-      engine.cuda_devices,
-    ),
+    ...describeGpuFreeing(freed, engine.cuda_devices),
+    ...(ownNote ? [ownNote] : []),
+    ...(finished ? [finished.notice] : []),
     formatExecutionNotice(plan, started, trackName),
   ].join('\n');
 }

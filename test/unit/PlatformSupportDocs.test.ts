@@ -103,7 +103,7 @@ const FEATURES: Feature[] = [
     name: 'Video and music generation',
     files: [
       { file: 'src/media/mediaGpuLease.ts', marker: /lookupProcessIdentity/ },
-      { file: 'src/tools/media/mediaRenderRunner.ts', marker: /lookupWindowsProcess/ },
+      { file: 'src/tools/media/mediaRenderRunner.ts', marker: /lookupProcessIdentity/ },
       { file: 'src/tools/media/mediaGpuFreeing.ts', marker: /nvidia-smi/ },
       { file: 'src/tools/media/mediaToolDeps.ts', marker: /nvidia-smi/ },
     ],

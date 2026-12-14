@@ -16,7 +16,7 @@ import {
   type MediaModelLifecycle,
   type MediaOwnModelRef,
 } from './mediaGpuFreeing';
-import { modelIdentity } from './mediaModelIdentity';
+import { modelIdentity, ownModelWantsCards } from './mediaModelIdentity';
 import type { MediaRenderDeps } from './mediaRenderRunner';
 import type { ToolHandlerContext } from '../ToolRegistry';
 import { defaultWorkspaceRoot } from '../../util/WorkspacePaths';
@@ -158,6 +158,14 @@ export interface MediaCallFreeing {
   ownModel?: MediaOwnModelRef;
   /** Unload every overlapping model this call may unload, once. */
   free(cards: readonly number[], signal?: AbortSignal): Promise<MediaGpuFreeingResult>;
+  /**
+   * Whether the model serving this call wants any of `cards`, read from the
+   * config rather than from what is loaded right now — so it answers the same way
+   * whether or not the model is up. This is what decides foreground versus
+   * background for a media render; `false` when the call identifies no model, or
+   * that model is a cloud model with no cards of its own.
+   */
+  overlapsOwnCards(cards: readonly number[]): boolean;
 }
 
 /**
@@ -226,6 +234,8 @@ export function freeingForCall(
     ...(ownModel ? { ownModel } : {}),
     free: (cards, signal) =>
       freeGpusForEngine(cards, { lifecycle, ...(ownModel ? { ownModel } : {}) }, signal),
+    overlapsOwnCards: (cards) =>
+      name === undefined ? false : ownModelWantsCards(wiring.getConfig(), name, cards),
   };
 }
 
@@ -246,6 +256,7 @@ export function renderDepsFrom(deps: MediaToolDeps, context?: ToolHandlerContext
   return {
     lifecycle: freeing.lifecycle,
     ...(freeing.ownModel ? { ownModel: freeing.ownModel } : {}),
+    ownModelOverlapsCards: freeing.overlapsOwnCards,
     ...(deps.acquireLease ? { acquireLease: deps.acquireLease } : {}),
     ...(deps.background ? { background: deps.background } : {}),
     ...(deps.leasePath ? { leasePath: deps.leasePath } : {}),

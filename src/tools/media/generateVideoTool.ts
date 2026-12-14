@@ -51,7 +51,8 @@ const DEFINITION = {
       'remote chat watching this turn, within the per-turn file limit; do not also send_file ' +
       'it. With no chat watching, the wake names the file on disk. The engine takes the ' +
       'media GPU lease and may unload other loaded models to free its cards; the next turn loads ' +
-      'them again. The model serving this conversation is never unloaded.',
+      'them again. This chat\u2019s own model is unloaded too when it wants one of those cards, ' +
+      'and the render is then awaited here instead of waking the chat later.',
     parameters: {
       type: 'object',
       properties: {

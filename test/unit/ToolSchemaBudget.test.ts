@@ -361,7 +361,11 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // made each lane pay for its own growth rather than raise the ceiling, so this lane's
 // share is +6 net: `output` is one short line, and the `html`, `path` and `pages`
 // sentences lost the clauses their own refusals already enforce.
-const MEASURED_CHARS = 77_843;
+// 2026-12-14: 77,930 (+87) — generate_video's last sentence changed from "The model
+// serving this conversation is never unloaded" to what it now does: that model IS
+// unloaded when idle, and the render is awaited in the call. The old sentence was a
+// promise the code no longer keeps, so it could not just be deleted.
+const MEASURED_CHARS = 77_930;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

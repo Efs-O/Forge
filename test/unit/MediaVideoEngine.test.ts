@@ -509,11 +509,11 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     expect(starts).toHaveLength(0);
   });
 
-  it('leaves the chat model answering this turn loaded, and names it in the result', async () => {
-    // The rule that goes with the VRAM guard: a media tool never unloads an engine
-    // it cannot reclaim, and the model serving the calling conversation is exactly
-    // that. Unloading it does not free the card for the render — this turn's next
-    // model call loads it straight back onto the card the render is working on.
+  it('unloads the idle chat model answering this turn, and says the render waits for it here', async () => {
+    // The rule that goes with the VRAM guard (owner's decision, 2026-12-14): an
+    // idle own model IS unloaded, because the alternative — a background render
+    // with this chat's model loading back onto the card mid-render — is the
+    // failure. The result has to say so, since this call may now take minutes.
     const media = await configuredMedia(0);
     const still = await fixture(path.join(root, 'still.png'));
     const starts: Started[] = [];
@@ -532,10 +532,36 @@ describe('generate_video: the engine default, the reserve flag and the size grid
       { prompt: 'A slow lateral move over the still.', image_path: still },
       { conversationId: 'conversation-1', modelName: 'chat-model' },
     );
+    expect(unloads).toEqual(['chat-model']);
+    expect(text).toContain('Models unloaded to free GPU 2: chat-model.');
+    expect(text).toContain('This call unloaded "chat-model"');
+    expect(text).toContain('the chat model serving this conversation');
+  });
+
+  it('leaves the chat model loaded when another conversation is using it, and names it', async () => {
+    // The one thing the free never does is cut off another chat's stream.
+    const media = await configuredMedia(0);
+    const still = await fixture(path.join(root, 'still.png'));
+    const starts: Started[] = [];
+    const unloads: string[] = [];
+    const tool = toolFor(media, starts, undefined, undefined, {
+      lifecycle: {
+        loadedModels: () => [{ name: 'chat-model', gpus: [2] }],
+        isBusy: () => true,
+        unloadModel: async (name) => {
+          unloads.push(name);
+          return { unloaded: true };
+        },
+      },
+    });
+    const text = await tool.handler(
+      { prompt: 'A slow lateral move over the still.', image_path: still },
+      { conversationId: 'conversation-1', modelName: 'chat-model' },
+    );
     expect(unloads).toEqual([]);
     expect(text).toContain('Models unloaded to free GPU 2: none.');
     expect(text).toContain('GPU 2 is held by "chat-model"');
-    expect(text).toContain('This tool does not unload it');
+    expect(text).toContain('another conversation is using that server');
     // And the card is not claimed to be clear: the vision tower this chat loads
     // with `view_image` sits there too, and is not a model in the list.
     expect(text).toContain('That is not the same as the card being clear');

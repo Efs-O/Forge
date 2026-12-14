@@ -201,7 +201,7 @@ export function sdServerRecordDirectory(
 }
 
 /** Reads Windows process identity from CIM; there is intentionally no wmic fallback. */
-export async function lookupWindowsProcess(pid: number): Promise<SdProcessIdentity | undefined> {
+async function lookupWindowsProcess(pid: number): Promise<SdProcessIdentity | undefined> {
   if (process.platform !== 'win32') {
     throw new Error('sdcpp process identity requires Windows Get-CimInstance Win32_Process.');
   }
@@ -286,7 +286,7 @@ export function sameModelPath(left: string, right: string): boolean {
  * second or more. A pid reused within this window of the original start is not a
  * real risk, so Linux accepts this much drift.
  */
-export const LINUX_START_TIME_TOLERANCE_MS = 5_000;
+const LINUX_START_TIME_TOLERANCE_MS = 5_000;
 
 /**
  * Whether two readings of a process start time (epoch ms) name the same process.

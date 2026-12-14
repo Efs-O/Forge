@@ -13,6 +13,7 @@
  * mid-turn — which is the fault the identity fields exist to close.
  */
 import { mergeGroupsIntoModel } from '../../config/ConfigResolver';
+import { gpusOverlap } from '../../backend/poolAcquisition';
 import type { ForgeConfig } from '../../config/types';
 
 /** The server identity a name resolves to, as far as the config says it. */
@@ -49,4 +50,35 @@ export function modelIdentity(config: ForgeConfig, name: string): ModelIdentity 
     ...(entry.engine ? { engine: entry.engine } : {}),
     ...(merged.endpoint ? { endpoint: merged.endpoint } : {}),
   };
+}
+
+/**
+ * Whether the model a conversation is generating with wants any of these cards.
+ * Three answers, and the difference between them is the whole point:
+ * - **No entry in this config** (`false`): a cloud model, or a name this config
+ *   does not carry. It has no cards, so no render can land on top of it, and a
+ *   chat running on one must not be made to wait for a render it cannot compete
+ *   with.
+ * - **An entry that names no cards** (`true`): the same fail-closed rule every
+ *   other GPU decision in the pool applies (`gpusOverlap`), because an entry that
+ *   never said which card it wants may want any of them.
+ * - **An entry with cards**: plain overlap.
+ *
+ * This is the check that decides whether a media render runs in the foreground:
+ * when this conversation's own model wants the card the render wants, a background
+ * render lets the chat's next step load that model back onto the card mid-render
+ * (owner's decision, 2026-12-14). It answers for a model that is **not loaded**
+ * right now too, which is the second-render-in-one-turn case: the first foreground
+ * render unloaded it, and the next model call will load it back regardless.
+ */
+export function ownModelWantsCards(
+  config: ForgeConfig,
+  name: string,
+  cards: readonly number[],
+): boolean {
+  const entry =
+    config.models.find((model) => model.name === name) ??
+    config.models.find((model) => model.name === name.split('@')[0]);
+  if (!entry) return false;
+  return gpusOverlap(mergeGroupsIntoModel(config, entry).gpus, cards);
 }

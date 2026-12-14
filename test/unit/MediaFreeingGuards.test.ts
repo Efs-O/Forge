@@ -20,10 +20,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
-import {
-  REASON_OWN_CONVERSATION_MODEL,
-  type MediaLoadedModel,
-} from '../../src/tools/media/mediaGpuFreeing';
+import { type MediaLoadedModel } from '../../src/tools/media/mediaGpuFreeing';
 import { freeingForCall } from '../../src/tools/media/mediaToolDeps';
 import type { ToolHandlerContext } from '../../src/tools/toolContract';
 
@@ -93,7 +90,7 @@ describe('freeingForCall — the guards both request paths share', () => {
     expect(busyCalls[0]?.[1], 'no conversation id passed to the unscoped guard').toBeUndefined();
   });
 
-  it('spares the model this conversation is generating with, and scopes the guard', async () => {
+  it('unloads the idle model this conversation is generating with, and scopes the guard', async () => {
     const { busyCalls, unloadCalls, lifecycle } = recordingLifecycle([
       { name: 'chat', gpus: [2] },
       { name: 'other-chat', gpus: [2] },
@@ -103,9 +100,48 @@ describe('freeingForCall — the guards both request paths share', () => {
       callContext({ conversationId: 'conv-1', modelName: 'chat' }),
     );
     const result = await freeing.free([2]);
-    expect(unloadCalls, 'only the foreign model is unloaded').toEqual(['other-chat']);
-    expect(result.untouched).toEqual([{ name: 'chat', reason: REASON_OWN_CONVERSATION_MODEL }]);
-    // The identity came from the call, so the guard is scoped to this conversation.
-    expect(busyCalls).toEqual([['other-chat', 'conv-1']]);
+    expect(unloadCalls).toEqual(['chat', 'other-chat']);
+    expect(result.unloadedOwnModel).toEqual(['chat']);
+    // The identity came from the call, so even the own model's busy answer is
+    // scoped: this chat's own turn pin must not read as somebody else's work.
+    expect(busyCalls).toEqual([
+      ['chat', 'conv-1'],
+      ['other-chat', 'conv-1'],
+    ]);
+  });
+
+  it('answers overlap from the config, so a model that is not loaded still counts', async () => {
+    // The second-render-in-one-turn case: the first foreground render unloaded
+    // this chat's model, and the next model call loads it back regardless of what
+    // is loaded now, so the foreground decision cannot read `loadedModels`.
+    const { lifecycle } = recordingLifecycle([]);
+    const freeing = freeingForCall(
+      { lifecycle, getConfig: () => config },
+      callContext({ conversationId: 'conv-1', modelName: 'chat' }),
+    );
+    // `chat` resolves through engine `strata-multi`, whose gpus are [0, 1].
+    expect(freeing.overlapsOwnCards([0])).toBe(true);
+    expect(freeing.overlapsOwnCards([1, 3])).toBe(true);
+    expect(freeing.overlapsOwnCards([2])).toBe(false);
+  });
+
+  it('answers no overlap for a model this config does not carry', async () => {
+    // A cloud model has no cards, so no render can land on top of it and the chat
+    // must not be made to wait for one it cannot compete with.
+    const { lifecycle } = recordingLifecycle([]);
+    const freeing = freeingForCall(
+      { lifecycle, getConfig: () => config },
+      callContext({ conversationId: 'conv-1', modelName: 'gpt-remote' }),
+    );
+    expect(freeing.overlapsOwnCards([0, 1, 2])).toBe(false);
+  });
+
+  it('answers no overlap when the call names no model at all', async () => {
+    const { lifecycle } = recordingLifecycle([]);
+    const freeing = freeingForCall(
+      { lifecycle, getConfig: () => config },
+      callContext({ conversationId: 'conv-1' }),
+    );
+    expect(freeing.overlapsOwnCards([0, 1])).toBe(false);
   });
 });

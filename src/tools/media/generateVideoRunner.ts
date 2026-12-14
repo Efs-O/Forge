@@ -8,7 +8,7 @@ import type { FfmpegTools } from '../ffmpegLocate';
 import type { ToolHandlerContext } from '../ToolRegistry';
 import { prepareTelegramPreview, workspaceRelativePath } from './mediaDelivery';
 import { adapterEngineName, resolveVideoEngine } from './mediaEngineSetup';
-import { describeGpuFreeing } from './mediaGpuFreeing';
+import { describeGpuFreeing, unloadedOwnModelNote } from './mediaGpuFreeing';
 import { copyRunInputFile } from './mediaInputFiles';
 import { aspectMismatchNote, probePictureSize } from './mediaInputSize';
 import {
@@ -326,25 +326,50 @@ export function formatVideoResult(
 ): string {
   const { folders, selection, parsed, size, fpsValue, secondsValue } = plan;
   const engine = selection.engine;
-  return [
-    'generate_video: render started in the background.',
+  const clip = displayPath(path.join(folders.runDir, 'output', 'clip.mp4'));
+  const finished = started.finished;
+  const freed = {
+    unloaded: started.unloaded,
+    untouched: started.untouched,
+    ...(started.unloadedOwnModel ? { unloadedOwnModel: started.unloadedOwnModel } : {}),
+  };
+  const lines = [
+    finished
+      ? `generate_video: render finished in the foreground after ${Math.round(
+          finished.elapsedMs / 1000,
+        )} s.`
+      : started.cancelledWhileRendering
+        ? 'generate_video: the turn was cancelled while the render was still running.'
+        : 'generate_video: render started in the background.',
     `Run id ${folders.runId}, folder ${displayPath(folders.runDir)} (job file ${displayPath(jobFile)}).`,
     `Engine ${selection.id} on GPU ${engine.cuda_devices.join(', ')}: ${secondsValue} s at ` +
       `${size.width}x${size.height}, ${fpsValue} fps${parsed.seed !== undefined ? `, seed ${parsed.seed}` : ''}.`,
-    `Still ${stillNote}; clip output ${displayPath(path.join(folders.runDir, 'output', 'clip.mp4'))} when it finishes.`,
+    `Still ${stillNote}; clip output ${clip}${finished ? '' : ' when it finishes'}.`,
     ...(aspectNote ? [aspectNote] : []),
-    ...describeGpuFreeing(
-      { unloaded: started.unloaded, untouched: started.untouched },
-      engine.cuda_devices,
-    ),
+    ...describeGpuFreeing(freed, engine.cuda_devices),
     ...(engine.kind === 'comfyui_workflow'
       ? [
-          'Note: this engine wants its whole configured card. The chat model serving this ' +
-            'conversation is never unloaded, so a card this chat is generating on cannot ' +
-            'host this render.',
+          'Note: this engine wants its whole configured card. When this chat\u2019s own model is on ' +
+            'it, this call unloads that model and waits for the render here, in the foreground; ' +
+            'a model another conversation is using is never unloaded, and the render is refused.',
         ]
       : []),
-    `Execution ${started.executionId}${started.pid ? ` (pid ${started.pid})` : ''}. ` +
-      'This chat is woken when it ends, with the run manifest summary; check the clip with view_video.',
-  ].join('\n');
+  ];
+  const ownNote = unloadedOwnModelNote(freed, engine.cuda_devices);
+  if (ownNote) lines.push(ownNote);
+  if (finished) {
+    lines.push(finished.notice);
+    lines.push(`Check the clip with view_video: ${clip}.`);
+  } else if (started.cancelledWhileRendering) {
+    lines.push(
+      `Execution ${started.executionId} is still running and still holds the GPU lease until it ` +
+        `ends; ${displayPath(folders.runDir)} carries its manifest when it does.`,
+    );
+  } else {
+    lines.push(
+      `Execution ${started.executionId}${started.pid ? ` (pid ${started.pid})` : ''}. ` +
+        'This chat is woken when it ends, with the run manifest summary; check the clip with view_video.',
+    );
+  }
+  return lines.join('\n');
 }

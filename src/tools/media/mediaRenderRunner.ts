@@ -2,7 +2,7 @@
 import { acquireMediaGpuLease, type MediaGpuLeaseHandle } from '../../media/mediaGpuLease';
 import { abortableSleep } from '../../util/abortableSleep';
 import { getLogger } from '../../util/logger';
-import { lookupWindowsProcess } from '../../backend/sdServerOwnerRecord';
+import { lookupProcessIdentity } from '../../backend/sdServerOwnerRecord';
 import {
   backgroundExecutionManager,
   type BackgroundExecutionCompletion,
@@ -88,6 +88,15 @@ export interface MediaRenderDeps {
    */
   ownModel?: MediaOwnModelRef;
   /**
+   * Whether the model serving this conversation wants any of the cards a render
+   * asks for, read from the config rather than from what is loaded, so it answers
+   * the same way whether or not that model is up right now. This is the foreground
+   * switch: when it answers true, waiting for the render inside the tool call is
+   * the only way to keep the chat's next step from loading the model back onto the
+   * card the render is working on. Absent means no own model, so background.
+   */
+  ownModelOverlapsCards?: (cards: readonly number[]) => boolean;
+  /**
    * Injectable: the real manager spawns; a unit test hands in a fake. Only
    * these two methods are used, so the seam stays a `Pick` rather than the
    * whole class.
@@ -120,6 +129,20 @@ export interface MediaRenderStart {
   jobFile: string;
   unloaded: readonly string[];
   untouched: readonly { name: string; reason: string }[];
+  /** The part of `unloaded` that was this conversation's own chat model. */
+  unloadedOwnModel?: readonly string[];
+  /**
+   * Set only on a **foreground** render that completed while the tool call waited:
+   * what a wake would have carried, and how long the render took. The tool prints
+   * it as its own result instead of promising a wake.
+   */
+  finished?: { notice: string; elapsedMs: number };
+  /**
+   * A foreground render whose **turn** was cancelled while the tool was waiting.
+   * The child is still rendering and still holds the GPU lease; the tool result
+   * says so rather than pretending the render stopped.
+   */
+  cancelledWhileRendering?: boolean;
 }
 
 /** How long a freed card is given to hand its memory back before the VRAM guard reads it. */
@@ -130,7 +153,7 @@ const defaultLog = (line: string): void => {
 };
 
 async function defaultLookupProcessStartTime(pid: number): Promise<number | undefined> {
-  return (await lookupWindowsProcess(pid))?.createdAt;
+  return (await lookupProcessIdentity(pid))?.createdAt;
 }
 
 function releaseLease(lease: MediaGpuLeaseHandle, log: (line: string) => void): Promise<void> {
@@ -161,6 +184,7 @@ async function spawnStage(
   deps: MediaRenderDeps,
   background: BackgroundSeam,
   log: (line: string) => void,
+  wake: boolean,
 ): Promise<MediaRenderStart> {
   // Only the stage that ends a run may wake the chat: an audio analysis stage
   // that woke it would tell the conversation "completed" before a single note
@@ -177,7 +201,7 @@ async function spawnStage(
     cwd: req.cwd,
     ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
     ...(req.env ? { env: req.env } : {}),
-    ...(final && req.conversationId ? { notifyConversationId: req.conversationId } : {}),
+    ...(final && wake && req.conversationId ? { notifyConversationId: req.conversationId } : {}),
     // Read at exit, so the adapter's own final `manifest.json` write has
     // landed: a finished run reports its outputs, a run that died says it
     // ended without a manifest and hands over the tail of its log (the
@@ -340,6 +364,7 @@ async function runStages(
   lease: MediaGpuLeaseHandle,
   deps: MediaRenderDeps,
   log: (line: string) => void,
+  wake: boolean,
 ): Promise<void> {
   const background: BackgroundSeam = deps.background ?? backgroundExecutionManager;
   let current = first;
@@ -384,7 +409,7 @@ async function runStages(
         }
       }
       try {
-        current = await spawnStage(nextReq, lease, deps, background, log);
+        current = await spawnStage(nextReq, lease, deps, background, log, wake);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         log(
@@ -405,6 +430,103 @@ async function runStages(
   } finally {
     await releaseLease(lease, log);
   }
+}
+
+/**
+ * Foreground or background. **True** when the model serving this conversation
+ * wants one of the cards this render wants: a background render would be followed
+ * by the chat's next step loading that model back onto the card the render is
+ * working on — the failure this rule exists for (owner's decision, 2026-12-14).
+ * **False** — the wake path, unchanged — for a render that only touched other
+ * models, for a chat on a cloud model with no cards of its own, and for a call
+ * that identifies no model at all.
+ */
+function renderRunsForeground(deps: MediaRenderDeps, req: MediaRenderRequest): boolean {
+  return deps.ownModelOverlapsCards?.(req.cudaDevices) ?? false;
+}
+
+/**
+ * Put the stage chain to work. **Background:** it runs detached, the caller gets
+ * its start handle now, and the chat is woken when the final stage ends.
+ * **Foreground:** the same chain is awaited inside the tool call, so nothing can
+ * reload this chat's model onto the card the render is working on.
+ */
+async function handOffTheWatch(
+  started: MediaRenderStart,
+  req: MediaRenderRequest,
+  lease: MediaGpuLeaseHandle,
+  deps: MediaRenderDeps,
+  log: (line: string) => void,
+  foreground: boolean,
+): Promise<MediaRenderStart> {
+  const watch = runStages(started, req, lease, deps, log, !foreground);
+  if (foreground) return await finishForeground(started, req, watch, log);
+  watch.catch((error: unknown) =>
+    log(
+      `[media] Background lease watch failed for ${started.executionId}: ` +
+        `${error instanceof Error ? error.message : String(error)}`,
+    ),
+  );
+  return started;
+}
+
+/**
+ * Await the whole render inside the tool call, then hand back what a wake would
+ * have said. This is the path a render takes when this conversation's own model
+ * wanted one of the cards: the model is gone (or will be reloaded by the next
+ * step), so a wake would only let the chat load it back onto the working card.
+ *
+ * Turn cancellation stops the **wait**, not the render: the child owns the card
+ * until it ends, and the detached stage watch releases the lease then, so a
+ * stopped turn never leaves the card free for a second render to start on top of
+ * a running one. No wake is scheduled for a foreground run, cancelled or not —
+ * the caller is sitting right here.
+ */
+async function finishForeground(
+  started: MediaRenderStart,
+  req: MediaRenderRequest,
+  watch: Promise<void>,
+  log: (line: string) => void,
+): Promise<MediaRenderStart> {
+  const beganAt = Date.now();
+  const signal = req.abortSignal;
+  const settling = watch.then(
+    () => 'done' as const,
+    (error: unknown) => {
+      log(
+        `[media] The foreground watch for run ${req.runId} failed: ` +
+          `${error instanceof Error ? error.message : String(error)}. The lease is ` +
+          'released by the stage chain; the notice below says what the run left behind.',
+      );
+      return 'failed' as const;
+    },
+  );
+  if (signal) {
+    // The wait and the cancellation race from the first moment: waiting for the
+    // render to settle first would park a cancelled turn until the child ends,
+    // which is the very thing the caller needs back.
+    let onAbort: () => void = () => undefined;
+    const stopping = new Promise<'aborted'>((resolve) => {
+      onAbort = () => resolve('aborted');
+      if (signal.aborted) resolve('aborted');
+      else signal.addEventListener('abort', onAbort, { once: true });
+    });
+    const outcome = await Promise.race([settling, stopping]);
+    signal.removeEventListener('abort', onAbort);
+    if (outcome === 'aborted') {
+      log(
+        `[media] Run ${req.runId} is still rendering after the turn was cancelled. The GPU ` +
+          'lease stays held until the child ends, and no wake follows a foreground run.',
+      );
+      started.cancelledWhileRendering = true;
+      return started;
+    }
+  } else {
+    await settling;
+  }
+  const { lines } = await mediaOutcomeNotice(req.runDir);
+  started.finished = { notice: lines.join('\n'), elapsedMs: Date.now() - beganAt };
+  return started;
 }
 
 /**
@@ -457,16 +579,14 @@ export async function startMediaRender(
       }
       await req.vramGuard(freed);
     }
-    const started = await spawnStage(req, lease, deps, background, log);
+    // Foreground or background, decided once, here, before the first stage is
+    // spawned: the spawn is what decides whether a wake gets scheduled at all.
+    const foreground = renderRunsForeground(deps, req);
+    const started = await spawnStage(req, lease, deps, background, log, !foreground);
     started.unloaded = freed.unloaded;
     started.untouched = freed.untouched;
-    void runStages(started, req, lease, deps, log).catch((error: unknown) => {
-      log(
-        `[media] Background lease watch failed for ${started.executionId}: ` +
-          `${error instanceof Error ? error.message : String(error)}`,
-      );
-    });
-    return started;
+    started.unloadedOwnModel = freed.unloadedOwnModel ?? [];
+    return await handOffTheWatch(started, req, lease, deps, log, foreground);
   } catch (error) {
     await releaseLease(lease, log);
     throw error;
