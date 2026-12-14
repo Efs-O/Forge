@@ -58,6 +58,7 @@ function runPrint(
   args: string[],
   mode: string,
   dir: string,
+  extraEnv: Record<string, string> = {},
 ): { result: ScriptResult; recordFile: string } {
   const recordFile = join(dir, 'record.jsonl');
   const result = spawnSync(python as string, [script, ...args], {
@@ -69,6 +70,7 @@ function runPrint(
       PYTHONPATH: fakesDir,
       FORGE_FAKE_RECORD: recordFile,
       FORGE_FAKE_PRINT_MODE: mode,
+      ...extraEnv,
     },
   }) as ScriptResult;
   return { result, recordFile };
@@ -388,11 +390,22 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       try {
         const txt = join(dir, 'handoff.txt');
         writeFileSync(txt, 'x', 'utf8');
-        const { result } = runPrint(['print', txt], 'ok', dir);
+        // The shell-verb recorder (sitecustomize.py) stands in for the real
+        // os.startfile: reached for real, this launches Notepad and queues a
+        // real job on the system default printer.
+        const startfileLog = join(dir, 'startfile.jsonl');
+        const { result } = runPrint(['print', txt], 'ok', dir, {
+          FORGE_FAKE_STARTFILE_LOG: startfileLog,
+        });
         expect(result.status, result.stdout + result.stderr).toBe(0);
         expect(result.stdout).toContain('PRINTED:');
         expect(result.stdout).toContain('system default');
         expect(result.stdout).toContain('handed to the driver');
+        // The verb was recorded, not reached: exactly one call, exactly
+        // (path, "print").
+        const lines = readFileSync(startfileLog, 'utf8').trim().split('\n');
+        expect(lines).toHaveLength(1);
+        expect(JSON.parse(lines[0])).toEqual({ path: txt, operation: 'print' });
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
