@@ -91,9 +91,25 @@ describe('isHeavyShellCommand — whole-token match, decided before running', ()
       'npm run ci',
       'npm ci',
       'ls -la',
+      // BL-099: an alternation inside quotes is part of the pattern. Splitting
+      // on the `|` there left `tsc` as a segment program and this search waited
+      // on another lane's build lock for up to 45 minutes.
+      'rg -n "vitest|tsc" src',
+      "rg -n 'vitest|tsc' test",
+      'rg -n "check:changed|vitest" docs',
+      'grep -rn "eslint|prettier" src',
+      'rg -n "a; b" src',
+      'rg -n "&& tsc" src',
     ]) {
       expect(isHeavyShellCommand(command), command).toBe(false);
     }
+  });
+
+  it('still sees a heavy program that follows a quoted pattern', () => {
+    // The quote must not swallow the real operator after it.
+    expect(isHeavyShellCommand('rg -n "vitest|tsc" src && npx tsc --noEmit')).toBe(true);
+    expect(isHeavyShellCommand('rg -n "vitest|tsc" src; npx vitest run')).toBe(true);
+    expect(isHeavyShellCommand('rg -n "vitest|tsc" src | wc -l')).toBe(false);
   });
 
   it('finds the gate program behind an introducer, a flag, or a chain', () => {
@@ -105,9 +121,20 @@ describe('isHeavyShellCommand — whole-token match, decided before running', ()
       // An environment setting for one run is not the program.
       'FOO=1 npx vitest run',
       'env FOO=1 vitest run',
+      // A Windows path separator is not an escape: the basename still counts.
+      '.\\node_modules\\.bin\\vitest run',
+      'V:\\tools\\tsc --noEmit',
     ]) {
       expect(isHeavyShellCommand(command), command).toBe(true);
     }
+  });
+
+  it('treats an escaped operator as part of the word, not as a split', () => {
+    // `vitest\|tsc` is one argument to rg; `"...\"..."` continues the pattern.
+    expect(isHeavyShellCommand('rg -n vitest\\|tsc src')).toBe(false);
+    expect(isHeavyShellCommand('rg -n "foo\\"|tsc" src')).toBe(false);
+    // An escaped space makes one oddball token; it still runs no gate.
+    expect(isHeavyShellCommand('rg\\ -n vitest src')).toBe(false);
   });
 
   it('never marks a plain ls, and the undeclared skip stays on the command text', () => {

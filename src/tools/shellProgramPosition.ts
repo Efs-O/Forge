@@ -23,14 +23,90 @@ const PROGRAM_INTRODUCERS = new Set(['npx', 'sudo', 'env', 'time', 'command']);
  *  run, not the program itself (`FOO=1 npx vitest`, `env FOO=1 vitest`). */
 const ENVIRONMENT_ASSIGNMENT = /^[a-z_][a-z0-9_]*=/iu;
 
-/** Split a command into the segments the shell would run in order. */
+/** The text of a quoted run that starts just after `index`, plus the index one
+ *  past its closing quote. A single quote takes no escapes; a double quote
+ *  escapes `"` and `\`. An unterminated quote runs to the end of the command. */
+function readQuoted(command: string, index: number, quote: string): [string, number] {
+  let text = '';
+  let at = index;
+  while (at < command.length) {
+    const char = command[at];
+    if (quote === '"' && char === '\\' && (command[at + 1] === '"' || command[at + 1] === '\\')) {
+      text += command[at + 1];
+      at += 2;
+      continue;
+    }
+    if (char === quote) return [text, at + 1];
+    text += char;
+    at += 1;
+  }
+  return [text, at];
+}
+
+/** Split a command into the segments the shell would run in order, each segment
+ *  already cut into tokens.
+ *
+ *  Quote-aware, because the operators also appear inside patterns:
+ *  `rg -n "vitest|tsc" src` is ONE segment. The naive split cut it at the `|`
+ *  inside the quotes, stripped the trailing quote and left `tsc` as a segment
+ *  program, so a read-only search waited on another lane's build lock (BL-099).
+ *  A quoted space stays one token, and a backslash escapes the next character.
+ */
 function commandSegments(command: string): string[][] {
-  return command.split(/&&|\|\||[;\n|]/u).map((segment) =>
-    segment
-      .split(/\s+/u)
-      .map((token) => token.replace(/^['"]+|['"]+$/gu, ''))
-      .filter((token) => token.length > 0),
-  );
+  const segments: string[][] = [];
+  let tokens: string[] = [];
+  let current = '';
+  const endToken = (): void => {
+    if (current !== '') {
+      tokens.push(current);
+      current = '';
+    }
+  };
+  const endSegment = (): void => {
+    endToken();
+    if (tokens.length > 0) segments.push(tokens);
+    tokens = [];
+  };
+  for (let index = 0; index < command.length; index += 1) {
+    const char = command[index];
+    const next = command[index + 1];
+    if (char === "'" || char === '"') {
+      const [text, after] = readQuoted(command, index + 1, char);
+      current += text;
+      index = after - 1;
+      continue;
+    }
+    // An unquoted backslash escapes only something that would otherwise act:
+    // a quote, an operator, whitespace, or another backslash. Before an
+    // ordinary character it is a Windows path separator and stays where it is,
+    // so `.\node_modules\.bin\vitest` still reduces to `vitest` below.
+    if (char === '\\' && next !== undefined && /[\s'"|;&\\]/u.test(next)) {
+      current += next;
+      index += 1;
+      continue;
+    }
+    if (char === '&' && next === '&') {
+      endSegment();
+      index += 1;
+      continue;
+    }
+    if (char === '|' && next === '|') {
+      endSegment();
+      index += 1;
+      continue;
+    }
+    if (char === '|' || char === ';' || char === '\n') {
+      endSegment();
+      continue;
+    }
+    if (/\s/u.test(char)) {
+      endToken();
+      continue;
+    }
+    current += char;
+  }
+  endSegment();
+  return segments;
 }
 
 export interface SegmentProgram {
