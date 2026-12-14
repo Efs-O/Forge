@@ -415,3 +415,45 @@ Entry shape (copy it, fill it, newest entry last):
   Open owner preference (not a bug): should the fallback announce itself ("too large for the music
   player; sent as a file") instead of being silent?
 - Status: closed 2026-12-13 — diagnosis corrected; no code change required.
+
+## Image editing with a reference never returned an image (`generate_image` `reference_paths`)
+
+- Seen: 2026-12-14, Forge 0.17.274 (installed build), chat 6537cd42 step D2; reproduced twice by the
+  teacher chat e4ecb29a in the same build.
+- Tool: `generate_image` with `reference_paths` (one PNG inside the workspace).
+- Observed: `Error: generate_image result is missing; the schema wants an object.` — twice, identically,
+  and nothing was written to `generated-images/`. Plain text-to-image on the same backend and the same
+  minutes worked, so the fault was the edit branch only.
+- Mechanism: the reference path uses the asynchronous `/sdcpp/v1/img_gen` job loop
+  (`src/tools/imageGeneration/sdcppJobPoll.ts`); the sync path uses `txt2ImgResponseSchema` and is not
+  affected. Captured against sd-server build 929 (`.forge/tmp/fix-b-pollcapture-1.log`): submit answers
+  202 with `{created, id, kind, poll_url, status: "queued"}`, and **every poll while the job is queued
+  or generating carries `"result": null`** — only the completed body carries the object.
+  `jobStatusSchema` declared `result: z.object({…}).exactOptional()`, which accepts the key being
+  absent but refuses null, so the FIRST poll (3 s in) threw.
+- Judgment: a fault. The shipped feature could not work at all, and its unit tests never sent a body
+  with `result: null`, so CI was green over it.
+- Status: fixed 2026-12-14 on `main` `03c18634` — `result` is now `.nullable().exactOptional()`, and
+  `test/unit/SdcppJobPoll.test.ts` ("keeps polling a real server body that carries \"result\": null")
+  replays the captured body.
+
+## A parse error inside a tool is worded as a missing argument
+
+- Seen: 2026-12-14, Forge 0.17.274, the same `generate_image` call as the entry above.
+- Tool: any tool that parses a backend response body.
+- Observed: the refusal blamed `result`, which is not an argument `generate_image` has. A model reading
+  it resends the same call, because the sentence tells it its arguments were wrong.
+- Mechanism: `src/sidebar/toolDispatch/ToolDispatch.ts:341` hands any error thrown by a handler to
+  `toolErrorText`, and that formats a `ZodError` as an argument problem by looking the issue path up in
+  the call's args. An internal parse failure has no such argument, so the value is `undefined` and the
+  line becomes "`result` is missing; the schema wants an object." The three response-body parses
+  reachable from a handler were `sdcppJobPoll.ts:96`, `sdcppJobPoll.ts:187` and
+  `sdcppImageBackend.ts:133`. The two on-disk record parses (`backgroundRegistry.ts:111`,
+  `backgroundExecutionLedger.ts:236`) already catch and skip locally, so they cannot tell this lie.
+- Judgment: a fault. Every tool that parses something it did not author could report its own failure as
+  the model's.
+- Status: fixed 2026-12-14 on `main` `03c18634` for the image path. `parseExternalValue(schema, value,
+  what)` in `src/tools/toolErrorText.ts` marks the error, and `toolErrorText` then names the answer that
+  failed instead of the call. Pinned by `test/unit/ToolErrorText.test.ts`, which also proves an
+  unmarked `ZodError` still reads as the argument refusal it is.
+
