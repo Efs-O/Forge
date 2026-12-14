@@ -17,6 +17,17 @@
  * repo, `require` it under plain node, and read a one-page and a two-page PDF
  * from there. Run by `npm run ci` (`package.json` `ci:steps`) and by
  * `test/unit/DocumentsBundleSmoke.test.ts`.
+ *
+ * F-19b is the second half of the same lesson: plain node is not the host's global
+ * shape, and a check that runs in plain node passed while every `read_file` on a
+ * PDF in the installed extension failed. Node has a `navigator` global since node
+ * 21, and node answers pdf.js's own `isNodeJS` test as true where the host answers
+ * false — which is what would let pdf.js's Node polyfill hand a `navigator` back.
+ * So the child puts on the Electron marks and removes the value of every name in
+ * `HOST_MISSING_GLOBALS` before reading, and prints both facts. Measured on
+ * `95a9613c` the strip makes this check fail with the host's own error verbatim;
+ * that is the point, and `test/unit/DocumentsBundleSmoke.test.ts` pins the strip
+ * lines so the check cannot quietly go back to running in plain node.
  */
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
@@ -24,6 +35,9 @@ import { cpSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+// The globals the extension host has no value for, imported from the one module
+// that supplies them, so the check and the install cannot drift (F-19b, plan §8.1).
+import { HOST_MISSING_GLOBALS } from '../src/documents/pdfDomMatrix.ts';
 import { copyPdfJs, extensionConfig } from './esbuild-options.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -63,7 +77,37 @@ Module._load = function (request, parent, isMain) {
 
 const bundle = process.argv[2];
 const cases = JSON.parse(process.argv[3]);
+const strip = JSON.parse(process.argv[4] || '[]');
 const bundleDir = path.dirname(bundle);
+
+// The VS Code extension host is not a plain-node global shape, and the check has
+// to match it (F-19b). Two differences matter here:
+// 1. It has no \`navigator\`, which is what F-19 crashes on.
+// 2. pdf.js's own \`isNodeJS\` test (pdfjs-dist/legacy/build/pdf.mjs:6388) answers
+//    FALSE there, because Electron marks the process with \`process.versions.electron\`
+//    and a \`process.type\` that is not \`browser\`. That block is the one that would
+//    re-create \`navigator\` (pdf.mjs:15787), so without the marks a deleted
+//    \`navigator\` is quietly put back before the read starts — measured, this
+//    check passed with \`navigator\` deleted until the marks were added.
+// The values below are stand-ins: presence and a non-\`browser\` type are what
+// pdf.js tests, not the spelling.
+process.versions.electron = process.versions.electron || '0.0.0';
+process.type = process.type || 'extension';
+console.log('host-shape: electron=' + process.versions.electron + ' process.type=' + process.type);
+// In the host the name resolves and only its value is missing, so the child
+// removes the *value*, not the property: node's \`navigator\` is a getter, and a
+// plain assignment to it throws in strict mode. Deleting the property instead
+// changes the failure to a ReferenceError, which is a different bug report.
+for (const name of strip) {
+  const had = Reflect.get(globalThis, name) !== undefined;
+  Reflect.defineProperty(globalThis, name, {
+    value: undefined,
+    writable: true,
+    configurable: true,
+    enumerable: true,
+  });
+  console.log('stripped: ' + name + (had ? ' (node had one)' : ' (already absent)'));
+}
 for (const name of ['@napi-rs/canvas', 'pdfjs-dist']) {
   try {
     require.resolve(name, { paths: [bundleDir] });
@@ -119,7 +163,12 @@ try {
 
   const child = spawnSync(
     process.execPath,
-    [runnerPath, bundlePath, JSON.stringify(CASES.map((testCase) => testCase.file))],
+    [
+      runnerPath,
+      bundlePath,
+      JSON.stringify(CASES.map((testCase) => testCase.file)),
+      JSON.stringify(HOST_MISSING_GLOBALS),
+    ],
     { cwd: tempDir, encoding: 'utf8' },
   );
   const stdout = `${child.stdout ?? ''}${child.stderr ?? ''}`;
@@ -130,6 +179,19 @@ try {
   }
   if (stdout.includes('ISOLATION-BROKEN')) {
     failures.push('the temp folder could resolve node_modules, so it did not reproduce a package');
+  }
+  const hostShape = /host-shape: electron=(\S+) process\.type=(\S+)/u.exec(stdout);
+  if (!hostShape || hostShape[1] === 'undefined' || hostShape[2] === 'browser') {
+    failures.push(
+      "the child did not answer pdf.js's own isNodeJS test as the extension host does, so its Node polyfill could have supplied the globals this check strips",
+    );
+  }
+  for (const name of HOST_MISSING_GLOBALS) {
+    if (!stdout.includes(`stripped: ${name}`)) {
+      failures.push(
+        `${name} was not removed in the child, so the read did not run in the host's global shape`,
+      );
+    }
   }
   for (const testCase of CASES) {
     if (!stdout.includes(`READ ${testCase.file} OK`)) {
