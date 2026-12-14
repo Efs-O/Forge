@@ -663,7 +663,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: every one of them name what was not queued and the path it is still on disk at, in one
   wording, so the five cannot drift apart again.
 - Workaround: the test read the path back off disk and reported it by hand.
-- Status: fixed 2026-12-14 on `lane-d-refusals` `21156d31` — `noRemoteChatDeliveryText()` in
+- Status: fixed 2026-12-14 in `c4d38f4e`, folded to `main` — `noRemoteChatDeliveryText()` in
   `src/tools/noRemoteChatText.ts` owns the sentence and all five tools call it;
   `test/unit/NoRemoteChatText.test.ts` proves the literal exists in exactly one source file.
 
@@ -677,7 +677,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: the description say the values are numeric and never a sheet name, and the refusal quote the
   value it was given and show the numeric form.
 - Workaround: the test retried with `pages: "1"` and read that sheet.
-- Status: fixed 2026-12-14 on `lane-d-refusals` `21156d31` — both sides of it, pinned in
+- Status: fixed 2026-12-14 in `c4d38f4e`, folded to `main` — both sides of it, pinned in
   `test/unit/ReadFileDocumentRange.test.ts`.
 
 ## `render_html_to_image` cannot be told where to save its PNG
@@ -690,7 +690,7 @@ Entry shape (copy it, fill it, newest entry last):
   it anywhere else and cannot overwrite its own earlier render.
 - Should: take an output path, or state where the PNG will go before the call.
 - Workaround: the test accepted the generated name and quoted it back from the result.
-- Status: fixed 2026-12-14 on `lane-d-refusals` `21156d31` — `output` (image mode only; the other
+- Status: fixed 2026-12-14 in `c4d38f4e`, folded to `main` — `output` (image mode only; the other
   modes refuse it rather than ignore it), claimed exclusively like a generated name so a taken path
   gets `-2`; pinned in `test/unit/RenderHtmlOutputDelivery.test.ts`.
 
@@ -705,7 +705,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: the two shipped readers agree on the same bytes, and when one has to fall back, say so
   instead of printing a traceback or an empty answer.
 - Workaround: use `read_file`, which has always fallen back to a text scan.
-- Status: fixed 2026-12-14 on `lane-d-refusals` `ca125576`. The cause sits on both sides: the fixtures
+- Status: fixed 2026-12-14 in `ec519a2e`, folded to `main`. The cause sits on both sides: the fixtures
   are hand-written minimal OOXML whose `word/document.xml` closes a `<w:tc>` while its `<w:p>` is
   still open and declares only the `w` prefix, so ElementTree refuses them while the extension's
   `zipXml.ts` regex fallback does not. The dumper now tries strict, then namespace-stripped, then the
@@ -727,7 +727,7 @@ Entry shape (copy it, fill it, newest entry last):
   option.
 - Workaround: the test read `nvidia-smi` itself, watched card 2 go from 6,284 MB free to 11,662 MB
   free between two calls, and retried.
-- Status: fixed 2026-12-14 on `lane-d-refusals` `21156d31` — the refusal now says "as of this
+- Status: fixed 2026-12-14 in `c4d38f4e`, folded to `main` — the refusal now says "as of this
   nvidia-smi read", pinned in `test/unit/SdcppImageBackend.test.ts`. The separate fault of this same
   refusal — refusing before trying to free the card at all — is recorded in the Lane C entry for the
   same step.
