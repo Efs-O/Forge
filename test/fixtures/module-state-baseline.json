@@ -8,8 +8,6 @@
   "src/agentMesh/state/meshContext.ts:boardContext",
   "src/backend/DirectBackend.ts:sharedServerChannel",
   "src/chat/newChatPrologue.ts:newChatPrologue",
-  "src/documents/pdfDomMatrix.ts:holdDepth",
-  "src/documents/pdfDomMatrix.ts:weInstalled",
   "src/extension.ts:activeRemoteRuntime",
   "src/extension.ts:activeTailnetServices",
   "src/llm/OpenAIClient.ts:requestSequence",

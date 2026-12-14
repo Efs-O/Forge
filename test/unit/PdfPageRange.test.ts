@@ -52,6 +52,10 @@ vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => {
   };
   return {
     __pdfFake: state,
+    // The real module exports `GlobalWorkerOptions`, and `extractPdfPages` reads
+    // `workerSrc` off it before parsing (src/documents/pdf.ts). Left out here the
+    // code under test fails for a reason the real module never gives.
+    GlobalWorkerOptions: { workerSrc: './pdf.worker.mjs' },
     getDocument: () => ({ promise: Promise.resolve(document), destroy: async () => {} }),
   };
 });

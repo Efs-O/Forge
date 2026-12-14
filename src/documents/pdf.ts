@@ -1,3 +1,5 @@
+import * as path from 'path';
+import { pathToFileURL } from 'url';
 import { logDetachedRejection } from '../util/detachedPromise';
 import { withDomMatrix } from './pdfDomMatrix';
 
@@ -177,14 +179,32 @@ export async function extractPdfPages(
   options: PdfReadOptions = {},
 ): Promise<ExtractedPdfDocument> {
   if (abortSignal?.aborted) throw new Error('PDF parsing cancelled.');
-  // The legacy build this resolves to throws at module scope
-  // (`const SCALE_MATRIX = new DOMMatrix();`) when the host has no DOMMatrix,
-  // which is every packaged run, and its worker asks for one again mid-read for
-  // a PDF with Type3 glyphs — so the shim has to span the read, and
-  // `withDomMatrix` puts the global back when it ends so no other extension in
-  // the shared host sees it. See src/documents/pdfDomMatrix.ts.
+  // The legacy build this resolves to needs two globals the extension host does not
+  // have: it throws at module scope (`const SCALE_MATRIX = new DOMMatrix();`)
+  // without a `DOMMatrix`, which is every packaged run (F-01), and its feature test
+  // destructures `navigator` outright (F-19). Its worker asks for a `DOMMatrix`
+  // again mid-read for a PDF with Type3 glyphs, so the shim has to span the read,
+  // and `withDomMatrix` puts every global back when it ends so no other extension in
+  // the shared host sees them. See src/documents/pdfDomMatrix.ts.
   return withDomMatrix(async () => {
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    // The extension host is not a plain-node global shape, and one of pdf.js's own
+    // node defaults matters here: with its `isNodeJS` test false (pdf.mjs:6388) it
+    // neither disables the worker nor defaults `GlobalWorkerOptions.workerSrc`
+    // (pdf.mjs:21915-21918), and `PDFWorker.#initialize` reads that getter outside
+    // its try (pdf.mjs:21987) — so with nothing set, every read dies with
+    // `No "GlobalWorkerOptions.workerSrc" specified` before a single page is
+    // parsed. Pointing it at the worker the build already ships beside the bundle
+    // (scripts/esbuild-options.mjs `copyPdfJs`) lets pdf.js fall back to its
+    // main-thread fake worker, which is what a host with no `Worker` and no
+    // `window` reaches anyway (pdf.mjs:21982-22048). In plain node — vitest, and
+    // the bundle gate with its host marks off — the default is already there, so
+    // this never overwrites it.
+    if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+      pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(
+        path.join(__dirname, 'pdf.worker.mjs'),
+      ).href;
+    }
     const loading = pdfjs.getDocument({
       data: new Uint8Array(bytes),
       useWorkerFetch: false,

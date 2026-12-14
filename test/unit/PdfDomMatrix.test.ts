@@ -10,7 +10,11 @@
  * package is present.
  */
 import { describe, expect, it } from 'vitest';
-import { AffineMatrix, withDomMatrix } from '../../src/documents/pdfDomMatrix';
+import {
+  AffineMatrix,
+  HOST_MISSING_GLOBALS,
+  withDomMatrix,
+} from '../../src/documents/pdfDomMatrix';
 
 type Members = { a: number; b: number; c: number; d: number; e: number; f: number };
 
@@ -38,6 +42,20 @@ function expectMembers(actual: number[], expected: number[], label: string): voi
 
 const A = [2, 3, 4, 5, 6, 7];
 const B = [11, 12, 13, 14, 15, 16];
+
+/** The DOM spelling of `process.platform` that pdf.js's `FeatureTest.platform`
+ *  tests for with `.includes()` (`pdfjs-dist/legacy/build/pdf.mjs:6869-6881`).
+ *  Written out here rather than imported, so a change to the table in
+ *  `pdfDomMatrix.ts` has to be a deliberate change here too. */
+const DOM_PLATFORM: Record<string, string> = {
+  aix: 'AIX',
+  darwin: 'Mac',
+  freebsd: 'FreeBSD',
+  linux: 'Linux',
+  openbsd: 'OpenBSD',
+  sunos: 'SunOS',
+  win32: 'Win32',
+};
 
 describe('the pure-JS DOMMatrix (F-01)', () => {
   it('builds the same members from every form pdf.js hands it', () => {
@@ -213,29 +231,50 @@ describe('the pure-JS DOMMatrix (F-01)', () => {
   });
 });
 
-describe('the scoped global install (F-01, shared extension host)', () => {
-  const readGlobal = (): unknown => Reflect.get(globalThis, 'DOMMatrix');
+describe('the scoped global install (F-01, F-19, shared extension host)', () => {
+  /** The hold's key: the same registered symbol `pdfDomMatrix.ts` reads. */
+  const HOLD = Symbol.for('forge.pdfHostGlobals.hold');
+  /** Every name the install guards: `DOMMatrix`, plus the shared list. */
+  const GUARDED = ['DOMMatrix', ...HOST_MISSING_GLOBALS];
+  /** The one host-missing global today. Named here, not spelled out in each case,
+   *  so a name added to the list is a name these tests cover without an edit. */
+  const NAVIGATOR: string = HOST_MISSING_GLOBALS[0];
 
-  /** Each case states its own starting point and puts the global back, so none
-   *  of them depends on what another test file left behind. */
-  async function withGlobalAbsent<T>(body: () => Promise<T>): Promise<T> {
-    const had = 'DOMMatrix' in globalThis;
-    const previous: unknown = readGlobal();
+  const readGlobal = (name: string): unknown => Reflect.get(globalThis, name);
+
+  /** Put the global scope in the shape the extension host has: no `DOMMatrix`, and
+   *  `navigator` a name that resolves to `undefined` — the live F-19 message is a
+   *  destructure failure, not a `ReferenceError`, so the host's name resolves and
+   *  only its value is missing. Each case states its own starting point and puts
+   *  everything back, so none depends on what another test file left behind. */
+  async function withHostGlobalShape<T>(body: () => Promise<T>): Promise<T> {
+    const saved = new Map<string, PropertyDescriptor | undefined>();
+    for (const name of GUARDED) saved.set(name, Reflect.getOwnPropertyDescriptor(globalThis, name));
     Reflect.deleteProperty(globalThis, 'DOMMatrix');
+    for (const name of HOST_MISSING_GLOBALS)
+      Reflect.defineProperty(globalThis, name, {
+        value: undefined,
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      });
     try {
       return await body();
     } finally {
-      if (had) Reflect.set(globalThis, 'DOMMatrix', previous);
-      else Reflect.deleteProperty(globalThis, 'DOMMatrix');
+      for (const [name, descriptor] of saved) {
+        if (descriptor) Reflect.defineProperty(globalThis, name, descriptor);
+        else Reflect.deleteProperty(globalThis, name);
+      }
+      Reflect.deleteProperty(globalThis, HOLD);
     }
   }
 
   it('is present for the body and gone again after it', async () => {
-    await withGlobalAbsent(async () => {
-      expect(readGlobal(), 'before the read').toBeUndefined();
-      const seenDuring = await withDomMatrix(async () => readGlobal());
+    await withHostGlobalShape(async () => {
+      expect(readGlobal('DOMMatrix'), 'before the read').toBeUndefined();
+      const seenDuring = await withDomMatrix(async () => readGlobal('DOMMatrix'));
       expect(seenDuring, 'the body sees the shim').toBe(AffineMatrix);
-      expect(readGlobal(), 'after the read').toBeUndefined();
+      expect(readGlobal('DOMMatrix'), 'after the read').toBeUndefined();
     });
   });
 
@@ -243,52 +282,154 @@ describe('the scoped global install (F-01, shared extension host)', () => {
     const host = class HostMatrix {};
     Reflect.set(globalThis, 'DOMMatrix', host);
     try {
-      const seenDuring = await withDomMatrix(async () => readGlobal());
+      const seenDuring = await withDomMatrix(async () => readGlobal('DOMMatrix'));
       expect(seenDuring, 'the body sees the host class').toBe(host);
-      expect(readGlobal(), 'and it is still there afterwards').toBe(host);
+      expect(readGlobal('DOMMatrix'), 'and it is still there afterwards').toBe(host);
     } finally {
       Reflect.deleteProperty(globalThis, 'DOMMatrix');
     }
   });
 
   it('holds one install across overlapping reads', async () => {
-    await withGlobalAbsent(async () => {
+    await withHostGlobalShape(async () => {
       const innerSawGlobal = await withDomMatrix(async () => {
-        expect(readGlobal(), 'the outer body sees the shim').toBe(AffineMatrix);
-        return withDomMatrix(async () => readGlobal());
+        expect(readGlobal('DOMMatrix'), 'the outer body sees the shim').toBe(AffineMatrix);
+        return withDomMatrix(async () => readGlobal('DOMMatrix'));
       });
       expect(innerSawGlobal, 'the inner read sees the shim').toBe(AffineMatrix);
-      expect(readGlobal(), 'the last read releases it').toBeUndefined();
+      expect(readGlobal('DOMMatrix'), 'the last read releases it').toBeUndefined();
     });
   });
 
   it('releases the global when the read fails', async () => {
-    await withGlobalAbsent(async () => {
+    await withHostGlobalShape(async () => {
       await expect(
         withDomMatrix(async () => {
           throw new Error('the read failed');
         }),
       ).rejects.toThrow('the read failed');
-      expect(readGlobal(), 'a failed read still releases the global').toBeUndefined();
+      expect(readGlobal('DOMMatrix'), 'a failed read still releases the global').toBeUndefined();
     });
   });
 
   it('leaves a value another extension put there in place', async () => {
-    await withGlobalAbsent(async () => {
+    await withHostGlobalShape(async () => {
       const other = class OtherMatrix {};
       await withDomMatrix(async () => {
         Reflect.set(globalThis, 'DOMMatrix', other);
       });
-      expect(readGlobal(), 'the other extension keeps its own class').toBe(other);
+      expect(readGlobal('DOMMatrix'), 'the other extension keeps its own class').toBe(other);
     });
   });
 
   it('gives the read path a working DOMMatrix', async () => {
-    await withGlobalAbsent(async () => {
+    await withHostGlobalShape(async () => {
       await withDomMatrix(async () => {
-        const shim = readGlobal() as typeof AffineMatrix;
+        const shim = readGlobal('DOMMatrix') as typeof AffineMatrix;
         expectMembers(members(new shim([2, 3, 4, 5, 6, 7])), A, 'usable through the global');
       });
+    });
+  });
+
+  it('installs a navigator for the read and puts the host shape back after it', async () => {
+    await withHostGlobalShape(async () => {
+      expect(readGlobal(NAVIGATOR), 'the host has no navigator value').toBeUndefined();
+      expect(Reflect.has(globalThis, NAVIGATOR), 'but the name resolves').toBe(true);
+      const seenDuring = await withDomMatrix(async () => readGlobal(NAVIGATOR));
+      expect(seenDuring, 'the body sees the stand-in').toBeInstanceOf(Object);
+      expect(readGlobal(NAVIGATOR), 'the value is gone again after the read').toBeUndefined();
+      expect(
+        Reflect.has(globalThis, NAVIGATOR),
+        'and the name still resolves, exactly as it does in the host',
+      ).toBe(true);
+    });
+  });
+
+  it('never installs over a navigator the host really has, and leaves it after the read', async () => {
+    const sentinel = { platform: 'HostPlatform', userAgent: 'host browser', language: 'xx-XX' };
+    Reflect.defineProperty(globalThis, NAVIGATOR, {
+      value: sentinel,
+      writable: true,
+      configurable: true,
+      enumerable: true,
+    });
+    try {
+      const seenDuring = await withDomMatrix(async () => readGlobal(NAVIGATOR));
+      expect(seenDuring, 'the body sees the host navigator').toBe(sentinel);
+      expect(readGlobal(NAVIGATOR), 'the sentinel is still there afterwards').toBe(sentinel);
+    } finally {
+      Reflect.deleteProperty(globalThis, NAVIGATOR);
+      Reflect.deleteProperty(globalThis, HOLD);
+    }
+  });
+
+  it('leaves a navigator another extension put there mid-read in place', async () => {
+    await withHostGlobalShape(async () => {
+      const other = { platform: 'OtherOS', userAgent: 'other', language: 'xx-XX' };
+      await withDomMatrix(async () => {
+        Reflect.set(globalThis, NAVIGATOR, other);
+      });
+      expect(readGlobal(NAVIGATOR), 'the other extension keeps its own object').toBe(other);
+    });
+  });
+
+  it('gives pdf.js the members its feature test reads, spelled the DOM way', async () => {
+    await withHostGlobalShape(async () => {
+      const standIn = (await withDomMatrix(async () => readGlobal(NAVIGATOR))) as {
+        platform: string;
+        userAgent: string;
+        language: string;
+      };
+      expect(standIn.platform, 'platform is the DOM spelling of process.platform').toBe(
+        DOM_PLATFORM[process.platform] ?? process.platform,
+      );
+      expect(standIn.userAgent, 'userAgent says what it is').toContain('Forge');
+      expect(standIn.userAgent, 'isFirefox stays false').not.toContain('Firefox');
+      expect(standIn.userAgent, 'isAndroid stays false').not.toContain('Android');
+      // `language` exists only so pdf.js's own Node polyfill (pdf.mjs:15787), which
+      // replaces `globalThis.navigator` when `language` is missing, leaves this
+      // stand-in alone. Without it the read would run against pdf.js's own object
+      // and the install would be measured against the wrong value.
+      expect(typeof standIn.language, 'language is a string').toBe('string');
+    });
+  });
+
+  it('holds one install until the last read ends, whichever order they finish', async () => {
+    await withHostGlobalShape(async () => {
+      const navigatorBefore = Reflect.getOwnPropertyDescriptor(globalThis, NAVIGATOR);
+      let releaseFirst: (value: undefined) => void = () => {};
+      const firstStillRunning = new Promise<undefined>((resolve) => {
+        releaseFirst = resolve;
+      });
+      // Read A takes the hold and waits; read B starts inside it and finishes
+      // first, so B's release must not take the globals back while A is inside.
+      const first = withDomMatrix(async () => {
+        await firstStillRunning;
+        return 'first done';
+      });
+      const secondSaw = await withDomMatrix(async () => ({
+        dom: readGlobal('DOMMatrix'),
+        nav: readGlobal(NAVIGATOR),
+      }));
+      expect(secondSaw.dom, 'the second read sees the shim').toBe(AffineMatrix);
+      expect(secondSaw.nav, 'and the navigator stand-in').toBeInstanceOf(Object);
+      expect(
+        readGlobal('DOMMatrix'),
+        'the read still running keeps the shim in place after the other one ends',
+      ).toBe(AffineMatrix);
+      expect(readGlobal(NAVIGATOR), 'and the navigator').toBeInstanceOf(Object);
+      expect(Reflect.has(globalThis, HOLD), 'the hold record is still there').toBe(true);
+      releaseFirst(undefined);
+      expect(await first, 'the first read finishes').toBe('first done');
+      expect(readGlobal('DOMMatrix'), 'the last read releases the shim').toBeUndefined();
+      expect(readGlobal(NAVIGATOR), 'and restores the host shape').toBeUndefined();
+      expect(
+        Reflect.getOwnPropertyDescriptor(globalThis, NAVIGATOR),
+        'navigator comes back to exactly the descriptor that was there before the first read',
+      ).toEqual(navigatorBefore);
+      expect(Reflect.has(globalThis, HOLD), 'the hold record goes with the last release').toBe(
+        false,
+      );
     });
   });
 });

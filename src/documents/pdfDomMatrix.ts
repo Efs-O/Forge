@@ -1,6 +1,7 @@
 /**
- * A pure-JS `DOMMatrix`, installed on the global scope only while a PDF is being
- * read, and put back afterwards.
+ * A pure-JS `DOMMatrix`, plus the `navigator` stand-in the host does not have,
+ * both installed on the global scope only while a PDF is being read, and both put
+ * back afterwards.
  *
  * Why this exists at all: the shipped extension bundle inlines
  * `pdfjs-dist/legacy/build/pdf.mjs` (that specifier is not in esbuild's
@@ -27,6 +28,18 @@
  * `inject`/`define` cannot reach it, and that worker evaluates
  * `new DOMMatrix()` mid-read for a PDF with Type3 glyphs
  * (`pdfjs-dist/legacy/build/pdf.worker.mjs:25505`, `compileType3Glyph`).
+ *
+ * Why `navigator` rides along (F-19): the same legacy build's
+ * `FeatureTest.platform` does `const { platform, userAgent } = navigator;`
+ * (`pdfjs-dist/legacy/build/pdf.mjs:6869-6881`) with no guard, and the VS Code
+ * extension host has no `navigator` value — the name resolves, but to
+ * `undefined`, which is what the live failure says (`Cannot destructure property
+ * 'platform' of 'navigator' as it is undefined`). pdf.js's own Node polyfill would
+ * supply one, but that block never runs in the host: its `isNodeJS` test
+ * (`pdf.mjs:6388`) answers false for an Electron process. So this module supplies
+ * the two strings pdf.js reads, for the duration of the read only, and
+ * {@link HOST_MISSING_GLOBALS} keeps the install and the gate reading the same
+ * list.
  *
  * The surface below is what pdf.js 5.5.207 actually touches, measured over
  * `node_modules/pdfjs-dist/legacy/build/pdf.mjs`: the constructor (no argument,
@@ -394,45 +407,162 @@ export class AffineMatrix {
   }
 }
 
-// One per extension host: both guard `globalThis.DOMMatrix`, which no caller can
-// own, and the install has to span every concurrent read at once.
-/** How many reads are currently holding the global `DOMMatrix`. */
-let holdDepth = 0;
-/** Whether this module is the one that put `DOMMatrix` on the global scope. */
-let weInstalled = false;
+/** Globals the VS Code extension host does not have a value for, but the legacy
+ *  pdf.js build reads unguarded. One list, two readers (plan §8.1):
+ *  {@link withDomMatrix} installs every name here it has a value for, and
+ *  `scripts/documents-bundle-smoke.mjs` removes the value of every name here
+ *  before reading — so the gate runs the host's global shape, and a future host
+ *  change is a one-line edit that cannot drift from the install. `navigator` is
+ *  the only entry today: measured over `pdf.mjs`, it is the one global the host
+ *  lacks that plain node has, and the only one the text-extraction path reaches. */
+export const HOST_MISSING_GLOBALS = ['navigator'] as const;
+
+/** The DOM spelling of `process.platform` that `FeatureTest.platform` looks for
+ *  with `.includes()`. An unmapped platform is passed through: any string is a
+ *  better answer than a crash. */
+const PLATFORM_SPELLINGS: Record<string, string> = {
+  aix: 'AIX',
+  darwin: 'Mac',
+  freebsd: 'FreeBSD',
+  linux: 'Linux',
+  openbsd: 'OpenBSD',
+  sunos: 'SunOS',
+  win32: 'Win32',
+};
+
+/** The `navigator` the host would have if it exposed one. pdf.js reads exactly
+ *  two members — `platform` and `userAgent`, both only for `.includes()` tests of
+ *  Android/Linux/Mac/Win/Firefox — plus `language`, and `language` is here only so
+ *  pdf.js's own Node polyfill (`pdf.mjs:15787`, which replaces
+ *  `globalThis.navigator` when `language` is missing) leaves this stand-in alone. */
+function forgeNavigator(): Record<string, unknown> {
+  return {
+    platform: PLATFORM_SPELLINGS[process.platform] ?? process.platform,
+    userAgent: `Forge (VS Code extension host, Node ${process.version})`,
+    language: 'en-US',
+  };
+}
+
+/** The value Forge installs for a name, or nothing when this module has nothing
+ *  to offer for it — such a name stays missing, and the gate fails on it. */
+function forgeValueFor(name: string): (() => unknown) | undefined {
+  switch (name) {
+    case 'DOMMatrix':
+      return () => AffineMatrix;
+    case 'navigator':
+      return forgeNavigator;
+    default:
+      return undefined;
+  }
+}
+
+/** Every name one read can put on the scope: `DOMMatrix`, which is what this
+ *  module exists for, and then every host-missing global. */
+const GUARDED_GLOBALS: readonly string[] = ['DOMMatrix', ...HOST_MISSING_GLOBALS];
+
+// One per extension host: what this guards are entries on `globalThis`, which no
+// caller can own, and the install has to span every concurrent read at once. The
+// count sits on `globalThis` under a registered symbol rather than in a
+// module-level `let` so two copies of this module in one process share it, and so
+// there is no module-scoped state for `test/unit/ModuleStateBaseline.test.ts` to
+// name here (F-25).
+const HOLD = Symbol.for('forge.pdfHostGlobals.hold');
+
+/** One read's claim on the globals below. */
+type HoldRecord = {
+  /** How many reads are inside the install right now. */
+  depth: number;
+  /** Every global Forge put on the scope: the value Forge set, and the descriptor
+   *  that was there before (undefined when the property did not exist at all). A
+   *  name the host already had a value for is never in here, so release never
+   *  touches it. */
+  installedByForge: Map<string, { value: unknown; previous: PropertyDescriptor | undefined }>;
+};
+
+/** Whether an object wearing the hold's symbol is really a hold. Only this module
+ *  writes the symbol, and this is what keeps a foreign value under the same
+ *  registered key from crashing the release. */
+function isHoldRecord(value: unknown): value is HoldRecord {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Partial<HoldRecord>;
+  return typeof candidate.depth === 'number' && candidate.installedByForge instanceof Map;
+}
+
+/** The hold on `globalThis`, if any. */
+function currentHold(): HoldRecord | undefined {
+  const hold: unknown = Reflect.get(globalThis, HOLD);
+  return isHoldRecord(hold) ? hold : undefined;
+}
+
+/** Take the hold for one read. The first reader installs every guarded global the
+ *  host has no value for; a host that has one is never written over. Overlapping
+ *  reads share that one install and only raise the count. */
+function acquireHold(): void {
+  const hold = currentHold();
+  if (hold) {
+    hold.depth += 1;
+    return;
+  }
+  const record: HoldRecord = { depth: 1, installedByForge: new Map() };
+  Reflect.set(globalThis, HOLD, record);
+  for (const name of GUARDED_GLOBALS) {
+    const makeValue = forgeValueFor(name);
+    if (!makeValue) continue;
+    // Read through `Reflect.get`, which runs a host getter, so a `navigator` the
+    // host is only lazily providing counts as one it has.
+    if (Reflect.get(globalThis, name)) continue;
+    const previous = Reflect.getOwnPropertyDescriptor(globalThis, name);
+    const value = makeValue();
+    // `defineProperty`, not `set`: a host may well carry the name as a getter with
+    // no setter (plain node's `navigator` does), and `Reflect.set` answers false
+    // and changes nothing in that case.
+    Reflect.defineProperty(globalThis, name, {
+      value,
+      writable: true,
+      configurable: true,
+      enumerable: true,
+    });
+    record.installedByForge.set(name, { value, previous });
+  }
+}
+
+/** Put the hold back. At depth 0 every global Forge set is returned to exactly the
+ *  descriptor that was there before the first read — deleted when the property did
+ *  not exist, restored to its earlier value when it did, which is how the host's
+ *  `navigator` (a name that resolves to `undefined`) comes back. And only when the
+ *  value there now is still the one Forge set: anything that replaced it mid-read
+ *  keeps its own. */
+function releaseHold(): void {
+  const hold = currentHold();
+  if (!hold) return;
+  hold.depth -= 1;
+  if (hold.depth > 0) return;
+  for (const [name, installed] of hold.installedByForge) {
+    if (Reflect.get(globalThis, name) !== installed.value) continue;
+    if (installed.previous) Reflect.defineProperty(globalThis, name, installed.previous);
+    else Reflect.deleteProperty(globalThis, name);
+  }
+  Reflect.deleteProperty(globalThis, HOLD);
+}
 
 /**
- * Run `body` with a global `DOMMatrix` available, then put the global back
- * exactly as it was. Called by `pdf.ts` around every PDF read: the legacy build
- * it imports needs `DOMMatrix` at module scope, and its worker needs it again
- * later, mid-read, so the install has to span the read rather than the import —
- * and it must not outlive it, because the extension host's global scope is
- * shared with every other extension in the process.
+ * Run `body` with a global `DOMMatrix` and every global in
+ * {@link HOST_MISSING_GLOBALS} available, then put each one back exactly as it
+ * was. Called by `pdf.ts` around every PDF read: the legacy build it imports needs
+ * `DOMMatrix` at module scope and `navigator` in its feature test, and its worker
+ * asks for a `DOMMatrix` again later, mid-read, so the install has to span the
+ * read rather than the import — and it must not outlive it, because the extension
+ * host's global scope is shared with every other extension in the process.
  *
- * An existing `DOMMatrix` is never replaced, and nothing is removed that this
- * module did not set. Overlapping reads share one install: the global is
- * released only when the last one finishes.
+ * An existing value is never replaced, and nothing is removed that this module did
+ * not set. Overlapping reads share one install: the globals are released only when
+ * the last one finishes, and the hold record goes with them.
  */
 export async function withDomMatrix<T>(body: () => Promise<T>): Promise<T> {
-  if (holdDepth === 0 && !Reflect.get(globalThis, 'DOMMatrix')) {
-    Reflect.set(globalThis, 'DOMMatrix', AffineMatrix);
-    weInstalled = true;
-  }
-  holdDepth += 1;
+  acquireHold();
   try {
     return await body();
   } finally {
-    holdDepth -= 1;
-    if (holdDepth === 0 && weInstalled) {
-      weInstalled = false;
-      // Only take back what we still own: if another extension replaced the
-      // global mid-read, its value is the one that should survive. The value is
-      // read as `unknown` because the ambient `DOMMatrix` type and this class
-      // have no overlap, and TypeScript refuses the comparison directly.
-      const current: unknown = Reflect.get(globalThis, 'DOMMatrix');
-      if (current === AffineMatrix) {
-        Reflect.deleteProperty(globalThis, 'DOMMatrix');
-      }
-    }
+    releaseHold();
   }
 }
