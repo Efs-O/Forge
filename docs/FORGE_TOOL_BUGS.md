@@ -593,3 +593,55 @@ Entry shape (copy it, fill it, newest entry last):
 - Status: fixed on `lane-c-media` — `frameStepSeconds` (`src/tools/media/generateVideoTool.ts`) formats
   8/fps to three decimals without trailing zeros, and `enumArg` (`src/tools/media/mediaArgs.ts`) has the
   space. Pinned by `test/unit/MediaVideoEngine.test.ts`.
+
+## The music render stage after analysis was never checked for free VRAM
+
+- Seen: 2026-12-14, Forge 0.17.274, review of `lane-c-media` (finding 1)
+- Tool: `generate_music` with `analyze: true`
+- Did: `startMediaRender` ran the free-VRAM guard only before the FIRST stage, so on the
+  analyze→render chain the guard measured the render engine's checkpoint and
+  `min_free_vram_mb` before Flamingo started — a model that needs none of that room — while the
+  stage that really loads that checkpoint started unchecked. A card too small for the render
+  reached the engine anyway, and the refusal the guard would have written was never written.
+- Should: guard every stage that loads a model, with numbers for the model that stage loads.
+- Workaround: none from the tool; the run fails inside ComfyUI.
+- Status: fixed on `lane-c-media` — `runStages` (`src/tools/media/mediaRenderRunner.ts`) now runs
+  the next stage's `vramGuard` before spawning it (no re-free: the lease has held the cards since
+  stage 1), and `buildMusicStageRequest` (`src/tools/media/generateMusicRunner.ts`) attaches the
+  music engine's guard only to stages that load that engine, so the analysis stage gets none
+  rather than a wrong one. Pinned by `test/unit/MediaRenderRunner.test.ts`.
+
+## A run with no conversation attached reported nothing about its finished file
+
+- Seen: 2026-12-14, Forge 0.17.274, review of `lane-c-media` (finding 4)
+- Tool: `generate_video` / `generate_music` from a job run or a background lane
+- Did: the finished-file hook was created only when the run had a `conversationId`, so for exactly
+  the unattended runs the delivery report was written zero times: the file sat on disk, the notes
+  file said nothing, and the tool description had already told the agent not to send the file
+  itself.
+- Should: every completed run says in its own notes whether the file was queued, to how many
+  chats, or that nothing was watching and where the file is.
+- Workaround: read the run folder by hand.
+- Status: fixed on `lane-c-media` — `createVideoOnFinished` and `createMusicOnFinished` always
+  return a report, and a run with no conversation reports `chats: 0` with the reason "no
+  conversation is attached to this run". Pinned by `test/unit/MediaRenderRunner.test.ts` and
+  `test/unit/MediaRunFolders.test.ts`.
+
+## A delivery report that failed to write was reported as a delivery that failed
+
+- Seen: 2026-12-14, Forge 0.17.274, review of `lane-c-media` (findings 2 and 3)
+- Tool: `generate_video` / `generate_music`, the wake notice
+- Did: two overstatements in one line. The hook wrote the delivery report inside the delivery's
+  own `try`, so a notes write that failed (EPERM on a locked file) after the file HAD been queued
+  logged "delivery failed" and appended "could not be queued to any chat". And the audio line said
+  `audible throughout` for `no_silence_detected`, which only means no stretch fell below −45 dB for
+  2 s or longer: a track sitting at −40 dB, or gaps shorter than 2 s, both answer that way. An
+  older manifest with no `has_audio` also printed `(5saudible throughout)` — no separator.
+- Should: a notes failure is a notes failure, never a delivery failure; and the audio line should
+  claim only what the check measures.
+- Workaround: `ffprobe` the file to see whether it is really audible.
+- Status: fixed on `lane-c-media` — `onFinished` now returns a `MediaDeliveryReport` and
+  `runFinishedHookOnce` (`src/tools/media/mediaRunDelivery.ts`) writes the line itself, catching a
+  notes failure separately and logging it as what it is; `silenceFact` (`src/tools/media/mediaManifest.ts`)
+  says `no silent stretch (under -45 dB for 2 s+)` and passes the separator when the audio track is
+  unknown. Pinned by `test/unit/MediaRenderRunner.test.ts`.
