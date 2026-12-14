@@ -16,7 +16,7 @@ import { resolveFfmpeg, type FfmpegTools } from '../ffmpegLocate';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 import { probeImageArgv, defaultRunFfmpeg, type RunFfmpeg } from './sdcppReferenceInput';
 import { assertDeviceVramAvailable } from './sdcppVramGate';
-import type { MediaGpuFreeingResult } from '../media/mediaGpuFreeing';
+import type { MediaCardFreeingDeps } from '../media/mediaToolDeps';
 import { runUpscale, upscaleArgv, type UpscaleRun, type UpscaleRunResult } from './upscaleRunner';
 import { isJsonObject, parseJson } from '../../util/jsonInput';
 import { errorCode } from '../../util/errorCode';
@@ -31,27 +31,13 @@ export function upscaleConfigFor(config: ForgeConfig | undefined): ImageUpscaleC
   return upscaleBlock(config?.image_generation);
 }
 
-export interface UpscaleImageDeps {
+export interface UpscaleImageDeps extends MediaCardFreeingDeps {
   getConfig: () => ForgeConfig;
   notifications: UserNotificationService;
   /** Injectable: the `sd-cli` spawn itself, so a test never needs a GPU. */
   run?: UpscaleRun;
   /** Injectable: the nvidia-smi probe behind the VRAM gate. */
   probe?: () => Promise<GpuInfo[]>;
-  /**
-   * F-22 (2026-12-14): free on refusal. The gate calls it once when it would
-   * refuse — with the cards the render wants, the calling turn's context (so the
-   * free can identify and spare the model serving this conversation, and scope
-   * its "who is busy" answer to it), and the turn's abort signal — then re-gates
-   * with what the free did. Absent = gate only, exactly today's behaviour. The
-   * guards themselves live in `freeingForCall`; this seam only carries what they
-   * need.
-   */
-  freeCardsForMedia?: (
-    cards: readonly number[],
-    context: ToolHandlerContext | undefined,
-    signal?: AbortSignal,
-  ) => Promise<MediaGpuFreeingResult>;
   /** Injectable: the ffprobe call that sizes a non-PNG input. */
   probeImage?: RunFfmpeg;
   /** Injectable: a located ffmpeg pair, so a unit test never resolves PATH. */

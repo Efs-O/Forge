@@ -34,13 +34,13 @@ import {
   type SdcppGeneratedImage,
   type SdcppImageRequest,
 } from './sdcppImageBackend';
-import type { MediaGpuFreeingResult } from '../media/mediaGpuFreeing';
+import type { MediaCardFreeingDeps } from '../media/mediaToolDeps';
 import type { runSdcppImageJob, SdcppJobResult } from './sdcppJobPoll';
 
 const MAX_PROMPT_CHARS = 10_000;
 const CAPTION_PROMPT_CHARS = 200;
 
-export interface GenerateImageDeps {
+export interface GenerateImageDeps extends MediaCardFreeingDeps {
   getConfig: () => ForgeConfig;
   secrets: vscode.SecretStorage | undefined;
   notifications: UserNotificationService;
@@ -58,20 +58,6 @@ export interface GenerateImageDeps {
   generateJob?: (request: Parameters<typeof runSdcppImageJob>[0]) => Promise<SdcppJobResult>;
   /** Injectable for tests: proves nothing was spawned for a refused reference. */
   onReferenceSpawn?: (argv: string[]) => void;
-  /**
-   * F-22 (2026-12-14): free on refusal. The VRAM gate calls it once when it
-   * would refuse — with the cards the render wants, the calling turn's context
-   * (so the free can identify and spare the model serving this conversation, and
-   * scope its "who is busy" answer to it), and the turn's abort signal — then
-   * re-gates with what the free did. Absent = gate only, exactly today's
-   * behaviour. The guards themselves live in `freeingForCall`; this seam only
-   * carries what they need.
-   */
-  freeCardsForMedia?: (
-    cards: readonly number[],
-    context: ToolHandlerContext | undefined,
-    signal?: AbortSignal,
-  ) => Promise<MediaGpuFreeingResult>;
   /** Injectable for tests: a located ffmpeg pair, so a unit test never spawns ffmpeg. */
   ffmpegTools?: FfmpegTools;
   /** Injectable for tests: the ffmpeg/ffprobe spawn itself. */

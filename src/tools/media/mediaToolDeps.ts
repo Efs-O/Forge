@@ -161,6 +161,28 @@ export interface MediaCallFreeing {
 }
 
 /**
+ * The seam a tool carries so its VRAM gate can free the card once, on refusal
+ * (F-22, 2026-12-14): the cards the render wants, the calling turn's context (so
+ * the free can identify and spare the model serving this conversation, and scope
+ * its "who is busy" answer to it), and the turn's abort signal. Absent means gate
+ * only, exactly the old behaviour. The guards themselves live in
+ * {@link freeingForCall}; this seam only carries what they need.
+ */
+type MediaCardFreeing = (
+  cards: readonly number[],
+  context: ToolHandlerContext | undefined,
+  signal?: AbortSignal,
+) => Promise<MediaGpuFreeingResult>;
+
+/**
+ * The one free-on-refusal member both image tool bags need, declared once so a
+ * reader meets it in one place and neither bag grows a copy of the same seam.
+ */
+export interface MediaCardFreeingDeps {
+  freeCardsForMedia?: MediaCardFreeing;
+}
+
+/**
  * The own-model guards, for one call, in the one place both request paths read them.
  *
  * The model this conversation is generating with comes from the call's own
