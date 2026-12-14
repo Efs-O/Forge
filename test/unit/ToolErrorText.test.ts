@@ -143,4 +143,42 @@ describe('an internal parse failure is not an argument failure', () => {
       'Error: send_file path is missing; the schema wants a string.',
     );
   });
+
+  it('sums up a long list of issues instead of printing them all', () => {
+    const schema = z.object({
+      f0: z.string(),
+      f1: z.string(),
+      f2: z.string(),
+      f3: z.string(),
+      f4: z.string(),
+      f5: z.string(),
+      f6: z.string(),
+      f7: z.string(),
+      f8: z.string(),
+      f9: z.string(),
+      f10: z.string(),
+    });
+    const body: Record<string, unknown> = {};
+    for (let i = 0; i <= 10; i += 1) body[`f${i}`] = 5;
+    let thrown: unknown;
+    try {
+      parseExternalValue(schema, body, 'the image server job-status response');
+    } catch (error) {
+      thrown = error;
+    }
+    const text = toolErrorText('generate_image', thrown, {});
+    expect(text).toContain('plus 3 more issue(s)');
+    expect(text).toContain('f0:');
+    expect(text).not.toContain('f10:');
+  });
+
+  it('names the body when the refusal has no field path', () => {
+    let thrown: unknown;
+    try {
+      parseExternalValue(z.string(), 5, 'the image server txt2img response');
+    } catch (error) {
+      thrown = error;
+    }
+    expect(toolErrorText('generate_image', thrown, {})).toContain('the body:');
+  });
 });

@@ -8,6 +8,7 @@ import { resolveRealWorkspacePath } from '../../util/WorkspacePaths';
 import type { FfmpegTools } from '../ffmpegLocate';
 import type { RunFfmpeg } from './sdcppReferenceInput';
 import { GENERATED_IMAGE_PREFIX } from '../toolResultView';
+import { toolErrorText } from '../toolErrorText';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 import { displayPath } from '../displayPath';
 import { MAX_IMAGE_VARIATIONS } from '../../config/imageGenerationSchema';
@@ -497,10 +498,12 @@ async function runLocalVariations(
     } catch (error) {
       if (saved.length === 0) throw error;
       // A25: an earlier variation is already on disk. Name what was saved and
-      // say plainly that the rest was not produced.
-      partialNote =
-        `Variation ${index + 1} of ${count} was not produced: ` +
-        `${error instanceof Error ? error.message : String(error)}`;
+      // say plainly that the rest was not produced. `toolErrorText`, not
+      // `error.message`: a ZodError from parsing the server's answer carries its
+      // issues as a JSON array, and dumping that here is the same lie the
+      // dispatch-level refusal used to tell.
+      const reason = toolErrorText('generate_image', error, args).replace(/^Error:\s*/u, '');
+      partialNote = `Variation ${index + 1} of ${count} was not produced: ${reason}`;
       break;
     }
     const target = targetPath(

@@ -14,17 +14,23 @@ import { parseExternalValue } from '../toolErrorText';
 
 /** Owns the asynchronous `sdcpp/v1/img_gen` reference-conditioned job loop: submit, poll, and fetch. The synchronous endpoints do not provide equivalent reference conditioning. */
 
-/** Job contract observed on build 929. Unknown fields are tolerated, not assumed. */
+/**
+ * Job contract observed on build 929. Unknown fields are tolerated, not assumed.
+ * Every field the server may fill in is `.nullable()` as well as optional: this
+ * server writes `null` for the slots a job has not filled yet (`result` is the
+ * one that was measured, see below), and `exactOptional()` alone refuses null
+ * while accepting absence — which is how a healthy job read as a parse failure.
+ */
 export const jobSubmissionSchema = z.object({
-  id: z.string().exactOptional(),
-  poll_url: z.string().exactOptional(),
-  status: z.string().exactOptional(),
+  id: z.string().nullable().exactOptional(),
+  poll_url: z.string().nullable().exactOptional(),
+  status: z.string().nullable().exactOptional(),
 });
 
 export const jobStatusSchema = z.object({
-  status: z.string().exactOptional(),
+  status: z.string().nullable().exactOptional(),
   error: z.string().nullable().exactOptional(),
-  queue_position: z.number().exactOptional(),
+  queue_position: z.number().nullable().exactOptional(),
   // Measured 2026-12-14 against sd-server build 929 (`.forge/tmp/fix-b-pollcapture-1.log`):
   // every poll while the job is `queued` or `generating` carries `"result": null`, and only
   // the completed body carries the object. `exactOptional()` accepts the key being ABSENT,

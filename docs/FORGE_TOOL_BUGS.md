@@ -456,4 +456,9 @@ Entry shape (copy it, fill it, newest entry last):
   what)` in `src/tools/toolErrorText.ts` marks the error, and `toolErrorText` then names the answer that
   failed instead of the call. Pinned by `test/unit/ToolErrorText.test.ts`, which also proves an
   unmarked `ZodError` still reads as the argument refusal it is.
+  A post-fix review found one more place the same lie survived: `generate_image` with two requested
+  variations puts a later failure into a partial note built from `error.message`, which for a `ZodError`
+  is the raw issue array. That now goes through `toolErrorText` too, and the marker is pinned end to end
+  by `test/unit/SdcppJobPoll.test.ts` ("reports a malformed poll body as the server answer it is"), which
+  proves it survives the `withDescribedCause` wrapper every throw on that path gets.
 

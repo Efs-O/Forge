@@ -8,6 +8,7 @@ import {
   runSdcppImageJob,
   type SdcppImageJobRequest,
 } from '../../src/tools/imageGeneration/sdcppJobPoll';
+import { toolErrorText } from '../../src/tools/toolErrorText';
 
 /**
  * The async job path — the ONLY shape measured to condition a render on a
@@ -199,6 +200,26 @@ describe('the async reference-edit job (A15)', () => {
     const result = await runSdcppImageJob(request({ fetchImpl, pollIntervalMs: 5 }));
     expect(result.bytes).toEqual(PNG);
     expect(fetchImpl.calls).toHaveLength(3);
+  });
+
+  /**
+   * The marker has to survive the wrapper the job path puts around every throw
+   * (`withDescribedCause`). If it does not, the model gets zod's raw issue array
+   * — the same dump that used to be worded as a missing argument.
+   */
+  it('reports a malformed poll body as the server answer it is, not as a bad argument', async () => {
+    const fetchImpl = fetchFor({ polls: [{ status: 200, body: { id: 'job_1', status: 5 } }] });
+    let thrown: unknown;
+    try {
+      await runSdcppImageJob(request({ fetchImpl, pollIntervalMs: 5 }));
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    const text = toolErrorText('generate_image', thrown, { prompt: 'a fiddler' });
+    expect(text).toContain('the image server job-status response did not match the shape');
+    expect(text).toContain('not a problem with your arguments');
+    expect(text).not.toContain('is missing; the schema wants');
   });
 
   it('sends ref_images only when references were given', async () => {
