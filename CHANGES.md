@@ -1,5 +1,46 @@
 # Forge — Recent Changes
 
+## 0.17.277
+
+**Fixed.** A read-only search waiting on someone else's build lock (BL-099). A search whose
+quoted pattern named two heavy programs — `rg -n "vitest|tsc" src` — was classed as a
+build command: the shell splitter cut on the `|` inside the quotes, stripped the
+trailing quote and left `tsc` as a program that runs, so the search blocked behind
+whichever lane held the CI lock, for up to the 45-minute bound. The split is now
+quote-aware: `&&`, `||`, `|`, `;` and newline separate only outside quotes, a quoted
+space stays one word, an escaped operator is part of the word, and a Windows path
+separator is left alone, so `.\node_modules\.bin\vitest` still counts as `vitest`.
+
+**Fixed.** A stop check that called a red test suite green (BL-098). A turn that changed source
+could satisfy the test gate with `npx vitest run 2>&1 | tail -20` or
+`npm run ci > log; echo done`, because the shell tool records one exit code for the
+whole line — the last pipeline stage's, or the last `;` command's — so a failing suite
+read as a passing gate and the answer published with no nag. A gate now counts as
+evidence only when its own exit code is the one recorded: it must be the last segment,
+or every operator after it must be `&&`, which short-circuits and so proves the gate
+returned 0.
+
+**Fixed.** Printing to a named device leaving your default printer there (BL-100). Pointing Word
+at a device moves the Windows default printer too, and when Word kept its own printer
+the job was refused before anything printed — with the default left on the named device
+and nothing saying so; a document that would not open did the same. The default now
+comes back on every path. A failed restore must not swallow the print result, so it is
+silent by design, and every outcome line — `PRINTED` included — now says when the
+default may still be wrong and what to put back.
+
+**Fixed.** A CI lock that a dead run held for 45 minutes on macOS (BL-102). Both readers of the
+lock tell a recycled process id from a live one by comparing the recorded OS start time
+with the live one, and neither probe had a macOS branch: on a Mac the start time read as
+unknown, unknown meant "not recycled", and a background job waited the whole bound and
+refused while the in-window reader would have taken the lock over at once. Both now ask
+`ps -o lstart=`, the way the mesh identity code already does.
+
+**Fixed.** The CI-lock line on every heavy command (BL-101). Any heavy command (vitest, tsc,
+eslint, or `npm run test`, `lint`, `type-check` or `check:*`) opened its result with
+"waited 0 s for the CI lock." even when nobody held the lock, because the note keyed on
+a measured wait that any single file read could trip. It now appears only when a live
+holder was actually met, and never says 0 s. Shipped in 0.17.276.
+
 ## 0.17.276
 
 **Fixed.** Reading a PDF in the installed extension. The 0.17.275 fix got the PDF
