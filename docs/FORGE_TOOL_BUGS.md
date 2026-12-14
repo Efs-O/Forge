@@ -779,3 +779,27 @@ Entry shape (copy it, fill it, newest entry last):
   it is undefined.` vs after-log `READ sample.pdf OK 30 chars`. Still owed: a live read in the real
   host (the `isNodeJS` answer there is an inference from two measurements, not a direct read), and
   the large/scanned/encrypted fixtures beyond the two the gate covers.
+
+## Word print ignores a printer assignment it cannot bind, and the job goes to the default device
+
+- Seen: 2026-12-14, Forge 0.17.275, lane F chat `614c482d`, live print runs.
+- Tool: `office_open_print.py print <file> --printer "Microsoft Print to PDF" --output <file.pdf>`.
+- Did: `word.ActivePrinter = <device>` did not take — reading it back still returned the system
+  default (`Canon MB2700 series Printer on NE04:`), so `PrintOut(OutputFileName=…, PrintToFile=True)`
+  went through the Canon driver: the live run landed JobId 15 in the Canon queue and no PDF appeared
+  at `--output`. With no `--output` such a job silently prints to a physical printer the caller did
+  not name.
+- Should: verify Word took the printer before printing, and refuse with one line naming both devices
+  when it did not.
+- Workaround: none on this machine — print-to-file cannot target a non-default device through Word
+  COM here; the job goes to the default device or is refused.
+- Status: fixed 2026-12-14 in `f80a8423` — `print_word` reads `word.ActivePrinter` back after the
+  assignment, compares on the device name (`printer_name_of`), and raises `PrinterNotTaken` before any
+  `PrintOut`: one line, exit 1, no file written. Excel takes the printer as a `PrintOut` argument, so
+  there is nothing to read back (comment at `office_open_print.py:198`). Pinned by
+  `test/unit/OfficePrintSkill.test.ts` via the fake's `printer-ignored` mode. Measured live after the
+  fix: `REFUSED: Word reports its printer as 'Canon MB2700 series Printer on NE04:', asked for
+  'Microsoft Print to PDF on PORTPROMPT:' — the job would have gone to the wrong device; nothing was
+  printed and no file was written`, with the Windows default printer `Canon MB2700 series Printer`
+  before and after. Still open on this machine: whether print-to-file can work at all — Word 2007
+  refuses the PDF printer even with its full "Name on Port:" string.
