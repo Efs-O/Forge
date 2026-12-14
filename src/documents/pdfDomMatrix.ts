@@ -516,14 +516,43 @@ function acquireHold(): void {
     // `defineProperty`, not `set`: a host may well carry the name as a getter with
     // no setter (plain node's `navigator` does), and `Reflect.set` answers false
     // and changes nothing in that case.
-    Reflect.defineProperty(globalThis, name, {
-      value,
-      writable: true,
-      configurable: true,
-      enumerable: true,
-    });
+    //
+    // `defineProperty` answers false here too when the name exists as a
+    // **non-configurable** property — which is exactly the host shape the gate
+    // cannot reproduce, since it models the host as a configurable property holding
+    // `undefined`. Ignoring that answer would leave the read failing with the same
+    // F-19 error and no clue as to why, so it is refused by name instead. Nothing
+    // installed by this hold survives the throw: `restoreInstalls` puts the names
+    // already in back before the error leaves.
+    if (
+      !Reflect.defineProperty(globalThis, name, {
+        value,
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      })
+    ) {
+      restoreInstalls(record);
+      Reflect.deleteProperty(globalThis, HOLD);
+      throw new Error(
+        `could not supply the "${name}" global the host lacks: that name exists as a ` +
+          'property which cannot be redefined, so the PDF reader cannot be given it.',
+      );
+    }
     record.installedByForge.set(name, { value, previous });
   }
+}
+
+/** Return every global this hold installed to the descriptor that was there before
+ *  it, deleting the ones that did not exist. Used by the release at depth 0 and by
+ *  the failed install above, so a half-installed scope never escapes. */
+function restoreInstalls(hold: HoldRecord): void {
+  for (const [name, installed] of hold.installedByForge) {
+    if (Reflect.get(globalThis, name) !== installed.value) continue;
+    if (installed.previous) Reflect.defineProperty(globalThis, name, installed.previous);
+    else Reflect.deleteProperty(globalThis, name);
+  }
+  hold.installedByForge.clear();
 }
 
 /** Put the hold back. At depth 0 every global Forge set is returned to exactly the
@@ -537,11 +566,7 @@ function releaseHold(): void {
   if (!hold) return;
   hold.depth -= 1;
   if (hold.depth > 0) return;
-  for (const [name, installed] of hold.installedByForge) {
-    if (Reflect.get(globalThis, name) !== installed.value) continue;
-    if (installed.previous) Reflect.defineProperty(globalThis, name, installed.previous);
-    else Reflect.deleteProperty(globalThis, name);
-  }
+  restoreInstalls(hold);
   Reflect.deleteProperty(globalThis, HOLD);
 }
 
