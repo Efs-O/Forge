@@ -490,13 +490,14 @@ describe('ArchivedSessions', () => {
     expect(archive.read('agent-live')?.title_source).toBe('prompt');
   });
 
-  it('keeps the Telegram stamp through the save path, archive, rebuild and restore', () => {
+  it('keeps the Telegram stamp and the opener id through save, archive, rebuild and restore', () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-archived-'));
     const archive = new ArchivedSessions(root);
     const runtime = {
       id: 'phone-live',
       title: 'Lane: fix the beam',
       origin_channel: 'telegram',
+      opened_by: 'opener-chat',
       createdAt: 1,
       updatedAt: 2,
       messages: [],
@@ -508,15 +509,20 @@ describe('ArchivedSessions', () => {
       { withHistory: false },
     ).conversations[0];
     expect(saved?.origin_channel).toBe('telegram');
+    expect(saved?.opened_by).toBe('opener-chat');
     archive.put(saved!);
     expect(archive.list()[0]?.origin_channel).toBe('telegram');
-    // Restore: the row rebuilds the body, and the runtime reads the field back.
+    expect(archive.list()[0]?.opened_by).toBe('opener-chat');
+    // Restore: the row rebuilds the body, and the runtime reads the fields back.
     const restored = archive.read('phone-live');
     expect(restored?.origin_channel).toBe('telegram');
+    expect(restored?.opened_by).toBe('opener-chat');
     expect(persistedToRuntime(restored!).origin_channel).toBe('telegram');
-    // A missing index rebuilt from the bodies on disk keeps the stamp too.
+    expect(persistedToRuntime(restored!).opened_by).toBe('opener-chat');
+    // A missing index rebuilt from the bodies on disk keeps both stamps too.
     fs.rmSync(path.join(archive.directory, 'index.json'));
     expect(archive.list()[0]?.origin_channel).toBe('telegram');
+    expect(archive.list()[0]?.opened_by).toBe('opener-chat');
   });
 
   it('a rebuilt index carries the Telegram stamp across a quarantined one', () => {
@@ -533,7 +539,7 @@ describe('ArchivedSessions', () => {
     );
     const archive = new ArchivedSessions(storage, 'N:\\repo', logs);
     fs.mkdirSync(archive.directory, { recursive: true });
-    // A damaged index whose only good field on the surviving row is the stamp:
+    // A damaged index whose only good fields on the surviving row are the stamps:
     // a session log carries no such fact, so the carried row is the only copy.
     fs.writeFileSync(
       path.join(archive.directory, 'index.json'),
@@ -542,6 +548,7 @@ describe('ArchivedSessions', () => {
           id: 'phone',
           title: 'My own name',
           origin_channel: 'telegram',
+          opened_by: 'opener-chat',
           createdAt: 1,
           updatedAt: 2,
           messageCount: 1,
@@ -552,6 +559,7 @@ describe('ArchivedSessions', () => {
 
     expect(archive.list().map((row) => row.id)).toEqual(['phone']);
     expect(archive.list()[0]?.origin_channel).toBe('telegram');
+    expect(archive.list()[0]?.opened_by).toBe('opener-chat');
   });
 
   it('a rebuilt index keeps a name a person typed or the retitle job gave', () => {

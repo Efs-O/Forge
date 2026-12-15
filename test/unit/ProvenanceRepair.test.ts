@@ -470,6 +470,73 @@ describe('one-time provenance repair', () => {
     expect(source.split('repairMissingProvenance(').length - 1).toBe(1);
   });
 
+  it('stamps the opener id into a row whose body names the opener, and never a Telegram stamp', async () => {
+    const h = setup([
+      {
+        dir: 'archive',
+        body: savedBody('chat-opened', 'typed by hand', { opened_by: 'opener-chat' }),
+      },
+    ]);
+
+    const report = await h.run();
+
+    // The opener id needs no bus starter: the body already carries it, so only
+    // the row is fixed and the body bytes stay exactly as they were.
+    expect(report).toMatchObject({ bodiesStamped: 0, indexRowsStamped: 1, unknownStarter: 0 });
+    const body = readJson(path.join(h.archiveDir, 'chat-opened.json'));
+    expect(body['opened_by']).toBe('opener-chat');
+    expect(body['origin_agent']).toBeUndefined();
+    const rows = readJson(h.indexFile) as unknown as Array<Record<string, unknown>>;
+    const row = rows.find((entry) => entry['id'] === 'chat-opened');
+    expect(row?.['opened_by']).toBe('opener-chat');
+    // Never guesses a Telegram stamp: nothing on disk says the phone started it.
+    expect(row?.['origin_channel']).toBeUndefined();
+  });
+
+  it('runs once more where version 1 finished, then stamps the row once and no again', async () => {
+    const h = setup([
+      {
+        dir: 'archive',
+        body: savedBody('chat-opened', 'typed by hand', { opened_by: 'opener-chat' }),
+      },
+    ]);
+    // Version 1's flag says this workspace is done; version 2 has work it never did.
+    h.state['forge.provenanceRepair.v1'] = true;
+
+    const report = await h.run();
+
+    expect(report).toMatchObject({ indexRowsStamped: 1 });
+    expect(PROVENANCE_REPAIR_KEY).toBe('forge.provenanceRepair.v2');
+    expect(h.state[PROVENANCE_REPAIR_KEY]).toBe(true);
+
+    // A later start: the flag short-circuits. And even with it cleared, a row
+    // that already names its opener writes nothing again.
+    expect(await h.run()).toBeUndefined();
+    delete h.state[PROVENANCE_REPAIR_KEY];
+    const again = await h.run();
+    expect(again).toMatchObject({ bodiesStamped: 0, indexRowsStamped: 0 });
+  });
+
+  it('defers an opener stamp on a body another writer changed mid-pass', async () => {
+    const h = setup([
+      {
+        dir: 'archive',
+        body: savedBody('chat-opened-race', busPrompt('Claude', 'lane'), {
+          opened_by: 'opener-chat',
+        }),
+      },
+    ]);
+    writeSpy.conflictWith.add(path.join(h.archiveDir, 'chat-opened-race.json'));
+
+    const report = await h.run();
+
+    expect(report).toMatchObject({ bodiesStamped: 0, indexRowsStamped: 0, deferred: 1 });
+    const rows = readJson(h.indexFile) as unknown as Array<Record<string, unknown>>;
+    expect(rows.find((entry) => entry['id'] === 'chat-opened-race')?.['opened_by']).toBeUndefined();
+    // The body may still gain its stamp on the next start, so the flag stays unset.
+    expect(h.state[PROVENANCE_REPAIR_KEY]).toBeUndefined();
+  });
+
   describe('starterOf', () => {
     const msg = (content: string | null, over: Record<string, unknown> = {}) => ({
       role: 'user' as const,

@@ -144,6 +144,7 @@ export function buildSessionSyncMessage(
         title_source,
         origin_agent,
         origin_channel,
+        opened_by,
       }) => ({
         id,
         title,
@@ -156,6 +157,7 @@ export function buildSessionSyncMessage(
         ...(title_source ? { title_source } : {}),
         ...(origin_agent ? { origin_agent } : {}),
         ...(origin_channel ? { origin_channel } : {}),
+        ...(opened_by ? { opened_by } : {}),
       }),
     );
   return {

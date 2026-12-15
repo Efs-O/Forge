@@ -51,6 +51,8 @@ export interface ForgeConversationSummary {
   originAgent?: string;
   /** Who started this chat from a phone, when a Telegram create site did. Absent otherwise. */
   originChannel?: RemoteOriginChannel;
+  /** The conversation that opened this chat through `message_chat` `new_chat`. */
+  openedBy?: string;
   activeModel: string | null;
   archived: boolean;
   updatedAt: number;

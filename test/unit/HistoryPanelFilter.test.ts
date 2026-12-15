@@ -413,3 +413,37 @@ describe('a chat a Telegram conversation started', () => {
     expect(row.title).toBe('Claude: History panel redesign');
   });
 });
+
+describe('a chat another Forge chat opened', () => {
+  it('badges Forge and says who opened it in its tooltip', () => {
+    const row = chatRowView({ title: 'Badges lane: implement phase 2', opened_by: 'a47f7596' });
+    expect(row.badge.label).toBe('Forge');
+    expect(row.badge.agentClass).toBe('history-row-badge-forge');
+    expect(row.badge.tooltip).toBe('Opened by another Forge chat');
+    // The opener id is not a bus sender, so the title is shown exactly as stored.
+    expect(row.title).toBe('Badges lane: implement phase 2');
+  });
+
+  it('the agent that started the chat wins over the opener', () => {
+    const row = chatRowView({ title: 'Lane', origin_agent: 'claude', opened_by: 'opener-chat' });
+    expect(row.badge.label).toBe('Claude');
+    expect(row.badge.tooltip).toBeUndefined();
+  });
+
+  it('the opener beats the stored Telegram stamp and the live binding', () => {
+    const row = chatRowView({
+      title: 'Lane',
+      opened_by: 'opener-chat',
+      origin_channel: 'telegram',
+      bound_channel: 'telegram',
+    });
+    expect(row.badge.label).toBe('Forge');
+    expect(row.badge.tooltip).toBe('Opened by another Forge chat');
+  });
+
+  it('the opener beats the legacy title prefix, and keeps the title as written', () => {
+    const row = chatRowView({ title: 'Claude: Lane', opened_by: 'opener-chat' });
+    expect(row.badge.label).toBe('Forge');
+    expect(row.title).toBe('Claude: Lane');
+  });
+});

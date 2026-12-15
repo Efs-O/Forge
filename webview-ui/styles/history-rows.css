@@ -397,6 +397,16 @@
     currentColor
   );
 }
+/* A chat another Forge chat opened wears Forge's own colour — the green the
+   antigravity badge above avoids, because two answerers in one colour are
+   impossible to tell apart at a glance. */
+.history-row-badge-forge {
+  --badge-fg: color-mix(
+    in srgb,
+    var(--vscode-charts-green, #89d189) 75%,
+    currentColor
+  );
+}
 /* A chat bound to a phone conversation is not an agent chat, but it was not
    opened at this machine either, so it wears the same outlined shape in the
    remote accent. The badge answers "who is this chat answering", and a phone is

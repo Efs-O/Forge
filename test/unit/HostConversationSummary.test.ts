@@ -24,5 +24,12 @@ describe('the host-facing conversation summary', () => {
   it('says nothing about the starter for a chat a person opened here', () => {
     const summary = summarizeConversation(runtime(), true, 1_000);
     expect((summary as unknown as Record<string, unknown>)['originAgent']).toBeUndefined();
+    expect((summary as unknown as Record<string, unknown>)['openedBy']).toBeUndefined();
+  });
+
+  it('names the Forge chat that opened a lane chat, so `forge.sh who` can say it', () => {
+    expect(summarizeConversation(runtime({ opened_by: 'opener-chat' }), false, 0)).toMatchObject({
+      openedBy: 'opener-chat',
+    });
   });
 });

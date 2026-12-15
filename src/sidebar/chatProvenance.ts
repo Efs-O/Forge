@@ -35,6 +35,9 @@ export interface ChatProvenance {
   origin_agent?: string | undefined;
   /** Stored: a Telegram create site stamped the chat at creation, never changed. */
   origin_channel?: RemoteOriginChannel | undefined;
+  /** Stored: the conversation id that opened this chat through `message_chat`
+   *  `new_chat`. Only its presence badges the row; the id rides along as it was. */
+  opened_by?: string | undefined;
   /** Live: the remote binding this chat currently has. Not stored, and moved
    *  to another chat when `/new`, `/chat` or a hand-off rebinds. */
   bound_channel?: RemoteOriginChannel | undefined;
@@ -53,6 +56,21 @@ export function chatRowView(item: ChatProvenance): { title: string; badge: RowBa
       badge: known
         ? { label: known, kind: 'agent', agentClass: `history-row-badge-${known.toLowerCase()}` }
         : { label: name, kind: 'agent' },
+    };
+  }
+  // A chat another Forge chat opened (`message_chat` `new_chat`) reads Forge:
+  // the opener's title is not a bus sender, so `origin_agent` never names it,
+  // and without this the worker read `You`. The opener id is kept as it was;
+  // only its presence is read here.
+  if (item.opened_by) {
+    return {
+      title: item.title,
+      badge: {
+        label: 'Forge',
+        kind: 'agent',
+        agentClass: 'history-row-badge-forge',
+        tooltip: 'Opened by another Forge chat',
+      },
     };
   }
   // A chat a Telegram conversation started keeps its stamp for life: the badge

@@ -310,6 +310,32 @@ describe('buildSessionSyncMessage phone badge', () => {
     expect(msg.history.map((row) => row.origin_channel)).toEqual(['telegram']);
     expect(msg.archived.map((row) => row.origin_channel)).toEqual(['telegram']);
   });
+
+  it('carries the opener id on the tab, the closed chat and the archived row', () => {
+    // `message_chat` `new_chat` saves the opener on the body; the row producers
+    // must carry it to every place a badge is drawn, or a worker lane reads `You`.
+    const opened = (id: string): ConversationRuntime =>
+      ({
+        id,
+        title: id,
+        createdAt: 0,
+        updatedAt: 0,
+        opened_by: 'opener-chat',
+        messages: [],
+      }) as ConversationRuntime;
+    const session: SidebarRuntime = {
+      activeConversationId: 's',
+      conversations: [opened('s')],
+      history: [opened('h')],
+    };
+    const msg = buildSessionSyncMessage(session, new Set<string>(), {
+      sessionActiveMs: () => 0,
+      archived: [{ ...archivedRow('g'), opened_by: 'opener-chat' }],
+    });
+    expect(msg.tabs.map((row) => row.opened_by)).toEqual(['opener-chat']);
+    expect(msg.history.map((row) => row.opened_by)).toEqual(['opener-chat']);
+    expect(msg.archived.map((row) => row.opened_by)).toEqual(['opener-chat']);
+  });
 });
 
 describe('buildSessionSyncMessage stored panel size', () => {

@@ -887,6 +887,29 @@ describe('sessions panel — who started the chat', () => {
     // /chat is bound too, so the row says what is bound, not how it began.
     expect(badges[0]!.getAttribute('title')).toBe('Bound to a Telegram chat');
   });
+
+  it('badges a chat another Forge chat opened, in its own colour class', () => {
+    renderClosed(
+      {},
+      {
+        items: [
+          {
+            id: 'lane',
+            title: 'Badges lane: implement phase 2',
+            createdAt: 1,
+            updatedAt: 9,
+            opened_by: 'a47f7596',
+          },
+        ],
+      },
+    );
+    const badge = container.querySelector('#history-list .history-row-badge');
+    expect(badge?.textContent).toBe('Forge');
+    expect(badge?.className).toBe(
+      'history-row-badge history-row-badge-agent history-row-badge-forge',
+    );
+    expect(badge?.getAttribute('title')).toBe('Opened by another Forge chat');
+  });
 });
 
 describe('sessions panel — the size the host stored', () => {

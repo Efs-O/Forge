@@ -11,6 +11,13 @@
  * It reads the starter from the chat's opening message only, the same two sources the
  * live path uses, and never infers it from `agentLinks`: a chat the owner opened and
  * later used `ask_agent` from carries a link too, and that is not who opened it.
+ *
+ * Version 2 (`forge.provenanceRepair.v2`, plan `CHAT_STARTER_BADGES_PLAN.md`) also
+ * stamps the opener id `message_chat` `new_chat` saves on the body (`opened_by`) into
+ * archive rows whose older schema dropped it. The versioned key makes the pass run once
+ * more on workspaces where version 1 already set its flag. It never writes
+ * `origin_channel`: a Telegram stamp is unreadable from an old body, so nothing guesses
+ * one (see the plan's "Facts checked").
  */
 
 import * as fs from 'fs/promises';
@@ -36,7 +43,7 @@ import type { SlimPersistMessage } from './slimPersist';
 const log = getLogger();
 
 /** Set once the pass has run for this workspace, so 800 saved bodies are not reread on every start. */
-export const PROVENANCE_REPAIR_KEY = 'forge.provenanceRepair.v1';
+export const PROVENANCE_REPAIR_KEY = 'forge.provenanceRepair.v2';
 
 /** The part of `vscode.Memento` this pass needs, so a test can hand it a plain object. */
 interface RepairStateStore {
@@ -86,10 +93,13 @@ export interface ProvenanceRepairReport {
   loadedStamps: ProvenanceStamp[];
 }
 
-/** One body's patch, keyed by conversation id, so the index is written once at the end. */
+/** One body's patch, keyed by conversation id, so the index is written once at the end.
+ *  Every field is optional: a body with no readable starter still carries its opener id,
+ *  and a patch may then have `opened_by` alone. */
 interface BodyPatch {
-  origin_agent: string;
-  title_source: TitleSource;
+  origin_agent?: string;
+  title_source?: TitleSource;
+  opened_by?: string;
 }
 
 function detailOf(error: unknown): string {
@@ -189,18 +199,27 @@ async function stampBodies(
     // the bodies and then failed on the index write, the rows are all that is left to
     // fix, and skipping these would leave them reading `You` on every later start.
     const kind = body.origin_agent ?? starterOf(body.messages);
+    const opener = body.opened_by;
     if (kind === undefined) {
-      report.unknownStarter += 1;
+      // No bus starter can be read, but the body may still name the conversation that
+      // opened it. That id rides to the row alone — the body already carries it, so no
+      // body write happens for a chat with no starter.
+      if (opener === undefined) {
+        report.unknownStarter += 1;
+        continue;
+      }
+      patches.set(body.id, { opened_by: opener });
       continue;
     }
     if (body.origin_agent) report.alreadyStamped += 1;
+    const openerPatch = opener === undefined ? {} : { opened_by: opener };
     // `prompt` is what the live naming path records for a chat named from its first
     // prompt; without it the daily retitle job offers this chat up again forever. A row
     // that already names its source wins, so body and row cannot disagree about a name
     // the retitle job chose — a later restore and re-archive rebuilds the row from the body.
     const titleSource: TitleSource = body.title_source ?? rowTitleSource.get(body.id) ?? 'prompt';
     if (body.origin_agent) {
-      patches.set(body.id, { origin_agent: kind, title_source: titleSource });
+      patches.set(body.id, { origin_agent: kind, title_source: titleSource, ...openerPatch });
       continue;
     }
     const next: ConversationPersisted = {
@@ -222,15 +241,32 @@ async function stampBodies(
       continue;
     }
     report.bodiesStamped += 1;
-    const patch: BodyPatch = { origin_agent: kind, title_source: titleSource };
+    const patch: BodyPatch = { origin_agent: kind, title_source: titleSource, ...openerPatch };
     patches.set(body.id, patch);
-    stamps.push({ id: body.id, ...patch });
+    stamps.push({ id: body.id, origin_agent: kind, title_source: titleSource });
   }
   return stamps;
 }
 
+/** What a patch still has to give a row: a starter name the row lacks, the opener id
+ *  the row lacks (version 2), and the name source, which only lands beside a freshly
+ *  stamped starter so a retitle job's own choice is never overwritten. */
+function fieldsPatchNeeds(
+  row: ArchivedSessionMeta,
+  patch: BodyPatch,
+): Partial<ArchivedSessionMeta> {
+  const carried: Partial<ArchivedSessionMeta> = {};
+  if (patch.origin_agent !== undefined && !row.origin_agent)
+    carried.origin_agent = patch.origin_agent;
+  if (patch.opened_by !== undefined && !row.opened_by) carried.opened_by = patch.opened_by;
+  if (carried.origin_agent !== undefined && patch.title_source !== undefined && !row.title_source)
+    carried.title_source = patch.title_source;
+  return carried;
+}
+
 /** Apply the collected patches to the archive index in one write, so the panel row and the
- *  body agree the moment the pass ends. A row that already names its starter is left alone. */
+ *  body agree the moment the pass ends. A field a row already names is left alone; a row
+ *  missing only the opener id still gains it. */
 async function stampIndex(
   overflow: ProvenanceRepairDeps['overflow'],
   patches: ReadonlyMap<string, BodyPatch>,
@@ -240,13 +276,11 @@ async function stampIndex(
   let stamped = 0;
   const rows: ArchivedSessionMeta[] = overflow.list().map((row) => {
     const patch = patches.get(row.id);
-    if (!patch || row.origin_agent) return row;
+    if (!patch) return row;
+    const carried = fieldsPatchNeeds(row, patch);
+    if (Object.keys(carried).length === 0) return row;
     stamped += 1;
-    return {
-      ...row,
-      origin_agent: patch.origin_agent,
-      ...(row.title_source ? {} : { title_source: patch.title_source }),
-    };
+    return { ...row, ...carried };
   });
   if (stamped === 0) return;
   await overflow.writeIndexRows(rows);

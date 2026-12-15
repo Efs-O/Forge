@@ -31,6 +31,10 @@ const indexRowSchema = z.object({
   // stamped once by a Telegram create site. Optional, so rows written before
   // it (and rows rebuilt from session logs, which carry no such fact) still parse.
   origin_channel: z.literal('telegram').optional(),
+  // The conversation id that opened this chat through `message_chat`
+  // `new_chat` (the body's `opened_by`). Optional: rows written before it,
+  // and rows rebuilt from session logs, which carry no such fact, still parse.
+  opened_by: z.string().min(1).optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
   messageCount: z.number(),
@@ -146,6 +150,7 @@ export class ArchivedSessions {
         ...(orphan.title_source ? { title_source: orphan.title_source } : {}),
         ...(orphan.origin_agent ? { origin_agent: orphan.origin_agent } : {}),
         ...(orphan.origin_channel ? { origin_channel: orphan.origin_channel } : {}),
+        ...(orphan.opened_by ? { opened_by: orphan.opened_by } : {}),
         source: 'body',
       });
       changed = true;
@@ -217,6 +222,7 @@ export class ArchivedSessions {
       ...(conversation.title_source ? { title_source: conversation.title_source } : {}),
       ...(conversation.origin_agent ? { origin_agent: conversation.origin_agent } : {}),
       ...(conversation.origin_channel ? { origin_channel: conversation.origin_channel } : {}),
+      ...(conversation.opened_by ? { opened_by: conversation.opened_by } : {}),
       source: 'body',
     });
     writeFileAtomicSync(this.indexPath, JSON.stringify(rows));
@@ -454,6 +460,7 @@ export class ArchivedSessions {
       ...(meta.title_source ? { title_source: meta.title_source } : {}),
       ...(meta.origin_agent ? { origin_agent: meta.origin_agent } : {}),
       ...(meta.origin_channel ? { origin_channel: meta.origin_channel } : {}),
+      ...(meta.opened_by ? { opened_by: meta.opened_by } : {}),
       ...(meta.agentLinks ? { agentLinks: meta.agentLinks } : {}),
     };
   }
@@ -487,15 +494,17 @@ function detailOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** What a row carried across an index rebuild keeps: who named it, who started it, and its
- *  agent links. Pulled out of `backfill` because the same three choices, once per field,
- *  put that method over the complexity the repo's lint allows. */
+/** What a row carried across an index rebuild keeps: who named it, who started it (a bus
+ *  sender or a Telegram create site), who opened it, and its agent links. Pulled out of
+ *  `backfill` because the same choices, once per field, put that method over the
+ *  complexity the repo's lint allows. */
 function carriedFields(kept: ArchivedSessionMeta | undefined): Partial<ArchivedSessionMeta> {
   if (!kept) return {};
   return {
     ...(kept.title_source ? { title_source: kept.title_source } : {}),
     ...(kept.origin_agent ? { origin_agent: kept.origin_agent } : {}),
     ...(kept.origin_channel ? { origin_channel: kept.origin_channel } : {}),
+    ...(kept.opened_by ? { opened_by: kept.opened_by } : {}),
     ...(kept.agentLinks ? { agentLinks: kept.agentLinks } : {}),
   };
 }
@@ -517,7 +526,8 @@ function carryableRows(json: unknown): ArchivedSessionMeta[] {
       row.success &&
       (row.data.title_source !== undefined ||
         row.data.origin_agent !== undefined ||
-        row.data.origin_channel !== undefined)
+        row.data.origin_channel !== undefined ||
+        row.data.opened_by !== undefined)
     ) {
       kept.push(row.data);
     }
@@ -545,6 +555,7 @@ function mergeIndexProvenance(
     if (!row.origin_agent && stored.origin_agent) carried.origin_agent = stored.origin_agent;
     if (!row.origin_channel && stored.origin_channel)
       carried.origin_channel = stored.origin_channel;
+    if (!row.opened_by && stored.opened_by) carried.opened_by = stored.opened_by;
     if (!row.title_source && stored.title_source) carried.title_source = stored.title_source;
     return Object.keys(carried).length === 0 ? row : { ...row, ...carried };
   });

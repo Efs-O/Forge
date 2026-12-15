@@ -36,6 +36,8 @@ export interface SessionTabMeta {
   origin_agent?: string;
   /** Who started it from a phone: stored at creation by a Telegram create site, never changed. */
   origin_channel?: RemoteOriginChannel;
+  /** The conversation id that opened this chat through `message_chat` `new_chat`. */
+  opened_by?: string;
   /** Whether the chat has Clanker armed; session sync restores the prompt-box colour. */
   clanker?: boolean;
   /**
@@ -68,6 +70,8 @@ export interface SessionHistoryMeta {
   origin_agent?: string;
   /** Who started it from a phone; see `SessionTabMeta`. */
   origin_channel?: RemoteOriginChannel;
+  /** Who opened it through `message_chat` `new_chat`; see `SessionTabMeta`. */
+  opened_by?: string;
   /** The remote chat this closed chat is bound to; see `SessionTabMeta`. */
   bound_channel?: RemoteOriginChannel;
 }
