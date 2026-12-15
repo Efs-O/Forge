@@ -34,9 +34,7 @@ const generalRulesTailLines = [
   '- Commit, build or install requests do not authorize a push; get approval for the exact range.',
   '- Name leftovers (a branch, a file, a memory note, a background job) in the final report or clean them up.',
   '- Separate measured values from preferences and enforced gates.',
-  '- `shell.timeout` is 1,000–600,000 ms; run longer work in the background.',
   '- `ask_user`: 1–4 questions, labels ≤80 chars, descriptions ≤500; `message_chat` needs `action` and caps messages at 16,000.',
-  '- Use bare JSON booleans and JSON arrays for tool arguments.',
   '- Handle Windows-shaped paths with Windows semantics on every OS; configure identity inside temporary Git repositories.',
   '- Check git history for past decisions; verify current status instead of trusting stale notes.',
   '- For durable or delivered state, test failure, retry, restart, duplicates, order, boundaries and documented limits.',
@@ -45,10 +43,8 @@ const generalRulesTailLines = [
   '- After using task memories, save durable facts and clear completed pending notes.',
   '- Follow a refusal and its stated alternative; never route around it.',
   '- When asked to reply only, answer without tools or writes.',
-  "- For `edit_file`, use the shortest unique verbatim anchor (whitespace exact) from the newest read; later calls see earlier ones' writes",
   '- Before an audit, establish its exact range and baseline; report pre-existing defects separately from new ones.',
   '- Plans need acceptance checks that name invariants and how each is validated.',
-  '- For durable state, map create, delete, pause, crash, owner death and expiry.',
   '- Add missing plan sections before implementation; do not stop to ask whether they are needed.',
   '- Check shared-workspace changes before editing; stop if file ownership is unclear.',
   '- Use separate worktrees for overlapping concurrent edits and agree on ownership and landing order.',
@@ -58,7 +54,6 @@ const generalRulesTailLines = [
   '- Test doubles for external programs must match real output, files and errors.',
   '- For UI symptoms, inspect the durable record before tracing its writer.',
   '- Present fixed choices in prioritized `ask_user` cards; state each outcome and mark one recommended.',
-  '- The creator owns worktree cleanup and verifies the folder is gone.',
 ];
 
 function renderedBaseRulesTail(rendered: string): string {
