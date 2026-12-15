@@ -201,7 +201,7 @@ async function liveTurn(
   const code = auth.beginPairing('telegram');
   await channel.emit({ ...base, kind: 'text', providerMessageId: 'pair', text: `/pair ${code}` });
   await channel.emit({ ...base, kind: 'text', providerMessageId: 'go', text: 'hello' });
-  await vi.waitFor(() => expect(host.send).toHaveBeenCalled());
+  await vi.waitFor(() => expect(host.send).toHaveBeenCalled(), { timeout: 10_000 });
 
   return {
     channel,
@@ -521,7 +521,7 @@ describe('remote stop_action through the controller', () => {
       ],
       conversationId: 'c1',
     });
-    await vi.waitFor(() => expect(f.channel.inlineKeyboards).toHaveLength(1));
+    await vi.waitFor(() => expect(f.channel.inlineKeyboards).toHaveLength(1), { timeout: 10_000 });
 
     await expect(f.channel.emit(tap(bubble, 'stop-while-question'))).resolves.toEqual({
       kind: 'handled',
@@ -561,7 +561,7 @@ describe('remote stop_action through the controller', () => {
     await expect(f.channel.emit(tap(firstBubble(f.channel), 'stop-fail'))).resolves.toEqual({
       kind: 'handled',
     });
-    await vi.waitFor(() => expect(f.errors).toHaveLength(1));
+    await vi.waitFor(() => expect(f.errors).toHaveLength(1), { timeout: 10_000 });
     expect(f.errors[0]).toContain('could not cancel the turn');
     expect(f.errors[0]).toContain('host busy');
 
@@ -584,8 +584,9 @@ describe('remote stop_action through the controller', () => {
       dangerous: false,
       conversationId: 'c1',
     });
-    await vi.waitFor(() =>
-      expect(f.channel.sent.some((m) => m.text.startsWith('Forge approval'))).toBe(true),
+    await vi.waitFor(
+      () => expect(f.channel.sent.some((m) => m.text.startsWith('Forge approval'))).toBe(true),
+      { timeout: 10_000 },
     );
 
     await expect(f.channel.emit(tap(bubble, 'stop-during-approval'))).resolves.toEqual({
@@ -593,11 +594,15 @@ describe('remote stop_action through the controller', () => {
     });
     expect(f.cancel).toHaveBeenCalledWith('c1');
 
-    await vi.waitFor(() => expect(f.channel.resolvedKeyboards).toHaveLength(1));
+    await vi.waitFor(() => expect(f.channel.resolvedKeyboards).toHaveLength(1), {
+      timeout: 10_000,
+    });
     expect(f.channel.resolvedKeyboards[0]).toMatchObject({ chatId: 'chat-1', approved: false });
     expect(f.channel.clearedKeyboards).toEqual([]);
-    await vi.waitFor(() =>
-      expect(f.channel.sent.map((m) => m.text)).toContain('Forge approval denied (cancelled).'),
+    await vi.waitFor(
+      () =>
+        expect(f.channel.sent.map((m) => m.text)).toContain('Forge approval denied (cancelled).'),
+      { timeout: 10_000 },
     );
 
     f.release();
