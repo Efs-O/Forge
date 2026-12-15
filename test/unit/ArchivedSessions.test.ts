@@ -490,6 +490,70 @@ describe('ArchivedSessions', () => {
     expect(archive.read('agent-live')?.title_source).toBe('prompt');
   });
 
+  it('keeps the Telegram stamp through the save path, archive, rebuild and restore', () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-archived-'));
+    const archive = new ArchivedSessions(root);
+    const runtime = {
+      id: 'phone-live',
+      title: 'Lane: fix the beam',
+      origin_channel: 'telegram',
+      createdAt: 1,
+      updatedAt: 2,
+      messages: [],
+    } as unknown as ConversationRuntime;
+    // The ledger row: a field added to the body without the archive carry must
+    // fail here, at every round trip the badge depends on.
+    const saved = runtimeToPersisted(
+      { activeConversationId: runtime.id, conversations: [runtime], history: [] },
+      { withHistory: false },
+    ).conversations[0];
+    expect(saved?.origin_channel).toBe('telegram');
+    archive.put(saved!);
+    expect(archive.list()[0]?.origin_channel).toBe('telegram');
+    // Restore: the row rebuilds the body, and the runtime reads the field back.
+    const restored = archive.read('phone-live');
+    expect(restored?.origin_channel).toBe('telegram');
+    expect(persistedToRuntime(restored!).origin_channel).toBe('telegram');
+    // A missing index rebuilt from the bodies on disk keeps the stamp too.
+    fs.rmSync(path.join(archive.directory, 'index.json'));
+    expect(archive.list()[0]?.origin_channel).toBe('telegram');
+  });
+
+  it('a rebuilt index carries the Telegram stamp across a quarantined one', () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-archived-'));
+    const logs = path.join(root, 'logs');
+    const storage = path.join(root, 'storage');
+    fs.mkdirSync(logs, { recursive: true });
+    fs.writeFileSync(
+      path.join(logs, 'phone.jsonl'),
+      [
+        JSON.stringify({ type: 'session_start', timestamp_ms: 1, workspace_path: 'N:\\repo' }),
+        JSON.stringify({ role: 'user', content: 'fix the beam please', timestamp_ms: 2 }),
+      ].join('\n'),
+    );
+    const archive = new ArchivedSessions(storage, 'N:\\repo', logs);
+    fs.mkdirSync(archive.directory, { recursive: true });
+    // A damaged index whose only good field on the surviving row is the stamp:
+    // a session log carries no such fact, so the carried row is the only copy.
+    fs.writeFileSync(
+      path.join(archive.directory, 'index.json'),
+      JSON.stringify([
+        {
+          id: 'phone',
+          title: 'My own name',
+          origin_channel: 'telegram',
+          createdAt: 1,
+          updatedAt: 2,
+          messageCount: 1,
+        },
+        { id: 'broken', title: null, createdAt: 1, updatedAt: 2, messageCount: 1 },
+      ]),
+    );
+
+    expect(archive.list().map((row) => row.id)).toEqual(['phone']);
+    expect(archive.list()[0]?.origin_channel).toBe('telegram');
+  });
+
   it('a rebuilt index keeps a name a person typed or the retitle job gave', () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-archived-'));
     const logs = path.join(root, 'logs');

@@ -372,7 +372,12 @@ async function handleNewCommand(
   // because `/new` reads as "make me a new one" and never joined anything.
   const argument = operands[0];
   if (argument) return switchWorkspaceCommand(argument, event, context, operands[1]);
-  const conv = await context.host.createConversation({ activate: false });
+  const conv = await context.host.createConversation({
+    activate: false,
+    // `/new` from a Telegram chat is one of the three create sites that stamp
+    // how the chat began: the badge outlives this binding.
+    ...(event.channel === 'telegram' ? { originChannel: 'telegram' } : {}),
+  });
   await context.store.setBinding({
     channel: event.channel,
     chatId: event.chatId,

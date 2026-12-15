@@ -19,6 +19,7 @@ import type { AgentProgressEvent } from './turn/AgentProgress';
 import type { BackendProcess } from '../system/SystemReport';
 import { recentExchanges, type ForgeExchange } from './conversation/sessionProjections';
 import type { AgentLink, AgentSender, AgentKind } from '../agentMesh/links/chatAgentLinks';
+import type { RemoteOriginChannel } from '../remote/remoteInboundSchema';
 import type {
   InboundAgentSelection,
   InboundAgentTarget,
@@ -48,6 +49,8 @@ export interface ForgeConversationSummary {
   titleSource?: TitleSource;
   /** Who started this chat — a CLI agent's name. Absent when a person opened it here. */
   originAgent?: string;
+  /** Who started this chat from a phone, when a Telegram create site did. Absent otherwise. */
+  originChannel?: RemoteOriginChannel;
   activeModel: string | null;
   archived: boolean;
   updatedAt: number;
@@ -130,6 +133,9 @@ export class SidebarHostFacade implements ForgeHostFacade {
     options: {
       activate?: boolean;
       openedBy?: string;
+      /** `telegram` only, from the three Telegram create sites: the stamp the
+       *  chat keeps for life. A resumed chat or a `/chat` pick passes none. */
+      originChannel?: RemoteOriginChannel | undefined;
       clanker?: false;
       workFolder?: string;
     } = { activate: false },
@@ -137,6 +143,7 @@ export class SidebarHostFacade implements ForgeHostFacade {
     const conv = this.deps.createConversation({
       activate: options.activate ?? false,
       ...(options.openedBy ? { openedBy: options.openedBy } : {}),
+      ...(options.originChannel ? { originChannel: options.originChannel } : {}),
       ...(options.clanker === false ? { clanker: false } : {}),
       ...(options.workFolder ? { workFolder: options.workFolder } : {}),
     });

@@ -184,6 +184,7 @@ export function persistedToRuntime(p: ConversationPersisted): ConversationRuntim
     // prompt, so nothing ever re-derived it (owner, 2026-12-12).
     ...(p.title_source !== undefined ? { title_source: p.title_source } : {}),
     ...(p.origin_agent !== undefined ? { origin_agent: p.origin_agent } : {}),
+    ...(p.origin_channel !== undefined ? { origin_channel: p.origin_channel } : {}),
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
     ...persistedRetentionState(p),
@@ -249,8 +250,9 @@ function conversationToPersisted(c: ConversationRuntime): ConversationPersisted 
   return {
     id: c.id,
     title: c.title,
-    // Who started the chat, when a bus prompt did.
+    // Who started the chat, when a bus prompt did or a Telegram create site did.
     ...(c.origin_agent !== undefined ? { origin_agent: c.origin_agent } : {}),
+    ...(c.origin_channel !== undefined ? { origin_channel: c.origin_channel } : {}),
     // Who named it. Never written here before, so the field existed in the schema and
     // in the index, and no saved body ever carried it: every recent-history chat was
     // offered to the daily retitle job, whatever had named it.

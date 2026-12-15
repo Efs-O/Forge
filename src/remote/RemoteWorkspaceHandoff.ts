@@ -121,7 +121,14 @@ export async function resumeWorkspaceHandoffs(
     const resumed = await resumeNewestConversation(host);
     let conversation: Awaited<ReturnType<HostConversations['createConversation']>>;
     try {
-      conversation = resumed ?? (await host.createConversation({ activate: false }));
+      // The hand-off create site stamps a Telegram arrival's start; the resume
+      // path above reuses an existing chat and must not stamp it.
+      conversation =
+        resumed ??
+        (await host.createConversation({
+          activate: false,
+          ...(handoff.channel === 'telegram' ? { originChannel: 'telegram' } : {}),
+        }));
     } catch (err) {
       // Nothing has landed yet, so this is still a claim: made and completed in
       // one write, without a binding, so the source window does not undo a

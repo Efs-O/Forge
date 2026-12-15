@@ -79,7 +79,12 @@ export async function admitRemotePrompt(
     return { kind: 'rejected', reason: boundWorkspaceRefusal(deps.options, binding.workspaceId) };
   }
   if (!binding) {
-    const conversation = await deps.host.createConversation({ activate: false });
+    // The first message with no binding opens the chat: a Telegram one stamps
+    // how the chat began, so the badge outlives this binding.
+    const conversation = await deps.host.createConversation({
+      activate: false,
+      ...(event.channel === 'telegram' ? { originChannel: 'telegram' } : {}),
+    });
     binding = {
       channel: event.channel,
       chatId: event.chatId,

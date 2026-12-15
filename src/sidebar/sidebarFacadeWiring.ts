@@ -80,6 +80,10 @@ function buildConversationMethods(
         bridgeSurface()?.inherit(options.openedBy, conversation.id);
         conversation.opened_by = options.openedBy;
       }
+      // The Telegram stamp the create site asked for: stored on the chat once,
+      // never changed, so the badge outlives the binding and the reload.
+      if (conversation && options.originChannel)
+        conversation.origin_channel = options.originChannel;
       const armed = armNewChatClanker(
         conversation,
         {
@@ -97,7 +101,7 @@ function buildConversationMethods(
           showConversationNotice: deps.postConversationNotice,
         },
       );
-      if (conversation && (options.openedBy || armed)) {
+      if (conversation && (options.openedBy || options.originChannel || armed)) {
         deps.persistSession();
         deps.postSessionSync();
       }

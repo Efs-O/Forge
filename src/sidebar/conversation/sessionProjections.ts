@@ -312,6 +312,7 @@ export function tabMetasFromSession(
       ...(messaged?.length ? { messagedChats: messaged } : {}),
       ...(c.title_source !== undefined ? { title_source: c.title_source } : {}),
       ...(c.origin_agent !== undefined ? { origin_agent: c.origin_agent } : {}),
+      ...(c.origin_channel !== undefined ? { origin_channel: c.origin_channel } : {}),
       clanker: c.clanker === true,
       active_time_ms: getActiveTimeMs?.(c) ?? c.active_time_ms ?? 0,
       ...(streamingIds?.has(c.id) ? { streaming: true } : {}),
@@ -337,6 +338,7 @@ export function historyMetasFromSession(session: SidebarRuntime): SessionHistory
         ...(c.active_model !== undefined ? { active_model: c.active_model } : {}),
         ...(c.title_source !== undefined ? { title_source: c.title_source } : {}),
         ...(c.origin_agent !== undefined ? { origin_agent: c.origin_agent } : {}),
+        ...(c.origin_channel !== undefined ? { origin_channel: c.origin_channel } : {}),
         active_time_ms: c.active_time_ms ?? 0,
       };
     });

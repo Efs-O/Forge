@@ -8,8 +8,9 @@ export type { ChatAttachmentRef };
 // Re-exported rather than moved out of reach, the way `conversationMessages.ts`
 // and `jobPanelMessages.ts` are: the bridge stays the single import for every
 // message shape, and the declarations live where the row's own fields do. Both
-// rows carry `title_source` and `origin_agent`, because a panel row cannot tell
-// an agent's brief from a person's sentence without them.
+// rows carry `title_source`, `origin_agent`, the stored `origin_channel` and the
+// live `bound_channel`, because a panel row cannot tell an agent's brief or a
+// phone's start from a person's sentence without them.
 export type { SessionTabMeta, SessionHistoryMeta } from './conversation/sessionMetaMessages';
 import type { SessionTabMeta, SessionHistoryMeta } from './conversation/sessionMetaMessages';
 export type { SessionSearchQueryMsg } from './conversation/sessionSearchMessages';

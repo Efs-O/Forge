@@ -152,6 +152,7 @@ describe('open conversation signature', () => {
       },
     ],
     ['opened_by', (value) => (value.opened_by = 'opener-chat')],
+    ['origin_channel', (value) => (value.origin_channel = 'telegram')],
     ['workFolder', (value) => (value.workFolder = 'worktree')],
     ['active_model', (value) => (value.active_model = 'local-model')],
     ['cli_sessions', (value) => (value.cli_sessions = { codex: 'session-1' })],

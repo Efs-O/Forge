@@ -27,6 +27,7 @@ import { isJsonObject } from '../../util/jsonInput';
 import type { QuestionAnswerRecord } from '../../util/questionAnswers';
 import { getLogger } from '../../util/logger';
 import type { TitleSource } from '../../chat/conversationTitle';
+import type { RemoteOriginChannel } from '../../remote/remoteInboundSchema';
 
 /** Max open tabs — bounds workspaceState size and UI. */
 export const MAX_CONVERSATIONS = 12;
@@ -157,6 +158,11 @@ export const conversationPersistedBaseSchema = z.object({
   // Who started the chat, when a bus prompt did — the sender name as the bus
   // wrote it. Optional: every record written before it must still parse.
   origin_agent: z.string().min(1).max(64).optional(),
+  // Who started the chat from a phone: `RemoteOriginChannel` in
+  // `remoteInboundSchema.ts`. Stamped once by a Telegram create site and never
+  // changed, so it outlives the binding. Optional: every record written before
+  // it must still parse.
+  origin_channel: z.literal('telegram').optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
   /** Last user-facing conversation activity; independent of history ordering. */
@@ -278,6 +284,14 @@ export interface ConversationRuntime {
    * panel renders it as a badge; it is never pasted into the title.
    */
   origin_agent?: string;
+  /**
+   * A chat a Telegram conversation started, stamped once at creation by the
+   * three Telegram create sites and never changed after. Provenance like
+   * `origin_agent`: it survives a reload and the binding moving to another
+   * chat, because who started the chat does not change when what answers it
+   * does. The panel badges it "Started from Telegram".
+   */
+  origin_channel?: RemoteOriginChannel;
   createdAt: number;
   updatedAt: number;
   /** Inactivity clock; tool rounds, title edits and redraws do not change it. */

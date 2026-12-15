@@ -33,7 +33,11 @@ export interface ChatProvenance {
   title: string;
   title_source?: TitleSource | undefined;
   origin_agent?: string | undefined;
-  origin_channel?: RemoteOriginChannel;
+  /** Stored: a Telegram create site stamped the chat at creation, never changed. */
+  origin_channel?: RemoteOriginChannel | undefined;
+  /** Live: the remote binding this chat currently has. Not stored, and moved
+   *  to another chat when `/new`, `/chat` or a hand-off rebinds. */
+  bound_channel?: RemoteOriginChannel | undefined;
 }
 
 /** A chat's title and label: the prefix an old bus chat was named with is not part of its name. */
@@ -49,6 +53,22 @@ export function chatRowView(item: ChatProvenance): { title: string; badge: RowBa
       badge: known
         ? { label: known, kind: 'agent', agentClass: `history-row-badge-${known.toLowerCase()}` }
         : { label: name, kind: 'agent' },
+    };
+  }
+  // A chat a Telegram conversation started keeps its stamp for life: the badge
+  // says how it began, so it still reads Telegram after the binding has moved
+  // to another chat or the chat was archived. Above the legacy prefix on
+  // purpose: a stamped row cannot predate `title_source`, so no existing row
+  // changes badge here.
+  if (item.origin_channel === 'telegram') {
+    return {
+      title: item.title,
+      badge: {
+        label: 'Telegram',
+        kind: 'agent',
+        agentClass: 'history-row-badge-telegram',
+        tooltip: 'Started from Telegram',
+      },
     };
   }
   const match = AGENT_TITLE_PREFIX.exec(item.title);
@@ -70,14 +90,14 @@ export function chatRowView(item: ChatProvenance): { title: string; badge: RowBa
   }
   // A chat bound to a phone conversation is not `You` — nobody at this machine
   // opened it — and it is not an agent chat either, so it names the channel
-  // rather than a model. The tooltip says what the badge actually means: a row
-  // a person picked with `/chat` is bound too, so the badge may not claim the
-  // phone started it. Telegram is the only channel that can badge, and a
-  // binding an older build wrote for a retired transport is gone before this
-  // is asked, so such a row reads `You`. An unknown channel (`fake` is the
-  // test transport's) falls through for the same reason: nothing here proves
-  // otherwise.
-  if (item.origin_channel === 'telegram') {
+  // rather than a model. The tooltip says what the badge actually means: the
+  // binding is live state, so a row a person picked with `/chat` is bound too,
+  // and the badge may not claim the phone started it. Telegram is the only
+  // channel that can badge, and a binding an older build wrote for a retired
+  // transport is gone before this is asked, so such a row reads `You`. An
+  // unknown channel (`fake` is the test transport's) falls through for the same
+  // reason: nothing here proves otherwise.
+  if (item.bound_channel === 'telegram') {
     return {
       title: item.title,
       badge: {
@@ -93,18 +113,20 @@ export function chatRowView(item: ChatProvenance): { title: string; badge: RowBa
 
 /**
  * The rows that came in from a phone: the channel the remote store binds to a
- * conversation id, stamped onto the row that panel is about to draw. The
- * caller's reader may name any channel (`fake` is the test transport's); a
- * channel outside `RemoteOriginChannel` leaves its row exactly as it was, since
- * a badge that says the wrong thing is worse than a badge that is missing.
+ * conversation id, stamped onto the row that panel is about to draw as
+ * `bound_channel` — live state, apart from the stored `origin_channel` a
+ * Telegram create site wrote. The caller's reader may name any channel (`fake`
+ * is the test transport's); a channel outside `RemoteOriginChannel` leaves its
+ * row exactly as it was, since a badge that says the wrong thing is worse than
+ * a badge that is missing.
  */
 export function withOriginChannel<T extends { id: string }>(
   rows: T[],
   originChannelOf?: (conversationId: string) => string | undefined,
-): Array<T & { origin_channel?: RemoteOriginChannel }> {
+): Array<T & { bound_channel?: RemoteOriginChannel }> {
   if (!originChannelOf) return rows;
-  return rows.map((row): T & { origin_channel?: RemoteOriginChannel } => {
+  return rows.map((row): T & { bound_channel?: RemoteOriginChannel } => {
     const channel = originChannelOf(row.id);
-    return channel === 'telegram' ? { ...row, origin_channel: channel } : row;
+    return channel === 'telegram' ? { ...row, bound_channel: channel } : row;
   });
 }

@@ -243,7 +243,7 @@ describe('buildSessionSyncMessage phone badge', () => {
     updatedAt: 0,
     messageCount: 3,
   });
-  type Stamped = { id: string; origin_channel?: string };
+  type Stamped = { id: string; bound_channel?: string };
   const syncWith = (
     originChannelOf?: (conversationId: string) => string | undefined,
   ): { tabs: Stamped[]; history: Stamped[]; archived: Stamped[] } =>
@@ -258,20 +258,20 @@ describe('buildSessionSyncMessage phone badge', () => {
     const msg = syncWith((id) =>
       id === 'b' || id === 'h' || id === 'gone' ? 'telegram' : undefined,
     );
-    expect(msg.tabs.map((row) => [row.id, row.origin_channel])).toEqual([
+    expect(msg.tabs.map((row) => [row.id, row.bound_channel])).toEqual([
       ['a', undefined],
       ['b', 'telegram'],
       ['c', undefined],
     ]);
-    expect(msg.history.map((row) => [row.id, row.origin_channel])).toEqual([['h', 'telegram']]);
-    expect(msg.archived.map((row) => [row.id, row.origin_channel])).toEqual([['gone', 'telegram']]);
+    expect(msg.history.map((row) => [row.id, row.bound_channel])).toEqual([['h', 'telegram']]);
+    expect(msg.archived.map((row) => [row.id, row.bound_channel])).toEqual([['gone', 'telegram']]);
   });
 
   it('badges only the conversation the binding names, never its neighbours', () => {
     const msg = syncWith((id) => (id === 'h' ? 'telegram' : undefined));
-    expect(msg.tabs.map((row) => row.origin_channel)).toEqual([undefined, undefined, undefined]);
-    expect(msg.archived.map((row) => row.origin_channel)).toEqual([undefined]);
-    expect(msg.history.map((row) => row.origin_channel)).toEqual(['telegram']);
+    expect(msg.tabs.map((row) => row.bound_channel)).toEqual([undefined, undefined, undefined]);
+    expect(msg.archived.map((row) => row.bound_channel)).toEqual([undefined]);
+    expect(msg.history.map((row) => row.bound_channel)).toEqual(['telegram']);
   });
 
   it('drops a channel the panel cannot show, and badges nothing when no reader was given', () => {
@@ -279,9 +279,36 @@ describe('buildSessionSyncMessage phone badge', () => {
     // so an unknown value never reaches a row as a badge, and a panel with no
     // remote runtime to ask gets no phone badge at all.
     const odd = syncWith(() => 'fake');
-    expect(odd.tabs.map((row) => 'origin_channel' in row)).toEqual([false, false, false]);
-    expect(odd.archived.map((row) => 'origin_channel' in row)).toEqual([false]);
-    expect(syncWith().tabs.map((row) => 'origin_channel' in row)).toEqual([false, false, false]);
+    expect(odd.tabs.map((row) => 'bound_channel' in row)).toEqual([false, false, false]);
+    expect(odd.archived.map((row) => 'bound_channel' in row)).toEqual([false]);
+    expect(syncWith().tabs.map((row) => 'bound_channel' in row)).toEqual([false, false, false]);
+  });
+
+  it('carries the stored Telegram stamp on the tab, the closed chat and the archived row', () => {
+    // The stamp is saved with the chat, so the rows carry it whether or not a
+    // binding reader was handed over: the badge then says how the chat began,
+    // not what answers it now.
+    const stored = (id: string): ConversationRuntime =>
+      ({
+        id,
+        title: id,
+        createdAt: 0,
+        updatedAt: 0,
+        origin_channel: 'telegram',
+        messages: [],
+      }) as ConversationRuntime;
+    const session: SidebarRuntime = {
+      activeConversationId: 's',
+      conversations: [stored('s')],
+      history: [stored('h')],
+    };
+    const msg = buildSessionSyncMessage(session, new Set<string>(), {
+      sessionActiveMs: () => 0,
+      archived: [{ ...archivedRow('g'), origin_channel: 'telegram' }],
+    });
+    expect(msg.tabs.map((row) => row.origin_channel)).toEqual(['telegram']);
+    expect(msg.history.map((row) => row.origin_channel)).toEqual(['telegram']);
+    expect(msg.archived.map((row) => row.origin_channel)).toEqual(['telegram']);
   });
 });
 

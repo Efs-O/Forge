@@ -143,6 +143,7 @@ export function buildSessionSyncMessage(
         active_model,
         title_source,
         origin_agent,
+        origin_channel,
       }) => ({
         id,
         title,
@@ -150,10 +151,11 @@ export function buildSessionSyncMessage(
         updatedAt,
         messageCount,
         ...(active_model ? { active_model } : {}),
-        // Both provenance fields ride along, so an archived row badges exactly
+        // Every provenance field rides along, so an archived row badges exactly
         // like the same chat would have when it was still in recent history.
         ...(title_source ? { title_source } : {}),
         ...(origin_agent ? { origin_agent } : {}),
+        ...(origin_channel ? { origin_channel } : {}),
       }),
     );
   return {

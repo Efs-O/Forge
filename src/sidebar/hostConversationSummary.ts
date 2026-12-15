@@ -1,6 +1,7 @@
 /** Project a stored conversation into the host-facing summary.
  * Include `titleSource` so external retitle jobs can determine rename eligibility, and
- * `originAgent` so `forge.sh who` can say who started a chat rather than only who named it.
+ * `originAgent`/`originChannel` so `forge.sh who` can say who started a chat rather than
+ * only who named it.
  */
 import type { ConversationRuntime } from './conversation/sessionTypes';
 import type { ForgeConversationSummary } from './ForgeHostFacade';
@@ -15,6 +16,7 @@ export function summarizeConversation(
     title: conv.title,
     ...(conv.title_source ? { titleSource: conv.title_source } : {}),
     ...(conv.origin_agent ? { originAgent: conv.origin_agent } : {}),
+    ...(conv.origin_channel ? { originChannel: conv.origin_channel } : {}),
     activeModel: conv.active_model ?? null,
     archived,
     updatedAt: conv.updatedAt,

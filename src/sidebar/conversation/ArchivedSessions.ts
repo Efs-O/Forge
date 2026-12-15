@@ -27,6 +27,10 @@ const indexRowSchema = z.object({
   // block: the bus sender's name. Optional, so rows written before it (and rows
   // rebuilt from session logs, which carry no such fact) still parse.
   origin_agent: z.string().min(1).max(64).optional(),
+  // Who started the chat from a phone: `origin_channel` in the saved body,
+  // stamped once by a Telegram create site. Optional, so rows written before
+  // it (and rows rebuilt from session logs, which carry no such fact) still parse.
+  origin_channel: z.literal('telegram').optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
   messageCount: z.number(),
@@ -141,6 +145,7 @@ export class ArchivedSessions {
         ...(orphan.agentLinks ? { agentLinks: orphan.agentLinks } : {}),
         ...(orphan.title_source ? { title_source: orphan.title_source } : {}),
         ...(orphan.origin_agent ? { origin_agent: orphan.origin_agent } : {}),
+        ...(orphan.origin_channel ? { origin_channel: orphan.origin_channel } : {}),
         source: 'body',
       });
       changed = true;
@@ -211,6 +216,7 @@ export class ArchivedSessions {
       ...(conversation.agentLinks ? { agentLinks: conversation.agentLinks } : {}),
       ...(conversation.title_source ? { title_source: conversation.title_source } : {}),
       ...(conversation.origin_agent ? { origin_agent: conversation.origin_agent } : {}),
+      ...(conversation.origin_channel ? { origin_channel: conversation.origin_channel } : {}),
       source: 'body',
     });
     writeFileAtomicSync(this.indexPath, JSON.stringify(rows));
@@ -442,10 +448,12 @@ export class ArchivedSessions {
       updatedAt: meta.updatedAt,
       messages,
       ...(meta.active_model ? { active_model: meta.active_model } : {}),
-      // Restoring an archived chat used to drop all three: the row knew them, the
-      // rebuilt conversation did not, and the next save wrote the body without them.
+      // Restoring an archived chat used to drop every provenance field: the row
+      // knew them, the rebuilt conversation did not, and the next save wrote the
+      // body without them.
       ...(meta.title_source ? { title_source: meta.title_source } : {}),
       ...(meta.origin_agent ? { origin_agent: meta.origin_agent } : {}),
+      ...(meta.origin_channel ? { origin_channel: meta.origin_channel } : {}),
       ...(meta.agentLinks ? { agentLinks: meta.agentLinks } : {}),
     };
   }
@@ -487,6 +495,7 @@ function carriedFields(kept: ArchivedSessionMeta | undefined): Partial<ArchivedS
   return {
     ...(kept.title_source ? { title_source: kept.title_source } : {}),
     ...(kept.origin_agent ? { origin_agent: kept.origin_agent } : {}),
+    ...(kept.origin_channel ? { origin_channel: kept.origin_channel } : {}),
     ...(kept.agentLinks ? { agentLinks: kept.agentLinks } : {}),
   };
 }
@@ -506,7 +515,9 @@ function carryableRows(json: unknown): ArchivedSessionMeta[] {
     const row = indexRowSchema.safeParse(entry);
     if (
       row.success &&
-      (row.data.title_source !== undefined || row.data.origin_agent !== undefined)
+      (row.data.title_source !== undefined ||
+        row.data.origin_agent !== undefined ||
+        row.data.origin_channel !== undefined)
     ) {
       kept.push(row.data);
     }
@@ -532,6 +543,8 @@ function mergeIndexProvenance(
     if (!stored) return row;
     const carried: Partial<ArchivedSessionMeta> = {};
     if (!row.origin_agent && stored.origin_agent) carried.origin_agent = stored.origin_agent;
+    if (!row.origin_channel && stored.origin_channel)
+      carried.origin_channel = stored.origin_channel;
     if (!row.title_source && stored.title_source) carried.title_source = stored.title_source;
     return Object.keys(carried).length === 0 ? row : { ...row, ...carried };
   });

@@ -34,16 +34,19 @@ export interface SessionTabMeta {
   title_source?: TitleSource;
   /** Who started it, when an agent-bus prompt did — the sender name as the bus wrote it. */
   origin_agent?: string;
+  /** Who started it from a phone: stored at creation by a Telegram create site, never changed. */
+  origin_channel?: RemoteOriginChannel;
   /** Whether the chat has Clanker armed; session sync restores the prompt-box colour. */
   clanker?: boolean;
   /**
    * The remote chat this conversation is bound to, read from the binding list
    * the eviction gate already consults — not a field of the conversation, and
-   * never written anywhere. It answers "did this chat arrive on a phone", and
-   * the panel badges it Telegram. A chat a person later picked with
-   * `/chat` is bound too, so the badge says what is bound, not how it began.
+   * never written anywhere. It answers "is this chat answering a phone now",
+   * and the panel badges it Telegram; the stored `origin_channel` above answers
+   * how the chat began. A chat a person later picked with `/chat` is bound too,
+   * so the live badge says what is bound, not how it started.
    */
-  origin_channel?: RemoteOriginChannel;
+  bound_channel?: RemoteOriginChannel;
 }
 
 /** A chat the panel lists that has no open tab: recent history, or the overflow archive. */
@@ -63,6 +66,8 @@ export interface SessionHistoryMeta {
   title_source?: TitleSource;
   /** Who started it, when an agent-bus prompt did; see `SessionTabMeta`. */
   origin_agent?: string;
-  /** The remote chat this closed chat is bound to; see `SessionTabMeta`. */
+  /** Who started it from a phone; see `SessionTabMeta`. */
   origin_channel?: RemoteOriginChannel;
+  /** The remote chat this closed chat is bound to; see `SessionTabMeta`. */
+  bound_channel?: RemoteOriginChannel;
 }

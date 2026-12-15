@@ -43,6 +43,10 @@ export interface HostConversations {
   createConversation(options?: {
     activate?: boolean;
     openedBy?: string;
+    /** `telegram` only, from the three Telegram create sites: the stamp the chat keeps
+     *  for life, so the panel still reads it after the binding moves on. A resumed chat
+     *  or a `/chat` pick passes none. */
+    originChannel?: import('../remote/remoteInboundSchema').RemoteOriginChannel | undefined;
     /** Only ever `false`: open the new chat with Clanker OFF even when the chat
      *  that opened it has Clanker on. There is no `true` — turning Clanker on is
      *  the owner's (`/clanker`, the prompt, or an `ask_user` card they answer),

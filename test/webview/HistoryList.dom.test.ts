@@ -872,7 +872,7 @@ describe('sessions panel — who started the chat', () => {
             title: 'Maya engine status',
             createdAt: 1,
             updatedAt: 9,
-            origin_channel: 'telegram' as const,
+            bound_channel: 'telegram' as const,
           },
           { id: 'here', title: 'Rename the config folder', createdAt: 1, updatedAt: 7 },
         ],

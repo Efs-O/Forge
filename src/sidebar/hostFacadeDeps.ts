@@ -69,6 +69,9 @@ export interface HostConversationsDeps {
   createConversation: (options: {
     activate?: boolean;
     openedBy?: string;
+    /** `telegram` only, stamped by the three Telegram create sites; a resumed chat or a
+     *  `/chat` pick passes none (`sidebarFacadeWiring.ts`). */
+    originChannel?: import('../remote/remoteInboundSchema').RemoteOriginChannel | undefined;
     /** `false` only: skip the Clanker inheritance from `openedBy` for this chat
      *  (`sidebarFacadeWiring.ts`). See `ForgeHostFacade.createConversation`. */
     clanker?: false;

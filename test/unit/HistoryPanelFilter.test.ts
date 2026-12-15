@@ -325,7 +325,7 @@ describe('the clamp the webview applies before it uses a saved size', () => {
 
 describe('a chat bound to a phone conversation', () => {
   it('badges the channel rather than You, and says what is bound in its tooltip', () => {
-    const row = chatRowView({ title: 'Maya engine status', origin_channel: 'telegram' });
+    const row = chatRowView({ title: 'Maya engine status', bound_channel: 'telegram' });
     expect(row.badge.label).toBe('Telegram');
     expect(row.badge.agentClass).toBe('history-row-badge-telegram');
     expect(row.badge.tooltip).toBe('Bound to a Telegram chat');
@@ -337,7 +337,7 @@ describe('a chat bound to a phone conversation', () => {
     // `fake` is the test transport. The host drops a value like this before it
     // reaches a row, and a row that did receive one still says You: nothing
     // here proves a phone opened it, and a wrong badge is worse than none.
-    const odd = { title: 'x', origin_channel: 'fake' } as unknown as ChatProvenance;
+    const odd = { title: 'x', bound_channel: 'fake' } as unknown as ChatProvenance;
     expect(chatRowView(odd).badge.label).toBe('You');
     expect(chatRowView({ title: 'x' }).badge.label).toBe('You');
   });
@@ -348,7 +348,7 @@ describe('a chat bound to a phone conversation', () => {
     const row = chatRowView({
       title: 'History panel redesign',
       origin_agent: 'claude',
-      origin_channel: 'telegram',
+      bound_channel: 'telegram',
     });
     expect(row.badge.label).toBe('Claude');
     expect(row.badge.tooltip).toBeUndefined();
@@ -357,7 +357,7 @@ describe('a chat bound to a phone conversation', () => {
   it('an old prefixed title still beats a phone binding, and keeps its prefix stripped', () => {
     const row = chatRowView({
       title: 'Claude: History panel redesign',
-      origin_channel: 'telegram',
+      bound_channel: 'telegram',
     });
     expect(row.badge.label).toBe('Claude');
     expect(row.title).toBe('History panel redesign');
@@ -365,11 +365,51 @@ describe('a chat bound to a phone conversation', () => {
 
   it('a phone-bound row answers a search for the channel it wears', () => {
     const rows = [
-      { title: 'Maya engine status', origin_channel: 'telegram' as const },
+      { title: 'Maya engine status', bound_channel: 'telegram' as const },
       { title: 'Rename the config folder' },
     ];
     expect(filterChatRows(rows, 'telegram').map((row) => row.title)).toEqual([
       'Maya engine status',
     ]);
+  });
+});
+
+describe('a chat a Telegram conversation started', () => {
+  it('badges the stored stamp and says how it began in its tooltip', () => {
+    const row = chatRowView({ title: 'Maya engine status', origin_channel: 'telegram' });
+    expect(row.badge.label).toBe('Telegram');
+    expect(row.badge.agentClass).toBe('history-row-badge-telegram');
+    expect(row.badge.tooltip).toBe('Started from Telegram');
+    // The stamp is not part of the chat's name, so the title is shown as stored.
+    expect(row.title).toBe('Maya engine status');
+  });
+
+  it('keeps the badge after the binding moved to another chat', () => {
+    // The whole point of storing the stamp: the live binding now answers a
+    // different chat, and this row still reads Telegram, not You.
+    const row = chatRowView({ title: 'Old phone chat', origin_channel: 'telegram' });
+    expect(row.badge.tooltip).toBe('Started from Telegram');
+  });
+
+  it('the agent that started the chat wins over the stored stamp', () => {
+    const row = chatRowView({
+      title: 'History panel redesign',
+      origin_agent: 'claude',
+      origin_channel: 'telegram',
+    });
+    expect(row.badge.label).toBe('Claude');
+    expect(row.badge.tooltip).toBeUndefined();
+  });
+
+  it('the stored stamp beats the legacy title prefix, and keeps the title as written', () => {
+    // A stamped row cannot predate `title_source`, so a prefix-only row never
+    // carries the stamp: no existing row changes badge from this ordering.
+    const row = chatRowView({
+      title: 'Claude: History panel redesign',
+      origin_channel: 'telegram',
+    });
+    expect(row.badge.label).toBe('Telegram');
+    expect(row.badge.tooltip).toBe('Started from Telegram');
+    expect(row.title).toBe('Claude: History panel redesign');
   });
 });
