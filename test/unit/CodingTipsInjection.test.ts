@@ -24,6 +24,7 @@ import {
   PROJECT_TIPS_ALLOWANCE,
   resolveShippedTipsPath,
   SHIPPED_TIPS_ALLOWANCE,
+  stripOnDemandSections,
   workspaceShippedTipsPath,
 } from '../../src/llm/codingTips';
 import { pinCodingTips } from '../../src/sidebar/turn/codingTipsPin';
@@ -203,7 +204,9 @@ describe('loadCodingTips', () => {
     workspace = makeForgeWorkspace('my-app', OWN_SHIPPED);
     expect(workspaceShippedTipsPath(workspace)).toBeUndefined();
     const block = loadCodingTips(workspace);
-    const installed = fs.readFileSync(resolveShippedTipsPath() as string, 'utf8').trim();
+    const installed = stripOnDemandSections(
+      fs.readFileSync(resolveShippedTipsPath() as string, 'utf8'),
+    ).text.trim();
     expect(block?.sources[0]?.text, 'the vendor list, not the user repo file').toBe(installed);
     expect(block?.text).toContain(INSTALLED_HEADING);
     expect(block?.text).not.toContain('proves which file was read');
@@ -213,7 +216,9 @@ describe('loadCodingTips', () => {
     workspace = makeForgeWorkspace('forge-llm', undefined);
     expect(workspaceShippedTipsPath(workspace)).toBeUndefined();
     const block = loadCodingTips(workspace);
-    const installed = fs.readFileSync(resolveShippedTipsPath() as string, 'utf8').trim();
+    const installed = stripOnDemandSections(
+      fs.readFileSync(resolveShippedTipsPath() as string, 'utf8'),
+    ).text.trim();
     expect(block?.sources[0]?.text).toBe(installed);
   });
 
@@ -458,5 +463,145 @@ describe('the tips reach the prompt on the round that supplied them', () => {
     expect(run('OLD BLOCK')).toBe('tips=OLD BLOCK');
     expect(run('RENEWED BLOCK')).toBe('tips=RENEWED BLOCK');
     expect(run(undefined)).toBe('tips=');
+  });
+});
+
+describe('on-demand stripping of FORENSICS and PATHS', () => {
+  const POINTER_PREFIX = 'On a forensic or path task, read ## FORENSICS and ## PATHS in ';
+
+  it('strips both sections from both files while keeping FORGE_TOOLS and other sections intact', () => {
+    const withAll = [
+      '## SEARCH',
+      '1. search tip → ok',
+      '',
+      '## PATHS',
+      '1. path tip → ok',
+      '',
+      '## FORENSICS',
+      '1. forensic tip → ok',
+      '',
+      '## FORGE_TOOLS',
+      '1. `shell` · tool tip → ok',
+    ].join('\n');
+    workspace = makeForgeWorkspace('forge-llm', withAll);
+    fs.mkdirSync(path.join(workspace, 'docs'), { recursive: true });
+    fs.writeFileSync(
+      path.join(workspace, 'docs', 'CODING_TIPS.md'),
+      [
+        '## RUN',
+        '1. run tip → ok',
+        '',
+        '## PATHS',
+        '1. proj path → ok',
+        '',
+        '## FORENSICS',
+        '1. proj forensic → ok',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const block = loadCodingTips(workspace);
+    expect(block).toBeDefined();
+    expect(block?.text).toContain('## SEARCH');
+    expect(block?.text).toContain('## RUN');
+    expect(block?.text).toContain('## FORGE_TOOLS');
+    expect(block?.text).toContain('1. `shell` · tool tip → ok');
+    expect(block?.text).not.toContain('## PATHS\n');
+    expect(block?.text).not.toContain('## FORENSICS\n');
+    expect(block?.text).not.toContain('path tip');
+    expect(block?.text).not.toContain('forensic tip');
+    expect(block?.text).not.toContain('proj path');
+    expect(block?.text).not.toContain('proj forensic');
+    expect(block?.text).toContain(
+      `${POINTER_PREFIX}resources/tips/CODING_TIPS.md and docs/CODING_TIPS.md with read_file.`,
+    );
+    expect(block?.text?.split(POINTER_PREFIX)).toHaveLength(2);
+  });
+
+  it('omits the pointer line when neither file has FORENSICS or PATHS', () => {
+    workspace = makeForgeWorkspace('forge-llm', OWN_SHIPPED);
+    const block = loadCodingTips(workspace);
+    expect(block?.text).not.toContain(POINTER_PREFIX);
+  });
+
+  it('uses the absolute shipped path when the shipped file is outside the workspace', () => {
+    const shippedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-tips-shipped-'));
+    const shippedFile = path.join(shippedDir, 'CODING_TIPS.md');
+    try {
+      fs.writeFileSync(
+        shippedFile,
+        '## SEARCH\n1. search tip → ok\n\n## FORENSICS\n1. forensic tip → ok\n',
+        'utf8',
+      );
+      workspace = makeWorkspace(undefined);
+      const block = loadCodingTips(workspace, shippedFile);
+      expect(block?.text).toContain(`${POINTER_PREFIX}${shippedFile} with read_file.`);
+      expect(block?.text?.split(POINTER_PREFIX)).toHaveLength(2);
+    } finally {
+      fs.rmSync(shippedDir, { recursive: true, force: true });
+    }
+  });
+
+  it('smoke renders a fixture with only a FORENSICS section and shows the pointer line', () => {
+    workspace = makeWorkspace('## FORENSICS\n1. only forensic → ok\n');
+    const missingShipped = path.join(workspace, 'no-shipped.md');
+    const block = loadCodingTips(workspace, missingShipped);
+    expect(block?.text).toBe(`${POINTER_PREFIX}docs/CODING_TIPS.md with read_file.`);
+  });
+
+  it('strips FORENSICS and PATHS from a CRLF tips table and appends the pointer', () => {
+    const crlf = [
+      '## SEARCH',
+      '1. crlf search → ok',
+      '',
+      '## PATHS',
+      '1. crlf path → ok',
+      '',
+      '## FORENSICS',
+      '1. crlf forensic → ok',
+    ].join('\r\n');
+    workspace = makeWorkspace(crlf);
+    const missingShipped = path.join(workspace, 'no-shipped.md');
+    const block = loadCodingTips(workspace, missingShipped);
+    expect(block?.text).toContain('1. crlf search → ok');
+    expect(block?.text).not.toContain('crlf path');
+    expect(block?.text).not.toContain('crlf forensic');
+    expect(block?.text).toContain(`${POINTER_PREFIX}docs/CODING_TIPS.md with read_file.`);
+  });
+
+  it('strips a ## FORENSICS heading that has trailing spaces', () => {
+    workspace = makeWorkspace(
+      '## SEARCH\n1. search tip → ok\n\n## FORENSICS   \n1. trailing space forensic → ok\n',
+    );
+    const missingShipped = path.join(workspace, 'no-shipped.md');
+    const block = loadCodingTips(workspace, missingShipped);
+    expect(block?.text).toContain('1. search tip → ok');
+    expect(block?.text).not.toContain('trailing space forensic');
+    expect(block?.text).toContain(`${POINTER_PREFIX}docs/CODING_TIPS.md with read_file.`);
+  });
+
+  it('duplicate-skip path names the shipped path only and keeps the duplicate note', () => {
+    const shippedWithSections = [
+      '## SEARCH',
+      '1. shared search → ok',
+      '',
+      '## PATHS',
+      '1. shared path → ok',
+      '',
+      '## FORENSICS',
+      '1. shared forensic → ok',
+    ].join('\n');
+    workspace = makeForgeWorkspace('forge-llm', shippedWithSections);
+    fs.mkdirSync(path.join(workspace, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, 'docs', 'CODING_TIPS.md'), shippedWithSections, 'utf8');
+
+    const block = loadCodingTips(workspace);
+    expect(block?.duplicateSkipped).toBe(true);
+    expect(block?.text).toContain(
+      '(docs/CODING_TIPS.md holds the shipped table unchanged, so it was injected once.)',
+    );
+    expect(block?.text).toContain(`${POINTER_PREFIX}resources/tips/CODING_TIPS.md with read_file.`);
+    expect(block?.text).not.toContain('and docs/CODING_TIPS.md');
+    expect(block?.text?.split(POINTER_PREFIX)).toHaveLength(2);
   });
 });

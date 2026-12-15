@@ -37,6 +37,8 @@ export const PROJECT_TIPS_RELATIVE_PATH = 'docs/CODING_TIPS.md';
 export const CODING_TIPS_TAG = 'coding_tips';
 
 const TRUNCATION_NOTICE = '\n[… truncated to fit the tips allowance for this file';
+const ON_DEMAND_SECTIONS = new Set(['FORENSICS', 'PATHS']);
+const SECTION_HEADING = /^## ([A-Z][A-Z_]*)\s*$/;
 
 interface CodingTipsSource {
   kind: 'shipped' | 'project';
@@ -44,6 +46,8 @@ interface CodingTipsSource {
   displayPath: string;
   text: string;
   truncated: boolean;
+  /** True when at least one on-demand section (FORENSICS/PATHS) was stripped. */
+  strippedOnDemand?: boolean;
 }
 
 export interface CodingTipsBlock {
@@ -133,19 +137,52 @@ function tableOf(text: string): string {
   return (at === -1 ? text : text.slice(at)).trim();
 }
 
+/**
+ * Remove `## FORENSICS` and `## PATHS` sections (from heading to next `## `
+ * heading or EOF) so they are loaded on demand via `read_file` instead of
+ * costing every turn's prompt budget.
+ */
+export function stripOnDemandSections(text: string): {
+  text: string;
+  removedSections: string[];
+} {
+  const lines = text.split(/\r?\n/);
+  const kept: string[] = [];
+  const removedSections: string[] = [];
+  let skipping = false;
+  for (const line of lines) {
+    const match = SECTION_HEADING.exec(line);
+    if (match) {
+      const name = match[1];
+      if (ON_DEMAND_SECTIONS.has(name)) {
+        skipping = true;
+        if (!removedSections.includes(name)) removedSections.push(name);
+        continue;
+      }
+      skipping = false;
+    }
+    if (!skipping) kept.push(line);
+  }
+  return { text: kept.join('\n'), removedSections };
+}
+
 /** The notice is part of the budget: reserve its bytes before clamping the body. */
 function readBounded(
   file: string,
   allowance: number,
   displayPath: string,
-): { text: string; truncated: boolean } | undefined {
-  const raw = withoutReviewedMark(fs.readFileSync(file, 'utf8')).trim();
-  if (!raw) return undefined;
+): { text: string; truncated: boolean; strippedOnDemand: boolean } | undefined {
+  const withoutMark = withoutReviewedMark(fs.readFileSync(file, 'utf8'));
+  const stripped = stripOnDemandSections(withoutMark);
+  const raw = stripped.text.trim();
+  const strippedOnDemand = stripped.removedSections.length > 0;
+  if (!raw && !strippedOnDemand) return undefined;
+  if (!raw) return { text: '', truncated: false, strippedOnDemand };
   const clamped = clampUtf8(raw, allowance);
-  if (!clamped.truncated) return { text: clamped.text, truncated: false };
+  if (!clamped.truncated) return { text: clamped.text, truncated: false, strippedOnDemand };
   const notice = `${TRUNCATION_NOTICE}: ${displayPath}]`;
   const body = clampUtf8(raw, allowance - Buffer.byteLength(notice, 'utf8'));
-  return { text: body.text + notice, truncated: true };
+  return { text: body.text + notice, truncated: true, strippedOnDemand };
 }
 
 function resolveProjectTipsSource(
@@ -181,9 +218,18 @@ function formatCodingTipsBlock(
   sources: CodingTipsSource[],
   duplicateSkipped: boolean,
   fromWorkspace: boolean,
+  shippedReadablePath: string | undefined,
 ): CodingTipsBlock | undefined {
-  if (!sources.length) return undefined;
-  const parts = sources.map((source) => {
+  const visibleSources = sources.filter((source) => source.text.length > 0);
+  const removedPaths = sources
+    .filter((source) => source.strippedOnDemand)
+    .map((source) =>
+      source.kind === 'shipped'
+        ? (shippedReadablePath ?? source.displayPath)
+        : PROJECT_TIPS_RELATIVE_PATH,
+    );
+  if (!visibleSources.length && !removedPaths.length) return undefined;
+  const parts = visibleSources.map((source) => {
     const heading =
       source.kind === 'shipped'
         ? fromWorkspace
@@ -197,7 +243,12 @@ function formatCodingTipsBlock(
       `(${PROJECT_TIPS_RELATIVE_PATH} holds the shipped table unchanged, so it was injected once.)`,
     );
   }
-  return { text: parts.join('\n\n'), sources, duplicateSkipped };
+  if (removedPaths.length > 0) {
+    parts.push(
+      `On a forensic or path task, read ## FORENSICS and ## PATHS in ${removedPaths.join(' and ')} with read_file.`,
+    );
+  }
+  return { text: parts.join('\n\n'), sources: visibleSources, duplicateSkipped };
 }
 
 /**
@@ -242,7 +293,17 @@ export function loadCodingTips(
   const projectResult = resolveProjectTipsSource(projectPath, shippedFile, Boolean(shipped));
   if (projectResult.source) sources.push(projectResult.source);
 
-  const block = formatCodingTipsBlock(sources, projectResult.duplicateSkipped, fromWorkspace);
+  const shippedReadablePath = shippedFile
+    ? fromWorkspace
+      ? 'resources/tips/CODING_TIPS.md'
+      : shippedFile
+    : undefined;
+  const block = formatCodingTipsBlock(
+    sources,
+    projectResult.duplicateSkipped,
+    fromWorkspace,
+    shippedReadablePath,
+  );
 
   cache.set(key, { signature, block });
   return block;
