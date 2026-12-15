@@ -12,7 +12,7 @@ import {
   getSharedWhisperRunnerService,
   type SharedWhisperRunnerService,
   type StartConfirmer,
-} from './SharedWhisperRunner';
+} from '../../voice/SharedWhisperRunner';
 import { logDetachedRejection } from '../../util/detachedPromise';
 import { voiceEnabledFor } from '../sidebarPayloads';
 import type { ChildProcess } from 'child_process';
@@ -61,6 +61,8 @@ export interface SidebarVoiceServiceOptions {
 
 export class SidebarVoiceService {
   private readonly recorders = new Map<string, SidebarVoiceRecorder>();
+  /** Starts in flight, keyed by conversation, each with its own abort (FIX-2). */
+  private readonly pendingStarts = new Map<string, AbortController>();
   /** Stopped recorders whose transcription is still running; disposed aborts them. */
   private readonly inFlight = new Set<SidebarVoiceRecorder>();
   private readonly audit: VoiceAuditLog;
@@ -72,20 +74,37 @@ export class SidebarVoiceService {
     this.shared = options.shared ?? getSharedWhisperRunnerService();
   }
 
-  /** True when a recording is live for this conversation. */
+  /** True when a recording is live for this conversation, including a start in flight. */
   isRecording(conversationId: string): boolean {
-    return this.recorders.has(conversationId);
+    return this.recorders.has(conversationId) || this.pendingStarts.has(conversationId);
   }
 
   /**
-   * Start a recording for one conversation. A second start while one is live is
-   * rejected with a `voiceState` error (AC3).
+   * The rejection post for a second start while one is live: the CURRENT state
+   * with the error attached, so the UI keeps its ring (AC3, validator LOW-1).
+   */
+  private rejectSecondStart(conversationId: string): boolean {
+    if (this.recorders.has(conversationId) || this.pendingStarts.has(conversationId)) {
+      this.postState(conversationId, 'recording', 'Already recording for this chat.');
+      return true;
+    }
+    if (this.isTranscribing(conversationId)) {
+      this.postState(conversationId, 'transcribing', 'Already transcribing for this chat.');
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Start a recording for one conversation. A second start while one is live
+   * (pending or recording) or transcribing is REJECTED with the conversation's
+   * CURRENT state and the error attached, so the UI keeps its ring (AC3,
+   * validator LOW-1). The start gap is covered by a pending entry with its own
+   * abort: a voiceStop landing in it cancels THIS start instead of posting a
+   * lost idle, and a double start cannot overwrite the first child (FIX-2).
    */
   async voiceStart(conversationId: string): Promise<void> {
-    if (this.recorders.has(conversationId)) {
-      this.postState(conversationId, 'idle', 'Already recording for this chat.');
-      return;
-    }
+    if (this.rejectSecondStart(conversationId)) return;
     const config = this.options.getConfig();
     if (!voiceEnabledFor(config)) {
       this.postState(conversationId, 'idle', 'Voice input is not available in this window.');
@@ -95,6 +114,9 @@ export class SidebarVoiceService {
     const input = voice?.input;
     const maxSeconds = input?.max_seconds ?? 300;
     const ffmpegPath = config.video?.ffmpeg_path;
+    const controller = new AbortController();
+    this.pendingStarts.set(conversationId, controller);
+    this.postState(conversationId, 'recording');
     try {
       const device = input?.device ?? (await this.firstAudioDevice(ffmpegPath));
       if (!device) {
@@ -103,6 +125,11 @@ export class SidebarVoiceService {
           'idle',
           'No audio capture device found. Set voice.input.device to the exact dshow name.',
         );
+        return;
+      }
+      if (controller.signal.aborted) {
+        // FIX-2(a): the stop landed during enumeration — nothing was spawned.
+        this.postState(conversationId, 'idle');
         return;
       }
       const recorder = await SidebarVoiceRecorder.start(conversationId, {
@@ -116,6 +143,14 @@ export class SidebarVoiceService {
         ...(this.options.spawnFn ? { spawnFn: this.options.spawnFn } : {}),
         ...(this.options.operationBaseDir ? { baseDir: this.options.operationBaseDir } : {}),
       });
+      if (controller.signal.aborted) {
+        // FIX-2(a): the stop landed while the child was starting — kill it, so
+        // no orphan survives and no transcript follows (AC15's pending case).
+        recorder.dispose();
+        await recorder.operation.dispose();
+        this.postState(conversationId, 'idle');
+        return;
+      }
       // A child that died before start() returned (a privacy block, a bad
       // device) fired onEarlyFailure while the map was still empty; the
       // recorder carries the message so this branch can report it.
@@ -130,7 +165,6 @@ export class SidebarVoiceService {
         return;
       }
       this.recorders.set(conversationId, recorder);
-      this.postState(conversationId, 'recording');
     } catch (error) {
       // `FfmpegMissingError`'s message already fits the voiceState error path.
       this.postState(
@@ -138,17 +172,31 @@ export class SidebarVoiceService {
         'idle',
         error instanceof Error ? error.message : String(error),
       );
+    } finally {
+      this.pendingStarts.delete(conversationId);
     }
   }
 
   /**
    * Stop the recording for one conversation. No recorder is an idempotent
    * no-op posting `voiceState idle` — never a second transcript, never a crash
-   * (plan §Semantics).
+   * (plan §Semantics). A stop landing in a pending start cancels THAT start
+   * (FIX-2); a stop while a transcription is in flight does not post idle
+   * early — the transcribe path posts it when it settles (FIX-5).
    */
   async voiceStop(conversationId: string): Promise<void> {
     const recorder = this.recorders.get(conversationId);
     if (!recorder) {
+      const pending = this.pendingStarts.get(conversationId);
+      if (pending) {
+        // FIX-2(a): cancel the start in flight; voiceStart's abort path posts
+        // idle once it wakes, so no orphan child and no transcript follow.
+        pending.abort();
+        return;
+      }
+      // FIX-5 (Claude L1): an in-flight transcription keeps the ring — an
+      // auto-stop mid-hold followed by a release must not drop transcribing→idle.
+      if (this.isTranscribing(conversationId)) return;
       this.postState(conversationId, 'idle');
       return;
     }
@@ -202,7 +250,7 @@ export class SidebarVoiceService {
    */
   toggle(): void {
     const conversationId = this.options.activeConversationId();
-    if (this.recorders.has(conversationId)) {
+    if (this.isRecording(conversationId)) {
       logDetachedRejection(this.voiceStop(conversationId), 'sidebar: dictation toggle stop');
     } else {
       logDetachedRejection(this.voiceStart(conversationId), 'sidebar: dictation toggle start');
@@ -213,6 +261,8 @@ export class SidebarVoiceService {
    *  a transcription in flight — the recorder left the map at stop, so the abort
    *  that cancels whisper mid-run comes from this set. */
   dispose(): void {
+    for (const controller of this.pendingStarts.values()) controller.abort();
+    this.pendingStarts.clear();
     for (const recorder of [...this.recorders.values(), ...this.inFlight]) {
       recorder.dispose();
       logDetachedRejection(recorder.operation.dispose(), 'sidebar: dispose a dictation operation');
@@ -221,24 +271,28 @@ export class SidebarVoiceService {
     this.inFlight.clear();
   }
 
-  private async firstAudioDevice(ffmpegPath: string | undefined): Promise<string | undefined> {
-    // Cached per service: the device list does not change between presses, and
-    // re-running `-list_devices` on every start is a spawn per press.
-    if (!this.deviceCache) {
-      const enumerate =
-        this.options.enumerateDevicesFn ??
-        ((
-          path?: string,
-          resolveFn?: (p?: string) => FfmpegTools,
-          spawn?: (b: string, a: string[]) => ChildProcess,
-        ) => enumerateAudioDevices(path, resolveFn, spawn));
-      this.deviceCache = await enumerate(
-        ffmpegPath,
-        this.options.resolveFfmpegFn,
-        this.options.spawnFn,
-      );
+  /** True when a transcription for this conversation is still running. */
+  private isTranscribing(conversationId: string): boolean {
+    for (const recorder of this.inFlight) {
+      if (recorder.conversationId === conversationId) return true;
     }
-    return this.deviceCache[0];
+    return false;
+  }
+
+  private async firstAudioDevice(ffmpegPath: string | undefined): Promise<string | undefined> {
+    // FIX-6 (Claude L2): cache only a NON-EMPTY list — an empty result means no
+    // mic was found NOW, not never; a device plugged in later must be found.
+    if (this.deviceCache && this.deviceCache.length > 0) return this.deviceCache[0];
+    const enumerate =
+      this.options.enumerateDevicesFn ??
+      ((
+        path?: string,
+        resolveFn?: (p?: string) => FfmpegTools,
+        spawn?: (b: string, a: string[]) => ChildProcess,
+      ) => enumerateAudioDevices(path, resolveFn, spawn));
+    const devices = await enumerate(ffmpegPath, this.options.resolveFfmpegFn, this.options.spawnFn);
+    if (devices.length > 0) this.deviceCache = devices;
+    return devices[0];
   }
 
   private handleEarlyFailure(conversationId: string, message: string): void {

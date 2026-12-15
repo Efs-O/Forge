@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { SidebarProvider } from '../sidebar/SidebarProvider';
-import { registerSharedWhisperRunnerDisposal } from '../sidebar/voice/SharedWhisperRunner';
+import { registerSidebarVoiceDisposal } from '../voice/SharedWhisperRunner';
 import { HistoryArchive } from '../sidebar/conversation/HistoryArchive';
 import { repairMissingProvenance } from '../sidebar/conversation/provenanceRepair';
 import { watchWorkspaceFolders } from '../sidebar/workspaceInfo';
@@ -217,16 +217,12 @@ function trackSidebarLifecycle(params: {
   const { workspaceRoot, chatAttachments } = toolSetup;
   const log = getLogger();
 
-  // The shared whisper server (SIDEBAR_VOICE_INPUT_PLAN.md §4): registered
-  // BEFORE the provider's disposer below, so VS Code's LIFO order tears down
-  // every provider first and the server last (Claude LOW-4). Consumers never
-  // dispose it; a window without the lease or with a foreign port holder never
-  // builds one at all.
-  registerSharedWhisperRunnerDisposal(context);
-  context.subscriptions.push({
-    dispose: () =>
-      logDetachedRejection(sidebarProvider.dispose(), 'extension: dispose the sidebar provider'),
-  });
+  // The shared whisper server (SIDEBAR_VOICE_INPUT_PLAN.md §4): ONE disposer,
+  // order-independent (Claude M1) — it awaits the provider's dispose and then
+  // the server, so no subscription-order assumption is load-bearing. Consumers
+  // never dispose the server; a window without the lease or with a foreign
+  // port holder never builds one at all.
+  registerSidebarVoiceDisposal(context, () => sidebarProvider.dispose());
   context.subscriptions.push({
     dispose: () =>
       logDetachedRejection(disposeLocalLlamaFetch(), 'extension: dispose the local llama fetch'),

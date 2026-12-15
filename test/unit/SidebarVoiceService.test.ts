@@ -9,6 +9,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as vscode from 'vscode';
 
 const registered = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>());
 vi.mock('../../src/monitor/MonitorPanel', () => ({ MonitorPanel: { createOrShow: vi.fn() } }));
@@ -35,6 +36,7 @@ import {
   SidebarVoiceService,
   type SidebarVoiceServiceOptions,
 } from '../../src/sidebar/voice/SidebarVoiceService';
+import { SharedWhisperRunnerService } from '../../src/voice/SharedWhisperRunner';
 import {
   PRIVACY_BLOCK_MESSAGE,
   enumerateAudioDevices,
@@ -57,7 +59,8 @@ class FakeChild extends EventEmitter {
   exitCode: number | null = null;
   killed = false;
   ignoreQ = false;
-  readonly stdin = {
+  // An EventEmitter so the recorder's stdin 'error' listener (FIX-7) has a home.
+  readonly stdin = Object.assign(new EventEmitter(), {
     write: (data: string): boolean => {
       this.writes.push(data);
       if (data.includes('q') && !this.ignoreQ) {
@@ -67,7 +70,7 @@ class FakeChild extends EventEmitter {
       return true;
     },
     end: (): undefined => undefined,
-  };
+  });
   constructor(targetPath: string) {
     super();
     fsSync.writeFileSync(targetPath, 'RIFFfake');
@@ -101,6 +104,7 @@ interface Harness {
   children: FakeChild[];
   spawnArgs: string[][];
   enumerateDevices: ReturnType<typeof vi.fn>;
+  activityCalls: () => number;
 }
 
 let baseDir: string;
@@ -112,6 +116,7 @@ function harness(config: ForgeConfig, extra: Partial<SidebarVoiceServiceOptions>
   const children: FakeChild[] = [];
   const spawnArgs: string[][] = [];
   const enumerateDevices = vi.fn(async () => ['Microphone (BY-V)']);
+  let activityCalls = 0;
   const service = new SidebarVoiceService({
     getConfig: () => config,
     post: (msg) => {
@@ -121,7 +126,10 @@ function harness(config: ForgeConfig, extra: Partial<SidebarVoiceServiceOptions>
     shared: {
       resolve: async () => ({
         runner,
-        withActivity: async (op: () => Promise<unknown>) => await op(),
+        withActivity: async (op: () => Promise<unknown>) => {
+          activityCalls += 1;
+          return await op();
+        },
       }),
     } as never,
     auditSink: { write: (event) => auditRows.push(event) },
@@ -141,7 +149,16 @@ function harness(config: ForgeConfig, extra: Partial<SidebarVoiceServiceOptions>
     operationBaseDir: baseDir,
     ...extra,
   });
-  return { service, posts, auditRows, runner, children, spawnArgs, enumerateDevices };
+  return {
+    service,
+    posts,
+    auditRows,
+    runner,
+    children,
+    spawnArgs,
+    enumerateDevices,
+    activityCalls: () => activityCalls,
+  };
 }
 
 /** The voiceState posts, oldest first. */
@@ -159,14 +176,20 @@ function states(
     }));
 }
 
+// FIX-1 (validator HIGH-1): voiceEnabledFor is win32-only, so every host voice
+// test pins the platform — the 3-OS CI matrix must not change the verdict.
+const realPlatform = process.platform;
+
 beforeEach(async () => {
   vi.useFakeTimers();
   registered.clear();
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
   baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-voice-test-'));
 });
 
 afterEach(async () => {
   vi.useRealTimers();
+  Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
   await fs.rm(baseDir, { recursive: true, force: true });
 });
 
@@ -186,6 +209,8 @@ describe('AC1: a start/stop pair produces one transcript and one terminal audit 
       conversationId: 'c1',
       text: 'restart the backend',
     });
+    // FIX-11: the sidebar path wraps normalize+transcribe in withActivity.
+    expect(h.activityCalls()).toBe(1);
     expect(states(h.posts).at(-1)).toMatchObject({ conversationId: 'c1', state: 'idle' });
     // The terminal audit row: started, then admitted — never neither (Claude MEDIUM-4).
     expect(h.auditRows.map((row) => row.type)).toEqual([
@@ -245,6 +270,11 @@ describe('AC3: two conversations, a rejected second start, an idempotent stop', 
     expect(h.children).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1_000);
     await h.service.voiceStop('c1');
+    // Both recordings ran simultaneously; settle the first transcript before
+    // stopping the second so the shared fake runner's queue order is deterministic.
+    await vi.waitFor(() =>
+      expect(h.posts.filter((msg) => msg.type === 'voiceTranscript')).toHaveLength(1),
+    );
     await h.service.voiceStop('c2');
     await vi.waitFor(() =>
       expect(h.posts.filter((msg) => msg.type === 'voiceTranscript')).toHaveLength(2),
@@ -487,9 +517,11 @@ describe('AC13: toggleDictation always toggles, in both modes', () => {
       (config.voice as { input?: Record<string, unknown> }).input = { mode };
       const h = harness(config);
       h.service.toggle();
-      await vi.waitFor(() => expect(states(h.posts).at(-1)?.state).toBe('recording'));
-      expect(h.service.isRecording('c1')).toBe(true);
+      // Wait for the child to spawn (so startedAt is set and recorder is in the
+      // map) before advancing past the 300 ms quick-press threshold.
+      await vi.waitFor(() => expect(h.children).toHaveLength(1));
       await vi.advanceTimersByTimeAsync(1_000);
+      expect(h.service.isRecording('c1')).toBe(true);
       h.service.toggle();
       await vi.waitFor(() =>
         expect(h.posts.filter((msg) => msg.type === 'voiceTranscript')).toHaveLength(1),
@@ -524,5 +556,222 @@ describe('AC13: toggleDictation always toggles, in both modes', () => {
     const doc = await fs.readFile(path.resolve(__dirname, '../../docs/COMMANDS.md'), 'utf8');
     expect(doc).toContain('Forge: Toggle Dictation');
     expect(doc).toContain('key-up');
+  });
+});
+
+describe('FIX-1: platform independence (validator HIGH-1)', () => {
+  it('off Windows the flag is false and voiceStart bails with an idle error (AC9)', async () => {
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+    const h = harness(voiceConfig());
+    await h.service.voiceStart('c1');
+    expect(h.children).toHaveLength(0);
+    expect(h.enumerateDevices).not.toHaveBeenCalled();
+    expect(states(h.posts)).toEqual([
+      {
+        conversationId: 'c1',
+        state: 'idle',
+        error: 'Voice input is not available in this window.',
+      },
+    ]);
+    expect(h.service.isRecording('c1')).toBe(false);
+  });
+});
+
+describe('FIX-2: the start gap', () => {
+  /** A harness whose device enumeration holds until the test releases it. */
+  function deferredHarness(): { h: Harness; release: () => void } {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const h = harness(voiceConfig(), {
+      enumerateDevicesFn: (async () => {
+        await gate;
+        return ['Microphone (BY-V)'];
+      }) as never,
+    });
+    return { h, release };
+  }
+
+  it('a stop during a pending start cancels it: no orphan child, no transcript, idle', async () => {
+    const { h, release } = deferredHarness();
+    const starting = h.service.voiceStart('c1');
+    // The press is live from the moment the start begins — the ring shows.
+    expect(h.service.isRecording('c1')).toBe(true);
+    await h.service.voiceStop('c1');
+    release();
+    await starting;
+    expect(h.children).toHaveLength(0);
+    expect(h.runner.calls).toHaveLength(0);
+    expect(states(h.posts)).toEqual([
+      { conversationId: 'c1', state: 'recording' },
+      { conversationId: 'c1', state: 'idle' },
+    ]);
+    await vi.waitFor(() => expect(fs.readdir(baseDir)).resolves.toEqual([]));
+  });
+
+  it('a double start is rejected with the current state and the error; only ONE child spawns', async () => {
+    const { h, release } = deferredHarness();
+    const starting = h.service.voiceStart('c1');
+    await h.service.voiceStart('c1');
+    // Validator LOW-1: the rejection carries the CURRENT state, not bare idle.
+    expect(states(h.posts).at(-1)).toMatchObject({ conversationId: 'c1', state: 'recording' });
+    expect(states(h.posts).at(-1)?.error).toContain('Already recording');
+    release();
+    await starting;
+    // The overwritten-recorder leak is gone: exactly ONE child ever spawned.
+    expect(h.children).toHaveLength(1);
+    expect(h.service.isRecording('c1')).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await h.service.voiceStop('c1');
+    await vi.waitFor(() =>
+      expect(h.posts.filter((msg) => msg.type === 'voiceTranscript')).toHaveLength(1),
+    );
+  });
+
+  it('a start while the previous transcription is in flight posts transcribing with the error', async () => {
+    const h = harness(voiceConfig());
+    h.runner.enqueue({ kind: 'hang' });
+    await h.service.voiceStart('c1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await h.service.voiceStop('c1');
+    await vi.waitFor(() => expect(h.runner.calls).toHaveLength(1));
+    expect(states(h.posts).at(-1)).toMatchObject({ state: 'transcribing' });
+    await h.service.voiceStart('c1');
+    expect(states(h.posts).at(-1)).toMatchObject({
+      conversationId: 'c1',
+      state: 'transcribing',
+    });
+    expect(states(h.posts).at(-1)?.error).toContain('Already');
+    h.service.dispose();
+  });
+});
+
+describe('FIX-5: no early idle while transcribing', () => {
+  it('a stop during an in-flight transcription keeps the ring; dispose settles it', async () => {
+    const h = harness(voiceConfig());
+    h.runner.enqueue({ kind: 'hang' });
+    await h.service.voiceStart('c1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await h.service.voiceStop('c1'); // auto-stop mid-hold
+    await vi.waitFor(() => expect(h.runner.calls).toHaveLength(1));
+    await h.service.voiceStop('c1'); // release mid-transcription
+    expect(states(h.posts).filter((msg) => msg.state === 'idle')).toHaveLength(0);
+    expect(states(h.posts).at(-1)).toMatchObject({ state: 'transcribing' });
+    h.service.dispose();
+    await vi.waitFor(() =>
+      expect(states(h.posts).filter((msg) => msg.state === 'idle')).toHaveLength(1),
+    );
+    expect(states(h.posts).at(-1)?.error).toBeUndefined();
+  });
+});
+
+describe('FIX-6: the device cache', () => {
+  it('an empty device list is not cached: a mic plugged in later is found', async () => {
+    let devices: string[] = [];
+    const h = harness(voiceConfig(), {
+      enumerateDevicesFn: (async () => devices) as never,
+    });
+    await h.service.voiceStart('c1');
+    expect(states(h.posts).at(-1)?.error).toContain('No audio capture device');
+    devices = ['Microphone (BY-V)'];
+    await h.service.voiceStart('c1');
+    expect(h.children).toHaveLength(1);
+    expect(h.spawnArgs.at(-1)).toContain('audio=Microphone (BY-V)');
+  });
+});
+
+describe('FIX-7: the stdin EPIPE listener', () => {
+  it('a stream error on stdin during the q write is swallowed, not unhandled', async () => {
+    const h = harness(voiceConfig());
+    await h.service.voiceStart('c1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    const child = h.children[0]!;
+    child.ignoreQ = true;
+    const stopping = h.service.voiceStop('c1');
+    // The write landed and the child then exits: the racing write surfaces as
+    // a stream 'error' event. Without the recorder's listener this emit throws.
+    child.stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
+    await vi.advanceTimersByTimeAsync(3_000);
+    await stopping;
+    expect(child.writes).toEqual(['q\n']);
+    expect(child.killed).toBe(true);
+  });
+});
+
+describe('FIX-10: the auto-send word gate', () => {
+  function autoSendConfig(autoSend: boolean): ForgeConfig {
+    const config = voiceConfig();
+    (config.voice as { input?: Record<string, unknown> }).input = { auto_send: autoSend };
+    return config;
+  }
+
+  async function runOnce(h: Harness, text: string): Promise<{ autoSend?: boolean }> {
+    h.runner.enqueue({ kind: 'text', text });
+    await h.service.voiceStart('c1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await h.service.voiceStop('c1');
+    await vi.waitFor(() =>
+      expect(h.posts.filter((msg) => msg.type === 'voiceTranscript')).toHaveLength(1),
+    );
+    const transcript = h.posts.find((msg) => msg.type === 'voiceTranscript') as {
+      text: string;
+      autoSend?: boolean;
+    };
+    expect(transcript.text).toBe(text);
+    return { ...(transcript.autoSend === undefined ? {} : { autoSend: transcript.autoSend }) };
+  }
+
+  it('auto_send with 2 words posts the transcript but does not submit', async () => {
+    const result = await runOnce(harness(autoSendConfig(true)), 'restart backend');
+    expect(result.autoSend).toBeUndefined();
+  });
+
+  it('auto_send with 3 words submits', async () => {
+    const result = await runOnce(harness(autoSendConfig(true)), 'restart the backend');
+    expect(result.autoSend).toBe(true);
+  });
+
+  it('auto_send off with 3+ words does not submit', async () => {
+    const result = await runOnce(harness(autoSendConfig(false)), 'restart the backend now');
+    expect(result.autoSend).toBeUndefined();
+  });
+});
+
+describe('FIX-11: the extension-level confirmer default (AC11)', () => {
+  it('resolve with NO explicit confirmer uses the modal default', async () => {
+    const serverOptions: Array<Record<string, unknown>> = [];
+    const shared = new SharedWhisperRunnerService({
+      probeFn: async () => false,
+      createServer: (options) => {
+        serverOptions.push(options as unknown as Record<string, unknown>);
+        return {
+          start: async () => undefined,
+          baseUrl: () => 'http://127.0.0.1:8092',
+          withActivity: async (op: () => Promise<unknown>) => await op(),
+          dispose: async () => undefined,
+        } as never;
+      },
+    });
+    const config = voiceConfig();
+    config.voice!.server = {
+      enabled: true,
+      binary: 'whisper-server.exe',
+      port: 8092,
+      idle_timeout_ms: 600_000,
+      confirm_on_start: true,
+    };
+    const h = harness(config, { shared });
+    const spy = vi.spyOn(vscode.window, 'showWarningMessage');
+    spy.mockImplementation((async () => 'Start Whisper server') as never);
+    await h.service.voiceStart('c1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await h.service.voiceStop('c1');
+    await vi.waitFor(() => expect(serverOptions).toHaveLength(1));
+    const confirmer = serverOptions[0]!['confirmStart'] as (detail: string) => Promise<boolean>;
+    expect(typeof confirmer).toBe('function');
+    expect(await confirmer('start the server?')).toBe(true);
+    expect(spy).toHaveBeenCalledWith('start the server?', { modal: true }, 'Start Whisper server');
+    spy.mockRestore();
   });
 });

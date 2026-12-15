@@ -10,14 +10,15 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  CLI_DISABLED_ERROR,
   FOREIGN_SERVER_ERROR,
   SharedWhisperRunnerService,
   disposeSharedWhisperRunner,
   getSharedWhisperRunnerService,
-  registerSharedWhisperRunnerDisposal,
+  registerSidebarVoiceDisposal,
   resetSharedWhisperRunnerService,
   type SharedWhisperRunnerDeps,
-} from '../../src/sidebar/voice/SharedWhisperRunner';
+} from '../../src/voice/SharedWhisperRunner';
 import { buildVoiceBridge } from '../../src/remote/remoteVoiceWiring';
 import type { RemoteVoiceBridgeOptions } from '../../src/remote/RemoteVoiceBridge';
 import type { RemoteChannel } from '../../src/remote/types';
@@ -156,6 +157,60 @@ describe('shared whisper-runner resolution (AC12)', () => {
     expect(servers[0]?.activities).toBe(1);
   });
 
+  it('two concurrent cold resolves construct ONE server (FIX-4)', async () => {
+    const service = new SharedWhisperRunnerService(deps(false));
+    const [first, second] = await Promise.all([
+      service.resolve(voiceConfig()),
+      service.resolve(voiceConfig()),
+    ]);
+    expect(created).toBe(1);
+    expect(servers).toHaveLength(1);
+    expect(typeof first.withActivity).toBe('function');
+    expect(typeof second.withActivity).toBe('function');
+    expect(await first.withActivity?.(async () => 'done')).toBe('done');
+    expect(servers[0]?.activities).toBe(1);
+  });
+
+  it('a config change defers the old server dispose until in-flight work settles (FIX-9)', async () => {
+    const service = new SharedWhisperRunnerService(deps(false));
+    const first = await service.resolve(voiceConfig());
+    expect(created).toBe(1);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const activity = first.withActivity?.(async () => {
+      await gate;
+      return 'done';
+    });
+    // A config change mid-request: the old server is retired but its wrap is
+    // still running, so its dispose must NOT run yet.
+    const changed = voiceConfig();
+    changed.voice!.server = {
+      enabled: true,
+      binary: 'whisper-server.exe',
+      port: 8093,
+      idle_timeout_ms: 600_000,
+      confirm_on_start: true,
+    };
+    await service.resolve(changed);
+    expect(created).toBe(2);
+    expect(servers[0]?.disposed).toBe(false);
+    release();
+    expect(await activity).toBe('done');
+    // Once the wrap settles, the retired server goes; the new one stays.
+    expect(servers[0]?.disposed).toBe(true);
+    expect(servers[1]?.disposed).toBe(false);
+  });
+
+  it('a disabled server with no CLI binary names the real cause (Claude L4/FIX-8)', async () => {
+    const service = new SharedWhisperRunnerService(deps(false));
+    const config = voiceConfig();
+    delete (config.voice as { whisper_binary?: string }).whisper_binary;
+    delete (config.voice as { server?: unknown }).server;
+    await expect(service.resolve(config)).rejects.toThrow(CLI_DISABLED_ERROR);
+  });
+
   it('resolves to the own live server on a second request without rebuilding (AC6)', async () => {
     const service = new SharedWhisperRunnerService(deps(false));
     await service.resolve(voiceConfig());
@@ -218,30 +273,30 @@ describe('the remote channel routes through the same function (AC6, AC11, AC12)'
   });
 });
 
-describe('deactivate ordering (AC11, Claude LOW-4)', () => {
-  it('LIFO dispose tears the provider down before the shared server', async () => {
+describe('deactivate ordering (AC11, Claude M1)', () => {
+  it('the single disposer awaits provider-then-server, order-independent', async () => {
     const service = getSharedWhisperRunnerService(deps(false));
     await service.resolve(voiceConfig());
     const order: string[] = [];
     const subscriptions: Array<{ dispose(): void }> = [];
-    // Registration site: the runner's disposer is pushed BEFORE the provider's.
-    registerSharedWhisperRunnerDisposal({ subscriptions });
-    subscriptions.push({ dispose: () => order.push('provider') });
-    // VS Code disposes subscriptions last-in-first-out.
-    for (const entry of [...subscriptions].reverse()) entry.dispose();
-    expect(order).toEqual(['provider']);
+    registerSidebarVoiceDisposal({ subscriptions }, async () => {
+      order.push('provider');
+    });
+    // ONE entry, no order assumption: it awaits the provider, then the server.
+    expect(subscriptions).toHaveLength(1);
+    subscriptions[0]!.dispose();
     await vi.waitFor(() => expect(servers[0]?.disposed).toBe(true));
+    expect(order).toEqual(['provider']);
   });
 
-  it('the activation file registers the runner before the provider disposer', async () => {
+  it('the activation file registers ONE order-independent voice disposer', async () => {
     const source = await fs.readFile(
       path.resolve(__dirname, '../../src/vscode/extensionActivation.ts'),
       'utf8',
     );
-    const runnerAt = source.indexOf('registerSharedWhisperRunnerDisposal(context)');
-    const providerAt = source.indexOf('logDetachedRejection(sidebarProvider.dispose()');
-    expect(runnerAt).toBeGreaterThan(-1);
-    expect(providerAt).toBeGreaterThan(-1);
-    expect(runnerAt).toBeLessThan(providerAt);
+    expect(
+      source.indexOf('registerSidebarVoiceDisposal(context, () => sidebarProvider.dispose())'),
+    ).toBeGreaterThan(-1);
+    expect(source.indexOf('registerSharedWhisperRunnerDisposal')).toBe(-1);
   });
 });

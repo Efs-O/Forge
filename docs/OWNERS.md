@@ -337,6 +337,10 @@ overlaps with an existing owner, extend the owner instead.
 | History panel search, tabs, and scroll DOM | `webview-ui/src/components/historyPanelView.tsx` |
 | History panel rows (chat, open tab, job) and their badges | `webview-ui/src/components/HistoryChatRow.tsx` (open rows, `relativeTime`), `HistoryJobRow.tsx` |
 | What one tab of the panel shows: rows, empty, no-match | `webview-ui/src/components/HistoryTabContent.tsx` |
+| Sidebar dictation host/webview message shapes | `src/sidebar/voice/dictationMessages.ts` |
+| Per-conversation ffmpeg dshow dictation recording and device enumeration | `src/sidebar/voice/SidebarVoiceRecorder.ts` |
+| Sidebar dictation pipeline, recorder map, and voice state/transcript posts | `src/sidebar/voice/SidebarVoiceService.ts` |
+| Sidebar dictation mic button gestures and host-driven state rendering | `webview-ui/src/components/MicButton.tsx` |
 | Panel row display rules: search ranking and job status | `webview-ui/src/historyFilter.ts` (title/badge metadata plus scored host results for saved text) |
 | Sessions panel search box: when it asks, which answer is still current | `webview-ui/src/sessionContentSearch.ts` (hook); host walk: `src/sidebar/conversation/sessionContentSearch.ts`; wire shapes + query validation: `src/sidebar/conversation/sessionSearchMessages.ts` |
 | What a chat content search may match (message text, not tool output, reasoning or hidden turns) | `src/sidebar/conversation/sessionContentSearch.ts` (`transcriptSearchText`, `sessionLogSearchText`) |
@@ -1054,6 +1058,7 @@ overlaps with an existing owner, extend the owner instead.
 | Spoken reply delivery                            | `src/remote/RemoteSpeechDelivery.ts`   |
 | Telegram voice note -> draft -> prompt           | `src/remote/RemoteVoiceBridge.ts`      |
 | Voice config-to-bridge assembly and draft wiring | `src/remote/remoteVoiceWiring.ts`      |
+| Extension-level shared whisper-server lifecycle and runner resolution | `src/voice/SharedWhisperRunner.ts` |
 | Bot API update -> `RemoteInboundEvent`           | `src/remote/TelegramInboundMapping.ts` |
 
 ffmpeg discovery is NOT owned here — it stays `src/tools/ffmpegLocate.ts`, and

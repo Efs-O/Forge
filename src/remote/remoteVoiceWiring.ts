@@ -15,7 +15,7 @@ import {
   getSharedWhisperRunnerService,
   type SharedWhisperRunnerService,
   type StartConfirmer,
-} from '../sidebar/voice/SharedWhisperRunner';
+} from '../voice/SharedWhisperRunner';
 
 export interface VoiceBridgeLifecycle {
   readonly confirmServerStart?: ((detail: string) => Promise<boolean>) | undefined;

@@ -1,14 +1,11 @@
 import * as vscode from 'vscode';
-import type { ForgeConfig } from '../../config/types';
-import { WhisperCppRunner, type WhisperCppOptions } from '../../voice/WhisperCppRunner';
-import {
-  WhisperServerProcess,
-  type WhisperServerProcessOptions,
-} from '../../voice/WhisperServerProcess';
-import { WhisperServerRunner } from '../../voice/WhisperServerRunner';
-import type { VoiceConfig } from '../../config/types';
-import type { WhisperRunner } from '../../voice/VoiceTypes';
-import { logDetachedRejection } from '../../util/detachedPromise';
+import type { ForgeConfig } from '../config/types';
+import { WhisperCppRunner, type WhisperCppOptions } from './WhisperCppRunner';
+import { WhisperServerProcess, type WhisperServerProcessOptions } from './WhisperServerProcess';
+import { WhisperServerRunner } from './WhisperServerRunner';
+import type { VoiceConfig } from '../config/types';
+import type { WhisperRunner } from './VoiceTypes';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 /**
  * The extension-level whisper-runner service (SIDEBAR_VOICE_INPUT_PLAN.md §4,
@@ -30,15 +27,19 @@ import { logDetachedRejection } from '../../util/detachedPromise';
  * either consumer.
  *
  * Lifetime: consumers never dispose the server; it is torn down only at
- * extension deactivate, after every provider dispose (the disposer is
- * registered in `context.subscriptions` before the provider's, so VS Code's
- * LIFO order runs the provider first). The existing idle timer frees the VRAM
+ * extension deactivate through ONE order-independent disposer that awaits the
+ * provider's dispose first, then the server (Claude M1 — no subscription-order
+ * assumption is load-bearing). The existing idle timer frees the VRAM
  * between uses.
  */
 
 /** The named error for a foreign window holding the port with no CLI binary. */
 export const FOREIGN_SERVER_ERROR =
   'whisper-server is held by another Forge window; set voice.whisper_binary for the CLI fallback';
+
+/** The named error when NEITHER backend can run (Claude L4). */
+export const CLI_DISABLED_ERROR =
+  'voice.server is disabled and no voice.whisper_binary is configured for the CLI fallback';
 
 /** The named error when no runner can be resolved at all. */
 const VOICE_DISABLED_ERROR = 'voice input is disabled (set voice.enabled in config)';
@@ -102,16 +103,29 @@ async function probePort(baseUrl: string): Promise<boolean> {
   }
 }
 
+/** One built server plus its in-flight work accounting (Claude M2/M1). */
+interface ServerLease {
+  server: WhisperServerProcess;
+  /** In-flight `withActivity` wraps; a retired lease disposes when it hits 0. */
+  active: number;
+  retired: boolean;
+}
+
 export class SharedWhisperRunnerService {
-  private server: WhisperServerProcess | undefined;
+  private lease: ServerLease | undefined;
+  /** Retired leases waiting for their last in-flight wrap to settle (Claude M1/L5). */
+  private retiring: ServerLease[] = [];
   private signature: string | undefined;
+  /** FIX-4: the in-flight construction, so concurrent cold resolves share ONE server. */
+  private inFlight: { signature: string; promise: Promise<ResolvedVoiceRunner> } | undefined;
 
   constructor(private readonly deps: SharedWhisperRunnerDeps = {}) {}
 
   /**
    * Resolve the runner for one request. Called per transcription by both
    * consumers, so a config change (port, binary, model) is picked up: a
-   * changed signature disposes the old server and builds a new one.
+   * changed signature retires the old server — deferred while work is in
+   * flight — and builds a new one.
    */
   async resolve(
     config: ForgeConfig,
@@ -121,7 +135,7 @@ export class SharedWhisperRunnerService {
     if (voice?.enabled !== true || !voice.whisper_model) throw new Error(VOICE_DISABLED_ERROR);
     const serverConfig = voice.server?.enabled === true ? voice.server : undefined;
     const compute = whisperCompute(voice.compute);
-    if (!serverConfig) return this.cliRunner(voice, compute);
+    if (!serverConfig) return this.cliRunner(voice, compute, 'disabled');
 
     const binary = serverConfig.binary;
     if (!binary) throw new Error('voice.server.binary is required when voice.server.enabled: true');
@@ -133,50 +147,113 @@ export class SharedWhisperRunnerService {
       serverConfig.idle_timeout_ms,
       compute,
     ]);
-    if (!this.server || this.signature !== signature) {
-      await this.server?.dispose();
+    // FIX-4 (Claude M2): concurrent cold resolves used to each build a server;
+    // the second overwrote the first and the lost instance could hold the port
+    // forever. One in-flight construction per signature; later callers await it.
+    if (this.inFlight && this.inFlight.signature === signature) {
+      return await this.inFlight.promise;
+    }
+    const promise = this.buildAndStart(voice, serverConfig, compute, signature, confirmStart);
+    this.inFlight = { signature, promise };
+    try {
+      return await promise;
+    } finally {
+      if (this.inFlight?.promise === promise) this.inFlight = undefined;
+    }
+  }
+
+  private async buildAndStart(
+    voice: NonNullable<ForgeConfig['voice']>,
+    serverConfig: NonNullable<NonNullable<ForgeConfig['voice']>['server']>,
+    compute: Partial<WhisperCppOptions>,
+    signature: string,
+    confirmStart?: StartConfirmer | undefined,
+  ): Promise<ResolvedVoiceRunner> {
+    const port = serverConfig.port ?? 8092;
+    if (!this.lease || this.signature !== signature) {
+      this.retireLease();
       const probe = this.deps.probeFn ?? ((url: string) => probePort(url));
       if (await probe(`http://127.0.0.1:${port}`)) {
         // Held by another window (or by our own idle-stopped server while a
         // foreign one took the port): never adopt it — its idle timer cannot
         // see our `withActivity`.
-        return this.cliRunner(voice, compute);
+        return this.cliRunner(voice, compute, 'foreign');
       }
       const options: WhisperServerProcessOptions = {
-        binary,
-        model: voice.whisper_model,
+        binary: serverConfig.binary ?? '',
+        model: voice.whisper_model ?? '',
         port,
         idleTimeoutMs: serverConfig.idle_timeout_ms,
         confirmOnStart: serverConfig.confirm_on_start,
         confirmStart: confirmStart ?? confirmWhisperServerStartModal,
         ...compute,
       };
-      this.server = this.deps.createServer?.(options) ?? new WhisperServerProcess(options);
+      const server = this.deps.createServer?.(options) ?? new WhisperServerProcess(options);
+      this.lease = { server, active: 0, retired: false };
+      this.retiring = [];
       this.signature = signature;
     }
+    const lease = this.lease;
     try {
       // Live own server: returns at once. Dead own server with a free port:
       // restarts it. Dead own server with the port now foreign: throws
       // "already in use" below and drops to the fallback.
-      await this.server.start();
+      await lease.server.start();
     } catch (error) {
       if (!isPortConflict(error)) throw error;
-      return this.cliRunner(voice, compute);
+      return this.cliRunner(voice, compute, 'foreign');
     }
-    const server = this.server;
-    const model = voice.whisper_model;
+    const model = voice.whisper_model ?? '';
     return {
-      runner: new WhisperServerRunner({ baseUrl: server.baseUrl(), model, useGpu: compute.useGpu }),
-      withActivity: (operation) => server.withActivity(operation),
+      runner: new WhisperServerRunner({
+        baseUrl: lease.server.baseUrl(),
+        model,
+        useGpu: compute.useGpu,
+      }),
+      // FIX-9 (Claude L5): the wrap is accounted on the lease so a config
+      // change cannot dispose this server while a consumer is mid-request.
+      withActivity: (operation) => this.runActivity(lease, operation),
     };
+  }
+
+  /** Retire the current server WITHOUT tearing it down under in-flight work. */
+  private retireLease(): void {
+    const lease = this.lease;
+    this.lease = undefined;
+    this.signature = undefined;
+    this.retiring = [];
+    if (!lease) return;
+    if (lease.active > 0) {
+      lease.retired = true;
+      this.retiring.push(lease);
+      return;
+    }
+    logDetachedRejection(lease.server.dispose(), 'SharedWhisperRunner.retireLease.dispose');
+  }
+
+  private async runActivity<T>(lease: ServerLease, operation: () => Promise<T>): Promise<T> {
+    lease.active += 1;
+    try {
+      return await lease.server.withActivity(operation);
+    } finally {
+      lease.active -= 1;
+      if (lease.retired && lease.active === 0) {
+        this.retiring = this.retiring.filter((entry) => entry !== lease);
+        await lease.server.dispose();
+      }
+    }
   }
 
   private cliRunner(
     voice: NonNullable<ForgeConfig['voice']>,
     compute: Partial<WhisperCppOptions>,
+    cause: 'foreign' | 'disabled',
   ): ResolvedVoiceRunner {
     const binary = voice.whisper_binary;
-    if (!binary) throw new Error(FOREIGN_SERVER_ERROR);
+    if (!binary) {
+      // Claude L4: a disabled server with no binary is not a foreign port holder.
+      throw new Error(cause === 'disabled' ? CLI_DISABLED_ERROR : FOREIGN_SERVER_ERROR);
+    }
     return {
       runner:
         this.deps.createCliRunner?.({ binary, model: voice.whisper_model ?? '', ...compute }) ??
@@ -186,10 +263,16 @@ export class SharedWhisperRunnerService {
 
   /** Deactivate only: consumers never call this. */
   async dispose(): Promise<void> {
-    const server = this.server;
-    this.server = undefined;
+    const lease = this.lease;
+    const retiring = this.retiring;
+    this.lease = undefined;
+    this.retiring = [];
     this.signature = undefined;
-    await server?.dispose();
+    this.inFlight = undefined;
+    await Promise.all([
+      lease?.server.dispose(),
+      ...retiring.map((entry) => entry.server.dispose()),
+    ]);
   }
 }
 
@@ -215,19 +298,24 @@ export async function disposeSharedWhisperRunner(): Promise<void> {
 }
 
 /**
- * Registers the extension-level lifetime (plan §4): push this BEFORE the
- * provider's disposer, so VS Code's LIFO order tears down every provider
- * first and the shared server last (Claude LOW-4). Exported and seam-shaped
- * so the ordering is testable without a full activation.
+ * The single deactivate disposer for the sidebar voice pair (Claude M1):
+ * ORDER-INDEPENDENT — one subscription entry that awaits the provider's
+ * dispose and then the shared server, so no disposal-order assumption is
+ * load-bearing. Consumers never dispose the server; a window without the
+ * lease or with a foreign port holder never builds one at all.
  */
-export function registerSharedWhisperRunnerDisposal(context: {
-  subscriptions: { push(disposable: { dispose(): void }): void };
-}): void {
+export function registerSidebarVoiceDisposal(
+  context: { subscriptions: { push(disposable: { dispose(): void }): void } },
+  providerDispose: () => Promise<void>,
+): void {
   context.subscriptions.push({
     dispose: () => {
       logDetachedRejection(
-        disposeSharedWhisperRunner(),
-        'extension: dispose the shared whisper runner',
+        (async () => {
+          await providerDispose();
+          await disposeSharedWhisperRunner();
+        })(),
+        'extension: dispose the sidebar provider and the shared whisper runner',
       );
     },
   });
