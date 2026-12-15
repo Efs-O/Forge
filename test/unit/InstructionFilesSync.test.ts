@@ -217,4 +217,23 @@ describe('instruction file sync map', () => {
     const problems = map.flatMap((concern) => checkConcern(concern, root));
     expect(problems).toEqual([]);
   });
+
+  it('resolves every source.heading in instruction-sync.json for present files (skips CLAUDE.md when absent)', (ctx) => {
+    const claudePresent = fs.existsSync(path.join(root, 'CLAUDE.md'));
+    if (!claudePresent) {
+      process.stdout.write(
+        'InstructionFilesSync: skipping CLAUDE.md source.heading resolution (CLAUDE.md is gitignored/absent)\n',
+      );
+      ctx.skip();
+    }
+    for (const concern of map) {
+      const sourcePath = path.join(root, concern.source.file);
+      if (!fs.existsSync(sourcePath)) continue;
+      const text = fs.readFileSync(sourcePath, 'utf8');
+      expect(
+        sectionBody(text, concern.source.heading),
+        `${concern.concern}: missing '${concern.source.heading}' in ${concern.source.file}`,
+      ).toBeDefined();
+    }
+  });
 });

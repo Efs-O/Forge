@@ -231,23 +231,6 @@
     "copies": [
       { "file": "AGENTS.md", "mode": "verbatim", "after": "## Other agents in this repo" }
     ],
-    "general": []
-  },
-  {
-    "concern": "shared-worktree-lifecycle",
-    "source": { "file": "CLAUDE.md", "heading": "## Git Worktrees — the creator removes them" },
-    "copies": [
-      { "file": "AGENTS.md", "mode": "verbatim", "after": "## Git Worktrees — the creator removes them" }
-    ],
-    "general": []
-  },
-  {
-    "concern": "same-repository-agent-collaboration",
-    "source": {
-      "file": "FORGE.md",
-      "heading": "## Other agents in this repo"
-    },
-    "copies": [],
     "general": [
       {
         "file": "resources/instructions/FORGE.starter.md",
@@ -260,10 +243,18 @@
     ]
   },
   {
+    "concern": "shared-worktree-lifecycle",
+    "source": { "file": "CLAUDE.md", "heading": "## Git Worktrees — the creator removes them" },
+    "copies": [
+      { "file": "AGENTS.md", "mode": "verbatim", "after": "## Git Worktrees — the creator removes them" }
+    ],
+    "general": []
+  },
+  {
     "concern": "plan-doc-rules",
     "source": {
-      "file": "FORGE.md",
-      "heading": "## Plan docs"
+      "file": "CLAUDE.md",
+      "heading": "## Plan Docs: the state × lifecycle ledger"
     },
     "copies": [],
     "general": [
