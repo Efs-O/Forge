@@ -34,8 +34,8 @@
   {
     "id": "instruction-overlap-duplicate-tip",
     "file": "docs/CODING_TIPS.md",
-    "find": "5. rewording `config/templates/builtin/execute.njk` and `resources/instructions/FORGE.starter.md` with the same rule → `InstructionSourceOverlap.test.ts` `over 0.45 is the same claim twice`; keep the two homes worded differently",
-    "replace": "5. rewording `config/templates/builtin/execute.njk` and `resources/instructions/FORGE.starter.md` with the same rule → `InstructionSourceOverlap.test.ts` `over 0.45 is the same claim twice`; keep the two homes worded differently\n6. rewording `config/templates/builtin/execute.njk` and `resources/instructions/FORGE.starter.md` with the same rule → `InstructionSourceOverlap.test.ts` `over 0.45 is the same claim twice`; keep the two homes worded differently",
+    "find": "4. `CommandNamesExist.test.ts` scans `docs/*.md` for a backticked single slash-word as a command a reader types → a bare metrics path in `docs/OWNERS.md` fails it. name the method first (`GET` then the path) or leave the path unbackicked",
+    "replace": "4. `CommandNamesExist.test.ts` scans `docs/*.md` for a backticked single slash-word as a command a reader types → a bare metrics path in `docs/OWNERS.md` fails it. name the method first (`GET` then the path) or leave the path unbackicked\n5. `CommandNamesExist.test.ts` scans `docs/*.md` for a backticked single slash-word as a command a reader types → a bare metrics path in `docs/OWNERS.md` fails it. name the method first (`GET` then the path) or leave the path unbackicked",
     "test": "test/unit/InstructionSourceOverlap.test.ts",
     "expect": "has no near-duplicate rows inside the tips table"
   },

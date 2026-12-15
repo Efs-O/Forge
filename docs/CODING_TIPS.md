@@ -11,40 +11,32 @@
 ## RUN
 1. `npx tsc --noEmit` → checks `src` only: the root tsconfig excludes `webview-ui` and `test`. a webview-ui change needs `npx tsc --noEmit -p webview-ui/tsconfig.json`
 2. `scripts/check-changed.mjs` prints `Full CI required` (>3 listed code files, or a helper that does not reach its tests through imports) → the full `npm run ci` (~147 s here) passes the 120 s foreground limit: run it in the background, not the gate again
-3. `cwd: "n:/vs code/apps/Forge"` → `does not exist`: this workspace root has a space, `N:/vs code apps/Forge`; in bash the same folder is `/n/vs code apps/Forge` (`/N:/…` fails). a typo'd cwd refuses the whole call, and a background one loses the job it was starting
-4. `test/unit/ToolSchemaBudget.test.ts` red mid-run (`expected 68161 to be 68029`) → another lane's tool-description edit landed while my `npm run ci` was reading the schema, so that number is theirs: rerun the file alone, green, and report it as theirs
-5. `python -m py_compile resources/skills/<skill>/scripts/*.py` → leaves `__pycache__/*.pyc` inside the shipped skill: `ShippedSkills.test.ts` and `MediaInspectSkill.test.ts` go red and `check-vsix-contents.mjs` refuses the `.pyc`. delete it before CI and before committing
-6. python reading a git blob with `subprocess(text=True)` → this PC's cp1253 turns `—` into mojibake, so a verbatim-move scan of `src/sidebar/turn/ModelTurn.ts` against `git show` reports false differences. read bytes: `.stdout.decode("utf-8")`
-7. `npm run package` dying in 1 s with `forge-llm-0.17.223.vsix already exists` → `scripts/check-vsix-version.mjs` refuses to overwrite a version already built: bump `version` (package.json + package-lock + CHANGES.md), or `FORGE_ALLOW_VSIX_OVERWRITE=1 npm run package`
-8. a longer rule in `config/templates/builtin/execute.njk` → `test/unit/ShellRefactorGuards.test.ts` caps the file's bytes and prints size and cap. raise the cap and the dated comment above that `it(`; never cut a pinned rule to fit
-9. a `N:\Strata\start-strata-*.bat` whose `STRATA_MODEL` names no entry in Forge's `.forge/config.yaml` → `start_strata.py:82` raises `model '...' is missing from`; Forge resolves that NAME, not the JSON path. re-check it after any Strata rename
-10. a Strata tuning arm that sets `--spec` only in a run config's `args` → the engine boots the OLD value: `N:/Strata/serve/server.py` merges `user_args` OVER `args` (`strata_control/user_args.py`), so write the flag into both lists
+3. `test/unit/ToolSchemaBudget.test.ts` red mid-run (`expected 68161 to be 68029`) → another lane's tool-description edit landed while my `npm run ci` was reading the schema, so that number is theirs: rerun the file alone, green, and report it as theirs
+4. python reading a git blob with `subprocess(text=True)` → this PC's cp1253 turns `—` into mojibake, so a verbatim-move scan of `src/sidebar/turn/ModelTurn.ts` against `git show` reports false differences. read bytes: `.stdout.decode("utf-8")`
+5. a longer rule in `config/templates/builtin/execute.njk` → `test/unit/ShellRefactorGuards.test.ts` caps the file's bytes and prints size and cap. raise the cap and the dated comment above that `it(`; never cut a pinned rule to fit
+6. a `N:\Strata\start-strata-*.bat` whose `STRATA_MODEL` names no entry in Forge's `.forge/config.yaml` → `start_strata.py:82` raises `model '...' is missing from`; Forge resolves that NAME, not the JSON path. re-check it after any Strata rename
+7. a Strata tuning arm that sets `--spec` only in a run config's `args` → the engine boots the OLD value: `N:/Strata/serve/server.py` merges `user_args` OVER `args` (`strata_control/user_args.py`), so write the flag into both lists
 
 ## GIT
 1. `git add AI SETUP.md` or `read_file "AI SETUP.md"` → `fatal: pathspec 'AI' did not match any files` / `nothing exists there`: the underscore I typed arrived as a space. the file is `AI_SETUP.md`
-2. `npm run check:push` before the release tag exists → `no tag v0.17.207 locally`: `scripts/check-push.mjs` verifies `refs/tags/v<version>` locally, so `git tag v<ver>` comes before the push check; push the tag itself only after CI is green
-3. `git checkout HEAD~2 -- src/` to run a test against an older tree → refused: `git checkout/restore discarding work`. `restore_file` with `ref: "HEAD~2"` for the tracked paths and `move_file` the new ones aside, then restore both ways
-4. a brief that says "put both `Fix-level:` lines in the body" → `.githooks/commit-msg` refuses: `found 2 Fix-level lines`; `scripts/check-push.mjs` allows exactly one per fix(tools)/fix(prompt) commit, so keep the level matching the subject and describe the rest in the body
+2. restore_file ref: "HEAD~2" (src/) → restores tracked paths without a git checkout refusal; move_file new files aside first
 
 ## EDIT
 1. a rename lengthens an identifier, a call takes several args on one line, I hand-split a `.then()`, or a moved block re-indents (6→2) → `prettier/prettier` fails at `.prettierrc` printWidth 100; prettier also joins lines the old indent split. fix: `npx prettier --write <src file>` first
 2. `apply_line_edits` on `docs/TOOL_COVERAGE.md` → `ToolHarness.test.ts` diffs it against a fresh generation and normalises only `Generated:`. restore_file it after a demo
 3. `npx prettier --write` on a test file → it rewrites lines nobody touched: `test/` is not prettier-clean. --write only the src files the gate lints
 4. `CommandNamesExist.test.ts` scans `docs/*.md` for a backticked single slash-word as a command a reader types → a bare metrics path in `docs/OWNERS.md` fails it. name the method first (`GET` then the path) or leave the path unbackicked
-5. rewording `config/templates/builtin/execute.njk` and `resources/instructions/FORGE.starter.md` with the same rule → `InstructionSourceOverlap.test.ts` `over 0.45 is the same claim twice`; keep the two homes worded differently
-6. renaming a Strata run JSON → the name is hardcoded too in `strata-update-common.ps1`'s launcher table and in `update-strata.ps1` / `update-strata-engine.ps1` file lists, not only the start `.bat`. grep `N:\Strata` for the old name across `*.ps1 *.bat *.vbs`
+5. renaming a Strata run JSON → the name is hardcoded too in `strata-update-common.ps1`'s launcher table and in `update-strata.ps1` / `update-strata-engine.ps1` file lists, not only the start `.bat`. grep `N:\Strata` for the old name across `*.ps1 *.bat *.vbs`
 
 ## TEST
 1. `fs.rmSync` on a killed child's cwd → EPERM is not in `maxRetries`' retried set, so the retries do nothing. use `removeTreeWhenFree` (test/support/removeTempTree.ts): polls until removable
 2. a fake-timer test around a sleep → use `sleepOrThrow` from `src/util/abortableSleep.ts`: fake timers patch it
-3. a `vi.hoisted` `fs.mkdtempSync(os.tmpdir())` in a test file → teardown fails: `temp leak: <file> left 1 entry in os.tmpdir()`. `test/support/tempGuard.setup.ts` narrows tmpdir per file, so rm it in an `afterAll`
-4. a `toContain`/`toBe` pin retyped instead of copied — `AI_SETUP.md` prose (ASCII `'`, dashes `—`, not `’`) or the `load_tool_group` enabled text in `src/tools/toolGroupTools.ts` (members in `lazyGroupMembers` order, not registration order) → copy the string from the doc or from the failure
-5. a new top-level `config.yaml` key → `test/unit/ModelReferences.test.ts` fails until it is in `NON_MODEL_REF_FIELDS`, and `config.example.yaml` needs a commented block for it; a `ForgeConfigSchema.safeParse` fixture needs one model: `models: []` fails "At least one model is required"
-6. a gate setting added to `.github/workflows/ci.yml` only → `publish.yml` runs the same `npm run ci` without it and fails on a tree CI passed. grep every workflow that runs the gate and copy the env
-7. a timing probe in `.forge/tmp/` → `npx vitest run` runs nothing: both projects include `test/**/*.test.ts`. give the probe its own config with `resolve.alias` vscode → `test/support/vscode.ts` and `setupFiles: ['test/support/tempGuard.setup.ts']`
-8. any text inside a tool schema (a provider name in `test/unit/ToolSchemaBudget.test.ts`'s own fixture) → that file goes red at `expected 68164 to be 68161`: set `MEASURED_CHARS` to the number the failure prints
-9. a settings read added to the model-turn path → `AgentLoop.test.ts` and `VisionHistoryStrip.test.ts` go red with `sent` empty: their `vi.mock('vscode')` factory has no `workspace`; the shared `test/support/vscode.ts` has no `commands.registerCommand`. add the field, or mock with `importOriginal`
-10. `npx vitest run <file>` from a lowercase `n:\vs code apps\Forge` working directory → every file fails with "Vitest failed to find the current suite" (`test/support/tempGuard.setup.ts`). run it from `N:\` with a capital drive letter (`cd "/n/vs code apps/Forge"` in Git Bash)
+3. a `toContain`/`toBe` pin retyped instead of copied — `AI_SETUP.md` prose (ASCII `'`, dashes `—`, not `’`) or the `load_tool_group` enabled text in `src/tools/toolGroupTools.ts` (members in `lazyGroupMembers` order, not registration order) → copy the string from the doc or from the failure
+4. a new top-level `config.yaml` key → `test/unit/ModelReferences.test.ts` fails until it is in `NON_MODEL_REF_FIELDS`, and `config.example.yaml` needs a commented block for it; a `ForgeConfigSchema.safeParse` fixture needs one model: `models: []` fails "At least one model is required"
+5. a gate setting added to `.github/workflows/ci.yml` only → `publish.yml` runs the same `npm run ci` without it and fails on a tree CI passed. grep every workflow that runs the gate and copy the env
+6. a timing probe in `.forge/tmp/` → `npx vitest run` runs nothing: both projects include `test/**/*.test.ts`. give the probe its own config with `resolve.alias` vscode → `test/support/vscode.ts` and `setupFiles: ['test/support/tempGuard.setup.ts']`
+7. a settings read added to the model-turn path → `AgentLoop.test.ts` and `VisionHistoryStrip.test.ts` go red with `sent` empty: their `vi.mock('vscode')` factory has no `workspace`; the shared `test/support/vscode.ts` has no `commands.registerCommand`. add the field, or mock with `importOriginal`
+8. `npx vitest run <file>` from a lowercase `n:\vs code apps\Forge` working directory → every file fails with "Vitest failed to find the current suite" (`test/support/tempGuard.setup.ts`). run it from `N:\` with a capital drive letter (`cd "/n/vs code apps/Forge"` in Git Bash)
 
 ## PATHS
 1. `os.path.exists("V:/vs code apps/Blender/assets/textures")` → False: the Blender *project* is `N:/vs code apps/Blender`, only the program is `V:/Tools/Blender`. a `texture_set` miss prints the folder you passed, so it reads like a naming bug

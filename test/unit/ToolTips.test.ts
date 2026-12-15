@@ -269,7 +269,7 @@ describe('a shipped row that names a grouped tool names its group', () => {
 
   it('the shell ls row says find_files and grep_search come from the files group', () => {
     expect(rowsHolding('pipeline stage given several')).toEqual([
-      '53. `shell` · `ls test/unit | grep -i -e a -e b` → `exit 134` with `Aborted` and no ' +
+      '52. `shell` · `ls test/unit | grep -i -e a -e b` → `exit 134` with `Aborted` and no ' +
         'listing, so the answer is lost not just failed: Git Bash aborts a `grep` that is a ' +
         "pipeline stage given several `-e` patterns. give it one pattern (`grep -E 'a|b'`), or " +
         'use `find_files` / `grep_search` (files group)',
@@ -278,7 +278,7 @@ describe('a shipped row that names a grouped tool names its group', () => {
 
   it('the edit_file outside-workspace row says open_file comes from the editor_ui group', () => {
     expect(rowsHolding('outside extra_file_roots`, though')).toEqual([
-      '55. `edit_file` · a path outside the workspace → `Path is outside the workspace ... ' +
+      '54. `edit_file` · a path outside the workspace → `Path is outside the workspace ... ' +
         'outside extra_file_roots`, though `read_file`, `open_file` (editor_ui group) and ' +
         'shell reach it. edit it with a script through `shell`, or ask for the folder in ' +
         '`extra_file_roots`',

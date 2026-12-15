@@ -28,23 +28,21 @@
 6. `cd ../other && { … ; } > rel/file.txt; tail rel/file.txt` → the `cd` moves the cwd for every later command, so `tail` reads the wrong folder; a `curl > /tmp/x` whose reader names `./.forge/x` prints nothing. one absolute path for the write and the read
 7. a bash double-quoted string holding backticks → bash runs them as command substitution. wrap the body in single quotes or a quoted heredoc
 8. `probe && next && next` where the probe is meant to fail → the chain stops and the later commands never run. join probes with `;`
-9. a 2nd gated call after one card expired → `... needs the approval that went unanswered earlier in this turn, so no new card was shown` → only the first card waits
-10. a gated call batched with later gated calls → each raises its own card and waits the full `approval_timeout_minutes`. send one gated call, then the next
-11. a heredoc terminator with a command after it (`MSG; echo ok`), or a delimiter typed wrong (`<<'PY"` not `<<'PY'`) → the command text lands in the file and never runs / bash: unexpected EOF while looking for matching quote. keep the delimiter exact and alone on its line
-12. a field the tool does not declare (a result's field resent as input, a stray `=`, a typo'd `limit>`) → refused: unknown arguments; one refusal names them all. re-read the field list
-13. `npm test 2>&1 > run.log` → vitest writes failures to stderr, so the file holds only the summary. write `> run.log 2>&1`
-14. an approval-gated command inside `A && B && C` → the card can expire with the owner away and B/C never run. restore a tracked file with `git show HEAD:path > path`: no card
-15. a pid taken in Git Bash (`$$`, `$!`) → an MSYS pid, so Win32 `OpenProcess` answers 87. take it from the Windows side (PowerShell `$PID`) or a Win32 tool
-16. `"$Config:"` in a PowerShell double-quoted string → `ParserError: ':' was not followed by a valid variable name character`. write `${Config}:`; and `[BitConverter]::Int64(b,4)` → no such method: it is `ToInt64`
-17. `node -e "import('C:/x/y.mjs')"` on Windows → `ERR_UNSUPPORTED_ESM_URL_SCHEME ... Received protocol 'c:'`. pass a file URL: `import('file:///C:/x/y.mjs')`
-18. `sed -n '140,185'` → `missing command`: the range alone prints nothing. write `sed -n '140,185p'`
-19. `npx prettier --check .dir/x.ts` → "All matched files use Prettier code style!" while nothing was checked: prettier skips dot-folders. copy the file out of the dot-folder first
-20. `grep -P "(^|[^-])word" f` in Git Bash → "grep: -P supports only unibyte and UTF-8 locales"; adding `-E` → "conflicting matchers specified". use `rg -n` instead
-21. `python -c "…split('\\\\')…"` under bash → bash eats the backslashes first → `SyntaxError: unterminated string literal`. keep backslashes out of a double-quoted `-c` body
-22. a pwsh log name with a space (`> logs/run 1.log`) → a later `Select-String -Path` says the path does not exist. no spaces in log file names; a pwsh `-notmatch '\$\RECYCLE'` → `Invalid pattern … Unrecognized escape sequence \R` (.NET has no `\R`): write `\$RECYCLE`
-23. `tail -5 a.log b.log` in Git Bash → `tail: option used in invalid context -- 5`: the old `-N` form takes one file only. write `tail -n 5`
-24. `export PATH="$APPDATA/npm:$PATH"` in Git Bash → node resolves `C:\Program Files\Git\Users\…` → MODULE_NOT_FOUND: MSYS ate the `C:`. write the POSIX form `/c/Users/<name>/AppData/Roaming/npm`
-25. `powershell -Command "… $p …"` from bash → EVERY `$var` in the body is substituted first (`$_` → `/usr/bin/bash`) → CommandNotFoundException; set `shell: "pwsh"`. paths too: `"D:\work\$f"` → `Could not find a part of the path 'D:\work\'`, write `"D:/work/$f"`
+9. a gated call batched with later gated calls → each raises its own card and waits the full `approval_timeout_minutes`. send one gated call, then the next
+10. a heredoc terminator with a command after it (MSG; echo ok) → the command text lands in the file and never runs. keep the delimiter alone on its line
+11. `npm test 2>&1 > run.log` → vitest writes failures to stderr, so the file holds only the summary. write `> run.log 2>&1`
+12. an approval-gated command inside `A && B && C` → the card can expire with the owner away and B/C never run. restore a tracked file with `git show HEAD:path > path`: no card
+13. a pid taken in Git Bash (`$$`, `$!`) → an MSYS pid, so Win32 `OpenProcess` answers 87. take it from the Windows side (PowerShell `$PID`) or a Win32 tool
+14. `"$Config:"` in a PowerShell double-quoted string → `ParserError: ':' was not followed by a valid variable name character`. write `${Config}:`; and `[BitConverter]::Int64(b,4)` → no such method: it is `ToInt64`
+15. `node -e "import('C:/x/y.mjs')"` on Windows → `ERR_UNSUPPORTED_ESM_URL_SCHEME ... Received protocol 'c:'`. pass a file URL: `import('file:///C:/x/y.mjs')`
+16. `sed -n '140,185'` → `missing command`: the range alone prints nothing. write `sed -n '140,185p'`
+17. `npx prettier --check .dir/x.ts` → "All matched files use Prettier code style!" while nothing was checked: prettier skips dot-folders. copy the file out of the dot-folder first
+18. `grep -P "(^|[^-])word" f` in Git Bash → "grep: -P supports only unibyte and UTF-8 locales"; adding `-E` → "conflicting matchers specified". use `rg -n` instead
+19. `python -c "…split('\\\\')…"` under bash → bash eats the backslashes first → `SyntaxError: unterminated string literal`. keep backslashes out of a double-quoted `-c` body
+20. a pwsh log name with a space (`> logs/run 1.log`) → a later `Select-String -Path` says the path does not exist. no spaces in log file names; a pwsh `-notmatch '\$\RECYCLE'` → `Invalid pattern … Unrecognized escape sequence \R` (.NET has no `\R`): write `\$RECYCLE`
+21. `tail -5 a.log b.log` in Git Bash → `tail: option used in invalid context -- 5`: the old `-N` form takes one file only. write `tail -n 5`
+22. `export PATH="$APPDATA/npm:$PATH"` in Git Bash → node resolves `C:\Program Files\Git\Users\…` → MODULE_NOT_FOUND: MSYS ate the `C:`. write the POSIX form `/c/Users/<name>/AppData/Roaming/npm`
+23. `powershell -Command "… $p …"` from bash → EVERY `$var` in the body is substituted first (`$_` → `/usr/bin/bash`) → CommandNotFoundException; set `shell: "pwsh"`. paths too: `"D:\work\$f"` → `Could not find a part of the path 'D:\work\'`, write `"D:/work/$f"`
 
 ## GIT
 1. `git commit -- <file> -m "msg"` → git reads `-m` and the message as pathspecs after `--`. put every flag before `--`, the files last; a new file needs `git add` first
@@ -57,17 +55,15 @@
 3. new text inside a `String.raw` template literal containing a backtick → the template ends early and the parse error names a later line. no backticks in prose inside a template literal
 4. repairing a mangled line from memory instead of rereading it → the fix re-adds what survived: `describe('x', () => { () => {`. read the line back, then fix it once
 5. budgeting the net lines of a 500-line file → the tool warns "now 501 lines": an inserted documented method is doc+body+blank = 5 lines, not 4. `wc -l` after the edit
-6. `SKILL.md` `description:` → the catalog carries only 240 chars (`MAX_SKILL_DESCRIPTION_CHARS`), so the trigger words must fit there; a wrapped description, or a `name` that is not the folder name, is refused
+6. SKILL.md description: → the catalog truncates past 240 chars (MAX_SKILL_DESCRIPTION_CHARS), so put the trigger words first
 7. a one-line method `{ return x; }` written to fit a line cap → prettier expands it into three lines. keep it one line as an arrow property: `undo = (): Promise<string[]> => this.actions.undo();`
 8. a maybe-undefined value passed into an optional interface field → TS2379 with `exactOptionalPropertyTypes`. declare the field `?: T | undefined`, not just `?: T`
-9. `old_string` for a line inside a template literal, typed with bare backticks → refused: not found. the file has them escaped: `\``. copy the physical line from the newest read, escapes and all
-10. a scripted line-range edit: `sed -i 'A,Bd'` ending on a block's closing brace → the blank line stays, neighbours sit two apart (delete through B+1); ops run in written order, not descending → one lands on a line an earlier delete moved. sort descending; assert each range's first line
-11. an `old_string` that ends in a trailing comma and a `new_string` that does not → the object or array literal loses its separator and the file stops compiling. end both on the same character
-12. `edit_file` `old_string` copied from a brief that quotes a JSDoc line with its leading ` * ` (` * endpoint gets it when…`), where that text sits mid-line on disk → refused: not found. anchor at the line's real start, or drop the ` * ` prefix and match the fragment alone
-13. a write cut off mid-file, or an edit whose last line is a `describe(` header → vitest `PARSE_ERROR Expected } but found EOF`, naming the file's own last line. read the tail back and close the block
-14. adding an import a test file already has → vitest `PARSE_ERROR Identifier x has already been declared`, a collection failure with no test run. grep the import block for the name before adding it
-15. an eslint `--fix` pass that comes back clean → the code still does not compile: lint reads one tsconfig while the build reads three. run every type check after an autofix
-16. a repo file written by PowerShell `Set-Content`/`Out-File`, or by Python's default text mode → CRLF endings land, and gitignored files keep what you wrote while git normalises tracked ones. write LF: `newline=''` with an explicit join, or the write tool
+9. a scripted line-range edit: `sed -i 'A,Bd'` ending on a block's closing brace → the blank line stays, neighbours sit two apart (delete through B+1); ops run in written order, not descending → one lands on a line an earlier delete moved. sort descending; assert each range's first line
+10. an `old_string` that ends in a trailing comma and a `new_string` that does not → the object or array literal loses its separator and the file stops compiling. end both on the same character
+11. a write cut off mid-file, or an edit whose last line is a `describe(` header → vitest `PARSE_ERROR Expected } but found EOF`, naming the file's own last line. read the tail back and close the block
+12. adding an import a test file already has → vitest `PARSE_ERROR Identifier x has already been declared`, a collection failure with no test run. grep the import block for the name before adding it
+13. an eslint `--fix` pass that comes back clean → the code still does not compile: lint reads one tsconfig while the build reads three. run every type check after an autofix
+14. a repo file written by PowerShell `Set-Content`/`Out-File`, or by Python's default text mode → CRLF endings land, and gitignored files keep what you wrote while git normalises tracked ones. write LF: `newline=''` with an explicit join, or the write tool
 
 ## TEST
 1. a harness that only emits calls, or a threshold measured by a script whose pair list differs from the gate's → the number certifies neither. dispatch the calls; measure with the gate's own list
@@ -155,33 +151,33 @@
 29. `image_search` · `query:"red fox"` → refused: unknown argument "query"; it takes `image_url`/`attachment_index`. it is a reverse search of an image you have; for pictures by words use `web_search`
 30. `render_html_to_image` · `html` plus `path:"out/x.png"` → refused: exactly one of html or path. `path` is an HTML file to render, not the output; send html alone, then `move_file` (files group) the PNG it names
 31. `notify_user` · with no remote chat bound → `Shown in the VS Code window only`: a local toast, never a phone ping. do not report that the user was notified remotely
-33. `manage_jobs` · `run_now` → runs in whichever window holds the scheduler lease, ~40 s later. verify in `jobs/runs/<name>.jsonl`; do not re-call `run_now`
-34. `ask_agent` · with a `target_id` → `existing_session` is that live session, `new_task` a new background one; without it → the linked session (`/link`)
-35. `list_agent_targets` · lists local models beside cloud ones → a local one loads weights and fights the chat model for VRAM. prefer cloud
-36. `shell` · a `timeout` recalled from memory → refused: `"timeout" must be within N to N`. take the bounds from the schema; for longer runs, use the background option
-37. `desktop_focus_window` · a VS Code window → `refusing to control a VS Code window`: Forge never drives an editor. pick another window from `desktop_windows`
-38. `desktop_focus_window` · `window_id: 123` → `window_id must be a JSON string, not a number`; `window:` → unknown argument. send the id as a string, or `window_title`
-39. `desktop_focus_window` · a window under a dialog → `is disabled because Open (HWND N) is open over it`; `focus lock` → ask the user to click it once. focus or close the dialog first
-40. `apply_code_action` · a refactor or command action → `this action is not a workspace-edit-only action`: only plain-edit actions run. make the change with `edit_file`
-41. `ask_agent` · a `target_id` from an earlier `list_agent_targets` → `CLI target is unknown or expired`: ids expire. call `list_agent_targets` again, then send
-42. `desktop_drag` · retried with the same `capture_id` after `foreground window is not the approved target` → every drag refused alike. `desktop_focus_window` the target, `desktop_capture`, then drag with the new id
-43. `desktop_press` · after focus moved to another window → `target lost focus (foreground is '<window>')`. call `desktop_capture` to re-capture and re-approve, then press again
-44. `desktop_press` · `consequential: true` → `unknown argument "consequential"`: it takes only `keys`. send `{"keys": ["enter"]}` alone
-45. `shell` · a script given a file under `~/.forge/` (a screenshot) → `refuses to change Forge's own files`, even when it only reads it. sample the live screen region instead
-46. `desktop_click` · a stale `capture_id` once the app lost focus → refused again on each retry. re-focus it (`desktop_focus_window`), capture anew, click by that id
-47. `find_files` · `include_ignored: "True"` → `"include_ignored" must be a JSON boolean, not a string`. send the bare `true`, no quotes; inside a `<parameter=…>` block, the bare word `true`
-48. `desktop_capture` · a window title from before the app renamed it (`Untitled*` once edited) → `window not found`; a bare `Paint 3D` matches another window of that name. `desktop_focus_window` with the `window_id` from `desktop_windows`, then capture with the exact title its reply prints
-49. `desktop_capture` · the last `capture_id` sent back to refresh it → `unknown argument "capture_id"`: a capture always starts new and returns its own id. send only `window_title` (or `monitor`) and `kind`
-50. `shell` · a background script that drives the mouse for minutes and checks the foreground once at the start → a dialog that pops up meanwhile takes the clicks. check the foreground before every stroke and stop when it changes
-51. `shell` · `cd "C:/Users/<name>/.forge/jobs" && python -c '…'` → refused: after a `cd` into Forge's own files only a classed read may follow, so a read-only scan dies too. run from the workspace and pass absolute paths
-52. `edit_file` · an import block whose `old_string` held one name → the name was replaced, not added, and the file lost a symbol it still used: `ReferenceError: OUTBOX_STALE_MS is not defined` at the use line, not the import. anchor the edit on the neighbouring line and keep ASCII sort
-53. `shell` · `ls test/unit | grep -i -e a -e b` → `exit 134` with `Aborted` and no listing, so the answer is lost not just failed: Git Bash aborts a `grep` that is a pipeline stage given several `-e` patterns. give it one pattern (`grep -E 'a|b'`), or use `find_files` / `grep_search` (files group)
-54. `web_fetch` · `remember` or a `gh api` shell call in a scheduled job → `approval key denied by policy`: a job holds only the keys in `approvals.jobs.<job>.allow` in `~/.forge/policy.yaml` (the owner adds them). do not retry; name the denied key in the job's result and work from its own snippets
-55. `edit_file` · a path outside the workspace → `Path is outside the workspace ... outside extra_file_roots`, though `read_file`, `open_file` (editor_ui group) and shell reach it. edit it with a script through `shell`, or ask for the folder in `extra_file_roots`
-56. `execution` · action "watch" given an execution id shortened from a note or summary → `unknown execution id "exec-92bfe375"`: ids are the full `exec-<8>-<4>-<4>-<4>-<12>`. call action "list" for the live one, or read the job's own log file
-57. `manage_jobs` · `resume` on a job whose state file another VS Code window holds → `EPERM: operation not permitted, rename ... held by <pid> Visual Studio Code`, job unchanged. wait ~8 s and resend the same call
-58. `shell` · `gh api --jq` strings: `\(user.login)` → `function not defined: user/0`, `\user` → `invalid escape sequence "\u"`; keep them dot-only (`.user.login + ": " + .body`). `search/code?q=...+in:README.md` → 422 `unable to parse query`; fetch the raw file instead
-59. `message_chat` · `action:"new"` with no `model` → the worker opens on the sender's own current model (`pickWorkerModel` line 62), not a hardcoded one; a named model is config-checked before anything opens. to get a different brain, name it — and read the result's model before claiming which.
-60. `message_chat` · `model:` whose files are gone → chat opens, `turn_error` with no text, `view` says "No answers yet". Run the model's own launcher redirected to see the real reason (`server.py: tokenizer missing`) in 0.7 s
-61. `edit_file` · `replace_all: true` with a bare path as `old_string`, when that same path also sits behind a key (`"model": "D:\…"`) → only the standalone copy is replaced, the keyed one is missed. scan the file for the old string after every replace_all
-62. `edit_file` · writing the live `.forge/config.yaml` mid-turn (a `shell` script writing it too) → Forge reloads its own config, so this chat's turn dies: `request interrupted by a config reload`; the edit lands anyway. verify the file, never re-run the edit
+32. `manage_jobs` · `run_now` → runs in whichever window holds the scheduler lease, ~40 s later. verify in `jobs/runs/<name>.jsonl`; do not re-call `run_now`
+33. `ask_agent` · with a `target_id` → `existing_session` is that live session, `new_task` a new background one; without it → the linked session (`/link`)
+34. `list_agent_targets` · lists local models beside cloud ones → a local one loads weights and fights the chat model for VRAM. prefer cloud
+35. `shell` · a `timeout` recalled from memory → refused: `"timeout" must be within N to N`. take the bounds from the schema; for longer runs, use the background option
+36. `desktop_focus_window` · a VS Code window → `refusing to control a VS Code window`: Forge never drives an editor. pick another window from `desktop_windows`
+37. `desktop_focus_window` · `window_id: 123` → `window_id must be a JSON string, not a number`; `window:` → unknown argument. send the id as a string, or `window_title`
+38. `desktop_focus_window` · a window under a dialog → `is disabled because Open (HWND N) is open over it`; `focus lock` → ask the user to click it once. focus or close the dialog first
+39. `apply_code_action` · a refactor or command action → `this action is not a workspace-edit-only action`: only plain-edit actions run. make the change with `edit_file`
+40. `ask_agent` · a `target_id` from an earlier `list_agent_targets` → `CLI target is unknown or expired`: ids expire. call `list_agent_targets` again, then send
+41. `desktop_drag` · retried with the same `capture_id` after `foreground window is not the approved target` → every drag refused alike. `desktop_focus_window` the target, `desktop_capture`, then drag with the new id
+42. `desktop_press` · after focus moved to another window → `target lost focus (foreground is '<window>')`. call `desktop_capture` to re-capture and re-approve, then press again
+43. `desktop_press` · `consequential: true` → `unknown argument "consequential"`: it takes only `keys`. send `{"keys": ["enter"]}` alone
+44. `shell` · a script given a file under `~/.forge/` (a screenshot) → `refuses to change Forge's own files`, even when it only reads it. sample the live screen region instead
+45. `desktop_click` · a stale `capture_id` once the app lost focus → refused again on each retry. re-focus it (`desktop_focus_window`), capture anew, click by that id
+46. `find_files` · `include_ignored: "True"` → `"include_ignored" must be a JSON boolean, not a string`. send the bare `true`, no quotes; inside a `<parameter=…>` block, the bare word `true`
+47. `desktop_capture` · a window title from before the app renamed it (`Untitled*` once edited) → `window not found`; a bare `Paint 3D` matches another window of that name. `desktop_focus_window` with the `window_id` from `desktop_windows`, then capture with the exact title its reply prints
+48. `desktop_capture` · the last `capture_id` sent back to refresh it → `unknown argument "capture_id"`: a capture always starts new and returns its own id. send only `window_title` (or `monitor`) and `kind`
+49. `shell` · a background script that drives the mouse for minutes and checks the foreground once at the start → a dialog that pops up meanwhile takes the clicks. check the foreground before every stroke and stop when it changes
+50. `shell` · `cd "C:/Users/<name>/.forge/jobs" && python -c '…'` → refused: after a `cd` into Forge's own files only a classed read may follow, so a read-only scan dies too. run from the workspace and pass absolute paths
+51. `edit_file` · an import block whose `old_string` held one name → the name was replaced, not added, and the file lost a symbol it still used: `ReferenceError: OUTBOX_STALE_MS is not defined` at the use line, not the import. anchor the edit on the neighbouring line and keep ASCII sort
+52. `shell` · `ls test/unit | grep -i -e a -e b` → `exit 134` with `Aborted` and no listing, so the answer is lost not just failed: Git Bash aborts a `grep` that is a pipeline stage given several `-e` patterns. give it one pattern (`grep -E 'a|b'`), or use `find_files` / `grep_search` (files group)
+53. `web_fetch` · `remember` or a `gh api` shell call in a scheduled job → `approval key denied by policy`: a job holds only the keys in `approvals.jobs.<job>.allow` in `~/.forge/policy.yaml` (the owner adds them). do not retry; name the denied key in the job's result and work from its own snippets
+54. `edit_file` · a path outside the workspace → `Path is outside the workspace ... outside extra_file_roots`, though `read_file`, `open_file` (editor_ui group) and shell reach it. edit it with a script through `shell`, or ask for the folder in `extra_file_roots`
+55. `execution` · action "watch" given an execution id shortened from a note or summary → `unknown execution id "exec-92bfe375"`: ids are the full `exec-<8>-<4>-<4>-<4>-<12>`. call action "list" for the live one, or read the job's own log file
+56. `manage_jobs` · `resume` on a job whose state file another VS Code window holds → `EPERM: operation not permitted, rename ... held by <pid> Visual Studio Code`, job unchanged. wait ~8 s and resend the same call
+57. `shell` · `gh api --jq` strings: `\(user.login)` → `function not defined: user/0`, `\user` → `invalid escape sequence "\u"`; keep them dot-only (`.user.login + ": " + .body`). `search/code?q=...+in:README.md` → 422 `unable to parse query`; fetch the raw file instead
+58. `message_chat` · `action:"new"` with no `model` → the worker opens on the sender's own current model (`pickWorkerModel` line 62), not a hardcoded one; a named model is config-checked before anything opens. to get a different brain, name it — and read the result's model before claiming which.
+59. `message_chat` · `model:` whose files are gone → chat opens, `turn_error` with no text, `view` says "No answers yet". Run the model's own launcher redirected to see the real reason (`server.py: tokenizer missing`) in 0.7 s
+60. `edit_file` · `replace_all: true` with a bare path as `old_string`, when that same path also sits behind a key (`"model": "D:\…"`) → only the standalone copy is replaced, the keyed one is missed. scan the file for the old string after every replace_all
+61. `edit_file` · writing the live `.forge/config.yaml` mid-turn (a `shell` script writing it too) → Forge reloads its own config, so this chat's turn dies: `request interrupted by a config reload`; the edit lands anyway. verify the file, never re-run the edit
