@@ -149,12 +149,12 @@ describe('workspace markdown memories', () => {
     );
   });
 
-  it('cuts rendered keys at 40 and descriptions at 60 characters plus an ellipsis', () => {
+  it('keeps keys intact and cuts rendered descriptions at 60 characters plus an ellipsis', () => {
     expect(renderMemoryLine('k'.repeat(40), 'x'.repeat(130))).toBe(
       `- ${'k'.repeat(40)}: ${'x'.repeat(60)}…`,
     );
     expect(renderMemoryLine('k'.repeat(45), 'x'.repeat(70))).toBe(
-      `- ${'k'.repeat(40)}…: ${'x'.repeat(60)}…`,
+      `- ${'k'.repeat(45)}: ${'x'.repeat(60)}…`,
     );
   });
 

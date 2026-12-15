@@ -442,17 +442,14 @@ export function memoryStoreFor(state: vscode.Memento): MemoryStore | undefined {
   return stores.get(state);
 }
 
-const MEMORY_LINE_KEY_MAX_CHARS = 40;
 const MEMORY_LINE_DESC_MAX_CHARS = 60;
 
 export function renderMemoryLine(key: string, description?: string): string {
-  const shownKey =
-    key.length > MEMORY_LINE_KEY_MAX_CHARS ? `${key.slice(0, MEMORY_LINE_KEY_MAX_CHARS)}…` : key;
-  if (!description) return `- ${shownKey}`;
+  if (!description) return `- ${key}`;
   const firstLine = description.split(/\r\n|\r|\n/u, 1)[0] ?? '';
   const shownDescription =
     firstLine.length > MEMORY_LINE_DESC_MAX_CHARS
       ? `${firstLine.slice(0, MEMORY_LINE_DESC_MAX_CHARS)}…`
       : firstLine;
-  return shownDescription ? `- ${shownKey}: ${shownDescription}` : `- ${shownKey}`;
+  return shownDescription ? `- ${key}: ${shownDescription}` : `- ${key}`;
 }
