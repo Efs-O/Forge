@@ -69,7 +69,16 @@ function voiceConfig(): ForgeConfig {
       enabled: true,
       whisper_model: 'model.bin',
       whisper_binary: 'whisper-cli.exe',
-      server: { enabled: true, binary: 'whisper-server.exe', confirm_on_start: true },
+      language: 'auto',
+      bias_prompt: '',
+      trim_silence: true,
+      server: {
+        enabled: true,
+        binary: 'whisper-server.exe',
+        port: 8092,
+        idle_timeout_ms: 600_000,
+        confirm_on_start: true,
+      },
     },
   });
 }

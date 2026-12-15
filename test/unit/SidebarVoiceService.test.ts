@@ -68,7 +68,7 @@ class FakeChild extends EventEmitter {
     },
     end: (): undefined => undefined,
   };
-  constructor(private readonly targetPath: string) {
+  constructor(targetPath: string) {
     super();
     fsSync.writeFileSync(targetPath, 'RIFFfake');
   }
@@ -85,6 +85,9 @@ function voiceConfig(overrides: Record<string, unknown> = {}): ForgeConfig {
       enabled: true,
       whisper_model: 'model.bin',
       whisper_binary: 'whisper-cli.exe',
+      language: 'auto',
+      bias_prompt: '',
+      trim_silence: true,
       ...overrides,
     },
   });
@@ -128,7 +131,7 @@ function harness(config: ForgeConfig, extra: Partial<SidebarVoiceServiceOptions>
       return await operation.adopt(target, 'audio/wav');
     },
     resolveFfmpegFn: () => ({ ffmpeg: 'ffmpeg', ffprobe: 'ffprobe' }),
-    spawnFn: ((binary: string, args: string[]) => {
+    spawnFn: ((_binary: string, args: string[]) => {
       spawnArgs.push(args);
       const child = new FakeChild(args[args.length - 1] ?? 'record.wav');
       children.push(child);
@@ -370,7 +373,7 @@ describe('AC8: error messages reach the UI and clear the recording state', () =>
   it('the Windows privacy block maps to its own text', async () => {
     const children: FakeChild[] = [];
     const h = harness(voiceConfig(), {
-      spawnFn: ((binary: string, args: string[]) => {
+      spawnFn: ((_binary: string, args: string[]) => {
         const child = new FakeChild(args[args.length - 1] ?? 'record.wav');
         children.push(child);
         queueMicrotask(() => {
