@@ -161,6 +161,53 @@ describe('F5: the VRAM hit rate cell when every expert is resident', () => {
     expect(hitCell()?.textContent).toContain('+5.0% PCIe');
     expect(hitCell()?.getAttribute('title')).toBe(null);
   });
+
+  it('keeps the dash when the engine block answers an explicit null expert count', () => {
+    const page = loadPage();
+    page.run(
+      doc({
+        engine: { model: 'qwen4', max_context: 262144, expert_slots: null, experts: null },
+        requests: [
+          {
+            time: 1795519920,
+            finish: 'stop',
+            prompt_tokens: 10,
+            reused: 0,
+            output_tokens: 5,
+            decode_tok_s: 30,
+            duration_s: 1,
+            hit_rate: null,
+          },
+        ],
+      }),
+    );
+    // Number(null) is 0: without the non-null test 0 >= 0 would read "all resident".
+    expect(hitCell()?.textContent).toBe('–');
+    expect(hitCell()?.getAttribute('title')).toBe(null);
+  });
+
+  it('keeps the dash for a dense model whose engine reports 0/0', () => {
+    const page = loadPage();
+    page.run(
+      doc({
+        engine: { model: 'dense', max_context: 8192, expert_slots: 0, experts: 0 },
+        requests: [
+          {
+            time: 1795519920,
+            finish: 'stop',
+            prompt_tokens: 10,
+            reused: 0,
+            output_tokens: 5,
+            decode_tok_s: 30,
+            duration_s: 1,
+            hit_rate: null,
+          },
+        ],
+      }),
+    );
+    expect(hitCell()?.textContent).toBe('–');
+    expect(hitCell()?.getAttribute('title')).toBe(null);
+  });
 });
 
 describe('F1: the lane line falls back to letters with a dash', () => {

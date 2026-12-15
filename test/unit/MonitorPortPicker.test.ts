@@ -116,6 +116,48 @@ describe('the Monitor model picker', () => {
     }
   });
 
+  it('ignores a pick that names a loaded model the picker does not list', () => {
+    // A loaded llama.cpp model is not a Strata entry: shown() and models() must use
+    // the same test, so the pick falls back instead of holding a model the picker
+    // never offered.
+    const llamaConfig = testConfig({
+      active_model: 'strata-a',
+      models: [
+        {
+          name: 'strata-a',
+          provider: 'openai-compatible',
+          endpoint: 'http://127.0.0.1:8093/v1',
+          stats: 'strata',
+        },
+        { name: 'gemma-x', provider: 'llama.cpp' },
+      ],
+    });
+    const options = {
+      getConfig: () => llamaConfig,
+      pool: {
+        isLoaded: () => true,
+        isModelReady: (name: string) => name === 'strata-a',
+        modelBaseUrl: () => 'http://127.0.0.1:8080',
+      },
+      getStats: () => ({}) as never,
+      getSecret: async () => undefined,
+      probeGpus: async () => [] as never,
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ live: { state: 'idle' } }), { status: 200 })) as typeof fetch,
+      post: () => {},
+      getPickedModel: () => 'gemma-x',
+    } as unknown as MonitorPollerOptions;
+    const pollers = createMonitorPollers(options);
+    try {
+      const snapshot = pollers.models();
+      expect(snapshot.picked).toBe(null);
+      expect(snapshot.models.map((model) => model.name)).toEqual(['strata-a']);
+      expect(snapshot.shown).toEqual({ displayName: 'strata-a', port: 8093, ready: true });
+    } finally {
+      pollers.dispose();
+    }
+  });
+
   it('Clear resets only the port being shown, which the pick decides', async () => {
     const { options, urls } = pollersFor(
       { 'strata-a': { loaded: true, ready: true }, 'strata-b': { loaded: true, ready: true } },

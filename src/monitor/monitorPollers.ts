@@ -83,17 +83,26 @@ class MonitorPollerRunner implements MonitorPollers {
     });
   }
 
+  /** The loaded Strata entries (F4): the config's models, merged, that are Strata
+   *  engines and loaded. `shown()` and `models()` both read the pick through this one
+   *  list, so a pick holds exactly while a listed model is loaded — never for a
+   *  loaded llama.cpp model the picker does not name. */
+  private loadedStrataModels(): ModelConfig[] {
+    const config = this.options.getConfig();
+    return config.models
+      .map((model) => mergeGroupsIntoModel(config, model))
+      .filter((model) => isStrataEngine(model) && this.options.pool.isLoaded(model.name));
+  }
+
   /** The model the panel shows, or undefined when nothing loaded can be read.
-   *  The owner's pick holds while its model is loaded — ready or not — and is
-   *  ignored once that model is unloaded (F4, 2026-12-15). */
+   *  The owner's pick holds while its model is a loaded Strata entry — ready or not —
+   *  and is ignored once that model is unloaded (F4, 2026-12-15). */
   private shown(): ModelConfig | undefined {
     const config = this.options.getConfig();
     const picked = this.options.getPickedModel?.();
     if (picked) {
-      const pickedModel = config.models
-        .map((model) => mergeGroupsIntoModel(config, model))
-        .find((model) => model.name === picked);
-      if (pickedModel && this.options.pool.isLoaded(picked)) return pickedModel;
+      const pickedModel = this.loadedStrataModels().find((model) => model.name === picked);
+      if (pickedModel) return pickedModel;
     }
     return shownModel(this.options, config);
   }
@@ -101,10 +110,7 @@ class MonitorPollerRunner implements MonitorPollers {
   /** The picker's list, the effective pick and the shown model's header info (F4).
    *  The stored pick is echoed only while its model is loaded, matching `shown()`. */
   models(): MonitorModelsSnapshot {
-    const config = this.options.getConfig();
-    const loaded = config.models
-      .map((model) => mergeGroupsIntoModel(config, model))
-      .filter((model) => isStrataEngine(model) && this.options.pool.isLoaded(model.name));
+    const loaded = this.loadedStrataModels();
     const entries: MonitorModelEntry[] = loaded.map((model) => ({
       name: model.name,
       displayName: displayNameOf(model),

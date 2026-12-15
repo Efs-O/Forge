@@ -129,7 +129,7 @@ function postLayout() { vscode.postMessage({type: "monitorLayout", layout: curre
 function saveCardOrder() {
   store.set(CARD_ORDER_KEY, cardKeys());
   updateResetCardOrder();
-  postLayout();
+  postLayout();   // Forge (F3)
 }
 applySavedCardOrder();
 $("reset-card-order").addEventListener("click", () => {
@@ -147,7 +147,7 @@ $("reset-card-order").addEventListener("click", () => {
     card.hidden = card.dataset.metricDataHidden === "true";
   }
   updateResetCardOrder();
-  postLayout();
+  postLayout();   // Forge (F3)
   if (lastMetrics) render(lastMetrics);
 });
 const cardPositionLive = $("card-position-live");
@@ -1093,8 +1093,13 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   } else {
     // Forge (F5, 2026-12-15): whether every expert lives in VRAM, from the reading's engine
     // block: both numbers present and expert_slots >= experts. Qwen4 on :8093 is 10240/10240.
-    const allExpertsResident = Number.isFinite(Number(eng.expert_slots)) &&
-      Number.isFinite(Number(eng.experts)) && Number(eng.expert_slots) >= Number(eng.experts);
+    // Number(null) is 0, so an explicit null — or a dense model's 0/0 — must not read as
+    // "all resident": both values have to be numbers and experts has to be positive.
+    const expertSlots = eng.expert_slots == null ? null : Number(eng.expert_slots);
+    const expertTotal = eng.experts == null ? null : Number(eng.experts);
+    const allExpertsResident = expertSlots != null && Number.isFinite(expertSlots) &&
+      expertTotal != null && Number.isFinite(expertTotal) &&
+      expertTotal > 0 && expertSlots >= expertTotal;
     const badge = {stop: ["", "Done"], length: ["", "Max tokens"], cancel: ["st-badge--queued", "Stopped"],
                    disconnect: ["st-badge--queued", "Closed"], error: ["st-badge--error", "Error"],
                    timeout: ["st-badge--queued", "Timeout"]};
