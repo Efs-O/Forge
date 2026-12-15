@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskAgentRunResult, AskAgentRuntime } from '../../src/agentMesh/links/askAgentService';
 import { isAskAgentRunning } from '../../src/agentMesh/links/askAgentService';
-import { agentTargetCatalog } from '../../src/agentMesh/links/agentTargets';
+import { agentTargetCatalog, stableTargetId } from '../../src/agentMesh/links/agentTargets';
 import {
   BACKGROUND_ASK_LIMIT_MS,
   pendingAgentAsksFor,
@@ -57,6 +57,25 @@ vi.mock('../../src/agentMesh/links/askAgentRuntime', () => ({
   makeAskAgentRuntime: (options: { waitLimitMs?: number }) => {
     runtimeOptions.push(options);
     return runtime;
+  },
+}));
+
+const discoveryMocks = vi.hoisted(() => ({
+  claude: vi.fn<() => Array<{ sessionId: string; name: string; cwd: string; sdk: boolean }>>(
+    () => [],
+  ),
+  cli: vi.fn(async () => 'cli-executable'),
+  discover: vi.fn(async () => ({ models: [], threads: [] })),
+}));
+vi.mock('../../src/agentMesh/bus/claudePeer', () => ({
+  readClaudeSessions: discoveryMocks.claude,
+}));
+vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
+  resolveCliExecutable: discoveryMocks.cli,
+}));
+vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
+  CodexDiscovery: class {
+    discoverTargets = discoveryMocks.discover;
   },
 }));
 
@@ -197,6 +216,11 @@ describe('ask_agent background asks', () => {
     for (const run of runs.splice(0)) run.settle({ status: 'cancelled', finalText: '' });
     await flush();
     vi.mocked(runtime.runHeadless).mockClear();
+    vi.mocked(runtime.isLive).mockReset().mockResolvedValue(false);
+    vi.mocked(runtime.sendLive).mockReset().mockResolvedValue({ status: 'failed', finalText: '' });
+    discoveryMocks.claude.mockReset().mockReturnValue([]);
+    discoveryMocks.cli.mockReset().mockResolvedValue('cli-executable');
+    discoveryMocks.discover.mockReset().mockResolvedValue({ models: [], threads: [] });
   });
 
   afterEach(async () => {
@@ -435,5 +459,84 @@ describe('ask_agent background asks', () => {
     await flush();
     expect(deliver).not.toHaveBeenCalled();
     expect(pendingAgentAsksFor(chatId)).toEqual([]);
+  });
+
+  it('rediscovers reload-lost Claude ids, lets retired ids reach retired recovery, and refuses unknown UUIDs', async () => {
+    const { asker, deliver } = setup();
+    const liveClaudeId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    discoveryMocks.claude.mockReturnValue([
+      { sessionId: liveClaudeId, name: 'Live Claude', cwd: 'C:/repo', sdk: false },
+    ]);
+    vi.mocked(runtime.isLive).mockResolvedValueOnce(true);
+    vi.mocked(runtime.sendLive).mockResolvedValueOnce({
+      status: 'completed',
+      finalText: 'rediscovered reply',
+    });
+
+    const reloadLostId = stableTargetId(chatId, 'C:/repo', {
+      agent: 'claude',
+      kind: 'existing_session',
+      cwd: 'C:/repo',
+      title: 'Live Claude',
+      sessionId: liveClaudeId,
+    });
+    const started = await asker.start(chatId, {
+      agent: 'claude',
+      message: 'Ping after reload',
+      targetId: reloadLostId,
+    });
+    expect(started).toMatch(/^Asked Claude \(exchange [0-9a-f]{8}\)\./u);
+    await flush();
+    expect(runtime.sendLive).toHaveBeenCalledWith(
+      'claude',
+      expect.objectContaining({ sessionId: liveClaudeId }),
+      expect.stringContaining('Ping after reload'),
+      expect.anything(),
+      'ask',
+      expect.any(Function),
+    );
+    expect(deliver).toHaveBeenCalledWith(expect.stringContaining('rediscovered reply'), chatId);
+
+    // Retired id (past 50 minutes) is not refused at pin and reaches resolveRetiredTarget.
+    discoveryMocks.claude.mockReturnValue([]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
+    try {
+      const [retiredTarget] = agentTargetCatalog.publish(chatId, 'C:/repo', [
+        {
+          agent: 'claude',
+          kind: 'existing_session',
+          cwd: 'C:/repo',
+          title: 'Forge · claude',
+          sessionId: '11111111-1111-4111-8111-111111111111',
+        },
+      ]);
+      vi.setSystemTime(new Date(Date.now() + 50 * 60_000 + 1));
+      vi.mocked(runtime.isLive).mockResolvedValueOnce(true);
+      vi.mocked(runtime.sendLive).mockResolvedValueOnce({
+        status: 'completed',
+        finalText: 'retired path reply',
+      });
+      const retiredStarted = await asker.start(chatId, {
+        agent: 'claude',
+        message: 'Ping after 50m',
+        targetId: retiredTarget!.targetId,
+      });
+      expect(retiredStarted).toMatch(/^Asked Claude \(exchange [0-9a-f]{8}\)\./u);
+      await flush();
+      expect(deliver).toHaveBeenCalledWith(expect.stringContaining('retired path reply'), chatId);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // Random UUID returns the existing error text.
+    const unknown = await asker.start(chatId, {
+      agent: 'claude',
+      message: 'Hello',
+      targetId: '99999999-9999-4999-8999-999999999999',
+    });
+    expect(unknown).toBe(
+      'Error: CLI target is unknown or expired. Call list_agent_targets again; nothing was sent.',
+    );
   });
 });

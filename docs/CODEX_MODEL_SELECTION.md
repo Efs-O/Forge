@@ -22,12 +22,13 @@ when the owner's request identifies an existing session. Forge checks availabili
 and uses the existing live delivery path; it never resumes or creates another
 session when an explicit recipient cannot answer.
 
-Target ids are opaque, memory-only, scoped to the asking chat and workspace, and
-expire after ten minutes. Listing again replaces that chat's snapshot. Queued
+Target ids are stable per asking chat, workspace folder, and target, expire from
+the active list after fifty minutes, and an expired or reload-lost id is re-found
+while its target still exists. Listing again replaces that chat's snapshot. Queued
 asks pin their validated selection at acceptance, so a later discovery or expiry
-does not invalidate work already accepted. New uses of expired ids are refused.
-Rediscovery cannot bypass duplicate protection for the same recipient and brief. A window reload
-invalidates all targets. Discovery failure is reported with its cause.
+does not invalidate work already accepted. Rediscovery cannot bypass duplicate
+protection for the same recipient and brief. Discovery failure is reported with
+its cause.
 
 Omitting `target_id` preserves the existing linked-session behavior: contact the
 chat's linked Claude, Codex or Copilot session, creating one if no link exists.

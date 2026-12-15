@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { createHash } from 'crypto';
 import * as path from 'path';
 import { CodexDiscovery } from '../state/codexDiscovery';
 import { readClaudeSessions } from '../bus/claudePeer';
@@ -18,7 +18,7 @@ export interface AgentTarget {
   effort?: string;
 }
 
-const TTL_MS = 10 * 60_000;
+const TTL_MS = 50 * 60_000;
 const RETIRED_TTL_MS = 24 * 60 * 60_000;
 const MAX_CHATS = 128;
 const MAX_RETIRED = 64;
@@ -56,7 +56,15 @@ export class AgentTargetCatalog {
       this.retireSnapshot(chatId, previous);
       this.snapshots.delete(chatId);
     }
-    if (targets.length > MAX_TARGETS)
+    const seen = new Set<string>();
+    const unique: Omit<AgentTarget, 'targetId'>[] = [];
+    for (const target of targets) {
+      const identity = agentTargetIdentity({ ...target, targetId: '' });
+      if (seen.has(identity)) continue;
+      seen.add(identity);
+      unique.push(target);
+    }
+    if (unique.length > MAX_TARGETS)
       throw new Error('Too many CLI targets; discovery was refused.');
     while (this.snapshots.size >= MAX_CHATS) {
       const oldest = this.snapshots.keys().next().value;
@@ -65,7 +73,10 @@ export class AgentTargetCatalog {
       if (evicted) this.retireSnapshot(oldest, evicted);
       this.snapshots.delete(oldest);
     }
-    const listed = targets.map((target) => ({ ...target, targetId: randomUUID() }));
+    const listed = unique.map((target) => ({
+      ...target,
+      targetId: stableTargetId(chatId, cwd, target),
+    }));
     this.snapshots.set(chatId, { cwd, expiresAt: this.now() + TTL_MS, targets: listed });
     return listed.map((target) => ({ ...target }));
   }
@@ -73,8 +84,14 @@ export class AgentTargetCatalog {
   /** Capture an accepted ask before queueing; later discovery/TTL cannot retarget it. */
   pin(request: object, chatId: string, cwd: string, targetId: string): AgentTarget {
     const target = this.resolve(chatId, cwd, targetId);
-    this.pinned.set(request, { chatId, cwd, target });
-    return { ...target };
+    return this.pinTarget(request, chatId, cwd, target);
+  }
+
+  /** Pin an already-validated target (e.g. from rediscovery) without a snapshot entry. */
+  pinTarget(request: object, chatId: string, cwd: string, target: AgentTarget): AgentTarget {
+    const copy = { ...target };
+    this.pinned.set(request, { chatId, cwd, target: copy });
+    return { ...copy };
   }
 
   resolve(chatId: string, cwd: string, targetId: string, request?: object): AgentTarget {
@@ -168,6 +185,19 @@ export class AgentTargetCatalog {
   }
 }
 
+/** Deterministic UUIDv8 scoped to chat, folder, and target identity so ids survive reloads. */
+export function stableTargetId(
+  chatId: string,
+  cwd: string,
+  target: Omit<AgentTarget, 'targetId'>,
+): string {
+  const hex = createHash('sha256')
+    .update(JSON.stringify([chatId, cwd, agentTargetIdentity({ ...target, targetId: '' })]))
+    .digest('hex');
+  const variant = ((parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 /** Opaque ids change on rediscovery; pending-ask deduplication uses identity. */
 export function agentTargetIdentity(target: AgentTarget): string {
   return JSON.stringify([
@@ -198,35 +228,40 @@ async function appendFreshSessions(
   targets: Omit<AgentTarget, 'targetId'>[],
   errors: string[],
   kind: 'new_task' | 'existing_session' | undefined,
+  agent: AgentKind | undefined,
 ): Promise<void> {
   if (kind === 'existing_session') return;
-  // Claude names its own session: the runtime mints the id, so the row carries no
-  // model or effort pair.
-  try {
-    await resolveCliExecutable(bus.claude_cli, 'claude');
-    targets.push({ agent: 'claude', kind: 'new_task', cwd, title: 'Claude Code (new session)' });
-  } catch (error) {
-    signal?.throwIfAborted();
-    errors.push(discoveryFailure('Claude discovery failed', error));
+  if (!agent || agent === 'claude') {
+    // Claude names its own session: the runtime mints the id, so the row carries no
+    // model or effort pair.
+    try {
+      await resolveCliExecutable(bus.claude_cli, 'claude');
+      targets.push({ agent: 'claude', kind: 'new_task', cwd, title: 'Claude Code (new session)' });
+    } catch (error) {
+      signal?.throwIfAborted();
+      errors.push(discoveryFailure('Claude discovery failed', error));
+    }
   }
-  // Antigravity's model and effort come from `agent_bus`, which the runtime already
-  // reads, so the row carries them only when configured and never demands a pair
-  // the owner did not pick.
-  try {
-    await resolveCliExecutable(bus.antigravity_cli, 'antigravity');
-    const model = bus.antigravity_model;
-    const effort = bus.antigravity_effort;
-    targets.push({
-      agent: 'antigravity',
-      kind: 'new_task',
-      cwd,
-      title: model ? `Antigravity (${model})` : 'Antigravity (new session)',
-      ...(model ? { model } : {}),
-      ...(effort ? { effort } : {}),
-    });
-  } catch (error) {
-    signal?.throwIfAborted();
-    errors.push(discoveryFailure('Antigravity discovery failed', error));
+  if (!agent || agent === 'antigravity') {
+    // Antigravity's model and effort come from `agent_bus`, which the runtime already
+    // reads, so the row carries them only when configured and never demands a pair
+    // the owner did not pick.
+    try {
+      await resolveCliExecutable(bus.antigravity_cli, 'antigravity');
+      const model = bus.antigravity_model;
+      const effort = bus.antigravity_effort;
+      targets.push({
+        agent: 'antigravity',
+        kind: 'new_task',
+        cwd,
+        title: model ? `Antigravity (${model})` : 'Antigravity (new session)',
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+      });
+    } catch (error) {
+      signal?.throwIfAborted();
+      errors.push(discoveryFailure('Antigravity discovery failed', error));
+    }
   }
 }
 
@@ -235,6 +270,7 @@ export async function discoverAgentTargets(
   cwd: string,
   signal?: AbortSignal,
   kind?: 'new_task' | 'existing_session',
+  agent?: AgentKind,
 ) {
   if (!config.agent_bus?.enabled) throw new Error('CLI agent messaging is disabled.');
   const targets: Omit<AgentTarget, 'targetId'>[] = [];
@@ -246,50 +282,78 @@ export async function discoverAgentTargets(
     };
     return normalize(folder) === normalize(cwd);
   };
-  for (const session of readClaudeSessions()) {
-    if (kind === 'new_task' || !session.sessionId || session.sdk || !sameFolder(session.cwd))
-      continue;
-    targets.push({
-      agent: 'claude',
-      kind: 'existing_session',
-      title: session.name,
-      cwd,
-      sessionId: session.sessionId,
-    });
-  }
-  try {
-    const executable = await resolveCliExecutable(config.agent_bus.codex_cli, 'codex');
-    const found = await new CodexDiscovery({
-      executable,
-      cwd,
-      timeoutMs: 15_000,
-      ...(signal ? { signal } : {}),
-    }).discoverTargets(kind);
-    for (const model of found.models) {
-      for (const effort of model.supportedReasoningEfforts) {
-        targets.push({
-          agent: 'codex',
-          kind: 'new_task',
-          cwd,
-          model: model.model,
-          effort: effort.reasoningEffort,
-          title: `${model.displayName} / ${effort.reasoningEffort}`,
-        });
-      }
-    }
-    for (const thread of found.threads.filter((thread) => sameFolder(thread.cwd))) {
+  if (!agent || agent === 'claude') {
+    for (const session of readClaudeSessions()) {
+      if (kind === 'new_task' || !session.sessionId || session.sdk || !sameFolder(session.cwd))
+        continue;
       targets.push({
-        agent: 'codex',
+        agent: 'claude',
         kind: 'existing_session',
+        title: session.name,
         cwd,
-        sessionId: thread.id,
-        title: thread.name ?? thread.preview ?? thread.id,
+        sessionId: session.sessionId,
       });
     }
+  }
+  if (!agent || agent === 'codex') {
+    try {
+      const executable = await resolveCliExecutable(config.agent_bus.codex_cli, 'codex');
+      const found = await new CodexDiscovery({
+        executable,
+        cwd,
+        timeoutMs: 15_000,
+        ...(signal ? { signal } : {}),
+      }).discoverTargets(kind);
+      for (const model of found.models) {
+        for (const effort of model.supportedReasoningEfforts) {
+          targets.push({
+            agent: 'codex',
+            kind: 'new_task',
+            cwd,
+            model: model.model,
+            effort: effort.reasoningEffort,
+            title: `${model.displayName} / ${effort.reasoningEffort}`,
+          });
+        }
+      }
+      for (const thread of found.threads.filter((thread) => sameFolder(thread.cwd))) {
+        targets.push({
+          agent: 'codex',
+          kind: 'existing_session',
+          cwd,
+          sessionId: thread.id,
+          title: thread.name ?? thread.preview ?? thread.id,
+        });
+      }
+    } catch (error) {
+      signal?.throwIfAborted();
+      errors.push(discoveryFailure('Codex discovery failed', error));
+    }
+  }
+  await appendFreshSessions(config.agent_bus, cwd, signal, targets, errors, kind, agent);
+  return { targets, errors };
+}
+
+/** Re-discover a single agent's targets and return the one matching `targetId`, if still present. */
+export async function rediscoverTarget(
+  config: ForgeConfig,
+  chatId: string,
+  cwd: string,
+  targetId: string,
+  agent: AgentKind,
+  signal?: AbortSignal,
+): Promise<AgentTarget | undefined> {
+  signal?.throwIfAborted();
+  try {
+    const { targets } = await discoverAgentTargets(config, cwd, signal, undefined, agent);
+    for (const target of targets) {
+      const id = stableTargetId(chatId, cwd, target);
+      if (id === targetId) return { ...target, targetId: id };
+    }
+    return undefined;
   } catch (error) {
     signal?.throwIfAborted();
-    errors.push(discoveryFailure('Codex discovery failed', error));
+    if (error instanceof Error && error.name === 'AbortError') throw error;
+    return undefined;
   }
-  await appendFreshSessions(config.agent_bus, cwd, signal, targets, errors, kind);
-  return { targets, errors };
 }

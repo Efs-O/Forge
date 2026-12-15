@@ -146,7 +146,7 @@ describe('ask_agent expired target_id handling', () => {
       },
     ]);
 
-    vi.advanceTimersByTime(10 * 60_000 + 1);
+    vi.advanceTimersByTime(50 * 60_000 + 1);
 
     const runtime = makeRuntime();
     const result = await askSelectedAgent(
@@ -223,7 +223,7 @@ describe('ask_agent expired target_id handling', () => {
       },
     ]);
 
-    vi.advanceTimersByTime(10 * 60_000 + 1);
+    vi.advanceTimersByTime(50 * 60_000 + 1);
     unlink(conversation, 'claude');
 
     const runtime = makeRuntime();
@@ -252,7 +252,7 @@ describe('ask_agent expired target_id handling', () => {
       },
     ]);
 
-    vi.advanceTimersByTime(10 * 60_000 + 1);
+    vi.advanceTimersByTime(50 * 60_000 + 1);
 
     const runtime = makeRuntime();
     const result = await askSelectedAgent(
@@ -282,7 +282,7 @@ describe('ask_agent expired target_id handling', () => {
         effort: 'ultra',
       },
     ]);
-    vi.advanceTimersByTime(10 * 60_000 + 1);
+    vi.advanceTimersByTime(50 * 60_000 + 1);
 
     await expect(
       askSelectedAgent(
@@ -314,7 +314,7 @@ describe('ask_agent expired target_id handling', () => {
       },
     ]);
 
-    vi.advanceTimersByTime(10 * 60_000 + 1);
+    vi.advanceTimersByTime(50 * 60_000 + 1);
 
     await expect(
       askSelectedAgent(
@@ -330,7 +330,7 @@ describe('ask_agent expired target_id handling', () => {
     const publishedIds: string[] = [];
     for (let i = 0; i < 65; i++) {
       const [item] = catalog.publish(CHAT_ID, cwd, [
-        { agent: 'claude', kind: 'new_task', cwd, title: `Task ${i}` },
+        { agent: 'claude', kind: 'new_task', cwd, title: `Task ${i}`, model: `model-${i}` },
       ]);
       publishedIds.push(item!.targetId);
     }
@@ -360,7 +360,7 @@ describe('ask_agent expired target_id handling', () => {
       { description?: string }
     >;
     expect(askProps['target_id']?.description).toBe(
-      "Leave out target_id to reach this chat's linked session; use it only to pick a target from list_agent_targets, which expires after 10 minutes.",
+      "Leave out target_id to reach this chat's linked session; use it only to pick a target from list_agent_targets, which expires after 50 minutes.",
     );
 
     const listProps = listTool.definition.function.parameters.properties as Record<

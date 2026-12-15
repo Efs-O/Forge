@@ -7,14 +7,38 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { agentTargetCatalog, type AgentTarget } from '../../src/agentMesh/links/agentTargets';
+import {
+  agentTargetCatalog,
+  stableTargetId,
+  type AgentTarget,
+} from '../../src/agentMesh/links/agentTargets';
 import { askSelectedAgent } from '../../src/agentMesh/links/selectedAgentAsk';
 import type { AskAgentRequest } from '../../src/agentMesh/links/askAgentRequest';
 import type { AskAgentRuntime } from '../../src/agentMesh/links/liveSessionDelivery';
 import type { AskAgentContext } from '../../src/agentMesh/links/askAgentService';
 import type { AgentLinksConfig } from '../../src/config/agentBusSchema';
+import type { ForgeConfig } from '../../src/config/types';
 import type { CheckpointSession } from '../../src/checkpoint/CheckpointStack';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
+
+const discoveryMocks = vi.hoisted(() => ({
+  claude: vi.fn<() => Array<{ sessionId: string; name: string; cwd: string; sdk: boolean }>>(
+    () => [],
+  ),
+  cli: vi.fn(async () => 'cli-executable'),
+  discover: vi.fn(async () => ({ models: [], threads: [] })),
+}));
+vi.mock('../../src/agentMesh/bus/claudePeer', () => ({
+  readClaudeSessions: discoveryMocks.claude,
+}));
+vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
+  resolveCliExecutable: discoveryMocks.cli,
+}));
+vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
+  CodexDiscovery: class {
+    discoverTargets = discoveryMocks.discover;
+  },
+}));
 
 const CHAT_ID = '12d37c90-6da6-4c1c-853c-13487b137fca';
 
@@ -79,6 +103,10 @@ function publish(target: Omit<AgentTarget, 'targetId'>): AskAgentRequest {
 beforeEach(() => {
   headless.mockClear();
   live.mockClear();
+  discoveryMocks.claude.mockReset();
+  discoveryMocks.claude.mockReturnValue([]);
+  discoveryMocks.cli.mockResolvedValue('cli-executable');
+  discoveryMocks.discover.mockResolvedValue({ models: [], threads: [] });
   options.runtime = runtime();
 });
 
@@ -180,5 +208,43 @@ describe('a selected Antigravity target runs, without a model pair the row never
     expect(result.live).toBe(true);
     expect(headless).not.toHaveBeenCalled();
     expect(live).toHaveBeenCalled();
+  });
+
+  it('rediscovers a target missing from catalog and retired map, and throws original error when absent', async () => {
+    const agyConfig = {
+      agent_bus: {
+        enabled: true,
+        antigravity_cli: 'agy',
+        antigravity_model: 'gemini-4-neon-medium',
+      },
+    } as ForgeConfig;
+    const targetId = stableTargetId(CHAT_ID, process.cwd(), {
+      agent: 'antigravity',
+      kind: 'new_task',
+      cwd: process.cwd(),
+      title: 'Antigravity (gemini-4-neon-medium)',
+      model: 'gemini-4-neon-medium',
+    });
+
+    const result = await askSelectedAgent(
+      { agent: 'antigravity', message: 'Check status', targetId },
+      context(),
+      { ...options, getConfig: () => agyConfig },
+    );
+    expect(result.status).toBe('completed');
+    expect(headless).toHaveBeenCalledWith(
+      expect.objectContaining({ agent: 'antigravity', model: 'gemini-4-neon-medium' }),
+    );
+
+    const missingId = '99999999-9999-4999-8999-999999999999';
+    await expect(
+      askSelectedAgent(
+        { agent: 'antigravity', message: 'Check status', targetId: missingId },
+        context(),
+        { ...options, getConfig: () => agyConfig },
+      ),
+    ).rejects.toThrow(
+      'CLI target is unknown or expired. Call list_agent_targets again; nothing was sent.',
+    );
   });
 });

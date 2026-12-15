@@ -1,6 +1,11 @@
 import { randomUUID } from 'crypto';
 import { getLogger } from '../../util/logger';
-import { agentTargetCatalog, discoverAgentTargets, type AgentTarget } from './agentTargets';
+import {
+  agentTargetCatalog,
+  discoverAgentTargets,
+  rediscoverTarget,
+  type AgentTarget,
+} from './agentTargets';
 import type { AskAgentContext, AskAgentRequest, AskAgentServiceOptions } from './askAgentService';
 import type { AskAgentResult } from './askAgentResult';
 import { askLinkedAgent } from './askAgentSessionRoutes';
@@ -225,8 +230,25 @@ async function resolveSelectedTarget(
       context.workspaceRoot,
       targetId,
     );
-    if (!retired) throw error;
-    return resolveRetiredTarget(retired, targetId, request, context, options);
+    if (retired) return resolveRetiredTarget(retired, targetId, request, context, options);
+    const rediscovered = await rediscoverTarget(
+      options.getConfig(),
+      context.conversation.id,
+      context.workspaceRoot,
+      targetId,
+      request.agent,
+      context.signal,
+    );
+    if (!rediscovered) throw error;
+    getLogger().info(
+      `ask_agent resolved target ${JSON.stringify({
+        resolvedFrom: 'rediscovered',
+        kind: rediscovered.kind,
+        agent: rediscovered.agent,
+        targetId,
+      })}`,
+    );
+    return { kind: 'target', target: rediscovered };
   }
 }
 

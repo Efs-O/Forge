@@ -1,5 +1,9 @@
 import { randomUUID } from 'crypto';
-import { agentTargetCatalog, agentTargetIdentity } from '../agentMesh/links/agentTargets';
+import {
+  agentTargetCatalog,
+  agentTargetIdentity,
+  rediscoverTarget,
+} from '../agentMesh/links/agentTargets';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import { AgentLinksConfigSchema } from '../config/agentBusSchema';
 import type { ForgeConfig } from '../config/types';
@@ -191,6 +195,57 @@ async function runAgentAskEntry(
       : renderAskStarted(entry.agent, entry.exchangeId);
 }
 
+async function resolveStartTargetIdentity(
+  options: SidebarAgentAskOptions,
+  conversationId: string,
+  cwd: string,
+  targetId: string,
+  queuedRequest: AskAgentRequest,
+  request: AskAgentRequest,
+): Promise<{ ok: true; targetIdentity: string } | { ok: false; error: string }> {
+  try {
+    const selected = agentTargetCatalog.pin(queuedRequest, conversationId, cwd, targetId);
+    if (selected.agent !== request.agent)
+      return {
+        ok: false,
+        error: 'Error: CLI target belongs to a different agent; nothing was sent.',
+      };
+    return { ok: true, targetIdentity: agentTargetIdentity(selected) };
+  } catch (error) {
+    const rediscovered = await rediscoverTarget(
+      options.getConfig(),
+      conversationId,
+      cwd,
+      targetId,
+      request.agent,
+    );
+    if (rediscovered) {
+      const selected = agentTargetCatalog.pinTarget(
+        queuedRequest,
+        conversationId,
+        cwd,
+        rediscovered,
+      );
+      if (selected.agent !== request.agent)
+        return {
+          ok: false,
+          error: 'Error: CLI target belongs to a different agent; nothing was sent.',
+        };
+      return { ok: true, targetIdentity: agentTargetIdentity(selected) };
+    }
+    const retired = agentTargetCatalog.findRetired(conversationId, cwd, targetId);
+    if (retired) {
+      if (retired.agent !== request.agent)
+        return {
+          ok: false,
+          error: 'Error: CLI target belongs to a different agent; nothing was sent.',
+        };
+      return { ok: true, targetIdentity: agentTargetIdentity({ ...retired, targetId }) };
+    }
+    return { ok: false, error: `Error: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
 /** Start an ask: pin the CLI target, refuse a duplicate of what is already
  *  running, then run it or queue it behind the agent's current ask. */
 async function startAgentAsk(
@@ -205,19 +260,16 @@ async function startAgentAsk(
   const queuedRequest = { ...request, message };
   let targetIdentity: string | undefined;
   if (request.targetId) {
-    try {
-      const selected = agentTargetCatalog.pin(
-        queuedRequest,
-        conversationId,
-        conversation.workFolder ?? options.workspaceRoot ?? '',
-        request.targetId,
-      );
-      if (selected.agent !== request.agent)
-        return 'Error: CLI target belongs to a different agent; nothing was sent.';
-      targetIdentity = agentTargetIdentity(selected);
-    } catch (error) {
-      return `Error: ${error instanceof Error ? error.message : String(error)}`;
-    }
+    const resolved = await resolveStartTargetIdentity(
+      options,
+      conversationId,
+      conversation.workFolder ?? options.workspaceRoot ?? '',
+      request.targetId,
+      queuedRequest,
+      request,
+    );
+    if (!resolved.ok) return resolved.error;
+    targetIdentity = resolved.targetIdentity;
   }
   const queue = pendingAgentAsksForAgent(conversationId, request.agent);
   const busy = queue.find(

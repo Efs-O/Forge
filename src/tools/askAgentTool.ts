@@ -146,7 +146,7 @@ export function makeAskAgentTool(options: {
           target_id: {
             type: 'string',
             description:
-              "Leave out target_id to reach this chat's linked session; use it only to pick a target from list_agent_targets, which expires after 10 minutes.",
+              "Leave out target_id to reach this chat's linked session; use it only to pick a target from list_agent_targets, which expires after 50 minutes.",
           },
         },
         required: ['agent', 'message'],

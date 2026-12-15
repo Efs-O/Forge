@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import {
   AgentTargetCatalog,
   agentTargetCatalog,
   discoverAgentTargets,
+  rediscoverTarget,
+  stableTargetId,
 } from '../../src/agentMesh/links/agentTargets';
 import {
   makeAskAgentHandler,
@@ -186,11 +189,93 @@ describe('CLI target discovery and capabilities', () => {
       ['chat', cwd, 'forged'],
     ])
       expect(() => catalog.resolve(args[0]!, args[1]!, args[2]!)).toThrow('unknown or expired');
-    now = 600_000;
+    now = 3_000_000 - 1;
+    expect(catalog.resolve('chat', cwd, target!.targetId).targetId).toBe(target!.targetId);
+    now = 3_000_000;
     expect(() => catalog.resolve('chat', cwd, target!.targetId)).toThrow('unknown or expired');
-    const [old] = catalog.publish('chat', cwd, [fresh]);
+    const [same] = catalog.publish('chat', cwd, [fresh]);
     catalog.publish('chat', cwd, [fresh]);
-    expect(() => catalog.resolve('chat', cwd, old!.targetId)).toThrow('unknown or expired');
+    expect(catalog.resolve('chat', cwd, same!.targetId).targetId).toBe(same!.targetId);
+    catalog.publish('chat', cwd, []);
+    expect(() => catalog.resolve('chat', cwd, same!.targetId)).toThrow('unknown or expired');
+  });
+
+  it('produces stable UUIDs across catalog instances, scopes by chat and folder, and deduplicates', () => {
+    const firstCatalog = new AgentTargetCatalog();
+    const secondCatalog = new AgentTargetCatalog();
+    const [a] = firstCatalog.publish('chat', cwd, [fresh, { ...fresh, title: 'Duplicate' }]);
+    const [b] = secondCatalog.publish('chat', cwd, [fresh]);
+    const [otherChat] = secondCatalog.publish('other-chat', cwd, [fresh]);
+    const [otherFolder] = secondCatalog.publish('chat', `${cwd}/other`, [fresh]);
+
+    expect(a!.targetId).toBe(b!.targetId);
+    expect(z.string().uuid().safeParse(a!.targetId).success).toBe(true);
+    expect(otherChat!.targetId).not.toBe(a!.targetId);
+    expect(otherFolder!.targetId).not.toBe(a!.targetId);
+    expect(
+      firstCatalog.publish('chat', cwd, [fresh, { ...fresh, title: 'Duplicate' }]),
+    ).toHaveLength(1);
+  });
+
+  it('rediscovers Claude, Antigravity and Codex targets by stable id without spawning Codex for Claude/Antigravity', async () => {
+    mocks.claude.mockReturnValue([{ sessionId: 'live-claude-1', name: 'Sol', cwd, sdk: false }]);
+    mocks.discover.mockResolvedValue({
+      models: [],
+      threads: [{ id: 'codex-thread-1', cwd, name: 'Luna' }],
+    });
+
+    const claudeId = stableTargetId('chat', cwd, {
+      agent: 'claude',
+      kind: 'existing_session',
+      cwd,
+      title: 'Sol',
+      sessionId: 'live-claude-1',
+    });
+    const agyId = stableTargetId('chat', cwd, antigravityNew);
+    const codexId = stableTargetId('chat', cwd, {
+      agent: 'codex',
+      kind: 'existing_session',
+      cwd,
+      title: 'Luna',
+      sessionId: 'codex-thread-1',
+    });
+
+    mocks.discover.mockClear();
+    mocks.claude.mockClear();
+    const foundClaude = await rediscoverTarget(config, 'chat', cwd, claudeId, 'claude');
+    expect(foundClaude).toMatchObject({
+      targetId: claudeId,
+      agent: 'claude',
+      sessionId: 'live-claude-1',
+    });
+    expect(mocks.discover).not.toHaveBeenCalled();
+
+    mocks.discover.mockClear();
+    mocks.claude.mockClear();
+    const foundAgy = await rediscoverTarget(config, 'chat', cwd, agyId, 'antigravity');
+    expect(foundAgy).toMatchObject({
+      targetId: agyId,
+      agent: 'antigravity',
+      model: 'gemini-4-neon-medium',
+    });
+    expect(mocks.discover).not.toHaveBeenCalled();
+    expect(mocks.claude).not.toHaveBeenCalled();
+
+    const foundCodex = await rediscoverTarget(config, 'chat', cwd, codexId, 'codex');
+    expect(foundCodex).toMatchObject({
+      targetId: codexId,
+      agent: 'codex',
+      sessionId: 'codex-thread-1',
+    });
+
+    // Changing configured Antigravity model invalidates the old id.
+    const changedConfig = {
+      ...config,
+      agent_bus: { ...config.agent_bus!, antigravity_model: 'gemini-4-carbon-high' },
+    } as ForgeConfig;
+    await expect(
+      rediscoverTarget(changedConfig, 'chat', cwd, agyId, 'antigravity'),
+    ).resolves.toBeUndefined();
   });
 
   it('bounds chat snapshots and does not let returned objects mutate the capability', () => {
