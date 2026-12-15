@@ -1,5 +1,14 @@
 # Forge — Recent Changes
 
+## 0.17.279
+
+**Fixed.** A refused Windows job assignment no longer leaves the process tree half-protected
+(BL-104). When the job keeper could not assign a command's tree to its job object, Forge logged
+a warning but kept treating that tree as protected: a stop reported success from bookkeeping
+alone, and the keeper held its ~75 MB for the whole window because the idle-retirement timer
+was never re-armed. The host now forgets the refused assignment, so the stop's guarantee
+matches what was delivered, and the keeper retires once nothing is held.
+
 ## 0.17.278
 
 **Added.** Voice input in the desktop sidebar — the Telegram mic now works in the chat
@@ -32,6 +41,11 @@ first request instead of stopping every server.
 **Fixed.** CLI target IDs stay stable across a window reload, so a chat handed a target id
 still resolves it after the window restarts; and a target id that cannot be rediscovered
 now surfaces the discovery failure instead of failing with a bare "unknown or expired".
+
+**Fixed.** Two more from the 2026-12-15 bug hunt: the vitest per-test timeout is now a uniform
+20 s instead of CI-only padding (BL-068), and a double tap of the new sidebar mic button no
+longer spawns two recorders and silently drops the first one's audio (BL-105, `b9d1add7` +
+`bd3417e2`).
 
 ## 0.17.277
 
