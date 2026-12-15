@@ -981,6 +981,10 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   if (!visibleRequests.length) {
     body.innerHTML = `<tr><td colspan="10" class="muted">${reqClearedAfter == null ? "No requests yet" : "Cleared. New requests will appear here (refresh to see all)"}</td></tr>`;
   } else {
+    // Forge (F5, 2026-12-15): whether every expert lives in VRAM, from the reading's engine
+    // block: both numbers present and expert_slots >= experts. Qwen4 on :8093 is 10240/10240.
+    const allExpertsResident = Number.isFinite(Number(eng.expert_slots)) &&
+      Number.isFinite(Number(eng.experts)) && Number(eng.expert_slots) >= Number(eng.experts);
     const badge = {stop: ["", "Done"], length: ["", "Max tokens"], cancel: ["st-badge--queued", "Stopped"],
                    disconnect: ["st-badge--queued", "Closed"], error: ["st-badge--error", "Error"],
                    timeout: ["st-badge--queued", "Timeout"]};
@@ -988,9 +992,17 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
       const [cls, text] = badge[r.finish] || ["", r.finish || "–"];
       const t = new Date(r.time * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
       const proj = r.projection == null ? "" : ` <span class="st-badge${r.projection ? " st-badge--reading" : ""}" title="experimental speed projection ${r.projection ? "on" : "off"}">${r.projection ? "ESP" : "stock"}</span>`;
-      // #588: the VRAM share; the PCIe share (--pcie-frac) beside it when there is one
-      const hit = r.hit_rate == null ? "–" : `${(r.hit_rate * 100).toFixed(1)}%` +
-        (r.pcie_share ? ` <span class="muted" title="routed experts the GPU read over PCIe (--pcie-frac) or another GPU computed">+${(r.pcie_share * 100).toFixed(1)}% PCIe</span>` : "");
+      // #588: the VRAM share; the PCIe share (--pcie-frac) beside it when there is one.
+      // Forge (F5): Strata answers a null hit rate when the request made no expert-cache
+      // lookups at all; with every expert resident in VRAM that means 100%, not "no data".
+      // Any other null keeps the dash; a number keeps today's text and PCIe part.
+      const hit = r.hit_rate == null
+        ? (allExpertsResident ? "100% (all resident)" : "–")
+        : `${(r.hit_rate * 100).toFixed(1)}%` +
+          (r.pcie_share ? ` <span class="muted" title="routed experts the GPU read over PCIe (--pcie-frac) or another GPU computed">+${(r.pcie_share * 100).toFixed(1)}% PCIe</span>` : "");
+      const hitTitle = r.hit_rate == null && allExpertsResident
+        ? "Every expert is in VRAM, so no expert-cache lookups happen"
+        : "";
       const prefill = r.prompt_ms == null ? "–" : `${fmt(r.prompt_ms / 1000, 1)} s`;
       const hasDrafts = Number.isFinite(r.drafts_offered) && r.drafts_offered > 0 && Number.isFinite(r.drafts_accepted);
       const drafts = hasDrafts ? `${fmt(100 * r.drafts_accepted / r.drafts_offered, 1)}%`
@@ -1008,7 +1020,7 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
         <td class="num" title="time spent reading the new prompt tokens">${prefill}</td>
         <td class="num">${fmt(r.output_tokens)}</td><td class="num">${fmt(r.decode_tok_s, 1)}</td>
         <td class="num" title="${draftTitle}">${laneTag}${drafts}</td>
-        <td class="num">${hit}</td><td class="num">${fmt(r.duration_s, 1)} s</td></tr>`;
+        <td class="num"${hitTitle ? ` title="${hitTitle}"` : ""}>${hit}</td><td class="num">${fmt(r.duration_s, 1)} s</td></tr>`;
     }).join("");
   }
   renderLaneLine();   // Forge: the per-chat line above the table, hidden below two chats
