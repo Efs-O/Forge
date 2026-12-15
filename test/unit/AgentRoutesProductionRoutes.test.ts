@@ -23,6 +23,11 @@ import type { AskAgentRuntime } from '../../src/agentMesh/links/askAgentService'
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { buildAgentRouteDeps, type AgentRouteDepsHosts } from '../../src/vscode/agentRouteDeps';
+import { formatAlsoLinkedNotice } from '../../src/agentMesh/links/inboundAgentRouting';
+import { displayTranscriptRows } from '../../src/sidebar/conversation/sessionProjections';
+import { appendDisplayNotice } from '../../src/sidebar/transcriptMutations';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import { mergeSyncedMessages } from '../../webview-ui/src/messageOps';
 
 /**
  * The routes a Forge window actually registers, checked against what the client
@@ -677,6 +682,64 @@ describe('the routes a production window registers', () => {
     routeDeps.dropRecoveryReplyRoute!('c2');
     expect(dropped).toEqual(['c1']);
     expect(notices).toHaveLength(1);
+  });
+
+  it('persists the agent-link notice via recordConversationNotice and renders it once on reload and sync', () => {
+    const conv: ConversationRuntime = {
+      id: 'c1',
+      title: 'Untitled chat',
+      createdAt: 1,
+      updatedAt: 1,
+      messages: [],
+    };
+    const showLive = vi.fn();
+    const recordNotice = vi.fn((conversationId: string, message: string) => {
+      if (conversationId !== conv.id) return false;
+      appendDisplayNotice(conv, message);
+      return true;
+    });
+    const baseFacade = hosts().getFacade();
+    const routeDeps = buildAgentRouteDeps({
+      ...hosts(),
+      getFacade: () => ({
+        ...baseFacade,
+        showConversationNotice: showLive,
+        recordConversationNotice: recordNotice,
+      }),
+    });
+
+    const text = formatAlsoLinkedNotice(
+      'claude',
+      {
+        kind: 'claude',
+        sessionId: '00000000-0000-4000-8000-000000000051',
+        cwd: '/workspace',
+        title: 'Source session',
+        linkedAt: 1,
+        lastUsedAt: 1,
+        origin: 'user-set',
+      },
+      'Untitled chat',
+    );
+    expect(text).toContain('started a new chat as well');
+
+    routeDeps.showAlsoLinkedNotice!('c1', text);
+    expect(showLive).not.toHaveBeenCalled();
+    expect(recordNotice).toHaveBeenCalledWith('c1', text);
+    expect(conv.displayNotices).toHaveLength(1);
+
+    const reloaded = displayTranscriptRows(
+      conv.messages,
+      [],
+      conv.compaction,
+      [],
+      conv.displayNotices ?? [],
+    );
+    expect(reloaded.filter((r) => r.role === 'system' && r.content === text)).toHaveLength(1);
+
+    const firstLive = mergeSyncedMessages([], reloaded);
+    const afterNextSync = mergeSyncedMessages(firstLive, reloaded);
+    expect(afterNextSync.filter((m) => m.role === 'system' && m.content === text)).toHaveLength(1);
   });
 
   it('registers every verb forge.sh advertises, and knows no verb it does not advertise', async () => {

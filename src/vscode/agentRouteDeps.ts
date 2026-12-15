@@ -509,7 +509,7 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
     resolveInboundAgent: (sender, selection, requireRoom) =>
       getFacade().routeInboundAgent(sender, selection, requireRoom),
     showAlsoLinkedNotice: (conversationId, message) =>
-      getFacade().showConversationNotice(conversationId, message),
+      getFacade().recordConversationNotice(conversationId, message),
     dropRecoveryReplyRoute: (conversationId) =>
       dropRecoveryReplyRouteFor(getFacade(), conversationId),
     isFocused,

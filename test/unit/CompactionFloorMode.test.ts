@@ -61,12 +61,12 @@ describe('floor-mode retry', () => {
     await expect(runCompaction(h.deps, 'c1', { auto: true })).resolves.toBe('compacted');
 
     expect(h.runPrompt).toHaveBeenCalledTimes(1);
-    const shown = h.shown();
-    expect(shown).toHaveLength(1);
-    expect(shown[0]!.type).toBe('notice');
-    expect(shown[0]!.message).toMatch(/^Conversation compacted in reduced mode/u);
-    expect(shown[0]!.message).toContain('no recent messages kept verbatim');
-    expect(shown[0]!.message).toContain('user requests to floor');
+    expect(h.shown()).toHaveLength(0);
+    const notices = h.conv.displayNotices ?? [];
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.message).toMatch(/^Conversation compacted in reduced mode/u);
+    expect(notices[0]!.message).toContain('no recent messages kept verbatim');
+    expect(notices[0]!.message).toContain('user requests to floor');
     const finished = h.rows.filter((row) => row.phase === 'finished');
     expect(finished).toHaveLength(1);
     expect(finished[0]).toMatchObject({ outcome: 'compacted', floorMode: true, calls: 1 });
@@ -118,7 +118,8 @@ describe('floor-mode retry', () => {
     const h = harness(20_000);
     await expect(runCompaction(h.deps, 'c1', { auto: true })).resolves.toBe('compacted');
 
-    expect(h.shown()[0]!.message).toMatch(/^Conversation compacted at/u);
+    expect(h.shown()).toHaveLength(0);
+    expect(h.conv.displayNotices?.[0]?.message).toMatch(/^Conversation compacted at/u);
     expect(h.rows.filter((row) => row.phase === 'finished')[0]?.floorMode).toBeUndefined();
     expect(h.conv.compaction?.fromIndex).toBeLessThan(h.conv.messages.length);
   });

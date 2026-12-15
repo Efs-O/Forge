@@ -200,7 +200,7 @@ function matchSyncedMessages(
   let hostCursor = 0;
   for (let localIndex = 0; localIndex < local.length; localIndex++) {
     const message = local[localIndex];
-    if (message.role === 'error' || message.role === 'system') continue;
+    if (message.role === 'error') continue;
     let hostIndex = -1;
     for (let index = hostCursor; index < reconstructed.length; index++) {
       if (sameRenderableMessage(message, reconstructed[index])) {
@@ -214,6 +214,28 @@ function matchSyncedMessages(
     hostCursor = hostIndex + 1;
   }
   return localToHost;
+}
+
+function collectHostToolCallIds(reconstructed: readonly AppMessage[]): Set<string> {
+  const ids = new Set<string>();
+  for (const hostMsg of reconstructed) {
+    if ((hostMsg.role === 'tool' || hostMsg.role === 'diff') && hostMsg.toolCallId) {
+      ids.add(hostMsg.toolCallId);
+    }
+  }
+  return ids;
+}
+
+function shouldKeepTransient(
+  message: AppMessage,
+  isMapped: boolean,
+  hostToolCallIds: ReadonlySet<string>,
+): boolean {
+  if (message.role === 'error') return true;
+  if (message.role === 'system') return !isMapped;
+  if (message.role !== 'tool' && message.role !== 'diff') return false;
+  if (isMapped) return false;
+  return !(message.toolCallId && hostToolCallIds.has(message.toolCallId));
 }
 
 /**
@@ -263,7 +285,7 @@ export function mergeSyncedMessages(
       hostCursor = mapped + 1;
       continue;
     }
-    if (message.role === 'error' || message.role === 'system') continue;
+    if (message.role === 'error') continue;
     const nextMapped = nearestMappedHost(localToHost, localIndex, 1, local.length);
     const end = nextMapped ?? reconstructed.length;
     for (let index = hostCursor; index < end; index++) {
@@ -275,15 +297,13 @@ export function mergeSyncedMessages(
     }
   }
 
+  const hostToolCallIds = collectHostToolCallIds(reconstructed);
+
   const before = new Map<number, AppMessage[]>();
   const after = new Map<number, AppMessage[]>();
   for (let localIndex = 0; localIndex < local.length; localIndex++) {
     const message = local[localIndex];
-    const keepTransient =
-      message.role === 'error' ||
-      message.role === 'system' ||
-      ((message.role === 'tool' || message.role === 'diff') && !localToHost.has(localIndex));
-    if (!keepTransient) continue;
+    if (!shouldKeepTransient(message, localToHost.has(localIndex), hostToolCallIds)) continue;
     const nextHost = nearestMappedHost(localToHost, localIndex, 1, local.length);
     if (nextHost !== undefined) {
       appendRow(before, nextHost, message);

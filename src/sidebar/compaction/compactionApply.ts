@@ -23,6 +23,7 @@ import type { CompactionDivider, CompactionState } from './compactionTypes';
 import { COMPACTION_CHARS_PER_TOKEN } from '../../util/tokenEstimate';
 import { reportedContextTokens } from '../../util/contextBudget';
 import { resetContextTrimState } from '../../agent/toolResultContext';
+import { appendDisplayNotice } from '../transcriptMutations';
 import { capSummary, unusableSummaryReason } from './compactionPrompt';
 import { compactionRefusalNotice } from './compactionRefusal';
 import { CompactionFailure } from './compactionFailure';
@@ -221,9 +222,6 @@ function commitReplacement(
     ...(decisionTokens !== undefined ? { decisionTokens } : {}),
   });
   deps.invalidateExactTokenBudget(conv);
-  deps.persistSession();
-  deps.postSessionSync();
-  deps.postTokenBudget(conv);
   // The size at the cut, because nothing else can show it: the token bar has
   // just been reset to `0 / max` by invalidateExactTokenBudget above, so the
   // moment a compaction lands is the moment the number that triggered it
@@ -239,13 +237,13 @@ function commitReplacement(
           ` (${usedBefore.toLocaleString()} sent after trimming)`
         : ` at ${usedBefore.toLocaleString()} / ${cut.metrics.max.toLocaleString()}`
       : '';
-  deps.post({
-    type: 'notice',
-    message: attempt.floorMode
-      ? `Conversation compacted in reduced mode${atSize}: ${reducedModeNote(stage.shed)}. Chat history is unchanged.`
-      : `Conversation compacted${atSize}. Chat history is unchanged.`,
-    conversationId: conv.id,
-  });
+  const noticeText = attempt.floorMode
+    ? `Conversation compacted in reduced mode${atSize}: ${reducedModeNote(stage.shed)}. Chat history is unchanged.`
+    : `Conversation compacted${atSize}. Chat history is unchanged.`;
+  appendDisplayNotice(conv, noticeText);
+  deps.persistSession();
+  deps.postSessionSync();
+  deps.postTokenBudget(conv);
   if (!auto) {
     void vscode.window.showInformationMessage(
       'Forge: context compacted. Your chat history is unchanged.',

@@ -24,6 +24,8 @@ import {
 import type { ChatMessage } from '../../src/llm/types';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
+import { displayTranscriptRows } from '../../src/sidebar/conversation/sessionProjections';
+import { mergeSyncedMessages } from '../../webview-ui/src/messageOps';
 import type {
   CompactionAttemptLogEntry,
   CompactionLogEntry,
@@ -956,12 +958,15 @@ describe('runCompaction', () => {
     };
 
     expect(await runCompaction(deps, c.id, { auto: true })).toBe('compacted');
-    const notice = h.posted.find(
-      (m) => m.type === 'notice' && m.message.startsWith('Conversation compacted'),
-    );
-    expect(notice).toMatchObject({
-      message: `Conversation compacted at ${(45_200).toLocaleString()} / ${(58_000).toLocaleString()}. Chat history is unchanged.`,
-    });
+    expect(
+      h.posted.some((m) => m.type === 'notice' && m.message.startsWith('Conversation compacted')),
+    ).toBe(false);
+    expect(c.displayNotices).toMatchObject([
+      {
+        message: `Conversation compacted at ${(45_200).toLocaleString()} / ${(58_000).toLocaleString()}. Chat history is unchanged.`,
+        messageIndex: c.messages.length,
+      },
+    ]);
   });
 
   it('omits the size when the model has no configured window', async () => {
@@ -972,11 +977,57 @@ describe('runCompaction', () => {
 
     expect(await runCompaction(deps, c.id, { auto: true })).toBe('compacted');
     expect(
-      h.posted.some(
-        (m) =>
-          m.type === 'notice' && m.message === 'Conversation compacted. Chat history is unchanged.',
-      ),
-    ).toBe(true);
+      h.posted.some((m) => m.type === 'notice' && m.message.startsWith('Conversation compacted')),
+    ).toBe(false);
+    expect(c.displayNotices).toMatchObject([
+      {
+        message: 'Conversation compacted. Chat history is unchanged.',
+        messageIndex: c.messages.length,
+      },
+    ]);
+  });
+
+  it('appends the compaction notice before persistSession and postSessionSync, and renders once on reload and subsequent sync', async () => {
+    const c = conv([...base]);
+    c.last_input_tokens = 44_000;
+    const h = harness(c, async () => long('summary'));
+    const noticesAtPersist: number[] = [];
+    const noticesAtSync: number[] = [];
+    const deps: CompactionDeps = {
+      ...h.deps,
+      compactionMetrics: () => ({ max: 58_000 }),
+      persistSession: () => {
+        noticesAtPersist.push(c.displayNotices?.length ?? 0);
+      },
+      postSessionSync: () => {
+        noticesAtSync.push(c.displayNotices?.length ?? 0);
+      },
+    };
+
+    expect(await runCompaction(deps, c.id, { auto: true })).toBe('compacted');
+    expect(noticesAtPersist).toEqual([1]);
+    expect(noticesAtSync).toEqual([1]);
+    expect(c.displayNotices).toHaveLength(1);
+    expect(c.displayNotices![0]!.messageIndex).toBe(c.messages.length);
+
+    const reloaded = displayTranscriptRows(
+      c.messages,
+      [],
+      c.compaction,
+      [],
+      c.displayNotices ?? [],
+    );
+    const reloadedNotices = reloaded.filter(
+      (r) => r.role === 'system' && r.content.startsWith('Conversation compacted'),
+    );
+    expect(reloadedNotices).toHaveLength(1);
+
+    const firstLive = mergeSyncedMessages([], reloaded);
+    const afterNextSync = mergeSyncedMessages(firstLive, reloaded);
+    const liveNotices = afterNextSync.filter(
+      (m) => m.role === 'system' && m.content.startsWith('Conversation compacted'),
+    );
+    expect(liveNotices).toHaveLength(1);
   });
 
   it('does not log when the summary is rejected', async () => {

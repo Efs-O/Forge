@@ -281,6 +281,65 @@ describe('mergeSyncedMessages', () => {
     const rows: PersistedRow[] = [{ role: 'assistant', content: '', reasoning: 'thought' }];
     expect(mergeSyncedMessages([], rows)[0]!.reasoning).toBe('thought');
   });
+
+  it('drops unmatched local tool rows whose toolCallId is already in the host transcript', () => {
+    const local: AppMessage[] = [
+      msg('user', 'later-anchor'),
+      msg('tool', 'read_file → a.ts', {
+        toolName: 'read_file',
+        toolCallId: 'call-1',
+        toolResult: 'ok',
+        toolDetail: 'local-newer',
+      }),
+      msg('tool', 'edit_file → b.ts', {
+        toolName: 'edit_file',
+        toolCallId: 'call-2',
+        toolResult: 'ok',
+      }),
+    ];
+    const rows: PersistedRow[] = [
+      {
+        role: 'tool',
+        content: 'read_file → a.ts',
+        toolName: 'read_file',
+        toolCallId: 'call-1',
+        toolResult: 'ok',
+        toolResultTotal: 2,
+        toolDetail: 'host-older',
+      },
+      {
+        role: 'tool',
+        content: 'edit_file → b.ts',
+        toolName: 'edit_file',
+        toolCallId: 'call-2',
+        toolResult: 'ok',
+        toolResultTotal: 2,
+      },
+      { role: 'user', content: 'later-anchor' },
+    ];
+
+    const merged = mergeSyncedMessages(local, rows);
+    const toolIds = merged.filter((m) => m.role === 'tool').map((m) => m.toolCallId);
+    expect(toolIds).toEqual(['call-1', 'call-2']);
+    expect(merged[0]!.toolDetail).toBe('host-older');
+  });
+
+  it('keeps an unmatched local tool row whose toolCallId is absent from the host rows', () => {
+    const local: AppMessage[] = [
+      msg('user', 'hello'),
+      msg('tool', 'read_file → pending.ts', {
+        toolName: 'read_file',
+        toolCallId: 'call-live-only',
+      }),
+    ];
+    const rows: PersistedRow[] = [{ role: 'user', content: 'hello' }];
+
+    const merged = mergeSyncedMessages(local, rows);
+    expect(merged.map((m) => [m.role, m.toolCallId])).toEqual([
+      ['user', undefined],
+      ['tool', 'call-live-only'],
+    ]);
+  });
 });
 
 describe('findPendingToolRow', () => {

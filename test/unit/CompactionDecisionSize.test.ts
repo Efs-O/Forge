@@ -80,11 +80,11 @@ function harness(conv: ConversationRuntime): { deps: CompactionDeps; posted: Hos
   return { deps, posted };
 }
 
-function noticeOf(posted: HostToWebview[]): string | undefined {
-  const found = posted.find(
-    (m) => m.type === 'notice' && m.message.startsWith('Conversation compacted'),
-  );
-  return found?.type === 'notice' ? found.message : undefined;
+function noticeOf(conv: ConversationRuntime, posted: HostToWebview[]): string | undefined {
+  expect(
+    posted.some((m) => m.type === 'notice' && m.message.startsWith('Conversation compacted')),
+  ).toBe(false);
+  return conv.displayNotices?.find((n) => n.message.startsWith('Conversation compacted'))?.message;
 }
 
 // The fake home is this file's own temp folder; nothing else removes it.
@@ -105,7 +105,7 @@ describe('compaction notice shows the decided size', () => {
 
     // Same convention as the other notice tests: the host locale groups the
     // digits, the shape of the text is what is pinned.
-    expect(noticeOf(posted)).toBe(
+    expect(noticeOf(conv, posted)).toBe(
       `Conversation compacted at ${DECISION.toLocaleString()} / ${MAX.toLocaleString()}` +
         ` (${USED.toLocaleString()} sent after trimming). Chat history is unchanged.`,
     );
@@ -132,7 +132,7 @@ describe('compaction notice shows the decided size', () => {
 
     await expect(runCompaction(deps, conv.id, options)).resolves.toBe('compacted');
 
-    expect(noticeOf(posted)).toBe(
+    expect(noticeOf(conv, posted)).toBe(
       `Conversation compacted at ${USED.toLocaleString()} / ${MAX.toLocaleString()}. Chat history is unchanged.`,
     );
     expect(conv.compaction?.resumeNote).toEqual({
