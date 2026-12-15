@@ -2,7 +2,8 @@
  * Unattended runs refuse disallowed keyed calls, taint, and dangerous calls; other calls pass.
  * Clanker answers its own chat except owner-only stops: destructive shell, guard files,
  * and secret-read followed by egress. Redirect rules refuse with their target named;
- * rules whose alternative only a person can carry out refuse naming that alternative.
+ * rules whose alternative only a person can carry out refuse naming that alternative,
+ * but only when no card timeout is configured — with one, the call reaches the owner's card.
  * Return a settled outcome or indicate that only an owner approval card can decide.
  */
 import type { ToolApprovalAutoApprovedEvent } from './toolApprovalEvents';
@@ -17,11 +18,24 @@ import {
 import type { ToolApprovalOutcome } from './toolApprovalOutcome';
 import type { ExfilTaintStore } from '../../tools/exfilTaint';
 
-/** What the queue supplies: the registry of runs nobody is in, this chat's Clanker
- *  flag as the queue sees it, and the sink-forwarding the queue already owns. */
+/** This chat's Clanker as the queue sees it: the flag, and the card timeout a
+ *  card here would carry. The two travel together because they answer one
+ *  question — whether Clanker can answer this call, or whether only an owner can. */
+interface ClankerAutoAnswerRole {
+  /** This chat's Clanker flag as the queue sees it. */
+  enabled: boolean;
+  /** The card timeout the queue would give a card here, from the service's
+   *  `getTimeoutMinutes()` (`permissions.approval_timeout_minutes`). Undefined means
+   *  an unanswered card would wait forever, which is the one state in which a
+   *  `clankerRefuse` rule refuses ahead of the card. */
+  cardTimeoutMinutes?: number | undefined;
+}
+
+/** What the queue supplies: the registry of runs nobody is in, the Clanker role
+ *  this chat plays, and the sink-forwarding the queue already owns. */
 export interface AutoAnswerDeps {
   unattended: UnattendedConversationRegistry;
-  clankerEnabled: boolean;
+  clanker: ClankerAutoAnswerRole;
   autoApproved: (event: ToolApprovalAutoApprovedEvent) => void;
   exfilTaint?: ExfilTaintStore | undefined;
 }
@@ -74,13 +88,15 @@ function answerUnattendedCall(
 /** The two deny-list stops a Clanker chat answers itself, and nothing else: a rule
  *  marked `clankerRedirect` refuses naming the tool that does the same job behind a
  *  checkpoint, and one marked `clankerRefuse` refuses naming an alternative only a
- *  person can carry out (`git push`: report it, the supervisor pushes). Every other
- *  deny-list stop stays owner-gated, and an unattended run answers all of them
- *  earlier, with its own refusal. */
+ *  person can carry out (`git push`: report it, the supervisor pushes) — but only
+ *  when no card timeout is configured, because with one the owner can answer the
+ *  card the call then reaches. Every other deny-list stop stays owner-gated, and an
+ *  unattended run answers all of them earlier, with its own refusal. */
 function clankerDenyListAnswer(
   toolName: string,
   clankerEnabled: boolean,
   options: ToolApprovalCallOptions | undefined,
+  cardTimeoutMinutes: number | undefined,
 ): AutoAnswer | undefined {
   if (!clankerEnabled || options?.denyRule === undefined) return undefined;
   if (options.clankerRedirect === true) {
@@ -92,6 +108,11 @@ function clankerDenyListAnswer(
     );
   }
   if (options.clankerRefuse === true) {
+    // A configured timeout means an owner can answer the card: let the call through
+    // to the queue instead of refusing ahead of it. Clanker still never auto-approves
+    // it: `answerBeforeCard` skips the auto-approval for `gateKind === 'denyList'`.
+    // With no timeout the card would wait forever, so the refusal stays.
+    if (cardTimeoutMinutes !== undefined) return undefined;
     return Promise.reject(
       new ClankerDenyListRefusal(toolName, {
         rule: options.denyRule,
@@ -110,12 +131,12 @@ export function answerBeforeCard(
   options: ToolApprovalCallOptions | undefined,
   deps: AutoAnswerDeps,
 ): AutoAnswer {
-  const { unattended, clankerEnabled, autoApproved } = deps;
+  const { unattended, clanker, autoApproved } = deps;
   if (conversationId && unattended.has(conversationId)) {
     return answerUnattendedCall(toolName, dangerous, conversationId, options, deps);
   }
   const denyListAnswer = conversationId
-    ? clankerDenyListAnswer(toolName, clankerEnabled, options)
+    ? clankerDenyListAnswer(toolName, clanker.enabled, options, clanker.cardTimeoutMinutes)
     : undefined;
   if (denyListAnswer !== undefined) return denyListAnswer;
   /* Clanker covers every remaining call except deny-listed destructive shell
@@ -124,7 +145,7 @@ export function answerBeforeCard(
     conversationId &&
     options?.clankerStop !== true &&
     options?.gateKind !== 'denyList' &&
-    clankerEnabled
+    clanker.enabled
   ) {
     autoApproved({
       toolName,

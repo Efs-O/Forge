@@ -106,7 +106,7 @@ function chatWithRules(rules: string[]): ConversationRuntime {
   };
 }
 
-function harness(config: ForgeConfig, clankerChat: string | undefined) {
+function harness(config: ForgeConfig, clankerChat: string | undefined, timeoutMinutes?: number) {
   const posted: HostToWebview[] = [];
   const autoGates: string[] = [];
   const sink: ToolApprovalSink = { requested: () => undefined, resolved: () => undefined };
@@ -114,7 +114,10 @@ function harness(config: ForgeConfig, clankerChat: string | undefined) {
     (message) => posted.push(message),
     () => ({}) as never,
     undefined,
-    () => undefined,
+    // The configured card timeout (`permissions.approval_timeout_minutes`);
+    // absent means an unanswered card would wait forever, which is the one state
+    // in which a `clankerRefuse` rule refuses ahead of the card.
+    timeoutMinutes === undefined ? () => undefined : () => timeoutMinutes,
   );
   service.addSink(sink);
   if (clankerChat) service.setClankerMode(clankerChat, true);
@@ -278,9 +281,82 @@ describe('a Clanker chat never stalls on the push card', () => {
     expect(refusal.message, command).toContain(PUSH_RULE);
     expect(refusal.message, command).toContain('supervisor');
     expect(refusal.message, command).toContain('No approval card was raised');
+    // No timeout is configured, so the refusal names the setting that would turn
+    // it into an owner card instead.
+    expect(refusal.message, command).toContain('permissions.approval_timeout_minutes');
     // Clanker did not answer it, and nothing was put on screen to be waited on.
     expect(cards(), command).toHaveLength(0);
     expect(autoGates, command).toEqual([]);
+  });
+});
+
+describe('a Clanker chat with a configured card timeout gets the push card', () => {
+  const COMMAND = 'git push origin main';
+
+  function optionsFor(metadata: ToolApprovalMetadata) {
+    return approvalCallOptions(
+      metadata,
+      decideUntrustedExit(cleanChatInput(metadata)),
+      undefined,
+      (metadata.reachesOut ?? 'none') as 'none' | 'network',
+    );
+  }
+
+  it('raises a card, which approve runs and decline refuses', async () => {
+    for (const decision of ['approve', 'decline'] as const) {
+      const { service, cards } = harness(configWithPolicyRules(), 'chat-clanker-t', 10);
+      const metadata = await metadataFor(COMMAND);
+      expect(metadata.gateKind).toBe('denyList');
+      const pending = service.request(
+        'shell',
+        metadata.detail ?? '',
+        true,
+        'chat-clanker-t',
+        undefined,
+        optionsFor(metadata),
+      );
+      const card = cards()[0];
+      if (card?.type !== 'confirmRequest')
+        throw new Error(`${decision}: the push raised no card in a Clanker chat with a timeout`);
+      expect(card.isDangerous).toBe(true);
+      expect(card.detail).toContain(`Matched rule: ${PUSH_RULE}`);
+      service.resolve(card.id, decision, 'webview');
+      await expect(pending).resolves.toBe(decision === 'approve' ? 'approved' : 'declined');
+    }
+  });
+
+  it('times out at the configured minutes, and a second identical push is carried with no new card', async () => {
+    const { service, cards } = harness(configWithPolicyRules(), 'chat-clanker-t', 10);
+    const metadata = await metadataFor(COMMAND);
+    const options = optionsFor(metadata);
+    vi.useFakeTimers();
+    try {
+      const first = service.request(
+        'shell',
+        metadata.detail ?? '',
+        true,
+        'chat-clanker-t',
+        undefined,
+        options,
+      );
+      expect(cards()).toHaveLength(1);
+      vi.advanceTimersByTime(10 * 60_000);
+      await expect(first).resolves.toEqual({ kind: 'timeout', minutes: 10 });
+      // The same turn: the unanswered card already silenced this approval, so the
+      // retry gets the carried result and no second card is shown.
+      const second = service.request(
+        'shell',
+        metadata.detail ?? '',
+        true,
+        'chat-clanker-t',
+        undefined,
+        options,
+      );
+      await expect(second).resolves.toEqual({ kind: 'timeout', minutes: 10, carried: true });
+      expect(cards()).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

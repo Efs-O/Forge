@@ -205,7 +205,10 @@ export class ToolApprovalService {
     }
     const autoAnswer = answerBeforeCard(toolName, detail, dangerous, conversationId, options, {
       unattended: this.unattended,
-      clankerEnabled,
+      // `cardTimeoutMinutes` is the same timeout the card would carry, so a
+      // `clankerRefuse` rule knows whether the owner could answer the card it
+      // would otherwise refuse ahead of.
+      clanker: { enabled: clankerEnabled, cardTimeoutMinutes: this.getTimeoutMinutes() },
       autoApproved: (event) => this.autoApproved(event),
       exfilTaint: this.exfilTaint,
     });

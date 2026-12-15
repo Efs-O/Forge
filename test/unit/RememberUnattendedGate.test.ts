@@ -149,7 +149,7 @@ beforeEach(async () => {
     async (toolName, detail, isDangerous = false, conversationId, _signal, options) => {
       const answer = answerBeforeCard(toolName, detail, isDangerous, conversationId, options, {
         unattended: unattendedConversations,
-        clankerEnabled: false,
+        clanker: { enabled: false },
         autoApproved: () => undefined,
       });
       if (answer === 'needs-card') throw new Error('test harness has no approval card');

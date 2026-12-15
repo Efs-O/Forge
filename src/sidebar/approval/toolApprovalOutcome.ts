@@ -163,7 +163,10 @@ export class ClankerDenyListRedirect extends ToolApprovalRefusal {
 /** A deny-list rule whose alternative only a person can carry out (`clankerRefuse`)
  *  refuses at once in a Clanker chat: `git push` is the owner's or the supervising
  *  chat's action, so the lane's next move is to report, not to wait on a card nobody
- *  in a lane answers. Not `ClankerDenyListRedirect`: that one promises the target was
+ *  in a lane answers. It refuses only when no card timeout is configured: with
+ *  `permissions.approval_timeout_minutes` set the call reaches the owner's card
+ *  instead (`approvalAutoAnswer.ts` decides which of the two happens).
+ *  Not `ClankerDenyListRedirect`: that one promises the target was
  *  snapshotted and Undo can bring it back, which is nothing a push that never ran
  *  can honour. */
 export class ClankerDenyListRefusal extends ToolApprovalRefusal {
@@ -181,6 +184,9 @@ export class ClankerDenyListRefusal extends ToolApprovalRefusal {
         `Clanker: "${toolName}" was not run: ${asSentence(stop.rule)}`,
         stop.alternative ? `Use this instead: ${asSentence(stop.alternative)}` : '',
         'No approval card was raised: a Clanker chat has nobody at its card.',
+        'No card timeout is configured, so a card would wait forever: set ' +
+          '`permissions.approval_timeout_minutes` (10 on new installs) to raise an owner card ' +
+          'for this call instead.',
         'Report this step as not done in your final reply rather than retrying it.',
       ]
         .filter((part) => part !== '')

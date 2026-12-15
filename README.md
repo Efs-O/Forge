@@ -1163,7 +1163,7 @@ Type `/` in chat to open the built-in command list. Forge also contributes comma
 | `/keep`       | Keep current checkpoint changes                                                        |
 | `/reload`     | Reload the VS Code window                                                              |
 | `/init`       | Have the agent read the repo and fill in its `FORGE.md` (alias `/initForge`)           |
-| `/clanker`    | Turn Clanker on or off for THIS chat: no confirmations in it; the deny list still asks |
+| `/clanker`    | Turn Clanker on or off for THIS chat: no confirmations in it; the deny list still asks, except a push with no `permissions.approval_timeout_minutes` set, which is refused and left for the owner |
 | `/link`       | Link an existing agent session to this chat                                            |
 | `/chatMode`   | Set solo or multi-chat mode for Strata or llama.cpp                                    |
 | `/system`     | Report GPU, VRAM by process, RAM and drive space                                       |
