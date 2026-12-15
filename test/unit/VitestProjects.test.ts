@@ -86,14 +86,22 @@ describe('the vitest projects split', () => {
     expect(serial.sequence).toEqual({ groupOrder: 1 });
   });
 
-  it('gives each project the GitHub-runner allowance, not just the root', () => {
+  it('gives each project the timeout allowance, not just the root, on every run', () => {
     // `testTimeout`/`hookTimeout` are project options, and an inline project
     // does not inherit the root block, so a root-only copy left both projects
-    // on the 5 s default on GitHub's runners.
-    expect(projectTestOptions({})).toEqual({ setupFiles: ['test/support/tempGuard.setup.ts'] });
+    // on the 5 s default. The allowance is for every run, not only CI: three
+    // red local full runs on a green tree, every failure a 5 s timeout on a
+    // rotating file the change never touched (BL-068). `retry` stays CI-only.
+    expect(projectTestOptions({})).toEqual({
+      setupFiles: ['test/support/tempGuard.setup.ts'],
+      testTimeout: 20_000,
+      hookTimeout: 20_000,
+    });
     const ci = projectTestOptions({ CI: '1' });
     expect(ci.testTimeout).toBe(20_000);
     expect(ci.hookTimeout).toBe(20_000);
+    expect(ci.retry).toBe(1);
+    expect(projectTestOptions({}).retry).toBeUndefined();
     const loaded = projectTestOptions();
     for (const name of ['parallel', 'serial']) {
       expect(project(name).testTimeout).toBe(loaded.testTimeout);

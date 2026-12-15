@@ -104,12 +104,13 @@ const resolve = {
  *   own folder and stubs `defaultPolicyPath`; without it a suite writing a temp
  *   `config.yaml` reads the owner's real `~/.forge/policy.yaml`.
  *   Measured 2026-11-20: 122 failures across 22 files.
- * • the GitHub-runner timeout allowance. `testTimeout` and `hookTimeout` are
+ * • the timeout allowance, for every run. `testTimeout` and `hookTimeout` are
  *   project options - neither is in Vitest's `NonProjectOptions` list - so a
  *   root-only copy would leave both projects on the 5 s default and bring back
  *   the three Windows runs of 0.17.199-0.17.200 that failed on five separate
- *   timeouts, none of them a hang. Locally the default stays, so a real hang
- *   still shows up fast.
+ *   timeouts, none of them a hang. The allowance is no longer CI-only (BL-068):
+ *   three red local full runs at one green tree, every failure a
+ *   `Test timed out in 5000ms` on a rotating file the change never touched.
  * • one CI retry. A runner hiccup - a child spawn or a browser render that
  *   misses its own 30 s cap under load - is not a defect, and the suite passes
  *   on the second try. `retry` is only set under `CI`: locally a failure is
@@ -131,7 +132,9 @@ export function projectTestOptions(env: Record<string, string | undefined> = pro
 } {
   return {
     setupFiles: ['test/support/tempGuard.setup.ts'],
-    ...(env['CI'] ? { testTimeout: 20_000, hookTimeout: 20_000, retry: 1 } : {}),
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
+    ...(env['CI'] ? { retry: 1 } : {}),
   };
 }
 
