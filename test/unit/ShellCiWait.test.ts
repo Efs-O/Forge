@@ -123,10 +123,23 @@ describe('isHeavyShellCommand — whole-token match, decided before running', ()
       'npm run lint',
       'npm run type-check',
       'npm run check:changed',
-      'npm run check:push',
     ]) {
       expect(isHeavyShellCommand(command), command).toBe(true);
     }
+  });
+
+  it('excludes check:push — it reads git and the CI proof, so it waits no suite', () => {
+    // The owner's own push gate never waited on the lock in their terminal
+    // (`.githooks/pre-push` -> `check-push.mjs`), and queueing it behind a
+    // 20-minute suite only delays the push. Every other check:* stays heavy.
+    expect(isHeavyShellCommand('npm run check:push')).toBe(false);
+    expect(isHeavyShellCommand('npm check:push')).toBe(false);
+    expect(shouldWaitForCiLock('npm run check:push', {})).toBe(false);
+    for (const command of ['npm run check:changed', 'npm run check:owners', 'npm test']) {
+      expect(isHeavyShellCommand(command), command).toBe(true);
+    }
+    // A chain that also carries a heavy token is still heavy.
+    expect(isHeavyShellCommand('npm run check:push && npx vitest run')).toBe(true);
   });
 
   it('excludes npm run ci — ci-lock.mjs already waits for it', () => {

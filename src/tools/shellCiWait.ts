@@ -3,7 +3,9 @@
  * HEAVY command — `vitest`, `tsc`, `eslint`, `npm run test|lint|type-check|
  * check:*` — it reads the lock at `lockPath()` (`scripts/ci-lock.mjs:21`) and
  * waits while another live holder holds it. `npm run ci` is excluded: the lock
- * script already waits for that one itself.
+ * script already waits for that one itself. So is `check:push`: it reads git
+ * and the CI proof only, runs no suite, and queueing the owner's push behind a
+ * 20-minute build only delays it (the terminal `pre-push` hook never waited).
  *
  * The wait bound is its own, 45 minutes, mirroring `WAIT_LIMIT_MS`; on expiry
  * the call is REFUSED, naming `wait-ci-free.mjs` and the holder — it never runs
@@ -55,6 +57,11 @@ const HEAVY_PROGRAMS = new Set(['vitest', 'tsc', 'eslint']);
  *  `ci-lock.mjs` already waits for it, and waiting twice would serialize
  *  the CI behind itself. */
 const HEAVY_NPM_SCRIPTS = new Set(['test', 'lint', 'type-check']);
+/** `check:` scripts that do NOT wait on the lock despite the prefix, because
+ *  they read git and proof files only and run no suite. `check:push` is the
+ *  owner's own gate before a push; a lane waiting behind a 20-minute suite for
+ *  it only delays the push. Every other `check:*` script stays heavy. */
+const LIGHT_CHECK_SCRIPTS = new Set(['check:push']);
 
 /**
  * True when this command is heavy enough to wait for the CI lock. Only the
@@ -69,7 +76,12 @@ export function isHeavyShellCommand(command: string): boolean {
     if (program !== 'npm') continue;
     // `npm run <script>`, and its shorthand `npm <script>`.
     const script = args[0] === 'run' ? args[1] : args[0];
-    if (script && (HEAVY_NPM_SCRIPTS.has(script) || script.startsWith('check:'))) return true;
+    if (
+      script &&
+      (HEAVY_NPM_SCRIPTS.has(script) ||
+        (script.startsWith('check:') && !LIGHT_CHECK_SCRIPTS.has(script)))
+    )
+      return true;
   }
   return false;
 }
