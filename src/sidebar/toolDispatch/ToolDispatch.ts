@@ -6,7 +6,7 @@ import type { ChatMessage, ToolCall } from '../../llm/types';
 import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../KeepUndoCodeLens';
 import type { RegisteredTool, ToolHandlerResult } from '../../tools/ToolRegistry';
-import { ToolApprovalRefusal } from '../../tools/toolContract';
+import { ToolApprovalRefusal, isMutatingTool } from '../../tools/toolContract';
 import { ToolRegistry } from '../../tools/ToolRegistry';
 import { repairTrailingPathSpace } from '../../tools/pathArgTrim';
 import { ToolFailureTracker } from '../../tools/StripTools';
@@ -501,6 +501,13 @@ export class ToolDispatch {
     // handler reported at run time. Only a call that ran is recorded: a
     // declined or refused call wrote nothing.
     context.turnEvidence?.recordMutation(touchedPaths);
+    // The mutation signal (plan 2026-12-15): one seam for "this round changed
+    // something". The elapsed-time note slides its due only on a real edit, and
+    // the round's `mutatingSucceeded` flag feeds the thinking-loop guard. A
+    // declined call never reaches here; a failed result does not count.
+    if (isMutatingTool(reg) && !isFailureResult(toolResultText(result))) {
+      context.modelContext?.onMutationSucceeded?.();
+    }
     // A call that ran clears this conversation's streak. The tracker counts
     // CONSECUTIVE failures: without this a model that recovered after nine
     // bad calls was still one call from losing its tools for the rest of

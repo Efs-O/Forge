@@ -43,7 +43,12 @@ export function createTurnToolDispatcher(input: {
   withQuestionWait?: QuestionWaitRunner | undefined;
   /** This turn's stop-check evidence (plan §1C), created once by `ModelTurn`. */
   turnEvidence: TurnEvidence;
-}): (toolCalls: ToolCall[], messages: ChatMessage[]) => Promise<void> {
+}): (
+  toolCalls: ToolCall[],
+  messages: ChatMessage[],
+) => Promise<{
+  mutatingSucceeded: boolean;
+}> {
   const {
     ctx,
     conv,
@@ -61,8 +66,13 @@ export function createTurnToolDispatcher(input: {
   // is what keeps the two calls below free of an assertion.
   const onTellArrived = ctx.onTellArrived;
   const setCheckin = ctx.setCheckin;
+  const noteMutation = ctx.noteMutation;
   return async (toolCalls, messages) => {
     applyToolCalls(conv, toolCalls.length);
+    // The round's mutation signal: `recordCallEffects` fires this once per call
+    // that both mutated and did not fail, and the flag is what the loop's
+    // thinking-guard reads. Bound per round, so one call cannot leak into the next.
+    let mutatingSucceeded = false;
     for (const call of toolCalls) {
       // The activity row names the tool the call will reach, not the name the
       // model typed: a renderer keyed on toolName must not miss an alias.
@@ -114,9 +124,16 @@ export function createTurnToolDispatcher(input: {
                 setCheckin(conv.id, minutes, byThen),
             }
           : {}),
+        // Unconditional: the flag feeds the thinking-loop guard even where no
+        // note clock is wired. The mutation memory only advances when wired.
+        onMutationSucceeded: () => {
+          mutatingSucceeded = true;
+          noteMutation?.(conv.id);
+        },
       },
     });
     mirrorLiveSessionAnswers(conv.id, toolCalls, messages, ctx.emitAgentProgress);
     // Token bar ticks in `onUsage`: a tool result moves no measured context.
+    return { mutatingSucceeded };
   };
 }

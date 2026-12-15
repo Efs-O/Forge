@@ -48,6 +48,9 @@ interface TaskClock {
   checkin?: { setAt: number; minutes: number; byThen: CheckinStage };
   /** Last committed compaction: the timer counts from here, the note's minutes do not. */
   restartedAt?: number;
+  /** When a mutating tool last succeeded (plan 2026-12-15): a pending check-in
+   *  only slides later while nothing has moved since it was set. */
+  lastMutationAt?: number;
 }
 
 export class ElapsedTimeNote {
@@ -63,6 +66,14 @@ export class ElapsedTimeNote {
   /** Called when a user-typed prompt starts a task. Resets the clock and clears any check-in. */
   taskStarted(conversationId: string): void {
     this.tasks.set(conversationId, { startedAt: this.now(), fired: false });
+  }
+
+  /** The mutation signal: a mutating tool succeeded for this conversation. A
+   *  pending, unfired check-in stops sliding later while nothing has moved. */
+  noteMutation(conversationId: string): void {
+    const clock = this.tasks.get(conversationId);
+    if (!clock) return;
+    clock.lastMutationAt = this.now();
   }
 
   /**

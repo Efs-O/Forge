@@ -17,7 +17,15 @@ export interface ToolCallingLoopOptions {
   messages: ChatMessage[];
   /** Rebuilt each round so a just-loaded lazy group is present immediately. */
   getToolDefinitions: () => ToolDefinition[];
-  dispatchToolCalls: (calls: ToolCall[], messages: ChatMessage[]) => Promise<void>;
+  /** Runs the round's calls and reports whether any mutating tool succeeded.
+   *  `void` stays in the union for callers that answer nothing, which read as
+   *  false: the thinking-loop guard counts heavy rounds without a mutation. */
+  dispatchToolCalls: (
+    calls: ToolCall[],
+    messages: ChatMessage[],
+  ) => Promise<{
+    mutatingSucceeded: boolean;
+  } | void>;
   /** True once this turn must end where it stands: an owner approval card in this
    *  chat went unanswered, so the calls already in flight finish, their results go
    *  into the transcript, and no further model round runs. Read between rounds only. */

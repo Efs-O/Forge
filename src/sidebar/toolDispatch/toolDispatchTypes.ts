@@ -26,6 +26,10 @@ export interface ToolDispatchModelContext {
   checkpoint?: CheckpointSession;
   persistConversation: () => void;
   setCheckin?: (minutes: number, byThen: CheckinStage) => { dueAt: number } | undefined;
+  /** Called once per successful mutating call: the tool ran and its result is
+   *  not a failure. The elapsed-time note's mutation clock and the round's
+   *  `mutatingSucceeded` flag are both fed from here (plan 2026-12-15). */
+  onMutationSucceeded?: () => void;
   withQuestionWait?: QuestionWaitRunner;
 }
 

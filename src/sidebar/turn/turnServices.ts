@@ -93,6 +93,9 @@ export interface TurnServices {
     minutes: number,
     byThen: CheckinStage,
   ) => { dueAt: number } | undefined;
+  /** Records a successful mutating tool for the elapsed-time note's clock;
+   *  undefined when the note is not wired for this path. */
+  noteMutation?: (conversationId: string) => void;
   /** Calls back when a tell reaches this conversation's inbox; returns an unsubscribe. */
   onTellArrived?: (conversationId: string, callback: () => void) => () => void;
   commitUserPrompt: (
@@ -130,4 +133,6 @@ export type MidTurnTellServices = Required<Pick<TurnServices, 'drainTells' | 'on
   onTaskStart?: (conversationId: string) => void;
   /** The `set_checkin` tool's route to the same clock. */
   setCheckin?: (conversationId: string, minutes: number, byThen: CheckinStage) => { dueAt: number };
+  /** The mutation signal's route to the same clock. */
+  noteMutation?: (conversationId: string) => void;
 };

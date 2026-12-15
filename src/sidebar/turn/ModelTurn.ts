@@ -107,6 +107,9 @@ export interface ModelTurnContext {
     minutes: number,
     byThen: CheckinStage,
   ) => { dueAt: number } | undefined;
+  /** Records that a mutating tool succeeded for this conversation's clock, so a
+   *  pending check-in stops sliding. Absent when unwired. */
+  noteMutation?: (conversationId: string) => void;
 }
 
 /** One turn's per-call facts, as the single argument `runModelTurn` takes. The

@@ -140,6 +140,7 @@ export function buildTurnServices(d: TurnServicesAssembly): TurnServices {
     // `set_checkin` turns that into its refusal rather than inventing a clock.
     setCheckin: (conversationId, minutes, byThen) =>
       d.midTurnTells?.setCheckin?.(conversationId, minutes, byThen),
+    noteMutation: (conversationId) => d.midTurnTells?.noteMutation?.(conversationId),
     onTellArrived: (id, callback) => d.midTurnTells?.onTellArrived(id, callback) ?? (() => {}),
     // `options` is load-bearing and was missing here: a narrower function is
     // assignable, so dropping the 4th parameter type-checked while silently

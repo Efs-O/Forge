@@ -37,6 +37,9 @@ export function wireMidTurnTells(options: {
     // so the tool itself never handles a conversation id.
     setCheckin: (conversationId, minutes, byThen) =>
       elapsedTimeNote.setCheckin(conversationId, minutes, byThen),
+    // The mutation signal's route: a successful mutating tool stops the pending
+    // check-in from sliding later and resets the thinking-loop guard's count.
+    noteMutation: (conversationId) => elapsedTimeNote.noteMutation(conversationId),
     drainTells: async (conversationId) => {
       const drained = await tellDrain.drain(conversationId);
       // A streaming chat ignores host syncs, so a tell (a Telegram one above
