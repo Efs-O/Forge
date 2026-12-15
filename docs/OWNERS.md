@@ -647,6 +647,7 @@ overlaps with an existing owner, extend the owner instead.
 | Tool-calling stream helpers                  | `src/agent/toolCallingStream.ts`             |
 | Truncated tool call: detection + recovery    | `src/agent/truncationRecovery.ts`            |
 | Repeated identical tool call detection       | `src/agent/ToolLoopGuard.ts`                 |
+| Heavy-thinking rounds without edits: nudge, never stop | `src/agent/ThinkingLoopGuard.ts`   |
 | Fit-only tool-result excerpting (model copy) | `src/agent/toolResultContext.ts`             |
 | Re-read annotation (model copy)              | `src/agent/staleReadSupersede.ts`            |
 | Chat message / tool call wire types          | `src/llm/types.ts`                           |

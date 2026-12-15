@@ -6,6 +6,7 @@ import {
   ToolLoopDetectedError,
   ToolLoopGuard,
 } from './ToolLoopGuard';
+import { estimateReasoningTokens, ThinkingLoopGuard } from './ThinkingLoopGuard';
 import type { ToolCallingLoopOptions } from './toolCallingLoopTypes';
 
 /**
@@ -19,6 +20,9 @@ import type { ToolCallingLoopOptions } from './toolCallingLoopTypes';
 export class RoundToolDispatch {
   private loopGuard = new ToolLoopGuard();
   private loopRecoveries = 0;
+  // Own counts, beside the loop guard: a recovery or a nudge in one must not
+  // reset the other (plan 2026-12-15-thinking-loop-guard, criterion 7).
+  private thinkingGuard = new ThinkingLoopGuard();
 
   constructor(private readonly options: ToolCallingLoopOptions) {}
 
@@ -51,7 +55,7 @@ export class RoundToolDispatch {
     if (assistantContent.trim() && !isQuestionOnlyRound)
       this.options.onRoundNarration?.(assistantContent);
     const beforeDispatch = this.options.messages.length;
-    await this.options.dispatchToolCalls(calls, this.options.messages);
+    const mutatingSucceeded = await this.dispatchRound(calls);
     let recoverLoop = false;
     try {
       this.loopGuard.afterRound(
@@ -82,6 +86,10 @@ export class RoundToolDispatch {
       // mutation so the session row matches the result the next request sees.
       this.options.onMessagesChanged?.();
     }
+    // Heavy thinking without a mutation nudges, never stops: the nudge is an
+    // internal user message on the same channel as the loop guard's recovery
+    // nudge, so it reaches the model and the session log, not a person.
+    this.nudgeThinking(assistantReasoning, mutatingSucceeded);
     if (this.options.shouldEndTurn?.()) return false;
     if (recoverLoop) return true;
     const drained = await this.options.drainTells?.();
@@ -97,5 +105,23 @@ export class RoundToolDispatch {
     // the record stays `running` for the store's restart recovery.
     await drained?.settle?.();
     return true;
+  }
+
+  /** Dispatch the round's calls and report whether a mutating tool succeeded.
+   * A void result (a caller that answers nothing) reads as no mutation. */
+  private async dispatchRound(calls: ToolCall[]): Promise<boolean> {
+    const dispatchResult = await this.options.dispatchToolCalls(calls, this.options.messages);
+    return dispatchResult?.mutatingSucceeded === true;
+  }
+
+  /** Push the thinking nudge when the guard says one is due (never stops, never throws). */
+  private nudgeThinking(assistantReasoning: string, mutatingSucceeded: boolean): void {
+    const nudge = this.thinkingGuard.afterRound(
+      estimateReasoningTokens(assistantReasoning),
+      mutatingSucceeded,
+    );
+    if (!nudge) return;
+    this.options.messages.push({ role: 'user', content: nudge, internal: true });
+    this.options.onMessagesChanged?.();
   }
 }
