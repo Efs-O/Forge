@@ -34,10 +34,10 @@ function harness(initial: Partial<HarnessConfig> = {}) {
     model: { name: 'test' } as ModelConfig,
     messages,
     getToolDefinitions: () => [],
-    dispatchToolCalls: async (_calls, target) => {
+    dispatchToolCalls: async (calls, target) => {
       dispatchCount += 1;
       const content = cfg.identicalRounds ? 'same result' : `result-${dispatchCount}`;
-      target.push({ role: 'tool', content, tool_call_id: 'c1' });
+      target.push({ role: 'tool', content, tool_call_id: calls[0]?.id ?? 'c1' });
       return { mutatingSucceeded: cfg.mutatingSucceeded };
     },
     signal: new AbortController().signal,
