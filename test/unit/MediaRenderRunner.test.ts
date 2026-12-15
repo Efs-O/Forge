@@ -32,6 +32,27 @@ import {
   type MediaRenderRequest,
 } from '../../src/tools/media/mediaRenderRunner';
 
+/**
+ * `appendRunNotes` is the one seam this file mocks: the "notes write that fails"
+ * test makes it reject at once with an EPERM-shaped error instead of letting the
+ * real `writeFileAtomic` retry a doomed write for its whole 2.5 s budget —
+ * measured at 3,164 ms for that test alone, which tipped it over the 5 s cap in a
+ * loaded full-CI run. The default implementation delegates to the real function,
+ * so every other test runs unchanged; `afterEach` restores the default after the
+ * failing test replaces it.
+ */
+const appendRunNotesMock = vi.hoisted(() => ({
+  fn: vi.fn<(runDir: string, lines: readonly string[]) => Promise<void>>(),
+  real: undefined as ((runDir: string, lines: readonly string[]) => Promise<void>) | undefined,
+}));
+
+vi.mock('../../src/tools/media/mediaRun', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/tools/media/mediaRun')>();
+  appendRunNotesMock.real = actual.appendRunNotes;
+  appendRunNotesMock.fn.mockImplementation(actual.appendRunNotes);
+  return { ...actual, appendRunNotes: appendRunNotesMock.fn };
+});
+
 void (null as unknown as BackgroundExecutionManager);
 
 let root: string;
@@ -42,6 +63,8 @@ beforeEach(async () => {
   leasePath = path.join(root, 'media-gpu', 'lease.json');
 });
 afterEach(async () => {
+  appendRunNotesMock.fn.mockReset();
+  appendRunNotesMock.fn.mockImplementation(appendRunNotesMock.real!);
   await fs.rm(root, { recursive: true, force: true });
 });
 
@@ -774,8 +797,6 @@ describe('startMediaRender: the wake carries the delivery report', () => {
     // logged "Completed output delivery failed" and appended "could not be queued
     // to any chat" — for a file that had in fact been queued.
     await completedManifest();
-    // A directory where the notes file belongs: every write to it fails.
-    await fs.mkdir(path.join(root, 'render-notes.txt'), { recursive: true });
     const manager = fakeManager();
     const logs: string[] = [];
     const onFinished = vi.fn(async () => ({
@@ -783,43 +804,27 @@ describe('startMediaRender: the wake carries the delivery report', () => {
       filePath: '/run/output/clip.mp4',
       chats: 3,
     }));
+    // A notes write that fails at once with an EPERM-shaped error, via the mocked
+    // `appendRunNotes` (see the file header): the real `writeFileAtomic` reads
+    // EPERM as rename contention and retries for its whole 2.5 s budget, which is
+    // what tipped this test over the 5 s cap in a loaded full-CI run. What is
+    // under test here is how the FAILURE is reported (a notes failure, never a
+    // delivery failure); the retry budget itself is covered by
+    // `AtomicWriteAsync.test.ts` and `AtomicWriteContention.test.ts`.
+    appendRunNotesMock.fn.mockImplementationOnce(async () => {
+      throw Object.assign(new Error('EPERM: operation not permitted, rename'), {
+        code: 'EPERM',
+      });
+    });
     await startMediaRender(
       request({ onFinished }),
       depsFor(manager, { log: (line) => logs.push(line) }),
     );
-    // That failure is EPERM, which `writeFileAtomic` reads as rename contention
-    // and retries with backoff for its whole 2.5 s budget — real time, measured
-    // at 3,164 ms for this test alone, which is what tipped it over the 5 s cap in
-    // a loaded full-CI run. The retry path is the thing under test, so the test
-    // advances that budget on a clock instead of sleeping through it: `setTimeout`
-    // and `Date` are both faked, so the budget check sees the elapsed time grow
-    // and the write gives up on the spot.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    try {
-      const summary = manager.starts[0].exitSummary!({
-        status: 'completed',
-        exitCode: 0,
-      } as BackgroundExecutionCompletion);
-      let settled = false;
-      void Promise.resolve(summary).then(
-        () => {
-          settled = true;
-        },
-        () => {
-          settled = true;
-        },
-      );
-      // Each advance also yields to the real loop, so the write's own file calls
-      // land between the retries; one big advance would run out the fake clock
-      // while the first call was still in flight and leave the chain parked on a
-      // timer nothing is left to fire.
-      for (let tick = 0; tick < 40 && !settled; tick += 1) {
-        await vi.advanceTimersByTimeAsync(500);
-      }
-      await summary;
-    } finally {
-      vi.useRealTimers();
-    }
+    await manager.starts[0].exitSummary!({
+      status: 'completed',
+      exitCode: 0,
+    } as BackgroundExecutionCompletion);
+    expect(appendRunNotesMock.fn).toHaveBeenCalledOnce();
     const joined = logs.join(' ');
     expect(joined).toContain('could not be written');
     expect(joined).toContain('delivery are unaffected');
