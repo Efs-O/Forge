@@ -77,6 +77,7 @@ export class TabModelRelease {
       this.deps.post({
         type: 'error',
         message: `"${base}" stays loaded — a turn is still running on it. Stop that turn and re-pick the model to free its VRAM.`,
+        conversationId: convId,
       });
       return;
     }
@@ -87,12 +88,16 @@ export class TabModelRelease {
       // exactly what the user needs to know if the next load then fails.
       const message = err instanceof Error ? err.message : String(err);
       log.warn(`[TabModelRelease] could not free "${base}" on model switch: ${message}`);
-      this.deps.post({ type: 'error', message: `Still loaded — ${message}` });
+      this.deps.post({
+        type: 'error',
+        message: `Still loaded — ${message}`,
+        conversationId: convId,
+      });
       return;
     }
     log.info(`[TabModelRelease] freed "${base}" — switched to ${incoming ?? 'no model'}`);
     this.deps.events.onBackendStopped?.(base);
-    this.deps.post({ type: 'backendDown', message: `${base} unloaded.` });
+    this.deps.post({ type: 'backendDown', message: `${base} unloaded.`, conversationId: convId });
   }
 
   /**
@@ -126,14 +131,13 @@ export class TabModelRelease {
           `${remote.unloaded ? 'unloaded' : 'was not loaded'}`,
       );
       this.deps.events.onBackendStopped?.(base);
-      if (convId === sidebar.activeConversationId) {
-        this.deps.post({
-          type: 'backendDown',
-          message: remote.unloaded
-            ? `${base} unloaded on the desktop. Send a prompt to start it again.`
-            : `${base} was not loaded on the desktop.`,
-        });
-      }
+      this.deps.post({
+        type: 'backendDown',
+        message: remote.unloaded
+          ? `${base} unloaded on the desktop. Send a prompt to start it again.`
+          : `${base} was not loaded on the desktop.`,
+        conversationId: convId,
+      });
       return { model: base, wasLoaded: remote.unloaded };
     }
     await this.deps.pool.release(base, true);
@@ -144,12 +148,14 @@ export class TabModelRelease {
     const serverStopped = !!configured?.unload_path && !!configured.stop_command;
     log.info(`[TabModelRelease] unloaded "${base}" for conversation ${convId}`);
     this.deps.events.onBackendStopped?.(base);
-    if (convId === sidebar.activeConversationId) {
-      this.deps.post({
-        type: 'backendDown',
-        message: `${base} unloaded.${serverStopped ? ' Server stopped.' : ''} Send a prompt to load it again.`,
-      });
-    }
+    // Addressed to the chat whose model this was, not to whichever tab is in
+    // front: stopping a Strata server takes seconds, and a tab switch in that
+    // time used to land this notice in a chat running a different model.
+    this.deps.post({
+      type: 'backendDown',
+      message: `${base} unloaded.${serverStopped ? ' Server stopped.' : ''} Send a prompt to load it again.`,
+      conversationId: convId,
+    });
     return { model: base, wasLoaded, ...(serverStopped ? { serverStopped: true } : {}) };
   }
 
@@ -171,16 +177,16 @@ export class TabModelRelease {
         void this.deps.pool
           .release(base)
           .then(() => {
+            // The tab that used this model is closed, so no chat owns the
+            // answer: a webview post would land in whichever unrelated chat is
+            // in front. The popup that asked gets the reply.
             this.deps.events.onBackendStopped?.(base);
-            this.deps.post({ type: 'backendDown', message: `${base} unloaded.` });
+            void vscode.window.showInformationMessage(`"${base}" unloaded.`);
           })
           .catch((err: unknown) => {
             const message = err instanceof Error ? err.message : String(err);
             log.warn(`[TabModelRelease] could not unload "${base}": ${message}`);
-            this.deps.post({
-              type: 'error',
-              message: `Could not unload "${base}": ${message}`,
-            });
+            void vscode.window.showErrorMessage(`Could not unload "${base}": ${message}`);
           });
       });
   }

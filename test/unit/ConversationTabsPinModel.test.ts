@@ -588,7 +588,11 @@ describe('ConversationTabs.pinModel VRAM release', () => {
     // Without this the pool kept the 12B resident and spawned a second
     // llama-server for the 27B, which OOM'd the GPU.
     expect(release).toHaveBeenCalledWith('12b');
-    expect(posted).toContainEqual({ type: 'backendDown', message: '12b unloaded.' });
+    expect(posted).toContainEqual({
+      type: 'backendDown',
+      message: '12b unloaded.',
+      conversationId: 'tab0',
+    });
   });
 
   it('keeps the model loaded while another tab still has it pinned', async () => {
@@ -614,6 +618,7 @@ describe('ConversationTabs.pinModel VRAM release', () => {
       message:
         '"12b" stays loaded — a turn is still running on it. Stop that turn and re-pick the ' +
         'model to free its VRAM.',
+      conversationId: 'tab0',
     });
   });
 
@@ -671,6 +676,7 @@ describe('ConversationTabs.pinModel VRAM release', () => {
     expect(posted).toContainEqual({
       type: 'error',
       message: 'Still loaded — an active delegation hold is using it',
+      conversationId: 'tab0',
     });
   });
 
@@ -679,17 +685,21 @@ describe('ConversationTabs.pinModel VRAM release', () => {
     const prompt = vi
       .spyOn(vscode.window, 'showInformationMessage')
       .mockResolvedValueOnce('Unload Now' as never);
+    const shown = vi.spyOn(vscode.window, 'showErrorMessage');
     release.mockRejectedValueOnce(new Error('an active delegation hold is using it'));
 
     await tabs.close('tab0');
     await flush();
 
     expect(prompt).toHaveBeenCalled();
-    expect(posted).toContainEqual({
-      type: 'error',
-      message: 'Could not unload "12b": an active delegation hold is using it',
-    });
+    // The tab is closed: the answer goes to a popup, never into whichever
+    // unrelated chat is in front.
+    expect(shown).toHaveBeenCalledWith(
+      'Could not unload "12b": an active delegation hold is using it',
+    );
+    expect(posted.some((m) => m.type === 'error')).toBe(false);
     prompt.mockRestore();
+    shown.mockRestore();
   });
 
   it('does not offer to unload a model already released by a tab switch', async () => {
@@ -716,6 +726,7 @@ describe('ConversationTabs.unloadModelOf', () => {
     expect(posted).toContainEqual({
       type: 'backendDown',
       message: '27b unloaded. Send a prompt to load it again.',
+      conversationId: 'tab0',
     });
   });
 
@@ -752,6 +763,7 @@ describe('ConversationTabs.unloadModelOf', () => {
     expect(posted).toContainEqual({
       type: 'backendDown',
       message: 'strata unloaded. Server stopped. Send a prompt to load it again.',
+      conversationId: 'tab0',
     });
   });
 
@@ -762,13 +774,38 @@ describe('ConversationTabs.unloadModelOf', () => {
     expect(release).not.toHaveBeenCalled();
   });
 
-  it('does not post backendDown for a tab that is not active', async () => {
+  it('addresses the notice to the unloaded tab, not to the one in front', async () => {
     const { tabs, release, posted } = harness({ tabs: ['27b', '12b'], loaded: ['27b', '12b'] });
 
     await tabs.unloadModelOf('tab1');
 
     expect(release).toHaveBeenCalledWith('12b', true);
-    expect(posted.some((m) => m.type === 'backendDown')).toBe(false);
+    expect(posted).toContainEqual({
+      type: 'backendDown',
+      message: '12b unloaded. Send a prompt to load it again.',
+      conversationId: 'tab1',
+    });
+  });
+
+  it('keeps the notice in its own tab when the user switches tabs mid-unload', async () => {
+    // The reported bug: a Strata unload stops its server, which takes seconds.
+    // A switch to a chat on another model in that time landed the notice there.
+    const { tabs, release, posted } = harness({ tabs: ['27b', '12b'], loaded: ['27b', '12b'] });
+    const deps = (tabs as unknown as { deps: ConversationTabsDeps }).deps;
+    release.mockImplementationOnce(async () => {
+      deps.getSidebar().activeConversationId = 'tab1';
+    });
+
+    await tabs.unloadModelOf('tab0');
+
+    const notices = posted.filter((m) => m.type === 'backendDown');
+    expect(notices).toEqual([
+      {
+        type: 'backendDown',
+        message: '27b unloaded. Send a prompt to load it again.',
+        conversationId: 'tab0',
+      },
+    ]);
   });
 
   /**
@@ -842,6 +879,7 @@ describe('ConversationTabs.unloadModelOf', () => {
       expect(posted).toContainEqual({
         type: 'backendDown',
         message: 'strata-laptop unloaded on the desktop. Send a prompt to start it again.',
+        conversationId: 'tab0',
       });
     });
 
@@ -860,6 +898,7 @@ describe('ConversationTabs.unloadModelOf', () => {
       expect(posted).toContainEqual({
         type: 'backendDown',
         message: 'strata-laptop was not loaded on the desktop.',
+        conversationId: 'tab0',
       });
     });
 
