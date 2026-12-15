@@ -114,9 +114,22 @@ function applySavedCardOrder() {
   for (const key of [...known, ...METRIC_CARDS.filter((key) => !known.includes(key))]) metricGrid.appendChild(cards.get(key));
   updateResetCardOrder();
 }
+// Forge (F3, 2026-12-15): the layout also lives in the extension's globalState, so it
+// survives closing the panel and a window reload: the host keeps monitor.cardOrder,
+// monitor.hiddenCards and monitor.gpu, sends them back on `ready`, and takes every
+// change made here. vscode.setState stays as before alongside it.
+function currentLayout() {
+  return {
+    cardOrder: store.get(CARD_ORDER_KEY, null) ?? null,
+    hiddenCards: store.get(HIDDEN_CARDS_KEY, null) ?? null,
+    gpu: store.get("monitor.gpu", null) ?? null,
+  };
+}
+function postLayout() { vscode.postMessage({type: "monitorLayout", layout: currentLayout()}); }
 function saveCardOrder() {
   store.set(CARD_ORDER_KEY, cardKeys());
   updateResetCardOrder();
+  postLayout();
 }
 applySavedCardOrder();
 $("reset-card-order").addEventListener("click", () => {
@@ -124,6 +137,9 @@ $("reset-card-order").addEventListener("click", () => {
   // card order and the hidden set clear in the webview state instead.
   store.set(CARD_ORDER_KEY, null);
   store.set(HIDDEN_CARDS_KEY, null);
+  // Forge (F3): Reset layout clears all three stored keys — the GPU pick too.
+  store.set("monitor.gpu", null);
+  gpuSelection = "all";
   userHiddenCards.clear();
   for (const key of METRIC_CARDS) {
     const card = metricGrid.querySelector(`[data-card-key="${key}"]`);
@@ -131,6 +147,8 @@ $("reset-card-order").addEventListener("click", () => {
     card.hidden = card.dataset.metricDataHidden === "true";
   }
   updateResetCardOrder();
+  postLayout();
+  if (lastMetrics) render(lastMetrics);
 });
 const cardPositionLive = $("card-position-live");
 let cardDrag = null;
@@ -243,6 +261,7 @@ document.addEventListener("click", (event) => {
   if (!("metricDataHidden" in card.dataset)) card.dataset.metricDataHidden = String(card.hidden);
   userHiddenCards.add(button.dataset.hideCard);
   store.set(HIDDEN_CARDS_KEY, [...userHiddenCards]);
+  postLayout();   // Forge (F3)
   card.hidden = true;
   updateResetCardOrder();
   const next = order.slice(index + 1).find((candidate) => !candidate.hidden)
@@ -347,6 +366,7 @@ function updateGpuSelector(hw, st) {
 function setGpuSelection(value, refocus = false) {
   gpuSelection = value;
   store.set("monitor.gpu", gpuSelection);
+  postLayout();   // Forge (F3)
   if (lastMetrics) render(lastMetrics);
   if (refocus) {
     const button = [...$("gpu-seg").querySelectorAll('[role="radio"]')]
@@ -370,6 +390,38 @@ $("gpu-seg").addEventListener("keydown", (event) => {
   setGpuSelection(next.dataset.value, true);
 });
 $("gpu-select").addEventListener("change", (event) => setGpuSelection(event.target.value));
+
+// Forge (F3, 2026-12-15): apply the layout the extension host kept in globalState —
+// sent on `ready`, so a closed panel or a window reload comes back with the owner's
+// card order, hidden cards and GPU pick. The values go through the same store keys a
+// local change writes, so vscode.setState keeps the copy too. The host already has
+// these values, so this does not post a layout back.
+function applyLayout(layout) {
+  if (!layout) return;
+  const savedOrder = Array.isArray(layout.cardOrder)
+    ? layout.cardOrder.filter((key, index, list) => METRIC_CARDS.includes(key) && list.indexOf(key) === index) : [];
+  const hidden = Array.isArray(layout.hiddenCards) ? layout.hiddenCards.filter((key) => METRIC_CARDS.includes(key)) : [];
+  store.set(CARD_ORDER_KEY, savedOrder.length ? savedOrder : null);
+  userHiddenCards.clear();
+  for (const key of hidden) userHiddenCards.add(key);
+  store.set(HIDDEN_CARDS_KEY, hidden.length ? [...userHiddenCards] : null);
+  for (const key of METRIC_CARDS) {
+    const el = $(key);
+    if (!el) continue;
+    // A card the data has not decided yet keeps its markup's own hidden state.
+    if (userHiddenCards.has(key)) el.hidden = true;
+    else if (el.dataset.metricDataHidden !== undefined) el.hidden = el.dataset.metricDataHidden === "true";
+  }
+  const cards = new Map([...metricGrid.children].map((el) => [el.dataset.cardKey, el]));
+  for (const key of [...savedOrder, ...METRIC_CARDS.filter((key) => !savedOrder.includes(key))]) {
+    const el = cards.get(key);
+    if (el) metricGrid.appendChild(el);
+  }
+  gpuSelection = typeof layout.gpu === "string" ? layout.gpu : "all";
+  store.set("monitor.gpu", gpuSelection);
+  updateResetCardOrder();
+  if (lastMetrics) render(lastMetrics);
+}
 
 function gpuMetricData(hw, h, selector) {
   const cards = selector.cards;
@@ -450,9 +502,13 @@ function render(m) {
 
 window.addEventListener("message", (event) => {
   const data = event.data;
-  if (!data || data.type !== "monitorMetrics" || !data.metrics) return;
-  lastMetrics = data.metrics;
-  render(lastMetrics);
+  if (!data) return;
+  if (data.type === "monitorMetrics" && data.metrics) {
+    lastMetrics = data.metrics;
+    render(lastMetrics);
+  } else if (data.type === "monitorLayout") {
+    applyLayout(data.layout);   // Forge (F3)
+  }
 });
 // Ask the host for the first reading, as Strata's first poll() did.
 vscode.postMessage({type: "ready"});

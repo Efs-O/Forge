@@ -1,7 +1,7 @@
 /**
- * The host-side schema for `MonitorPanelToHost`: the two things the Monitor
- * page can ask for, checked before `onDidReceiveMessage` starts or clears the
- * pollers.
+ * The host-side schema for `MonitorPanelToHost`: everything the Monitor page can
+ * send (start, Clear, the picker's choice, its layout), checked before
+ * `onDidReceiveMessage` acts on it.
  *
  * The union stays in `monitorTypes.ts` for the panel's own typing; this is the
  * runtime half, pinned to it both ways like the sidebar's.
@@ -13,6 +13,14 @@ import type { MonitorPanelToHost } from './monitorTypes';
 export const monitorPanelToHostSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ready') }),
   z.object({ type: z.literal('monitorClear') }),
+  z.object({
+    type: z.literal('monitorLayout'),
+    layout: z.object({
+      cardOrder: z.array(z.string()).nullable(),
+      hiddenCards: z.array(z.string()).nullable(),
+      gpu: z.string().nullable(),
+    }),
+  }),
 ]) satisfies z.ZodType<MonitorPanelToHost>;
 
 /**

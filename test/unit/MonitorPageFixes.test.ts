@@ -27,7 +27,11 @@ function panelMarkup(): string {
 }
 
 /** Run the vendored page against the panel markup, with the host bridge it expects. */
-function loadPage(): { sent: unknown[]; run: (metrics: MetricsDocument) => void } {
+function loadPage(): {
+  sent: unknown[];
+  run: (metrics: MetricsDocument) => void;
+  message: (data: unknown) => void;
+} {
   const sent: unknown[] = [];
   const state: Record<string, unknown> = {};
   vi.stubGlobal('acquireVsCodeApi', () => ({
@@ -49,6 +53,9 @@ function loadPage(): { sent: unknown[]; run: (metrics: MetricsDocument) => void 
       window.dispatchEvent(
         new MessageEvent('message', { data: { type: 'monitorMetrics', metrics } }),
       );
+    },
+    message: (data) => {
+      window.dispatchEvent(new MessageEvent('message', { data }));
     },
   };
 }
@@ -243,5 +250,39 @@ describe('F1: the lane line falls back to letters with a dash', () => {
     expect(laneLine()?.hidden).toBe(false);
     // Locale-independent: this machine formats 25.0 as "25,0".
     expect(laneLine()?.textContent).toMatch(/^A 25[.,]0%$/);
+  });
+});
+
+describe('F3: the layout comes from the host and goes back on every change', () => {
+  it('applies the stored card order, hidden cards and GPU pick sent on ready', () => {
+    const page = loadPage();
+    page.message({
+      type: 'monitorLayout',
+      layout: { cardOrder: ['gpu', 'speed'], hiddenCards: ['pcie'], gpu: '2' },
+    });
+    const keys = [...(document.getElementById('metric-cards')?.children ?? [])].map(
+      (child) => (child as HTMLElement).dataset.cardKey,
+    );
+    expect(keys.slice(0, 2)).toEqual(['gpu', 'speed']);
+    // `pcie` is a metric card the markup does not hide: the host's layout hides it.
+    expect((document.querySelector('[data-card-key="pcie"]') as HTMLElement).hidden).toBe(true);
+    // The webview state keeps the copy too (vscode.setState as today).
+    expect(page.sent).toEqual([{ type: 'ready' }]);
+  });
+
+  it('posts the layout back when a card is hidden, and clears all three keys on Reset', () => {
+    const page = loadPage();
+    (document.querySelector('[data-hide-card="temp"]') as HTMLElement).click();
+    expect(page.sent.at(-1)).toEqual({
+      type: 'monitorLayout',
+      layout: { cardOrder: null, hiddenCards: ['temp'], gpu: null },
+    });
+    // Reset layout is the same path with all three keys cleared.
+    (document.getElementById('reset-card-order') as HTMLElement).click();
+    expect(page.sent.at(-1)).toEqual({
+      type: 'monitorLayout',
+      layout: { cardOrder: null, hiddenCards: null, gpu: null },
+    });
+    expect((document.querySelector('[data-card-key="temp"]') as HTMLElement).hidden).toBe(false);
   });
 });

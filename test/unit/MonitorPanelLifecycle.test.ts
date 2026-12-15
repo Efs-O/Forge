@@ -67,9 +67,20 @@ function setup(loaded = true) {
   };
   state.panel = panel;
   const subscriptions: Array<{ dispose(): void }> = [];
+  // F3/F4: the layout and the pick live in the extension's globalState; the fake is
+  // an in-memory memento the tests read back.
+  const globalStore = new Map<string, unknown>();
   const context = {
     extensionUri: { fsPath: 'extension', toString: () => 'extension' },
     subscriptions,
+    globalState: {
+      get: <T>(key: string, fallback?: T) =>
+        globalStore.has(key) ? (globalStore.get(key) as T) : fallback,
+      update: async (key: string, value: unknown) => {
+        if (value === undefined) globalStore.delete(key);
+        else globalStore.set(key, value);
+      },
+    },
   } as unknown as vscode.ExtensionContext;
   const config = {
     models: [
@@ -115,7 +126,7 @@ function setup(loaded = true) {
     getStats: () => ({ today: { turns: 7 } }) as never,
     getSecret: async () => undefined,
   };
-  return { context, options, panel, signals, subscriptions };
+  return { context, options, panel, signals, subscriptions, globalStore };
 }
 
 /** A fetch that answers the panel's `/metrics` read, recording the signals it is given. */
@@ -280,6 +291,53 @@ describe('MonitorPanel lifecycle', () => {
         metrics: { error: '/metrics answered HTTP 401' },
       }),
     );
+  });
+});
+
+/** Every message the panel posted, whatever its type (F3/F4 post non-metrics messages). */
+function allPostedMessages(
+  panel: Record<string, unknown> | undefined,
+): Array<Record<string, unknown>> {
+  const webview = panel?.webview as { postMessage: { mock: { calls: unknown[][] } } } | undefined;
+  if (!webview) return [];
+  return webview.postMessage.mock.calls.map((call) => call[0] as Record<string, unknown>);
+}
+
+describe('Monitor layout and pick persistence (F3/F4)', () => {
+  it('writes the layout the page sends into globalState, and a null clears a key', () => {
+    const { context, options, globalStore } = setup();
+    stubMetricsFetch([]);
+    MonitorPanel.createOrShow(context, options);
+    state.onMessage?.({
+      type: 'monitorLayout',
+      layout: { cardOrder: ['speed', 'gpu'], hiddenCards: ['ups'], gpu: '1' },
+    });
+    expect(globalStore.get('monitor.cardOrder')).toEqual(['speed', 'gpu']);
+    expect(globalStore.get('monitor.hiddenCards')).toEqual(['ups']);
+    expect(globalStore.get('monitor.gpu')).toBe('1');
+    // "Reset layout" posts nulls: all three keys go away.
+    state.onMessage?.({
+      type: 'monitorLayout',
+      layout: { cardOrder: null, hiddenCards: null, gpu: null },
+    });
+    expect(globalStore.has('monitor.cardOrder')).toBe(false);
+    expect(globalStore.has('monitor.hiddenCards')).toBe(false);
+    expect(globalStore.has('monitor.gpu')).toBe(false);
+  });
+
+  it('sends the stored layout back on ready', async () => {
+    const { context, options, signals, globalStore } = setup();
+    stubMetricsFetch(signals);
+    globalStore.set('monitor.cardOrder', ['gpu']);
+    globalStore.set('monitor.hiddenCards', ['ups']);
+    globalStore.set('monitor.gpu', '0');
+    MonitorPanel.createOrShow(context, options);
+    state.onMessage?.({ type: 'ready' });
+    await vi.waitFor(() => expect(allPostedMessages(state.panel).length).toBeGreaterThan(0));
+    expect(allPostedMessages(state.panel)).toContainEqual({
+      type: 'monitorLayout',
+      layout: { cardOrder: ['gpu'], hiddenCards: ['ups'], gpu: '0' },
+    });
   });
 });
 

@@ -4,9 +4,15 @@ import type { IBackendPool } from '../backend/BackendPool';
 import type { ControlStats } from '../backend/controlStats';
 import { createMonitorPollers, type MonitorPollers } from './monitorPollers';
 import { buildMonitorHtml } from './monitorHtml';
-import type { MonitorHostToPanel } from './monitorTypes';
+import type { MonitorHostToPanel, MonitorLayoutState } from './monitorTypes';
 import { monitorPanelToHostSchema } from './monitorMessagesSchema';
 import { parseWebviewMessage } from '../util/webviewMessageBoundary';
+
+/** The plan's globalState keys (2026-12-15-monitor-fixes-and-nan.md § F3): the
+ *  layout outlives closing the panel and a window reload. */
+const LAYOUT_CARD_ORDER_KEY = 'monitor.cardOrder';
+const LAYOUT_HIDDEN_CARDS_KEY = 'monitor.hiddenCards';
+const LAYOUT_GPU_KEY = 'monitor.gpu';
 
 export interface MonitorPanelOptions {
   extensionUri: vscode.Uri;
@@ -22,7 +28,11 @@ export class MonitorPanel implements vscode.Disposable {
   private readonly pollers: MonitorPollers;
   private disposed = false;
 
-  private constructor(options: MonitorPanelOptions, background: boolean) {
+  private constructor(
+    options: MonitorPanelOptions,
+    background: boolean,
+    private readonly context: vscode.ExtensionContext,
+  ) {
     this.panel = vscode.window.createWebviewPanel(
       'forge.monitor',
       'Forge: Monitor',
@@ -45,8 +55,16 @@ export class MonitorPanel implements vscode.Disposable {
     this.panel.webview.onDidReceiveMessage((raw: unknown) => {
       const message = parseWebviewMessage('monitor', raw, monitorPanelToHostSchema);
       if (message === undefined) return;
-      if (message.type === 'ready' && this.panel.visible) this.pollers.start();
-      else if (message.type === 'monitorClear') this.pollers.clear();
+      if (message.type === 'ready') {
+        // F3: a fresh page has none of the layout — the host hands the stored
+        // layout back on ready, then starts the pollers as before.
+        this.post({ type: 'monitorLayout', layout: this.storedLayout() });
+        if (this.panel.visible) this.pollers.start();
+      } else if (message.type === 'monitorClear') {
+        this.pollers.clear();
+      } else if (message.type === 'monitorLayout') {
+        this.storeLayout(message.layout);
+      }
     });
     this.panel.onDidChangeViewState(({ webviewPanel }) => {
       if (webviewPanel.visible) this.pollers.start();
@@ -66,7 +84,7 @@ export class MonitorPanel implements vscode.Disposable {
       if (!show?.background) MonitorPanel.current.panel.reveal();
       return MonitorPanel.current;
     }
-    const instance = new MonitorPanel(options, show?.background === true);
+    const instance = new MonitorPanel(options, show?.background === true, context);
     MonitorPanel.current = instance;
     context.subscriptions.push(instance);
     return instance;
@@ -86,6 +104,23 @@ export class MonitorPanel implements vscode.Disposable {
 
   private post(message: MonitorHostToPanel): void {
     void this.panel.webview.postMessage(message);
+  }
+
+  /** The layout as stored (F3): what a fresh page gets on `ready`. */
+  private storedLayout(): MonitorLayoutState {
+    const state = this.context.globalState;
+    return {
+      cardOrder: state.get<string[]>(LAYOUT_CARD_ORDER_KEY) ?? null,
+      hiddenCards: state.get<string[]>(LAYOUT_HIDDEN_CARDS_KEY) ?? null,
+      gpu: state.get<string>(LAYOUT_GPU_KEY) ?? null,
+    };
+  }
+
+  /** Write the page's layout back (F3). A null key clears it, as Reset layout does. */
+  private storeLayout(layout: MonitorLayoutState): void {
+    void this.context.globalState.update(LAYOUT_CARD_ORDER_KEY, layout.cardOrder ?? undefined);
+    void this.context.globalState.update(LAYOUT_HIDDEN_CARDS_KEY, layout.hiddenCards ?? undefined);
+    void this.context.globalState.update(LAYOUT_GPU_KEY, layout.gpu ?? undefined);
   }
 
   dispose(): void {

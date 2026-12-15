@@ -47,8 +47,23 @@ export interface MetricsDocument {
   clear_error?: string;
   [key: string]: unknown;
 }
-export type MonitorPanelToHost = { type: 'ready' } | { type: 'monitorClear' };
-export type MonitorHostToPanel = { type: 'monitorMetrics'; metrics: MetricsDocument };
+/** The panel layout (F3): kept in the extension's globalState across panel close and
+ *  window reload, sent to the page on `ready`, written back on every change. A key
+ *  set to null is cleared ("Reset layout" clears all three). */
+export interface MonitorLayoutState {
+  cardOrder: string[] | null;
+  hiddenCards: string[] | null;
+  gpu: string | null;
+}
+
+export type MonitorPanelToHost =
+  | { type: 'ready' }
+  | { type: 'monitorClear' }
+  /** The page's layout after a drag, a hide, a GPU pick or Reset layout (F3). */
+  | { type: 'monitorLayout'; layout: MonitorLayoutState };
+export type MonitorHostToPanel =
+  | { type: 'monitorMetrics'; metrics: MetricsDocument }
+  | { type: 'monitorLayout'; layout: MonitorLayoutState };
 
 export function noStatsReaderMessage(model: string): string {
   return `No stats reader set for "${model}": add stats: llama or stats: strata to its engine in ~/.forge/policy.yaml.`;
