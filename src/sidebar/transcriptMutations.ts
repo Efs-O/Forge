@@ -94,24 +94,6 @@ function titleLine(text: string): { line: string; originAgent?: string } {
   return { line: stripHeadingMarker(first), originAgent: bus.from };
 }
 
-/**
- * One durable status row in the conversation's own display transcript.
- *
- * It is saved with the chat and re-rendered from the transcript after a reload,
- * and it never enters the model's history: a host-side fact the owner must be
- * able to read — a turn that died before its prompt was ever committed — is not
- * something to feed the next answer. `messageIndex` anchors it after everything
- * written so far, which is where a notice raised late belongs.
- */
-export function appendDisplayNotice(conv: ConversationRuntime, message: string): void {
-  if (!conv.displayNotices) conv.displayNotices = [];
-  conv.displayNotices.push({
-    message,
-    createdAt: messageCreatedAt(),
-    messageIndex: conv.messages.length,
-  });
-}
-
 /** Fold one model request's token usage into the running totals. */
 export function applyUsage(
   conv: ConversationRuntime,

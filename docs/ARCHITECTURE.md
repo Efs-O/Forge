@@ -190,6 +190,7 @@ allowed, with its reason. The list below is generated from that script; run
   - allowed: `src/sidebar/conversation/sessionPersistence.ts`: TOOL_INTERRUPTED_RESULT, the sentinel that marks an interrupted tool call while the ledger classifies what the agent did.
   - allowed: `src/sidebar/imageParts.ts`: textWithImageNotes, which renders a message with a note per image for the summarizer transcript and the kept user messages.
   - allowed: `src/sidebar/ContextBudgetPublisher.ts`: DEFAULT_AUTO_COMPACT_AT, the shared auto-compact threshold the mid-turn trigger compares against.
+  - allowed: `src/sidebar/conversation/displayNotices.ts`: appendDisplayNotice, the durable "Conversation compacted at ..." row a committed compaction leaves in the display transcript (a leaf with type-only imports).
 - `src/sidebar/approval/` may not import `src/sidebar/`: the approval service is called by the host and never reaches back into it.
   - allowed: `src/sidebar/approval/`: the group imports itself.
 - `src/sidebar/conversation/` may not import `src/sidebar/`: the conversation store is called by the host; it reaches the host only through the files named here.

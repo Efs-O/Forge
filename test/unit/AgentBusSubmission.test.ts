@@ -23,7 +23,7 @@ import {
   persistedToRuntime,
   runtimeToPersisted,
 } from '../../src/sidebar/conversation/sessionPersistence';
-import { appendDisplayNotice } from '../../src/sidebar/transcriptMutations';
+import { appendDisplayNotice } from '../../src/sidebar/conversation/displayNotices';
 import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import { chatClankerRecords } from '../../src/sidebar/chatClanker';
 import { armBusChat, openBusChat, submitBusMessage } from '../../src/vscode/agentBusSubmission';

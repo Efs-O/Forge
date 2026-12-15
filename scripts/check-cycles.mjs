@@ -329,6 +329,10 @@ export const FORBIDDEN_EDGES = [
         to: 'sidebar/ContextBudgetPublisher.ts',
         why: 'DEFAULT_AUTO_COMPACT_AT, the shared auto-compact threshold the mid-turn trigger compares against',
       },
+      {
+        to: 'sidebar/conversation/displayNotices.ts',
+        why: 'appendDisplayNotice, the durable "Conversation compacted at ..." row a committed compaction leaves in the display transcript (a leaf with type-only imports)',
+      },
     ],
   },
   {

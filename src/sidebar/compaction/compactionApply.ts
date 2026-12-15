@@ -23,7 +23,7 @@ import type { CompactionDivider, CompactionState } from './compactionTypes';
 import { COMPACTION_CHARS_PER_TOKEN } from '../../util/tokenEstimate';
 import { reportedContextTokens } from '../../util/contextBudget';
 import { resetContextTrimState } from '../../agent/toolResultContext';
-import { appendDisplayNotice } from '../transcriptMutations';
+import { appendDisplayNotice } from '../conversation/displayNotices';
 import { capSummary, unusableSummaryReason } from './compactionPrompt';
 import { compactionRefusalNotice } from './compactionRefusal';
 import { CompactionFailure } from './compactionFailure';

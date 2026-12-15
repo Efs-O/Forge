@@ -22,6 +22,7 @@ overlaps with an existing owner, extend the owner instead.
 | Auto vs manual compaction resume policy              | `src/sidebar/compaction/compactionPolicy.ts`        |
 | Generation-event session timing                      | `src/sidebar/conversation/sessionTimerWiring.ts`      |
 | Pure transcript/usage mutations                      | `src/sidebar/transcriptMutations.ts`     |
+| Durable display-transcript notices (appendDisplayNotice, leaf) | `src/sidebar/conversation/displayNotices.ts` |
 | Sidebar transcript activity row folding               | `webview-ui/src/activityRows.ts`          |
 | Sidebar activity step types and step messages (leaf, breaks the rows↔groups cycle) | `webview-ui/src/activityStep.ts` |
 | Sidebar message timestamp formatting                  | `webview-ui/src/messageTimestamp.ts`       |

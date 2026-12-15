@@ -25,7 +25,7 @@ import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { buildAgentRouteDeps, type AgentRouteDepsHosts } from '../../src/vscode/agentRouteDeps';
 import { formatAlsoLinkedNotice } from '../../src/agentMesh/links/inboundAgentRouting';
 import { displayTranscriptRows } from '../../src/sidebar/conversation/sessionProjections';
-import { appendDisplayNotice } from '../../src/sidebar/transcriptMutations';
+import { appendDisplayNotice } from '../../src/sidebar/conversation/displayNotices';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { mergeSyncedMessages } from '../../webview-ui/src/messageOps';
 

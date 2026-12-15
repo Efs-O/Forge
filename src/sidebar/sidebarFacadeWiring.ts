@@ -17,7 +17,7 @@ import { resolveInboundAgentTarget } from '../agentMesh/links/inboundAgentRoutin
 import type { AskAgentRequest, AskAgentResult } from '../agentMesh/links/askAgentService';
 import type { AgentLink } from '../agentMesh/links/chatAgentLinks';
 import { reportedContextTokens, scaleContextParts } from '../util/contextBudget';
-import { appendDisplayNotice } from './transcriptMutations';
+import { appendDisplayNotice } from './conversation/displayNotices';
 import { armNewChatClanker, clankerNewChatsFor } from './chatClanker';
 import { bridgeSurface } from '../agentMesh/bridge/agentBridgeRegistry';
 
