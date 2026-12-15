@@ -86,6 +86,8 @@ export const compactionPersistedSchema = z
         generation: z.number().int().min(1),
         usedTokens: z.number().int().min(0),
         maxTokens: z.number().int().min(1).optional(),
+        // Optional, so notes saved before the mid-turn forecast field still parse.
+        decisionTokens: z.number().int().min(0).optional(),
       })
       .strict()
       .optional(),

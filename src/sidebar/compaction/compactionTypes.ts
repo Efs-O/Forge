@@ -32,6 +32,16 @@ export interface CompactionResumeNote {
   usedTokens: number;
   /** Absent when the model has no configured window. */
   maxTokens?: number | undefined;
+  /**
+   * The size the compaction DECIDED on, recorded whenever the trigger had a
+   * forecast; shown only when it exceeds `usedTokens`.
+   *
+   * A mid-turn decision adds the context-trim saving back onto the forecast,
+   * so the trigger reads the whole untrimmed history while `usedTokens` is
+   * what was actually sent after trimming. Absent for manual and post-turn
+   * compactions, which have no separate forecast.
+   */
+  decisionTokens?: number | undefined;
 }
 
 /** Short one-shot guidance for the first request after this compaction. */
@@ -48,8 +58,12 @@ export function formatCompactionResumeNote(
   const size =
     note.maxTokens === undefined
       ? `, at ${note.usedTokens.toLocaleString('en-US')} tokens`
-      : `, at ${note.usedTokens.toLocaleString('en-US')} of ` +
-        `${note.maxTokens.toLocaleString('en-US')} tokens`;
+      : note.decisionTokens !== undefined && note.decisionTokens > note.usedTokens
+        ? `, at ${note.decisionTokens.toLocaleString('en-US')} of ` +
+          `${note.maxTokens.toLocaleString('en-US')} tokens of history ` +
+          `(${note.usedTokens.toLocaleString('en-US')} sent after trimming)`
+        : `, at ${note.usedTokens.toLocaleString('en-US')} of ` +
+          `${note.maxTokens.toLocaleString('en-US')} tokens`;
   return (
     `Context was compacted just now (compaction ${note.generation}${size}). ` +
     'The two messages at the start replace the earlier transcript; they are a summary, ' +

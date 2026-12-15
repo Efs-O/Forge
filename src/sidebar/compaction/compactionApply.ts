@@ -52,6 +52,12 @@ export interface ApplyCompactionInput {
   midTurn: boolean;
   /** What the user asked for, not what the attempt did: the notices read this. */
   auto: boolean;
+  /**
+   * The size the compaction decided on, when the trigger forecast it (a
+   * mid-turn decision over the untrimmed history). Optional: manual and
+   * post-turn compactions have no separate forecast.
+   */
+  decisionTokens?: number | undefined;
 }
 
 /**
@@ -181,7 +187,7 @@ function commitReplacement(
   trimmed: string,
   replacement: Replacement,
 ): CompactionOutcome {
-  const { deps, conv, cut, stage, attempt, trigger, auto } = input;
+  const { deps, conv, cut, stage, attempt, trigger, auto, decisionTokens } = input;
   // Non-destructive: recorded only once the candidate is known to be better.
   // A loaded group whose schemas lived only in a `load_tool_group` result
   // deactivates here: the summary does not carry them, so the model loads the
@@ -201,6 +207,7 @@ function commitReplacement(
     generation: replacement.generation,
     usedTokens: usedBefore,
     ...(cut.metrics && cut.metrics.max > 0 ? { maxTokens: cut.metrics.max } : {}),
+    ...(decisionTokens !== undefined ? { decisionTokens } : {}),
   };
   deps.logCompaction?.(conv, {
     generation: replacement.generation,
@@ -211,6 +218,7 @@ function commitReplacement(
     summary: trimmed,
     trigger,
     ...(cut.metrics?.threshold !== undefined ? { threshold: cut.metrics.threshold } : {}),
+    ...(decisionTokens !== undefined ? { decisionTokens } : {}),
   });
   deps.invalidateExactTokenBudget(conv);
   deps.persistSession();
@@ -221,10 +229,15 @@ function commitReplacement(
   // moment a compaction lands is the moment the number that triggered it
   // stops being visible anywhere. Both figures are exact — `usedBefore` is
   // the server's own count, read before the counters were cleared. Omitted
-  // rather than guessed when the model has no configured window.
+  // rather than guessed when the model has no configured window. When the
+  // trigger decided on a larger untrimmed forecast, that forecast leads: the
+  // owner read the trimmed figure as "compacted at 70% instead of ~85%".
   const atSize =
     cut.metrics && cut.metrics.max > 0
-      ? ` at ${usedBefore.toLocaleString()} / ${cut.metrics.max.toLocaleString()}`
+      ? decisionTokens !== undefined && decisionTokens > usedBefore
+        ? ` at ${decisionTokens.toLocaleString()} / ${cut.metrics.max.toLocaleString()}` +
+          ` (${usedBefore.toLocaleString()} sent after trimming)`
+        : ` at ${usedBefore.toLocaleString()} / ${cut.metrics.max.toLocaleString()}`
       : '';
   deps.post({
     type: 'notice',

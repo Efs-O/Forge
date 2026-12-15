@@ -185,6 +185,7 @@ async function compactOnce(
       trigger,
       midTurn,
       auto: options.auto,
+      decisionTokens: options.decisionTokens,
     });
     return outcome;
   } catch (err) {

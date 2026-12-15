@@ -16,6 +16,11 @@ export interface CompactionLogEntry {
   trigger: string;
   /** Configured `auto_compact.at` when the event fired; absent when unset. */
   threshold?: number;
+  /**
+   * The size the decision fired on (a mid-turn forecast over the untrimmed
+   * history), recorded whenever the trigger had one; absent otherwise.
+   */
+  decisionTokens?: number;
 }
 
 export interface CompactionAttemptLogEntry {

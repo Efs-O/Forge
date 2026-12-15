@@ -136,6 +136,7 @@ export class SessionLogger {
       summary: entry.summary,
       trigger: entry.trigger,
       ...(entry.threshold !== undefined ? { threshold: entry.threshold } : {}),
+      ...(entry.decisionTokens !== undefined ? { decision_tokens: entry.decisionTokens } : {}),
       timestamp_ms: Date.now(),
       model,
     });
