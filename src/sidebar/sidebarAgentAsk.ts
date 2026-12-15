@@ -42,6 +42,9 @@ export interface SidebarAgentAskOptions {
   checkpoints: CheckpointStack;
   workspaceRoot?: string;
   persist(): void;
+  /** Re-posts the tab projection after an ask-side persist, so a link change
+   *  reaches the chat header at once. */
+  postSessionSync?: () => void;
   /** Pending asks pin their chat until the background reply settles. */
   onPendingChanged?: (conversationId: string) => void;
   /** The `message_chat` path: a tell when the chat is busy, else a visible turn. */
@@ -61,6 +64,7 @@ function askHandlerFor(
       ...(waitLimitMs ? { waitLimitMs } : {}),
     }),
     getLinkConfig: () => AgentLinksConfigSchema.parse(options.getConfig().agent_links),
+    ...(options.postSessionSync ? { postSessionSync: options.postSessionSync } : {}),
   });
 }
 

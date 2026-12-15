@@ -256,6 +256,102 @@ describe('ChatHeader messaged-chat chip', () => {
     renderChats([{ id: otherId, title: 'Bug hunt A' }]);
     expect(container.querySelector('#agent-links-strip')).not.toBeNull();
   });
+
+  // 2026-12-15 (header cap lane): a coordinator chat grew the header row by
+  // row, one chip per messaged chat. The strip now shows six and folds the
+  // rest into a `+N` menu; agent chips are never capped.
+  function manyChats(count: number): { id: string; title: string }[] {
+    return Array.from({ length: count }, (_unused, index) => ({
+      id: `chat-${index}`,
+      title: `Chat number ${index + 1}`,
+    }));
+  }
+
+  it('shows at most six Forge chips; the rest fold into +N; agent chips are never capped', () => {
+    renderChats(manyChats(6));
+    expect(container.querySelectorAll('.agent-link-forge')).toHaveLength(6);
+    expect(container.querySelector('#forge-chip-overflow-btn')).toBeNull();
+
+    renderChats(manyChats(10), vi.fn(), {
+      claude: link('claude', '11111111-1111-4111-8111-111111111111', 'Claude task'),
+      codex: link('codex', '22222222-2222-4222-8222-222222222222', 'Codex task'),
+    });
+    expect(container.querySelectorAll('.agent-link-forge')).toHaveLength(6);
+    const overflow = container.querySelector<HTMLButtonElement>('#forge-chip-overflow-btn')!;
+    expect(overflow.textContent).toBe('+4');
+    expect(overflow.getAttribute('aria-label')).toBe('4 more Forge chats');
+    expect(overflow.getAttribute('title')).toBe('4 more Forge chats');
+    expect(overflow.getAttribute('aria-haspopup')).toBe('menu');
+    expect(overflow.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.agent-link-claude')).not.toBeNull();
+    expect(container.querySelector('.agent-link-codex')).not.toBeNull();
+
+    renderChats(manyChats(7));
+    const single = container.querySelector<HTMLButtonElement>('#forge-chip-overflow-btn')!;
+    expect(single.textContent).toBe('+1');
+    expect(single.getAttribute('aria-label')).toBe('1 more Forge chats');
+  });
+
+  it('opens the overflow menu with the hidden chats in order, moves focus by keyboard, and chooses with Enter', () => {
+    const onOpenChat = vi.fn();
+    renderChats(manyChats(10), onOpenChat);
+    const overflow = container.querySelector<HTMLButtonElement>('#forge-chip-overflow-btn')!;
+    act(() => overflow.click());
+    expect(overflow.getAttribute('aria-expanded')).toBe('true');
+    const menu = container.querySelector('#forge-chip-overflow-menu')!;
+    expect(menu.getAttribute('role')).toBe('menu');
+    const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Chat number 7',
+      'Chat number 8',
+      'Chat number 9',
+      'Chat number 10',
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+    act(() => {
+      items[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    expect(document.activeElement).toBe(items[1]);
+    act(() => {
+      items[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    });
+    expect(document.activeElement).toBe(items[0]);
+    act(() => {
+      items[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(onOpenChat).toHaveBeenCalledWith('chat-6');
+    expect(container.querySelector('#forge-chip-overflow-menu')).toBeNull();
+    expect(overflow.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(overflow);
+  });
+
+  it('closes on choice, Escape and an outside click, each returning focus to +N', () => {
+    const onOpenChat = vi.fn();
+    renderChats(manyChats(10), onOpenChat);
+    const overflow = container.querySelector<HTMLButtonElement>('#forge-chip-overflow-btn')!;
+
+    act(() => overflow.click());
+    let items = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+    act(() => items[2]!.click());
+    expect(onOpenChat).toHaveBeenCalledWith('chat-8');
+    expect(container.querySelector('#forge-chip-overflow-menu')).toBeNull();
+    expect(document.activeElement).toBe(overflow);
+
+    act(() => overflow.click());
+    items = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+    act(() => {
+      items[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(container.querySelector('#forge-chip-overflow-menu')).toBeNull();
+    expect(document.activeElement).toBe(overflow);
+
+    act(() => overflow.click());
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(container.querySelector('#forge-chip-overflow-menu')).toBeNull();
+    expect(document.activeElement).toBe(overflow);
+  });
 });
 
 describe('Header compaction forecast hint', () => {

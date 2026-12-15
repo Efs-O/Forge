@@ -347,6 +347,7 @@ overlaps with an existing owner, extend the owner instead.
 | Sessions panel row shapes, host + webview contract | `src/sidebar/conversation/sessionMetaMessages.ts` (mirrored through `src/sidebar/messageBridge.ts`) |
 | Panel resize by pointer, arrow keys and reset (hook) | `webview-ui/src/useResizablePanel.ts` |
 | Single-chat header (title, history, new chat)   | `webview-ui/src/components/ChatHeader.tsx`      |
+| Forge chip cap + its `+N` overflow menu (chip, menu, keyboard, focus) | `webview-ui/src/components/ForgeChipOverflowMenu.tsx` |
 | Empty-tab backend state (mark + residency line) | `webview-ui/src/components/EmptyState.tsx`      |
 | Resumed-tab rule + marker wording               | `webview-ui/src/resumedTabs.ts`                 |
 | Staged attachment state + file validation       | `webview-ui/src/components/useAttachments.ts`   |

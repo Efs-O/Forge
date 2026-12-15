@@ -39,6 +39,14 @@ export interface AskAgentServiceOptions {
   getLinkConfig: () => AgentLinksConfig;
   createSessionId?: () => string;
   maxConcurrent?: number;
+  /**
+   * Re-posts the sidebar tab projection after every persist an ask performs,
+   * so a link created, touched or dropped by an ask is visible in the chat
+   * header at once. The inbound `say` path posts the same way
+   * (sidebarFacadeWiring routeInboundAgent); hooking `link()`/`unlink()` in
+   * chatAgentLinks instead would post twice for that path.
+   */
+  postSessionSync?: () => void;
 }
 
 // host-wide concurrency cap on running CLI asks, so two chats cannot both spawn one.
@@ -95,7 +103,19 @@ export function makeAskAgentHandler(options: AskAgentServiceOptions) {
   const createSessionId = options.createSessionId ?? randomUUID;
   const maxConcurrent = options.maxConcurrent ?? DEFAULT_MAX_CLI_AGENTS;
 
-  return async (raw: AskAgentRequest, context: AskAgentContext): Promise<AskAgentResult> => {
+  return async (raw: AskAgentRequest, incoming: AskAgentContext): Promise<AskAgentResult> => {
+    // Wrap persist once, at the entry: every ask-side mutation (link, touch,
+    // unlink) already calls `persistConversation()` right after it, so each one
+    // posts the tab projection with no call-site edits.
+    const context: AskAgentContext = options.postSessionSync
+      ? {
+          ...incoming,
+          persistConversation: () => {
+            incoming.persistConversation();
+            options.postSessionSync?.();
+          },
+        }
+      : incoming;
     const request = validateRequest(raw);
     if (activeAsks >= maxConcurrent)
       return structuredAskResult(

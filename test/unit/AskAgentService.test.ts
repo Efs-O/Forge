@@ -5,6 +5,7 @@ import {
   makeAskAgentHandler,
   renderAskAgentResult,
   type AskAgentRuntime,
+  type AskAgentServiceOptions,
 } from '../../src/agentMesh/links/askAgentService';
 import {
   findBySession,
@@ -44,6 +45,7 @@ function linked(
 function setup(
   overrides: Partial<AskAgentRuntime> = {},
   openPanel: 'every_ask' | 'never' = 'every_ask',
+  serviceOptions: Partial<AskAgentServiceOptions> = {},
 ) {
   const events: string[] = [];
   const conv = conversation();
@@ -76,6 +78,7 @@ function setup(
       codex_liveness_timeout_ms: 2,
       headless_timeout_ms: 2_700_000,
     }),
+    ...serviceOptions,
     createSessionId: () => otherId,
   });
   return { handler, runtime, conv, checkpoint, persistConversation, events };
@@ -1083,5 +1086,73 @@ describe('ask_agent session resolution', () => {
     const rendered = renderAskAgentResult(result);
     expect(rendered).toContain('Rollback coverage for this ask is incomplete');
     expect(rendered).toContain('Stopped the');
+  });
+
+  // 2026-12-15 (header refresh lane): an ask-side link change saved only, so
+  // the sidebar header kept the old tab data until some later inbound `say`
+  // re-posted it. The ask service now re-posts the projection after every
+  // wrapped persist. These drive the handler directly with no live turn
+  // around it, which is what the bug needed: a loop's per-round posts would
+  // have masked it.
+  it('posts the tab projection after an ask creates a link', async () => {
+    const snapshots: (string | undefined)[] = [];
+    const holder: { conv?: ConversationRuntime } = {};
+    const state = setup(
+      {
+        runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+          status: 'completed',
+          finalText: 'reply',
+        })),
+      },
+      'never',
+      { postSessionSync: () => snapshots.push(holder.conv?.agentLinks?.claude?.sessionId) },
+    );
+    holder.conv = state.conv;
+    await state.handler(
+      { agent: 'claude', message: 'Review' },
+      {
+        conversation: state.conv,
+        checkpoint: state.checkpoint,
+        signal: new AbortController().signal,
+        workspaceRoot: 'C:/repo',
+        persistConversation: state.persistConversation,
+      },
+    );
+    // A post happened, and by the time it did the new link was already saved.
+    expect(snapshots).toContain(otherId);
+    expect(state.conv.agentLinks?.claude?.sessionId).toBe(otherId);
+  });
+
+  it('posts the tab projection after an ask unlinks a dead session', async () => {
+    const snapshots: (string | undefined)[] = [];
+    const holder: { conv?: ConversationRuntime } = {};
+    const state = setup(
+      {
+        runHeadless: vi
+          .fn()
+          .mockResolvedValueOnce({ status: 'failed', finalText: '', sessionGone: true })
+          .mockResolvedValueOnce({ status: 'completed', finalText: 'new reply' }),
+      },
+      'never',
+      { postSessionSync: () => snapshots.push(holder.conv?.agentLinks?.claude?.sessionId) },
+    );
+    holder.conv = state.conv;
+    state.conv.agentLinks = { claude: linked('claude') };
+    rebuildIndex([state.conv]);
+    const result = await state.handler(
+      { agent: 'claude', message: 'Review' },
+      {
+        conversation: state.conv,
+        checkpoint: state.checkpoint,
+        signal: new AbortController().signal,
+        workspaceRoot: 'C:/repo',
+        persistConversation: state.persistConversation,
+      },
+    );
+    expect(renderAskAgentResult(result)).toContain('no longer exists; started a new one');
+    // One post saw the unlink: no Claude link at that moment, then the fresh
+    // session's link again.
+    expect(snapshots).toContain(undefined);
+    expect(state.conv.agentLinks?.claude?.sessionId).toBe(otherId);
   });
 });

@@ -6,6 +6,14 @@ import {
   type AgentKind,
 } from '../../../src/agentMesh/links/chatAgentLinks';
 import { shortChatTitle } from '../../../src/chat/chatMessageText';
+import { ForgeChipOverflow } from './ForgeChipOverflowMenu';
+
+/**
+ * Forge chat chips the header shows before a `+N` chip opens a menu for the
+ * rest. A named constant, not a config field: it bounds header growth only.
+ * Agent chips are never capped and never moved into the menu.
+ */
+const MAX_FORGE_CHIPS = 6;
 
 interface Props {
   title: string;
@@ -94,6 +102,8 @@ function AgentLinksStrip({
   onOpenChat: Props['onOpenChat'];
 }): React.ReactElement | null {
   if (links.length === 0 && chats.length === 0) return null;
+  const visible = chats.slice(0, MAX_FORGE_CHIPS);
+  const hidden = chats.slice(MAX_FORGE_CHIPS);
   return (
     <div id="agent-links-strip" aria-label="Linked agents and chats">
       {links.map((item) => (
@@ -115,7 +125,7 @@ function AgentLinksStrip({
           </button>
         </div>
       ))}
-      {chats.map((chat) => (
+      {visible.map((chat) => (
         <button
           type="button"
           className="agent-link-group agent-link-forge"
@@ -128,6 +138,7 @@ function AgentLinksStrip({
           <span className="agent-link-state">{shortChatTitle(chat.title)}</span>
         </button>
       ))}
+      {hidden.length > 0 && <ForgeChipOverflow hidden={hidden} onOpenChat={onOpenChat} />}
     </div>
   );
 }

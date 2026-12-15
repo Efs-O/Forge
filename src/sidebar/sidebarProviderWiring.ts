@@ -76,6 +76,7 @@ export function wireCheckpointAndAsk(
     checkpoints: options.checkpoints,
     ...(options.workspaceRoot ? { workspaceRoot: options.workspaceRoot } : {}),
     persist: () => access.persistSession(),
+    postSessionSync: access.postSessionSync,
     onPendingChanged: () => getRuntime().tabs.refreshRetention(),
     deliver: (text, id) => getRuntime().promptRouter.deliverChatMessage(text, id),
   });

@@ -202,6 +202,63 @@ button#chat-header-title:hover {
   border-color: var(--forge-accent);
 }
 
+/* The `+N` overflow chip and its menu (webview-ui/src/components/ForgeChipOverflowMenu.tsx). */
+#forge-chip-overflow {
+  position: relative;
+  display: inline-flex;
+}
+
+.forge-chip-overflow-btn {
+  cursor: pointer;
+}
+
+.forge-chip-overflow-btn:hover,
+.forge-chip-overflow-btn[aria-expanded='true'] {
+  background: var(--vscode-toolbar-hoverBackground, rgba(90, 90, 90, 0.2));
+  border-color: var(--forge-accent);
+}
+
+#forge-chip-overflow-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 120px;
+  /* Clamped inside the webview: the chip's right edge sits well inside the
+     viewport, so a width under (viewport - 56px) can never clip on the left. */
+  max-width: min(240px, calc(100vw - 56px));
+  padding: 4px;
+  border: 1px solid var(--forge-border);
+  border-radius: var(--forge-radius-sm);
+  background: var(--vscode-sideBar-background);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+#forge-chip-overflow-menu button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  padding: 2px 6px;
+  font-size: 10px;
+  color: var(--vscode-foreground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--forge-radius-sm);
+  cursor: pointer;
+}
+
+#forge-chip-overflow-menu button:hover,
+#forge-chip-overflow-menu button:focus {
+  background: var(--vscode-list-hoverBackground, rgba(90, 90, 90, 0.2));
+  outline: 1px solid var(--forge-accent);
+}
+
 @media (max-width: 360px) {
   #agent-links-strip {
     max-width: 100%;
