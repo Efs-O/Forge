@@ -10,7 +10,7 @@ import type { TemplateContext, TemplateEngine } from '../llm/TemplateEngine';
 export const SKILL_CATALOG_CHAR_CAP = 4_000;
 
 /** Compact one-line trigger words for shipped skills (full prose lives in SKILL.md). */
-const SHIPPED_TRIGGER_WORDS: Readonly<Record<string, string>> = {
+export const SHIPPED_TRIGGER_WORDS: Readonly<Record<string, string>> = {
   'ace-stable-audio-music': 'ACE-Step / Stable Audio 3 rules for generate_music',
   blender: 'Headless Blender 3D scenes (.blend, render, GLB)',
   'forge-board': 'Agent board threads, consent rounds (AGREE/OBJECT), lane reports',

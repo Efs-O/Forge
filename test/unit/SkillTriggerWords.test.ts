@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { renderCatalog } from '../../src/skills/catalog';
+import { renderCatalog, SHIPPED_TRIGGER_WORDS } from '../../src/skills/catalog';
 import { discoverSkills, MAX_SKILL_DESCRIPTION_CHARS } from '../../src/skills/discover';
 
 interface TriggerFixtureRow {
@@ -36,5 +36,12 @@ describe('skills catalog trigger words', () => {
       expect(line, `missing catalog line for ${row.skill} (request: ${row.request})`).toBeDefined();
       expect(line!.toLowerCase()).toContain(row.trigger.toLowerCase());
     }
+  });
+
+  it('keeps SHIPPED_TRIGGER_WORDS keys equal to the discovered shipped skill names', () => {
+    const discovered = discoverSkills([{ kind: 'shipped', directory: SHIPPED_SKILLS }]);
+    expect(discovered.skipped).toEqual([]);
+    const discoveredNames = discovered.skills.map((skill) => skill.name).sort();
+    expect(Object.keys(SHIPPED_TRIGGER_WORDS).sort()).toEqual(discoveredNames);
   });
 });
