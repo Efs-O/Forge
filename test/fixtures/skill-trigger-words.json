@@ -1,0 +1,27 @@
+[
+  {
+    "request": "convert this pdf and print it",
+    "skill": "office-files",
+    "trigger": "pdf"
+  },
+  {
+    "request": "edit a docx report",
+    "skill": "office-files",
+    "trigger": "docx"
+  },
+  {
+    "request": "run hf download for a model",
+    "skill": "hf-download",
+    "trigger": "hf download"
+  },
+  {
+    "request": "post an AGREE on the board thread",
+    "skill": "forge-board",
+    "trigger": "board"
+  },
+  {
+    "request": "run the 9-stage pipeline for this feature",
+    "skill": "forge-feature-pipeline",
+    "trigger": "pipeline"
+  }
+]

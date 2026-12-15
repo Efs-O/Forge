@@ -9,11 +9,40 @@ import type { TemplateContext, TemplateEngine } from '../llm/TemplateEngine';
 /** The plan's cap on the whole catalog block, in characters. */
 export const SKILL_CATALOG_CHAR_CAP = 4_000;
 
+/** Compact one-line trigger words for shipped skills (full prose lives in SKILL.md). */
+const SHIPPED_TRIGGER_WORDS: Readonly<Record<string, string>> = {
+  'ace-stable-audio-music': 'ACE-Step / Stable Audio 3 rules for generate_music',
+  blender: 'Headless Blender 3D scenes (.blend, render, GLB)',
+  'forge-board': 'Agent board threads, consent rounds (AGREE/OBJECT), lane reports',
+  'forge-feature-pipeline': '9-stage pipeline for multi-file features, refactors, releases',
+  'forge-local-agents': 'Delegate to or review Forge local-model chats',
+  'hf-download': 'Download Hugging Face models/datasets fast (replaces hf download)',
+  'lane-ci-gate': 'CI lock and lane holds for npm run ci / vitest / tsc / eslint',
+  'ltx-video': 'LTX-2.5 / MiniMax H3 rules for generate_video',
+  'music-track': 'Plan and render local music track (generate_music)',
+  'office-files':
+    'Word/Excel/PowerPoint (.docx/.xlsx/.pptx), PDF/print, desktop app GUI automation',
+  'qwen-image': 'Qwen-Image rules for generate_image',
+  'record-tip': 'Record a mistake in docs/CODING_TIPS.md',
+  'video-clip': 'Plan and render short local video clip (generate_video)',
+};
+
+const CATALOG_TRIGGER_MAX_CHARS = 90;
+
+function catalogSummary(entry: SkillEntry): string {
+  if (entry.root === 'shipped') {
+    const shipped = SHIPPED_TRIGGER_WORDS[entry.name];
+    if (shipped) return shipped;
+  }
+  if (entry.description.length <= CATALOG_TRIGGER_MAX_CHARS) return entry.description;
+  return `${entry.description.slice(0, CATALOG_TRIGGER_MAX_CHARS - 1)}…`;
+}
+
 /** The line per skill, in the shape the plan and the tests describe. */
 function describeSkill(entry: SkillEntry): string {
   const label = SKILL_ROOT_LABELS[entry.root];
   const shadow = entry.shadowNote ? ` (${entry.shadowNote})` : '';
-  return `- [${label}] ${entry.name} — ${entry.description}${shadow}`;
+  return `- [${label}] ${entry.name} — ${catalogSummary(entry)}${shadow}`;
 }
 
 /**
