@@ -12,6 +12,14 @@ const target = path.join(process.cwd(), 'test', `edit-cap-${process.pid}.txt`);
 
 afterEach(() => fs.rmSync(target, { force: true }));
 
+// A save Windows held (indexer, antivirus, another watcher) appends
+// `delayedWriteNote`; that note is real but is not what these tests check.
+const withoutDelayNote = (text: string): string =>
+  text.replace(
+    /\nNote: Windows blocked the save for \d+ ms \(\d+ retries\); held by [^\n]*\.$/,
+    '',
+  );
+
 // One edit per call from 2026-11-27 (`docs/plans/STANDARD_TOOL_SHAPES_PLAN.md`
 // rule 1): `edits[]`, `path`, `old_str` and `new_str` are gone, and an old-shape
 // call is refused before this handler runs (`EditFileRetiredShape.test.ts`).
@@ -140,7 +148,9 @@ describe('edit_file miss and indent shift', () => {
       }),
     );
     expect(fs.readFileSync(target, 'utf8')).toBe('function f() {\n  r.duckT = 1;\n}\n');
-    expect(result).toBe(`Replaced in ${target} (indentation adjusted by -2 at line 2)`);
+    expect(withoutDelayNote(result)).toBe(
+      `Replaced in ${target} (indentation adjusted by -2 at line 2)`,
+    );
   });
 });
 
@@ -187,7 +197,7 @@ describe('edit_file replace_all', () => {
       }),
     );
     expect(fs.readFileSync(target, 'utf8')).toBe('A\nbeta\nA\nbeta\nA\n');
-    expect(result).toBe(`Replaced 3 occurrences in ${target}`);
+    expect(withoutDelayNote(result)).toBe(`Replaced 3 occurrences in ${target}`);
   });
 
   // The mistake the default used to write straight through: a file that holds
@@ -237,7 +247,7 @@ describe('edit_file replace_all', () => {
       }),
     );
     expect(fs.readFileSync(target, 'utf8')).toBe('A\nbeta\nA\nbeta\nA\n');
-    expect(result).toBe(`Replaced 3 occurrences in ${target}`);
+    expect(withoutDelayNote(result)).toBe(`Replaced 3 occurrences in ${target}`);
   });
 
   // More copies than the refusal can usefully list: the count stays the true
@@ -268,7 +278,7 @@ describe('edit_file replace_all', () => {
       }),
     );
     expect(fs.readFileSync(target, 'utf8')).toBe('ONE\ntwo\n');
-    expect(result).toBe(`Replaced in ${target}`);
+    expect(withoutDelayNote(result)).toBe(`Replaced in ${target}`);
   });
 
   it('still refuses when replace_all finds nothing at all', async () => {
@@ -426,7 +436,7 @@ describe('edit_file replace_all', () => {
       await tool.handler({ file_path: target, old_string: '', new_string: 'head\n' }),
     );
     expect(fs.readFileSync(target, 'utf8')).toBe('head\nbody\n');
-    expect(result).toBe(`Replaced in ${target}`);
+    expect(withoutDelayNote(result)).toBe(`Replaced in ${target}`);
   });
 
   it('refuses a replace_all that is not a boolean, naming what arrived', async () => {
