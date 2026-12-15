@@ -723,3 +723,39 @@ describe('PowerShellDesktopDriver capture frame validation', () => {
     await expect(driver.capture({ kind: 'monitor', index: 0 })).rejects.toThrow(/empty image/);
   });
 });
+
+/**
+ * AC2: the bundled driver script drops a DWM-cloaked window only when it also
+ * has no real rect (hidden shell surfaces, suspended Store apps report 0x0), so
+ * a 0x0 cloaked row never reaches the model as "malformed" — while cloaked
+ * windows with a real rect (Settings on another virtual desktop, full-screen
+ * overlays) stay listed as focusable targets. Pinned against the script text,
+ * the same pattern desktopToolHandlers.test.ts uses for Find-Window.
+ */
+import driverScript from '../../src/tools/desktop/desktopDriver.ps1';
+
+describe('desktopDriver.ps1 filters DWM-cloaked windows', () => {
+  it('declares DwmGetWindowAttribute with DWMWA_CLOAKED in the Win32 block', () => {
+    expect(driverScript).toMatch(
+      /DllImport\("dwmapi\.dll"\)\] public static extern int DwmGetWindowAttribute/,
+    );
+    expect(driverScript).toContain('DWMWA_CLOAKED = 14');
+  });
+
+  it('IsCloaked keeps the window when the call fails (HRESULT != 0)', () => {
+    expect(driverScript).toMatch(
+      /DwmGetWindowAttribute\(h, DWMWA_CLOAKED, out cloaked, 4\) == 0 && cloaked != 0/,
+    );
+  });
+
+  it('Get-AllWindows drops a cloaked window only when its rect is 0x0 or invalid', () => {
+    const body = driverScript.match(/function Get-AllWindows \{([\s\S]*?)\r?\n\}/)?.[1];
+    expect(body).toBeDefined();
+    // The callback stays visibility-only: cloaked windows with a real rect are
+    // focusable (SetForegroundWindow switches the virtual desktop) and capturable.
+    expect(body).toMatch(/if \(\[Forge\.Win32\]::IsWindowVisible\(\$h\)\)/);
+    expect(body).not.toMatch(/IsWindowVisible\(\$h\) -and -not/);
+    // The narrow rule: cloaked AND width/height <= 0.
+    expect(body).toMatch(/IsCloaked\(\$h\) -and \(\$r\.width -le 0 -or \$r\.height -le 0\)/);
+  });
+});

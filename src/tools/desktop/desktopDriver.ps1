@@ -147,6 +147,20 @@ public static class Win32 {
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
   [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
 
+  // DWM cloak check (Raymond Chen, "visible but cloaked"): IsWindowVisible passes
+  // for DWM-cloaked windows. Some have no on-screen rect (hidden shell surfaces,
+  // suspended Store apps: 0x0, never a usable target); others carry a real rect
+  // (a Settings window on another virtual desktop, full-screen overlays) and stay
+  // focusable — SetForegroundWindow switches the virtual desktop. Get-AllWindows
+  // therefore drops only cloaked windows whose rect is 0x0 or invalid. A failed
+  // call (HRESULT != 0) means "keep the window", so an old DWM hides nothing.
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int cb);
+  public const int DWMWA_CLOAKED = 14;
+  public static bool IsCloaked(IntPtr h) {
+    int cloaked;
+    return DwmGetWindowAttribute(h, DWMWA_CLOAKED, out cloaked, 4) == 0 && cloaked != 0;
+  }
+
   [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr hdc);
   [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleBitmap(IntPtr hdc, int w, int h);
   [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
@@ -294,7 +308,16 @@ function Get-AllWindows {
   $cb = [Forge.Win32+EnumWindowsProc]{ param($h, $l) if ([Forge.Win32]::IsWindowVisible($h)) { [void]$list.Add($h) }; return $true }
   [void][Forge.Win32]::EnumWindows($cb, [IntPtr]::Zero)
   $result = @()
-  foreach ($h in $list) { $info = Get-WindowInfo $h; if ($info.title) { $result += $info } }
+  foreach ($h in $list) {
+    $info = Get-WindowInfo $h
+    if (-not $info.title) { continue }
+    # Drop a cloaked window only when it also has no real rect: cloaked windows
+    # with a rect (Settings on another virtual desktop, full-screen overlays) are
+    # focusable and capturable, and desktop_windows promises every top-level one.
+    $r = $info.rect
+    if ([Forge.Win32]::IsCloaked($h) -and ($r.width -le 0 -or $r.height -le 0)) { continue }
+    $result += $info
+  }
   return $result
 }
 function Find-Window($title, $id) {
