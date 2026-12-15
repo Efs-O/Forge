@@ -1,5 +1,17 @@
 # Forge — Recent Changes
 
+## Unreleased
+
+**Changed.** The tool-schema gate now measures what a chat actually pays, in one change
+with two parts: the single 78,000-char ceiling over the maximal registry is split into a
+tight budget on the eager advertised set (46,000 chars / 28 tools, measured 43,826 for 27
+with tips applied), one budget per lazy group (media 24,000 down to notebook 1,200;
+halluscribe 11,700 from its live six-tool bridge measurement), and a 112,000-char total for
+every registered tool. In the same change the chars-per-token ratio is corrected from 4.62
+to 3.7 (measured 2026-12-14 on the qwen4-ista-abliterated IQ3_XXS pack), which re-derives
+the load_tool_group token limit 545 → 760 — the limit follows the corrected ratio; it is
+not a widening.
+
 ## 0.17.277
 
 **Fixed.** A read-only search waiting on someone else's build lock (BL-099). A search whose
