@@ -14,6 +14,7 @@ import {
   reduceBackendStarting,
   reduceBackendDown,
   reduceModels,
+  reduceVoiceState,
   reduceSetModel,
   reduceToolCallProgress,
   reduceToolActivity,
@@ -103,6 +104,8 @@ function dispatchModels(state: State, action: Action): State | undefined {
   switch (action.type) {
     case 'MODELS':
       return reduceModels(state, action);
+    case 'VOICE_STATE':
+      return reduceVoiceState(state, action);
     case 'SET_MODEL':
       return reduceSetModel(state, action);
   }

@@ -1,6 +1,8 @@
 import React from 'react';
 import type { SlashCommand } from '../slashCommands';
 import type { ModelEntry } from '../../../src/sidebar/messageBridge';
+import type { VoiceConversationState } from '../appState';
+import { MicButton, type VoiceGestureMode } from './MicButton';
 import { ModelSelector } from './ModelSelector';
 import { ATTACHMENT_ACCEPT } from '../../../src/chat/attachmentLimits';
 import { AttachmentTray } from './AttachmentTray';
@@ -62,6 +64,11 @@ interface PromptLaneProps {
   streaming: boolean;
   onCancel: () => void;
   onSubmit: () => void;
+  voiceEnabled: boolean;
+  voiceMode: VoiceGestureMode;
+  voiceState?: VoiceConversationState | undefined;
+  onStartVoice: () => void;
+  onStopVoice: () => void;
 }
 
 function PromptLane({
@@ -78,6 +85,11 @@ function PromptLane({
   streaming,
   onCancel,
   onSubmit,
+  voiceEnabled,
+  voiceMode,
+  voiceState,
+  onStartVoice,
+  onStopVoice,
 }: PromptLaneProps): React.ReactElement {
   return (
     <div id="prompt-lane">
@@ -115,6 +127,15 @@ function PromptLane({
         disabled={modelPickerDisabled}
       />
       <div className="lane-end">
+        {voiceEnabled && (
+          <MicButton
+            mode={voiceMode}
+            state={voiceState?.state ?? 'idle'}
+            error={voiceState?.error}
+            onStart={onStartVoice}
+            onStop={onStopVoice}
+          />
+        )}
         {showStop ? (
           <button
             id="btn-stop"
@@ -178,6 +199,11 @@ interface InputRowViewProps {
   streaming: boolean;
   onCancel: () => void;
   onSubmit: () => void;
+  voiceEnabled: boolean;
+  voiceMode: VoiceGestureMode;
+  voiceState?: VoiceConversationState | undefined;
+  onStartVoice: () => void;
+  onStopVoice: () => void;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   onFileChange: React.ChangeEventHandler<HTMLInputElement>;
 }
@@ -239,6 +265,11 @@ export function InputRowView(props: InputRowViewProps): React.ReactElement {
             streaming={props.streaming}
             onCancel={props.onCancel}
             onSubmit={props.onSubmit}
+            voiceEnabled={props.voiceEnabled}
+            voiceMode={props.voiceMode}
+            voiceState={props.voiceState}
+            onStartVoice={props.onStartVoice}
+            onStopVoice={props.onStopVoice}
           />
         </div>
         <input

@@ -1,7 +1,10 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import type { SlashCommand } from '../slashCommands';
 import type { AttachmentData, ModelEntry } from '../../../src/sidebar/messageBridge';
+import type { VoiceConversationState } from '../appState';
+import { vscode } from '../vscode';
 import { webviewDiagnostics } from '../WebviewDiagnostics';
+import { type VoiceGestureMode } from './MicButton';
 import { useAttachments } from './useAttachments';
 import { useConversationDrafts } from './useConversationDrafts';
 import { handleSlashMenuKey } from './slashMenuKeys';
@@ -31,6 +34,12 @@ interface Props {
   nextSuggestion: string | undefined;
   /** Forget it: typed over, sent, attached to, or taken with Tab. */
   onNextSuggestionCleared: () => void;
+  /** Dictation is on: `voiceEnabled` rides the models message (host decides). */
+  voiceEnabled?: boolean;
+  /** The gesture mode from the same refresh path ('hold' or 'tap'). */
+  voiceMode?: VoiceGestureMode;
+  /** This conversation's dictation state, from `voiceState` messages. */
+  voiceState?: VoiceConversationState | undefined;
 }
 
 /** A drag of selected text or a VS Code editor tab must not arm the drop target. */
@@ -46,6 +55,11 @@ function useInputRowState(props: Props) {
   // Nested child enter/leave events require depth, not a toggled boolean.
   const dragDepth = useRef(0);
   const files = useAttachments(props.activeConversationId);
+  // autoSend transcript for the VISIBLE tab: submit the merged composer, then
+  // clear what the send consumed. A background tab keeps its appended draft.
+  // Indirected through a ref because the callback needs `setText` from the hook
+  // it is passed into (the same pattern `usePendingPrompts` uses).
+  const voiceSubmitRef = useRef<(merged: string) => void>(() => {});
   const { text, setText } = useConversationDrafts({
     activeConversationId: props.activeConversationId,
     retentionReady: props.retentionReady,
@@ -53,7 +67,14 @@ function useInputRowState(props: Props) {
     onDraftBearingConversationIds: props.onDraftBearingConversationIds,
     attachmentDraftIds: files.draftBearingConversationIds,
     pruneAttachments: files.pruneClosedConversations,
+    onSubmitVoiceTranscript: (_conversationId, merged) => voiceSubmitRef.current(merged),
   });
+  voiceSubmitRef.current = (merged) => {
+    props.onSend(merged, files.attachments);
+    setText('');
+    files.clear();
+    props.onNextSuggestionCleared();
+  };
   return {
     selectedCommandIndex,
     setSelectedCommandIndex,
@@ -395,6 +416,14 @@ export function InputRow(props: Props): React.ReactElement {
   const interactions = useInputInteractions(props, inputState, menu);
   const { attachments } = files;
 
+  // Dictation is addressed by conversation id, never by the visible cursor.
+  const startVoice = useCallback(() => {
+    vscode.postMessage({ type: 'voiceStart', conversationId: props.activeConversationId });
+  }, [props.activeConversationId]);
+  const stopVoice = useCallback(() => {
+    vscode.postMessage({ type: 'voiceStop', conversationId: props.activeConversationId });
+  }, [props.activeConversationId]);
+
   const { canSend, showStop, placeholder } = useComposerPresentation(
     text,
     attachments,
@@ -436,6 +465,11 @@ export function InputRow(props: Props): React.ReactElement {
       streaming={streaming}
       onCancel={onCancel}
       onSubmit={interactions.submit}
+      voiceEnabled={props.voiceEnabled ?? false}
+      voiceMode={props.voiceMode ?? 'hold'}
+      voiceState={props.voiceState}
+      onStartVoice={startVoice}
+      onStopVoice={stopVoice}
       fileInputRef={fileInputRef}
       onFileChange={interactions.handleFileChange}
     />

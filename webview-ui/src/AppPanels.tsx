@@ -184,6 +184,9 @@ function ComposerDock({
             retentionReady={state.sessionHydrated}
             openConversationIds={openConversationIds}
             onDraftBearingConversationIds={reportDraftBearingConversationIds}
+            voiceEnabled={state.voiceEnabled}
+            voiceMode={state.voiceMode}
+            voiceState={state.voiceStateById.get(state.activeConversationId)}
             {...nextPrompt}
           />
         </div>

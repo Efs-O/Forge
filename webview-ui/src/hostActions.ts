@@ -23,6 +23,7 @@ const LIFECYCLE_MESSAGE_TYPES: readonly HostToWebview['type'][] = [
   'backendStarting',
   'backendDown',
   'models',
+  'voiceState',
   'checkpointReady',
   'checkpointDismissed',
 ];
@@ -182,7 +183,22 @@ function hostLifecycleAction(msg: HostToWebview): Action | undefined {
         ...(msg.conversationId !== undefined ? { convId: msg.conversationId } : {}),
       };
     case 'models':
-      return { type: 'MODELS', models: msg.models, active: msg.active };
+      return {
+        type: 'MODELS',
+        models: msg.models,
+        active: msg.active,
+        // Both ride the same refresh path as the model picker; a config change
+        // re-posts the message and the mic button follows it.
+        ...(msg.voiceEnabled !== undefined ? { voiceEnabled: msg.voiceEnabled } : {}),
+        ...(msg.voiceMode !== undefined ? { voiceMode: msg.voiceMode } : {}),
+      };
+    case 'voiceState':
+      return {
+        type: 'VOICE_STATE',
+        conversationId: msg.conversationId,
+        state: msg.state,
+        ...(msg.error !== undefined ? { error: msg.error } : {}),
+      };
     case 'checkpointReady':
       return {
         type: 'CHECKPOINT_READY',

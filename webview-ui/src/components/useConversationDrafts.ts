@@ -8,6 +8,13 @@ interface ConversationDraftsOptions {
   onDraftBearingConversationIds: (ids: string[]) => void;
   attachmentDraftIds: readonly string[];
   pruneAttachments: (openIds: ReadonlySet<string>) => void;
+  /**
+   * A `voiceTranscript` with `autoSend` for the VISIBLE conversation: submit
+   * the merged draft through the composer's send path. A background tab keeps
+   * the appended draft instead — the send route is bound to the active tab, so
+   * submitting from there would misfile the turn.
+   */
+  onSubmitVoiceTranscript?: (conversationId: string, mergedText: string) => void;
 }
 
 export interface ConversationDraftState {
@@ -23,8 +30,12 @@ export function useConversationDrafts({
   onDraftBearingConversationIds,
   attachmentDraftIds,
   pruneAttachments,
+  onSubmitVoiceTranscript,
 }: ConversationDraftsOptions): ConversationDraftState {
   const [draftByConversation, setDraftByConversation] = useState<Record<string, string>>({});
+  // Synchronous mirror of the draft map, so two transcripts arriving before a
+  // re-render still append in order instead of both reading the pre-first value.
+  const draftsRef = useRef<Record<string, string>>({});
   const hasReportedRetentionState = useRef(false);
   const text = draftByConversation[activeConversationId] ?? '';
   const setText = useCallback(
@@ -56,6 +67,34 @@ export function useConversationDrafts({
     window.addEventListener('message', recover);
     return () => window.removeEventListener('message', recover);
   }, [activeConversationId, openConversationIds]);
+
+  // Keep the mirror current for every other write path (typing, setInput
+  // recovery, pruning), so the voice merge below never appends to a stale map.
+  useEffect(() => {
+    draftsRef.current = draftByConversation;
+  }, [draftByConversation]);
+
+  // A finished dictation appends to its OWN conversation's draft, never to
+  // wherever the cursor is (plan AC7): typed text is never overwritten, a
+  // background tab queues the text as a pending draft, and `autoSend` submits
+  // the merged composer for the visible tab only.
+  useEffect(() => {
+    const onVoiceTranscript = (event: MessageEvent<HostToWebview>): void => {
+      const msg = event.data;
+      if (msg.type !== 'voiceTranscript') return;
+      const id = msg.conversationId;
+      if (!openConversationIds.has(id)) return;
+      const typed = draftsRef.current[id] ?? '';
+      const merged = typed ? `${typed} ${msg.text}` : msg.text;
+      draftsRef.current = { ...draftsRef.current, [id]: merged };
+      setDraftByConversation((previous) => ({ ...previous, [id]: merged }));
+      if (msg.autoSend === true && id === activeConversationId) {
+        onSubmitVoiceTranscript?.(id, merged);
+      }
+    };
+    window.addEventListener('message', onVoiceTranscript);
+    return () => window.removeEventListener('message', onVoiceTranscript);
+  }, [activeConversationId, onSubmitVoiceTranscript, openConversationIds]);
   const draftBearingConversationIds = useMemo(
     () => [
       ...new Set([

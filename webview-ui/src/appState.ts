@@ -73,6 +73,22 @@ export interface State {
    * because the suggestion described a turn that is already over.
    */
   nextSuggestionById: Map<string, string>;
+  /** Mic-button visibility, riding the models message (`voiceEnabled`, SIDEBAR_VOICE_INPUT_PLAN MEDIUM-1). */
+  voiceEnabled: boolean;
+  /** The dictation gesture ('hold' or 'tap'), on the same refresh path as `voiceEnabled`. */
+  voiceMode: 'hold' | 'tap';
+  /**
+   * One conversation's dictation state (`voiceState` messages), keyed by
+   * conversation id. A `transcribing` entry holds until a terminal message
+   * arrives; an entry's `error` rides the `idle` that clears the recording UI.
+   */
+  voiceStateById: Map<string, VoiceConversationState>;
+}
+
+/** Dictation state for one conversation, from a `voiceState` host message. */
+export interface VoiceConversationState {
+  state: 'recording' | 'transcribing' | 'idle';
+  error?: string;
 }
 
 export const initialState: State = {
@@ -97,6 +113,9 @@ export const initialState: State = {
   activityView: 'full',
   thinkingDisplay: 'collapsed',
   nextSuggestionById: new Map(),
+  voiceEnabled: false,
+  voiceMode: 'hold',
+  voiceStateById: new Map(),
 };
 
 /** Derived view helpers — used by App.tsx */
@@ -154,7 +173,20 @@ export type Action =
   | { type: 'READY'; convId?: string }
   | { type: 'BACKEND_STARTING'; message: string; convId?: string }
   | { type: 'BACKEND_DOWN'; message: string; convId?: string }
-  | { type: 'MODELS'; models: ModelEntry[]; active: string | null }
+  | {
+      type: 'MODELS';
+      models: ModelEntry[];
+      active: string | null;
+      /** Rides the models message; a config refresh re-posts it (plan MEDIUM-1). */
+      voiceEnabled?: boolean;
+      voiceMode?: 'hold' | 'tap';
+    }
+  | {
+      type: 'VOICE_STATE';
+      conversationId: string;
+      state: 'recording' | 'transcribing' | 'idle';
+      error?: string;
+    }
   | {
       type: 'USER_SEND';
       text: string;

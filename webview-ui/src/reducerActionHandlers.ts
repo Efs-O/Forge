@@ -308,7 +308,29 @@ export function reduceBackendDown(
 }
 
 export function reduceModels(state: State, action: Extract<Action, { type: 'MODELS' }>): State {
-  return { ...state, models: action.models, activeModel: action.active };
+  // The mic button's visibility and gesture ride this message; a config refresh
+  // re-posts it, so an absent flag turns the button off and a new mode follows.
+  return {
+    ...state,
+    models: action.models,
+    activeModel: action.active,
+    voiceEnabled: action.voiceEnabled ?? false,
+    voiceMode: action.voiceMode ?? 'hold',
+  };
+}
+
+export function reduceVoiceState(
+  state: State,
+  action: Extract<Action, { type: 'VOICE_STATE' }>,
+): State {
+  // A fresh entry replaces the old one wholesale, so an `error` is cleared by
+  // the next message for that conversation (AC8: an error clears the UI).
+  const voiceStateById = new Map(state.voiceStateById);
+  voiceStateById.set(action.conversationId, {
+    state: action.state,
+    ...(action.error !== undefined ? { error: action.error } : {}),
+  });
+  return { ...state, voiceStateById };
 }
 
 export function reduceSetModel(

@@ -278,6 +278,96 @@
   color: #fff;
 }
 
+/* ── Sidebar dictation (SIDEBAR_VOICE_INPUT_PLAN) ────────────────────────── */
+
+/*
+ * The mic sits LEFT of Send with a two-icon gap so it is never pressed by
+ * accident. Same box as the action button; the state ring replaces its fill.
+ * `touch-action: none` keeps a touch hold from being stolen by scroll/zoom.
+ */
+.voice-cluster {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* 6px lane gap + 26px = the two-icon (32px) gap to Send. */
+  margin-right: 26px;
+  min-width: 0;
+}
+#mic-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--forge-radius-sm);
+  border: 1px solid var(--vscode-input-border, #3c3c3c);
+  background: var(--vscode-input-background, #2d2d30);
+  color: var(--vscode-descriptionForeground, #b8b8b8);
+  flex-shrink: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+#mic-btn:hover {
+  color: var(--vscode-foreground);
+  border-color: var(--vscode-focusBorder, #007acc);
+}
+/* Recording: the red ring and glow from the approved mockup. */
+#mic-btn.is-recording {
+  background: color-mix(
+    in srgb,
+    var(--vscode-inputValidation-errorBackground, #3a1618) 85%,
+    transparent
+  );
+  border: 2px solid var(--vscode-inputValidation-errorBorder, #f14c4c);
+  color: var(--vscode-errorForeground, #f14c4c);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--vscode-inputValidation-errorBorder, #f14c4c) 22%, transparent);
+}
+#mic-btn.is-transcribing {
+  border: 2px solid var(--vscode-input-border, #4a4a4d);
+  color: var(--vscode-descriptionForeground);
+  cursor: default;
+}
+.mic-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--vscode-input-border, #4a4a4d);
+  border-top-color: var(--vscode-foreground, #c8c8c8);
+  animation: forge-mic-spin 0.9s linear infinite;
+}
+@keyframes forge-mic-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mic-spinner {
+    animation-duration: 1.8s;
+  }
+}
+.voice-timer {
+  font-size: 11px;
+  color: var(--vscode-errorForeground, #f14c4c);
+  font-variant-numeric: tabular-nums;
+}
+.voice-trx-text {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground, #8a8a8a);
+  white-space: nowrap;
+}
+/* The last `voiceState` error for this conversation, truncated with the full
+   text on hover; the next dictation message clears it. */
+.voice-error {
+  font-size: 11px;
+  color: var(--vscode-errorForeground, #f14c4c);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ── Clanker mode ────────────────────────────────────────────────────────── */
 
 /*
