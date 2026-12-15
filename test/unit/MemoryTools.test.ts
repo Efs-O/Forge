@@ -116,7 +116,7 @@ describe('workspace markdown memories', () => {
     expect(Date.parse(inLegacyOrder[1]!)).toBeLessThan(Date.parse(inLegacyOrder[2]!));
   });
 
-  it('caps the chat memory block at sixty lines', async () => {
+  it('caps the chat memory block at twenty-four lines by default and respects maxLines', async () => {
     const m = memory();
     const store = await MemoryStore.migrate(m.directory, m.state);
     fs.mkdirSync(m.directory, { recursive: true });
@@ -131,6 +131,16 @@ describe('workspace markdown memories', () => {
       [
         'Stored memories in this workspace (saved with `remember`; call `recall` with a key for its full value):',
         ...Array.from(
+          { length: 24 },
+          (_, index) => `- m${String(60 - index).padStart(2, '0')}: description ${60 - index}`,
+        ),
+        '37 more not shown; `list_memories` lists them all.',
+      ].join('\n'),
+    );
+    expect(renderMemoryIndexBlock(store.listLines(), 60)).toBe(
+      [
+        'Stored memories in this workspace (saved with `remember`; call `recall` with a key for its full value):',
+        ...Array.from(
           { length: 60 },
           (_, index) => `- m${String(60 - index).padStart(2, '0')}: description ${60 - index}`,
         ),
@@ -139,8 +149,13 @@ describe('workspace markdown memories', () => {
     );
   });
 
-  it('cuts rendered descriptions at 120 characters plus an ellipsis', () => {
-    expect(renderMemoryLine('long', 'x'.repeat(130))).toBe(`- long: ${'x'.repeat(120)}…`);
+  it('cuts rendered keys at 40 and descriptions at 60 characters plus an ellipsis', () => {
+    expect(renderMemoryLine('k'.repeat(40), 'x'.repeat(130))).toBe(
+      `- ${'k'.repeat(40)}: ${'x'.repeat(60)}…`,
+    );
+    expect(renderMemoryLine('k'.repeat(45), 'x'.repeat(70))).toBe(
+      `- ${'k'.repeat(40)}…: ${'x'.repeat(60)}…`,
+    );
   });
 
   it('moves all legacy entries only after readback and regenerates the exact index', async () => {
@@ -486,7 +501,8 @@ describe('workspace markdown memories', () => {
     expect(listMemoryKeys(m.state)).toHaveLength(32);
     const chatIndex = renderMemoryIndexBlock(listMemoryLines(m.state))!;
     expect(chatIndex).toContain('- m31: description 31');
-    expect(chatIndex.split('\n')).toHaveLength(33);
+    expect(chatIndex).toContain('8 more not shown; `list_memories` lists them all.');
+    expect(chatIndex.split('\n')).toHaveLength(26);
     const registered = makeForgetTool(m.state);
     expect(registered.permission).toBe('delete');
     const registry = createTestToolRegistry();

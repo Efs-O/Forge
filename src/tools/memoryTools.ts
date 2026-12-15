@@ -5,7 +5,7 @@ import { memoryStoreFor, renderMemoryLine } from '../memory/memoryStore';
 const KEY_PREFIX = 'forge.memory.';
 const KEYS_INDEX = 'forge.memory.__keys__';
 const DESCRIPTIONS_INDEX = 'forge.memory.__descriptions__';
-const MEMORY_INDEX_MAX_LINES = 60;
+const DEFAULT_MEMORY_INDEX_MAX_LINES = 24;
 
 function memoryKey(args: Record<string, unknown>, creating = false): string {
   const key = args['key'];
@@ -37,11 +37,14 @@ export function listMemoryKeys(state: vscode.Memento): string[] {
   return memoryStoreFor(state)?.listKeys() ?? legacyKeys(state);
 }
 
-export function renderMemoryIndexBlock(lines: readonly string[]): string | undefined {
+export function renderMemoryIndexBlock(
+  lines: readonly string[],
+  maxLines = DEFAULT_MEMORY_INDEX_MAX_LINES,
+): string | undefined {
   if (lines.length === 0) return undefined;
   const newest = [...lines].reverse();
-  const omitted = Math.max(0, newest.length - MEMORY_INDEX_MAX_LINES);
-  const shown = newest.slice(0, MEMORY_INDEX_MAX_LINES);
+  const omitted = Math.max(0, newest.length - maxLines);
+  const shown = newest.slice(0, maxLines);
   if (omitted > 0) shown.push(`${omitted} more not shown; \`list_memories\` lists them all.`);
   return [
     'Stored memories in this workspace (saved with `remember`; call `recall` with a key for its full value):',

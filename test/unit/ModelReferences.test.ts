@@ -85,6 +85,8 @@ const NON_MODEL_REF_FIELDS = [
   // `skills:` names no model either: its only key is `enabled`, and the roots
   // are fixed folders, not configured ones (`src/skills/discover.ts`).
   'skills',
+  // `memories:` holds only the memory-index line cap; no model reference.
+  'memories',
   // `gate_commands:` names no model: it holds the workspace's declared stop-check
   // gate tokens (`vitest`, `npm run type-check`) and the roots they apply to.
   'gate_commands',

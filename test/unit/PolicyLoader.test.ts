@@ -516,4 +516,36 @@ models:
     const config = loadConfig(configDir, { policyPath });
     expect(config.models[0]?.engine).toBe('strata-8090');
   });
+
+  it('keeps memories.index_max_lines in config.yaml only and rejects invalid values', () => {
+    const baseConfig = `active_model: strata
+models:
+  - name: strata
+    provider: ollama
+    endpoint: http://127.0.0.1:11434
+`;
+    const { configDir: okDir, policyPath: okPolicy } = pair(
+      `${baseConfig}memories:\n  index_max_lines: 12\n`,
+      '',
+    );
+    expect(loadConfig(okDir, { policyPath: okPolicy }).memories?.index_max_lines).toBe(12);
+
+    const { configDir: badDir, policyPath: badPolicy } = pair(
+      `${baseConfig}memories:\n  index_max_lines: 0\n`,
+      '',
+    );
+    expect(() => loadConfig(badDir, { policyPath: badPolicy })).toThrow(/index_max_lines/i);
+
+    const { configDir: policyOnlyDir, policyPath: policyOnlyPath } = pair(
+      baseConfig,
+      'memories:\n  index_max_lines: 12\n',
+    );
+    expect(() => loadConfig(policyOnlyDir, { policyPath: policyOnlyPath })).toThrow(/memories/);
+
+    const { configDir: bothDir, policyPath: bothPath } = pair(
+      `${baseConfig}memories:\n  index_max_lines: 12\n`,
+      'memories:\n  index_max_lines: 12\n',
+    );
+    expect(() => loadConfig(bothDir, { policyPath: bothPath })).toThrow(/memories/);
+  });
 });

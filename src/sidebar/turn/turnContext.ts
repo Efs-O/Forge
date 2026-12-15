@@ -52,6 +52,8 @@ export interface TurnContextState {
   forgeInstructionsNote?: string | undefined;
   /** Workspace memory index, snapshotted only for a new chat's first turn. */
   memoryIndex?: readonly string[] | undefined;
+  /** Configured cap for the memory index block (`memories.index_max_lines`). */
+  memoryIndexMaxLines?: number | undefined;
 }
 
 type TurnContextRenderState = TurnContextState & { planUnchanged?: boolean };
@@ -77,7 +79,9 @@ function renderTurnContext(state: TurnContextRenderState): string | undefined {
   if (state.clanker) parts.push(CLANKER_NOTE);
   if (state.compactionResume) parts.push(state.compactionResume);
   if (state.forgeInstructionsNote) parts.push(state.forgeInstructionsNote);
-  const memoryIndex = state.memoryIndex ? renderMemoryIndexBlock(state.memoryIndex) : undefined;
+  const memoryIndex = state.memoryIndex
+    ? renderMemoryIndexBlock(state.memoryIndex, state.memoryIndexMaxLines)
+    : undefined;
   if (memoryIndex) parts.push(memoryIndex);
   const remote = renderRemoteReach(state.remoteChats);
   if (remote) parts.push(remote);

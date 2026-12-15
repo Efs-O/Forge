@@ -408,6 +408,15 @@ export const ForgeConfigShape = {
    */
   skills: SkillsConfigSchema,
   /**
+   * Workspace memory index settings. `index_max_lines` caps how many newest
+   * memory lines are injected into a new chat's opening turn context (default 24).
+   */
+  memories: z
+    .object({
+      index_max_lines: z.number().int().positive().optional(),
+    })
+    .optional(),
+  /**
    * The workspace's declared gate commands (plan §1C). Present, the stop checks
    * (S1 "a gate ran if code changed" and S2 "no leftovers list") are on; absent,
    * both are inert. Tokens are whole-command substrings the shell must contain

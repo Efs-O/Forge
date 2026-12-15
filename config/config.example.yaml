@@ -1268,6 +1268,12 @@ elapsed_time_note:
 # skills:
 #   enabled: false
 
+# Workspace memories: how many newest memory lines appear in a new chat's
+# opening turn context (default 24; older memories stay reachable via
+# `list_memories` and `recall`).
+# memories:
+#   index_max_lines: 24
+
 # A laptop on your tailnet asks this machine to load a model it cannot start
 # itself. Needs `tailscale serve --tcp <port>`, and `shared_ports` must mirror
 # what the tailnet actually forwards or the laptop gets `port_not_shared`.

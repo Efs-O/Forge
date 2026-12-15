@@ -22,13 +22,28 @@ import { terminalCommandTracker } from '../../tools/TerminalCommandTracker';
 export type TurnPromptSnapshotSource = Pick<
   ModelTurnContext,
   'remoteReach' | 'forgeLoader' | 'listMemoryLines'
->;
+> &
+  Partial<Pick<ModelTurnContext, 'getConfig'>>;
 
 /** The active terminal's working directory, as the block names it. */
 function activeTerminalCwd(): string | undefined {
   const cwd = vscode.window.activeTerminal?.shellIntegration?.cwd;
   if (!cwd) return undefined;
   return cwd.scheme === 'file' ? cwd.fsPath : cwd.toString(true);
+}
+
+function memoryIndexFields(
+  ctx: TurnPromptSnapshotSource,
+  conv: ConversationRuntime,
+): Pick<TurnContextState, 'memoryIndex' | 'memoryIndexMaxLines'> {
+  const memoryIndex = isNewChatFirstTurn(conv.messages, conv.compaction)
+    ? ctx.listMemoryLines?.()
+    : undefined;
+  const maxLines = ctx.getConfig?.().memories?.index_max_lines;
+  return {
+    ...(memoryIndex && memoryIndex.length > 0 ? { memoryIndex } : {}),
+    ...(maxLines !== undefined ? { memoryIndexMaxLines: maxLines } : {}),
+  };
 }
 
 /**
@@ -53,9 +68,6 @@ export function snapshotTurnPromptHead(
   const userTerminalCommands = terminalCommandTracker.recentUserCommands();
   const terminalCwd = userTerminalCommands.length > 0 ? activeTerminalCwd() : undefined;
   const instructions = pinForgeInstructions(conv, ctx.forgeLoader?.instructionsFor(activeFile));
-  const memoryIndex = isNewChatFirstTurn(conv.messages, conv.compaction)
-    ? ctx.listMemoryLines?.()
-    : undefined;
   const turnContext: TurnContextState = {
     ...(nextSuggestion ? { nextSuggestion: true } : {}),
     ...(instructions.note ? { forgeInstructionsNote: instructions.note } : {}),
@@ -74,7 +86,7 @@ export function snapshotTurnPromptHead(
     // asks with `ask_user` has nobody behind it.
     ...(chatClankerOn(conv) ? { clanker: true } : {}),
     compactionResume: formatCompactionResumeNote(conv.compaction?.resumeNote),
-    ...(memoryIndex && memoryIndex.length > 0 ? { memoryIndex } : {}),
+    ...memoryIndexFields(ctx, conv),
   };
   freezeTurnContextAndConsumeResumeNote(conv.messages, turnContext, conv.compaction);
   return { turnContext, instructions };
