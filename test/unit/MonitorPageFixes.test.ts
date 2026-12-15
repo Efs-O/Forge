@@ -68,6 +68,11 @@ function doc(overrides: Record<string, unknown>): MetricsDocument {
 const hitCell = (): HTMLElement | undefined =>
   document.querySelector('#req-body tr td:nth-child(9)') as HTMLElement | undefined;
 
+const laneLine = (): HTMLElement | undefined =>
+  document.getElementById('lane-line') as HTMLElement | undefined;
+
+const NOW_MS = 1_795_519_920_000;
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -146,5 +151,97 @@ describe('F5: the VRAM hit rate cell when every expert is resident', () => {
     expect(hitCell()?.textContent).toContain('80.0%');
     expect(hitCell()?.textContent).toContain('+5.0% PCIe');
     expect(hitCell()?.getAttribute('title')).toBe(null);
+  });
+});
+
+describe('F1: the lane line falls back to letters with a dash', () => {
+  /** Two current chats that offered no drafts at all. */
+  const NO_DRAFT_LANES: MetricsDocument = doc({
+    requests: [
+      {
+        time: 1795519920,
+        finish: 'stop',
+        prompt_tokens: 10,
+        reused: 0,
+        output_tokens: 5,
+        decode_tok_s: 30,
+        duration_s: 1,
+        lane: 'chat-a',
+      },
+      {
+        time: 1795519918,
+        finish: 'stop',
+        prompt_tokens: 10,
+        reused: 0,
+        output_tokens: 5,
+        decode_tok_s: 30,
+        duration_s: 1,
+        lane: 'chat-b',
+      },
+    ],
+    lanes: [
+      {
+        lane: 'chat-a',
+        requests: 1,
+        drafts_offered: 0,
+        drafts_accepted: 0,
+        last: NOW_MS / 1000,
+        state: 'idle',
+        tok_s: null,
+      },
+      {
+        lane: 'chat-b',
+        requests: 1,
+        drafts_offered: 0,
+        drafts_accepted: 0,
+        last: NOW_MS / 1000,
+        state: 'idle',
+        tok_s: null,
+      },
+    ],
+  });
+
+  it('shows both letters with — instead of hiding the line', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW_MS);
+    const page = loadPage();
+    page.run(NO_DRAFT_LANES);
+    expect(laneLine()?.hidden).toBe(false);
+    expect(laneLine()?.textContent).toBe('A — · B —');
+    expect(document.querySelectorAll('#lane-line .lane-entry')).toHaveLength(2);
+    // The table keeps its own cell figures; the line is the fallback, not a replacement.
+    expect(document.querySelectorAll('#req-body tr')).toHaveLength(2);
+  });
+
+  it('keeps the percentage line when at least one chat offered drafts', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW_MS);
+    const page = loadPage();
+    page.run({
+      ...NO_DRAFT_LANES,
+      lanes: [
+        {
+          lane: 'chat-a',
+          requests: 1,
+          drafts_offered: 20,
+          drafts_accepted: 5,
+          last: NOW_MS / 1000,
+          state: 'idle',
+          tok_s: null,
+        },
+        {
+          lane: 'chat-b',
+          requests: 1,
+          drafts_offered: 0,
+          drafts_accepted: 0,
+          last: NOW_MS / 1000,
+          state: 'idle',
+          tok_s: null,
+        },
+      ],
+    });
+    expect(laneLine()?.hidden).toBe(false);
+    // Locale-independent: this machine formats 25.0 as "25,0".
+    expect(laneLine()?.textContent).toMatch(/^A 25[.,]0%$/);
   });
 });

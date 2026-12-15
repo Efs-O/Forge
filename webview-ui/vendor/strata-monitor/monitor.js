@@ -549,9 +549,22 @@ function renderLaneLine() {
     + `${fmt(pct(lane.drafts_accepted, lane.drafts_offered), 1)}%`
     + (generating >= 2 && lane.state === "generating" && lane.tok_s != null ? ` · ${fmt(lane.tok_s, 1)} t/s` : "")
     + "</span>");
-  const show = current.length >= 2 && parts.length > 0;
-  line.hidden = !show;
-  line.innerHTML = show ? parts.join("") : "";
+  if (current.length >= 2 && parts.length > 0) {
+    line.hidden = false;
+    line.innerHTML = parts.join("");
+    return;
+  }
+  // Forge (F1, 2026-12-15): two or more chats current but none offered drafts — the line
+  // shows the letters with "—" for the % instead of hiding itself and letting the table
+  // fall back to "parallel". With draft counts the line stays exactly as today.
+  if (current.length >= 2) {
+    line.hidden = false;
+    line.innerHTML = current.map(({letter}) =>
+      `<span class="lane-entry"><span class="${laneTagClass(letter)}">${letter}</span> —</span>`).join(" · ");
+    return;
+  }
+  line.hidden = true;
+  line.innerHTML = "";
 }
 
 function setStat(key, value, unit, sub, values, max, options = {}) {
