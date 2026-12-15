@@ -1,6 +1,8 @@
 /** Renders approval keys consistently across cards, `/approvals`, Telegram receipts, and gate logs. Unknown keys print verbatim rather than being guessed. */
 import {
   DELEGATE_KEY,
+  GITPUSH_BRANCH_KEY,
+  GITPUSH_TAG_KEY,
   JOB_DELETE_KEY,
   NET_KEY,
   NET_PROG_KEY,
@@ -30,6 +32,8 @@ const WORDS_BY_PREFIX: ReadonlyArray<{ prefix: string; words: (value: string) =>
   { prefix: SECRET_KEY, words: (file) => `reading ${file}` },
   { prefix: TOOL_KEY, words: (name) => `the ${name} tool` },
   { prefix: RDELETE_KEY, words: (folder) => `recursive deletes inside ${folder}` },
+  { prefix: GITPUSH_BRANCH_KEY, words: (ref) => `pushing branch ${ref}` },
+  { prefix: GITPUSH_TAG_KEY, words: (ref) => `pushing tag ${ref}` },
 ];
 
 /** The plan §2 key table, row by row. A key that is not in it prints itself. */

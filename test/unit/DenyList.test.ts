@@ -147,8 +147,9 @@ describe('a plain git push is a deny-list card, and force keeps its own rule', (
     // A card, not a refusal: the owner's answer is a click, not another tool.
     expect(rule?.class).toBe('dangerous');
     expect(rule?.gateKind).toBe('denyList');
-    // A Clanker chat has nobody at its card, and its alternative is a person's
-    // action, so the stop answers itself with a refusal naming the supervisor.
+    // With no card timeout configured a Clanker chat has nobody at its card, and
+    // the alternative is a person's action, so the stop answers itself with a
+    // refusal naming the supervisor. With one, the call reaches the owner's card.
     expect(rule?.clankerRefuse).toBe(true);
     expect(rule?.clankerRedirect).toBeUndefined();
     expect(rule?.alternative).toContain('supervisor');
@@ -159,5 +160,63 @@ describe('a plain git push is a deny-list card, and force keeps its own rule', (
       .filter((rule) => rule.clankerRefuse === true)
       .map((rule) => rule.description);
     expect(refusing).toEqual([PLAIN_PUSH]);
+  });
+
+  it('keys the plain push rule `gitpush`, and no other push rule', () => {
+    const rules = getBuiltinDenyList();
+    expect(rules.find((candidate) => candidate.description === PLAIN_PUSH)?.keyKind).toBe(
+      'gitpush',
+    );
+    expect(
+      rules.find((candidate) => candidate.description === FORCE_PUSH)?.keyKind,
+    ).toBeUndefined();
+  });
+
+  it('keys only the refspecs a plain push names, so force/--all/--mirror/--delete stay plain cards', () => {
+    // Acceptance criterion 7: the force family keeps its own rule and no key, and
+    // the targetless plain shapes (`--all`) keep the plain rule but read no key.
+    expect(classifyShellCommand('git push origin main', 'bash').approvalKey).toBe(
+      'gitpush:branch:origin/main',
+    );
+    expect(classifyShellCommand('git push origin main v0.17.277', 'bash').approvalKey).toBe(
+      'gitpush:branch:origin/main,gitpush:tag:origin/v0.17.277',
+    );
+    for (const command of [
+      'git push --force',
+      'git push -f',
+      'git push --force-with-lease',
+      'git push origin +main',
+      'git push --delete origin old-branch',
+      'git push --mirror',
+      'git push --all origin',
+      'git push --tags',
+    ]) {
+      expect(classifyShellCommand(command, 'bash').approvalKey, command).toBeUndefined();
+    }
+  });
+
+  it('keys a push only when the keyed statement is the whole deny-list stop in the line', () => {
+    // Fix round 1, finding 1: a stored rule for the key answers the WHOLE line, so
+    // the key may exist only when the keyed push is the one statement in the
+    // command that matched a deny-list rule — another stop (a reset, a force
+    // push, a delete, or a dangerous rule folded out of `$(…)`) voids it.
+    const check = { cwd: 'N:/ws/project', platform: 'win32' as const, home: 'C:/Users/tester' };
+    for (const command of [
+      'git push origin main && git reset --hard HEAD~1',
+      'git push origin main; git push --force origin dev',
+      'git push origin main && rm -rf build',
+      'git push origin main && echo $(git push origin dev)',
+    ]) {
+      expect(classifyShellCommand(command, 'bash', check).approvalKey, command).toBeUndefined();
+    }
+    // Benign siblings add no deny-list stop, so the key stays.
+    for (const command of [
+      'git fetch && git push origin main',
+      'npm run check:push && git push origin main',
+    ]) {
+      expect(classifyShellCommand(command, 'bash', check).approvalKey, command).toBe(
+        'gitpush:branch:origin/main',
+      );
+    }
   });
 });

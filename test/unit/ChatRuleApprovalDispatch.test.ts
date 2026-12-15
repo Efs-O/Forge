@@ -37,6 +37,7 @@ import {
   runtimeToPersisted,
 } from '../../src/sidebar/conversation/sessionPersistence';
 import { clearConversationHostApprovals } from '../../src/tools/fetchHostApprovals';
+import type { AlwaysApprovalWriteResult } from '../../src/approval/approvalPolicyRules';
 import {
   clearConversationSecretState,
   exfilTaintTestStore,
@@ -82,6 +83,9 @@ interface HarnessOptions {
   flagged?: boolean;
   /** Simulate the owner choosing Allow for this chat on the first eligible card. */
   allowForChat?: boolean;
+  /** Wire the "Always in this project" button, the way a window with a workspace
+   *  and ConfigWriter wires it, and capture what the click would write. */
+  always?: (keys: readonly string[]) => AlwaysApprovalWriteResult;
 }
 
 function harness(rules: string[], options: HarnessOptions = {}) {
@@ -155,6 +159,7 @@ function harness(rules: string[], options: HarnessOptions = {}) {
   );
   const rows: GateEventRow[] = [];
   const autoGateEvents: Array<{ approvalKey?: string }> = [];
+  const alwaysWrites: string[][] = [];
   const gateLog = new GateEventLog({ write: (row) => rows.push(row), now: () => Date.now() });
   const records = new Map<string, ConversationRuntime>();
   const persist = vi.fn();
@@ -165,6 +170,15 @@ function harness(rules: string[], options: HarnessOptions = {}) {
     platform: 'win32',
     ...(options.clanker
       ? { clankerMode: (conversationId: string) => conversationId === 'chat-1' }
+      : {}),
+    ...(options.always
+      ? {
+          configPath: path.join(WORKDIR, '.forge', 'policy.yaml'),
+          writeAlways: (keys: readonly string[]) => {
+            alwaysWrites.push([...keys]);
+            return options.always!(keys);
+          },
+        }
       : {}),
     recordAutoGate: (event) => {
       autoGateEvents.push(event);
@@ -245,6 +259,7 @@ function harness(rules: string[], options: HarnessOptions = {}) {
   return {
     rows,
     autoGateEvents,
+    alwaysWrites,
     requestApproval,
     deliverChatMessage,
     records,
@@ -589,5 +604,84 @@ describe('Clanker, armed for this chat, answers a key the owner could have allow
     expect(neighbour).toMatch(/declined|not run/iu);
     expect(probe.rows).toHaveLength(1);
     expect(probe.rows[0]!.conversation_id).toBe('chat-1');
+  });
+});
+
+/**
+ * The push keys (`docs/plans/CLANKER_PUSH_CARD_PLAN.md` Phase 2): what a card
+ * offers, and what a stored rule answers. These rows run through the real shell
+ * tool and the real classifier, so the key on the card is the key the gate read
+ * out of the command. The queue's Clanker refusal for a push with no card timeout
+ * is `ShellPushGate.test.ts` (lane A); what this file pins is that a chat rule
+ * answers BEFORE any of that, in a Clanker chat with no timeout configured.
+ */
+describe('push keys: the card offers what a rule can hold', () => {
+  it('offers chat + project for a branch push key, and the project click writes it', async () => {
+    const probe = harness([], { clanker: true, always: () => ({ kind: 'written' }) });
+    await probe.run('git push origin main');
+    expect(probe.requestApproval).toHaveBeenCalledTimes(1);
+    const callOptions = probe.requestApproval.mock.calls[0]?.[5];
+    expect(callOptions?.allowForChat).toMatchObject({
+      keys: ['gitpush:branch:origin/main'],
+      label: 'pushing branch origin/main',
+    });
+    expect(callOptions?.alwaysInProject).toMatchObject({
+      keys: ['gitpush:branch:origin/main'],
+    });
+    probe.chatRuleApproval.always(['gitpush:branch:origin/main']);
+    expect(probe.alwaysWrites).toEqual([['gitpush:branch:origin/main']]);
+  });
+
+  it('offers chat only for a tag push, and chat only for a mixed branch+tag push', async () => {
+    const probe = harness([], { clanker: true, always: () => ({ kind: 'written' }) });
+    await probe.run('git push origin v0.17.277');
+    expect(probe.requestApproval).toHaveBeenCalledTimes(1);
+    expect(probe.requestApproval.mock.calls[0]?.[5]).toMatchObject({
+      allowForChat: {
+        keys: ['gitpush:tag:origin/v0.17.277'],
+        label: 'pushing tag origin/v0.17.277',
+      },
+    });
+    // A `v*` tag push publishes a release, so it never becomes a standing rule.
+    expect(probe.requestApproval.mock.calls[0]?.[5]).not.toHaveProperty('alwaysInProject');
+    await probe.run('git push origin main v0.17.277');
+    expect(probe.requestApproval).toHaveBeenCalledTimes(2);
+    expect(probe.requestApproval.mock.calls[1]?.[5]).toMatchObject({
+      allowForChat: {
+        keys: ['gitpush:branch:origin/main', 'gitpush:tag:origin/v0.17.277'],
+      },
+    });
+    expect(probe.requestApproval.mock.calls[1]?.[5]).not.toHaveProperty('alwaysInProject');
+  });
+
+  it('a stored rule for the exact branch answers that push with no card', async () => {
+    // Clanker is on and no card timeout is configured: without the rule the queue
+    // would refuse the push on the spot (lane A's `ShellPushGate.test.ts`); the
+    // rule answers first, in `chatRuleApproval.decide`, before either.
+    const probe = harness(['gitpush:branch:origin/main'], { clanker: true });
+    await probe.run('git push origin main');
+    expect(probe.requestApproval).not.toHaveBeenCalled();
+    expect(probe.rows).toHaveLength(1);
+    expect(probe.rows[0]).toMatchObject({
+      kind: 'auto',
+      answered_by: 'chat_rule',
+      approval_key: 'gitpush:branch:origin/main',
+      dangerous: true,
+    });
+  });
+
+  it('the stored rule does not answer another branch, a tag, a force push, or a mixed push', async () => {
+    // `coveredByChatRules` needs EVERY key covered (chatApprovalRules.ts): one
+    // stored branch rule answers only that exact refspec push.
+    const probe = harness(['gitpush:branch:origin/main'], {
+      clanker: true,
+      approve: 'declined',
+    });
+    await probe.run('git push origin other');
+    await probe.run('git push origin v0.17.277');
+    await probe.run('git push --force origin main');
+    await probe.run('git push origin main v0.17.277');
+    expect(probe.requestApproval).toHaveBeenCalledTimes(4);
+    expect(probe.rows).toHaveLength(0);
   });
 });

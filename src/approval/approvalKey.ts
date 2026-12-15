@@ -4,6 +4,7 @@
  */
 import {
   DELEGATE_KEY,
+  GITPUSH_KEY,
   NET_KEY,
   RDELETE_KEY,
   SECRET_NET_KEY,
@@ -24,6 +25,7 @@ import type { ExitKind } from '../sidebar/approval/untrustedExitPolicy';
 /** The rule grammar, re-exported so `chatApprovalRules.ts`, phase 4's policy
  *  loader and the tests all read the key rules through this one module. */
 export {
+  GITPUSH_TAG_KEY,
   NET_KEY,
   NET_PROG_KEY,
   keyPathOf,
@@ -69,7 +71,8 @@ export interface ApprovalKeyInput {
    *  `requestApproval` collapses them into one. */
   exitGateKind?: 'ownerGate' | 'taintGate' | 'denyList';
   /** Set by the gate that knows the answer (`toolContract.ts`): `net:<host>`,
-   *  `net:prog:<program>`, `secret:<file>`, `rdelete:<folder>`. */
+   *  `net:prog:<program>`, `secret:<file>`, `rdelete:<folder>`, or the `gitpush:`
+   *  keys a plain push names — joined with `,` when it names several refspecs. */
   approvalKey?: string;
   /** The targets behind an `rdelete:` or `write:` key, resolved by that gate. */
   approvalTargets?: readonly string[];
@@ -168,16 +171,33 @@ function requirementProblem(req: ApprovalRequirement, ctx: ApprovalKeyContext): 
 }
 
 /** What one rule decided about this call: it vetoes the whole call, contributes
- *  one key, or has nothing to say. */
+ *  one or more keys, or has nothing to say. A plain push contributes several at
+ *  once — one per remote refspec — and every one must be covered. */
 type RuleOutcome =
   | { kind: 'unkeyable'; reason: string }
-  | { kind: 'require'; requirement: ApprovalRequirement }
+  | { kind: 'require'; requirements: readonly ApprovalRequirement[] }
   | { kind: 'none' };
 
-/** 2. The deny list: no key, except a recursive delete whose targets it could read. */
+/** 2. The deny list: no key, except a recursive delete whose targets it could read,
+ *  or a plain push whose gate named the remote refs it would send. */
 function denyListRule(input: ApprovalKeyInput, denyList: boolean): RuleOutcome {
   if (!denyList) return { kind: 'none' };
   const key = input.approvalKey ?? '';
+  if (key.startsWith(GITPUSH_KEY)) {
+    const pushKeys = key
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part.startsWith(GITPUSH_KEY));
+    if (pushKeys.length === 0) {
+      return {
+        kind: 'unkeyable',
+        reason:
+          'the deny list called this push dangerous but named no remote ref, ' +
+          'so it always asks the owner.',
+      };
+    }
+    return { kind: 'require', requirements: pushKeys.map((pushKey) => ({ key: pushKey })) };
+  }
   const targets = input.approvalTargets ?? [];
   if (!key.startsWith(RDELETE_KEY) || targets.length === 0) {
     return {
@@ -187,7 +207,7 @@ function denyListRule(input: ApprovalKeyInput, denyList: boolean): RuleOutcome {
         'so it always asks the owner.',
     };
   }
-  return { kind: 'require', requirement: { key, targets } };
+  return { kind: 'require', requirements: [{ key, targets }] };
 }
 
 /** 3. A card the untrusted flag raised, and nothing else did: the way out is the key. */
@@ -204,10 +224,10 @@ function taintRule(input: ApprovalKeyInput, denyList: boolean): RuleOutcome {
           'so there is no single program to allow.',
       };
     }
-    return { kind: 'require', requirement: { key } };
+    return { kind: 'require', requirements: [{ key }] };
   }
   if (input.reachesOut === 'cross_chat') {
-    return { kind: 'require', requirement: { key: 'cross_chat' } };
+    return { kind: 'require', requirements: [{ key: 'cross_chat' }] };
   }
   if (input.reachesOut === 'delegation') {
     const target = input.delegateTarget;
@@ -219,7 +239,7 @@ function taintRule(input: ApprovalKeyInput, denyList: boolean): RuleOutcome {
           'is no target to allow.',
       };
     }
-    return { kind: 'require', requirement: { key: `${DELEGATE_KEY}${target}` } };
+    return { kind: 'require', requirements: [{ key: `${DELEGATE_KEY}${target}` }] };
   }
   return {
     kind: 'unkeyable',
@@ -239,16 +259,18 @@ function toolGateRule(input: ApprovalKeyInput, denyList: boolean): RuleOutcome {
   if (key !== undefined && key.length > 0) {
     return {
       kind: 'require',
-      requirement: {
-        key,
-        ...(input.approvalTargets && input.approvalTargets.length > 0
-          ? { targets: input.approvalTargets }
-          : {}),
-      },
+      requirements: [
+        {
+          key,
+          ...(input.approvalTargets && input.approvalTargets.length > 0
+            ? { targets: input.approvalTargets }
+            : {}),
+        },
+      ],
     };
   }
   if (!input.dangerous && input.approvalGateKind === undefined) {
-    return { kind: 'require', requirement: { key: `${TOOL_KEY}${input.toolName}` } };
+    return { kind: 'require', requirements: [{ key: `${TOOL_KEY}${input.toolName}` }] };
   }
   return {
     kind: 'unkeyable',
@@ -278,7 +300,7 @@ function outsideWorkspaceRule(input: ApprovalKeyInput, ctx: ApprovalKeyContext):
         'a chat rule could name.',
     };
   }
-  return { kind: 'require', requirement: { key: `${WRITE_KEY}${root}`, targets: paths } };
+  return { kind: 'require', requirements: [{ key: `${WRITE_KEY}${root}`, targets: paths }] };
 }
 
 /**
@@ -313,7 +335,7 @@ export function approvalKeysFor(
     outsideWorkspaceRule(input, ctx),
   ]) {
     if (outcome.kind === 'unkeyable') return unkeyable(outcome.reason);
-    if (outcome.kind === 'require') requirements.push(outcome.requirement);
+    if (outcome.kind === 'require') requirements.push(...outcome.requirements);
   }
 
   if (requirements.length === 0) {

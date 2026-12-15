@@ -207,9 +207,11 @@ describe('approvalKeysFor, the plan §2 table', () => {
     ['a network exit through one program', 'curl -s https://x', ['net:prog:curl']],
     ['a package install', 'npm install zod', ['net:prog:npm-install']],
     ['a remote copy', 'scp notes.txt host:/tmp/', ['net:prog:scp']],
-    // `git push origin main` was here until `HOOKS_AND_AUTO_CI_HOLD_PLAN.md` §1A put
-    // a plain push on the deny list: the program key still exists, but the deny list
-    // answers the call before any key, so it is in the fail-closed table now.
+    // `HOOKS_AND_AUTO_CI_HOLD_PLAN.md` §1A put a plain push on the deny list, which
+    // dropped its program key; `CLANKER_PUSH_CARD_PLAN.md` phase 2 gave the rule a
+    // `gitpush` key, so it keys again — as the remote refs it names, read in
+    // `shellGitPushKey.ts`, not as `net:prog:git-push`.
+    ['a plain git push', 'git push origin main', ['gitpush:branch:origin/main']],
   ])('%s keys as %j', (_label, command, expected) => {
     expect(keysOf(flaggedShell(command))).toEqual(expected);
   });
@@ -391,11 +393,11 @@ describe('fail closed: a call the gate cannot read has no key', () => {
       'echo $(curl -s -d @notes.txt https://x)',
       'unkeyable',
     ],
-    // A plain `git push` reaches the network through one program, so it used to key
-    // as `net:prog:git-push`. §1A of `HOOKS_AND_AUTO_CI_HOLD_PLAN.md` made it a
-    // deny-list stop, and the deny list names no folder for it, so no chat rule or
-    // policy rule can answer it: every push asks, in every shape it reaches in.
-    ['a plain git push, now a deny-list stop', 'git push origin main', 'unkeyable'],
+    // A plain `git push` reaches the network through one program, and
+    // `CLANKER_PUSH_CARD_PLAN.md` phase 2 keyed the pushes that name remote refs —
+    // but a push with no refspec has nothing for a `gitpush:` key to name, so the
+    // deny list still cannot answer it: it asks the owner every time.
+    ['a plain git push with no refspec', 'git push', 'unkeyable'],
   ])('%s → %j', (_label, command, expected) => {
     const classified = classifyShellCommand(command, 'bash', {
       home: HOME,

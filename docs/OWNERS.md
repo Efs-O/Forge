@@ -798,6 +798,7 @@ overlaps with an existing owner, extend the owner instead.
 | Power tools (sleep, wake timer, WoL info)  | `src/tools/powerTools.ts`             |
 | Denylist (dangerous command filter)        | `src/tools/DenyList.ts`               |
 | The recursive-delete approval key: which folder an owner may allow once for an `rdelete:` rule | `src/tools/shellRdeleteKey.ts` |
+| The plain-push approval key: which remote refs an owner may allow once for a `gitpush:` rule | `src/tools/shellGitPushKey.ts` |
 | Shell deletes refused outright: a `.git` delete/move, and a recursive delete of `.`/a root/a home/a wildcard | `src/tools/shellCatastrophicRules.ts` |
 | Shell command-string extraction and control statement normalization | `src/tools/shellCommandStrings.ts` |
 | User confirmation request + response flow  | `src/sidebar/approval/ToolApprovalService.ts`  |

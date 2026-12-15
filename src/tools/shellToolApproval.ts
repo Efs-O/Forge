@@ -116,7 +116,9 @@ function readOnlyApproval(
  *    redirect survives only when every target sits inside the workspace or
  *    `extra_file_roots`, which is exactly the set `delete_file` accepts. Anything
  *    else — an unresolvable target, a path under `~/.cache` — keeps the owner
- *    card rather than dead-ending on `delete_file`'s refusal.
+ *    card rather than dead-ending on `delete_file`'s refusal. This check stays
+ *    `rdelete`-only: a `keyKind: 'gitpush'` rule names remote refs, not workspace
+ *    targets, so there is nothing here for containment to arbitrate.
  */
 async function deleteGateFields(
   rule: ShellTokenRule | undefined,

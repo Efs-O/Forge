@@ -94,4 +94,22 @@ describe('commonFolderOf', () => {
     expect(both.approvalKey).toBe('rdelete:n:/proj/out');
     expect(both.approvalTargets).toEqual(['n:/proj/out/release1', 'n:/proj/out/release2']);
   });
+
+  it('voids the delete key when another statement is also a deny-list stop', () => {
+    // Fix round 1, finding 1 (the pre-existing rdelete twin of the push case): a
+    // stored rule for the key answers the WHOLE line, so the key may exist only
+    // when the delete is the one statement in the command that matched a
+    // deny-list rule. A reset beside it, or a dangerous rule folded out of
+    // `$(…)`, voids the key; a benign sibling does not.
+    const check = { cwd: 'N:/proj', platform: 'win32' as const, home: 'C:/Users/tester' };
+    for (const command of [
+      'rm -rf build && git reset --hard HEAD~1',
+      'rm -rf build && echo $(rm -rf cache)',
+    ]) {
+      expect(classifyShellCommand(command, 'bash', check).approvalKey, command).toBeUndefined();
+    }
+    expect(classifyShellCommand('rm -rf build && npm test', 'bash', check).approvalKey).toBe(
+      'rdelete:n:/proj',
+    );
+  });
 });

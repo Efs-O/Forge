@@ -19,6 +19,7 @@ import type { ToolApprovalMetadata } from '../../tools/toolContract';
 import type { ToolApprovalAutoApprovedEvent } from './toolApprovalEvents';
 import type { UntrustedExitVerdict, ExitKind } from './untrustedExitPolicy';
 import {
+  GITPUSH_TAG_KEY,
   approvalKeysFor,
   approvalKeysText,
   delegateTargetFor,
@@ -244,10 +245,16 @@ function decideChatRuleCall(
   }
   const offered = keys.requirements.map((requirement) => requirement.key);
   const offer = { keys: offered, label: describeApprovalKeys(offered) };
+  // "Always in this project" is a standing rule, and a `v*` tag push runs
+  // `.github/workflows/publish.yml` and publishes a release, so a tag key never
+  // becomes one (owner decision 2026-12-15: tag pushes stay "Allow for this
+  // chat" only). A card mixing branch and tag keys offers chat only; every other key
+  // keeps the standing-rule offer.
+  const standingEligible = !offered.some((key) => key.startsWith(GITPUSH_TAG_KEY));
   return {
     kind: 'offer',
     offer,
-    ...(options.workspaceRoot && options.configPath && options.writeAlways
+    ...(options.workspaceRoot && options.configPath && options.writeAlways && standingEligible
       ? { alwaysInProject: offer }
       : {}),
   };

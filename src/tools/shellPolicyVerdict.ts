@@ -11,6 +11,7 @@
  */
 import * as os from 'os';
 import { type ShellTokenRule } from './DenyList';
+import { gitPushKeysFor } from './shellGitPushKey';
 import { rdeleteTargetsFor } from './shellRdeleteKey';
 import { argumentLooksComputed, secretDeclineHint } from './secretPaths';
 import { secretReadInStatements } from './shellSecretReads';
@@ -68,9 +69,11 @@ function rdeleteKeyFor(
 
 /** The per-statement scan: the strongest classification the deny list and the
  *  read-only rules give the top-level statements, the network programs they name,
- *  and the `rdelete:` key, which only exists when exactly one statement matched an
- *  `rdelete` rule — two of them means the folder this could name covers only one of
- *  the two cards' worth of targets. */
+ *  and the keyed rules' keys. A key names everything the card would gate, so it
+ *  exists only when the keyed statement is the ONE statement in the whole command
+ *  that matched a dangerous deny-list rule (`denyListStops === 1`): a second stop
+ *  — another delete, another push, a `git reset --hard` — means a stored rule for
+ *  this key would answer stops the key never named. */
 export function scanStatements(input: {
   statements: ParsedStatements;
   shell: ShellKind;
@@ -88,16 +91,21 @@ export function scanStatements(input: {
   strongest: ShellClassification;
   networkSeen: boolean;
   networkPrograms: Set<string>;
-  rdeleteStatements: number;
+  denyListStops: number;
   rdeleteKey: { key: string; targets: readonly string[] } | undefined;
+  gitpushKey: { key: string } | undefined;
 } {
   let { strongest } = input;
   let networkSeen = false;
   /** Every distinct network-reaching program this command names. More than one means
    *  no key, so the set stays small and the answer is a name or nothing. */
   const networkPrograms = new Set<string>();
-  let rdeleteStatements = 0;
+  /** How many top-level statements matched a deny-list rule. One shared counter
+   *  serves every `keyKind`: a key exists only when this is 1, so the keyed
+   *  statement is the whole of what the card would gate. */
+  let denyListStops = 0;
   let rdeleteKey: { key: string; targets: readonly string[] } | undefined;
+  let gitpushKey: { key: string } | undefined;
   for (const statement of input.statements) {
     const networkProgram = statementNetworkProgram(statement);
     if (networkProgram !== undefined) {
@@ -105,10 +113,16 @@ export function scanStatements(input: {
       networkPrograms.add(networkProgram);
     }
     const rule = input.rules.find((candidate) => candidate.match(statement));
-    if (rule?.keyKind === 'rdelete') {
-      rdeleteStatements += 1;
-      if (rdeleteStatements === 1) {
+    if (rule?.gateKind === 'denyList') {
+      const firstStop = denyListStops === 0;
+      denyListStops += 1;
+      if (firstStop && rule.keyKind === 'rdelete') {
         rdeleteKey = rdeleteKeyFor(statement, input.check, input.folderContext);
+      } else if (firstStop && rule.keyKind === 'gitpush') {
+        // One key per refspec, joined the way `approvalKeysText` joins them: the
+        // card asks for all of them, and every one must be covered by a rule.
+        const keys = gitPushKeysFor(statement);
+        if (keys !== undefined && keys.length > 0) gitpushKey = { key: keys.join(',') };
       }
     }
     const current: ShellClassification = rule
@@ -125,7 +139,14 @@ export function scanStatements(input: {
     if (precedence(current.classification) > precedence(strongest.classification))
       strongest = current;
   }
-  return { strongest, networkSeen, networkPrograms, rdeleteStatements, rdeleteKey };
+  return {
+    strongest,
+    networkSeen,
+    networkPrograms,
+    denyListStops,
+    rdeleteKey,
+    gitpushKey,
+  };
 }
 
 /** The two secret questions asked of one command, and the answers are not the same:

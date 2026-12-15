@@ -34,6 +34,7 @@ const APPROVAL_KEY_PREFIXES = [
   'tool:',
   'rdelete:',
   'job-delete:',
+  'gitpush:',
 ] as const;
 
 export const NET_KEY = 'net:';
@@ -45,6 +46,12 @@ export const SECRET_KEY = 'secret:';
 export const TOOL_KEY = 'tool:';
 export const RDELETE_KEY = 'rdelete:';
 export const JOB_DELETE_KEY = 'job-delete:';
+/** A plain push's key, one per remote ref it names: `branch:` or `tag:` then
+ *  `<remote>/<ref>`. Built in `shellGitPushKey.ts`; the gate joins several of them
+ *  with `,` into one `approvalKey`, and each part is validated on its own. */
+export const GITPUSH_KEY = 'gitpush:';
+export const GITPUSH_BRANCH_KEY = 'gitpush:branch:';
+export const GITPUSH_TAG_KEY = 'gitpush:tag:';
 
 /** `.forge` is Forge's own folder name; `~/.forge/` is the owner's folder, and a
  *  rule that reaches into it would let a chat approve a change to the guards the
@@ -336,6 +343,18 @@ function folderRuleProblem(
   return deleteFolderProblem(value, folder, ctx);
 }
 
+/** `gitpush:` names one remote ref: `branch:<remote>/<ref>` or `tag:<remote>/<ref>`.
+ *  The remote may be a URL, so only a missing kind or a name without a separator is
+ *  refused here; `shellGitPushKey.ts` is what builds these keys. */
+function gitPushRuleProblem(rest: string): string | undefined {
+  if (!/^(branch|tag):\S*\/\S+$/u.test(rest)) {
+    return rest.length === 0
+      ? 'a gitpush: rule names no remote ref'
+      : `a gitpush: rule must be branch:<remote>/<ref> or tag:<remote>/<ref>, not ${rest}`;
+  }
+  return undefined;
+}
+
 /** Validate a chat-held key and return the refusal reason, if any.
  * Refuse drive/profile roots, Windows system/app folders, workspace root, Forge state, and owner-only roots.
  * `rdelete:` also refuses ancestors of protected folders; `write:` and `secret:` use the same walls.
@@ -374,6 +393,8 @@ export function validateRuleKey(key: string, ctx: ApprovalKeyContext): string | 
         'a job-delete: rule names no job',
         `a job-delete: rule must name a job id, not ${rest}`,
       );
+    case GITPUSH_KEY:
+      return gitPushRuleProblem(rest);
     case WRITE_KEY:
     case SECRET_KEY:
     case RDELETE_KEY:

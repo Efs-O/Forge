@@ -361,15 +361,21 @@ function classifyShellCommandAtDepth(
   });
   strongest = rewrites.strongest;
   /** The key this call's own gate knows, if it knows one: the folder a readable
-   *  recursive delete is inside, or the one file the secret gate located. The deny
-   *  list's other dangerous rules, and any gate that names neither, get nothing and
-   *  ask the owner every time. */
+   *  recursive delete is inside, the remote refs one plain push would send, or the
+   *  one file the secret gate located. A deny-list key names everything the card
+   *  would gate, so it exists only when the keyed statement is the ONE deny-list
+   *  stop in the whole command (`scan.denyListStops === 1`) and nothing dangerous
+   *  hides in a nested block. Any other gate, and every stop the key does not
+   *  name, get nothing and ask the owner every time. */
+  const denyListKeyClean = scan.denyListStops === 1 && nestedFold.strongest.rule === undefined;
   const gateKey: { key: string; targets?: readonly string[] } | undefined =
-    strongest.rule?.keyKind === 'rdelete' && scan.rdeleteStatements === 1 && scan.rdeleteKey
+    denyListKeyClean && strongest.rule?.keyKind === 'rdelete' && scan.rdeleteKey
       ? scan.rdeleteKey
-      : rewrites.secretApprovalFile !== undefined
-        ? { key: `secret:${rewrites.secretApprovalFile}` }
-        : undefined;
+      : denyListKeyClean && strongest.rule?.keyKind === 'gitpush' && scan.gitpushKey
+        ? scan.gitpushKey
+        : rewrites.secretApprovalFile !== undefined
+          ? { key: `secret:${rewrites.secretApprovalFile}` }
+          : undefined;
   return assembleClassification({
     strongest,
     elevationSeen: nestedFold.elevationSeen,

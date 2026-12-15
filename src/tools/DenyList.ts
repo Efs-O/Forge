@@ -40,21 +40,26 @@ export interface ShellTokenRule {
    */
   clankerRedirect?: boolean;
   /** In a Clanker chat this deny-list stop is answered on the spot with a refusal
-   *  naming this rule and `alternative`, and no card is raised — the shape of
-   *  `clankerRedirect`, for the stops whose alternative is a PERSON's action rather
-   *  than a tool the agent can call. `git push` is the case: its answer is a click,
-   *  so the rule is `dangerous`, but a lane has nobody at its card, and a card there
-   *  is the hang `UnattendedDenyListRefusal.test.ts` exists to prevent. The refusal
-   *  tells the lane to report the result and that its supervisor pushes; an attended
-   *  chat with Clanker off still gets the card. Kept apart from `clankerRedirect`
-   *  because that refusal promises the file was snapshotted and Undo can bring it
-   *  back — true of a redirected delete, false of a push that never happened.
+   *  naming this rule and `alternative`, and no card is raised — but only when no
+   *  card timeout is configured (`permissions.approval_timeout_minutes`): with one,
+   *  the owner can answer the card the call then reaches, so the refusal stands
+   *  down and the push card is the owner's. The shape of `clankerRedirect`, for the
+   *  stops whose alternative is a PERSON's action rather than a tool the agent can
+   *  call. `git push` is the case: its answer is a click, so the rule is
+   *  `dangerous`, but a lane has nobody at its card when no timeout leaves one
+   *  waiting forever, and that card is the hang `UnattendedDenyListRefusal.test.ts`
+   *  exists to prevent. The refusal tells the lane to report the result and that
+   *  its supervisor pushes; an attended chat with Clanker off still gets the card.
+   *  Kept apart from `clankerRedirect` because that refusal promises the file was
+   *  snapshotted and Undo can bring it back — true of a redirected delete, false of
+   *  a push that never happened.
    */
   clankerRefuse?: boolean;
   /** Approval-key category for a rule; explicit metadata prevents wording changes
    *  from silently changing which actions an approval covers. The targets behind an
-   *  `rdelete:` key are read out of the command in `shellRdeleteKey.ts`. */
-  keyKind?: 'rdelete';
+   *  `rdelete:` key are read out of the command in `shellRdeleteKey.ts`, and the
+   *  remote refs behind a `gitpush:` key in `shellGitPushKey.ts`. */
+  keyKind?: 'rdelete' | 'gitpush';
   /** The whole refusal this rule throws, word for word, instead of the
    *  `"<description> (deny list) — <alternative>"` sentence `shellTool.ts` composes
    *  for every other rule. Set only where the sentence is quoted elsewhere — the
@@ -159,10 +164,10 @@ function isDestructiveGitCheckout(tokens: readonly string[]): boolean {
 }
 
 /** The tokens after `git push`, or undefined when this statement is not a push.
- *  Both push rules read through this so they cannot disagree about what a push is:
- *  the classifier takes the FIRST match, so a plain-push rule that also matched
- *  `--force` would quietly swallow force's card. */
-function gitPushArgs(tokens: readonly string[]): readonly string[] | undefined {
+ *  Both push rules read through this, and so does `shellGitPushKey.ts`, so they
+ *  cannot disagree about what a push is: the classifier takes the FIRST match, so
+ *  a plain-push rule that also matched `--force` would quietly swallow force's card. */
+export function gitPushArgs(tokens: readonly string[]): readonly string[] | undefined {
   const index = commandIndexes(tokens, ['git'])[0];
   if (index === undefined || tokens[index + 1]?.toLowerCase() !== 'push') return undefined;
   return tokens.slice(index + 2);
@@ -185,8 +190,10 @@ function isDestructiveGitPush(tokens: readonly string[]): boolean {
 /** A `git push` with nothing force-like in it. Every plain push now costs the owner
  *  one click: pushing is the one command that takes work this chat did out to a
  *  branch other people read, and the repo rule is that a push needs the owner's own
- *  words, so the gate is code rather than a prompt a lane can talk itself past. */
-function isPlainGitPush(tokens: readonly string[]): boolean {
+ *  words, so the gate is code rather than a prompt a lane can talk itself past.
+ *  Exported for `shellGitPushKey.ts`, the same predicate the `keyKind: 'gitpush'`
+ *  rule matches, so what gets gated and what a key may cover cannot disagree. */
+export function isPlainGitPush(tokens: readonly string[]): boolean {
   return gitPushArgs(tokens) !== undefined && !isDestructiveGitPush(tokens);
 }
 
@@ -385,11 +392,14 @@ function destructiveHistoryRules(): ShellTokenRule[] {
     ),
     {
       // Plain `git push` goes on the deny list rather than getting a `net:prog:git-push`
-      // exemption, because a deny-list gate is never answered by Clanker, nor by a
-      // stored policy or chat rule, and it reads the compound and nested forms
-      // (`git fetch && git push`, `bash -c "git push"`) that carry no `net:prog:` key
-      // at all. Placed after the force rule, and matching only non-force pushes, so
-      // the first-match order cannot turn force's card into this one.
+      // exemption, because it reads the compound and nested forms (`git fetch && git
+      // push`, `bash -c "git push"`) that carry no `net:prog:` key at all. Placed
+      // after the force rule, and matching only non-force pushes, so the first-match
+      // order cannot turn force's card into this one. Its `gitpush` key (read in
+      // `shellGitPushKey.ts`) lets a stored chat rule or project policy answer the
+      // exact remote refs the push names, in any attended chat; a Clanker chat with
+      // no card timeout refuses on the spot (`clankerRefuse`) instead of waiting on
+      // a card nobody answers.
       // What it cannot see, and nothing here can: a push behind an alias
       // (`git -c alias.p=push p`) or inside a script (`npm run release`,
       // `sh push.sh`). Those are the owner's to gate in their own scripts.
@@ -399,6 +409,7 @@ function destructiveHistoryRules(): ShellTokenRule[] {
           'never pushes for itself, its supervisor pushes. To show what would go: ' +
           'git log --oneline @{u}..HEAD.',
         isPlainGitPush,
+        'gitpush',
       ),
       clankerRefuse: true,
     },
