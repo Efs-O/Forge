@@ -423,6 +423,45 @@ function applyLayout(layout) {
   if (lastMetrics) render(lastMetrics);
 }
 
+// Forge (F4, 2026-12-15): the header names the model and port the panel is showing,
+// and a picker lists every loaded Strata model plus "Follow active". The host sends a
+// `monitorModels` message (every loaded Strata entry, the current pick, and what is
+// shown); a pick goes back as `pick` (a model name, or null for "Follow active"). The
+// controls are built here so the panel's markup file stays as it shipped.
+const modelShown = document.createElement("span");
+modelShown.id = "model-shown";
+modelShown.className = "muted";
+modelShown.style.marginLeft = "10px";
+modelShown.hidden = true;
+const modelPicker = document.createElement("select");
+modelPicker.id = "model-picker";
+modelPicker.setAttribute("aria-label", "Model to show");
+modelPicker.hidden = true;
+document.querySelector(".st-header")?.append(modelShown, modelPicker);
+modelPicker.addEventListener("change", () => {
+  vscode.postMessage({type: "pick", model: modelPicker.value === "" ? null : modelPicker.value});
+});
+const modelLabel = (entry) => `${entry.displayName}${entry.port == null ? "" : ` :${entry.port}`}`;
+function renderModels(data) {
+  const shown = data && data.shown;
+  modelShown.hidden = !shown;
+  if (shown) modelShown.textContent = modelLabel(shown) + (shown.ready ? "" : " — not ready");
+  const models = Array.isArray(data && data.models) ? data.models : [];
+  modelPicker.hidden = models.length === 0;
+  modelPicker.replaceChildren();
+  const follow = document.createElement("option");
+  follow.value = "";
+  follow.textContent = "Follow active";
+  modelPicker.appendChild(follow);
+  for (const model of models) {
+    const option = document.createElement("option");
+    option.value = model.name;
+    option.textContent = modelLabel(model) + (model.ready ? "" : " — not ready");
+    modelPicker.appendChild(option);
+  }
+  modelPicker.value = typeof (data && data.picked) === "string" ? data.picked : "";
+}
+
 function gpuMetricData(hw, h, selector) {
   const cards = selector.cards;
   const selected = cards.length > 1 && gpuSelection !== "all"
@@ -508,6 +547,8 @@ window.addEventListener("message", (event) => {
     render(lastMetrics);
   } else if (data.type === "monitorLayout") {
     applyLayout(data.layout);   // Forge (F3)
+  } else if (data.type === "monitorModels") {
+    renderModels(data);         // Forge (F4)
   }
 });
 // Ask the host for the first reading, as Strata's first poll() did.

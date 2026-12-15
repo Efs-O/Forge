@@ -60,6 +60,8 @@ function loadPage(): {
   };
 }
 
+const text = (id: string): string => document.getElementById(id)?.textContent ?? '';
+
 /** A minimal reading the page renders without a crash, with the fields a test sets. */
 function doc(overrides: Record<string, unknown>): MetricsDocument {
   return {
@@ -284,5 +286,43 @@ describe('F3: the layout comes from the host and goes back on every change', () 
       layout: { cardOrder: null, hiddenCards: null, gpu: null },
     });
     expect((document.querySelector('[data-card-key="temp"]') as HTMLElement).hidden).toBe(false);
+  });
+});
+
+describe('F4: the header names the shown model and a picker switches ports', () => {
+  const MODELS = {
+    type: 'monitorModels',
+    models: [
+      { name: 'strata-a', displayName: 'Qwen4 lane', port: 8093, ready: true },
+      { name: 'strata-b', displayName: 'Qwen4 3060', port: 8094, ready: false },
+    ],
+    picked: 'strata-b',
+    shown: { displayName: 'Qwen4 3060', port: 8094, ready: false },
+  };
+
+  it('names the shown model and port in the header, with — not ready when it is loading', () => {
+    const page = loadPage();
+    page.message(MODELS);
+    expect(text('model-shown')).toBe('Qwen4 3060 :8094 — not ready');
+    expect((document.getElementById('model-shown') as HTMLElement).hidden).toBe(false);
+  });
+
+  it('lists every loaded model plus Follow active, and sends the pick back', () => {
+    const page = loadPage();
+    page.message(MODELS);
+    const picker = document.getElementById('model-picker') as HTMLSelectElement;
+    expect(picker.hidden).toBe(false);
+    expect([...picker.options].map((option) => option.textContent)).toEqual([
+      'Follow active',
+      'Qwen4 lane :8093',
+      'Qwen4 3060 :8094 — not ready',
+    ]);
+    expect(picker.value).toBe('strata-b');
+    picker.value = 'strata-a';
+    picker.dispatchEvent(new Event('change'));
+    expect(page.sent.at(-1)).toEqual({ type: 'pick', model: 'strata-a' });
+    picker.value = '';
+    picker.dispatchEvent(new Event('change'));
+    expect(page.sent.at(-1)).toEqual({ type: 'pick', model: null });
   });
 });

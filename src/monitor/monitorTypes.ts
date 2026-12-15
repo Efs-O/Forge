@@ -47,6 +47,26 @@ export interface MetricsDocument {
   clear_error?: string;
   [key: string]: unknown;
 }
+/**
+ * One loaded Strata entry the Monitor's picker lists (F4, 2026-12-15): the config
+ * name (the id sent back on `pick`), the display name the header shows, its port, and
+ * whether its engine is ready.
+ */
+export interface MonitorModelEntry {
+  name: string;
+  displayName: string;
+  port: number | null;
+  ready: boolean;
+}
+
+/** What the header names: the model being shown and whether it is ready. A loaded
+ *  model that is not ready stays shown with "— not ready" after its port. */
+export interface MonitorShownInfo {
+  displayName: string;
+  port: number | null;
+  ready: boolean;
+}
+
 /** The panel layout (F3): kept in the extension's globalState across panel close and
  *  window reload, sent to the page on `ready`, written back on every change. A key
  *  set to null is cleared ("Reset layout" clears all three). */
@@ -56,14 +76,30 @@ export interface MonitorLayoutState {
   gpu: string | null;
 }
 
+/** The models/pick/shown snapshot the host posts so the header and the picker (F4)
+ *  match what is loaded, whatever pick the owner made. */
+export interface MonitorModelsSnapshot {
+  models: MonitorModelEntry[];
+  picked: string | null;
+  shown: MonitorShownInfo | null;
+}
+
 export type MonitorPanelToHost =
   | { type: 'ready' }
   | { type: 'monitorClear' }
+  /** The picker's choice (F4): a model name, or null for "Follow active". */
+  | { type: 'pick'; model: string | null }
   /** The page's layout after a drag, a hide, a GPU pick or Reset layout (F3). */
   | { type: 'monitorLayout'; layout: MonitorLayoutState };
 export type MonitorHostToPanel =
   | { type: 'monitorMetrics'; metrics: MetricsDocument }
-  | { type: 'monitorLayout'; layout: MonitorLayoutState };
+  | { type: 'monitorLayout'; layout: MonitorLayoutState }
+  | {
+      type: 'monitorModels';
+      models: MonitorModelEntry[];
+      picked: string | null;
+      shown: MonitorShownInfo | null;
+    };
 
 export function noStatsReaderMessage(model: string): string {
   return `No stats reader set for "${model}": add stats: llama or stats: strata to its engine in ~/.forge/policy.yaml.`;

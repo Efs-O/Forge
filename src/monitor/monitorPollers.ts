@@ -7,8 +7,14 @@ import { subscribeRequestCaptures } from '../sessions/requestStats';
 import type { RequestCapture } from '../sessions/requestStats';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
 import type { GpuInfo } from '../system/systemProbes';
-import type { MetricsDocument } from './monitorTypes';
+import type {
+  MetricsDocument,
+  MonitorModelEntry,
+  MonitorModelsSnapshot,
+  MonitorShownInfo,
+} from './monitorTypes';
 import { NOTHING_LOADED } from './monitorTypes';
+import { isStrataEngine } from '../llm/strataLane';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 /** How often the panel's reading is refreshed: Strata's own page asks once a second.
@@ -27,6 +33,9 @@ export interface MonitorPollerOptions {
   /** Overridable so a test never spawns `nvidia-smi` or opens a socket. */
   probeGpus?: (signal: AbortSignal) => Promise<GpuInfo[]>;
   fetchImpl?: typeof fetch;
+  /** The model the owner picked in the panel's picker (F4), or undefined for
+   *  "Follow active". Read per shown(), so an unload falls back on the next poll. */
+  getPickedModel?: (() => string | undefined) | undefined;
 }
 
 export interface MonitorPollers {
@@ -35,6 +44,9 @@ export interface MonitorPollers {
   dispose(): void;
   /** The panel's Clear button: the totals start again, then the page repaints. */
   clear(): void;
+  /** Every loaded Strata entry, the effective pick and what is shown (F4): the header
+   *  and the picker are built from this snapshot by the panel. */
+  models(): MonitorModelsSnapshot;
   diagnostics(): { timers: number; controllers: AbortController[]; capturing: boolean };
 }
 
@@ -71,9 +83,50 @@ class MonitorPollerRunner implements MonitorPollers {
     });
   }
 
-  /** The model the panel shows, or undefined when nothing loaded can be read. */
+  /** The model the panel shows, or undefined when nothing loaded can be read.
+   *  The owner's pick holds while its model is loaded — ready or not — and is
+   *  ignored once that model is unloaded (F4, 2026-12-15). */
   private shown(): ModelConfig | undefined {
-    return shownModel(this.options, this.options.getConfig());
+    const config = this.options.getConfig();
+    const picked = this.options.getPickedModel?.();
+    if (picked) {
+      const pickedModel = config.models
+        .map((model) => mergeGroupsIntoModel(config, model))
+        .find((model) => model.name === picked);
+      if (pickedModel && this.options.pool.isLoaded(picked)) return pickedModel;
+    }
+    return shownModel(this.options, config);
+  }
+
+  /** The picker's list, the effective pick and the shown model's header info (F4).
+   *  The stored pick is echoed only while its model is loaded, matching `shown()`. */
+  models(): MonitorModelsSnapshot {
+    const config = this.options.getConfig();
+    const loaded = config.models
+      .map((model) => mergeGroupsIntoModel(config, model))
+      .filter((model) => isStrataEngine(model) && this.options.pool.isLoaded(model.name));
+    const entries: MonitorModelEntry[] = loaded.map((model) => ({
+      name: model.name,
+      displayName: displayNameOf(model),
+      port: portOfUrl(model.endpoint),
+      ready: this.options.pool.isModelReady(model.name),
+    }));
+    const picked = this.options.getPickedModel?.();
+    const shown = this.shown();
+    const shownInfo: MonitorShownInfo | null = shown
+      ? {
+          displayName: displayNameOf(shown),
+          port:
+            portOfUrl(shown.endpoint) ??
+            portOfUrl(this.options.pool.modelBaseUrl(shown.name) ?? undefined),
+          ready: this.options.pool.isModelReady(shown.name),
+        }
+      : null;
+    return {
+      models: entries,
+      picked: picked && loaded.some((model) => model.name === picked) ? picked : null,
+      shown: shownInfo,
+    };
   }
 
   private async run(
@@ -222,4 +275,23 @@ export function shownModel(
     return ready.find((model) => model.name === config.active_model) ?? ready[0];
   }
   return loaded.find((model) => model.name === config.active_model) ?? loaded[0];
+}
+
+/** The name the header and the picker show: the config's `display_name` when the
+ *  owner set one, the config name otherwise (the pattern every other surface uses). */
+function displayNameOf(model: ModelConfig): string {
+  return model.display_name?.trim() || model.name;
+}
+
+/** The port of an endpoint or base URL, for the header's `:<port>` (F4). Null when
+ *  there is no address to read one from. */
+function portOfUrl(url: string | undefined): number | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.port) return Number(parsed.port);
+    return parsed.protocol === 'https:' ? 443 : 80;
+  } catch {
+    return null;
+  }
 }

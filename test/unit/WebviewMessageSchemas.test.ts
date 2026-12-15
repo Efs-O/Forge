@@ -316,7 +316,7 @@ describe('a malformed webview message is dropped with one warning line', () => {
   it('monitor drops an unknown type with the exact line', () => {
     expectOneWarning(
       parseWebviewMessage('monitor', { type: 'nope' }, monitorPanelToHostSchema),
-      "[webview] monitor dropped a malformed message (type nope): type Invalid discriminator value. Expected 'ready' | 'monitorClear'",
+      "[webview] monitor dropped a malformed message (type nope): type Invalid discriminator value. Expected 'ready' | 'monitorClear' | 'pick' | 'monitorLayout'",
     );
   });
 

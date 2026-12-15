@@ -325,7 +325,7 @@ describe('Monitor layout and pick persistence (F3/F4)', () => {
     expect(globalStore.has('monitor.gpu')).toBe(false);
   });
 
-  it('sends the stored layout back on ready', async () => {
+  it('sends the stored layout and the models list back on ready', async () => {
     const { context, options, signals, globalStore } = setup();
     stubMetricsFetch(signals);
     globalStore.set('monitor.cardOrder', ['gpu']);
@@ -334,10 +334,44 @@ describe('Monitor layout and pick persistence (F3/F4)', () => {
     MonitorPanel.createOrShow(context, options);
     state.onMessage?.({ type: 'ready' });
     await vi.waitFor(() => expect(allPostedMessages(state.panel).length).toBeGreaterThan(0));
-    expect(allPostedMessages(state.panel)).toContainEqual({
+    const messages = allPostedMessages(state.panel);
+    expect(messages).toContainEqual({
       type: 'monitorLayout',
       layout: { cardOrder: ['gpu'], hiddenCards: ['ups'], gpu: '0' },
     });
+    const models = messages.find((message) => message.type === 'monitorModels');
+    expect(models?.models).toEqual([
+      { name: 'strata-demo', displayName: 'strata-demo', port: 8091, ready: true },
+    ]);
+    expect(models?.picked).toBe(null);
+    expect(models?.shown).toEqual({ displayName: 'strata-demo', port: 8091, ready: true });
+  });
+
+  it('stores the picker pick and posts the models list carrying it (F4)', async () => {
+    const { context, options, signals, globalStore } = setup();
+    stubMetricsFetch(signals);
+    MonitorPanel.createOrShow(context, options);
+    state.onMessage?.({ type: 'ready' });
+    await vi.waitFor(() => expect(allPostedMessages(state.panel).length).toBeGreaterThan(0));
+    state.onMessage?.({ type: 'pick', model: 'strata-demo' });
+    await vi.waitFor(() => expect(globalStore.get('monitor.pickedModel')).toBe('strata-demo'));
+    await vi.waitFor(() =>
+      expect(
+        allPostedMessages(state.panel)
+          .filter((message) => message.type === 'monitorModels')
+          .at(-1)?.picked,
+      ).toBe('strata-demo'),
+    );
+    // "Follow active": the pick clears and the posted list says so.
+    state.onMessage?.({ type: 'pick', model: null });
+    await vi.waitFor(() => expect(globalStore.has('monitor.pickedModel')).toBe(false));
+    await vi.waitFor(() =>
+      expect(
+        allPostedMessages(state.panel)
+          .filter((message) => message.type === 'monitorModels')
+          .at(-1)?.picked,
+      ).toBe(null),
+    );
   });
 });
 

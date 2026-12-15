@@ -7,12 +7,14 @@ import { buildMonitorHtml } from './monitorHtml';
 import type { MonitorHostToPanel, MonitorLayoutState } from './monitorTypes';
 import { monitorPanelToHostSchema } from './monitorMessagesSchema';
 import { parseWebviewMessage } from '../util/webviewMessageBoundary';
+import { logDetachedRejection } from '../util/detachedPromise';
 
-/** The plan's globalState keys (2026-12-15-monitor-fixes-and-nan.md § F3): the
- *  layout outlives closing the panel and a window reload. */
+/** The plan's globalState keys (2026-12-15-monitor-fixes-and-nan.md § F3/F4): the
+ *  layout and the port pick outlive closing the panel and a window reload. */
 const LAYOUT_CARD_ORDER_KEY = 'monitor.cardOrder';
 const LAYOUT_HIDDEN_CARDS_KEY = 'monitor.hiddenCards';
 const LAYOUT_GPU_KEY = 'monitor.gpu';
+const PICKED_MODEL_KEY = 'monitor.pickedModel';
 
 export interface MonitorPanelOptions {
   extensionUri: vscode.Uri;
@@ -27,6 +29,9 @@ export class MonitorPanel implements vscode.Disposable {
   private readonly panel: vscode.WebviewPanel;
   private readonly pollers: MonitorPollers;
   private disposed = false;
+  /** Last posted models snapshot, so the header and picker are posted only when
+   *  something about what is loaded, picked or shown actually changed (F4). */
+  private lastModelsJson = '';
 
   private constructor(
     options: MonitorPanelOptions,
@@ -50,18 +55,27 @@ export class MonitorPanel implements vscode.Disposable {
     this.panel.webview.html = buildMonitorHtml(options.extensionUri, this.panel.webview);
     this.pollers = createMonitorPollers({
       ...options,
-      post: (metrics) => this.post({ type: 'monitorMetrics', metrics }),
+      getPickedModel: () => this.context.globalState.get<string>(PICKED_MODEL_KEY),
+      post: (metrics) => {
+        this.post({ type: 'monitorMetrics', metrics });
+        // Every reading also refreshes the header and picker (F4): only a changed
+        // snapshot is posted, so an idle panel sends nothing extra.
+        this.postModels(false);
+      },
     });
     this.panel.webview.onDidReceiveMessage((raw: unknown) => {
       const message = parseWebviewMessage('monitor', raw, monitorPanelToHostSchema);
       if (message === undefined) return;
       if (message.type === 'ready') {
-        // F3: a fresh page has none of the layout — the host hands the stored
-        // layout back on ready, then starts the pollers as before.
+        // F3/F4: a fresh page has none of this — the host hands the stored layout
+        // and the model list back on ready, then starts the pollers as before.
         this.post({ type: 'monitorLayout', layout: this.storedLayout() });
+        this.postModels(true);
         if (this.panel.visible) this.pollers.start();
       } else if (message.type === 'monitorClear') {
         this.pollers.clear();
+      } else if (message.type === 'pick') {
+        logDetachedRejection(this.setPickedModel(message.model), 'monitor: store the picker pick');
       } else if (message.type === 'monitorLayout') {
         this.storeLayout(message.layout);
       }
@@ -121,6 +135,21 @@ export class MonitorPanel implements vscode.Disposable {
     void this.context.globalState.update(LAYOUT_CARD_ORDER_KEY, layout.cardOrder ?? undefined);
     void this.context.globalState.update(LAYOUT_HIDDEN_CARDS_KEY, layout.hiddenCards ?? undefined);
     void this.context.globalState.update(LAYOUT_GPU_KEY, layout.gpu ?? undefined);
+  }
+
+  /** The picker's choice (F4): stored, and posted back so the header follows it. */
+  private async setPickedModel(model: string | null): Promise<void> {
+    await this.context.globalState.update(PICKED_MODEL_KEY, model ?? undefined);
+    this.postModels(true);
+  }
+
+  /** Post the models snapshot when it changed (F4); `force` posts regardless. */
+  private postModels(force: boolean): void {
+    const snapshot = this.pollers.models();
+    const json = JSON.stringify(snapshot);
+    if (!force && json === this.lastModelsJson) return;
+    this.lastModelsJson = json;
+    this.post({ type: 'monitorModels', ...snapshot });
   }
 
   dispose(): void {

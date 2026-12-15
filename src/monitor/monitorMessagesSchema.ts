@@ -13,6 +13,7 @@ import type { MonitorPanelToHost } from './monitorTypes';
 export const monitorPanelToHostSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ready') }),
   z.object({ type: z.literal('monitorClear') }),
+  z.object({ type: z.literal('pick'), model: z.string().nullable() }),
   z.object({
     type: z.literal('monitorLayout'),
     layout: z.object({
