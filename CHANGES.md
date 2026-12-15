@@ -1,6 +1,15 @@
 # Forge — Recent Changes
 
-## Unreleased
+## 0.17.278
+
+**Added.** Voice input in the desktop sidebar — the Telegram mic now works in the chat
+composer too. Hold (or tap) the new mic button beside Send to record through ffmpeg and
+transcribe with the shared whisper server, falling back to whisper-cli when another window
+holds the port; the transcript appends to that conversation's draft, or submits straight
+away with `voice.input.auto_send` at three or more words. `voice.input.device` picks the
+microphone, `voice.input.mode` chooses hold or tap (default hold), and
+`forge.toggleDictation` drives it from a keybinding in tap mode. Windows only in v1 — the
+button hides itself on macOS/Linux and whenever no voice backend can run.
 
 **Changed.** The tool-schema gate now measures what a chat actually pays, in one change
 with two parts: the single 78,000-char ceiling over the maximal registry is split into a
@@ -19,6 +28,10 @@ now counts only the local models and the managed servers that share one of its e
 `gpus`, the same rule a chat request already follows; it waits for turn holds on those
 servers alone (a sibling entry on its own port included), and leaves the freeing to its
 first request instead of stopping every server.
+
+**Fixed.** CLI target IDs stay stable across a window reload, so a chat handed a target id
+still resolves it after the window restarts; and a target id that cannot be rediscovered
+now surfaces the discovery failure instead of failing with a bare "unknown or expired".
 
 ## 0.17.277
 
