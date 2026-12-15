@@ -458,10 +458,11 @@ describe('send_file', () => {
     const shot = await screenshotPath('conv-a', 'shot.png');
     const { tool } = makeTool(vi.fn(async () => ({ kind: 'queued' as const, chats: 0 })));
     const result = await tool.handler({ path: shot }, context('conv-a'));
-    // Absolute, drive letter and all, naming the screenshot folder — not the
-    // `../../../…` a relative form would have produced.
+    // Absolute — a drive letter on Windows, a root slash on Linux/macOS —
+    // naming the screenshot folder, not the `../../../…` a relative form
+    // would have produced.
     expect(result).toMatch(
-      /It is still on disk at [A-Z]:\\.+screenshots\\conv-a\\shot\.png — give the user that path/u,
+      /It is still on disk at (?:[A-Z]:\\|\/).+screenshots[\\/]conv-a[\\/]shot\.png — give the user that path/u,
     );
   });
 

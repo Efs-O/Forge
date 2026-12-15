@@ -103,6 +103,23 @@ function startMs(pid) {
       const ms = Number(out.trim());
       return Number.isFinite(ms) && ms > 0 ? ms : undefined;
     }
+    if (process.platform === 'darwin') {
+      // `ps` prints the start time in the ctime form ("Tue Dec 15 10:20:30 2026"),
+      // which `new Date` parses back to the local epoch; an unreadable pid or an
+      // unparseable string gives undefined, and undefined keeps the lock held.
+      const out = execFileSync(
+        'ps',
+        ['-p', String(pid), '-o', 'lstart='],
+        {
+          encoding: 'utf8',
+          timeout: 5_000,
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
+      );
+      const ms = new Date(out.trim()).getTime();
+      return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+    }
     if (process.platform !== 'linux') return undefined;
     const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
     const close = stat.lastIndexOf(')');

@@ -9,7 +9,7 @@ import { RENDERED_IMAGE_PREFIX } from './toolResultView';
 import { displayPath } from './displayPath';
 import { noRemoteChatDeliveryText } from './noRemoteChatText';
 import type { UserNotificationService } from '../sidebar/UserNotificationService';
-import { resolveRealWorkspacePath } from '../util/WorkspacePaths';
+import { defaultWorkspaceRoot, resolveRealWorkspacePath } from '../util/WorkspacePaths';
 import { pngDimensions } from './browser/BrowserSessionManager';
 import {
   MAX_VIEWPORT_PX,
@@ -349,8 +349,25 @@ async function prepareRenderInput(
   const wanted = await resolveRealWorkspacePath(target, undefined, { allowMissing: true });
   // A caller-supplied absolute `output` is shown workspace-relative, the way every other
   // media tool shows its file; the default case keeps printing the configured folder name.
-  const shownDir = requested === undefined ? outputPosixDir : displayPath(path.dirname(wanted));
+  // `wanted` is a REAL path (symlinks expanded), so the root must be real too: a lexical
+  // root made a macOS tmpdir path under /var print as `../../…/private/var/…`.
+  const shownDir =
+    requested === undefined
+      ? outputPosixDir
+      : displayPath(path.dirname(wanted), await realDisplayRoot());
   return { html, width, height, fullPage, outputPosixDir: shownDir, wanted, base };
+}
+
+/** The workspace root with symlinks resolved, so `displayPath` compares like with
+ *  like; the lexical root when it cannot be read or is not set. */
+async function realDisplayRoot(): Promise<string | undefined> {
+  const root = defaultWorkspaceRoot();
+  if (root === undefined) return root;
+  try {
+    return await fs.realpath(root);
+  } catch {
+    return root;
+  }
 }
 
 function formatRenderResult(
