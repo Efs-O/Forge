@@ -132,12 +132,14 @@ describe('ElapsedTimeNote check-in (set by the model)', () => {
     expect(await h.drain()).toEqual({ messages: [] });
   });
 
-  it('a check-in overrides the fallback: nothing at 30, the note at 60', async () => {
+  it('the fallback is a backstop: it fires at 30 with a pending check-in, which still fires at 60', async () => {
     const h = harness(after30);
     h.note.taskStarted('c1');
     h.note.setCheckin('c1', 60, 'testing');
     h.advance(30);
-    expect(await h.drain()).toEqual({ messages: [] });
+    const backstop = await h.text();
+    expect(backstop).toContain('running for 30 minutes');
+    expect(backstop).not.toContain('Check-in:');
     h.advance(60);
     const text = await h.text();
     expect(text).toContain('Check-in: 60 minutes ago');
@@ -151,55 +153,104 @@ describe('ElapsedTimeNote check-in (set by the model)', () => {
     h.advance(20);
     expect((await h.drain()).messages).toHaveLength(1);
     h.note.setCheckin('c1', 15, 'done');
+    // The fallback backstop fires at its own 30 even while a check-in runs.
     h.advance(30);
-    expect(await h.drain()).toEqual({ messages: [] });
+    expect(await h.text()).toContain('running for 30 minutes');
     h.advance(35);
     const text = await h.text();
     expect(text).toContain('Check-in: 15 minutes ago');
     expect(text).toContain('finished');
   });
 
-  it('re-arming before it fires replaces the timer', async () => {
-    const h = harness(after30);
+  it('a re-set with no edit does not push a pending check-in later (criterion 1)', async () => {
+    // after=240 keeps the fallback out of the window: only the check-in can fire.
+    const h = harness(() => 240);
     h.note.taskStarted('c1');
-    h.note.setCheckin('c1', 20, 'writing');
-    h.advance(10);
-    h.note.setCheckin('c1', 40, 'testing');
-    h.advance(20);
-    expect(await h.drain()).toEqual({ messages: [] });
-    h.advance(50);
+    const first = h.note.setCheckin('c1', 25, 'writing');
+    expect(first.dueAt).toBe(25 * MINUTE);
+    h.advance(23);
+    const second = h.note.setCheckin('c1', 25, 'writing');
+    // The earlier due stands; the tool is told so it can say it.
+    expect(second.dueAt).toBe(25 * MINUTE);
+    expect(second.previousDueAt).toBe(25 * MINUTE);
+    h.advance(25);
     const text = await h.text();
-    expect(text).toContain('Check-in: 40 minutes ago');
+    expect(text).toContain('Check-in: 25 minutes ago');
   });
 
-  it('a compaction after the note restarts the same check-in clock', async () => {
-    const h = harness(after30);
+  it('a mutation since the set lets the re-slide replace the timer (criterion 1)', async () => {
+    const h = harness(() => 240);
+    h.note.taskStarted('c1');
+    h.note.setCheckin('c1', 25, 'writing');
+    h.advance(20);
+    h.note.noteMutation('c1');
+    h.advance(23);
+    const second = h.note.setCheckin('c1', 25, 'writing');
+    // Replaced as always: due at 23 + 25 = 48, no earlier due kept.
+    expect(second.dueAt).toBe(48 * MINUTE);
+    expect(second.previousDueAt).toBeUndefined();
+    h.advance(25);
+    expect(await h.drain()).toEqual({ messages: [] });
+    h.advance(48);
+    const text = await h.text();
+    expect(text).toContain('Check-in: 25 minutes ago');
+  });
+
+  it('a slide adopts the new stage but keeps the original set time', async () => {
+    const h = harness(() => 240);
+    h.note.taskStarted('c1');
+    h.note.setCheckin('c1', 25, 'writing');
+    h.advance(10);
+    h.note.setCheckin('c1', 25, 'testing');
+    h.advance(25);
+    const text = await h.text();
+    // `setAt` stays at 0, so the note still says 25 minutes ago — with the stage
+    // the model last named.
+    expect(text).toContain('Check-in: 25 minutes ago');
+    expect(text).toContain('running tests');
+  });
+
+  it('a re-set that moves the due earlier replaces the timer, no sentence', async () => {
+    const h = harness(() => 240);
+    h.note.taskStarted('c1');
+    h.note.setCheckin('c1', 60, 'writing');
+    h.advance(10);
+    const second = h.note.setCheckin('c1', 20, 'testing');
+    expect(second.dueAt).toBe(30 * MINUTE);
+    expect(second.previousDueAt).toBeUndefined();
+    h.advance(30);
+    const text = await h.text();
+    expect(text).toContain('Check-in: 20 minutes ago');
+  });
+
+  it('a compaction does not re-arm a check-in that already fired (criterion 3)', async () => {
+    const h = harness(() => 240);
     h.note.taskStarted('c1');
     h.note.setCheckin('c1', 20, 'writing');
     h.advance(20);
     expect((await h.drain()).messages).toHaveLength(1);
     h.advance(25);
     h.note.compacted('c1');
-    expect(await h.drain()).toEqual({ messages: [] });
-    h.advance(40);
-    expect(await h.drain()).toEqual({ messages: [] });
     h.advance(45);
-    const text = await h.text();
-    // The trigger restarted at the compaction; the minutes still count from the estimate.
-    expect(text).toContain('Check-in: 45 minutes ago');
-    expect(text).toContain('writing the code or the report');
+    expect(await h.drain()).toEqual({ messages: [] });
+    h.advance(120);
+    expect(await h.drain()).toEqual({ messages: [] });
   });
 
-  it('a compaction with no check-in restarts the fallback clock', async () => {
+  it('a compaction does not move the fallback clock (criterion 3)', async () => {
     const h = harness(after30);
     h.note.taskStarted('c1');
     h.advance(20);
     h.note.compacted('c1');
+    // The fallback counts from the task start: due at 30, compaction or not.
     h.advance(40);
-    expect(await h.drain()).toEqual({ messages: [] });
-    h.advance(50);
     const text = await h.text();
-    expect(text).toContain('running for 50 minutes');
+    expect(text).toContain('running for 40 minutes');
+    // And it fired once: a later compaction does not re-arm it.
+    h.advance(50);
+    h.note.compacted('c1');
+    h.advance(200);
+    expect(await h.drain()).toEqual({ messages: [] });
   });
 
   it('a new user-typed task clears the check-in, so the fallback applies again', async () => {
@@ -241,6 +292,76 @@ describe('ElapsedTimeNote check-in (set by the model)', () => {
     expect(message.internal).toBe(true);
     expect(message.midTurn).toBe(true);
     expect(String(message.content)).toContain('call set_checkin again');
+  });
+});
+
+describe('compaction grace and the fallback backstop (criteria 2 and 3)', () => {
+  it('a compaction gives a pending check-in a 10-minute grace, not a full restart', async () => {
+    // after=240 keeps the fallback out of the window.
+    const h = harness(() => 240);
+    h.note.taskStarted('c1');
+    h.note.setCheckin('c1', 25, 'writing');
+    h.advance(22);
+    h.note.compacted('c1');
+    // Due becomes max(25, 22+10) = 32 — not 22+25 = 47.
+    h.advance(31);
+    expect(await h.drain()).toEqual({ messages: [] });
+    h.advance(32);
+    expect((await h.drain()).messages).toHaveLength(1);
+  });
+
+  it('a compaction when the due is already inside the grace keeps it', async () => {
+    const h = harness(() => 240);
+    h.note.taskStarted('c1');
+    h.note.setCheckin('c1', 25, 'writing');
+    h.advance(5);
+    h.note.compacted('c1');
+    // max(25, 5+10) = 25: the grace never pulls a due later than it must.
+    h.advance(24);
+    expect(await h.drain()).toEqual({ messages: [] });
+    h.advance(25);
+    expect((await h.drain()).messages).toHaveLength(1);
+  });
+
+  it('the fallback fires at 60 from the task start even after a compaction at 55', async () => {
+    const h = harness(() => 60);
+    h.note.taskStarted('c1');
+    h.note.setCheckin('c1', 20, 'writing');
+    h.advance(20);
+    h.note.noteMutation('c1');
+    expect((await h.drain()).messages).toHaveLength(1);
+    h.note.setCheckin('c1', 20, 'testing');
+    h.advance(40);
+    h.note.noteMutation('c1');
+    expect((await h.drain()).messages).toHaveLength(1);
+    h.note.setCheckin('c1', 20, 'done');
+    // A compaction at 55 pushes the pending check-in to max(60, 65) = 65, but
+    // the fallback counts from the task start: it is due at 60 and fires.
+    h.advance(55);
+    h.note.compacted('c1');
+    h.advance(60);
+    const text = await h.text();
+    expect(text).toContain('running for 60 minutes');
+    expect(text).not.toContain('Check-in:');
+    // The pushed check-in still fires on its own later due.
+    h.advance(65);
+    const checkinText = await h.text();
+    expect(checkinText).toContain('Check-in: 25 minutes ago');
+    expect(checkinText).toContain('finished');
+  });
+
+  it('never two notes in one drain: the check-in goes, the fallback waits', async () => {
+    const h = harness(after30);
+    h.note.taskStarted('c1');
+    h.note.setCheckin('c1', 25, 'writing');
+    h.advance(30);
+    // Both are due at 30 (check-in at 25, fallback at 30): only the check-in.
+    const first = await h.text();
+    expect(first).toContain('Check-in:');
+    const second = await h.text();
+    expect(second).toContain('running for 30 minutes');
+    expect(second).not.toContain('Check-in:');
+    expect(await h.drain()).toEqual({ messages: [] });
   });
 });
 

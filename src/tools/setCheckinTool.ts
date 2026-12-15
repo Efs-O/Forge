@@ -16,11 +16,16 @@
 
 import { z } from 'zod';
 import type { RegisteredTool } from './ToolRegistry';
-import { CHECKIN_STAGE_PHRASE, type CheckinStage } from '../agent/elapsedTimeNote';
+import {
+  CHECKIN_STAGE_PHRASE,
+  MIN_CHECKIN_MINUTES,
+  type CheckinStage,
+} from '../agent/elapsedTimeNote';
 import type { ForgeConfig } from '../config/types';
 
-/** The floor is what makes "remind me every five minutes" impossible. */
-export const MIN_CHECKIN_MINUTES = 10;
+/** The floor lives in the note module (importing back would make a cycle);
+ *  the tool re-exports it so existing importers and tests keep working. */
+export { MIN_CHECKIN_MINUTES };
 export const MAX_CHECKIN_MINUTES = 180;
 
 /** Refusal when the turn has no note wired — a prompt run outside a chat. */
@@ -106,10 +111,18 @@ export function makeSetCheckinTool(deps: { getConfig: () => ForgeConfig }): Regi
       // Availability is only known at call time: the turn services reach the
       // note through a late getter, so a path without one gets this refusal.
       if (!due) throw new Error(SET_CHECKIN_UNAVAILABLE);
+      // A re-set that could not push a pending check-in later says so: the
+      // earlier due stands because nothing was edited since it was set.
+      const keptEarlier =
+        due.previousDueAt !== undefined
+          ? ` Your earlier check-in at ${clockTime(due.previousDueAt)} still stands: ` +
+            'nothing was edited since you set it.'
+          : '';
       return (
         `Check-in set: if you are still on this task in ${minutes} min (at ` +
         `${clockTime(due.dueAt)}), Forge will remind you that you expected to be ` +
-        `${CHECKIN_STAGE_PHRASE[by_then]}. Not a deadline. Call set_checkin again to change it.`
+        `${CHECKIN_STAGE_PHRASE[by_then]}. Not a deadline. Call set_checkin again to change it.` +
+        keptEarlier
       );
     },
   };

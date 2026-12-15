@@ -839,3 +839,18 @@ Entry shape (copy it, fill it, newest entry last):
 - Workaround: none taken — routing the push through a script or another chat would be routing
   around the refusal. Reported as not done, with the exact command handed to the owner.
 - Status: open
+
+## `set_checkin` slid its due while the chat only thought, and no note ever fired
+
+- Seen: 2026-12-15, Forge 0.17.277, chat 916406cd
+- Tool: `set_checkin` (25 min / `testing` at 13:29, re-set at 13:52); `elapsed_time_note.after_minutes: 60`
+- Did: the task ran 41 minutes without an edit: 14 rounds spent the whole thinking budget and ran one
+  small read each. The compaction at 13:51 restarted the clock (`compacted()` re-armed it), and the
+  re-set at 13:52 pushed the due from 13:54 to 14:17. The check-in overrides the fallback entirely, so
+  the 60-minute note never fired either, and the supervisor's steer near 14:00 was the first interruption.
+- Should: a re-set not push a pending check-in later while nothing has been edited since it was set (a
+  mutating tool succeeded); compaction to give a short grace, not a full restart; the fallback to stay a
+  backstop even with a pending check-in; each timer to fire once per task, never two notes in one drain.
+- Workaround: none taken — the lane ran until the supervisor steered it.
+- Status: fixed 2026-12-15 — the mutation seam in `ed0db670`; the slide, grace and backstop
+  (`src/agent/elapsedTimeNote.ts`, `src/tools/setCheckinTool.ts`) in the commit carrying this entry.

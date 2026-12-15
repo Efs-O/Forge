@@ -65,6 +65,22 @@ describe('set_checkin arguments', () => {
     expect(result).toMatch(/\(at \d{2}:\d{2}\)/);
     expect(result).toContain('running tests');
     expect(result).toContain('Call set_checkin again to change it.');
+    expect(result).not.toContain('still stands');
+  });
+
+  it('a re-set that kept the earlier due says the earlier check-in stands', async () => {
+    const keptAt = Date.now() + 25 * 60_000;
+    const result = String(
+      await tool.handler(
+        { minutes: 25, by_then: 'writing' },
+        {
+          beforeMutate: () => undefined,
+          setCheckin: () => ({ dueAt: keptAt, previousDueAt: keptAt }),
+        },
+      ),
+    );
+    expect(result).toMatch(/earlier check-in at \d{2}:\d{2}/);
+    expect(result).toContain('still stands: nothing was edited since you set it.');
   });
 
   it('refuses when the turn has no clock wired', async () => {

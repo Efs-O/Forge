@@ -4,7 +4,7 @@ import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
 import type { ToolBudget } from '../../tools/ToolBudget';
 import type { ToolHandlerResult, ToolPermission } from '../../tools/ToolRegistry';
 import type { ToolOutputLimits } from '../../tools/toolOutputLimits';
-import type { CheckinStage } from '../../agent/elapsedTimeNote';
+import type { CheckinDue, CheckinStage } from '../../agent/elapsedTimeNote';
 import type { ConversationRuntime, PlanItem } from '../conversation/sessionTypes';
 import type { QuestionAnswerRecord } from '../../util/questionAnswers';
 import type { TurnEvidence } from '../../agent/turnEvidence';
@@ -25,7 +25,7 @@ export interface ToolDispatchModelContext {
   conversation: ConversationRuntime;
   checkpoint?: CheckpointSession;
   persistConversation: () => void;
-  setCheckin?: (minutes: number, byThen: CheckinStage) => { dueAt: number } | undefined;
+  setCheckin?: (minutes: number, byThen: CheckinStage) => CheckinDue | undefined;
   /** Called once per successful mutating call: the tool ran and its result is
    *  not a failure. The elapsed-time note's mutation clock and the round's
    *  `mutatingSucceeded` flag are both fed from here (plan 2026-12-15). */

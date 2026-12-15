@@ -13,7 +13,7 @@
 import type { ChatMessage, ContentPart, ToolDefinition } from '../llm/types';
 import type { QuestionAnswerRecord } from '../util/questionAnswers';
 import type { PlanItem, ConversationRuntime } from '../sidebar/conversation/sessionTypes';
-import type { CheckinStage } from '../agent/elapsedTimeNote';
+import type { CheckinDue, CheckinStage } from '../agent/elapsedTimeNote';
 import type { ToolOutputLimits } from './toolOutputLimits';
 import type { CheckpointSession } from '../checkpoint/CheckpointStack';
 export const ALL_TOOL_PERMISSIONS = [
@@ -204,7 +204,7 @@ export interface ToolHandlerContext {
    * prompt run outside a conversation turn has no clock to write to; the tool
    * refuses when it gets nothing back.
    */
-  setCheckin?: (minutes: number, byThen: CheckinStage) => { dueAt: number } | undefined;
+  setCheckin?: (minutes: number, byThen: CheckinStage) => CheckinDue | undefined;
   tellArrived?: (callback: () => void) => () => void;
   /** Active chat/checkpoint supplied by ModelTurn for session-scoped agent tools. */
   conversation?: ConversationRuntime;

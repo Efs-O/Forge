@@ -19,7 +19,7 @@ import {
 } from '../../llm/ForgeInstructionsLoader';
 import type { ToolRegistry } from '../../tools/ToolRegistry';
 import type { MidTurnDrainResult } from '../../agent/MidTurnInbox';
-import type { CheckinStage } from '../../agent/elapsedTimeNote';
+import type { CheckinDue, CheckinStage } from '../../agent/elapsedTimeNote';
 import type { ToolDispatch } from '../toolDispatch/ToolDispatch';
 import type { ToolApprovalService } from '../approval/ToolApprovalService';
 import type { ToolFailureTracker } from '../../tools/StripTools';
@@ -106,7 +106,7 @@ export interface ModelTurnContext {
     conversationId: string,
     minutes: number,
     byThen: CheckinStage,
-  ) => { dueAt: number } | undefined;
+  ) => CheckinDue | undefined;
   /** Records that a mutating tool succeeded for this conversation's clock, so a
    *  pending check-in stops sliding. Absent when unwired. */
   noteMutation?: (conversationId: string) => void;

@@ -30,7 +30,7 @@ import type { SidebarProviderEvents } from '../AgentLoop';
 import type { UserPromptOptions } from '../transcriptMutations';
 import type { AgentProgressEvent } from './AgentProgress';
 import type { LiveStreamMeter } from '../LiveStreamMeter';
-import type { CheckinStage } from '../../agent/elapsedTimeNote';
+import type { CheckinDue, CheckinStage } from '../../agent/elapsedTimeNote';
 import type { RequestOfferedListener } from '../../sessions/requestFingerprint';
 import type { RequestCapture } from '../../sessions/requestStats';
 
@@ -92,7 +92,7 @@ export interface TurnServices {
     conversationId: string,
     minutes: number,
     byThen: CheckinStage,
-  ) => { dueAt: number } | undefined;
+  ) => CheckinDue | undefined;
   /** Records a successful mutating tool for the elapsed-time note's clock;
    *  undefined when the note is not wired for this path. */
   noteMutation?: (conversationId: string) => void;
@@ -132,7 +132,7 @@ export type MidTurnTellServices = Required<Pick<TurnServices, 'drainTells' | 'on
    *  measures wall time per task knows where the task began. */
   onTaskStart?: (conversationId: string) => void;
   /** The `set_checkin` tool's route to the same clock. */
-  setCheckin?: (conversationId: string, minutes: number, byThen: CheckinStage) => { dueAt: number };
+  setCheckin?: (conversationId: string, minutes: number, byThen: CheckinStage) => CheckinDue;
   /** The mutation signal's route to the same clock. */
   noteMutation?: (conversationId: string) => void;
 };
