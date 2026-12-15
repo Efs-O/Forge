@@ -255,6 +255,90 @@ describe('the job keeper protocol', () => {
     }
   }, 20_000);
 
+  it('forgets a job the keeper refused, so the stop reports there is nothing to close', async () => {
+    // BL-104: AssignProcessToJobObject answering 5 leaves the token in the
+    // host's bookkeeping, and the stop's second half then reports a job that
+    // does not exist. The refusal line must drop the pid instead.
+    const saved = process.env.FORGE_JOB_KEEPER_REFUSE_ASSIGN;
+    shutdownJobKeeper();
+    await vi.waitFor(() => expect(keeperIsReady()).toBe(false), { timeout: 5_000 });
+    process.env.FORGE_JOB_KEEPER_REFUSE_ASSIGN = 'all';
+    const child = liveChild();
+    try {
+      protectProcessTree(child);
+      // The refusal lands after the job line; once the host has read it, the
+      // pid is no longer protected and every stop call reports false.
+      await vi.waitFor(() => expect(protectedPids()).not.toContain(child.pid as number), {
+        timeout: 5_000,
+      });
+      expect(beginTreeStop(child.pid)).toBe(false);
+      expect(finishStoppedTree(child.pid)).toBe(false);
+      expect(sweepProtectedTree(child.pid)).toBe(false);
+      expect(protectedPids()).not.toContain(child.pid as number);
+    } finally {
+      if (saved === undefined) delete process.env.FORGE_JOB_KEEPER_REFUSE_ASSIGN;
+      else process.env.FORGE_JOB_KEEPER_REFUSE_ASSIGN = saved;
+      await stopChild(child);
+      shutdownJobKeeper();
+      // Put the answering fake back before the next test needs a live keeper.
+      await vi.waitFor(
+        async () => {
+          await warmWindowsJobKeeper();
+          expect(keeperIsReady()).toBe(true);
+        },
+        { timeout: 15_000 },
+      );
+    }
+  }, 30_000);
+
+  it('retires the keeper after a refusal landed mid-stop, so nothing holds it for the window', async () => {
+    // BL-104's leak half: `beginTreeStop` clears the idle timer, and a refusal
+    // arriving between the two halves drops the token from `stopping`, so
+    // `finishStoppedTree` finds nothing to re-arm. Without the re-arm the
+    // keeper holds its ~75 MB for the whole window.
+    const savedAssign = process.env.FORGE_JOB_KEEPER_REFUSE_ASSIGN;
+    const savedDelay = process.env.FORGE_JOB_KEEPER_REFUSE_DELAY_MS;
+    const savedIdle = process.env.FORGE_JOB_KEEPER_IDLE_MS;
+    shutdownJobKeeper();
+    await vi.waitFor(() => expect(keeperIsReady()).toBe(false), { timeout: 5_000 });
+    // The opening shutdown sent `quit` to the keeper it retired, and the fake
+    // logs every stdin line — clear the log so the `quit` this test waits for
+    // can only be the retirement the re-armed idle check produces.
+    fs.rmSync(keeperLog, { force: true });
+    process.env.FORGE_JOB_KEEPER_REFUSE_ASSIGN = 'all';
+    // The refusal is delayed, so the stop begins with the token still in `jobs`
+    // and lands while the token sits in `stopping`.
+    process.env.FORGE_JOB_KEEPER_REFUSE_DELAY_MS = '150';
+    process.env.FORGE_JOB_KEEPER_IDLE_MS = '40';
+    const child = liveChild();
+    try {
+      protectProcessTree(child);
+      expect(beginTreeStop(child.pid)).toBe(true);
+      // `protectedPids` covers `stopping` too, so this waits for exactly the
+      // moment the delayed refusal is handled and the token leaves both maps.
+      await vi.waitFor(() => expect(protectedPids()).not.toContain(child.pid as number), {
+        timeout: 5_000,
+      });
+      expect(finishStoppedTree(child.pid)).toBe(false);
+      // The re-armed check must have fired: with nothing held any more, the
+      // keeper quits instead of living for the whole window.
+      expect(await waitForLine(/^quit$/u, 5_000)).toBe('quit');
+      expect(protectedPids()).toHaveLength(0);
+    } finally {
+      if (savedAssign === undefined) delete process.env.FORGE_JOB_KEEPER_REFUSE_ASSIGN;
+      else process.env.FORGE_JOB_KEEPER_REFUSE_ASSIGN = savedAssign;
+      if (savedDelay === undefined) delete process.env.FORGE_JOB_KEEPER_REFUSE_DELAY_MS;
+      else process.env.FORGE_JOB_KEEPER_REFUSE_DELAY_MS = savedDelay;
+      if (savedIdle === undefined) delete process.env.FORGE_JOB_KEEPER_IDLE_MS;
+      else process.env.FORGE_JOB_KEEPER_IDLE_MS = savedIdle;
+      if (!child.killed) child.kill();
+      // No re-warm here: the next test warms its own keeper, and a keeper
+      // pre-spawned with the default idle window would not retire inside that
+      // test's 5 s wait for `quit`.
+      shutdownJobKeeper();
+    }
+  }, 30_000);
+
   it('retires a keeper that was warmed and then never given a job', async () => {
     // `warmWindowsJobKeeper` runs before a spawn, so a command that never
     // arrives — or arrives minutes later — used to leave the keeper holding its

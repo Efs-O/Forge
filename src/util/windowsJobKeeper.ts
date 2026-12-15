@@ -179,11 +179,46 @@ function scheduleIdleShutdown(): void {
 function handleKeeperLine(from: ChildProcess, line: string): void {
   if (keeper !== from) return;
   if (line.trim() !== 'ready') {
+    forgetRefusedJob(line);
     reportKeeperProblem(line);
     return;
   }
   keeperReady = true;
   for (const settle of [...warmWaiters]) settle();
+}
+
+/** The keeper's refusal of a job — `err <token> create=|limit=|open=|assign=<code>`
+ *  — means the job handle was closed and the token never stored (BL-104), so
+ *  every later `kill`/`release` for it finds nothing. The host bookkeeping has
+ *  to match: the pid stops being protected, `beginTreeStop` refuses it, and
+ *  `finishStoppedTree`'s true keeps meaning a job really exists. The lines
+ *  without a token (`err protocol …`, `err job <Exception>`) protect nothing. */
+function forgetRefusedJob(line: string): void {
+  const match = /^err (\S+) (?:create|limit|open|assign)=/.exec(line.trim());
+  if (!match) return;
+  const token = match[1];
+  let found = false;
+  for (const [pid, held] of jobs) {
+    if (held === token) {
+      jobs.delete(pid);
+      found = true;
+      break;
+    }
+  }
+  for (const [pid, held] of stopping) {
+    if (held === token) {
+      stopping.delete(pid);
+      found = true;
+      break;
+    }
+  }
+  if (!found) return;
+  // The refusal may have landed while a stop was in flight: `beginTreeStop`
+  // cleared the idle timer, and `finishStoppedTree` will not find the token to
+  // re-arm it, so the keeper would hold its ~75 MB for the whole window. The
+  // check re-arms itself while anything is still held, and retires only once
+  // both maps are empty — a stop in flight for another pid is safe.
+  scheduleIdleShutdown();
 }
 
 function ensureKeeper(): ChildProcess | undefined {
@@ -339,7 +374,8 @@ export function beginTreeStop(pid: number | undefined): boolean {
   stopping.set(pid, token);
   // Nothing may retire the keeper mid-stop: `jobs` is empty for the whole span
   // between the two halves, and an idle timer armed by an earlier release can
-  // fire inside it. `finishStoppedTree` re-arms the check.
+  // fire inside it. `finishStoppedTree` re-arms the check — or, when the keeper
+  // refuses the job while the stop is in flight, `forgetRefusedJob` re-arms it.
   if (idleTimer) {
     clearTimeout(idleTimer);
     idleTimer = undefined;
