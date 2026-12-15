@@ -365,7 +365,7 @@ import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 // serving this conversation is never unloaded" to what it now does: that model IS
 // unloaded when idle, and the render is awaited in the call. The old sentence was a
 // promise the code no longer keeps, so it could not just be deleted.
-const MEASURED_CHARS = 77_930;
+const MEASURED_CHARS = 77_928;
 // 2026-11-09: 64,954 (+64) after read_tool_result clarified that message_index
 // reads tool results and tool_call_id accepts a unique prefix.
 // Phase 3 STOP: the historical full 88-tool wire schema was 67,128 chars.

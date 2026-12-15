@@ -1,8 +1,10 @@
 import { randomUUID } from 'crypto';
-import { agentTargetCatalog, type AgentTarget } from './agentTargets';
+import { getLogger } from '../../util/logger';
+import { agentTargetCatalog, discoverAgentTargets, type AgentTarget } from './agentTargets';
 import type { AskAgentContext, AskAgentRequest, AskAgentServiceOptions } from './askAgentService';
 import type { AskAgentResult } from './askAgentResult';
-import { agentDisplayName, type AgentKind, type AgentLink } from './chatAgentLinks';
+import { askLinkedAgent } from './askAgentSessionRoutes';
+import { agentDisplayName, get, type AgentKind, type AgentLink } from './chatAgentLinks';
 import type { AskAgentRunResult, AskAgentRuntime } from './liveSessionDelivery';
 
 function buildSelectedPrompt(
@@ -120,6 +122,114 @@ async function runCodexTask(
   return { run, sessionId };
 }
 
+function expiredTargetError(targetId: string, agent: AgentKind): Error {
+  return new Error(
+    `target_id ${targetId} expired. Leave out target_id to reach this chat's linked ${agent}, or call list_agent_targets with kind: existing_session (or no kind). kind: new_task does not show running sessions.`,
+  );
+}
+
+type RetiredResolution =
+  | { kind: 'result'; result: AskAgentResult }
+  | { kind: 'target'; target: AgentTarget };
+
+async function resolveRetiredTarget(
+  retired: Omit<AgentTarget, 'targetId'>,
+  targetId: string,
+  request: AskAgentRequest,
+  context: AskAgentContext,
+  options: AskAgentServiceOptions,
+): Promise<RetiredResolution> {
+  if (retired.agent !== request.agent)
+    throw new Error('CLI target belongs to a different agent; nothing was sent.');
+  if (retired.kind === 'existing_session') {
+    const currentLink = get(context.conversation, retired.agent);
+    if (currentLink && retired.sessionId && currentLink.sessionId === retired.sessionId) {
+      getLogger().info(
+        `ask_agent resolved retired target ${JSON.stringify({
+          resolvedFrom: 'retired',
+          kind: 'existing_session',
+          agent: retired.agent,
+          targetId,
+          sessionId: retired.sessionId,
+        })}`,
+      );
+      const { targetId: _dropped, ...linkedRequest } = request;
+      const result = await askLinkedAgent(
+        linkedRequest,
+        context,
+        options,
+        options.createSessionId ?? randomUUID,
+      );
+      return { kind: 'result', result };
+    }
+    throw expiredTargetError(targetId, retired.agent);
+  }
+  let fresh = agentTargetCatalog.findActiveByIdentity(
+    context.conversation.id,
+    context.workspaceRoot,
+    retired,
+  );
+  if (!fresh) {
+    try {
+      const discovered = await discoverAgentTargets(
+        options.getConfig(),
+        context.workspaceRoot,
+        context.signal,
+        'new_task',
+      );
+      agentTargetCatalog.publish(
+        context.conversation.id,
+        context.workspaceRoot,
+        discovered.targets,
+      );
+      fresh = agentTargetCatalog.findActiveByIdentity(
+        context.conversation.id,
+        context.workspaceRoot,
+        retired,
+      );
+    } catch (error) {
+      context.signal.throwIfAborted();
+      void error;
+    }
+  }
+  if (!fresh) throw expiredTargetError(targetId, retired.agent);
+  getLogger().info(
+    `ask_agent resolved retired target ${JSON.stringify({
+      resolvedFrom: 'retired',
+      kind: 'new_task',
+      agent: retired.agent,
+      targetId,
+      resolvedTargetId: fresh.targetId,
+    })}`,
+  );
+  return { kind: 'target', target: fresh };
+}
+
+async function resolveSelectedTarget(
+  targetId: string,
+  request: AskAgentRequest,
+  context: AskAgentContext,
+  options: AskAgentServiceOptions,
+): Promise<RetiredResolution> {
+  try {
+    const target = agentTargetCatalog.resolve(
+      context.conversation.id,
+      context.workspaceRoot,
+      targetId,
+      request,
+    );
+    return { kind: 'target', target };
+  } catch (error) {
+    const retired = agentTargetCatalog.findRetired(
+      context.conversation.id,
+      context.workspaceRoot,
+      targetId,
+    );
+    if (!retired) throw error;
+    return resolveRetiredTarget(retired, targetId, request, context, options);
+  }
+}
+
 /** Explicit selections never mutate links, resume elsewhere, or write defaults. */
 export async function askSelectedAgent(
   request: AskAgentRequest,
@@ -128,12 +238,9 @@ export async function askSelectedAgent(
 ): Promise<AskAgentResult> {
   context.signal.throwIfAborted();
   if (!request.targetId) throw new Error('Target id is required for selected agent ask.');
-  const target = agentTargetCatalog.resolve(
-    context.conversation.id,
-    context.workspaceRoot,
-    request.targetId,
-    request,
-  );
+  const resolved = await resolveSelectedTarget(request.targetId, request, context, options);
+  if (resolved.kind === 'result') return resolved.result;
+  const target = resolved.target;
   if (target.agent !== request.agent)
     throw new Error('CLI target belongs to a different agent; nothing was sent.');
   const now = Date.now();

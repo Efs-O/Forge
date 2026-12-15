@@ -131,7 +131,7 @@ async function runListAgentTargets(
 ): Promise<string> {
   const { kind, machine } = z
     .object({
-      kind: z.enum(['new_task', 'existing_session']).default('new_task'),
+      kind: z.enum(['new_task', 'existing_session']).optional(),
       machine: z.enum(['desktop', 'laptop']).optional(),
     })
     .strict()
@@ -213,7 +213,7 @@ export function makeListAgentTargetsTool(
               type: 'string',
               enum: ['new_task', 'existing_session'],
               description:
-                'Default new_task lists CLI model/effort pairs for a fresh session, with no scan of session history. existing_session lists exact workspace session ids.',
+                'new_task lists only targets that start a new session; existing_session lists the sessions you can ask now; leave kind out to see both.',
             },
           },
           required: [],
