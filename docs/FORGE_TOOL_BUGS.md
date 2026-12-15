@@ -822,3 +822,20 @@ Entry shape (copy it, fill it, newest entry last):
   after the fix: 0 Notepad processes before and after the suite (23 tests green). On this machine
   the print verb's Notepad prints and exits, while the script's open verb leaves Notepads running —
   the recorder covers both.
+
+## `shell` refuses `git push` in a Clanker chat even when the owner authorised it in the same turn
+
+- Seen: 2026-12-15, Forge 0.17.275, chat e4ecb29a (teacher)
+- Tool: `shell` with `git push origin main refs/tags/v0.17.273 refs/tags/v0.17.274 refs/tags/v0.17.275 refs/tags/v0.17.276 refs/tags/v0.17.277`
+- Did: `"shell" was not run: git push sends commits to the remote. Use this instead: Ask the owner
+  in your final reply and let them push; a lane or a Clanker chat never pushes for itself, its
+  supervisor pushes. To show what would go: git log --oneline @{u}..HEAD. No approval card was
+  raised: a Clanker chat has nobody at its card. Report this step as not done in your final reply
+  rather than retrying it.`
+- Should: accept the owner's own words as consent. The owner's message 13 minutes earlier read
+  "if you are sure that push will work do it and monitor it", and `npm run check:push` was green
+  at that tree — the guard exists because a Clanker chat has nobody at a card, and here the owner's
+  message *is* the answer that card would have waited for.
+- Workaround: none taken — routing the push through a script or another chat would be routing
+  around the refusal. Reported as not done, with the exact command handed to the owner.
+- Status: open
