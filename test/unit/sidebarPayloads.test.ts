@@ -412,7 +412,7 @@ describe('voice signals on the models message (FIX-8, AC9)', () => {
     expect(buildModelsMessage(config)).toMatchObject({ voiceEnabled: false });
   });
 
-  it('is true when the resident server is enabled even without a CLI binary', () => {
+  it('is true when the resident server is enabled with its binary, even without a CLI binary', () => {
     const config = voiceVoice({
       whisper_binary: undefined,
       server: {
@@ -424,6 +424,25 @@ describe('voice signals on the models message (FIX-8, AC9)', () => {
       },
     });
     expect(buildModelsMessage(config)).toMatchObject({ voiceEnabled: true });
+  });
+
+  it('is false when the server is enabled but its binary is missing (FIX-B)', () => {
+    // resolve() throws on this config, so the button must not show it.
+    const config = voiceVoice({
+      whisper_binary: undefined,
+      server: {
+        enabled: true,
+        port: 8092,
+        idle_timeout_ms: 600_000,
+        confirm_on_start: true,
+      },
+    });
+    expect(buildModelsMessage(config)).toMatchObject({ voiceEnabled: false });
+  });
+
+  it('is false when whisper_model is unset even with both binaries (FIX-B)', () => {
+    const config = voiceVoice({ whisper_model: undefined });
+    expect(buildModelsMessage(config)).toMatchObject({ voiceEnabled: false });
   });
 
   it('is false off Windows even with voice enabled (AC9)', () => {

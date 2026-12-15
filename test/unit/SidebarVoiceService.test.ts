@@ -647,6 +647,34 @@ describe('FIX-2: the start gap', () => {
   });
 });
 
+describe('FIX-E: the stop that lands while the child is spawning', () => {
+  it('a stop after the child exists but before the start settles kills it: no orphan, no transcript, idle', async () => {
+    // The spawn is the last await-free stretch of the recorder start: the stop
+    // lands once the child exists, before voiceStart resumes past it — the
+    // post-spawn recheck (kill + operation dispose) is the path under test.
+    const h = harness(voiceConfig(), {
+      spawnFn: ((_binary: string, args: string[]) => {
+        const child = new FakeChild(args[args.length - 1] ?? 'record.wav');
+        h.children.push(child);
+        queueMicrotask(() => {
+          void h.service.voiceStop('c1');
+        });
+        return child as unknown as ChildProcess;
+      }) as never,
+    });
+    await h.service.voiceStart('c1');
+    expect(h.children).toHaveLength(1);
+    expect(h.children[0]!.killed).toBe(true);
+    expect(h.children[0]!.writes).toEqual([]);
+    expect(h.runner.calls).toHaveLength(0);
+    expect(states(h.posts)).toEqual([
+      { conversationId: 'c1', state: 'recording' },
+      { conversationId: 'c1', state: 'idle' },
+    ]);
+    await vi.waitFor(() => expect(fs.readdir(baseDir)).resolves.toEqual([]));
+  });
+});
+
 describe('FIX-5: no early idle while transcribing', () => {
   it('a stop during an in-flight transcription keeps the ring; dispose settles it', async () => {
     const h = harness(voiceConfig());

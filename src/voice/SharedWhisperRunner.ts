@@ -189,8 +189,13 @@ export class SharedWhisperRunnerService {
         ...compute,
       };
       const server = this.deps.createServer?.(options) ?? new WhisperServerProcess(options);
+      // FIX-A (validator N1/N2): retire whatever lease is installed RIGHT
+      // BEFORE the replacement. A concurrent build can install its own lease
+      // while this one is probing, and overwriting it without the accounting
+      // would leave the loser's server alive until its idle timer. The entry
+      // retire above is usually a no-op here; this call catches the race.
+      this.retireLease();
       this.lease = { server, active: 0, retired: false };
-      this.retiring = [];
       this.signature = signature;
     }
     const lease = this.lease;
@@ -218,10 +223,11 @@ export class SharedWhisperRunnerService {
 
   /** Retire the current server WITHOUT tearing it down under in-flight work. */
   private retireLease(): void {
+    // FIX-A: no `retiring` reset here — leases retired by an EARLIER config
+    // change may still be in flight, and clearing the list would orphan them.
     const lease = this.lease;
     this.lease = undefined;
     this.signature = undefined;
-    this.retiring = [];
     if (!lease) return;
     if (lease.active > 0) {
       lease.retired = true;

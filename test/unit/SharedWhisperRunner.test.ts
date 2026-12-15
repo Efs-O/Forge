@@ -197,6 +197,115 @@ describe('shared whisper-runner resolution (AC12)', () => {
     expect(servers[1]?.disposed).toBe(false);
   });
 
+  it('deactivate disposes a retired server whose wrap is still in flight (FIX-A)', async () => {
+    const service = new SharedWhisperRunnerService(deps(false));
+    const first = await service.resolve(voiceConfig());
+    expect(created).toBe(1);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const activity = first.withActivity?.(async () => {
+      await gate;
+      return 'done';
+    });
+    // A config change mid-request retires the old server while its wrap runs.
+    const changed = voiceConfig();
+    changed.voice!.server = {
+      enabled: true,
+      binary: 'whisper-server.exe',
+      port: 8093,
+      idle_timeout_ms: 600_000,
+      confirm_on_start: true,
+    };
+    await service.resolve(changed);
+    expect(created).toBe(2);
+    // Window close mid-wrap: dispose must tear down the retired server too —
+    // the `retiring` list survives the reset it used to get (validator N2).
+    await service.dispose();
+    expect(servers[0]?.disposed).toBe(true);
+    expect(servers[1]?.disposed).toBe(true);
+    release();
+    expect(await activity).toBe('done');
+  });
+
+  it('a replaced lease is retired through the same accounting, not orphaned (FIX-A)', async () => {
+    // Two concurrent resolves with DIFFERENT signatures both pass the lease
+    // gate; the second replaces the first (validator N1). The loser must be
+    // retired through the lease accounting, not left alive until its idle
+    // timer.
+    let releaseProbe: () => void = () => undefined;
+    const probeGate = new Promise<void>((resolve) => {
+      releaseProbe = resolve;
+    });
+    const service = new SharedWhisperRunnerService({
+      probeFn: async (url: string) => {
+        if (url.includes(':8093')) await probeGate;
+        return false;
+      },
+      createServer: (options) => {
+        created += 1;
+        const server = new FakeServer({ ...options });
+        servers.push(server);
+        return server as unknown as WhisperServerProcess;
+      },
+      createCliRunner: () => cliRunner,
+    });
+    const configB = voiceConfig();
+    configB.voice!.server = {
+      enabled: true,
+      binary: 'whisper-server.exe',
+      port: 8093,
+      idle_timeout_ms: 600_000,
+      confirm_on_start: true,
+    };
+    const first = service.resolve(voiceConfig());
+    const second = service.resolve(configB);
+    const resolvedA = await first;
+    // Lease 1 is live with an in-flight wrap while the second resolve is gated.
+    let releaseActivity: () => void = () => undefined;
+    const activityGate = new Promise<void>((resolve) => {
+      releaseActivity = resolve;
+    });
+    const activity = resolvedA.withActivity?.(async () => {
+      await activityGate;
+      return 'done';
+    });
+    releaseProbe();
+    const resolvedB = await second;
+    expect(created).toBe(2);
+    expect(typeof resolvedB.withActivity).toBe('function');
+    // The loser is retired and tracked, NOT disposed under its running wrap.
+    expect(servers[0]?.disposed).toBe(false);
+    releaseActivity();
+    expect(await activity).toBe('done');
+    // Once the wrap settles the replaced server goes — no survivor until idle.
+    expect(servers[0]?.disposed).toBe(true);
+    expect(servers[1]?.disposed).toBe(false);
+  });
+
+  it('a rejected resolve clears the in-flight slot so the next one retries (FIX-C, validator N3)', async () => {
+    let builds = 0;
+    const service = new SharedWhisperRunnerService({
+      probeFn: async () => false,
+      createServer: (options) => {
+        builds += 1;
+        if (builds === 1) throw new Error('whisper-server binary could not be spawned');
+        const server = new FakeServer({ ...options });
+        servers.push(server);
+        return server as unknown as WhisperServerProcess;
+      },
+      createCliRunner: () => cliRunner,
+    });
+    await expect(service.resolve(voiceConfig())).rejects.toThrow('could not be spawned');
+    // The finally cleared the slot while it was still current, so the retry
+    // constructs fresh instead of awaiting the rejected promise again.
+    const resolved = await service.resolve(voiceConfig());
+    expect(builds).toBe(2);
+    expect(servers).toHaveLength(1);
+    expect(typeof resolved.withActivity).toBe('function');
+  });
+
   it('a disabled server with no CLI binary names the real cause (Claude L4/FIX-8)', async () => {
     const service = new SharedWhisperRunnerService(deps(false));
     const config = voiceConfig();
@@ -264,6 +373,50 @@ describe('the remote channel routes through the same function (AC6, AC11, AC12)'
     const ran = await options.withActivity?.(async () => 'done');
     expect(ran).toBe('done');
     expect(servers[0]?.activities).toBe(1);
+  });
+
+  it('two channels without a passed shared instance each build their own; the second degrades to the CLI fallback (FIX-D, validator N4)', async () => {
+    // RemoteTransportManager falls back to ONE service per channel when none
+    // is passed (production passes one from activate()). Pin the graceful
+    // degradation: the second channel's probe sees the port the first took and
+    // lands on the CLI runner instead of throwing.
+    let portHeld = false;
+    const perChannelDeps: NonNullable<ConstructorParameters<typeof SharedWhisperRunnerService>[0]> =
+      {
+        probeFn: async () => portHeld,
+        createServer: (options) => {
+          created += 1;
+          portHeld = true;
+          const server = new FakeServer({ ...options });
+          servers.push(server);
+          return server as unknown as WhisperServerProcess;
+        },
+        createCliRunner: () => cliRunner,
+      };
+    const firstChannel = new SharedWhisperRunnerService(perChannelDeps);
+    const secondChannel = new SharedWhisperRunnerService(perChannelDeps);
+    const optionsA = builtOptions(firstChannel);
+    const optionsB = builtOptions(secondChannel);
+    // Channel 1 resolves the server path: ONE server built, port now held.
+    expect(await optionsA.withActivity?.(async () => 'done')).toBe('done');
+    expect(created).toBe(1);
+    // Channel 2's own service probes the same port — held — and degrades to
+    // the CLI runner; no throw, no second server.
+    expect((await optionsB.runner.transcribe('x.wav', { language: 'auto' })).text).toBe(
+      'cli transcript',
+    );
+    expect(created).toBe(1);
+    expect(servers[0]?.disposed).toBe(false); // consumers never dispose it
+  });
+
+  it('the transport manager builds one fallback service per channel when none is passed (FIX-D)', async () => {
+    const source = await fs.readFile(
+      path.resolve(__dirname, '../../src/remote/RemoteTransportManager.ts'),
+      'utf8',
+    );
+    expect(
+      source.indexOf('this.options.sharedWhisperRunner ?? new SharedWhisperRunnerService()'),
+    ).toBeGreaterThan(-1);
   });
 });
 
