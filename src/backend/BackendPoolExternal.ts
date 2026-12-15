@@ -58,6 +58,28 @@ export function sharesGpusWith(
 }
 
 /**
+ * Which of `loaded` a scheduled job on `key` would have to free first: the
+ * same answer `prepareExternalForRequest` acts on. For a managed external job
+ * model that is every local model and every other managed server on a card it
+ * wants (not a sibling entry on its own endpoint); a server on other cards is
+ * left alone, so a job on the 3060 neither waits for nor unloads a chat's
+ * server on the 5060s. Any other job model keeps the old answer: everything.
+ */
+export function modelsToFreeFor(
+  external: ExternalModelServers | undefined,
+  key: string,
+  loaded: readonly string[],
+): string[] {
+  const others = loaded.filter((name) => name !== key);
+  if (!external?.isManaged(key)) return others;
+  const shares = sharesGpusWith(external, key);
+  return others.filter(
+    (name) =>
+      !external.isManaged(name) || (!external.sameEndpointOrigin(key, name) && shares(name)),
+  );
+}
+
+/**
  * Before a request to a managed external server: free every local model and
  * every other managed server WHOSE GPUs overlap this one (two Strata entries share
  * GPUs; an engine that names no `gpus` overlaps everything, which is today's

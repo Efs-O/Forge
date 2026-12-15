@@ -9,6 +9,7 @@ import type {
   HostSending,
 } from '../sidebar/hostFacadeRoles';
 import type { IBackendPool } from '../backend/poolTypes';
+import { isManagedExternalModel } from '../backend/ExternalModelServers';
 import { unattendedConversations } from '../chat/unattendedConversations';
 import { JobDelivery } from './JobDelivery';
 import { getLogger } from '../util/logger';
@@ -267,9 +268,13 @@ export class AgentTaskRunner {
     // job runs on one server; a model it had to load is released afterwards.
     // The gate above read the machine-wide holds immediately before this, so
     // no server a chat in any window is holding for a turn is stopped here
-    // (BL-025).
+    // (BL-025). A managed external job model (Strata) skips this blanket stop:
+    // its first request frees exactly the local models and the servers on its
+    // GPUs (`prepareExternalForRequest`), and a server on other cards stays up.
+    const jobModelConfig = this.deps.gpuGate?.model(task.jobModel);
     if (
       !task.sharedSlots &&
+      !(jobModelConfig && isManagedExternalModel(jobModelConfig)) &&
       task.pool.loadedModelsExcept(task.jobModel).length > 0 &&
       task.host.status().streamingConversationIds.length === 0
     ) {

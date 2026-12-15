@@ -20,7 +20,7 @@ import type { IBackendPool } from '../backend/poolTypes';
 import type { ExternalTurnHold } from '../backend/SharedRuntimeRegistry';
 import { supportsSharedModelSlots } from '../backend/strataStatus';
 import { modelDemandOnSameServer } from '../agentMesh/bus/laneCap';
-import { canStartNow } from './agentTaskAdmission';
+import { canStartNow, jobHoldRule } from './agentTaskAdmission';
 import {
   buildRetitleRequest,
   normalizeTitleKey,
@@ -517,6 +517,7 @@ export class RetitleRunner {
           modelDemandConversationIds: status.modelDemandConversationIds,
           sameServerModelDemandConversationIds: sameServerDemand,
           requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
+          holdRule: jobHoldRule(gpuModel, gate?.model),
         });
         if (!admission.start) return admission.reason;
         if (!checkQuiet || slots) return undefined;

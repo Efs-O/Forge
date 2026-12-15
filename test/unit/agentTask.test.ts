@@ -456,6 +456,41 @@ describe('canStartNow', () => {
       }),
     ).toMatchObject({ start: true });
   });
+
+  it('a managed job model waits on holds on its GPUs only, loaded or not', () => {
+    // The 3060 job's first request refuses a hold on its card (a sibling entry
+    // on its own port included) and ignores one on the 5060s. Nothing is loaded
+    // here, so without the rule the old `others.length > 0` gate would start the
+    // job straight into that refusal.
+    const holdOn = (model: string) => ({
+      id: `1-${model}`,
+      model,
+      pid: 1,
+      conversationId: `chat-${model}`,
+      title: `${model} chat`,
+      expiresAt: 0,
+    });
+    const gpus: Record<string, number[]> = { 'q-3060': [2], 'coder-3060': [2], multi: [0, 1] };
+    const holdRule = { conflicts: (name: string) => gpus[name]?.includes(2) ?? true };
+    const base = {
+      jobModel: 'q-3060',
+      ownConversationId: null,
+      pool: fakePool([], 1),
+      streamingConversationIds: [],
+      holdRule,
+    };
+    expect(canStartNow({ ...base, externalHolds: [holdOn('multi')] })).toMatchObject({
+      start: true,
+    });
+    expect(canStartNow({ ...base, externalHolds: [holdOn('coder-3060')] })).toMatchObject({
+      start: false,
+      reason: `"coder-3060" is held for a turn by chat 'coder-3060 chat'`,
+    });
+    // An engine that names no cards overlaps every card.
+    expect(canStartNow({ ...base, externalHolds: [holdOn('unlisted')] })).toMatchObject({
+      start: false,
+    });
+  });
 });
 
 // ── parseResult (AC5) ────────────────────────────────────────────────────────
@@ -1426,6 +1461,58 @@ describe('AgentTaskRunner', () => {
 
     expect(host.unloadModels).toHaveBeenCalledTimes(1);
     expect(release).toHaveBeenCalledWith('qwen@main');
+  });
+
+  it('does not stop every server before a job on a managed server (Strata)', async () => {
+    // 2026-12-15: a bug hunt on the 3060 entry would have stopped the 5060 server
+    // too. The job's first request frees exactly what shares its GPUs
+    // (`prepareExternalForRequest`), so the blanket stop is skipped.
+    const job = baseJob({
+      action: { kind: 'agent_task', task: 't', report: 'always', model: 'strata-3060' },
+    });
+    await store.saveJob(job);
+    pool = fakePool(['q6'], 1);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 404 })),
+    );
+    try {
+      const deps = makeDeps({
+        gpuGate: {
+          config: () => undefined,
+          model: () => ({
+            name: 'strata-3060',
+            provider: 'openai-compatible',
+            endpoint: 'http://127.0.0.1:8094',
+            unload_path: '/unload',
+          }),
+          loadedModels: () => [],
+        },
+      });
+      await new AgentTaskRunner(deps).run({ job, state: JobStateSchema.parse({}) }, false);
+      expect(host.unloadModels).not.toHaveBeenCalled();
+      expect(host.send).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('still stops every model before a job on a server Forge does not manage', async () => {
+    const job = baseJob({
+      action: { kind: 'agent_task', task: 't', report: 'always', model: 'remote' },
+    });
+    await store.saveJob(job);
+    pool = fakePool(['q6'], 1);
+    const deps = makeDeps({
+      gpuGate: {
+        config: () => undefined,
+        // openai-compatible without unload_path: not a managed server.
+        model: () => ({ name: 'remote', provider: 'openai-compatible', endpoint: 'http://h:1' }),
+        loadedModels: () => [],
+      },
+    });
+    await new AgentTaskRunner(deps).run({ job, state: JobStateSchema.parse({}) }, false);
+    expect(host.unloadModels).toHaveBeenCalledTimes(1);
   });
 
   it('leaves a model that was already resident when the job started', async () => {

@@ -12,6 +12,14 @@ to 3.7 (measured 2026-12-14 on the qwen4-ista-abliterated IQ3_XXS pack), which r
 the load_tool_group token limit 545 → 760 — the limit follows the corrected ratio; it is
 not a widening.
 
+**Fixed.** A scheduled job on one Strata server no longer waits for, or unloads, a server on
+other GPUs. The 22:00 bug hunt on the RTX 3060 entry sat behind a chat on the 5060 Ti server
+("another model is in use") and would then have stopped that server before its turn. A job
+now counts only the local models and the managed servers that share one of its engine's
+`gpus`, the same rule a chat request already follows; it waits for turn holds on those
+servers alone (a sibling entry on its own port included), and leaves the freeing to its
+first request instead of stopping every server.
+
 ## 0.17.277
 
 **Fixed.** A read-only search waiting on someone else's build lock (BL-099). A search whose

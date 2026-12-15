@@ -28,11 +28,13 @@ import { gpusOverlap } from '../../src/backend/poolAcquisition';
 import { ExternalModelServers } from '../../src/backend/ExternalModelServers';
 import { ExternalTurnHolds } from '../../src/backend/ExternalTurnHolds';
 import {
+  modelsToFreeFor,
   prepareExternalForRequest,
   unloadManagedForLocalLoad,
   type ExternalCoordinationContext,
 } from '../../src/backend/BackendPoolExternal';
 import { SharedRuntimeRegistry } from '../../src/backend/SharedRuntimeRegistry';
+import { BackendPool } from '../../src/backend/BackendPool';
 import type { ForgeConfig } from '../../src/config/types';
 import { testConfig } from '../support/configFixture';
 
@@ -174,6 +176,30 @@ describe('the engine supplies gpus to the resolved model', () => {
   });
 });
 
+describe('BackendPool.loadedModelsExcept answers what a job must free', () => {
+  it('leaves out a server on other cards, keeps one that names none', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-gpu-pool-'));
+    try {
+      const config = gpuConfig();
+      const servers = new ExternalModelServers(
+        () => config,
+        async () => undefined,
+        async () => new Response('{}', { status: 200 }),
+      );
+      const pool = new BackendPool(config, new SharedRuntimeRegistry(dir), servers);
+      // Unknown residency counts as loaded, so all three servers are candidates.
+      expect(pool.loadedModelsExcept('strata-coder')).toEqual(['strata-quiet']);
+      expect(pool.loadedModelsExcept('strata-prod')).toEqual(['strata-quiet']);
+      expect(pool.loadedModelsExcept('strata-quiet').sort()).toEqual([
+        'strata-coder',
+        'strata-prod',
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('prepareExternalForRequest unloads only an overlapping server', () => {
   /**
    * A managed-server board this window can talk to, without a real pool: the
@@ -268,6 +294,40 @@ describe('prepareExternalForRequest unloads only an overlapping server', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }
+
+  it('tells a scheduled job to free only what shares its cards', () => {
+    // 2026-12-15: the bug hunt on the 3060 waited behind a chat on the 5060s and
+    // would then have unloaded that server, because the job runner counted every
+    // loaded model. It must use the same answer the request path acts on.
+    const { external } = fakeExternal([
+      { name: 'strata-prod', gpus: [0, 1] },
+      { name: 'strata-mid', gpus: [1] },
+      { name: 'strata-coder', gpus: [2] },
+      { name: 'strata-quiet' },
+    ]);
+    const loaded = ['llama', 'strata-prod', 'strata-mid', 'strata-coder', 'strata-quiet'];
+    // A local model always counts: a Strata request frees every one of them.
+    expect(modelsToFreeFor(external, 'strata-coder', loaded)).toEqual(['llama', 'strata-quiet']);
+    expect(modelsToFreeFor(external, 'strata-mid', loaded)).toEqual([
+      'llama',
+      'strata-prod',
+      'strata-quiet',
+    ]);
+    // A job model that is not a managed server keeps the old answer: everything.
+    expect(modelsToFreeFor(external, 'llama', loaded)).toEqual(loaded.slice(1));
+    expect(modelsToFreeFor(undefined, 'strata-coder', loaded)).toEqual(
+      loaded.filter((name) => name !== 'strata-coder'),
+    );
+  });
+
+  it('does not count a sibling entry on the endpoint of the job model', () => {
+    const { external } = fakeExternal([
+      { name: 'strata-a', gpus: [0, 1] },
+      { name: 'strata-b', gpus: [0, 1] },
+    ]);
+    const sameOrigin = Object.assign(external, { sameEndpointOrigin: () => true });
+    expect(modelsToFreeFor(sameOrigin, 'strata-a', ['strata-a', 'strata-b'])).toEqual([]);
+  });
 
   it('leaves a server on other cards loaded', async () => {
     await withBoard(async (dir) => {

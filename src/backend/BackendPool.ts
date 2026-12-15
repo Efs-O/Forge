@@ -36,6 +36,7 @@ import type { ExternalModelServers } from './ExternalModelServers';
 import { reconcileDeadSlot, restartSlot, startSlot, type SlotStartContext } from './poolStart';
 import { getLogger } from '../util/logger';
 import {
+  modelsToFreeFor,
   noteExternalsHeldElsewhere,
   prepareExternalForRequest,
   releaseModelBackend,
@@ -390,7 +391,7 @@ export class BackendPool implements IBackendPool {
   loadedModelsExcept(modelName: string): string[] {
     const key = this.poolKey(modelName);
     const external = this.external?.loadedNames() ?? [];
-    return [...this.loadedModelNames(), ...external].filter((name) => name !== key);
+    return modelsToFreeFor(this.external, key, [...this.loadedModelNames(), ...external]);
   }
 
   /**

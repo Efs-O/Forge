@@ -4,6 +4,8 @@ import { nextDue } from './schedule';
 import type { JobFile, OccurrenceTiming, Schedule } from './jobSchema';
 import type { SharedModelSlots } from '../backend/strataStatus';
 import { supportsSharedModelSlots } from '../backend/strataStatus';
+import { isManagedExternalModel } from '../backend/ExternalModelServers';
+import { gpusOverlap } from '../backend/poolAcquisition';
 import type { ExternalTurnHold } from '../backend/SharedRuntimeRegistry';
 import type { ModelConfig } from '../config/types';
 import type { HostActivity } from '../sidebar/hostFacadeRoles';
@@ -49,11 +51,20 @@ export interface StartNowOptions {
    *  serving slots; absent means every model-demand chat counts. A job on the
    *  3060 model must not wait because two chats are running on the df2 engine
    *  (docs/plans/LANE_CAP_PLAN.md rev 2). The "another model is in use" wait
-   *  above is deliberately not scoped: it still waits out a chat on any other
-   *  loaded model. */
+   *  is scoped by GPU instead: it only counts models this job would have to
+   *  unload (`IBackendPool.loadedModelsExcept`). */
   sameServerModelDemandConversationIds?: readonly string[] | undefined;
   /** Do not infer a shared server's spare slots from config if its status is unknown. */
   requireVerifiedSharedSlots?: boolean;
+  /** Set for a managed external job model (Strata): its first request refuses a
+   *  turn hold on any server that shares its GPUs (`prepareExternalForRequest`),
+   *  so admission defers on exactly those holds, loaded or not. */
+  holdRule?: JobHoldRule | undefined;
+}
+
+/** Which turn holds would make a managed job model's first request refuse. */
+interface JobHoldRule {
+  conflicts: (holdModel: string) => boolean;
 }
 
 /** The two running-chat lists the slot check reads, from the one the caller
@@ -99,16 +110,24 @@ export function canStartNow(options: StartNowOptions): { start: boolean; reason:
     return { start: false, reason: 'its own conversation is streaming' };
   }
   // Do not unload another model during a chat turn or load a job model beside it.
+  // `others` holds only the models this job would have to free: a server on
+  // other GPUs (the 3060 beside the 5060s) is not one, so its chats do not hold
+  // the job back.
   if (others.length > 0 && modelDemand.length > 0) {
     return { start: false, reason: `another model (${others.join(', ')}) is in use` };
   }
   // Hard wait: a chat is holding a managed server this job would have to
   // unload, and a hold belonging to ANOTHER window is not in
   // `streamingConversationIds` — that list is only this window's chats. Without
-  // shared slots step 3 unloads everything this window can see, so a live hold
-  // means the turn waiting on that server would be cut off (BL-025).
-  const held = externalHolds ? blockingExternalHolds(externalHolds, jobModel) : [];
-  if (!sharedSlots && others.length > 0 && held.length > 0) {
+  // shared slots step 3 unloads `others`, so a live hold means the turn waiting
+  // on that server would be cut off (BL-025). A managed job model skips step 3,
+  // but its first request refuses every hold on its GPUs, a sibling entry on its
+  // own port included: those holds defer it, and a hold on other cards does not.
+  const held = externalHolds
+    ? blockingExternalHolds(externalHolds, jobModel, options.holdRule)
+    : [];
+  const holdBlocks = options.holdRule ? held.length > 0 : others.length > 0 && held.length > 0;
+  if (!sharedSlots && holdBlocks) {
     return {
       start: false,
       reason: holdWaitReason(held[0]),
@@ -128,7 +147,8 @@ export function canStartNow(options: StartNowOptions): { start: boolean; reason:
       reason: `cannot verify shared serving capacity for "${baseModel}" while a turn is active`,
     };
   }
-  // Nothing else streams: step 3 unloads every other model before the turn.
+  // Nothing else streams: step 3 (or, for a managed job model, its first
+  // request) frees the models in `others` before the turn.
   const capacity = sharedSlots?.capacity ?? pool.parallelCapacity(jobModel);
   if (streaming >= capacity) {
     return { start: false, reason: `all ${capacity} parallel slot(s) are streaming` };
@@ -136,16 +156,28 @@ export function canStartNow(options: StartNowOptions): { start: boolean; reason:
   return { start: true, reason: '' };
 }
 
-/** Preserve every live managed-external turn hold except one on this job's target model.
+/** Preserve every live managed-external turn hold except one on this job's target model,
+ * and, with a hold rule, except one on a server that shares none of its GPUs.
  * Do not filter by process or streaming state; holds precede streaming and span windows.
  * Compare base model names and defer conservatively when an alias resolves elsewhere.
  */
 function blockingExternalHolds(
   holds: readonly ExternalTurnHold[],
   jobModel: string,
+  rule?: JobHoldRule,
 ): ExternalTurnHold[] {
   const base = jobModel.split('@')[0];
-  return holds.filter((hold) => hold.model !== base);
+  return holds.filter((hold) => hold.model !== base && (rule?.conflicts(hold.model) ?? true));
+}
+
+/** The hold rule for a managed external job model, from its engine's `gpus`; an
+ *  engine that names none overlaps every card, as `gpusOverlap` reads it. */
+export function jobHoldRule(
+  jobModel: ModelConfig | undefined,
+  resolve: ((name: string) => ModelConfig | undefined) | undefined,
+): JobHoldRule | undefined {
+  if (!jobModel || !isManagedExternalModel(jobModel)) return undefined;
+  return { conflicts: (name) => gpusOverlap(jobModel.gpus, resolve?.(name)?.gpus) };
 }
 
 /** The deferral reason, naming the server and the chat that is holding it. */
@@ -313,7 +345,7 @@ export async function admitAndClaimRun(
   // two, and another window's chat can take a managed server in that time.
   // This is the last read before the unload — from here to `unloadModels()`
   // every step is synchronous, so this window cannot take a hold in between.
-  const holdReason = lateHoldReason(deps, task, sharedSlots);
+  const holdReason = lateHoldReason(deps, task, sharedSlots, jobHoldRule(gpuModel, gpu?.model));
   if (holdReason !== undefined) {
     await deferBusy(deps, task, admission, holdReason);
     return undefined;
@@ -355,6 +387,7 @@ async function capacitySlotReason(
     modelDemandConversationIds: status.modelDemandConversationIds,
     sameServerModelDemandConversationIds: sameServerDemand,
     requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
+    holdRule: jobHoldRule(gpuModel, gate?.model),
   });
   // Only a recent conversation can hold the job back; read which ones are
   // the jobs' own (they must not) only when there is one.
@@ -378,10 +411,13 @@ function lateHoldReason(
   deps: AdmissionDeps,
   task: AdmissionTask,
   sharedSlots: SharedModelSlots | undefined,
+  rule: JobHoldRule | undefined,
 ): string | undefined {
   if (sharedSlots) return undefined;
-  const heldNow = blockingExternalHolds(deps.externalTurnHolds(), task.jobModel);
+  const heldNow = blockingExternalHolds(deps.externalTurnHolds(), task.jobModel, rule);
   if (heldNow.length === 0) return undefined;
+  // A managed job model's first request refuses this hold whatever is loaded.
+  if (rule) return holdWaitReason(heldNow[0]);
   if (task.pool.loadedModelsExcept(task.jobModel).length === 0) return undefined;
   if (task.host.status().streamingConversationIds.length > 0) return undefined;
   return holdWaitReason(heldNow[0]);

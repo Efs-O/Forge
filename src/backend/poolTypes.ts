@@ -54,8 +54,11 @@ export interface IBackendPool {
   /** A sidebar turn or delegation hold is using this model; releasing it would
    *  stop work in flight. Control-server holds are tracked separately. */
   isBusy(modelName: string): boolean;
-  /** `loadedModelNames()` minus `modelName`, resolved through alias and
-   *  `@profile` to its pool key — what a scheduled job would have to unload. */
+  /** The loaded models (port slots and managed external servers) a scheduled
+   *  job on `modelName` would have to unload, resolved through alias and
+   *  `@profile` to its pool key. For a managed external job model only the
+   *  local models and the managed servers sharing a GPU with it count
+   *  (`BackendPoolExternal.modelsToFreeFor`); otherwise every other model. */
   loadedModelsExcept(modelName: string): string[];
   /** Whether the model currently has a live backend (llama.cpp slot OR ollama).
    *  Residency, not readiness — see `isAnyReady`. */
