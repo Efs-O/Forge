@@ -247,4 +247,25 @@ describe('a selected Antigravity target runs, without a model pair the row never
       'CLI target is unknown or expired. Call list_agent_targets again; nothing was sent.',
     );
   });
+
+  it('appends discovery failures to the miss error when rediscovery fails', async () => {
+    const agyConfig = {
+      agent_bus: {
+        enabled: true,
+        antigravity_cli: 'agy',
+        antigravity_model: 'gemini-4-neon-medium',
+      },
+    } as ForgeConfig;
+    discoveryMocks.cli.mockRejectedValueOnce(new Error('agy CLI not found on PATH'));
+    const missingId = '99999999-9999-4999-8999-999999999999';
+    await expect(
+      askSelectedAgent(
+        { agent: 'antigravity', message: 'Check status', targetId: missingId },
+        context(),
+        { ...options, getConfig: () => agyConfig },
+      ),
+    ).rejects.toThrow(
+      'CLI target is unknown or expired. Call list_agent_targets again; nothing was sent. Rediscovery: Antigravity discovery failed: agy CLI not found on PATH',
+    );
+  });
 });

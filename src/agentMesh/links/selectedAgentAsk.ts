@@ -3,6 +3,7 @@ import { getLogger } from '../../util/logger';
 import {
   agentTargetCatalog,
   discoverAgentTargets,
+  formatRediscoveryMiss,
   rediscoverTarget,
   type AgentTarget,
 } from './agentTargets';
@@ -239,16 +240,19 @@ async function resolveSelectedTarget(
       request.agent,
       context.signal,
     );
-    if (!rediscovered) throw error;
+    if (!rediscovered.target) {
+      if (rediscovered.errors.length === 0) throw error;
+      throw new Error(formatRediscoveryMiss(error, rediscovered.errors));
+    }
     getLogger().info(
       `ask_agent resolved target ${JSON.stringify({
         resolvedFrom: 'rediscovered',
-        kind: rediscovered.kind,
-        agent: rediscovered.agent,
+        kind: rediscovered.target.kind,
+        agent: rediscovered.target.agent,
         targetId,
       })}`,
     );
-    return { kind: 'target', target: rediscovered };
+    return { kind: 'target', target: rediscovered.target };
   }
 }
 

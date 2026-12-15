@@ -243,30 +243,33 @@ describe('CLI target discovery and capabilities', () => {
     mocks.discover.mockClear();
     mocks.claude.mockClear();
     const foundClaude = await rediscoverTarget(config, 'chat', cwd, claudeId, 'claude');
-    expect(foundClaude).toMatchObject({
+    expect(foundClaude.target).toMatchObject({
       targetId: claudeId,
       agent: 'claude',
       sessionId: 'live-claude-1',
     });
+    expect(foundClaude.errors).toEqual([]);
     expect(mocks.discover).not.toHaveBeenCalled();
 
     mocks.discover.mockClear();
     mocks.claude.mockClear();
     const foundAgy = await rediscoverTarget(config, 'chat', cwd, agyId, 'antigravity');
-    expect(foundAgy).toMatchObject({
+    expect(foundAgy.target).toMatchObject({
       targetId: agyId,
       agent: 'antigravity',
       model: 'gemini-4-neon-medium',
     });
+    expect(foundAgy.errors).toEqual([]);
     expect(mocks.discover).not.toHaveBeenCalled();
     expect(mocks.claude).not.toHaveBeenCalled();
 
     const foundCodex = await rediscoverTarget(config, 'chat', cwd, codexId, 'codex');
-    expect(foundCodex).toMatchObject({
+    expect(foundCodex.target).toMatchObject({
       targetId: codexId,
       agent: 'codex',
       sessionId: 'codex-thread-1',
     });
+    expect(foundCodex.errors).toEqual([]);
 
     // Changing configured Antigravity model invalidates the old id.
     const changedConfig = {
@@ -275,7 +278,13 @@ describe('CLI target discovery and capabilities', () => {
     } as ForgeConfig;
     await expect(
       rediscoverTarget(changedConfig, 'chat', cwd, agyId, 'antigravity'),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ errors: [] });
+
+    // Discovery errors are returned rather than swallowed.
+    mocks.cli.mockRejectedValueOnce(new Error('agy CLI missing'));
+    await expect(rediscoverTarget(config, 'chat', cwd, agyId, 'antigravity')).resolves.toEqual({
+      errors: ['Antigravity discovery failed: agy CLI missing'],
+    });
   });
 
   it('bounds chat snapshots and does not let returned objects mutate the capability', () => {

@@ -334,7 +334,18 @@ export async function discoverAgentTargets(
   return { targets, errors };
 }
 
-/** Re-discover a single agent's targets and return the one matching `targetId`, if still present. */
+export interface RediscoverTargetResult {
+  target?: AgentTarget;
+  errors: string[];
+}
+
+/** Append rediscovery errors to the original miss message only when discovery failed. */
+export function formatRediscoveryMiss(original: unknown, errors: readonly string[]): string {
+  const base = original instanceof Error ? original.message : String(original);
+  return errors.length === 0 ? base : `${base} Rediscovery: ${errors.join('; ')}`;
+}
+
+/** Re-discover a single agent's targets and return the one matching `targetId`, plus any errors. */
 export async function rediscoverTarget(
   config: ForgeConfig,
   chatId: string,
@@ -342,18 +353,18 @@ export async function rediscoverTarget(
   targetId: string,
   agent: AgentKind,
   signal?: AbortSignal,
-): Promise<AgentTarget | undefined> {
+): Promise<RediscoverTargetResult> {
   signal?.throwIfAborted();
   try {
-    const { targets } = await discoverAgentTargets(config, cwd, signal, undefined, agent);
+    const { targets, errors } = await discoverAgentTargets(config, cwd, signal, undefined, agent);
     for (const target of targets) {
       const id = stableTargetId(chatId, cwd, target);
-      if (id === targetId) return { ...target, targetId: id };
+      if (id === targetId) return { target: { ...target, targetId: id }, errors };
     }
-    return undefined;
+    return { errors };
   } catch (error) {
     signal?.throwIfAborted();
     if (error instanceof Error && error.name === 'AbortError') throw error;
-    return undefined;
+    return { errors: [discoveryFailure('Target rediscovery failed', error)] };
   }
 }

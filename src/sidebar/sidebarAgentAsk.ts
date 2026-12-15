@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import {
   agentTargetCatalog,
   agentTargetIdentity,
+  formatRediscoveryMiss,
   rediscoverTarget,
 } from '../agentMesh/links/agentTargets';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
@@ -219,12 +220,12 @@ async function resolveStartTargetIdentity(
       targetId,
       request.agent,
     );
-    if (rediscovered) {
+    if (rediscovered.target) {
       const selected = agentTargetCatalog.pinTarget(
         queuedRequest,
         conversationId,
         cwd,
-        rediscovered,
+        rediscovered.target,
       );
       if (selected.agent !== request.agent)
         return {
@@ -242,7 +243,7 @@ async function resolveStartTargetIdentity(
         };
       return { ok: true, targetIdentity: agentTargetIdentity({ ...retired, targetId }) };
     }
-    return { ok: false, error: `Error: ${error instanceof Error ? error.message : String(error)}` };
+    return { ok: false, error: `Error: ${formatRediscoveryMiss(error, rediscovered.errors)}` };
   }
 }
 

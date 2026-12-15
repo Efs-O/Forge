@@ -539,4 +539,17 @@ describe('ask_agent background asks', () => {
       'Error: CLI target is unknown or expired. Call list_agent_targets again; nothing was sent.',
     );
   });
+
+  it('surfaces discovery failures in the sidebar error when rediscovery fails', async () => {
+    const { asker } = setup();
+    discoveryMocks.cli.mockRejectedValueOnce(new Error('claude CLI not found on PATH'));
+    const failed = await asker.start(chatId, {
+      agent: 'claude',
+      message: 'Hello',
+      targetId: '99999999-9999-4999-8999-999999999999',
+    });
+    expect(failed).toBe(
+      'Error: CLI target is unknown or expired. Call list_agent_targets again; nothing was sent. Rediscovery: Claude discovery failed: claude CLI not found on PATH',
+    );
+  });
 });
