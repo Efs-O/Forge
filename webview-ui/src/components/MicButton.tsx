@@ -7,7 +7,12 @@ interface MicButtonProps {
   mode: VoiceGestureMode;
   /** Host-driven: the webview never guesses a state, it renders `voiceState`. */
   state: 'idle' | 'recording' | 'transcribing';
-  /** The last `voiceState` error for this conversation; cleared by the next message. */
+  /**
+   * The last `voiceState` error for this conversation; cleared by the next
+   * message. Rendered in ANY state: a rejected second start rides the current
+   * state (recording/transcribing) with the error attached, so the ring stays
+   * up while the error shows (validator LOW-1).
+   */
   error?: string | undefined;
   onStart: () => void;
   onStop: () => void;
@@ -93,7 +98,7 @@ export function MicButton(props: MicButtonProps): React.ReactElement {
     : 'Tap to record — tap again to stop';
   return (
     <div className="voice-cluster">
-      {props.error !== undefined && props.state === 'idle' ? (
+      {props.error !== undefined ? (
         <span className="voice-error" title={props.error} role="status">
           {props.error}
         </span>

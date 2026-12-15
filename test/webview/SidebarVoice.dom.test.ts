@@ -395,6 +395,23 @@ describe('error states (AC8)', () => {
     hostMessage({ type: 'voiceState', conversationId: 'test-conversation', state: 'recording' });
     expect(container.querySelector('.voice-error')).toBeNull();
   });
+
+  it('an error rides a non-idle state (rejected start keeps the ring), cleared by the next message', () => {
+    renderHarness();
+    enableVoice('hold');
+    hostMessage({ type: 'voiceState', conversationId: 'test-conversation', state: 'recording' });
+    hostMessage({
+      type: 'voiceState',
+      conversationId: 'test-conversation',
+      state: 'recording',
+      error: 'Already recording',
+    });
+    expect(mic()!.className).toContain('is-recording');
+    expect(container.querySelector('.voice-error')?.textContent).toContain('Already recording');
+    hostMessage({ type: 'voiceState', conversationId: 'test-conversation', state: 'idle' });
+    expect(container.querySelector('.voice-error')).toBeNull();
+    expect(mic()!.className).not.toContain('is-recording');
+  });
 });
 
 describe('transcript insertion (AC7)', () => {
