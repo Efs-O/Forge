@@ -38,6 +38,13 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .gpu-select-wrap { display: flex; align-items: center; gap: var(--st-s-2); width: max-content; max-width: 100%; }
 .gpu-select-wrap select { min-width: 180px; height: 36px; padding: 0 var(--st-s-3); border: 1px solid var(--st-line);
                          border-radius: var(--st-r-md); background: var(--st-surface); color: var(--st-ink); font: inherit; }
+/* Forge: the header's model status line — a readiness dot then the label. Colours from
+   the tokens only: green (--st-accent) when the shown model is ready, amber
+   (--st-warn) when it is not; "not ready" itself is the element's title. */
+.model-shown { display: inline-flex; align-items: center; gap: 5px; }
+.model-shown__dot { width: 6px; height: 6px; border-radius: var(--st-r-pill); background: var(--st-ink-muted); }
+.model-shown[data-tone="ok"] .model-shown__dot { background: var(--st-accent); }
+.model-shown[data-tone="warn"] .model-shown__dot { background: var(--st-warn); }
 .metric-area { display: flex; flex-direction: column; gap: var(--st-s-2); }
 .metric-toolbar { display: flex; justify-content: flex-end; }
 .metric-toolbar[hidden] { display: none; }

@@ -428,38 +428,128 @@ function applyLayout(layout) {
 // `monitorModels` message (every loaded Strata entry, the current pick, and what is
 // shown); a pick goes back as `pick` (a model name, or null for "Follow active"). The
 // controls are built here so the panel's markup file stays as it shipped.
+// Forge (2026-12-15, the picker matches the GPU one): the shown line is a small status
+// line — a ready dot (green/amber from tokens.css) then the label, with "not ready" as
+// the element's title instead of trailing text. The picker is a segmented control like
+// `#gpu-seg` for 1–3 models and a styled select beyond that; hidden with no models.
 const modelShown = document.createElement("span");
 modelShown.id = "model-shown";
-modelShown.className = "muted";
+modelShown.className = "muted model-shown";
 modelShown.style.marginLeft = "10px";
 modelShown.hidden = true;
-const modelPicker = document.createElement("select");
-modelPicker.id = "model-picker";
-modelPicker.setAttribute("aria-label", "Model to show");
-modelPicker.hidden = true;
-document.querySelector(".st-header")?.append(modelShown, modelPicker);
-modelPicker.addEventListener("change", () => {
-  vscode.postMessage({type: "pick", model: modelPicker.value === "" ? null : modelPicker.value});
+const modelShownDot = document.createElement("span");
+modelShownDot.className = "model-shown__dot";
+modelShownDot.setAttribute("aria-hidden", "true");
+const modelShownLabel = document.createElement("span");
+modelShown.append(modelShownDot, modelShownLabel);
+const modelPickerWrap = document.createElement("span");
+modelPickerWrap.className = "gpu-select-wrap";
+modelPickerWrap.hidden = true;
+const modelPickerLabel = document.createElement("span");
+modelPickerLabel.className = "muted small";
+modelPickerLabel.textContent = "Model to show";
+const modelSeg = document.createElement("div");
+modelSeg.className = "seg gpu-seg model-seg";
+modelSeg.setAttribute("role", "radiogroup");
+modelSeg.setAttribute("aria-label", "Model to show");
+const modelSelect = document.createElement("select");
+modelSelect.setAttribute("aria-label", "Model to show");
+modelPickerWrap.append(modelPickerLabel, modelSeg, modelSelect);
+document.querySelector(".st-header")?.append(modelShown, modelPickerWrap);
+let modelPick = "";
+let modelPickerSignature = "";
+// Forge: one path for every pick — the optimistic marking like `setGpuSelection`, then
+// the message contract the host already reads ({type:"pick", model: name | null}).
+function setModelPick(value) {
+  modelPick = value;
+  for (const button of modelSeg.querySelectorAll('[role="radio"]')) {
+    button.setAttribute("aria-checked", String(button.dataset.value === value));
+  }
+  modelSelect.value = value;
+  vscode.postMessage({type: "pick", model: value === "" ? null : value});
+}
+modelSeg.addEventListener("click", (event) => {
+  const button = event.target.closest('[role="radio"]');
+  if (button) setModelPick(button.dataset.value);
 });
-const modelLabel = (entry) => `${entry.displayName}${entry.port == null ? "" : ` :${entry.port}`}`;
+modelSeg.addEventListener("keydown", (event) => {
+  if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) return;
+  const buttons = [...modelSeg.querySelectorAll('[role="radio"]')];
+  if (!buttons.length) return;
+  event.preventDefault();
+  const current = buttons.findIndex((button) => button === document.activeElement);
+  const from = current < 0 ? Math.max(0, buttons.findIndex((button) => button.dataset.value === modelPick)) : current;
+  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+  const next = buttons[(from + step + buttons.length) % buttons.length];
+  setModelPick(next.dataset.value);
+  next.focus();
+});
+modelSelect.addEventListener("change", () => setModelPick(modelSelect.value));
+// Forge: the port is appended once — a displayName that already ends with ":<port>"
+// keeps its own ending instead of gaining a second copy ("… :8093 :8093").
+const modelLabel = (entry) => {
+  const name = String(entry.displayName ?? "").trim();
+  if (entry.port == null) return name;
+  const suffix = `:${entry.port}`;
+  return name.endsWith(suffix) ? name : `${name} ${suffix}`;
+};
 function renderModels(data) {
   const shown = data && data.shown;
   modelShown.hidden = !shown;
-  if (shown) modelShown.textContent = modelLabel(shown) + (shown.ready ? "" : " — not ready");
-  const models = Array.isArray(data && data.models) ? data.models : [];
-  modelPicker.hidden = models.length === 0;
-  modelPicker.replaceChildren();
-  const follow = document.createElement("option");
-  follow.value = "";
-  follow.textContent = "Follow active";
-  modelPicker.appendChild(follow);
-  for (const model of models) {
-    const option = document.createElement("option");
-    option.value = model.name;
-    option.textContent = modelLabel(model) + (model.ready ? "" : " — not ready");
-    modelPicker.appendChild(option);
+  if (shown) {
+    modelShownLabel.textContent = modelLabel(shown);
+    modelShown.dataset.tone = shown.ready ? "ok" : "warn";
+    modelShown.title = shown.ready ? "" : "not ready";
   }
-  modelPicker.value = typeof (data && data.picked) === "string" ? data.picked : "";
+  const models = Array.isArray(data && data.models) ? data.models : [];
+  modelPick = typeof (data && data.picked) === "string" ? data.picked : "";
+  modelPickerWrap.hidden = models.length === 0;
+  if (models.length === 0) return;
+  // Forge: with 1–3 models the picker is the segmented control, beyond that the select.
+  // The id `model-picker` rides on whichever control is shown, so the tests and the host
+  // keep reading one element.
+  const segmented = models.length <= 3;
+  modelSeg.hidden = !segmented;
+  modelSelect.hidden = segmented;
+  if (segmented) { modelSeg.id = "model-picker"; modelSelect.removeAttribute("id"); }
+  else { modelSelect.id = "model-picker"; modelSeg.removeAttribute("id"); }
+  const signature = JSON.stringify(models.map((m) => [m.name, m.displayName, m.port, m.ready]));
+  if (signature !== modelPickerSignature) {
+    modelPickerSignature = signature;
+    if (segmented) {
+      modelSeg.replaceChildren();
+      const follow = document.createElement("button");
+      follow.type = "button";
+      follow.setAttribute("role", "radio");
+      follow.dataset.value = "";
+      follow.textContent = "Follow active";
+      modelSeg.appendChild(follow);
+      for (const model of models) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("role", "radio");
+        button.dataset.value = model.name;
+        button.textContent = modelLabel(model) + (model.ready ? "" : " — not ready");
+        modelSeg.appendChild(button);
+      }
+    } else {
+      modelSelect.replaceChildren();
+      const follow = document.createElement("option");
+      follow.value = "";
+      follow.textContent = "Follow active";
+      modelSelect.appendChild(follow);
+      for (const model of models) {
+        const option = document.createElement("option");
+        option.value = model.name;
+        option.textContent = modelLabel(model) + (model.ready ? "" : " — not ready");
+        modelSelect.appendChild(option);
+      }
+    }
+  }
+  for (const button of modelSeg.querySelectorAll('[role="radio"]')) {
+    button.setAttribute("aria-checked", String(button.dataset.value === modelPick));
+  }
+  modelSelect.value = modelPick;
 }
 
 function gpuMetricData(hw, h, selector) {

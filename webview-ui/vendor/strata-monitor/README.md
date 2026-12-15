@@ -76,12 +76,26 @@ its place in the file:
    generating (`A 86.4% · 32.1 t/s`). That line is hidden below two current chats, and the
    Speculation and Speed cards keep their single overall figure and their old small line.
    A server that sends neither field renders exactly as before.
+8. **The header names the shown model, with a picker to switch** (Forge F4,
+   2026-12-15, and the 2026-12-15 change that made it match the GPU picker). The host
+   sends `monitorModels` (every loaded Strata entry, the current pick, and what is
+   shown); a pick goes back as `{type:'pick', model}` — a model name, or null for
+   "Follow active". The shown line (`#model-shown`) is a small status line: a readiness
+   dot (green from `--st-accent` when ready, amber from `--st-warn` when not) then the
+   label, with "not ready" as the element's title instead of trailing text. The port is
+   appended once: a `displayName` that already ends with `:<port>` keeps its own ending.
+   The picker (`#model-picker`, built in JS so the markup file stays as it shipped) is a
+   segmented control like the GPU one for 1–3 models — "Model to show", a "Follow active"
+   button plus one per model, same classes, `aria` and arrow-key handling as `#gpu-seg` —
+   and a select styled like `.gpu-select-wrap select` beyond that; hidden with no models.
 
 `monitor.css` — the rules that made Strata's `.view--monitor` the scroll area are applied
 to `.monitor`, because this panel has no tab strip; `.monitor-credit` is new. A compact
 block at the end overrides the type, spacing and radius tokens and the fixed pixel sizes
 to about 0.6 of Strata's (text no smaller than 8px). The chat,
-images, About, MCP, drawer and settings rules were not copied.
+images, About, MCP, drawer and settings rules were not copied. Forge also added the
+`.model-shown` status-line rules for the header's model line (readiness dot from the
+tokens); the model picker reuses the GPU segment and select rules as they are.
 
 `tokens.css` — `url("../fonts/…")` became `url("fonts/…")` for the vendored layout.
 
