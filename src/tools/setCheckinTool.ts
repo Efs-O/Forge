@@ -111,18 +111,19 @@ export function makeSetCheckinTool(deps: { getConfig: () => ForgeConfig }): Regi
       // Availability is only known at call time: the turn services reach the
       // note through a late getter, so a path without one gets this refusal.
       if (!due) throw new Error(SET_CHECKIN_UNAVAILABLE);
-      // A re-set that could not push a pending check-in later says so: the
-      // earlier due stands because nothing was edited since it was set.
-      const keptEarlier =
-        due.previousDueAt !== undefined
-          ? ` Your earlier check-in at ${clockTime(due.previousDueAt)} still stands: ` +
-            'nothing was edited since you set it.'
-          : '';
+      // A re-set that could not push a pending check-in later says only that:
+      // the new estimate's minutes would contradict the kept time.
+      if (due.previousDueAt !== undefined) {
+        return (
+          `Check-in not moved. Your earlier check-in at ${clockTime(due.previousDueAt)} still stands: ` +
+          'nothing was edited since you set it. Forge will remind you then that you expected to be ' +
+          `${CHECKIN_STAGE_PHRASE[by_then]}.`
+        );
+      }
       return (
         `Check-in set: if you are still on this task in ${minutes} min (at ` +
         `${clockTime(due.dueAt)}), Forge will remind you that you expected to be ` +
-        `${CHECKIN_STAGE_PHRASE[by_then]}. Not a deadline. Call set_checkin again to change it.` +
-        keptEarlier
+        `${CHECKIN_STAGE_PHRASE[by_then]}. Not a deadline. Call set_checkin again to change it.`
       );
     },
   };

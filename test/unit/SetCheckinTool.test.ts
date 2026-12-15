@@ -81,6 +81,9 @@ describe('set_checkin arguments', () => {
     );
     expect(result).toMatch(/earlier check-in at \d{2}:\d{2}/);
     expect(result).toContain('still stands: nothing was edited since you set it.');
+    // The new estimate's minutes are not quoted: they would contradict the kept time.
+    expect(result).not.toContain('in 25 min');
+    expect(result).toContain('Check-in not moved.');
   });
 
   it('refuses when the turn has no clock wired', async () => {
