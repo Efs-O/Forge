@@ -187,6 +187,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .stats-graph-note { height: 20px; }
 .st-badge { height: 15px; padding: 0 6px; gap: 4px; }
 .st-badge::before { width: 4px; height: 4px; }
+.model-shown { gap: 4px; }
+.model-shown__dot { width: 4px; height: 4px; }
 .st-pill { height: 18px; padding: 0 7px; gap: 5px; }
 .seg { gap: 2px; padding: 2px; }
 .seg button { height: 20px; border-radius: 6px; }
