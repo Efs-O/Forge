@@ -246,6 +246,10 @@
         "title": "Forge: New Chat"
       },
       {
+        "command": "forge.toggleDictation",
+        "title": "Forge: Toggle Dictation"
+      },
+      {
         "command": "forge.undo",
         "title": "Forge: Undo Last Turn"
       },

@@ -1,9 +1,6 @@
-import type { ForgeConfig, VoiceConfig } from '../config/types';
+import type { ForgeConfig } from '../config/types';
 import { VoiceAuditLog, type VoiceAuditSink } from '../voice/VoiceAudit';
 import { VoiceAuditFileSink } from '../voice/VoiceAuditFileSink';
-import { WhisperCppRunner, type WhisperCppOptions } from '../voice/WhisperCppRunner';
-import { WhisperServerProcess } from '../voice/WhisperServerProcess';
-import { WhisperServerRunner } from '../voice/WhisperServerRunner';
 import type { PendingGate } from '../voice/VoiceGrammar';
 import { PendingVoiceDraft } from '../voice/PendingVoiceDraft';
 import type { RemoteInboundDisposition, RemoteInboundEvent, RemoteChannel } from './types';
@@ -14,11 +11,18 @@ import {
   type RemoteVoiceBridgeOptions,
 } from './RemoteVoiceBridge';
 import type { WhisperRunner } from '../voice/VoiceTypes';
+import {
+  getSharedWhisperRunnerService,
+  type SharedWhisperRunnerService,
+  type StartConfirmer,
+} from '../sidebar/voice/SharedWhisperRunner';
 
 export interface VoiceBridgeLifecycle {
   readonly confirmServerStart?: ((detail: string) => Promise<boolean>) | undefined;
   /** The transport's: stopping it cancels in-flight transcription and replies. */
   readonly signal?: AbortSignal | undefined;
+  /** Test seam: the extension-level shared runner; defaults to the host singleton. */
+  readonly shared?: SharedWhisperRunnerService | undefined;
 }
 
 export type VoiceBridgeFactory = (options: RemoteVoiceBridgeOptions) => VoiceBridgeBundle['bridge'];
@@ -35,34 +39,23 @@ export function buildVoiceBridge(
   const serverConfig = voice.server?.enabled === true ? voice.server : undefined;
   // The one binary whichever path runs needs: the server's when the server is
   // enabled, otherwise the runner's. The guard is the same one this function
-  // always had — a path without its binary builds no bridge at all — and it is
-  // what lets both branches below read the value without an assertion.
+  // always had — a path without its binary builds no bridge at all.
   const whisperBinary = serverConfig ? serverConfig.binary : voice.whisper_binary;
   if (!whisperBinary) return undefined;
   const drafts = new PendingVoiceDraft();
-  const compute = whisperCompute(voice.compute);
-  const server = serverConfig
-    ? new WhisperServerProcess({
-        binary: whisperBinary,
-        model: voice.whisper_model,
-        port: serverConfig.port,
-        idleTimeoutMs: serverConfig.idle_timeout_ms,
-        confirmOnStart: serverConfig.confirm_on_start,
-        confirmStart: lifecycle.confirmServerStart,
-        ...compute,
-      })
-    : undefined;
-  const runner: WhisperRunner = server
-    ? new WhisperServerRunner({
-        baseUrl: server.baseUrl(),
-        model: voice.whisper_model,
-        useGpu: compute.useGpu,
-      })
-    : new WhisperCppRunner({
-        binary: whisperBinary,
-        model: voice.whisper_model,
-        ...compute,
-      });
+  // The extension-level shared service (SIDEBAR_VOICE_INPUT_PLAN.md §4,
+  // HIGH-2/HIGH-A): ONE resolution function both consumers route through, so a
+  // channel restart never stops the server and a foreign window's server is
+  // never adopted. Resolution runs lazily at first use — a bridge is built
+  // without probing, and the gateStartup throw never escapes to this consumer.
+  const shared = lifecycle.shared ?? getSharedWhisperRunnerService();
+  const confirmStart: StartConfirmer | undefined = lifecycle.confirmServerStart;
+  const runner: WhisperRunner = {
+    transcribe: async (wavPath, options) => {
+      const resolved = await shared.resolve(config, confirmStart);
+      return await resolved.runner.transcribe(wavPath, options);
+    },
+  };
   const bridge = createBridge({
     channel,
     runner,
@@ -70,20 +63,17 @@ export function buildVoiceBridge(
     drafts,
     settings: () => voiceSettings(config),
     ...(lifecycle.signal ? { signal: lifecycle.signal } : {}),
-    ...(server ? { withActivity: (operation) => server.withActivity(operation) } : {}),
+    // Residency activity covers normalization as well as the HTTP request, so
+    // the idle timer cannot stop the server between those two phases; the CLI
+    // fallback resolves without an activity wrapper.
+    withActivity: async (operation) => {
+      const resolved = await shared.resolve(config, confirmStart);
+      return resolved.withActivity ? await resolved.withActivity(operation) : await operation();
+    },
   });
-  return { bridge, drafts, dispose: async () => await server?.dispose() };
-}
-
-function whisperCompute(compute: VoiceConfig['compute']): Partial<WhisperCppOptions> {
-  if (!compute) return {};
-  return {
-    ...(compute.gpu !== undefined ? { useGpu: compute.gpu } : {}),
-    ...(compute.device !== undefined ? { gpuDevice: compute.device } : {}),
-    ...(compute.threads !== undefined ? { threads: compute.threads } : {}),
-    ...(compute.beam_size !== undefined ? { beamSize: compute.beam_size } : {}),
-    ...(compute.flash_attn !== undefined ? { flashAttn: compute.flash_attn } : {}),
-  };
+  // Consumers never dispose the shared server: deactivate disposes it after
+  // every provider dispose (plan §4 lifetime, Claude MEDIUM-1 — no refcount).
+  return { bridge, drafts, dispose: async () => undefined };
 }
 
 function voiceSettings(config: ForgeConfig): VoiceBridgeSettings {

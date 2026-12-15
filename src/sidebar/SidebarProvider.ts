@@ -74,6 +74,7 @@ import { WebviewQueueState } from './evictionGate';
 import { watchActivityViewConfiguration } from './activityViewSetting';
 import { liveConversationIds } from './liveConversationIds';
 import type { CheckpointActions } from './checkpointActions';
+import { SidebarVoiceService } from './voice/SidebarVoiceService';
 
 export type { SidebarProviderEvents };
 const RESIDENCY_POLL_MS = 1500;
@@ -146,6 +147,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private readonly hiddenChatAlerts: HiddenChatAlerts;
   private readonly agentAsker: ReturnType<typeof createSidebarAgentAsk>;
   private readonly jobsBridge: JobsPanelBridge | undefined;
+  /** Desktop dictation: one ffmpeg child per recording conversation (`voice/` folder). */
+  private readonly voice: SidebarVoiceService;
   /** The panel's content search: panel-scoped and released the same way (`sessionContentSearch.ts`). */
   private readonly sessionSearch: SessionContentSearch;
   /**
@@ -206,7 +209,18 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.sessionSearch = panels.sessionSearch;
     this.agentLoop.restoreSessionTimers(this.sidebar);
     logDetachedRejection(this.persistSession(), 'save chat state');
-    this.webviewActions = wireProviderWebviewActions(options, runtime, this.agentAsker, access);
+    this.voice = new SidebarVoiceService({
+      getConfig: () => this.config,
+      post: (msg) => this.post(msg),
+      activeConversationId: () => this.getActive().id,
+    });
+    this.webviewActions = wireProviderWebviewActions(
+      options,
+      runtime,
+      this.agentAsker,
+      access,
+      this.voice,
+    );
   }
 
   private wiringAccess(): SidebarProviderAccess {
@@ -326,6 +340,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   startAgentAsk: StartAgentAsk = (id, request) => this.agentAsker.start(id, request);
 
   clearChat = (): void => this.tabs.clearActive();
+
+  // Dictation (SIDEBAR_VOICE_INPUT_PLAN.md): `forge.toggleDictation` ALWAYS toggles the
+  // visible conversation, both modes; HOLD cannot be keybound (VS Code has no key-up event).
+  voiceStart = (conversationId: string): Promise<void> => this.voice.voiceStart(conversationId);
+  /** Stop it; not-recording is an idempotent no-op posting `voiceState idle`. */
+  voiceStop = (conversationId: string): Promise<void> => this.voice.voiceStop(conversationId);
+  toggleDictation = (): void => this.voice.toggle();
 
   /** Change the active conversation's model and finish any old-backend release. */
   switchModel = async (name: string | null): Promise<void> => this.tabs.pinModel(name);
@@ -469,6 +490,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.jobsBridge?.dispose();
     this.sessionSearch.dispose();
     this.promptRouter.dispose();
+    // Dictation children die with the provider (AC10); the shared whisper
+    // server is NOT disposed here — deactivate disposes it after every provider.
+    this.voice.dispose();
     this.hiddenChatAlerts.dispose();
     this.residency.stop();
     this.tabs.disposeRetention();

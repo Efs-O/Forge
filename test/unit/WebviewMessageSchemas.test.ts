@@ -63,6 +63,8 @@ const SIDEBAR_SAMPLES: { label: string; message: WebviewToHost }[] = [
   },
   { label: 'cancel', message: { type: 'cancel' } },
   { label: 'cancelTell', message: { type: 'cancelTell', conversationId: 'c-1', tellId: 't-1' } },
+  { label: 'voiceStart', message: { type: 'voiceStart', conversationId: 'c-1' } },
+  { label: 'voiceStop', message: { type: 'voiceStop', conversationId: 'c-1' } },
   {
     label: 'sendQueuedNow',
     message: { type: 'sendQueuedNow', conversationId: 'c-1', tellId: 't-1' },

@@ -32,4 +32,13 @@ export interface ModelsMsg {
   type: 'models';
   models: ModelEntry[];
   active: string | null;
+  /**
+   * The sidebar mic button's visibility signal (SIDEBAR_VOICE_INPUT_PLAN.md
+   * MEDIUM-1): the webview has zero voice knowledge, so this rides the models
+   * message, which is re-posted on webviewReady and applyForgeConfig. FALSE on
+   * macOS/Linux — v1 recording is dshow-only (Claude MEDIUM-6).
+   */
+  voiceEnabled?: boolean;
+  /** The gesture mode ('hold' or 'tap'); a config change re-posts this message. */
+  voiceMode?: 'hold' | 'tap';
 }

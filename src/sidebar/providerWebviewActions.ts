@@ -20,6 +20,7 @@ import { openAttachment } from './attachmentAccess';
 import { logWebviewDiagnostic } from './webviewDiagnostics';
 import { postActivityViewSetting } from './activityViewSetting';
 import type { WebviewActions } from './webviewMessageRouter';
+import type { SidebarVoiceService } from './voice/SidebarVoiceService';
 import { runInWorkFolder } from '../util/workFolderScope';
 import { logDetachedRejection } from '../util/detachedPromise';
 import { getBrowserSessionManager } from '../tools/browser/BrowserSessionManager';
@@ -41,6 +42,12 @@ export interface ProviderWebviewCapabilities {
   questions: UserQuestionService;
   slashHandler: SlashCommandHandler;
   promptRouter: SidebarPromptRouter;
+  /**
+   * The dictation service, as a thunk: the provider builds it once and the
+   * voice messages arrive long after. Absent in a test provider built without
+   * one, which then simply does not record.
+   */
+  voice?: (() => SidebarVoiceService | undefined) | undefined;
   /** Cancels a chat's pending `ask_agent` before its close disposes the checkpoint stack it commits into. */
   cancelAgentAsk: (conversationId: string) => void;
   webviewQueue: WebviewQueueState;
@@ -71,18 +78,32 @@ export interface ProviderWebviewCapabilities {
 }
 
 /** The webview's whole action set, built from the provider's capabilities. */
+// Without a store the section cannot fill itself; say so rather than leave the
+// webview waiting for a snapshot that will never come.
+const openJobsPanel = (caps: ProviderWebviewCapabilities, panelId: number): void => {
+  const bridge = caps.jobsBridge();
+  if (!bridge) {
+    caps.post({ type: 'error', message: 'Forge: this window has no job store to list.' });
+    return;
+  }
+  bridge.openPanel(panelId);
+};
+
+// Dictation hand-offs; a provider built without a service does not record.
+const createVoiceActions = (caps: ProviderWebviewCapabilities) => ({
+  voiceStart: (conversationId: string): void => {
+    const service = caps.voice?.();
+    if (service)
+      logDetachedRejection(service.voiceStart(conversationId), 'sidebar: dictation start');
+  },
+  voiceStop: (conversationId: string): void => {
+    const service = caps.voice?.();
+    if (service) logDetachedRejection(service.voiceStop(conversationId), 'sidebar: dictation stop');
+  },
+});
+
 export function createProviderWebviewActions(caps: ProviderWebviewCapabilities): WebviewActions {
   const activeId = (): string => caps.activeConversationId();
-  const openJobsPanel = (panelId: number): void => {
-    const bridge = caps.jobsBridge();
-    // Without a store the section cannot fill itself; say so rather than leave
-    // the webview waiting for a snapshot that will never come.
-    if (!bridge) {
-      caps.post({ type: 'error', message: 'Forge: this window has no job store to list.' });
-      return;
-    }
-    bridge.openPanel(panelId);
-  };
   return {
     post: caps.post,
     postModels: caps.postModels,
@@ -91,11 +112,8 @@ export function createProviderWebviewActions(caps: ProviderWebviewCapabilities):
     postTokenBudget: caps.postTokenBudget,
     postWorkspaceInfo: caps.postWorkspaceInfo,
     isBackendReady: () => caps.pool.isAnyReady(),
-    /** Every chat this window can reach, open or archived, with its own Clanker
-     *  state: a reloaded webview has no flags at all, and a tab restored from the
-     *  archive mid-session needs the flag its record carries. Both are read through
-     *  the queue, so the banner and the queue that answers the calls agree.
-     */
+    // Clanker state of every reachable chat; a reloaded webview has no flags and
+    // a restored tab needs the flag its record carries, so both read the queue.
     getClankerStates: () =>
       caps
         .hostFacade()
@@ -118,6 +136,8 @@ export function createProviderWebviewActions(caps: ProviderWebviewCapabilities):
     // The facade's cancel: it also aborts this chat's pending ask_agent exchanges.
     cancel: () =>
       logDetachedRejection(caps.hostFacade().cancel(activeId()), 'sidebar: cancel the active turn'),
+    // Dictation hand-offs live in createVoiceActions above.
+    ...createVoiceActions(caps),
     answerQuestion: (id, answer) => caps.questions.answerStructured(id, answer),
     skipQuestion: (id) => caps.questions.skip(id),
     switchModel: (name) => caps.tabs.pinModel(name),
@@ -166,7 +186,7 @@ export function createProviderWebviewActions(caps: ProviderWebviewCapabilities):
     setConversationKeepOpen: (id, keepOpen) => {
       logDetachedRejection(caps.tabs.setKeepOpen(id, keepOpen), 'sidebar: set keep-open on a tab');
     },
-    jobsPanelOpened: openJobsPanel,
+    jobsPanelOpened: (panelId) => openJobsPanel(caps, panelId),
     jobsPanelClosed: (panelId) => caps.jobsBridge()?.closePanel(panelId),
     openJob: (panelId, id) =>
       logDetachedRejection(

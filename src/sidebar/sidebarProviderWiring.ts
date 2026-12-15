@@ -18,6 +18,7 @@ import { createSidebarAgentAsk } from './sidebarAgentAsk';
 import type { WebviewQueueState } from './evictionGate';
 import { createCheckpointActions, type CheckpointActions } from './checkpointActions';
 import type { SidebarProviderOptions } from './SidebarProvider';
+import type { SidebarVoiceService } from './voice/SidebarVoiceService';
 
 /** Callbacks into `SidebarProvider` state and methods used during constructor wiring. */
 export interface SidebarProviderAccess {
@@ -210,6 +211,7 @@ export function wireProviderWebviewActions(
   runtime: SidebarRuntimeParts,
   agentAsker: ReturnType<typeof createSidebarAgentAsk>,
   access: SidebarProviderAccess,
+  voiceService?: SidebarVoiceService,
 ): ReturnType<typeof createProviderWebviewActions> {
   return createProviderWebviewActions({
     post: access.post,
@@ -226,6 +228,7 @@ export function wireProviderWebviewActions(
     slashHandler: runtime.slashHandler,
     promptRouter: runtime.promptRouter,
     cancelAgentAsk: (id) => agentAsker.cancel(id),
+    ...(voiceService ? { voice: () => voiceService } : {}),
     webviewQueue: access.webviewQueue,
     ...(options.attachmentStore ? { attachmentStore: options.attachmentStore } : {}),
     hostFacade: access.getHostFacade,

@@ -231,6 +231,14 @@ interface RemoteStatusMsg {
 type ActivityViewMsg =
   | { type: 'activityView'; mode: ActivityViewMode }
   | { type: 'thinkingDisplay'; mode: ThinkingDisplayMode };
+// Dictation shapes live in `voice/dictationMessages.ts`, the way every panel's
+// rows live beside their own fields: the bridge stays the single import.
+import type {
+  VoiceStateMsg,
+  VoiceTranscriptMsg,
+  VoiceStartMsg,
+  VoiceStopMsg,
+} from './voice/dictationMessages';
 type SetInputMsg = { type: 'setInput'; text: string; conversationId?: string };
 /** @deprecated Replaced by sessionSync on load. */
 interface HistoryRestoreMsg {
@@ -340,6 +348,8 @@ export type HostToWebview =
   | ClankerChangedMsg
   | RemoteStatusMsg
   | ActivityViewMsg
+  | VoiceStateMsg
+  | VoiceTranscriptMsg
   | WorkspaceInfoMsg
   | JobsSnapshotMsg
   | JobOpenedMsg
@@ -447,6 +457,8 @@ export type WebviewToHost =
   | UndoMsg
   | KeepMsg
   | ReviewCheckpointMsg
+  | VoiceStartMsg
+  | VoiceStopMsg
   | NewChatRequestMsg
   | NewConversationMsg
   | SwitchConversationMsg

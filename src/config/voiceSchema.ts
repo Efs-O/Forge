@@ -45,6 +45,12 @@ export const VoiceConfigSchema = z
           .positive()
           .default(25 * 1024 * 1024),
         max_seconds: z.number().int().positive().default(300),
+        /** Exact dshow device name for the sidebar mic; unset takes the first audio capture device. */
+        device: z.string().min(1).optional(),
+        /** Submit the sidebar transcript automatically (only when it has at least 3 words). */
+        auto_send: z.boolean().default(false),
+        /** Sidebar dictation gesture: press-and-hold, or tap to start and stop. */
+        mode: z.enum(['hold', 'tap']).default('hold'),
       })
       .optional(),
     bias_prompt: z.string().default(''),

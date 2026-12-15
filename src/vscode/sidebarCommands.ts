@@ -120,6 +120,13 @@ export function registerSidebarCommands(
     vscode.commands.registerCommand('forge.newChat', () => {
       logDetachedRejection(deps.sidebar.newConversation(), 'open a new chat');
     }),
+
+    // Dictation toggle (SIDEBAR_VOICE_INPUT_PLAN.md, Claude LOW-3): ALWAYS toggles
+    // for the visible conversation, whatever the mode. VS Code keybindings have no
+    // key-up event, so HOLD cannot be bound to a key; tap can.
+    vscode.commands.registerCommand('forge.toggleDictation', () => {
+      deps.sidebar.toggleDictation();
+    }),
   );
 
   // The Monitor shows itself once per window, the first time this window brings

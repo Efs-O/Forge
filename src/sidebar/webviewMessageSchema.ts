@@ -147,6 +147,8 @@ export const webviewToHostSchema = z.union([
     z.object({ type: z.literal('undo') }),
     z.object({ type: z.literal('keep') }),
     z.object({ type: z.literal('reviewCheckpoint') }),
+    z.object({ type: z.literal('voiceStart'), conversationId: z.string() }),
+    z.object({ type: z.literal('voiceStop'), conversationId: z.string() }),
     z.object({ type: z.literal('newChat') }),
     z.object({ type: z.literal('newConversation') }),
     z.object({ type: z.literal('switchConversation'), id: z.string() }),

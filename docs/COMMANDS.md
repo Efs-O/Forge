@@ -49,6 +49,7 @@ These commands are currently contributed by the extension.
 | `Forge: Unload Active Chat's Model` | Release only the active chat's model |
 | `Forge: Unload All Models`    | Stop all backends and release models |
 | `Forge: New Chat`             | Open a new conversation tab          |
+| `Forge: Toggle Dictation`     | Start or stop dictation for the visible chat. Always toggles, in both `voice.input.mode` settings; hold mode cannot be keybound because VS Code keybindings have no key-up event, tap mode can. Needs `voice.enabled` on Windows (dshow recording). |
 | `Forge: Clear Active Chat`    | Clear the active tab                 |
 | `Forge: Undo Last Turn`       | Restore the previous checkpoint      |
 | `Forge: Keep Changes`         | Accept the current checkpoint        |

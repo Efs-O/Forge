@@ -1054,6 +1054,10 @@ voice:
   input:
     max_bytes: 26214400
     max_seconds: 300
+    # Desktop dictation (the sidebar mic button; Windows/dshow only in v1):
+    # device: "Microphone (BY-V)"  # exact dshow name; unset takes the first audio capture device
+    # auto_send: false             # submit the transcript automatically, only when it has >= 3 words
+    # mode: hold                   # 'hold' (press and hold) or 'tap'; 'hold' cannot be keybound (no key-up event)
   trim_silence: true
   output:
     enabled: false

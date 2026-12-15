@@ -52,6 +52,9 @@ export interface WebviewActions {
   /** False when the tell had already reached the running turn. */
   sendQueuedNow: (conversationId: string, tellId?: string) => boolean;
   cancel: () => void;
+  /** Dictation (SIDEBAR_VOICE_INPUT_PLAN.md): start/stop the visible conversation's recording. */
+  voiceStart: (conversationId: string) => void;
+  voiceStop: (conversationId: string) => void;
   switchModel: (name: string | null) => Promise<void>;
   undo: () => Promise<string[]>;
   keep: () => Promise<void>;
@@ -212,6 +215,12 @@ function routeTurnAndToolMessage(
       return true;
     case 'cancel':
       actions.cancel();
+      return true;
+    case 'voiceStart':
+      actions.voiceStart(msg.conversationId);
+      return true;
+    case 'voiceStop':
+      actions.voiceStop(msg.conversationId);
       return true;
     case 'switchModel':
       void actions.switchModel(msg.name).catch(reportError);

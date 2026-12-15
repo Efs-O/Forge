@@ -70,6 +70,19 @@ export interface ModelResidencySource {
   isModelReady(modelName: string): boolean;
 }
 
+/**
+ * Voice input is dshow-only in v1, so the mic-button signal is FALSE on
+ * macOS/Linux (SIDEBAR_VOICE_INPUT_PLAN.md, Claude MEDIUM-6).
+ */
+export function voiceEnabledFor(config: ForgeConfig): boolean {
+  return process.platform === 'win32' && config.voice?.enabled === true;
+}
+
+/** The sidebar dictation gesture: `voice.input.mode`, default 'hold'. */
+function voiceModeFor(config: ForgeConfig): 'hold' | 'tap' {
+  return config.voice?.input?.mode ?? 'hold';
+}
+
 export function buildModelsMessage(
   config: ForgeConfig,
   pool?: ModelResidencySource,
@@ -94,6 +107,11 @@ export function buildModelsMessage(
       };
     }),
     active: activeModel,
+    // Dictation signals ride the models message (SIDEBAR_VOICE_INPUT_PLAN.md
+    // MEDIUM-1): the button's visibility and gesture mode follow the same
+    // refresh path as the model picker.
+    voiceEnabled: voiceEnabledFor(config),
+    voiceMode: voiceModeFor(config),
   };
 }
 
