@@ -72,10 +72,16 @@ export interface ModelResidencySource {
 
 /**
  * Voice input is dshow-only in v1, so the mic-button signal is FALSE on
- * macOS/Linux (SIDEBAR_VOICE_INPUT_PLAN.md, Claude MEDIUM-6).
+ * macOS/Linux (SIDEBAR_VOICE_INPUT_PLAN.md, Claude MEDIUM-6). It is also
+ * FALSE when NEITHER backend can run — resident server disabled AND no
+ * `voice.whisper_binary` (Claude L4/FIX-8) — so the button hides instead of
+ * erroring on every press.
  */
 export function voiceEnabledFor(config: ForgeConfig): boolean {
-  return process.platform === 'win32' && config.voice?.enabled === true;
+  if (process.platform !== 'win32') return false;
+  const voice = config.voice;
+  if (voice?.enabled !== true) return false;
+  return voice.server?.enabled === true || Boolean(voice.whisper_binary);
 }
 
 /** The sidebar dictation gesture: `voice.input.mode`, default 'hold'. */

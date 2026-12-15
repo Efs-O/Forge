@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   buildModelsMessage,
   buildSessionMetrics,
@@ -366,5 +366,71 @@ describe('buildSessionSyncMessage stored panel size', () => {
       historyPanelSize?: unknown;
     };
     expect('historyPanelSize' in without).toBe(false);
+  });
+});
+
+describe('voice signals on the models message (FIX-8, AC9)', () => {
+  // voiceEnabledFor is win32-only, so the platform is pinned like the budget
+  // test does (test/support/advertisedToolSets.ts precedent).
+  const realPlatform = process.platform;
+  beforeEach(() =>
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true }),
+  );
+  afterEach(() =>
+    Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true }),
+  );
+
+  function voiceVoice(over: Record<string, unknown> = {}): ForgeConfig {
+    return testConfig({
+      voice: {
+        enabled: true,
+        whisper_model: 'model.bin',
+        whisper_binary: 'whisper-cli.exe',
+        language: 'auto',
+        bias_prompt: '',
+        trim_silence: true,
+        ...over,
+      },
+    });
+  }
+
+  it('is true on win32 with voice enabled and a possible backend; mode defaults to hold', () => {
+    expect(buildModelsMessage(voiceVoice())).toMatchObject({
+      voiceEnabled: true,
+      voiceMode: 'hold',
+    });
+  });
+
+  it('reads voice.input.mode', () => {
+    const config = voiceVoice();
+    (config.voice as { input?: Record<string, unknown> }).input = { mode: 'tap' };
+    expect(buildModelsMessage(config)).toMatchObject({ voiceEnabled: true, voiceMode: 'tap' });
+  });
+
+  it('is false when NEITHER backend is possible (Claude L4/FIX-8)', () => {
+    const config = voiceVoice({ whisper_binary: undefined });
+    expect(buildModelsMessage(config)).toMatchObject({ voiceEnabled: false });
+  });
+
+  it('is true when the resident server is enabled even without a CLI binary', () => {
+    const config = voiceVoice({
+      whisper_binary: undefined,
+      server: {
+        enabled: true,
+        binary: 'whisper-server.exe',
+        port: 8092,
+        idle_timeout_ms: 600_000,
+        confirm_on_start: true,
+      },
+    });
+    expect(buildModelsMessage(config)).toMatchObject({ voiceEnabled: true });
+  });
+
+  it('is false off Windows even with voice enabled (AC9)', () => {
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+    expect(buildModelsMessage(voiceVoice())).toMatchObject({
+      voiceEnabled: false,
+      voiceMode: 'hold',
+    });
   });
 });

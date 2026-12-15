@@ -140,6 +140,10 @@ export class SidebarVoiceRecorder {
       '16000',
       target,
     ]);
+    // FIX-7 (Claude L3): a `q\n` write racing the child's exit surfaces as an
+    // EPIPE stream 'error' event, not a throw; swallow it so it never becomes
+    // an unhandled error on the stream.
+    child.stdin?.on('error', () => undefined);
     const recorder = new SidebarVoiceRecorder(conversationId, operation, child, target, options);
     child.stderr?.setEncoding('utf8');
     child.stderr?.on('data', (chunk: string) => {
