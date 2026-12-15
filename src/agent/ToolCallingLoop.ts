@@ -538,6 +538,7 @@ export async function runToolCallingLoop(
         state.streamedAssistant.completeAnswer(content, reasoning),
       onMessagesChanged: options.onMessagesChanged,
       onToken: options.onToken,
+      today: options.today,
     });
     if (stopCheck.action === 'continue') continue;
 

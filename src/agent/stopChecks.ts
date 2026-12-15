@@ -89,7 +89,7 @@ export interface StopCheckInput {
   onMessagesChanged?: (() => void) | undefined;
   onToken?: ((text: string, createdAt?: number) => void) | undefined;
   /** Injectable for a deterministic dated note in tests. */
-  today?: () => string;
+  today?: (() => string) | undefined;
 }
 
 /** Runs both checks at the loop seam. `continue` pushes the reason message and

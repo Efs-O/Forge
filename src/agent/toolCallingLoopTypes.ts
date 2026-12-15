@@ -84,6 +84,9 @@ export interface ToolCallingLoopOptions {
    *  workspace's `gate_commands` declaration. Absent, or without a declaration,
    *  both checks are inert and the seam costs nothing. */
   stopChecks?: StopChecksWiring | undefined;
+  /** Clock for the stop-check budget note, so a test can pin the date it says.
+   *  Absent, the note carries the real day. */
+  today?: (() => string) | undefined;
   /** Compacts between rounds; `exhausted` means the next round cannot fit. */
   compactMidTurn?: (
     request: {
