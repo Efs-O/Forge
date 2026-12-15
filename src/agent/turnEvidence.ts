@@ -11,6 +11,12 @@ export interface ShellCommandRecord {
   command: string;
   /** The exit code, or null while a background run has not finished. */
   exitCode: number | null;
+  /** The command's output as the model saw it (already capped), when it ran in
+   *  the foreground. A background run has none: its output never reaches the
+   *  chat. The stop checks read it to see a gate's own status when a trailing
+   *  `echo "exit: $?"` printed it into the output instead of the shell
+   *  reporting it. */
+  output?: string | undefined;
 }
 
 /** Per-turn mutable evidence. Every method is idempotent-safe: duplicates only
@@ -25,8 +31,8 @@ export class TurnEvidence {
     for (const path of paths) this.mutatedPaths.add(path);
   }
 
-  recordCommand(command: string, exitCode: number | null): void {
-    this.commandsRun.push({ command, exitCode });
+  recordCommand(command: string, exitCode: number | null, output?: string): void {
+    this.commandsRun.push({ command, exitCode, output });
   }
 
   /** True when nothing mutated and no command ran: the checks skip on this. */

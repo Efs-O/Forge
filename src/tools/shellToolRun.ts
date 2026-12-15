@@ -277,10 +277,11 @@ export async function runShellForeground(input: {
       },
       output,
     );
-    // The stop checks' evidence (plan §1C): this command ran, with its exit
-    // code. A refusal never reaches here, so only real runs are recorded.
-    input.context?.turnEvidence?.recordCommand(input.command, result.code);
     const capped = await output.finish();
+    // The stop checks' evidence (plan §1C): this command ran, with its exit
+    // code and the output the model saw. A refusal never reaches here, so only
+    // real runs are recorded.
+    input.context?.turnEvidence?.recordCommand(input.command, result.code, capped.text);
     // The command printed a secret path into this chat, allow list or not,
     // so its next fetch is judged; a background run is not marked, as its
     // output never reaches the chat.

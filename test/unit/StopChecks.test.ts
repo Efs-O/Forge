@@ -209,6 +209,90 @@ describe('s1Failures — a gate ran if code changed', () => {
   });
 });
 
+describe('s1Failures — the printed-status shape (the S1 defect, 2026-12-15)', () => {
+  // The three lines the push chat ran, verbatim: the shell reports tee's code,
+  // but the gate's own status is printed in the output.
+  const ciLine = 'npm run ci > log 2>&1; echo "ci exit: $?" | tee -a log';
+  const tcLine = 'npm run type-check > log 2>&1; echo "tc exit: $?" | tee -a log';
+  const testLine = 'npm test > log 2>&1; echo "test exit: $?" | tee -a log';
+  const PRINTED_DECLARATION: GateDeclaration = {
+    tests: ['npm test', 'npm run ci'],
+    typecheck: ['npm run type-check'],
+  };
+
+  function evidenceWithRuns(
+    mutations: string[],
+    runs: Array<[string, number | null, string?]>,
+  ): TurnEvidence {
+    const evidence = new TurnEvidence();
+    evidence.recordMutation(mutations);
+    for (const [command, exitCode, output] of runs)
+      evidence.recordCommand(command, exitCode, output);
+    return evidence;
+  }
+
+  it('counts all three defect lines when the printed status is 0', () => {
+    const evidence = evidenceWithRuns(
+      ['src/a.ts', 'test/b.test.ts'],
+      [
+        [ciLine, 0, 'ci exit: 0'],
+        [tcLine, 0, 'tc exit: 0'],
+        [testLine, 0, 'test exit: 0'],
+      ],
+    );
+    expect(s1Failures(PRINTED_DECLARATION, evidence)).toEqual([]);
+  });
+
+  it('does not count a red printed status, and the cause names it', () => {
+    const evidence = evidenceWithRuns(
+      ['src/a.ts', 'test/b.test.ts'],
+      [
+        [ciLine, 0, 'ci exit: 1'],
+        [tcLine, 0, 'tc exit: 0'],
+      ],
+    );
+    const failures = s1Failures(PRINTED_DECLARATION, evidence);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain('printed exit 1');
+    expect(failures[0]).not.toContain('foreground');
+  });
+
+  it('does not count an echo redirected to a file, and the cause names the echo', () => {
+    const evidence = evidenceWithRuns(
+      ['src/a.ts'],
+      [
+        ['npm run ci > log 2>&1; echo "exit: $?" >> log', 0, undefined],
+        ['npm run type-check', 0, undefined],
+      ],
+    );
+    const failures = s1Failures(PRINTED_DECLARATION, evidence);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain('writes to a file');
+  });
+
+  it('keeps the foreground message for a background run', () => {
+    // A test-only change: the type-check gate has no run at all, so the only
+    // failure is the test gate's, and it carries the foreground hint.
+    const evidence = evidenceWithRuns(['test/a.test.ts'], [['npm run ci', null, undefined]]);
+    const failures = s1Failures(PRINTED_DECLARATION, evidence);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain('Run it in the foreground');
+  });
+
+  it('BL-098 stays: a pipe to tail is still not evidence, and names tail', () => {
+    const evidence = evidenceWithRuns(
+      ['src/a.ts'],
+      [
+        ['npm test 2>&1 | tail -20', 0, 'some output'],
+        ['npm run type-check', 0, undefined],
+      ],
+    );
+    const failures = s1Failures(PRINTED_DECLARATION, evidence);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain('`tail`');
+  });
+});
+
 describe('s2Failures — no leftovers list', () => {
   it('blocks a final answer that ends with a leftovers list', () => {
     const text = 'Done. The fix landed.\n\nLeftovers:\n- push the tag\n- update CHANGES.md';

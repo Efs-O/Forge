@@ -186,17 +186,141 @@ function exitStatusIsReported(parts: CommandPart[], index: number): boolean {
   return false;
 }
 
+/** A token that redirects a stream to a FILE: `>`, `>>`, `1>`, `1>>`, `&>` and
+ *  the digit-prefixed forms. `2>&1` duplicates stderr into stdout, so it is not
+ *  one — the output still reaches the tool result. */
+function isFileRedirect(token: string): boolean {
+  if (!/^(?:[0-9]*>>?|&>)/u.test(token)) return false;
+  return !/^[0-9]*>&[0-9]*$/u.test(token);
+}
+
+/** The words a segment passes to its program, without leading flags (`-n`,
+ *  `-e`), joined with one space — the text an `echo` would print. */
+function echoedText(program: SegmentProgram): string {
+  const args = [...program.args];
+  while (args.length > 0 && args[0].startsWith('-')) args.shift();
+  return args.join(' ');
+}
+
+/** Escape `text` for a regex. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+/** The segment after the gate that could print its status: ended by `;` (or a
+ *  newline), an `echo`/`printf` whose words contain `$?`, no file redirect.
+ *  Undefined when the shape does not hold — the gate may never have run when a
+ *  `||` succeeded before it, so that is not this shape either. */
+function statusEchoPart(parts: CommandPart[], index: number): CommandPart | undefined {
+  if (index > 0 && parts[index - 1].sep === '||') return undefined;
+  const sep = parts[index].sep;
+  if (sep !== ';' && sep !== '\n') return undefined;
+  const echoPart = parts[index + 1];
+  if (echoPart === undefined) return undefined;
+  const program = partProgram(echoPart);
+  if (program === undefined || (program.program !== 'echo' && program.program !== 'printf'))
+    return undefined;
+  if (!echoPart.tokens.some((token) => token.includes('$?'))) return undefined;
+  return echoPart;
+}
+
+/** Whether what follows the echo reaches the output: nothing, or a single
+ *  `| tee` that is last and redirect-free (`tee -a log` also writes the file,
+ *  but stdout still reaches the tool result). */
+function echoTailReachesOutput(
+  parts: CommandPart[],
+  index: number,
+  echoPart: CommandPart,
+): boolean {
+  if (echoPart.sep === '') return true;
+  if (echoPart.sep !== '|') return false;
+  const tee = parts[index + 2];
+  if (tee === undefined || tee.sep !== '' || partProgram(tee)?.program !== 'tee') return false;
+  return !tee.tokens.some(isFileRedirect);
+}
+
+/** The last whole line of `output` matching the pattern, as its capture group
+ *  1; undefined when no line matches. */
+function lastPrintedStatus(pattern: string, output: string): number | undefined {
+  let regex: RegExp;
+  try {
+    regex = new RegExp(`^${pattern}$`, 'gm');
+  } catch {
+    return undefined;
+  }
+  let status: number | undefined;
+  for (const match of output.matchAll(regex)) {
+    const value = Number(match[1]);
+    if (Number.isFinite(value)) status = value;
+  }
+  return status;
+}
+
+/**
+ * The exit status an `echo`/`printf` segment after the gate PRINTED into the
+ * output, or undefined when no such segment can show it.
+ *
+ * The shape (decided 2026-12-15, the S1 defect): the gate ends with `;` (or a
+ * newline), the very next segment is an `echo` or `printf` whose words contain
+ * `$?`, it has no file redirect, and what follows it is nothing or a single `|
+ * tee` that is last and redirect-free — so the printed line reaches the tool
+ * result. The pattern is the segment's words with `$?` (or, for `printf`, the
+ * first `%d`/`%i` of the format) replaced by a number; the LAST match wins.
+ */
+function printedGateStatus(
+  parts: CommandPart[],
+  index: number,
+  output: string | undefined,
+): number | undefined {
+  if (output === undefined) return undefined;
+  const echoPart = statusEchoPart(parts, index);
+  if (echoPart === undefined) return undefined;
+  if (echoPart.tokens.some(isFileRedirect)) return undefined;
+  if (!echoTailReachesOutput(parts, index, echoPart)) return undefined;
+  const program = partProgram(echoPart);
+  if (program === undefined) return undefined;
+  const pattern = statusPattern(program);
+  if (pattern === undefined) return undefined;
+  return lastPrintedStatus(pattern, output);
+}
+
+/** The whole-line regex source that matches what the segment prints, with the
+ *  status as capture group 1; undefined when the shape carries no status. */
+function statusPattern(program: SegmentProgram): string | undefined {
+  if (program.program === 'printf') {
+    const [format = '', ...rest] = program.args;
+    // printf prints its own format: a trailing `\n` (backslash + n) is the
+    // newline the whole-line pattern already supplies — strip it BEFORE
+    // escaping, or the doubled backslash leaves a stray one in the pattern —
+    // and `%d`/`%i` prints the argument that follows.
+    const body = format.replace(/\\n$/u, '');
+    if (format.includes('$?')) {
+      return escapeRegExp(body).replaceAll('\\$\\?', '(\\d+)');
+    }
+    if (rest.includes('$?')) {
+      return escapeRegExp(body).replace(/%(?:d|i)/u, '(\\d+)');
+    }
+    return undefined;
+  }
+  const words = echoedText(program);
+  if (!words.includes('$?')) return undefined;
+  return escapeRegExp(words).replaceAll('\\$\\?', '(\\d+)');
+}
+
 /**
  * Whether `command` ran `gate` (the program, and, when the gate names them, the
- * leading arguments) AND the exit code the shell reports for the whole line is
- * that gate's own. The gate is read the same way as a command, so a declaration
- * of `npm run check:changed` matches that call and not the string
- * `check:changed` sitting inside some other word.
+ * leading arguments) AND its own exit status reached the evidence: either the
+ * shell reported it for the whole line, or a trailing `; echo "exit: $?"`
+ * segment PRINTED it into the output and printed 0.
  *
  * Any matching command counts, so `npx vitest run | tail -20; npx vitest run`
  * passes on its second, unmasked run rather than failing on the piped first.
  */
-export function commandRanGateWithVisibleExit(command: string, gate: string): boolean {
+export function commandRanGateWithVisibleExit(
+  command: string,
+  gate: string,
+  output?: string,
+): boolean {
   const parts = commandParts(command);
   const wanted = segmentPrograms(gate)[0];
   if (wanted === undefined) return false;
@@ -204,6 +328,97 @@ export function commandRanGateWithVisibleExit(command: string, gate: string): bo
     const running = partProgram(part);
     if (running === undefined || running.program !== wanted.program) return false;
     if (!wanted.args.every((arg, position) => running.args[position] === arg)) return false;
-    return exitStatusIsReported(parts, index);
+    if (exitStatusIsReported(parts, index)) return true;
+    return printedGateStatus(parts, index, output) === 0;
   });
+}
+
+/** Whether `command` ran `gate` at all — the program position, with no view on
+ *  whose exit status the evidence carries. The stop checks use it to tell "the
+ *  gate never ran" from "the gate ran but did not count". */
+export function commandRunsGate(command: string, gate: string): boolean {
+  const parts = commandParts(command);
+  const wanted = segmentPrograms(gate)[0];
+  if (wanted === undefined) return false;
+  return parts.some((part) => {
+    const running = partProgram(part);
+    if (running === undefined || running.program !== wanted.program) return false;
+    return wanted.args.every((arg, position) => running.args[position] === arg);
+  });
+}
+
+/** The index of the LAST segment that runs `gate`, or -1 when none does. */
+function lastGateIndex(parts: CommandPart[], wanted: SegmentProgram): number {
+  let index = -1;
+  for (let at = 0; at < parts.length; at += 1) {
+    const running = partProgram(parts[at]);
+    if (running === undefined || running.program !== wanted.program) continue;
+    if (!wanted.args.every((arg, position) => running.args[position] === arg)) continue;
+    index = at;
+  }
+  return index;
+}
+
+/** The program that ends the mask: the last stage of the pipe chain after the
+ *  gate (`; echo "exit: $?" | tail -1` is `tail`, not `echo`). */
+function maskingProgram(parts: CommandPart[], index: number): string | undefined {
+  const after = parts[index + 1];
+  if (after === undefined) return undefined;
+  const afterProgram = partProgram(after);
+  if (afterProgram === undefined) return undefined;
+  let last = afterProgram.program;
+  for (let at = index + 1; at + 1 < parts.length; at += 1) {
+    if (parts[at].sep !== '|') break;
+    const next = partProgram(parts[at + 1]);
+    if (next === undefined) break;
+    last = next.program;
+  }
+  return last;
+}
+
+/**
+ * Why the best run of `gate` in `command` did not count, in the fixed words the
+ * stop checks publish — or undefined when the gate never ran in it, or when it
+ * ran with its own status reported and still failed (that is a red run, not a
+ * masked one).
+ */
+export function gateMissCause(
+  command: string,
+  gate: string,
+  output: string | undefined,
+): string | undefined {
+  const parts = commandParts(command);
+  const wanted = segmentPrograms(gate)[0];
+  if (wanted === undefined) return undefined;
+  const index = lastGateIndex(parts, wanted);
+  if (index < 0) return undefined;
+  if (index > 0 && parts[index - 1].sep === '||') {
+    return ` \`${gate}\` follows \`||\`, so it runs only when the command before it fails.`;
+  }
+  const echoCause = statusEchoMissCause(parts, index, gate, output);
+  if (echoCause !== undefined) return echoCause;
+  const masking = maskingProgram(parts, index);
+  if (masking === undefined) return undefined;
+  return ` \`${masking}\` after \`${gate}\` sets the exit code the shell reports: end the line with the gate, or print its status with \`echo "exit: $?"\` with no redirect.`;
+}
+
+/** The cause when the segment after the gate is a status echo: redirected to a
+ *  file, or printed with a nonzero status. Undefined when the shape does not
+ *  hold or the printed status is not in the output — the caller then names the
+ *  program that masks the gate instead. */
+function statusEchoMissCause(
+  parts: CommandPart[],
+  index: number,
+  gate: string,
+  output: string | undefined,
+): string | undefined {
+  const echoPart = statusEchoPart(parts, index);
+  if (echoPart === undefined) return undefined;
+  if (echoPart.tokens.some(isFileRedirect)) {
+    return ` The \`echo $?\` after \`${gate}\` writes to a file, so its status is not in the output: print it to the output, or end the line with the gate.`;
+  }
+  if (!echoTailReachesOutput(parts, index, echoPart)) return undefined;
+  const status = printedGateStatus(parts, index, output);
+  if (status === undefined) return undefined;
+  return ` \`${gate}\` printed exit ${status}: it failed.`;
 }

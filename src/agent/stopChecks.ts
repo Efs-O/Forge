@@ -21,7 +21,11 @@
  * third attempt publishes with a dated note naming what still fails.
  */
 import type { ChatMessage } from '../llm/types';
-import { commandRanGateWithVisibleExit } from '../tools/shellProgramPosition';
+import {
+  commandRanGateWithVisibleExit,
+  commandRunsGate,
+  gateMissCause,
+} from '../tools/shellProgramPosition';
 import type { TurnEvidence } from './turnEvidence';
 
 /** The workspace's declaration of its gate commands (`gate_commands` config).
@@ -65,9 +69,10 @@ export const MAX_STOP_CHECK_BLOCKS = 2;
 const DEFAULT_SOURCE_ROOTS = ['src'];
 const DEFAULT_TEST_ROOTS = ['test'];
 
-/** Appended to every S1 block. A background run has no exit code in the turn's
- *  evidence, so it cannot satisfy a gate — and this repo tells lanes to run
- *  full CI that way, so the block names the fix rather than the rule alone. */
+/** Appended to an S1 block whose only runs of the gate are background runs: a
+ *  background run has no exit code in the turn's evidence, so it cannot satisfy
+ *  a gate — and this repo tells lanes to run full CI that way, so the block
+ *  names the fix rather than the rule alone. */
 const FOREGROUND_HINT =
   ' Run it in the foreground and let it finish: a background run has no exit code to count.';
 
@@ -168,26 +173,47 @@ export function s1Failures(
   const inDeclaredRoots = paths.some((path) => under(path, sourceRoots) || under(path, testRoots));
   if (!inDeclaredRoots) return [];
   const failures: string[] = [];
-  // The gate must have RUN and PASSED, and the exit code in this record must be
-  // the gate's own. Program position, not a substring (`shellProgramPosition.ts`):
+  // The gate must have RUN and PASSED, and the evidence must carry the gate's
+  // own status. Program position, not a substring (`shellProgramPosition.ts`):
   // `rg -n vitest src` and `git commit -m "run vitest"` read the word and run
   // nothing. A red run is not evidence the change is good, and neither is a run
   // whose status the shell threw away: `npx vitest run 2>&1 | tail -20` reports
   // `tail`'s code and `npm run ci > log; echo done` reports `echo`'s, so a red
-  // suite reads as a passing gate (BL-098). A background run carries no exit
-  // code here, so it does not count either — and since this repo tells lanes to
-  // run full CI that way, the block says so instead of leaving the lane to
-  // guess why it was blocked.
+  // suite reads as a passing gate (BL-098). The exception (decided 2026-12-15):
+  // when the gate ends with `;` and the very next segment is an `echo`/`printf`
+  // printing `$?` to the output (no file redirect, at most one clean `| tee`),
+  // the gate's own status IS in the evidence — printed in the output — and a
+  // printed 0 counts. A red run is not evidence either.
   const ranGate = (gates: readonly string[]): boolean =>
     evidence.commandsRun.some(
       (run) =>
         run.exitCode === 0 &&
-        gates.some((gate) => commandRanGateWithVisibleExit(run.command, gate)),
+        gates.some((gate) => commandRanGateWithVisibleExit(run.command, gate, run.output)),
     );
+  // One cause per failure text: the background hint only when every run of the
+  // gate is a background run (no exit code to count); otherwise the fixed
+  // cause of why the best run did not count, when there is one to name.
+  const gateHint = (gates: readonly string[]): string => {
+    const runs = evidence.commandsRun.filter((run) =>
+      gates.some((gate) => commandRunsGate(run.command, gate)),
+    );
+    if (runs.length === 0) return '';
+    if (runs.every((run) => run.exitCode === null)) return FOREGROUND_HINT;
+    for (let at = runs.length - 1; at >= 0; at -= 1) {
+      const run = runs[at];
+      if (run.exitCode === null) continue;
+      for (const gate of gates) {
+        if (!commandRunsGate(run.command, gate)) continue;
+        const cause = gateMissCause(run.command, gate, run.output);
+        if (cause !== undefined) return cause;
+      }
+    }
+    return '';
+  };
   const testGates = asList(declaration.tests);
   if (!ranGate(testGates)) {
     failures.push(
-      `S1: ${paths.length} file(s) changed but no test gate ran — a passing command (${testGates.join(', ')}) must run before the answer.${FOREGROUND_HINT}`,
+      `S1: ${paths.length} file(s) changed but no test gate ran — a passing command (${testGates.join(', ')}) must run before the answer.${gateHint(testGates)}`,
     );
   }
   const sourceChanged = paths.some((path) => under(path, sourceRoots) && !under(path, testRoots));
@@ -195,7 +221,7 @@ export function s1Failures(
     const typeGates = asList(declaration.typecheck);
     if (!ranGate(typeGates)) {
       failures.push(
-        `S1: source files changed but no type-check ran — a passing command (${typeGates.join(', ')}) must run before the answer.${FOREGROUND_HINT}`,
+        `S1: source files changed but no type-check ran — a passing command (${typeGates.join(', ')}) must run before the answer.${gateHint(typeGates)}`,
       );
     }
   }
