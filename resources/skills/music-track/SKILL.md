@@ -68,9 +68,8 @@ Each one is optional; every render works without them.
   reference, look the source up (a web search or the user's own words) instead
   of trusting the analyzer's genre label.
 - A bare `bpm` tag moves the grid, not the feel. Perceived pace and density are
-  set by caption words: "fast driving breakbeat with double-time hi-hats,
-  urgent energetic pace" raised onset density ~60% at an unchanged grid. To
-  change how a track feels, edit the caption words, not just the tempo.
+  set by caption words: to change how a track feels, edit the caption words, not
+  just the tempo.
 - Long tracks: arc prompts are officially blessed — "set a realistic duration
   that fits what you're describing". Describe the arc (intro → build → peak →
   outro) in the caption instead of hoping one static mood carries 3+ minutes.
@@ -78,8 +77,8 @@ Each one is optional; every render works without them.
 ## Seed lottery
 
 The instrumental engine follows a prompt loosely: identical prompt and settings
-still land as different songs. The seed lottery is a necessity, not a habit —
-for a track that matters, render 2+ takes (or re-render) and let the user pick.
+still land as different songs. For a track that matters, render 2+ takes (or
+re-render) and let the user pick.
 The `seed` field pins the starting noise: seed + prompt + seconds reproduce a
 song exactly; changing any one re-rolls everything downstream. To A/B one
 caption word, keep the seed fixed from a previous take so the drift is

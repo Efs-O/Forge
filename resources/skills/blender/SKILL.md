@@ -61,9 +61,8 @@ lives in for `<skill>` below.
    or an unapplied scale are silent otherwise.
 
 6. **Look step — not decoration.** Render previews from several angles (front,
-   side, iso, wireframe) into one folder and *look at them* (`view_image`). It has
-   caught four real defects — a needle-thin taper, undersized arches, a clipped
-   camera, washed-out colour — that every numeric check had passed.
+   side, iso, wireframe) into one folder and *look at them* (`view_image`). Numeric
+   checks miss visual defects (taper, scale, clipped camera, washed-out colour).
 
 7. **Render into the workspace**: `renders/<look>/`, one folder per render set, so
    `send_file` and `view_image` can reach the files and the sets never overwrite

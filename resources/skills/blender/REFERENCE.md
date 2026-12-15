@@ -1,8 +1,4 @@
-# Blender 5.x traps, verified on 5.2
-
-Read this before writing compositor, material, world or camera code. Every item is
-a bug someone already paid for: the API that moved, the failure that is silent, and
-the number that was measured rather than guessed.
+# Blender 5.x traps
 
 ## API that moved or never existed
 
@@ -38,8 +34,7 @@ the number that was measured rather than guessed.
 
 ## Camera
 
-- `clip_end` defaults to **1000 m**. A 325 m tower shot from 1 km away rendered as a
-  thumbnail and looked like a broken model. Set `clip_end >= 6000` on every camera.
+- `clip_end` defaults to **1000 m**. Set `clip_end >= 6000` on every camera.
 
 ## Console code page
 
@@ -49,22 +44,14 @@ the number that was measured rather than guessed.
 
 ## Lighting, not geometry, caused the worst renders
 
-- A dark-brown material rendered as pale cream because a full-strength procedural
-  sky blew out the exposure. Fix per look: dim the world Background strength, lower
-  `view_settings.exposure`, and only then touch the material. And check that
-  materials are actually assigned before blaming the shader.
-
-## The look step is not decoration
-
-- It caught four real defects (needle-thin taper, undersized arches, clipped camera,
-  washed-out colour) that every numeric check had passed.
+- If a material looks washed out, dim the world Background strength and lower
+  `view_settings.exposure` before touching the material, and check that materials
+  are assigned.
 
 ## Solve, do not eyeball
 
-- The arches are a semicircle whose diameter is the gap between the two legs' inner
-  faces, solved so the crown lands on the first platform. Record which numbers are
-  measured and which are derived, in the script or in notes, before the next chat
-  has to guess.
+- Record which numbers are measured and which are derived, in the script or in
+  notes, before the next chat has to guess.
 
 ## Compositor (Blender 5.2)
 
@@ -79,8 +66,7 @@ the number that was measured rather than guessed.
   (`"Fog Glow"`, `"Lift/Gamma/Gain"`); enum identifiers raise `TypeError`.
 - Glare's `Highlights Threshold` works on the **display-referred** image, so 1.5 is
   above the range and glows nothing — use **~0.7**.
-- ColorBalance's `Color Lift/Gamma/Gain` wheels **crush** this build (median 0.004
-  against 0.645 ungraded); `Base Lift/Gamma/Gain` are plain float scalars, not
+- ColorBalance's `Color Lift/Gamma/Gain` wheels **crush** this build; `Base Lift/Gamma/Gain` are plain float scalars, not
   colours. Do a teal-shadow / warm-highlight split with `CompositorNodeCurveRGB`
   per-channel curves instead.
 - Curve nodes keep their mapping in `node.mapping`, not `node.curve_mapping`, and
@@ -93,12 +79,11 @@ the number that was measured rather than guessed.
 
 - **A material name is not an asset name.** Asking for a texture set by the name you
   gave the material returns no maps, and the texture-mapped material quietly falls
-  back to flat grey 0.5 — which once rendered an entire scene white. Go through
+  back to flat grey 0.5. Go through
   `bkit.texture_set`, which raises and names the missing map; pass the CC0 set's own
   file name and check the files exist before blaming lighting.
-- **Volume scatter density is per metre.** Along a 40-100 m view through a shallow
-  mist layer, 0.012-0.067 /m washes the entire frame white;
-  **~0.0016-0.0042 /m** reads as mist.
+- **Volume scatter density is per metre.** `~0.0016-0.0042 /m` reads as mist;
+  `0.012-0.067 /m` washes the entire frame white.
 - **A saved .blend can have an empty world** (a render script that never rebuilt it
   renders sun-only and looks black). Rebuild sky + Background strength in the render
   script rather than trusting the file.
@@ -112,14 +97,12 @@ the number that was measured rather than guessed.
 
 - Print `mean / p50 / p95 / clip>0.995` from the render's own pixels after each
   variant (`scripts/image_stats.py` does it inside Blender). A 480p thumbnail sent
-  back through the chat lies about contrast, and this is what caught the Glare
-  threshold and the ColorBalance crush above.
+  back through the chat lies about contrast.
 
 ## `Scene.ray_cast`
 
-- `Scene.ray_cast(context, depsgraph, origin, direction)` ended the script silently
-  in one build here (no traceback, no print) — verify before relying on it for
-  shadow tests.
+- `Scene.ray_cast(context, depsgraph, origin, direction)` can end the script
+  silently (no traceback, no print) — verify before relying on it for shadow tests.
 
 ## Composition that reads
 

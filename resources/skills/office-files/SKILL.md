@@ -124,7 +124,7 @@ python <skill folder>/scripts/office_open_print.py print "<file.docx>" --printer
 Say which printer you used, and say what you *checked* versus what you *assumed*.
 "Job 4 is in the queue" is weaker than "queue empty, printer idle, preview closed".
 
-## Windows notes — examples, not promises
+## Windows notes
 
 - Older Word (2010): `ctrl+p` opens the **classic Print dialog** as its own window, not a
   gallery; `Find and Replace` is its own window too, so it needs its own focus + capture.
