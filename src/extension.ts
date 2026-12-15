@@ -33,6 +33,7 @@ import {
   wireRuntimeAndWatchers,
   wireSidebarLifecycle,
 } from './vscode/extensionActivation';
+import { SharedWhisperRunnerService } from './voice/SharedWhisperRunner';
 
 // composition-root handle: activate() builds it, deactivate() disposes it.
 let activeRemoteRuntime: RemoteRuntime | undefined;
@@ -90,6 +91,7 @@ async function activateRemoteAndRetention(params: {
   workspaceId: string;
   jobsStore: ReturnType<typeof wireCoreSubsystems>['toolSetup']['jobsStore'];
   isModelLoaded: (modelName: string) => boolean;
+  sharedWhisperRunner: SharedWhisperRunnerService;
 }) {
   const {
     context,
@@ -102,6 +104,7 @@ async function activateRemoteAndRetention(params: {
     workspaceId,
     jobsStore,
     isModelLoaded,
+    sharedWhisperRunner,
   } = params;
   const log = getLogger();
   const createRemoteRuntime = (): Promise<RemoteRuntime> =>
@@ -114,6 +117,7 @@ async function activateRemoteAndRetention(params: {
       setConfig,
       sidebarProvider,
       jobStore: jobsStore,
+      sharedWhisperRunner,
     });
   const lazyRemoteRuntime = createLazyRemoteRuntime(createRemoteRuntime, (runtime) => {
     activeRemoteRuntime = runtime;
@@ -187,14 +191,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   activeTailnetServices = tailnetServices;
 
   // ── KeepUndo CodeLens + Diff Decorations ─────────────────────────────────
-  const { diffDecorations, codeLensProvider } = setupKeepUndo(context, () =>
-    requireSidebarProvider(),
-  );
+  const { diffDecorations, codeLensProvider } = setupKeepUndo(context, requireSidebarProvider);
 
   // ── Workspace bootstrap: session migration (v2) + FORGE.md auto-create ──
   await bootstrapWorkspace(context, toolSetup.workspaceRoot, config, activeConfigPath, getConfig);
 
   // ── Sidebar ───────────────────────────────────────────────────────────────
+  const sharedWhisperRunner = new SharedWhisperRunnerService();
   const sessionTimeBarRef: { current?: SessionTimeStatusBar } = {};
   const sidebarProvider = wireSidebarLifecycle({
     context,
@@ -210,6 +213,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     diffDecorations,
     sessionTimeBarRef,
     recoverPendingReplies,
+    sharedWhisperRunner,
   });
   sidebarProviderRef.current = sidebarProvider;
 
@@ -224,6 +228,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     workspaceId: toolSetup.workspaceId,
     jobsStore: toolSetup.jobsStore,
     isModelLoaded: (modelName) => backendSetup.pool.isLoaded(modelName),
+    sharedWhisperRunner,
   });
 
   wireRuntimeAndWatchers({

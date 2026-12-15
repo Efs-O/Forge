@@ -327,7 +327,7 @@ export function buildVoiceBridge(
   channel: RemoteChannel,
   config: ForgeConfig,
   sink: VoiceAuditSink = new VoiceAuditFileSink(),
-  lifecycle: VoiceBridgeLifecycle = {},
+  lifecycle: VoiceBridgeLifecycle,
 ): VoiceBridgeBundle | undefined {
   return buildVoiceBridgeWiring(
     channel,

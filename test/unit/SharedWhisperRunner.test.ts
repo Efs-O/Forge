@@ -8,16 +8,12 @@
  */
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLI_DISABLED_ERROR,
   FOREIGN_SERVER_ERROR,
   SharedWhisperRunnerService,
-  disposeSharedWhisperRunner,
-  getSharedWhisperRunnerService,
   registerSidebarVoiceDisposal,
-  resetSharedWhisperRunnerService,
-  type SharedWhisperRunnerDeps,
 } from '../../src/voice/SharedWhisperRunner';
 import { buildVoiceBridge } from '../../src/remote/remoteVoiceWiring';
 import type { RemoteVoiceBridgeOptions } from '../../src/remote/RemoteVoiceBridge';
@@ -88,16 +84,14 @@ let servers: FakeServer[];
 let created: number;
 
 beforeEach(() => {
-  resetSharedWhisperRunnerService();
   servers = [];
   created = 0;
 });
 
-afterEach(async () => {
-  await disposeSharedWhisperRunner();
-});
-
-function deps(probeBusy: boolean, startThrows?: Error): SharedWhisperRunnerDeps {
+function deps(
+  probeBusy: boolean,
+  startThrows?: Error,
+): NonNullable<ConstructorParameters<typeof SharedWhisperRunnerService>[0]> {
   return {
     probeFn: async () => probeBusy,
     createServer: (options) => {
@@ -275,13 +269,17 @@ describe('the remote channel routes through the same function (AC6, AC11, AC12)'
 
 describe('deactivate ordering (AC11, Claude M1)', () => {
   it('the single disposer awaits provider-then-server, order-independent', async () => {
-    const service = getSharedWhisperRunnerService(deps(false));
+    const service = new SharedWhisperRunnerService(deps(false));
     await service.resolve(voiceConfig());
     const order: string[] = [];
     const subscriptions: Array<{ dispose(): void }> = [];
-    registerSidebarVoiceDisposal({ subscriptions }, async () => {
-      order.push('provider');
-    });
+    registerSidebarVoiceDisposal(
+      { subscriptions },
+      async () => {
+        order.push('provider');
+      },
+      service,
+    );
     // ONE entry, no order assumption: it awaits the provider, then the server.
     expect(subscriptions).toHaveLength(1);
     subscriptions[0]!.dispose();
@@ -295,7 +293,9 @@ describe('deactivate ordering (AC11, Claude M1)', () => {
       'utf8',
     );
     expect(
-      source.indexOf('registerSidebarVoiceDisposal(context, () => sidebarProvider.dispose())'),
+      source.indexOf(
+        'registerSidebarVoiceDisposal(context, () => sidebarProvider.dispose(), sharedWhisperRunner)',
+      ),
     ).toBeGreaterThan(-1);
     expect(source.indexOf('registerSharedWhisperRunnerDisposal')).toBe(-1);
   });

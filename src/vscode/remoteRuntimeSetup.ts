@@ -7,6 +7,7 @@ import { loadConfig } from '../config/ConfigLoader';
 import { updateForgeKeyFile } from '../config/ConfigWriter';
 import { getHostIdentity } from '../agentMesh/state/hostIdentity';
 import { RemoteRuntime } from '../remote/RemoteRuntime';
+import type { SharedWhisperRunnerService } from '../voice/SharedWhisperRunner';
 import { RemoteSetupIncompleteError } from '../remote/RemoteStartRetry';
 import { currentWorkspaceIdentity, workspaceAliases } from '../remote/remoteControllerOptions';
 import {
@@ -226,6 +227,7 @@ function buildRemoteRuntimeOptions(params: {
     setConfig: (next: ForgeConfig) => void;
     sidebarProvider: SidebarProvider;
     jobStore: JobStore;
+    sharedWhisperRunner: SharedWhisperRunnerService;
   };
   hostedElsewhere: string | undefined;
   windowsDirectory: string;
@@ -242,7 +244,15 @@ function buildRemoteRuntimeOptions(params: {
     getRuntime,
     onStatusChanged,
   } = params;
-  const { workspaceRoot, workspaceId, configPath, isModelLoaded, sidebarProvider, jobStore } = deps;
+  const {
+    workspaceRoot,
+    workspaceId,
+    configPath,
+    isModelLoaded,
+    sidebarProvider,
+    jobStore,
+    sharedWhisperRunner,
+  } = deps;
   const updateRemoteKeyAndReload = async (
     mutate: (doc: { setIn(path: string[], value: unknown): void }) => void,
   ) => {
@@ -291,6 +301,7 @@ function buildRemoteRuntimeOptions(params: {
     confirmWhisperServerStart: async (detail) =>
       (await vscode.window.showWarningMessage(detail, { modal: true }, 'Start Whisper server')) ===
       'Start Whisper server',
+    sharedWhisperRunner,
     // The phone's window list, Close button and open-window cap. The cap is read
     // live because the owner can edit config.yaml without reloading, and the
     // switch must be judged against the limit the owner set today.
@@ -355,6 +366,7 @@ export async function setupRemoteRuntime(
     setConfig: (next: ForgeConfig) => void;
     sidebarProvider: SidebarProvider;
     jobStore: JobStore;
+    sharedWhisperRunner: SharedWhisperRunnerService;
   },
 ): Promise<RemoteRuntime> {
   const { workspaceRoot, workspaceId, sidebarProvider } = deps;

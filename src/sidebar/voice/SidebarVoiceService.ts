@@ -8,11 +8,7 @@ import {
   enumerateAudioDevices,
   type RecorderStopResult,
 } from './SidebarVoiceRecorder';
-import {
-  getSharedWhisperRunnerService,
-  type SharedWhisperRunnerService,
-  type StartConfirmer,
-} from '../../voice/SharedWhisperRunner';
+import type { SharedWhisperRunnerService, StartConfirmer } from '../../voice/SharedWhisperRunner';
 import { logDetachedRejection } from '../../util/detachedPromise';
 import { voiceEnabledFor } from '../sidebarPayloads';
 import type { ChildProcess } from 'child_process';
@@ -38,8 +34,8 @@ export interface SidebarVoiceServiceOptions {
   post: (msg: HostToWebview) => void;
   /** The visible conversation the toggle command targets (Claude LOW-3). */
   activeConversationId: () => string;
-  /** Test seam: the extension-level shared runner; defaults to the host singleton. */
-  shared?: SharedWhisperRunnerService | undefined;
+  /** The extension-level shared runner. */
+  shared: SharedWhisperRunnerService;
   /** Test seam: the start confirmer handed to the shared service. */
   confirmStart?: StartConfirmer | undefined;
   /** Test seam: the audit sink; defaults to the session-log file sink. */
@@ -71,7 +67,7 @@ export class SidebarVoiceService {
 
   constructor(private readonly options: SidebarVoiceServiceOptions) {
     this.audit = new VoiceAuditLog(options.auditSink ?? new VoiceAuditFileSink());
-    this.shared = options.shared ?? getSharedWhisperRunnerService();
+    this.shared = options.shared;
   }
 
   /** True when a recording is live for this conversation, including a start in flight. */

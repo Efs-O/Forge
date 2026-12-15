@@ -75,6 +75,7 @@ import { watchActivityViewConfiguration } from './activityViewSetting';
 import { liveConversationIds } from './liveConversationIds';
 import type { CheckpointActions } from './checkpointActions';
 import { SidebarVoiceService } from './voice/SidebarVoiceService';
+import type { SharedWhisperRunnerService } from '../voice/SharedWhisperRunner';
 
 export type { SidebarProviderEvents };
 const RESIDENCY_POLL_MS = 1500;
@@ -93,6 +94,7 @@ export interface SidebarProviderOptions {
   workspaceState: vscode.Memento;
   codeLens: KeepUndoCodeLensProvider;
   diffDecorations: DiffDecorations;
+  sharedWhisperRunner: SharedWhisperRunnerService;
 
   // ── Optional services & lifecycle hooks ──────────────────────────────────
   templateEngine?: TemplateEngine | undefined;
@@ -213,6 +215,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       getConfig: () => this.config,
       post: (msg) => this.post(msg),
       activeConversationId: () => this.getActive().id,
+      shared: options.sharedWhisperRunner,
     });
     this.webviewActions = wireProviderWebviewActions(
       options,

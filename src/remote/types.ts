@@ -5,6 +5,7 @@ import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteContactSenderNames } from './remoteContactRecords';
 import type { RemoteInboundAttachment, RemoteInboundEvent } from './remoteInboundSchema';
 import type { OutboxState } from './RemoteStoreSchemas';
+import type { SharedWhisperRunnerService } from '../voice/SharedWhisperRunner';
 
 /**
  * Which window a `/workspace <name>` switch gives up. `replace` reloads the
@@ -449,6 +450,8 @@ export interface RemoteRuntimeOptions {
    */
   userConfigFileSetting?: (() => string | undefined) | undefined;
   confirmWhisperServerStart?: ((detail: string) => Promise<boolean>) | undefined;
+  /** The extension-level shared whisper runner. */
+  sharedWhisperRunner?: SharedWhisperRunnerService | undefined;
   /** Absolute path to `.forge/config.yaml`; enables the persisted /voice toggle. */
   configPath?: string | undefined;
   /** Live BackendPool residency for window-level model status commands. */

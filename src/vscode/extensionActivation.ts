@@ -1,7 +1,10 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { SidebarProvider } from '../sidebar/SidebarProvider';
-import { registerSidebarVoiceDisposal } from '../voice/SharedWhisperRunner';
+import {
+  registerSidebarVoiceDisposal,
+  type SharedWhisperRunnerService,
+} from '../voice/SharedWhisperRunner';
 import { HistoryArchive } from '../sidebar/conversation/HistoryArchive';
 import { repairMissingProvenance } from '../sidebar/conversation/provenanceRepair';
 import { watchWorkspaceFolders } from '../sidebar/workspaceInfo';
@@ -202,6 +205,7 @@ function trackSidebarLifecycle(params: {
   backendSetup: ReturnType<typeof setupBackendPool>;
   toolSetup: ReturnType<typeof setupToolActivation>;
   recoverPendingReplies: () => Promise<void>;
+  sharedWhisperRunner: SharedWhisperRunnerService;
 }): void {
   const {
     context,
@@ -211,6 +215,7 @@ function trackSidebarLifecycle(params: {
     backendSetup,
     toolSetup,
     recoverPendingReplies,
+    sharedWhisperRunner,
   } = params;
   const { pool, externalServers, sharedRegistry, remoteLeases, externalLifecycleLeaseId } =
     backendSetup;
@@ -222,7 +227,7 @@ function trackSidebarLifecycle(params: {
   // the server, so no subscription-order assumption is load-bearing. Consumers
   // never dispose the server; a window without the lease or with a foreign
   // port holder never builds one at all.
-  registerSidebarVoiceDisposal(context, () => sidebarProvider.dispose());
+  registerSidebarVoiceDisposal(context, () => sidebarProvider.dispose(), sharedWhisperRunner);
   context.subscriptions.push({
     dispose: () =>
       logDetachedRejection(disposeLocalLlamaFetch(), 'extension: dispose the local llama fetch'),
@@ -266,22 +271,9 @@ export function wireSidebarLifecycle(params: {
   diffDecorations: ReturnType<typeof setupKeepUndo>['diffDecorations'];
   sessionTimeBarRef: { current?: SessionTimeStatusBar };
   recoverPendingReplies: () => Promise<void>;
+  sharedWhisperRunner: SharedWhisperRunnerService;
 }): SidebarProvider {
-  const {
-    context,
-    config,
-    getConfig,
-    activeConfigPath,
-    templateEngine,
-    statusBar,
-    backendSetup,
-    toolSetup,
-    checkpoints,
-    codeLensProvider,
-    diffDecorations,
-    sessionTimeBarRef,
-    recoverPendingReplies,
-  } = params;
+  const { context, backendSetup, toolSetup } = params;
   // The window's one log-follower registry, from the backend setup: the slash
   // handler reveals a followed `server_log` for the chat's own model through it.
   const { pool, serverLogs } = backendSetup;
@@ -302,43 +294,46 @@ export function wireSidebarLifecycle(params: {
   const sidebarProvider = new SidebarProvider({
     extensionUri: context.extensionUri,
     pool,
-    config,
-    checkpoints,
+    config: params.config,
+    checkpoints: params.checkpoints,
     toolRegistry,
     indexManager,
     questions: userQuestions,
     notifications: userNotifications,
     workspaceState: context.workspaceState,
-    codeLens: codeLensProvider,
-    diffDecorations,
-    templateEngine,
+    codeLens: params.codeLensProvider,
+    diffDecorations: params.diffDecorations,
+    templateEngine: params.templateEngine,
     events: buildStatusBarTurnEvents({
-      statusBar,
+      statusBar: params.statusBar,
       pool,
       userNotifications,
       activeTurnModels,
-      followSessionTime: (conversationId) => sessionTimeBarRef.current?.follow(conversationId),
-      refreshSessionTime: () => sessionTimeBarRef.current?.refresh(),
+      followSessionTime: (conversationId) =>
+        params.sessionTimeBarRef.current?.follow(conversationId),
+      refreshSessionTime: () => params.sessionTimeBarRef.current?.refresh(),
     }),
     forgeLoader,
     secrets: context.secrets,
     workspaceRoot,
-    getConfigPath: () => activeConfigPath,
+    getConfigPath: () => params.activeConfigPath,
     cliSessions,
     attachmentStore: chatAttachments,
     historyArchive,
     jobsStore,
     globalState: context.globalState,
     modelLogFollowers: serverLogs,
+    sharedWhisperRunner: params.sharedWhisperRunner,
   });
   trackSidebarLifecycle({
     context,
-    getConfig,
+    getConfig: params.getConfig,
     sidebarProvider,
     activeTurnModels,
     backendSetup,
     toolSetup,
-    recoverPendingReplies,
+    recoverPendingReplies: params.recoverPendingReplies,
+    sharedWhisperRunner: params.sharedWhisperRunner,
   });
   // One-time repair of the provenance older builds dropped: chats a CLI agent opened that
   // the sessions panel now reads `You` (owner, 2026-12-12). Detached, because it reads

@@ -11,18 +11,14 @@ import {
   type RemoteVoiceBridgeOptions,
 } from './RemoteVoiceBridge';
 import type { WhisperRunner } from '../voice/VoiceTypes';
-import {
-  getSharedWhisperRunnerService,
-  type SharedWhisperRunnerService,
-  type StartConfirmer,
-} from '../voice/SharedWhisperRunner';
+import type { SharedWhisperRunnerService, StartConfirmer } from '../voice/SharedWhisperRunner';
 
 export interface VoiceBridgeLifecycle {
   readonly confirmServerStart?: ((detail: string) => Promise<boolean>) | undefined;
   /** The transport's: stopping it cancels in-flight transcription and replies. */
   readonly signal?: AbortSignal | undefined;
-  /** Test seam: the extension-level shared runner; defaults to the host singleton. */
-  readonly shared?: SharedWhisperRunnerService | undefined;
+  /** The extension-level shared runner. */
+  readonly shared: SharedWhisperRunnerService;
 }
 
 export type VoiceBridgeFactory = (options: RemoteVoiceBridgeOptions) => VoiceBridgeBundle['bridge'];
@@ -31,7 +27,7 @@ export function buildVoiceBridge(
   channel: RemoteChannel,
   config: ForgeConfig,
   sink: VoiceAuditSink = new VoiceAuditFileSink(),
-  lifecycle: VoiceBridgeLifecycle = {},
+  lifecycle: VoiceBridgeLifecycle,
   createBridge: VoiceBridgeFactory,
 ): VoiceBridgeBundle | undefined {
   const voice = config.voice;
@@ -48,7 +44,7 @@ export function buildVoiceBridge(
   // channel restart never stops the server and a foreign window's server is
   // never adopted. Resolution runs lazily at first use — a bridge is built
   // without probing, and the gateStartup throw never escapes to this consumer.
-  const shared = lifecycle.shared ?? getSharedWhisperRunnerService();
+  const shared = lifecycle.shared;
   const confirmStart: StartConfirmer | undefined = lifecycle.confirmServerStart;
   const runner: WhisperRunner = {
     transcribe: async (wavPath, options) => {

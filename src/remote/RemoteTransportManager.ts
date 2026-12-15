@@ -6,6 +6,7 @@ import { errorMessage } from '../util/describeError';
 import { RemoteAuth } from './RemoteAuth';
 import { RemoteController } from './RemoteController';
 import { buildVoiceBridge, type VoiceBridgeBundle } from './RemoteVoiceBridge';
+import { SharedWhisperRunnerService } from '../voice/SharedWhisperRunner';
 import { buildSpeechDelivery, type RemoteSpeechDelivery } from './RemoteSpeechDelivery';
 import { RemoteRequestStore } from './RemoteRequestStore';
 import { RemoteContactStore } from './RemoteContactStore';
@@ -228,6 +229,7 @@ export class RemoteTransportManager {
       voice = buildVoiceBridge(channel, config, undefined, {
         confirmServerStart: this.options.confirmWhisperServerStart,
         signal: abort.signal,
+        shared: this.options.sharedWhisperRunner ?? new SharedWhisperRunnerService(),
       });
       const speech = buildSpeechDelivery(channel, config, abort.signal, this.options.notifyLocal);
       const contactService = this.createContactService(channelName, channel, config);

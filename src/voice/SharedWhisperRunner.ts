@@ -52,7 +52,7 @@ export interface ResolvedVoiceRunner {
 
 export type StartConfirmer = (detail: string) => Promise<boolean>;
 
-export interface SharedWhisperRunnerDeps {
+interface SharedWhisperRunnerDeps {
   /** Test seam: the port probe. Defaults to a 1 s HTTP GET against the base URL. */
   readonly probeFn?: ((baseUrl: string) => Promise<boolean>) | undefined;
   /** Test seam: server construction. Defaults to a real `WhisperServerProcess`. */
@@ -277,27 +277,6 @@ export class SharedWhisperRunnerService {
 }
 
 /**
- * The one instance for this extension host. Both consumers reach it through
- * here, which is what makes "two consumers, one construction" true rather
- * than a naming claim.
- */
-let singleton: SharedWhisperRunnerService | undefined;
-
-export function getSharedWhisperRunnerService(
-  deps: SharedWhisperRunnerDeps = {},
-): SharedWhisperRunnerService {
-  if (!singleton) singleton = new SharedWhisperRunnerService(deps);
-  return singleton;
-}
-
-/** Deactivate hook for `context.subscriptions`; a no-op when no server was built. */
-export async function disposeSharedWhisperRunner(): Promise<void> {
-  const service = singleton;
-  singleton = undefined;
-  await service?.dispose();
-}
-
-/**
  * The single deactivate disposer for the sidebar voice pair (Claude M1):
  * ORDER-INDEPENDENT — one subscription entry that awaits the provider's
  * dispose and then the shared server, so no disposal-order assumption is
@@ -307,21 +286,17 @@ export async function disposeSharedWhisperRunner(): Promise<void> {
 export function registerSidebarVoiceDisposal(
   context: { subscriptions: { push(disposable: { dispose(): void }): void } },
   providerDispose: () => Promise<void>,
+  shared: SharedWhisperRunnerService,
 ): void {
   context.subscriptions.push({
     dispose: () => {
       logDetachedRejection(
         (async () => {
           await providerDispose();
-          await disposeSharedWhisperRunner();
+          await shared.dispose();
         })(),
         'extension: dispose the sidebar provider and the shared whisper runner',
       );
     },
   });
-}
-
-/** Test seam: drop the host singleton between cases. */
-export function resetSharedWhisperRunnerService(): void {
-  singleton = undefined;
 }

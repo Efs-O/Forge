@@ -32,6 +32,7 @@ import { encodeToOpus, normalizeToWav } from '../../src/voice/AudioNormalizer';
 import { PiperRunner } from '../../src/voice/PiperRunner';
 import { VoiceOperation } from '../../src/voice/VoiceOperation';
 import { buildVoiceBridge } from '../../src/remote/remoteVoiceWiring';
+import { SharedWhisperRunnerService } from '../../src/voice/SharedWhisperRunner';
 import { RemoteSpeechDelivery } from '../../src/remote/RemoteSpeechDelivery';
 import type { RemoteVoiceBridgeOptions } from '../../src/remote/RemoteVoiceBridge';
 import type { RemoteChannel } from '../../src/remote/types';
@@ -129,7 +130,7 @@ describe('voice child processes end with the transport (U09-01, U10-02, U19-03)'
       { name: 'telegram' } as unknown as RemoteChannel,
       config,
       { append: async () => undefined } as never,
-      { signal: controller.signal },
+      { signal: controller.signal, shared: new SharedWhisperRunnerService() },
       (built) => {
         options = built;
         return {} as never;
