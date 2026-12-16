@@ -1,5 +1,11 @@
 # Forge — Recent Changes
 
+## 0.17.282
+
+**Fixed.** The sidebar mic icon's stroke went from 3.2 back to 2: at 3.2 the doubled line
+made the capsule read as a solid blob against the thin paperclip icon next to it. The
+transparent idle background and the one-icon gap from Send (added in 0.17.280) stay.
+
 ## 0.17.281
 
 **Added.** Agents address a Forge chat by its name: `forge.sh say|status|view|wait --to`
