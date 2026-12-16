@@ -1,5 +1,6 @@
 import type { ModelConfig } from '../config/types';
 import { getLogger } from '../util/logger';
+import { wellFormedJsonReplacer } from '../util/codePoints';
 import type { ChatCompletionRequest, ChatMessage, ContentPart, ToolCall } from './types';
 import type { StreamHandlers } from './OpenAIClient';
 import { wireMessageContent } from './wireRequest';
@@ -507,14 +508,19 @@ export async function streamOllamaChatCompletion(
   const think = explicitThink ?? toOllamaThink(model);
   const startedAt = Date.now();
   const requestUrl = `${baseUrl}/api/chat`;
-  const requestBody = JSON.stringify({
-    model: request.model,
-    messages: request.messages.map(toOllamaMessage),
-    stream: true,
-    ...(request.tools ? { tools: request.tools } : {}),
-    ...(options ? { options } : {}),
-    ...(think !== undefined ? { think } : {}),
-  });
+  // wellFormedJsonReplacer keeps a lone surrogate in the history from leaving
+  // this process as the escape `\ud83d` (HTTP 400 on every retry from Strata).
+  const requestBody = JSON.stringify(
+    {
+      model: request.model,
+      messages: request.messages.map(toOllamaMessage),
+      stream: true,
+      ...(request.tools ? { tools: request.tools } : {}),
+      ...(options ? { options } : {}),
+      ...(think !== undefined ? { think } : {}),
+    },
+    wellFormedJsonReplacer,
+  );
   const counters = { readCount: 0, bytesRead: 0 };
   const session = createOllamaStreamSession({
     model: request.model,

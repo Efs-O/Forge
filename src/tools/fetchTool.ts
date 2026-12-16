@@ -6,6 +6,7 @@ import { htmlToText } from '../util/htmlText';
 import { defuseMarkers } from './untrustedText';
 import { optionalStringArg, stringArg } from './toolArgs';
 import { readTextCapped } from '../util/readTextCapped';
+import { codePointLength, sliceCodePoints } from '../util/codePoints';
 import {
   allowedHostsFor,
   fetchApprovalFor,
@@ -105,11 +106,14 @@ function formatFetchOutput(
 ): string {
   if (find === undefined) {
     // Say when the page was cut, or the model takes the first window for the whole page.
+    // The cut and the notice are both counted in code points, so the numbers
+    // mean characters and the slice never leaves a lone surrogate behind.
+    const total = codePointLength(text);
     const more =
-      text.length > maxChars
-        ? `\n[showing ${String(maxChars)} of ${String(text.length)} characters; pass find to jump to a phrase]`
+      total > maxChars
+        ? `\n[showing ${String(maxChars)} of ${String(total)} characters; pass find to jump to a phrase]`
         : '';
-    return `${hostNote}<UNTRUSTED_CONTENT>\n${text.slice(0, maxChars)}${more}${cutNotice}\n</UNTRUSTED_CONTENT>`;
+    return `${hostNote}<UNTRUSTED_CONTENT>\n${sliceCodePoints(text, maxChars)}${more}${cutNotice}\n</UNTRUSTED_CONTENT>`;
   }
   const excerpt = findWindow(text, find, maxChars);
   return `${hostNote}<UNTRUSTED_CONTENT>\n${excerpt.header}${cutNotice}\n${excerpt.text}\n</UNTRUSTED_CONTENT>`;
@@ -265,8 +269,23 @@ export function makeWebFetchTool(dependencies: WebFetchToolDependencies = {}): R
  * string — or a block of its own — into Forge's words.
  */
 function statusTextNote(statusText: string): string {
-  const clean = defuseMarkers(statusText).replace(/\s+/gu, ' ').trim().slice(0, 64);
-  return clean ? ` ${clean}` : '';
+  const clean = defuseMarkers(statusText).replace(/\s+/gu, ' ').trim();
+  // Code points, not units: a 64-unit cut can end inside an emoji and leave a
+  // lone surrogate in an unfenced error message.
+  const kept = sliceCodePoints(clean, 64);
+  return kept ? ` ${kept}` : '';
+}
+
+/** True when the code unit at `index` is a low surrogate half. */
+function isLowSurrogateAt(text: string, index: number): boolean {
+  const unit = text.charCodeAt(index);
+  return unit >= 0xdc00 && unit <= 0xdfff;
+}
+
+/** True when the code unit at `index` is a high surrogate half. */
+function isHighSurrogateAt(text: string, index: number): boolean {
+  const unit = text.charCodeAt(index);
+  return unit >= 0xd800 && unit <= 0xdbff;
 }
 
 function findWindow(
@@ -284,17 +303,26 @@ function findWindow(
       header: `No match for ${JSON.stringify(defuseMarkers(find))}; returned the first ${String(
         maxChars,
       )} characters.`,
-      text: text.slice(0, maxChars),
+      text: sliceCodePoints(text, maxChars),
     };
   }
+  // The centring maths stays in code units (the regex reports unit offsets),
+  // then the window edges snap off a surrogate boundary: a raw unit slice here
+  // ended in a lone half, and every retry carrying it forward got HTTP 400.
   const matchCenter = match.index + Math.floor(match[0].length / 2);
   const start = Math.max(
     0,
     Math.min(matchCenter - Math.floor(maxChars / 2), text.length - maxChars),
   );
+  const windowStart =
+    start > 0 && isLowSurrogateAt(text, start) && isHighSurrogateAt(text, start - 1)
+      ? start - 1
+      : start;
+  let end = Math.min(text.length, windowStart + maxChars);
+  if (end < text.length && isLowSurrogateAt(text, end)) end -= 1;
   return {
     header: `Match offset ${String(match.index)}; total length ${String(text.length)} characters.`,
-    text: text.slice(start, start + maxChars),
+    text: text.slice(windowStart, end),
   };
 }
 

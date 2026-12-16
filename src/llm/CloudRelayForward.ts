@@ -2,6 +2,7 @@ import * as http from 'http';
 import { randomUUID } from 'crypto';
 import type { ModelConfig } from '../config/types';
 import type { CloudRequestTarget } from './CloudRequestResolver';
+import { wellFormedJsonReplacer } from '../util/codePoints';
 
 const ERROR_BODY_CAP = 64 * 1024;
 
@@ -46,7 +47,9 @@ async function readCapped(reader: ReadableStreamDefaultReader<Uint8Array>): Prom
 }
 
 function replaceModel(body: Record<string, unknown>, model: ModelConfig): string {
-  return JSON.stringify({ ...body, model: model.name });
+  // wellFormedJsonReplacer: the forwarded body goes to the same providers as a
+  // local request, so a lone surrogate must not leave as the escape `\ud83d`.
+  return JSON.stringify({ ...body, model: model.name }, wellFormedJsonReplacer);
 }
 
 function writeHeaders(res: http.ServerResponse, status: number, contentType: string | null): void {

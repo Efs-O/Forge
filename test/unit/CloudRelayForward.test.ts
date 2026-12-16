@@ -137,6 +137,33 @@ describe('CloudRelayForward', () => {
     expect(response.headers.get('x-private')).toBeNull();
   });
 
+  it('forwards a lone surrogate in the laptop body as U+FFFD', async () => {
+    const secret = secretInMemory();
+    let receivedBody = '';
+    upstream = http.createServer((req, res) => {
+      req.setEncoding('utf8');
+      req.on('data', (chunk: string) => (receivedBody += chunk));
+      req.on('end', () => {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end('data: [DONE]\n\n');
+      });
+    });
+    const upstreamPort = await listen(upstream);
+    const relayPort = await startRelay(upstreamPort, secret);
+    // A literal `\ud83d` escape rides the wire to the relay: JSON.parse keeps
+    // it as a lone surrogate — what the laptop history holds after a cut — and
+    // the forwarded body must replace it before Strata sees the escape.
+    const response = await fetch(`http://127.0.0.1:${relayPort}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"model":"laptop-alias","messages":[{"role":"user","content":"x\\ud83d"}]}',
+    });
+    expect(response.status).toBe(200);
+    expect(receivedBody).not.toContain('\\ud83d');
+    expect(receivedBody).toContain('\uFFFD');
+    expect(JSON.parse(receivedBody).model).toBe('desktop-model');
+  });
+
   it('returns a resolver failure as 502 with the key name and no value', async () => {
     const secret = secretInMemory();
     let upstreamCalls = 0;

@@ -105,4 +105,23 @@ describe('OpenAI-compat wire messages', () => {
     // The request must not be mutated in place.
     expect((request.messages[2] as { reasoningMs?: number }).reasoningMs).toBe(1234);
   });
+
+  it('sends a lone surrogate in the history as U+FFFD, never as an escape', async () => {
+    // Bug A (2026-12-16): a cut web_fetch result left `\ud83d` in the history;
+    // JSON.stringify passed the escape through and Strata answered HTTP 400 on
+    // every retry. The send-time net replaces the lone half before serialising.
+    const fetchMock = vi.fn<typeof fetch>(async () => doneResponse());
+    vi.stubGlobal('fetch', fetchMock);
+    const request: ChatCompletionRequest = {
+      model: 'qwen3.8-27b',
+      stream: true,
+      messages: [{ role: 'user', content: 'x\ud83d' }],
+    };
+
+    await streamChatCompletion('http://localhost:0', request, handlers());
+
+    const rawBody = String((fetchMock.mock.calls[0]?.[1] as RequestInit).body);
+    expect(rawBody).not.toContain('\\ud83d');
+    expect(rawBody).toContain('\uFFFD');
+  });
 });

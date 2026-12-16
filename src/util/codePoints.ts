@@ -25,3 +25,28 @@ export function sliceCodePoints(text: string, limit: number): string {
   }
   return text.slice(0, units);
 }
+
+/** Matches a lone surrogate: a high one not followed by its low half, or a
+ * low one whose preceding character is not a high half. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * Replaces every lone surrogate in `text` with one U+FFFD (a high not followed
+ * by a low, a low not preceded by a high). Well-formed input is returned
+ * unchanged. The lib is ES2022, so `String.prototype.toWellFormed` has no
+ * typing here; this is the same behaviour.
+ */
+export function toWellFormedText(text: string): string {
+  if (!/[\uD800-\uDFFF]/u.test(text)) return text;
+  return text.replace(LONE_SURROGATE, '\uFFFD');
+}
+
+/**
+ * The one `JSON.stringify` replacer every LLM request body passes, so a lone
+ * surrogate anywhere in the history cannot leave the process as the escape
+ * `\ud83d` — Strata decodes it and then fails to encode it as UTF-8, answering
+ * HTTP 400 on every retry. String values go through `toWellFormedText`;
+ * everything else passes through untouched.
+ */
+export const wellFormedJsonReplacer = (_key: string, value: unknown): unknown =>
+  typeof value === 'string' ? toWellFormedText(value) : value;

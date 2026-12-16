@@ -7,6 +7,7 @@ import {
 import { StreamedToolCallAccumulator, type ToolCallDelta } from './StreamedToolCallAccumulator';
 import { imageUnsupportedMessage, isImageUnsupportedError } from './imageUnsupportedError';
 import { getLogger } from '../util/logger';
+import { wellFormedJsonReplacer } from '../util/codePoints';
 import { withDescribedCause } from '../util/describeError';
 import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import { StreamWatchdog } from './streamWatchdog';
@@ -509,7 +510,9 @@ export async function streamChatCompletion(
   const stats = messageStats(request);
   const target = requestTarget(baseUrl);
   const requestUrl = `${baseUrl}/v1/chat/completions`;
-  const requestBody = JSON.stringify(toWireRequest(request));
+  // wellFormedJsonReplacer: a lone surrogate in the history would leave this
+  // process as the escape `\ud83d`, and Strata answers HTTP 400 on every retry.
+  const requestBody = JSON.stringify(toWireRequest(request), wellFormedJsonReplacer);
   log.info(
     `[OpenAIClient] request start id=${requestId} target=${target} model=${request.model} ` +
       `messages=${request.messages.length} message_chars=${stats.chars} ` +

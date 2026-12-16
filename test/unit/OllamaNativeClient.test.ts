@@ -481,4 +481,25 @@ describe('streamOllamaChatCompletion', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
+
+  it('sends a lone surrogate in the history as U+FFFD, never as an escape', async () => {
+    // Bug A (2026-12-16): a lone `\ud83d` in the history left the process as a
+    // JSON escape and Strata answered HTTP 400 on every retry. The send-time
+    // net replaces the lone half before serialising.
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      body: new Response(`${JSON.stringify({ done: true })}\n`).body,
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await streamOllamaChatCompletion(
+      'http://127.0.0.1:11434',
+      { ...baseRequest, messages: [{ role: 'user', content: 'x\ud83d' }] },
+      baseModel,
+      { onToken: vi.fn(), onDone: vi.fn(), onError: vi.fn() },
+    );
+    const rawBody = String((fetchMock.mock.calls[0]?.[1] as RequestInit).body);
+    expect(rawBody).not.toContain('\\ud83d');
+    expect(rawBody).toContain('\uFFFD');
+    vi.unstubAllGlobals();
+  });
 });

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { codePointLength, sliceCodePoints } from '../../src/util/codePoints';
+import {
+  codePointLength,
+  sliceCodePoints,
+  toWellFormedText,
+  wellFormedJsonReplacer,
+} from '../../src/util/codePoints';
 
 describe('codePointLength', () => {
   it('counts ASCII, astral and combining text as characters', () => {
@@ -52,5 +57,53 @@ describe('sliceCodePoints', () => {
     expect(text.length).toBe(1200);
     expect(sliceCodePoints(text, 1024)).toBe(text);
     expect(sliceCodePoints(text, 3)).toBe('🖼🖼🖼');
+  });
+});
+
+describe('toWellFormedText', () => {
+  it('replaces a lone high surrogate at the end with one U+FFFD', () => {
+    // The shape web_fetch used to leave behind: a cut between the two halves.
+    expect(toWellFormedText('x\ud83d')).toBe('x\uFFFD');
+  });
+
+  it('replaces a lone low surrogate at the start with one U+FFFD', () => {
+    expect(toWellFormedText('\ude00abc')).toBe('\uFFFDabc');
+  });
+
+  it('leaves a valid pair untouched, value-equal to the input', () => {
+    const wellFormed = 'plan 🖼 again';
+    expect(toWellFormedText(wellFormed)).toBe(wellFormed);
+    expect(toWellFormedText('')).toBe('');
+    expect(toWellFormedText('plain ascii')).toBe('plain ascii');
+  });
+
+  it('replaces each lone surrogate in a run, one U+FFFD each', () => {
+    expect(toWellFormedText('\uD83D\uD83D')).toBe('\uFFFD\uFFFD');
+    expect(toWellFormedText('\uDE00\uDE00')).toBe('\uFFFD\uFFFD');
+    // high-low-high: the pair stays, the trailing high is lone.
+    expect(toWellFormedText('𝄞\ud83d')).toBe('𝄞\uFFFD');
+  });
+});
+
+describe('wellFormedJsonReplacer', () => {
+  it('serialises a lone surrogate as U+FFFD, never as the escape', () => {
+    const body = JSON.stringify({ content: 'x\ud83d' }, wellFormedJsonReplacer);
+    expect(body).not.toContain('\\ud83d');
+    expect(body).toContain('\uFFFD');
+  });
+
+  it('reaches strings nested in arrays and leaves non-strings alone', () => {
+    const body = JSON.stringify(
+      { list: ['ok', 'x\ud83d'], count: 2, flag: true, nothing: null },
+      wellFormedJsonReplacer,
+    );
+    expect(body).not.toContain('\\ud');
+    expect(body).toContain('"x\uFFFD"');
+    expect(JSON.parse(body)).toEqual({
+      list: ['ok', 'x\uFFFD'],
+      count: 2,
+      flag: true,
+      nothing: null,
+    });
   });
 });
