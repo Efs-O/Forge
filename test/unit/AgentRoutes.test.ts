@@ -1744,9 +1744,14 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
     expect(prepareReload).toHaveBeenCalledWith('codex', 'chat-a', true);
     expect(reloadWindow).toHaveBeenCalledOnce();
 
+    // B1: `--to` is a chat id or name now. "bad/id" matches no chat and is not
+    // id-shaped, so it is refused by name; this window lists no chats (its
+    // deps have no `chats`, so /agent/chats answers 404 and counts as 0).
     const malformed = await runClient(['reload', 'codex', '--to', 'bad/id'], '', env);
     expect(malformed.code).toBe(2);
-    expect(malformed.out).toBe("forge.sh: bad conversation id 'bad/id'\n");
+    expect(malformed.out).toBe(
+      'forge.sh: No chat named "bad/id". No reachable window lists any chats.\n',
+    );
     expect(prepareReload).toHaveBeenCalledOnce();
 
     const claudeSessionId = '8635a8e0-0b34-4fd7-a12a-3f9a6a800000';
@@ -2161,8 +2166,10 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
       const badTarget = await runClient(['status', 'codex', '--to', 'bad/id'], '', env);
 
       for (const run of runs) expect(run.code, run.out).toBe(0);
+      // B1: "bad/id" is refused by name before the shape check — the fake
+      // windows answer 404 to /agent/chats, so they list no chats.
       expect(badTarget.code).toBe(2);
-      expect(badTarget.out).toContain('bad conversation id');
+      expect(badTarget.out).toContain('No chat named "bad/id"');
       // Every read reached the holder, including `wait`, which polls `status`
       // and then prints `view`.
       for (const route of [
@@ -2183,10 +2190,16 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
           ),
         ]),
       );
-      // The focused window was only ever asked whether it holds the link:
-      // no read went to it, and nothing was refused because of it.
-      expect(calls['window-b'].every((route) => route === '/agent/holds-link')).toBe(true);
-      expect(calls['window-b']).toHaveLength(runs.length);
+      // The focused window was only ever asked whether it holds the link, plus
+      // the B1 name lookup: the three --to runs and the refused badTarget each
+      // asked it for /agent/chats (404 here, so 0 chats and passthrough). No
+      // read went to it, and nothing was refused because of it.
+      expect(
+        calls['window-b'].every(
+          (route) => route === '/agent/holds-link' || route === '/agent/chats',
+        ),
+      ).toBe(true);
+      expect(calls['window-b']).toHaveLength(runs.length + 4);
     } finally {
       fs.rmSync(path.join(paths.root, 'endpoints'), { recursive: true, force: true });
       await Promise.all(
@@ -2255,8 +2268,14 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
         targetInOtherWindow.stdout + targetInOtherWindow.stderr,
       ).toBe(0);
       expect(targetInOtherWindow.stdout).toContain('{"reloaded":true}');
-      expect(calls['window-a']).toEqual(['GET /agent/holds-link']);
-      expect(calls['window-b']).toEqual(['GET /agent/holds-link', 'POST /agent/reload']);
+      // B1 first asks every window for /agent/chats (404 here: an older Forge
+      // with 0 chats), so the id-shaped target passes through to holds-link.
+      expect(calls['window-a']).toEqual(['GET /agent/chats', 'GET /agent/holds-link']);
+      expect(calls['window-b']).toEqual([
+        'GET /agent/chats',
+        'GET /agent/holds-link',
+        'POST /agent/reload',
+      ]);
       expect(holdQueries).toEqual([
         expect.stringContaining('conversation_id=chat-reload'),
         expect.stringContaining('conversation_id=chat-reload'),
@@ -2272,8 +2291,8 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
       expect(noHolder.code).toBe(1);
       expect(noHolder.stdout).toBe('');
       expect(noHolder.stderr).toBe('forge.sh: no open Forge window holds chat "chat-reload".\n');
-      expect(calls['window-a']).toEqual(['GET /agent/holds-link']);
-      expect(calls['window-b']).toEqual(['GET /agent/holds-link']);
+      expect(calls['window-a']).toEqual(['GET /agent/chats', 'GET /agent/holds-link']);
+      expect(calls['window-b']).toEqual(['GET /agent/chats', 'GET /agent/holds-link']);
 
       calls['window-a'].length = 0;
       calls['window-b'].length = 0;
@@ -2288,8 +2307,8 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
       expect(multipleHolders.stderr).toBe(
         'forge.sh: more than one live Forge window holds chat "chat-reload".\n',
       );
-      expect(calls['window-a']).toEqual(['GET /agent/holds-link']);
-      expect(calls['window-b']).toEqual(['GET /agent/holds-link']);
+      expect(calls['window-a']).toEqual(['GET /agent/chats', 'GET /agent/holds-link']);
+      expect(calls['window-b']).toEqual(['GET /agent/chats', 'GET /agent/holds-link']);
 
       calls['window-a'].length = 0;
       calls['window-b'].length = 0;
@@ -2303,8 +2322,12 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
         targetInSenderWindow.code,
         targetInSenderWindow.stdout + targetInSenderWindow.stderr,
       ).toBe(0);
-      expect(calls['window-a']).toEqual(['GET /agent/holds-link', 'POST /agent/reload']);
-      expect(calls['window-b']).toEqual(['GET /agent/holds-link']);
+      expect(calls['window-a']).toEqual([
+        'GET /agent/chats',
+        'GET /agent/holds-link',
+        'POST /agent/reload',
+      ]);
+      expect(calls['window-b']).toEqual(['GET /agent/chats', 'GET /agent/holds-link']);
     } finally {
       fs.rmSync(endpointDir, { recursive: true, force: true });
       await Promise.all(

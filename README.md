@@ -1041,7 +1041,7 @@ Enable `control_server.enabled` and `agent_bus.enabled` (setup above).
   chat is idle with nothing queued), `read-verdict` and `ack-verdict`, and
   `remote-ask` / `remote-notify`, which send a message or a question back to
   the Telegram chat that opened an exchange. `steer` and `stop` take
-  `--to <conversationId>` to reach a chat other than the sender's default. One
+  `--to <chat id or name>` to reach a chat other than the sender's default. One
   session may be linked to several Forge chats: `say` without `--to` goes to the
   chat that session last addressed, `--to` reaches any chat already linked to it
   (and links an open chat holding none), and `--new` starts a second chat while
@@ -1066,7 +1066,7 @@ Enable `control_server.enabled` and `agent_bus.enabled` (setup above).
   sender's current Forge chat — the chat that session last addressed. Check the
   intended link first; the returned
   exchange id confirms acceptance, not an answer. Read the verdict or failure
-  before reporting success. `--to <conversationId>` and `--to-running` select
+  before reporting success. `--to <chat id or name>` and `--to-running` select
   a Forge chat only when addressing Forge.
 - **No `join` step.** The client identifies a Claude, Codex or Copilot session
   from its session environment variable. Copilot runs as a Forge-owned session.

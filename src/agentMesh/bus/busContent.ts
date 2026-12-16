@@ -67,7 +67,8 @@ older Forge window that only returns JSON is named on stderr and skipped.
 ordinary \`say\` follows that sender's previous chat without changing the view.
 After \`git worktree add\`, start a second lane in the same window with
 \`say --new --folder <worktree>\`; that chat works only in that worktree.
-Use \`say <name> --to <conversationId>\` to select a specific Forge chat, or
+Use \`say <name> --to <chat id or name>\` to select a specific Forge chat — any
+chat in the window, by its id or its exact title — or
 \`say <name> --to-running\` to select the currently running chat. The same flags
 work with \`send <name> forge\`; \`send\` to another agent remains a relay.
 Use \`--collect\` with \`say\` or \`send\` to retain the answer as a verdict for
@@ -81,14 +82,14 @@ the caller; it skips live delivery so the caller can read and acknowledge it.
   asks the owner before destructive actions, Forge guard files, skill writes, and
   a secret read followed by egress. \`--unattended\` was removed; the client
   refuses it.
-- \`--to <conversationId>\` selects one linked Forge chat.
+- \`--to <chat id or name>\` selects one chat in the window by its id or exact title.
 - \`--to-running\` selects the currently running Forge chat.
 If a turn needs the owner's approval, it waits for the owner; \`stop\` or \`steer\`
 cancels that approval card.
-Use \`forge.sh stop <name> [--to <conversationId>]\` to cancel a running Forge
+Use \`forge.sh stop <name> [--to <chat id or name>]\` to cancel a running Forge
 turn like the Stop button. Queued messages are not withdrawn and may start after
 the turn stops; use \`forge.sh cancel\` for those.
-Use \`forge.sh reload <name> --to <conversationId> [--force] [--reopen-claude <sessionId>]\` to reload the VS Code
+Use \`forge.sh reload <name> --to <chat id or name> [--force] [--reopen-claude <sessionId>]\` to reload the VS Code
 window that holds that chat, so a newly installed VSIX takes effect. It can name
 any open chat in the window, whether or not that chat is linked to your session.
 If any chat in the window is running, reload refuses and names those chats; add
@@ -131,11 +132,12 @@ any task is sent; read-only discovery never retries a task.
 
 ## Sending a file to Telegram without a model turn
 
-\`forge.sh send-file <your-name> --to <conversationId> <workspace-relative-path>
+\`forge.sh send-file <your-name> --to <chat id or name> <workspace-relative-path>
 [--caption-file <file>]\` sends one existing workspace file directly through the
 active Telegram transport. It does not enter Forge's inbox, start a model turn,
-or change conversation context. The named conversation must be a Forge chat this
-session is linked to — the same set \`--to\` may select for \`say\` — and have
+or change conversation context. The named conversation — an id or an exact chat
+title — must be a Forge chat this session is linked to (send-file keeps that
+check even though \`say --to\` now reaches any chat in the window), and have
 exactly one Telegram binding in this workspace;
 the client cannot choose a Telegram chat id. The path must resolve to a regular
 file inside this workspace, between 1 byte and 50 MB. \`--caption-file <file>\`
@@ -189,13 +191,12 @@ defect handed to a third agent costs that agent the whole read.
 
 ## Watching a running turn
 
-\`bash ~/.forge/agent-bus/forge.sh status <your-name> [--to <conversationId>]\` shows what YOUR chat with Forge is doing:
+\`bash ~/.forge/agent-bus/forge.sh status <your-name> [--to <chat id or name>]\` shows what YOUR chat with Forge is doing:
 busy or idle, how long the turn has run, seconds since its last activity, the tool it is on, how
 many tool calls so far, the last thing it said, any warnings, and context use. \`view <your-name> [n]
-[--to <conversationId>]\` replays the last n answers (default 3, max 10). Both read only the chat
-your own messages went to. With \`--to <conversationId>\` either verb reads a specific
-chat instead: that chat has to be linked to your session, and one that is not
-comes back a 404 naming it, so a read never lands on another session's chat.
+[--to <chat id or name>]\` replays the last n answers (default 3, max 10). Both read only the chat
+your own messages went to. With \`--to <chat id or name>\` either verb reads any chat in the window
+instead, by its id or exact title; one that is not open there comes back a 404 naming it.
 Without \`--to\`, both keep following the chat this session last addressed.
 Before your first message has started there is no chat to show: \`status\` then answers
 \`State: queued\` with how many of your messages are waiting (a \`--new\` message opens its own
@@ -205,7 +206,7 @@ costs Forge no model tokens, so use it instead of messaging Forge to ask how it 
 
 ## Waiting for a turn to finish
 
-\`forge.sh wait <your-name> [minutes] [--to <conversationId>]\` blocks until your chat with Forge is
+\`forge.sh wait <your-name> [minutes] [--to <chat id or name>]\` blocks until your chat with Forge is
 idle with nothing of yours queued, then prints the final status and the latest
 answer (the same text \`view <your-name> 1\` shows), so a supervising agent that
 runs it in the background wakes with the result. It polls \`status\` internally
@@ -217,7 +218,7 @@ Use it instead of re-asking Forge how it is going.
 
 ## Steering (interrupt a running turn)
 
-\`forge.sh steer <your-name> <to> [--to <conversationId>]\`: when \`<to>\` is
+\`forge.sh steer <your-name> <to> [--to <chat id or name>]\`: when \`<to>\` is
 \`forge\`, it stops that chat's running turn and runs your text next, and \`--to\`
 is accepted only then. When \`<to>\` is \`claude\`, \`codex\`, \`copilot\` or \`antigravity\`, it
 withdraws the request this chat already put to that agent and asks this

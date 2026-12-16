@@ -167,7 +167,7 @@ describe('every client flag is named in the bus README', () => {
 
   it('keeps the bus-skill reload verb exact', () => {
     expect(AGENT_BUS_SKILL.split('\n').find((line) => line.includes('reload <your-name>'))).toBe(
-      "- `reload <your-name> --to <chat> [--reopen-claude <sessionId>]`: reload the VS Code window that holds that chat, so a newly installed VSIX takes effect; it refuses while a turn runs there unless you add `--force`; reopens that idle Claude Code session's tab after the reload; a watcher session must still message it awake.",
+      "- `reload <your-name> --to <chat id or name> [--reopen-claude <sessionId>]`: reload the VS Code window that holds that chat, so a newly installed VSIX takes effect; it refuses while a turn runs there unless you add `--force`; reopens that idle Claude Code session's tab after the reload; a watcher session must still message it awake.",
     );
   });
 
@@ -196,7 +196,7 @@ describe('every client flag is named in the bus README', () => {
     expect(BUS_README).toContain('The new chat runs in Clanker mode');
     expect(BUS_README).toContain('--model <name>` selects the model');
     expect(BUS_README).toContain('--new` opens and links a second chat');
-    expect(BUS_README).toContain('--to <conversationId>` selects one linked Forge chat');
+    expect(BUS_README).toContain('--to <chat id or name>` selects one chat in the window');
     expect(BUS_README).toContain('--to-running` selects the currently running Forge chat');
     expect(BUS_README).toContain('--caption-file <file>');
     expect(BUS_README).toContain('supplies the Telegram caption text');

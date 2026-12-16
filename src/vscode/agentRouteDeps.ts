@@ -87,6 +87,7 @@ function resolveReadTarget(
   from: string,
   sender?: AgentSender,
   conversationId?: string,
+  requireOwnLink = false,
 ) {
   const { getFacade, home, inbox, watch } = hosts;
   const facade = getFacade();
@@ -94,11 +95,13 @@ function resolveReadTarget(
   const status = facade.status();
   if (conversationId !== undefined) {
     // `--to <id>` names a chat outright instead of asking which chat this
-    // session last addressed. Two things have to hold: the chat is open in
-    // this window, and this window's links tie it to the caller's own
-    // session. A caller that gives an id but no session identity has nothing
-    // to check the id against, so it is refused — reading another session's
-    // chat by guessing its id is exactly what a read route must not allow.
+    // session last addressed. The chat has to be open in this window, and a
+    // caller that gives an id but no session identity has nothing to check
+    // the id against, so it is refused. `requireOwnLink` decides the rest:
+    // reads (status/view/wait) reach any open chat in the window, while
+    // send-file keeps its link — the file goes out through the sender's own
+    // session, so the named chat has to be tied to it (docs/plans/
+    // AGENT_ADDRESS_BY_NAME_PLAN.md, B2).
     const conversation = status.conversations.find((item) => item.id === conversationId);
     if (!conversation || conversation.archived) {
       const owner = exchangeConversationFromLedger(conversationId, busPaths(home).root);
@@ -111,7 +114,7 @@ function resolveReadTarget(
       };
     }
     const link = sender ? facade.getAgentLink(conversationId, sender.kind) : undefined;
-    if (!sender || link?.sessionId !== sender.sessionId) {
+    if (!sender || (requireOwnLink && link?.sessionId !== sender.sessionId)) {
       return {
         ok: false as const,
         status: 404 as const,
@@ -378,8 +381,10 @@ async function sendBusFileRoute(
 ) {
   // The chat is named, so it is checked against the sender's own session
   // link — not against "the chat this sender last wrote to", which is a
-  // different chat the moment the session holds two of them.
-  const target = resolveReadTarget(hosts, from, sender, conversationId);
+  // different chat the moment the session holds two of them. send-file keeps
+  // that check (case 17 of docs/plans/AGENT_ADDRESS_BY_NAME_PLAN.md); the
+  // status/view/wait reads above pass the default and reach any open chat.
+  const target = resolveReadTarget(hosts, from, sender, conversationId, true);
   if (!target.ok) return { kind: 'refused' as const, error: target.error };
   const runtime = hosts.getRemoteRuntime();
   if (!runtime) {

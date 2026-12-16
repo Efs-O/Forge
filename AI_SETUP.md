@@ -591,9 +591,9 @@ the one already linked, or a new one Forge starts and links if none exists — s
 `send claude <recipient>`; Codex uses
 `say codex` and `send codex <recipient>`. A 202 exchange id confirms acceptance,
 not an answer; read the verdict or failure before reporting success.
-`stop <name> [--to <conversationId>]` cancels a running Forge turn like the
+`stop <name> [--to <chat id or name>]` cancels a running Forge turn like the
 sidebar Stop button; `steer` interrupts and then runs its own text.
-For a different Forge chat, use `say --to <conversationId>` or `--to-running`;
+For a different Forge chat, use `say --to <chat id or name>` or `--to-running`;
 for a specific live Claude session, use **Forge: Show Live Claude Sessions**
 to copy its id and `/link` in the intended Forge chat before `ask_agent`.
 
@@ -612,15 +612,16 @@ windows. An empty list is normal before any session is linked. Then run the
 end-to-end check yourself: send a prompt on stdin with
 `printf 'Reply with the word ready.' | forge.sh say <name> --new`, capture the
 chat id from the command result or `forge.sh who`, and read the finished answer
-with `forge.sh view <name> --to <conversationId>`. A session that cannot find
+with `forge.sh view <name> --to <chat id or name>`; status, view and wait read
+any chat in the window. A session that cannot find
 the bridge from Forge's skills — and from the marked note, when the user said
 yes to question 13 — means one of them is missing: report it, and do not explain
 the bridge to that session. The check is whether the skills (and the note, when
 there is one) work on their own; explaining them would hide a broken
 bridge. After the first reload,
 reload any Forge window with
-`forge.sh reload <name> --to <conversationId>`; get the id from `who` or the
-chat opened by `say --new`. From a Forge chat's shell it is refused; use message_chat.
+`forge.sh reload <name> --to <chat id or name>`; get the id or name from `who`
+or the chat opened by `say --new`. From a Forge chat's shell it is refused; use message_chat.
 
 ## Step 7a — Trusted MCP tools
 
@@ -631,7 +632,7 @@ tools by hand.
 For each picked server without `eager: true`, ask a new Forge chat to load
 its tools and name them:
 `printf 'Run load_tool_group with group "<server name>" and reply with its result only.' | forge.sh say <name> --new`,
-then read the answer with `forge.sh view <name> --to <conversationId>`. It
+then read the answer with `forge.sh view <name> --to <chat id or name>`. It
 reads `<server name> tools enabled for this conversation: <tool>, <tool>.`
 followed by one more sentence. A server with `eager: true` has no group: skip
 it and name it in **Finish**.
@@ -650,7 +651,7 @@ mcp_servers:
       read_page: read
 ```
 
-Then reload the Forge window with `forge.sh reload <name> --to <conversationId>`
+Then reload the Forge window with `forge.sh reload <name> --to <chat id or name>`
 so the servers reconnect with the new list. A listed tool runs without a
 card; in a chat that has read a secret file, every MCP call still asks the
 owner.
@@ -1092,7 +1093,7 @@ When every configured model is `provider: cli`, skip this step and say so in
     Create this job with manage_jobs: {"name":"Daily chat retitle","enabled":true,"wake":false,"after":"stay_awake","schedule":{"kind":"daily","at":"06:00"},"check":{"kind":"none"},"on_change":{"kind":"notify"},"action":{"kind":"retitle","max_chats":20,"min_idle_minutes":60,"dry_run":false,"report":"always"}}
 
 **Check:** read the answer with
-`forge.sh view <name> --to <the new chat's conversationId>`; it names the
+`forge.sh view <name> --to <the new chat's id or name>`; it names the
 created job and its id. Without the mesh, the user reports them.
 
 ## Step 14 — Move the security settings into policy.yaml

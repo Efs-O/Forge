@@ -12,10 +12,11 @@ an empty `who` is normal before any session is linked.
 **The verbs** — `<your-name>` is `claude`, `codex`, `copilot` or `antigravity`:
 
 - `who`: the linked agent sessions open Forge windows hold.
-- `say <your-name> [--model <name>] [--new] [--to <chat>|--to-running]`:
+- `say <your-name> [--model <name>] [--new] [--to <chat id or name>|--to-running]`:
   message Forge. `--model` picks the model explicitly; `--new` starts and links a
-  second chat, so the first keeps its link; `--to <chat>` picks any chat this
-  session is linked to, or links an open chat that holds none. `--new` needs a free
+  second chat, so the first keeps its link; `--to <chat id or name>` picks any chat
+  in the window by its id or exact title, or links an open chat that holds none.
+  `--new` needs a free
   chat tab: at the window's chat cap the client exits non-zero with a 409 naming what
   holds every tab, and your message is **not** queued — close a chat and send again, or
   send it without `--new`. `--to-running`
@@ -27,8 +28,9 @@ an empty `who` is normal before any session is linked.
   when that turn ends; one
   with `--model` or `--new` waits for that turn to end.
 - `send <your-name> <to>`: relay to another agent (`<to>` may be `forge` to target a
-  Forge chat). `send-file <your-name> --to <chat> <path> [--caption-file <file>]`
-  sends a file to its Telegram chat without a model turn; `--caption-file` reads
+  Forge chat). `send-file <your-name> --to <chat id or name> <path> [--caption-file <file>]`
+  sends a file to its Telegram chat without a model turn, and still requires the
+  named chat to be linked to your session; `--caption-file` reads
   the Telegram caption text from that file. It takes one regular file inside the
   workspace, between 1 byte and 50 MB, and sends it to the single Telegram binding
   that chat has: you cannot name a Telegram chat, so send only a file the user
@@ -43,14 +45,15 @@ an empty `who` is normal before any session is linked.
   an agent session the owner has open in a terminal. A steer cancels the tool call the
   chat was running; Forge tells the chat so, so the steering text should say what to do
   next, including whether to re-run the cut-off call.
-- `stop <your-name> [--to <chat>]`: cancel a running Forge turn; queued messages may
+- `stop <your-name> [--to <chat id or name>]`: cancel a running Forge turn; queued messages may
   still start. `cancel <your-name> <id|all>`: withdraw your queued messages.
-- `reload <your-name> --to <chat> [--reopen-claude <sessionId>]`: reload the VS Code window that holds that chat, so a newly installed VSIX takes effect; it refuses while a turn runs there unless you add `--force`; reopens that idle Claude Code session's tab after the reload; a watcher session must still message it awake.
+- `reload <your-name> --to <chat id or name> [--reopen-claude <sessionId>]`: reload the VS Code window that holds that chat, so a newly installed VSIX takes effect; it refuses while a turn runs there unless you add `--force`; reopens that idle Claude Code session's tab after the reload; a watcher session must still message it awake.
 - `status <your-name>`: what your Forge chat is doing now — before your first message
   has started it answers `State: queued` with how many of your messages are waiting,
   which is normal, not an error. `view <your-name> [n]`: its last answers; it refuses
-  until your first answer exists. `wait <your-name> [minutes] [--to <conversationId>]`: block
-  until it is idle with nothing queued. Never run it in the foreground straight
+  until your first answer exists. `wait <your-name> [minutes] [--to <chat id or name>]`: block
+  until it is idle with nothing queued. `--to <chat id or name>` on any of the three
+  reads or waits on any chat in the window, not only your own. Never run it in the foreground straight
   after `say`: the answer arrives as a cross-session message, and a session parked
   in a blocking call cannot see it. Run the wait in the background instead.
 - `reply <id> [file]`: answer a question Forge is waiting on. A question whose id is

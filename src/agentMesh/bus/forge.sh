@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #   forge.sh reply <id> [file]        answer a question Forge is waiting on
-#   forge.sh say <your-name> [--model <name>] [--new] [--folder <path>] [--to <conversationId>|--to-running] [--collect] [file]  message Forge (the chat this session last addressed; --to any chat this session is linked to, or an open chat that holds none; --new starts and links a second chat, the first keeps its link; --to-running selects the chat running a turn now; --collect retains the answer as a verdict; set at most one of --to, --to-running and --new, or the bus refuses the message)
+#   forge.sh say <your-name> [--model <name>] [--new] [--folder <path>] [--to <chat id or name>|--to-running] [--collect] [file]  message Forge (the chat this session last addressed; --to names any chat in the window by its id or exact title, or links an open chat that holds none; --new starts and links a second chat, the first keeps its link; --to-running selects the chat running a turn now; --collect retains the answer as a verdict; set at most one of --to, --to-running and --new, or the bus refuses the message)
 #   --folder with --new resolves from the caller's directory and selects a git worktree
-#   forge.sh send <your-name> <to> [--to <conversationId>|--to-running] [--collect] [file]  relay (the verdict wakes the sending Forge chat when it is open), or target a Forge chat when <to> is forge
-#   forge.sh send-file <your-name> --to <conversationId> <workspace-relative-path> [--caption-file <file>]  send a file directly to its Telegram chat (no Forge model turn); --to is required, --caption-file holds the caption (1,024 code points)
+#   forge.sh send <your-name> <to> [--to <chat id or name>|--to-running] [--collect] [file]  relay (the verdict wakes the sending Forge chat when it is open), or target a Forge chat when <to> is forge
+#   forge.sh send-file <your-name> --to <chat id or name> <workspace-relative-path> [--caption-file <file>]  send a file directly to its Telegram chat (no Forge model turn); --to is required, --caption-file holds the caption (1,024 code points)
 #   forge.sh remote-notify <claude|codex|copilot> <exchangeId> [file]  notify the Telegram chat that opened this exchange
 #   forge.sh remote-ask <claude|codex|copilot> <exchangeId> [file]  ask that chat and wait up to 20 minutes for /answer
 #   forge.sh notify <your-name> [file]  send the owner a Telegram message through Forge's notify outbox (no chat, no model turn); one pending per name, a newer one replaces it
@@ -14,14 +14,14 @@
 #   forge.sh ack-verdict <your-name> <exchangeId>   acknowledge a read verdict and remove its retained copy
 #   forge.sh exchange <your-name> <exchangeId>      read the state of a collected exchange
 #   An answer kept for you that you did not see live is announced on every call: one line on stderr naming its chat and exchange, until you acknowledge it or 24 hours pass.
-#   forge.sh steer <your-name> <to> [--to <conversationId>] [file] forge: interrupt the running turn and run this next (--to only here); claude/codex/copilot/antigravity: withdraw this chat's earlier ask to that agent and ask this instead
-#   forge.sh stop <your-name> [--to <conversationId>]  cancel a running Forge turn; queued messages may still start
-#   forge.sh reload <your-name> --to <conversationId> [--force] [--reopen-claude <sessionId>]  reload the window holding that chat; --force allows a running turn to be cut off; --reopen-claude reopens an idle Claude Code session
+#   forge.sh steer <your-name> <to> [--to <chat id or name>] [file] forge: interrupt the running turn and run this next (--to only here); claude/codex/copilot/antigravity: withdraw this chat's earlier ask to that agent and ask this instead
+#   forge.sh stop <your-name> [--to <chat id or name>]  cancel a running Forge turn; queued messages may still start
+#   forge.sh reload <your-name> --to <chat id or name> [--force] [--reopen-claude <sessionId>]  reload the window holding that chat; --force allows a running turn to be cut off; --reopen-claude reopens an idle Claude Code session
 #   forge.sh cancel <your-name> <id|all>  withdraw your queued message(s) to Forge not yet started
 #   forge.sh who                      every live Forge window's linked agent sessions, one row per linked chat (titles may contain brackets or quotes)
-#   forge.sh status <your-name> [--to <conversationId>]  what your chat with Forge is doing now (tool, last words, context); --to reads a chat linked to your session, and a chat that is not linked is refused by name; before your first turn starts, your queue
-#   forge.sh view <your-name> [n] [--to <conversationId>]  the last n answers in your chat (default 3, max 10); --to reads a chat linked to your session
-#   forge.sh wait <your-name> [minutes] [--to <conversationId>]  block until your chat is idle with nothing queued (default 60 min, exit 124 on timeout); --to waits on that chat, which must be linked to your session
+#   forge.sh status <your-name> [--to <chat id or name>]  what your chat with Forge is doing now (tool, last words, context); --to reads any chat in the window by its id or exact title; before your first turn starts, your queue
+#   forge.sh view <your-name> [n] [--to <chat id or name>]  the last n answers in your chat (default 3, max 10); --to reads any chat in the window by its id or exact title
+#   forge.sh wait <your-name> [minutes] [--to <chat id or name>]  block until your chat is idle with nothing queued (default 60 min, exit 124 on timeout); --to waits on that chat, any chat in the window by its id or exact title
 #   Bridge flags: --machine desktop|laptop on who/say/send/read-verdict/ack-verdict; --target forge|codex on remote say/send; --sha256 <hex64> on remote ack-verdict. Remote --new/--to selects a bridge-owned chat; model, steer, stop and owner notifications are unsupported.
 #   Agent sessions identify themselves from their kind-specific session environment variable.
 #   Every verb that knows your session identity follows that session's link to the Forge window holding it, so a second window being focused does not send your read somewhere else; a chat you start with --new has no link yet, so it opens in the window whose workspace holds the folder you ran forge.sh from; who reads every live window.
@@ -219,6 +219,142 @@ resolve_reload_endpoint() {
     echo "forge.sh: no open Forge window holds chat \"$CONVERSATION_ID\"." >&2
     exit 1
   fi
+}
+# B1 (docs/plans/AGENT_ADDRESS_BY_NAME_PLAN.md): --to may name a chat by its
+# title instead of its id. The matcher is one node block, the way the board
+# reads its replies, so ids and titles with spaces, quotes and brackets are
+# compared as parsed strings, never as shell words. Exit codes: 0 resolved (the
+# chat id on stdout), 2 a duplicate name, 3 an id-shaped value that matched
+# nothing and passes through to the server, 4 no match (message on stderr).
+RESOLVE_CHAT_ADDRESS_JS='
+const fs = require("fs");
+const value = process.argv[1];
+const dir = process.argv[2];
+const chats = [];
+// Two endpoint files can name the same live window, so its chats arrive twice;
+// dedupe by chat id, or one chat reads as a duplicate of itself.
+const seenIds = new Set();
+for (const name of fs.readdirSync(dir)) {
+  if (!name.endsWith(".json")) continue;
+  let report;
+  try {
+    report = JSON.parse(fs.readFileSync(dir + "/" + name, "utf8"));
+  } catch (e) {
+    continue;
+  }
+  if (!report || !Array.isArray(report.chats)) continue;
+  for (const chat of report.chats) {
+    if (chat && typeof chat.id === "string" && typeof chat.title === "string" && !seenIds.has(chat.id)) {
+      seenIds.add(chat.id);
+      chats.push({ id: chat.id, title: chat.title, closed: chat.closed === true });
+    }
+  }
+}
+const wanted = value.trim().toLowerCase();
+let matches = chats.filter((chat) => chat.id === value);
+if (matches.length === 0) {
+  matches = chats.filter((chat) => chat.title.trim().toLowerCase() === wanted);
+}
+const format = (chat) => chat.title + " (" + chat.id + ")";
+if (matches.length === 1) {
+  process.stdout.write(matches[0].id);
+  process.exit(0);
+}
+if (matches.length > 1) {
+  console.error(
+    "forge.sh: More than one chat is named \"" + value + "\": " +
+      matches.map(format).join(", ") + "; use the id.",
+  );
+  process.exit(2);
+}
+if (/^[A-Za-z0-9._-]+$/.test(value)) process.exit(3);
+const open = chats.filter((chat) => !chat.closed);
+const listed = open.concat(chats.filter((chat) => chat.closed)).slice(0, 10).map(format);
+console.error(
+  listed.length === 0
+    ? "forge.sh: No chat named \"" + value + "\". No reachable window lists any chats."
+    : "forge.sh: No chat named \"" + value + "\". Chats: " + listed.join(", "),
+);
+process.exit(4);
+'
+# Ask every reachable window for GET /agent/chats — the same endpoint loop,
+# bearer token and window_was_reached rule as resolve_endpoint — and turn the
+# --to value into a chat id. A window whose /agent/chats answers non-200 is an
+# older Forge and counts as reached with 0 chats; a window reached but silent
+# makes a name lookup refuse, like resolve_endpoint does. With 0 reachable
+# windows the verb's own "not reachable" exit answers (no_reachable_windows
+# below), so "No chat named" and "bad conversation id" are never printed for
+# them; an id-shaped value still passes through. Exactly one match replaces the
+# value with its id and the rest of the script runs unchanged; the server,
+# ConversationIdSchema, holds-link and agentBusSubmission stay id-only.
+# No window was reached at all: today's "not reachable" exit 1 answers here for
+# a name, which no shape check downstream can accept; an id-shaped value passes
+# through unchanged, so the server's 404 and the exchange-id hint still answer.
+no_reachable_windows() {
+  case "$1" in
+    *[!A-Za-z0-9._-]*)
+      echo "forge.sh: not reachable: open Forge with control_server and agent_bus enabled" >&2
+      exit 1;;
+  esac
+  return 0
+}
+resolve_chat_address() {
+  local VARNAME="$1" VALUE="$2"
+  [ -n "$VALUE" ] || return 0
+  local FILES=("$ROOT"/endpoints/*.json)
+  [ -f "${FILES[0]}" ] || FILES=("$EP")
+  [ -f "${FILES[0]}" ] || no_reachable_windows "$VALUE"
+  local WINDOW_EP WINDOW_URL WINDOW_TOKEN WINDOW_ID BODY_RAW STATUS LAST_LINE HTTP_CODE CONNECT_TIME BODY
+  local REACHED=0 N=0 CHAT_DIR ERR_F RESULT RC MSG
+  CHAT_DIR="$(mktemp -d)"; ERR_F="$CHAT_DIR/.stderr"
+  UNANSWERED_IDS=(); UNANSWERED_URLS=()
+  for WINDOW_EP in "${FILES[@]}"; do
+    [ -f "$WINDOW_EP" ] || continue
+    WINDOW_URL="$(grep '"url"' "$WINDOW_EP" | cut -d'"' -f4)"
+    WINDOW_TOKEN="$(grep '"token"' "$WINDOW_EP" | cut -d'"' -f4)"
+    WINDOW_ID="$(grep '"windowId"' "$WINDOW_EP" | cut -d'"' -f4)"
+    [ -n "$WINDOW_URL" ] && [ -n "$WINDOW_TOKEN" ] || continue
+    BODY_RAW="$(curl -sS --connect-timeout 1 --max-time 3 -H "Authorization: Bearer $WINDOW_TOKEN" --write-out $'\n%{http_code} %{time_connect}' "$WINDOW_URL/agent/chats" 2>/dev/null)"
+    STATUS=$?
+    LAST_LINE="${BODY_RAW##*$'\n'}"
+    HTTP_CODE="${LAST_LINE%% *}"
+    CONNECT_TIME="${LAST_LINE##* }"
+    BODY="${BODY_RAW%$'\n'*}"
+    if ! window_was_reached "$STATUS" "$CONNECT_TIME"; then continue; fi
+    REACHED=$((REACHED + 1))
+    if [ "$STATUS" -ne 0 ]; then
+      # Reached, and the call still failed — the 3s ran out, the reply came back
+      # empty, the socket reset. Recorded like resolve_endpoint does, so a name
+      # lookup cannot claim "no such chat" while this window is silent.
+      UNANSWERED_IDS+=("$WINDOW_ID"); UNANSWERED_URLS+=("$WINDOW_URL")
+      continue
+    fi
+    [ "$HTTP_CODE" = 200 ] || continue
+    N=$((N + 1))
+    printf '%s' "$BODY" > "$CHAT_DIR/chat-$N.json"
+  done
+  if [ "$REACHED" -eq 0 ]; then
+    rm -rf "$CHAT_DIR"
+    no_reachable_windows "$VALUE"
+    return 0
+  fi
+  RESULT="$(node -e "$RESOLVE_CHAT_ADDRESS_JS" "$VALUE" "$CHAT_DIR" 2>"$ERR_F")"
+  RC=$?
+  MSG="$(cat "$ERR_F")"
+  rm -rf "$CHAT_DIR"
+  # 0 resolved (a certain match, however silent a window stands), 2 duplicate,
+  # 3 id-shaped passthrough, 4 no match. A 3 or a 4 next to a window that never
+  # answered is a guess about that window, so it refuses like resolve_endpoint.
+  case "$RC" in
+    0) printf -v "$VARNAME" '%s' "$RESULT"; return 0;;
+    2) printf '%s\n' "$MSG" >&2; exit 2;;
+    3) if [ "${#UNANSWERED_IDS[@]}" -gt 0 ]; then refuse_unanswered_window; fi; return 0;;
+    4)
+      if [ "${#UNANSWERED_IDS[@]}" -gt 0 ]; then refuse_unanswered_window; fi
+      printf '%s\n' "$MSG" >&2
+      exit 2;;
+  esac
+  exit "$RC"
 }
 # An answer this session has not seen live travels in whichever form the route
 # that answers can carry it in (src/backend/agentWaitingVerdicts.ts):
@@ -634,6 +770,7 @@ if [ "$VERB" = "status" ] || [ "$VERB" = "view" ]; then
   # Only `view` takes a count, and it takes it once, wherever `--to` sits.
   [ "$VERB" != "status" ] || [ -z "$COUNT" ] || usage
   case "$NAME" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
+  [ -z "$READ_CONVERSATION_ID" ] || resolve_chat_address READ_CONVERSATION_ID "$READ_CONVERSATION_ID"
   case "$READ_CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$READ_CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$READ_CONVERSATION_ID'" >&2; exit 2; };; esac
   set_optional_sender_identity "$NAME"
   QUERY="from=$NAME"
@@ -721,6 +858,7 @@ if [ "$VERB" = "wait" ]; then
     esac
   done
   case "$NAME" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
+  [ -z "$WAIT_CONVERSATION_ID" ] || resolve_chat_address WAIT_CONVERSATION_ID "$WAIT_CONVERSATION_ID"
   case "$WAIT_CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$WAIT_CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$WAIT_CONVERSATION_ID'" >&2; exit 2; };; esac
   if [ -n "$MINUTES" ]; then
     case "$MINUTES" in *[!0-9]*) echo "forge.sh: minutes is a positive whole number" >&2; exit 2;; esac
@@ -808,6 +946,7 @@ if [ "$VERB" = "send-file" ]; then
   [ "$1" = "--to" ] || usage
   CONVERSATION_ID="${2:-}"
   FILE_PATH="${3:-}"
+  resolve_chat_address CONVERSATION_ID "$CONVERSATION_ID"
   case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: bad conversation id" >&2; exit 2;; esac
   [ -n "$FILE_PATH" ] || usage
   shift 3
@@ -944,6 +1083,10 @@ elif [ $# -ge 2 ]; then
   ARG="$2"
   [ $# -ge 3 ] && SRC="$3"
 fi
+# say/send/steer/stop/reload take --to on CONVERSATION_ID; reply and cancel
+# never set it, so this resolves nothing for them. Before the shape checks
+# below, and before resolve_endpoint, which asks holds-link about the id.
+[ -z "$CONVERSATION_ID" ] || resolve_chat_address CONVERSATION_ID "$CONVERSATION_ID"
 case "$VERB" in
   reply) case "$ARG" in ""|*[!A-Za-z0-9_-]*) echo "forge.sh: bad id '$ARG'" >&2; exit 2;; esac
          ROUTE=reply; QUERY="id=$ARG" ;;

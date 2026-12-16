@@ -1188,11 +1188,13 @@ describe('the routes a production window registers', () => {
         endpoint === 'status' ? 'Untitled A · claude-a' : 'No answers',
       );
 
+      // B2: status and view with `--to` read any open chat in the window, so
+      // a chat linked to another session is served, not refused.
       const otherSession = await read(endpoint, CLAUDE_SESSION, 'claude-b');
-      expect(otherSession.status).toBe(404);
-      const refusal = await errorOf(otherSession);
-      expect(refusal).toContain('claude-b');
-      expect(refusal).toContain("not linked to claude's session");
+      expect(otherSession.status).toBe(200);
+      expect(await otherSession.text()).toContain(
+        endpoint === 'status' ? 'Untitled B · claude-b' : 'No answers',
+      );
 
       const otherLinked = await read(endpoint, CLAUDE_SESSION_B, 'claude-b');
       expect(otherLinked.status).toBe(200);
@@ -1245,10 +1247,13 @@ describe('the routes a production window registers', () => {
     expect(await errorOf(noSession)).toContain('claude-a');
 
     // The queue answer for a sender (audit F3) does not swallow an explicit
-    // `--to`: the queue says nothing about the specific chat the caller named.
+    // `--to`: the queue says nothing about the specific chat the caller named,
+    // and B2 serves that chat here — it is open in this window, so the queue
+    // never answers over it.
     queued.count = 2;
     const unlinkedWhileQueued = await read('status', CLAUDE_SESSION, 'claude-b');
-    expect(unlinkedWhileQueued.status).toBe(404);
+    expect(unlinkedWhileQueued.status).toBe(200);
+    expect(await unlinkedWhileQueued.text()).toContain('Untitled B · claude-b');
     const queuedWithoutTarget = await fetch(`${base}/agent/status?from=carol`, {
       headers: { Authorization: `Bearer ${token}` },
     });

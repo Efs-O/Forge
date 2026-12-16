@@ -555,7 +555,7 @@ describe('AI_SETUP.md', () => {
       'When every configured model is `provider: cli`, skip this step and say so in ' +
         '**Finish**.',
     );
-    expect(text).toContain("`forge.sh view <name> --to <the new chat's conversationId>`");
+    expect(text).toContain("`forge.sh view <name> --to <the new chat's id or name>`");
     expect(text).not.toContain('Send this to the chat Step 7 opened');
   });
 
@@ -577,7 +577,7 @@ describe('AI_SETUP.md', () => {
         'model, and ask them for the job name and id it reports.',
     );
     expect(text).toContain(
-      "`forge.sh view <name> --to <the new chat's conversationId>`; it names the " +
+      "`forge.sh view <name> --to <the new chat's id or name>`; it names the " +
         'created job and its id. Without the mesh, the user reports them.',
     );
   });
