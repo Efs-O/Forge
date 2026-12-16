@@ -416,12 +416,12 @@ describe('error states (AC8)', () => {
 });
 
 describe('mic styling (VOICE_FIXES_BATCH_PLAN item 2)', () => {
-  it('the idle mic SVG stroke is double thickness (1.6 → 3.2)', () => {
+  it('the idle mic SVG stroke is moderately thicker than before (1.6 → 2)', () => {
     renderHarness();
     enableVoice('hold');
     const svg = container.querySelector('#mic-btn svg');
     expect(svg).not.toBeNull();
-    expect(svg?.getAttribute('stroke-width')).toBe('3.2');
+    expect(svg?.getAttribute('stroke-width')).toBe('2');
   });
 
   it('the CSS pins the transparent idle, the one-icon gap and both state behaviors', () => {
