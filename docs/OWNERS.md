@@ -1044,6 +1044,7 @@ overlaps with an existing owner, extend the owner instead.
 | Temp-audio ownership + disposal                  | `src/voice/VoiceOperation.ts`          |
 | Audio -> 16 kHz mono WAV + silence trim          | `src/voice/AudioNormalizer.ts`         |
 | Normalize -> transcribe -> admission rule        | `src/voice/VoiceIngress.ts`            |
+| Keep the last dictation recording as insurance   | `src/voice/VoiceLastRecorder.ts`       |
 | Transcript acceptance, refusal + echo filters    | `src/voice/TranscriptAcceptance.ts`    |
 | Unconfirmed transcript state machine             | `src/voice/PendingVoiceDraft.ts`       |
 | Spoken command grammar + gate correlation        | `src/voice/VoiceGrammar.ts`            |
