@@ -113,6 +113,7 @@ export interface OwnerOnlyShellRuleInput {
  *  is inside a root from the start: the command IS changing that path, so
  *  "refuses to change" is what happened, and the refusal says it. */
 function ownerRuleFor(hit: OwnerOnlyHit): ShellTokenRule {
+  if (hit.inlineProgram !== undefined) return inlineCodeRuleFor(hit);
   return hit.scriptToken
     ? {
         match: () => true,
@@ -130,6 +131,27 @@ function ownerRuleFor(hit: OwnerOnlyHit): ShellTokenRule {
         class: 'refused',
         gateKind: 'ownerGate',
       };
+}
+
+/** Inline interpreter code (`python -c`, `node -e`) whose literal names a path
+ *  inside Forge's own files. The same fail-closed fact as the script-argument
+ *  rule, with its own words: the agent needs to see that the `-c` string is what
+ *  tripped the guard, and the sanctioned routes named beside it. */
+function inlineCodeRuleFor(hit: OwnerOnlyHit): ShellTokenRule {
+  return {
+    match: () => true,
+    description: `cannot tell whether this inline \`${hit.inlineProgram ?? ''}\` code changes Forge's own files (${hit.supplied})`,
+    alternative:
+      "Inline code is judged like a script argument: a path inside Forge's own files " +
+      'found in the `-c`/`-e` code is treated as a change, because a token check cannot ' +
+      'see what the code does with it. Change the file with `edit_file` (the owner ' +
+      'approves the card), read it with `read_file` or the shell (`rg`), or give the code ' +
+      'a copy first: `cp <path> <a folder in the workspace>` and pass the copy (a copy ' +
+      'source is not a change). ' +
+      ownerOnlyInstruction(hit),
+    class: 'refused',
+    gateKind: 'ownerGate',
+  };
 }
 
 /** A `>` that only lands inside Forge's own files because a `cd` earlier in

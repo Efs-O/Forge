@@ -856,3 +856,28 @@ Entry shape (copy it, fill it, newest entry last):
   (`src/agent/elapsedTimeNote.ts`, `src/tools/setCheckinTool.ts`) in the commit carrying this entry.
 
 - 2026-12-16 (this chat, v0.17.278 lane): a `python -c` write to `C:/Users/efso office/.forge/policy.yaml` should have been refused as a Forge-own-file write but ran; the shell guard only inspects direct write commands, not writes wrapped inside a script body. File verified intact afterwards (439 lines, LF preserved).
+
+## `web_fetch` cut an emoji in half and bricked the chat's history
+
+- Seen: 2026-12-16, Forge 0.17.282, chat 639bc642-ada9-4b8f-a951-a334955e77cc
+- Tool: `web_fetch` on a songoftheday.ca page, cut at `max_chars`
+- Did: the tool result ended in a lone high surrogate (`\ud83d`, session log line 1167); Strata
+  answered `HTTP 400 … 'utf-8' codec can't encode character '\ud83d' in position 1: surrogates
+  not allowed`, and every retry failed the same way, so the chat could not resume
+- Should: cut by code point so no result ends mid-emoji, and run the request body through a
+  send-time net that replaces lone surrogates with U+FFFD, so an in-memory copy of the history
+  goes through too
+- Workaround: the session file was repaired by hand (backup `*.jsonl.bak-surrogate-20261216`)
+- Status: fixed in commit "fix(tools): web_fetch cuts by code point; requests drop lone surrogates"
+
+## Inline `python -c` code bypassed the owner-only guard
+
+- Seen: 2026-12-16, Forge 0.17.282, chat 639bc642-ada9-4b8f-a951-a334955e77cc
+- Tool: `shell` with `python -c "import io; p=r'C:/Users/efso office/.forge/policy.yaml'; …"`
+- Did: the command ran with no card and no refusal, and rewrote `~/.forge/policy.yaml` — the
+  argument after `-c` was skipped as code, so nothing inside it was judged
+- Should: extract path candidates from an interpreter's inline code (quoted spans atomically,
+  then the unquoted remainder) and judge them with the same root check a path token gets, so a
+  `.forge/policy.yaml` write in `-c` code is refused beside the `scriptToken` rule
+- Workaround: change `policy.yaml` with `edit_file` behind the approval card
+- Status: fixed in commit "fix(tools): inline interpreter code is judged for Forge's own files"

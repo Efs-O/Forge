@@ -79,6 +79,10 @@ export interface OwnerOnlyHit {
   root: string;
   /** Script whose later argument hit an owner-only path, if any. */
   scriptToken?: string;
+  /** Program whose inline `-c`/`-e` code argument named this path, when the hit
+   *  came from code rather than a path token; its refusal says "inline code"
+   *  beside the program name, because the code string is what tripped the guard. */
+  inlineProgram?: string;
 }
 
 /** What one window refuses writes onto. */

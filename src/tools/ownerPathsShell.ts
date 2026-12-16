@@ -34,7 +34,8 @@ import type { RedirectTarget } from './shellCommandParse';
  * the path inside a longer name. The program token is skipped — `Add-Content` is
  * judged by its arguments, not by itself — and an `NAME=value` argument is a
  * variable assignment, not a path (`env FOO=.forge/config.yaml` changes nothing).
- * `nonWriteArguments` skips code positions and copy sources because those are read.
+ * `nonWriteArguments` skips copy sources because those are read, and reports an
+ * interpreter's inline code position so the code itself is judged below.
  */
 export function ownerOnlyStatementTargetFor(
   tokens: readonly string[],
@@ -53,6 +54,15 @@ export function ownerOnlyStatementTargetFor(
     if (forced !== undefined) {
       const hit = ownerOnlyWriteTargetFor(forced, set, base);
       if (hit) return decorate({ ...hit, supplied: forced }, index);
+      continue;
+    }
+    // An interpreter's `-c`/`-e` argument: the code itself can write Forge's
+    // own files, so path candidates are extracted from it instead of the token
+    // being dropped (2026-12-16 plan, Lane B).
+    const code = positions.inlineCode.get(index);
+    if (code !== undefined) {
+      const hit = ownerOnlyInlineCodeHit(code, set, base, tokens[0] ?? '');
+      if (hit) return decorate(hit, index);
       continue;
     }
     if (index === 0 || positions.skip.has(index)) continue;
@@ -74,6 +84,174 @@ export function ownerOnlyStatementTargetFor(
     if (!candidate || candidate.includes('=')) continue;
     const hit = ownerOnlyWriteTargetFor(candidate, set, base);
     if (hit) return decorate(hit, index);
+  }
+  return undefined;
+}
+
+/** Punctuation inline code hangs a path on: the unquoted remainder of a code
+ *  string is split on all of these, and on whitespace. */
+const CODE_TOKEN_SPLIT = /[\s(){}[\],;+=]/u;
+/** The one path segment the component fallback looks for, by name. */
+const FORGE_SEGMENT = '.forge';
+/** A run of quoted spans counts as one path only when the text between two spans
+ *  is nothing but `/`, `\`, whitespace and the closing `)`/`]`/`}` of the call
+ *  that wrapped the previous span (`Path('.forge') / 'tmp/x.txt'`,
+ *  `Path.home() / '.forge' / 'policy.yaml'`), with at least one slash: a comma
+ *  separates arguments (`open('.forge', 'x')`), not path pieces. */
+const SPAN_GAP = /^[\\/ )\]}]*[\\/][\\/ )\]}]*$/u;
+
+/** One quoted span of a code string: its bounds and the text inside the quotes.
+ *  A Python `r`/`b`/`f` prefix sits outside the quotes, so the text is already
+ *  the path. */
+interface CodeSpan {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/**
+ * The path candidates an inline interpreter `-c`/`-e` code string names.
+ *
+ * Two passes, because code writes a path two ways. A quoted span is ONE candidate
+ * and keeps its internal spaces — `r'C:/Users/x office/.forge/policy.yaml'` is one
+ * path, not fragments. The unquoted remainder is split on whitespace and
+ * `()[]{},;+=`. A run of consecutive quoted spans joined by `/` (with the closing
+ * bracket of the call that wrapped a span allowed between them) is reported too:
+ * a folder spelled as pieces has no single piece that is a path. Whole candidates
+ * only, never a substring of a longer name.
+ */
+function scanInlineCode(code: string): { candidates: string[]; runs: string[][] } {
+  const spans: CodeSpan[] = [];
+  let index = 0;
+  while (index < code.length) {
+    const char = code[index] ?? '';
+    if (char !== '"' && char !== "'") {
+      index += 1;
+      continue;
+    }
+    let close = index + 1;
+    while (close < code.length) {
+      if (code[close] === '\\') {
+        close += 2; // an escaped character inside the span is not its end
+        continue;
+      }
+      if (code[close] === char) break;
+      close += 1;
+    }
+    if (close >= code.length) break; // unterminated quote: the rest names no span
+    spans.push({ start: index, end: close + 1, text: code.slice(index + 1, close) });
+    index = close + 1;
+  }
+  const candidates = spans.map((span) => span.text).filter((text) => text.length > 0);
+  let masked = '';
+  let cursor = 0;
+  for (const span of spans) {
+    masked += `${code.slice(cursor, span.start)} `;
+    cursor = span.end;
+  }
+  candidates.push(
+    ...masked
+      .concat(code.slice(cursor))
+      .split(CODE_TOKEN_SPLIT)
+      .filter(Boolean)
+      .map(stripStringPrefix),
+  );
+  const runs: string[][] = [];
+  let run: CodeSpan[] = [];
+  for (const span of spans) {
+    const previous = run[run.length - 1];
+    if (previous && SPAN_GAP.test(code.slice(previous.end, span.start))) run.push(span);
+    else {
+      if (run.length > 1) runs.push(run.map((piece) => piece.text));
+      run = [span];
+    }
+  }
+  if (run.length > 1) runs.push(run.map((piece) => piece.text));
+  return { candidates, runs };
+}
+
+/** A Python string prefix that survived into an unquoted candidate: a nested pwsh
+ *  pass strips the quote characters, so `r'~/.forge/x'` arrives as `r~/.forge/x`.
+ *  Only a prefix immediately followed by a path-start character is stripped, so a
+ *  word like `read` stays whole. Quoted spans never carry a prefix: it sits
+ *  outside the quotes there. */
+function stripStringPrefix(candidate: string): string {
+  return candidate.replace(/^(?:rb|br|r|b|f)(?=[~$%/\\]|[A-Za-z]:[\\/])/u, '');
+}
+
+/** Does this path carry the `.forge` segment with any further segment after it? */
+function namesForgeComponent(value: string): boolean {
+  const segments = value.split(/[\\/]/u).filter(Boolean);
+  return segments.some(
+    (segment, index) => segment === FORGE_SEGMENT && index < segments.length - 1,
+  );
+}
+
+/** Is this candidate a bare relative path, resolved against the command's cwd?
+ *  `~`, `$HOME`, `%USERPROFILE%`, `/…` and `X:…` forms are not: they name a
+ *  folder outside the workspace's own reach. */
+function isWorkspaceRelativePath(candidate: string): boolean {
+  return !/^(?:[~$%]|\/|[A-Za-z]:[\\/])/u.test(candidate.trim());
+}
+
+/** The component fallback's hit: the code names a `.forge` folder the root check
+ *  did not reach. The root it reports is the `.forge` folder the path itself
+ *  spells, because no configured root contains it — that is why the fallback ran. */
+function componentHit(
+  supplied: string,
+  set: OwnerOnlySet,
+  base: string | undefined,
+  program: string,
+): OwnerOnlyHit | undefined {
+  const target = resolveArgumentTarget(supplied, set, base);
+  if (!target) return undefined;
+  const segments = target.split('/');
+  const at = segments.lastIndexOf(FORGE_SEGMENT);
+  if (at === -1) return undefined;
+  return { supplied, target, root: segments.slice(0, at + 1).join('/'), inlineProgram: program };
+}
+
+/**
+ * The owner-only hit inline interpreter code names, or undefined when nothing in
+ * it reaches Forge's own files. Three passes, cheapest first: whole candidates
+ * through the same root check every path token gets; then a run of quoted spans
+ * spelling a `.forge` folder as pieces; then one candidate whose segments carry
+ * `.forge` with more after it — the last two only when the candidate is not
+ * workspace-relative, because a bare relative `.forge/tmp/x.txt` resolves against
+ * the cwd and is judged by the root check alone.
+ */
+function ownerOnlyInlineCodeHit(
+  code: string,
+  set: OwnerOnlySet,
+  base: string | undefined,
+  program: string,
+): OwnerOnlyHit | undefined {
+  const { candidates, runs } = scanInlineCode(code);
+  for (const candidate of candidates) {
+    const path = tokenPathCandidate(candidate);
+    if (!path || path.includes('=')) continue;
+    const hit = ownerOnlyWriteTargetFor(path, set, base);
+    if (hit) return { ...hit, supplied: path, inlineProgram: program };
+  }
+  // The run pass fails closed: `Path('.forge') / 'tmp/x.txt'` and
+  // `Path.home() / '.forge' / 'policy.yaml'` join to the same shape of text, and
+  // a run cannot be told apart as workspace-relative or home-anchored, so a run
+  // holding a `.forge` segment is refused either way.
+  for (const run of runs) {
+    const joined = run
+      .map((piece) => tokenPathCandidate(piece))
+      .filter(Boolean)
+      .join('/');
+    if (!joined || !namesForgeComponent(joined)) continue;
+    const hit = componentHit(joined, set, base, program);
+    if (hit) return hit;
+  }
+  for (const candidate of candidates) {
+    const path = tokenPathCandidate(candidate);
+    if (!path || path.includes('=')) continue;
+    if (isWorkspaceRelativePath(path) || !namesForgeComponent(path)) continue;
+    const hit = componentHit(path, set, base, program);
+    if (hit) return hit;
   }
   return undefined;
 }

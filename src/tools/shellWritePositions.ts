@@ -50,6 +50,10 @@ export interface NonWritePositions {
   readonly skip: ReadonlySet<number>;
   /** Token index → the destination text written inline inside it. */
   readonly forcedTargets: ReadonlyMap<number, string>;
+  /** Token index → the inline code itself, for an interpreter's `-c`/`-e`
+   *  argument: reported instead of dropped, so the owner-only guard can look
+   *  inside the code for paths (2026-12-16 plan, Lane B). */
+  readonly inlineCode: ReadonlyMap<number, string>;
   /** Index of a recognized script file, when this command runs one. */
   scriptIndex?: number;
 }
@@ -61,10 +65,14 @@ export interface NonWritePositions {
  * Two kinds of position, because they are two different mistakes:
  * - Code to execute. `bash script.sh`, `pwsh -File script.ps1` and the
  *   interpreters above name a file to run, not a file to change: the token is
- *   the program's own source, and the token after `-c` or `-m` is code or a
- *   module name for the same reason. What the run itself does to a file is the
- *   run-time gap this file's header already accepts — a token matcher cannot see
- *   inside a script, so a skill that writes into `~/.forge/` still runs.
+ *   the program's own source, and `-m` names a module for the same reason. The
+ *   token after an interpreter's code flag (`-c`, node's `-e`/`--eval`/`-p`) is
+ *   code that CAN write Forge's own files, so it is reported as an inline code
+ *   position (`inlineCode`) instead of being dropped; `bash -c` code stays
+ *   skipped because the nested-shell walk re-enters it. What the run itself does
+ *   to a file is the run-time gap this file's header already accepts — a token
+ *   matcher cannot see inside a script, so a skill that writes into `~/.forge/`
+ *   still runs.
  * - The source side of a copy. `cp` and `Copy-Item` write only their
  *   destination, so `cp ~/.forge/skills/x.py N:/models/tools/` copies out of
  *   Forge's files without changing them.
@@ -173,7 +181,8 @@ function markCopyNonWriteArguments(
 export function nonWriteArguments(tokens: readonly string[]): NonWritePositions {
   const skip = new Set<number>();
   const forcedTargets = new Map<number, string>();
-  const positions: NonWritePositions = { skip, forcedTargets };
+  const inlineCode = new Map<number, string>();
+  const positions: NonWritePositions = { skip, forcedTargets, inlineCode };
   const program = baseProgram(tokens[0] ?? '');
   if (program === '&') {
     if (tokens.length > 1) skip.add(1);
@@ -197,6 +206,7 @@ export function nonWriteArguments(tokens: readonly string[]): NonWritePositions 
       tokens,
       skip,
       program === 'node' ? NODE_CODE_FLAGS : PYTHON_CODE_FLAGS,
+      inlineCode,
     );
     if (scriptIndex !== undefined) positions.scriptIndex = scriptIndex;
     return positions;
@@ -210,19 +220,28 @@ export function nonWriteArguments(tokens: readonly string[]): NonWritePositions 
 
 /**
  * The walk `bash` and `sh` already had, shared with `zsh`, `dash`, `python`,
- * `py` and `node`: skip flags, then the `-c` or `-m` argument (code, or a module
- * name), or the first non-flag token (the script to run). Everything after it is
- * still judged, so `python ~/.forge/skills/x.py --dest ~/.forge/out` is refused.
+ * `py` and `node`: skip flags, then the code-flag argument, `-m` (a module name)
+ * or the first non-flag token (the script to run). Everything after it is still
+ * judged, so `python ~/.forge/skills/x.py --dest ~/.forge/out` is refused. The
+ * code-flag argument goes to `skip`, or — when `inlineCode` is passed, which is
+ * only for the interpreters — is reported there instead: inline code can write
+ * Forge's own files, and only the owner-only guard can say what it names.
  */
 function firstScriptOrCodeArgument(
   tokens: readonly string[],
   skip: Set<number>,
   codeFlags: ReadonlySet<string>,
+  inlineCode?: Map<number, string>,
 ): number | undefined {
   for (let index = 1; index < tokens.length; index += 1) {
     const token = (tokens[index] ?? '').toLowerCase();
-    if (codeFlags.has(token) || token === '-m') {
-      skip.add(index + 1);
+    if (token === '-m') {
+      skip.add(index + 1); // a module name, not code
+      return undefined;
+    }
+    if (codeFlags.has(token)) {
+      if (inlineCode) inlineCode.set(index + 1, tokens[index + 1] ?? '');
+      else skip.add(index + 1);
       return undefined;
     }
     if (token === '--') {
