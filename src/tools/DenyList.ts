@@ -311,11 +311,12 @@ function isForgeBusNewChat(tokens: readonly string[]): boolean {
 }
 
 /**
- * The two builders every deny-list entry goes through, so a rule cannot be added
+ * The two builders most deny-list entries go through, so a rule cannot be added
  * without its class, its sanctioned alternative and its gate kind. Every entry
- * carries `gateKind: 'denyList'`: Clanker does not answer these calls, and an
- * unattended run refuses them with the sanctioned tool in `alternative`. A
- * dangerous rule with no safe counterpart must say so explicitly.
+ * they build carries `gateKind: 'denyList'`: Clanker does not answer these calls,
+ * and an unattended run refuses them with the sanctioned tool in `alternative`. A
+ * dangerous rule with no safe counterpart must say so explicitly. The third
+ * builder below is the one named exception that leaves `gateKind` off.
  */
 const dangerous = (
   description: string,
@@ -341,6 +342,31 @@ const refused = (
   description,
   alternative,
   gateKind: 'denyList',
+  match,
+});
+
+/**
+ * A dangerous entry a Clanker chat may answer itself: the only builder that
+ * leaves `gateKind` off, so the deny-list K1 stop (`isClankerStopped`,
+ * `canClankerAnswer`) does not fire on it. An attended Clanker chat answers the
+ * card; an attended chat without Clanker still gets the card, keyless — the same
+ * as any dangerous command whose key rules cannot name a target; an unattended
+ * run still refuses it, because `answerUnattendedCall` refuses every dangerous
+ * call whatever its gate kind. `git rebase` is the one entry here
+ * (`docs/plans/APPROVAL_EASE_PLAN.md` item 3): a rebase is undoable through the
+ * reflog and lanes rebase their own branch onto main routinely, so its card
+ * stalled lanes for nothing. A rule built this way must be named in
+ * `UnattendedDenyListRefusal.test.ts` as the exception to "every dangerous entry
+ * carries `gateKind: 'denyList'`".
+ */
+const dangerousClankerMayAnswer = (
+  description: string,
+  alternative: string,
+  match: ShellTokenRule['match'],
+): ShellTokenRule => ({
+  class: 'dangerous',
+  description,
+  alternative,
   match,
 });
 
@@ -413,21 +439,42 @@ function destructiveHistoryRules(): ShellTokenRule[] {
       ),
       clankerRefuse: true,
     },
-    dangerous(
+    // The one deny-list stop Clanker may answer: no `gateKind`, so the K1 stop
+    // does not fire. `--continue`/`--abort` stay uncarded (`isRebaseFinishing`)
+    // and `--skip` follows this rule, because it drops a commit.
+    dangerousClankerMayAnswer(
       'git rebase rewrites history',
       'Use merge when preserving history is required.',
       isHistoryRewritingRebase,
     ),
     dangerous(
-      'git branch -d/-D deletes a branch',
+      'git branch -D force-deletes a branch',
       'Use branch with action "switch" and confirm the intended branch first.',
+      // Case matters: `-D` forces the delete past git's unmerged-branch guard,
+      // while plain `-d` / `--delete` refuses an unmerged branch by itself and is
+      // not destructive. So the flags are read in their original case, a cluster
+      // is dangerous only when it carries `D` or both `d` and `f`, and `--delete`
+      // needs `--force` beside it. The walk stops at `--`, where a branch name
+      // may begin with a dash.
       (t) =>
         commandIndexes(t, ['git']).some((i) => {
-          const rest = lower(t.slice(i + 1));
-          return (
-            rest[0] === 'branch' &&
-            rest.slice(1).some((flag) => flag === '--delete' || /^-[^-]*d/u.test(flag))
-          );
+          const rest = t.slice(i + 1);
+          if (rest[0]?.toLowerCase() !== 'branch') return false;
+          let deleteFlag = false;
+          let forceFlag = false;
+          for (const arg of rest.slice(1)) {
+            if (arg === '--') break;
+            if (arg === '--delete') deleteFlag = true;
+            else if (arg === '--force') forceFlag = true;
+            else if (/^-[^-]/u.test(arg)) {
+              if (arg.includes('D')) return true;
+              for (const letter of arg.slice(1)) {
+                if (letter === 'd') deleteFlag = true;
+                else if (letter === 'f') forceFlag = true;
+              }
+            }
+          }
+          return deleteFlag && forceFlag;
         }),
     ),
     dangerous('git stash drop/clear', 'Inspect the stash before removing it.', (t) =>

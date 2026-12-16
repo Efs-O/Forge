@@ -20,9 +20,9 @@ import {
   applyPolicyRewrites,
   assembleClassification,
   folderContextFor,
-  precedence,
   scanStatements,
   secretReadsFor,
+  takesOverStrongest,
 } from './shellPolicyVerdict';
 import type { ForgeConfig } from '../config/types';
 
@@ -220,9 +220,11 @@ function foldNestedCommands(input: {
   let { elevationSeen } = input;
   for (const nestedCommand of input.nestedCommands) {
     if (typeof nestedCommand !== 'string' && 'rule' in nestedCommand) {
-      if (precedence(nestedCommand.rule.class) > precedence(strongest.classification)) {
-        strongest = { classification: nestedCommand.rule.class, rule: nestedCommand.rule };
-      }
+      const candidate: ShellClassification = {
+        classification: nestedCommand.rule.class,
+        rule: nestedCommand.rule,
+      };
+      if (takesOverStrongest(candidate, strongest)) strongest = candidate;
       continue;
     }
     const nestedText = typeof nestedCommand === 'string' ? nestedCommand : nestedCommand.command;
@@ -241,7 +243,7 @@ function foldNestedCommands(input: {
       input.scriptDepth + (nestedIsScript ? 1 : 0),
       nestedPaths,
     );
-    if (precedence(nested.classification) > precedence(strongest.classification)) {
+    if (takesOverStrongest(nested, strongest)) {
       // The nested block's OWN approval key is dropped rather than inherited. The
       // outer command cannot show the owner the targets a nested shell worked out, so
       // a key from inside `$(…)`, a backtick or an `iex` string would name a folder

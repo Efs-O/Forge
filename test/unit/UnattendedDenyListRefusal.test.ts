@@ -266,12 +266,24 @@ describe('a deny-list dangerous command in an autonomous run', () => {
 
   /** The data behind the routing: every dangerous entry on the deny list carries
    *  the autonomous-run answer, so a new destructive rule cannot be added as a
-   *  card-only gate by accident. */
+   *  card-only gate by accident. `git rebase` is the one NAMED exception
+   *  (`docs/plans/APPROVAL_EASE_PLAN.md` item 3): dangerous WITHOUT `gateKind`,
+   *  so Clanker may answer it, while an unattended run still refuses every
+   *  dangerous call whatever its gate kind. */
   it('marks every dangerous deny-list entry as refused in an autonomous run', () => {
+    let exceptionCount = 0;
     for (const rule of getBuiltinDenyList()) {
       if (rule.class !== 'dangerous') continue;
+      if (rule.description === 'git rebase rewrites history') {
+        exceptionCount += 1;
+        expect(rule.gateKind, rule.description).toBeUndefined();
+        continue;
+      }
       expect(rule.gateKind, rule.description).toBe('denyList');
     }
+    // The exception is named, not loosened: exactly one entry may carry no
+    // `gateKind`, and it must be this one.
+    expect(exceptionCount).toBe(1);
   });
 
   it('names the sanctioned tool in the alternative of each refused command', async () => {

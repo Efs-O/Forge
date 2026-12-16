@@ -220,3 +220,106 @@ describe('a plain git push is a deny-list card, and force keeps its own rule', (
     }
   });
 });
+
+/**
+ * `docs/plans/APPROVAL_EASE_PLAN.md` items 2-4: plain `git branch -d` is no
+ * longer dangerous (git's own unmerged-branch guard refuses it), and `git rebase`
+ * is a dangerous rule Clanker may answer — dangerous WITHOUT `gateKind`, the one
+ * deny-list entry built that way.
+ */
+describe('git branch deletes: only the force spellings are dangerous', () => {
+  const BRANCH_FORCE = 'git branch -D force-deletes a branch';
+
+  it.each([
+    'git branch -d topic',
+    'git branch --delete topic',
+    'git -C repo branch --delete topic',
+    // `--` ends the flags, so a branch name that begins with a dash is a name,
+    // not a flag: this is still the plain, git-guarded delete.
+    'git branch -d -- -topic',
+  ])('%s is not destructive: git refuses an unmerged branch by itself', (command) => {
+    const [classification, description] = matched(command);
+    expect(classification, command).not.toBe('dangerous');
+    expect(description, command).not.toBe(BRANCH_FORCE);
+  });
+
+  it.each([
+    'git branch -D topic',
+    'git branch --delete --force topic',
+    'git branch --force --delete topic',
+    'git branch -d -f topic',
+    'git branch -f -d topic',
+    'git branch -df topic',
+    'git branch -fd topic',
+    // A cluster carrying `D` in any position forces the delete.
+    'git branch -qD topic',
+    'git branch -Dq topic',
+  ])('%s stays dangerous', (command) => {
+    const [classification, description] = matched(command);
+    expect(classification, command).toBe('dangerous');
+    expect(description, command).toBe(BRANCH_FORCE);
+  });
+
+  it('carries the deny-list stop like every other carded rule', () => {
+    const rule = getBuiltinDenyList().find((candidate) => candidate.description === BRANCH_FORCE);
+    expect(rule?.class).toBe('dangerous');
+    expect(rule?.gateKind).toBe('denyList');
+  });
+});
+
+describe('git rebase is dangerous without the deny-list stop', () => {
+  const REBASE = 'git rebase rewrites history';
+
+  it('is the one dangerous entry that carries no `gateKind`', () => {
+    const rule = getBuiltinDenyList().find((candidate) => candidate.description === REBASE);
+    expect(rule?.class).toBe('dangerous');
+    expect(rule?.gateKind).toBeUndefined();
+    expect(rule?.clankerRedirect).toBeUndefined();
+    expect(rule?.clankerRefuse).toBeUndefined();
+  });
+
+  it.each(['git rebase main', 'git rebase --skip', 'git -C x rebase main', 'git rebase -i'])(
+    '%s still matches it as dangerous',
+    (command) => {
+      const [classification, description] = matched(command);
+      expect(classification, command).toBe('dangerous');
+      expect(description, command).toBe(REBASE);
+    },
+  );
+
+  it.each(['git rebase --continue', 'git rebase --abort'])(
+    '%s keeps finishing behaviour: no rule at all',
+    (command) => {
+      const [classification, description] = matched(command);
+      expect(classification, command).toBe('normal');
+      expect(description, command).not.toBe(REBASE);
+    },
+  );
+});
+
+describe('a compound rebase keeps the deny-list verdict in both orders (AC4b)', () => {
+  const check = { cwd: 'N:/ws/project', platform: 'win32' as const, home: 'C:/Users/tester' };
+
+  it.each([
+    'git rebase main && git push origin main',
+    'git push origin main && git rebase main',
+    'git rebase main && git reset --hard HEAD~1',
+  ])('%s keeps the deny-list verdict and reads no key', (command) => {
+    const result = classifyShellCommand(command, 'bash', check);
+    expect(result.classification, command).toBe('dangerous');
+    // The equal-precedence tie breaks in favour of the rule with a `gateKind`, so
+    // Clanker does not answer the pair and the push half cannot sneak past it.
+    expect(result.rule?.gateKind, command).toBe('denyList');
+    expect(result.rule?.description, command).not.toBe('git rebase rewrites history');
+    // Every dangerous rule counts as a stop, so the stored `gitpush:` key a lone
+    // push would read is void here: a rule for it would answer stops it never
+    // named (the rebase).
+    expect(result.approvalKey, command).toBeUndefined();
+  });
+
+  it('keeps the `gitpush:` key when the push is the only deny-list stop', () => {
+    expect(classifyShellCommand('git push origin main', 'bash', check).approvalKey).toBe(
+      'gitpush:branch:origin/main',
+    );
+  });
+});

@@ -163,7 +163,7 @@ const CARDED: Array<[string, string]> = [
   ['rm -rf ~/.cache/build', 'recursive force delete'],
   ['rm -rf $SCRATCH', 'recursive force delete'],
   ['git push --force', 'destructive git push'],
-  ['git branch -D topic', 'git branch -d/-D deletes a branch'],
+  ['git branch -D topic', 'git branch -D force-deletes a branch'],
   ['git stash clear', 'git stash drop/clear'],
   ['git filter-branch --prune-empty', 'git filter-branch rewrites history'],
   ['git reflog expire --expire=now --all', 'git reflog expire removes recovery history'],
@@ -356,5 +356,99 @@ describe('the deny list marks exactly the rules whose alternative does the same 
     const reset = getBuiltinDenyList().find((rule) => rule.description === 'git reset --hard');
     expect(reset?.class).toBe('dangerous');
     expect(reset?.clankerRedirect).toBeUndefined();
+  });
+});
+
+/** `docs/plans/APPROVAL_EASE_PLAN.md` item 3, lifecycle AC4: `git rebase` is a
+ *  dangerous rule WITHOUT `gateKind`, so the deny-list K1 stop does not fire.
+ *  Through the real classifier, the real metadata-to-options seam and the real
+ *  queue: an attended Clanker chat answers it, an attended chat without Clanker
+ *  still gets its card (keyless), an unattended run refuses it like every
+ *  dangerous call, and `--continue` keeps finishing behaviour. */
+describe('git rebase is a dangerous stop Clanker may answer', () => {
+  it('answers a rebase in an attended Clanker chat, with no card', async () => {
+    const { service, cards } = harness();
+    service.setClankerMode(CHAT, true);
+    const { metadata, options } = await gateFor('git rebase main');
+    expect(metadata?.dangerous).toBe(true);
+    expect(metadata?.gateKind).toBeUndefined();
+    expect(options.clankerStop).toBeUndefined();
+    const outcome = await service.request(
+      'shell',
+      metadata?.detail ?? '',
+      true,
+      CHAT,
+      undefined,
+      options,
+    );
+    expect(outcome).toBe('approved');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('still cards a rebase in an attended chat with Clanker off', async () => {
+    const { service, cards } = harness();
+    const { metadata, options } = await gateFor('git rebase main');
+    const pending = service.request(
+      'shell',
+      metadata?.detail ?? '',
+      true,
+      'attended-rebase',
+      undefined,
+      options,
+    );
+    const card = cards()[0];
+    if (card?.type !== 'confirmRequest') throw new Error('an attended chat raised no card');
+    expect(card.isDangerous).toBe(true);
+    expect(card.detail).toContain('Matched rule: git rebase rewrites history');
+    // Keyless: the queue was handed no chat-rule offer to make.
+    expect(options.allowForChat).toBeUndefined();
+    service.cancelConversation('attended-rebase');
+    await expect(pending).resolves.toBe('declined');
+  });
+
+  it('refuses a rebase in an unattended run, like every dangerous call', async () => {
+    const { service, cards } = harness();
+    const marker = unattendedConversations.mark('job-rebase', { jobId: 'jr', jobName: 'Nightly' });
+    try {
+      const { metadata, options } = await gateFor('git rebase main');
+      const error = await service
+        .request('shell', metadata?.detail ?? '', true, 'job-rebase', undefined, options)
+        .then(() => undefined)
+        .catch((err: Error) => err);
+      expect(error?.name).toBe('ToolApprovalPolicyDenied');
+      expect(error?.message).toContain('unattended: dangerous tool denied by policy');
+      expect(error?.message).toContain('git rebase rewrites history');
+      expect(cards()).toHaveLength(0);
+    } finally {
+      marker.dispose();
+    }
+  });
+
+  it('leaves `git rebase --continue` uncarded, as before', async () => {
+    const { metadata, options } = await gateFor('git rebase --continue');
+    expect(metadata?.dangerous).not.toBe(true);
+    expect(metadata?.gateKind).toBeUndefined();
+    expect(metadata?.denyRule).toBeUndefined();
+    expect(options.clankerStop).toBeUndefined();
+  });
+});
+
+/** Fix round finding 1: a `dangerous` classification takes no exit key. Before,
+ *  `git rebase main && curl https://x` fell back to `net:prog:curl` — the rebase
+ *  rule's old `gateKind: 'denyList'` blocked that in `denyListRule`, and with the
+ *  kind gone a stored `net:prog:curl` rule would answer the whole line. Only the
+ *  gate's own key (`rdelete:`, `gitpush:`, `secret:`) names everything a
+ *  dangerous card gates; a `normal` call still reads the exit's program key. */
+describe('a dangerous call takes no exit key', () => {
+  it('gives `git rebase main && curl` no key at all', async () => {
+    const { metadata } = await gateFor('git rebase main && curl https://example.com');
+    expect(metadata?.dangerous).toBe(true);
+    expect(metadata?.approvalKey).toBeUndefined();
+  });
+
+  it('still keys a plain `curl` call with the exit program', async () => {
+    const { metadata } = await gateFor('curl https://example.com');
+    expect(metadata?.dangerous).not.toBe(true);
+    expect(metadata?.approvalKey).toBe('net:prog:curl');
   });
 });

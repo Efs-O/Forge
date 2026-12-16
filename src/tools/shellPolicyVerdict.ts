@@ -31,8 +31,27 @@ import type {
   ShellSecretCheck,
 } from './shellPolicy';
 
-export function precedence(classification: ShellClass): number {
+function precedence(classification: ShellClass): number {
   return { read_only: 0, normal: 1, dangerous: 2, refused: 3 }[classification];
+}
+
+/** Whether a candidate classification takes over the running `strongest`: it
+ *  ranks higher, or it ties at `dangerous` and its rule carries a `gateKind`
+ *  where the current one carries none. The tie is the deny-list verdict's guard
+ *  in a compound (`APPROVAL_EASE_PLAN.md` item 4): `git rebase main && git push`
+ *  must keep the push rule's card, because the rebase rule has no `gateKind` and
+ *  Clanker answering only the rebase half would approve the push unasked. */
+export function takesOverStrongest(
+  candidate: ShellClassification,
+  current: ShellClassification,
+): boolean {
+  if (precedence(candidate.classification) > precedence(current.classification)) return true;
+  return (
+    candidate.classification === 'dangerous' &&
+    current.classification === 'dangerous' &&
+    candidate.rule?.gateKind !== undefined &&
+    current.rule?.gateKind === undefined
+  );
 }
 
 /**
@@ -113,7 +132,11 @@ export function scanStatements(input: {
       networkPrograms.add(networkProgram);
     }
     const rule = input.rules.find((candidate) => candidate.match(statement));
-    if (rule?.gateKind === 'denyList') {
+    // Every DANGEROUS rule counts as a stop, with or without a `gateKind`: the
+    // rebase rule carries none (Clanker may answer it), but in a compound like
+    // `git rebase main && git push` a stored push rule must not cover a call that
+    // also rewrites history, and a key names everything the card gates.
+    if (rule && (rule.gateKind === 'denyList' || rule.class === 'dangerous')) {
       const firstStop = denyListStops === 0;
       denyListStops += 1;
       if (firstStop && rule.keyKind === 'rdelete') {
@@ -136,8 +159,7 @@ export function scanStatements(input: {
               ? 'normal'
               : 'read_only',
         };
-    if (precedence(current.classification) > precedence(strongest.classification))
-      strongest = current;
+    if (takesOverStrongest(current, strongest)) strongest = current;
   }
   return {
     strongest,

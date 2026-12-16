@@ -18,6 +18,7 @@ vi.mock('../../src/tools/execHelpers', () => ({
 
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import { makeShellTool } from '../../src/tools/shellTool';
+import { TEST_BASH } from '../support/bash';
 
 const cwd = 'N:\\workspace';
 const abs = (name: string): string => path.win32.resolve(cwd, name.replaceAll('/', '\\'));
@@ -337,5 +338,78 @@ describe('shell scripts are classified from their file contents', () => {
     expect(source.split(/\r?\n/u).filter((line) => line.length > 0).length).toBeLessThanOrEqual(
       500,
     );
+  });
+});
+
+/** `docs/plans/APPROVAL_EASE_PLAN.md` item 1: `bash -n` (alone, in a short
+ *  cluster, or via `--noexec` / `-o noexec`) reads the script as syntax and runs
+ *  nothing, so the launch must not be classified from the script's contents. */
+describe('bash -n reads a script without launching it', () => {
+  const contents = 'rm -rf /c/x';
+  const files = { [abs('s.sh')]: contents };
+
+  it.each([
+    'bash -n s.sh',
+    'sh -n s.sh',
+    'bash --noexec s.sh',
+    'bash -o noexec s.sh',
+    'bash -nx s.sh',
+    'bash -n -- s.sh',
+  ])('%s classifies the call, not the script (AC1)', (command) => {
+    const result = classifyShellCommand(command, 'bash', check(files));
+    expect(result.classification).toBe('normal');
+    expect(result.rule?.description ?? '').not.toContain('runs a script');
+  });
+
+  it('still cards the plain launch', () => {
+    const result = classifyShellCommand('bash s.sh', 'bash', check(files));
+    expect(result.classification).toBe('dangerous');
+    expect(result.rule?.description).toContain('recursive force delete');
+  });
+
+  it.each(['bash -n +n s.sh', 'bash -o noexec +o noexec s.sh', 'bash --noexec +nx s.sh'])(
+    '%s turns noexec back off, so the script runs (AC1b)',
+    (command) => {
+      const result = classifyShellCommand(command, 'bash', check(files));
+      expect(result.classification).toBe('dangerous');
+      expect(result.rule?.description).toContain('recursive force delete');
+    },
+  );
+
+  it.each([
+    // Fix round finding 2: `--rcfile`/`--init-file` take any file name, so the
+    // `noexec` after them is a file, not the syntax-only mode — the script runs.
+    'bash --rcfile noexec s.sh',
+    'bash --init-file noexec s.sh',
+    // Fix round finding 3: other `+` flags are options to skip, and `+…n`
+    // clusters clear noexec with ANY letters in them, uppercase included.
+    'bash -n +e +n s.sh',
+    'bash -n +Bn s.sh',
+  ])('%s still runs the script', (command) => {
+    const result = classifyShellCommand(command, 'bash', check(files));
+    expect(result.classification).toBe('dangerous');
+    expect(result.rule?.description).toContain('recursive force delete');
+  });
+
+  it('does not card a missing script under -n (AC2)', () => {
+    const result = classifyShellCommand('bash -n missing.sh', 'bash', check({}));
+    expect(result.classification).toBe('normal');
+    expect(result.rule?.description ?? '').not.toContain('could not read');
+  });
+
+  it('does not card a real file read by the production reader', async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-noexec-'));
+    const script = path.join(folder, 's.sh');
+    fs.writeFileSync(script, 'rm -rf /c/x\n');
+    try {
+      const tool = makeShellTool({ bashPath: TEST_BASH ?? '/bin/bash' });
+      const quoted = script.replaceAll('\\', '/');
+      const syntax = await tool.approval?.({ command: `bash -n ${quoted}` });
+      expect(syntax?.dangerous).not.toBe(true);
+      const launch = await tool.approval?.({ command: `bash ${quoted}` });
+      expect(launch?.dangerous).toBe(true);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

@@ -5,7 +5,7 @@
 
 /** What an "Allow for this chat" click would store: the keys the call needs, and
  *  what they say in plain words (`approvalKeyWords.ts`). A card that carries no
- *  offer has nothing the owner could allow — a deny-list command like `git rebase`
+ *  offer has nothing the owner could allow — a dangerous command like `git rebase`
  *  whose target the key rules cannot name, a call whose key reaches past a wall,
  *  or a run nobody is in — and shows Approve and Decline exactly as it always did.
  */

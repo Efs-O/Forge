@@ -203,6 +203,22 @@ const DROP_CASES: DropCase[] = [
     },
   },
   {
+    // APPROVAL_EASE_PLAN.md item 3: `git rebase` is dangerous WITHOUT
+    // `gateKind` (the one deny-list entry built that way), so the deny-list K1
+    // stop does not fire and Clanker answers it: a rebase is undoable through
+    // the reflog and lanes rebase their own branch onto main routinely.
+    source: 'DenyList.ts git rebase: dangerous without gateKind',
+    call: {
+      toolName: 'shell',
+      dangerous: true,
+      approvalMetadata: {
+        dangerous: true,
+        detail: 'git rebase main\nMatched rule: git rebase rewrites history',
+        cardReason: 'Matched rule: git rebase rewrites history',
+      },
+    },
+  },
+  {
     source: 'ToolApprovalService.ts:240 dangerous non-protected tool gate',
     call: { toolName: 'sleep_computer', dangerous: true },
   },

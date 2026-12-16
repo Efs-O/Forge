@@ -581,11 +581,52 @@ describe('Clanker, armed for this chat, answers a key the owner could have allow
     expect(probe.rows[0]?.approval_key).toBeUndefined();
   });
 
-  it('does not offer a chat rule for the deny-list command `git rebase`', async () => {
+  // `git rebase` is dangerous WITHOUT `gateKind` (APPROVAL_EASE_PLAN.md item 3),
+  // and the key rules cannot name a target for it, so its card stays keyless:
+  // no "Allow for this chat" offer. A Clanker chat answers it instead — pinned
+  // in `ClankerStops.test.ts` and `ClankerCheckoutRedirect.test.ts`.
+  it('does not offer a chat rule for the keyless dangerous command `git rebase`', async () => {
     const probe = harness([], { approve: 'declined' });
     await probe.run('git rebase main');
     expect(probe.requestApproval).toHaveBeenCalledTimes(1);
     expect(probe.requestApproval.mock.calls[0]?.[5]).not.toHaveProperty('allowForChat');
+  });
+
+  // Fix round finding 4: the same rule through `decideChatRuleCall` /
+  // `canClankerAnswer` in an armed chat — Clanker answers the rebase itself, and
+  // keeps the owner card for a compound whose deny-list verdict survives.
+  it('lets Clanker answer `git rebase main` in an armed chat, with no card', async () => {
+    const probe = harness([], { clanker: true });
+    await probe.run('git rebase main');
+    expect(probe.requestApproval).not.toHaveBeenCalled();
+    expect(probe.rows).toHaveLength(1);
+    expect(probe.rows[0]?.kind).toBe('auto');
+    expect(probe.rows[0]?.answered_by).toBe('clanker');
+    // Keyless: the answer names no key, exactly as an unkeyable card's answer does.
+    expect(probe.rows[0]?.approval_key).toBeUndefined();
+  });
+
+  it('keeps `git rebase main && git push` on the owner card in an armed chat', async () => {
+    const probe = harness([], { clanker: true, approve: 'declined' });
+    await probe.run('git rebase main && git push');
+    expect(probe.requestApproval).toHaveBeenCalledTimes(1);
+    const options = probe.requestApproval.mock.calls[0]?.[5];
+    // The tie-break kept the push rule's deny-list verdict, so Clanker does not
+    // answer the pair — and no `gitpush:` key rides beside the rebase stop.
+    expect(options?.gateKind).toBe('denyList');
+    expect(options?.denyRule).toBe('git push sends commits to the remote');
+    expect(options).not.toHaveProperty('allowForChat');
+    expect(probe.rows).toHaveLength(0);
+  });
+
+  // Fix round finding 1: a stored `net:prog:curl` chat rule must not answer a
+  // dangerous line whose rebase half carries no key — the exit key is not a
+  // fallback for a `dangerous` classification any more.
+  it('does not let a stored `net:prog:curl` rule answer `git rebase main && curl`', async () => {
+    const probe = harness(['net:prog:curl'], { approve: 'declined' });
+    await probe.run('git rebase main && curl https://example.com');
+    expect(probe.requestApproval).toHaveBeenCalledTimes(1);
+    expect(probe.rows).toHaveLength(0);
   });
 
   it('leaves the next chat in the same window gated while this one runs free', async () => {

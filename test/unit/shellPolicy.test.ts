@@ -138,7 +138,14 @@ const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refu
   ['sudo --user root ls', 'bash', 'normal'],
   ['rm -rf build', 'bash', 'dangerous'],
   ['rm -r -f build', 'bash', 'dangerous'],
-  ['git branch --delete topic', 'bash', 'dangerous'],
+  // APPROVAL_EASE_PLAN.md item 2: plain `-d`/`--delete` is git's own guarded
+  // delete, so it is not dangerous; only the force spellings are (pinned in
+  // `DenyList.test.ts`).
+  ['git branch --delete topic', 'bash', 'normal'],
+  ['git branch -d topic', 'bash', 'normal'],
+  ['git branch -d -f topic', 'bash', 'dangerous'],
+  ['git branch --delete --force topic', 'bash', 'dangerous'],
+  ['git branch -df topic', 'bash', 'dangerous'],
   ['del /q notes.txt', 'pwsh', 'normal'],
   ['rd /s /q build', 'pwsh', 'dangerous'],
   ['rm -r build', 'bash', 'dangerous'],

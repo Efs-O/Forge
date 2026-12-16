@@ -38,8 +38,15 @@ export interface ShellDeleteGateContext extends DeleteContainmentContext {
  * `secret:`) wins over the key the EXIT knows (`net:prog:`), because the gate is
  * what raised this card: a command that both reads a secret file and runs `curl`
  * must not be answerable by a rule for `curl`, or the secret read goes unasked.
+ * A `dangerous` call takes NO exit key at all: the fallback would let a stored
+ * rule for one program answer a whole dangerous line — `git rebase main && curl
+ * https://x` keyed as `net:prog:curl` while the rebase rule carries no key of its
+ * own, so a chat rule for `curl` approved the rebase unseen
+ * (`APPROVAL_EASE_PLAN.md` fix round, finding 1). Only the gate's own key names
+ * everything the card gates.
  */
 function shellApprovalKeyFor(classified: ShellClassification): string | undefined {
+  if (classified.classification === 'dangerous') return classified.approvalKey;
   return (
     classified.approvalKey ??
     (classified.networkProgram ? `net:prog:${classified.networkProgram}` : undefined)

@@ -96,17 +96,52 @@ function bashScriptPath(token: string): boolean {
   return !extension || extension === '.sh' || extension === '.bash';
 }
 
+/** Options whose value is the next token. Only `-o`/`-O` carry `noexec` among
+ *  their values and only the `+` spellings turn it back off: `--rcfile` and
+ *  `--init-file` take any file name, so `--rcfile noexec` names a file called
+ *  `noexec` and the script after it still runs. */
+const NOEXEC_MINUS_OPTIONS = new Set(['-o', '-O']);
+const NOEXEC_PLUS_OPTIONS = new Set(['+o', '+O']);
+const CONSUMING_VALUE_OPTIONS = new Set([
+  ...NOEXEC_MINUS_OPTIONS,
+  ...NOEXEC_PLUS_OPTIONS,
+  '--rcfile',
+  '--init-file',
+]);
+
+/** The script argument a `bash`/`sh` launch names, or undefined when nothing is
+ *  launched: `-c` runs a command string, and `-n` (alone, in a short cluster, or
+ *  via `--noexec` / `-o noexec`) reads the script without running it, so the
+ *  file's contents are syntax, not commands. `+n`, any `+…n` cluster and
+ *  `+o noexec` turn noexec back off; every other `+` token is an option, never
+ *  the script path. The flag is tracked across the whole option loop and the
+ *  decision is made only at the script argument or `--`. */
 function bashScriptArgument(tokens: readonly string[]): string | undefined {
+  let noexec = false;
   for (let index = 1; index < tokens.length; index += 1) {
     const token = tokens[index] ?? '';
-    if (token === '--') return tokens[index + 1];
-    if (token === '-o' || token === '-O' || token === '--rcfile' || token === '--init-file') {
+    if (token === '--') return noexec ? undefined : tokens[index + 1];
+    if (CONSUMING_VALUE_OPTIONS.has(token)) {
+      if ((tokens[index + 1] ?? '') === 'noexec') {
+        if (NOEXEC_MINUS_OPTIONS.has(token)) noexec = true;
+        else if (NOEXEC_PLUS_OPTIONS.has(token)) noexec = false;
+      }
       index += 1;
       continue;
     }
     if (token === '-c' || token === '--command' || /^-[^-]*c/u.test(token)) return undefined;
+    if (token === '--noexec' || /^-[^-]*n/u.test(token)) {
+      noexec = true;
+      continue;
+    }
+    if (token.startsWith('+')) {
+      // `+…n` clusters clear noexec with ANY letters in them, uppercase
+      // included (`+Bn`); the other `+` flags are options to skip.
+      if (/^\+[^+]*n/u.test(token)) noexec = false;
+      continue;
+    }
     if (token.startsWith('-')) continue;
-    return token;
+    return noexec ? undefined : token;
   }
   return undefined;
 }

@@ -244,9 +244,13 @@ describe('a stored rule does not skip the push gate', () => {
     const ungated: ToolApprovalMetadata = { ...metadata };
     delete ungated.gateKind;
     delete ungated.denyRule;
-    // Same key, same config, same chat rule: the only difference is that this time
-    // the card is not a deny-list stop. Without this control, the test above would
-    // pass just as happily if the fixture could never answer anything.
+    // A `dangerous` call reads no exit key (APPROVAL_EASE_PLAN.md fix round,
+    // finding 1), and a refspec-less push reads no gate key either, so the control
+    // names the key a non-deny-list push card would have carried. Same key, same
+    // config, same chat rule: the only difference is that this card is not a
+    // deny-list stop. Without this control, the test above would pass just as
+    // happily if the fixture could never answer anything.
+    ungated.approvalKey = 'net:prog:git-push';
     const decision = chatRuleApproval.decide(
       ruleCall('git push', ungated, chatWithRules(['net:prog:git-push'])),
     );
