@@ -288,7 +288,7 @@ export class ToolDispatch {
       );
       const { mutationPaths } = evaluation;
       if (outcome !== 'approved') {
-        result = toolApprovalResult(tc.function.name, outcome);
+        result = toolApprovalResult(tc.function.name, outcome, evaluation.declineAlternative);
         this.postRefusedResult(tc, result, startedAt, convId, effects, messages);
         return;
       }

@@ -16,7 +16,16 @@ import {
   type OwnerOnlyHit,
   type OwnerOnlySet,
 } from './ownerPaths';
+import { isPolicyEditTarget } from './ownerPathsOpen';
 import type { RegisteredTool } from './ToolRegistry';
+
+/** The one tool allowed to change an EXISTING `~/.forge/policy.yaml` behind an
+ *  approval card. Everything else that names the file — `write_file`,
+ *  `delete_file`, `move_file`, the shell — stays refused: `config.yaml`'s
+ *  openness keys on the policy file's existence, so create and delete would let
+ *  an agent reopen or re-close `config.yaml` itself, and the pinned rule steers
+ *  every edit through `edit_file`, which keeps the diff and Undo on the change. */
+const POLICY_EDIT_TOOLS = new Set(['edit_file']);
 
 /**
  * Wraps a file-mutating tool so an owner-only target is refused in every mode,
@@ -50,7 +59,12 @@ export function applyOwnerOnlyWriteGuard(
     for (const supplied of targets) {
       if (typeof supplied !== 'string') continue;
       const hit = ownerOnlyWriteTargetFor(supplied, set());
-      if (hit) return hit;
+      if (!hit) continue;
+      // The one exact-file exception: an `edit_file` of the existing policy file
+      // goes to the approval card instead of the wall. The card carries the
+      // answer in every mode, so the wall must not refuse it first.
+      if (POLICY_EDIT_TOOLS.has(name) && isPolicyEditTarget(hit.target, set())) continue;
+      return hit;
     }
     return undefined;
   };

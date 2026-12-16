@@ -199,9 +199,10 @@ Approval rules and permission settings are two different things.
 - The user may set `permissions.approval_timeout_minutes`: a new install ships 10
   minutes, and a config with no such key still waits forever.
 
-The settings that say what an agent may do live in `~/.forge/policy.yaml`, and no
-agent tool can write that file. Once that file exists, a policy key left in the
-config file — or a model entry naming its own `start_command` — makes Forge refuse
+The settings that say what an agent may do live in `~/.forge/policy.yaml`; an
+agent may change an existing copy only through `edit_file`, and the owner
+approves every edit. Create and delete stay owner-only. Once that file exists,
+a policy key left in the config file — or a model entry naming its own `start_command` — makes Forge refuse
 to load the config; moving them is the user's command, **Forge: Move security
 settings to policy.yaml**, not yours. `agent_bus: { enabled: false }` in the config
 is what stops agents from messaging Forge; `control_server.enabled` is what the

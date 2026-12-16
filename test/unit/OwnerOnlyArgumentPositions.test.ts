@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ownerOnlyInstruction,
   ownerOnlySetFor,
+  ownerOnlyWriteTargetFor,
   type OwnerOnlySet,
 } from '../../src/tools/ownerPaths';
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
@@ -242,9 +243,11 @@ describe('a script run by an interpreter', () => {
       expect(result.rule?.description, command).toBe(
         `cannot tell whether \`${script}\` changes Forge's own files (${supplied})`,
       );
+      // The pinned policy rule rides along only when the refused argument IS the
+      // policy file: the sessions and config.yaml cases keep the plain sentence.
       expect(result.rule?.alternative, command).toBe(
         "Nothing was seen writing that file, but what a script does with its arguments cannot be judged, so a path inside Forge's own files passed to a script is treated as a change. To give the script the file, copy it out first with `cp <path> <a folder in the workspace>` (a copy source is not a change) and pass the copy. " +
-          ownerOnlyInstruction(),
+          ownerOnlyInstruction(ownerOnlyWriteTargetFor(supplied, set)),
       );
     }
 

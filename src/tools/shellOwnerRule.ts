@@ -119,14 +119,14 @@ function ownerRuleFor(hit: OwnerOnlyHit): ShellTokenRule {
         description: `cannot tell whether \`${hit.scriptToken}\` changes Forge's own files (${hit.supplied})`,
         alternative:
           "Nothing was seen writing that file, but what a script does with its arguments cannot be judged, so a path inside Forge's own files passed to a script is treated as a change. To give the script the file, copy it out first with `cp <path> <a folder in the workspace>` (a copy source is not a change) and pass the copy. " +
-          ownerOnlyInstruction(),
+          ownerOnlyInstruction(hit),
         class: 'refused',
         gateKind: 'ownerGate',
       }
     : {
         match: () => true,
         description: `refuses to change Forge's own files (${hit.supplied})`,
-        alternative: ownerOnlyInstruction(),
+        alternative: ownerOnlyInstruction(hit),
         class: 'refused',
         gateKind: 'ownerGate',
       };
@@ -146,7 +146,7 @@ function cdRedirectRuleFor(hit: OwnerOnlyHit, target: string): ShellTokenRule {
       'not the folder the command started in. Give the `>` an absolute path, or leave the ' +
       '`cd` out and pass that folder as the shell tool `cwd` argument — the shell tool does ' +
       'not keep a working directory between calls, so a `cwd` is a folder this guard can ' +
-      `judge. ${ownerOnlyInstruction()}`,
+      `judge. ${ownerOnlyInstruction(hit)}`,
     class: 'refused',
     gateKind: 'ownerGate',
   };
@@ -203,7 +203,7 @@ function cdMovedRuleFor(hit: OwnerOnlyHit, statement: readonly string[]): ShellT
     description:
       `refuses to change Forge's own files (${hit.target}): the \`cd\` earlier in this ` +
       `line moves \`${statement.join(' ')}\` inside them`,
-    alternative: ownerOnlyInstruction(),
+    alternative: ownerOnlyInstruction(hit),
     class: 'refused',
     gateKind: 'ownerGate',
   };

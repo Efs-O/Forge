@@ -236,7 +236,10 @@ describe('Forge own configuration is refused by the file tools', () => {
     expect(fs.readFileSync(skill, 'utf8')).toBe('print("skill")\n');
   });
 
-  it('keeps policy, jobs, and out-of-scope memory paths owner-only', async () => {
+  it('keeps policy creation, jobs, and out-of-scope memory paths owner-only', async () => {
+    // The policy file is carded for `edit_file` on an EXISTING file only; this
+    // fixture home has no policy.yaml, so the write below is a CREATE and stays
+    // refused like jobs and out-of-scope memory paths.
     const open = path.join(home, '.forge', 'memories', 'proj', 'x.md');
     const refused = [
       path.join(home, '.forge', 'policy.yaml'),
@@ -338,14 +341,25 @@ describe('Forge own configuration is refused by the file tools', () => {
     expect(fs.readFileSync(path.join(workspace, '.forge', 'config.yaml'), 'utf8')).toBe(
       'active_model: null\n',
     );
-    // The owner's file beside it is still refused, and still refused for the reason\n
-    // the refusal text now gives: it is the file that says what an agent may do.\n
-    await expect(
-      tool.handler(
-        { file_path: '~/.forge/policy.yaml', old_string: 'owner', new_string: 'agent' },
-        context,
-      ),
-    ).rejects.toThrow(/policy\.yaml/);
+    // The owner's file beside it is open to `edit_file` now: the wall lets the
+    // edit of an EXISTING policy file through and the approval card carries the
+    // answer in every mode (the card itself is proven in the approval tests).
+    // Absolute, against THIS test's fixture home: a `~` in a file-path argument
+    // expands against `os.homedir()` inside `resolveWorkspacePath`, which is the
+    // process's fake home here, not this fixture — the guard set and the handler
+    // would judge two different files. (In production both are the owner's real
+    // home, so they cannot diverge; the card itself is proven in the approval
+    // tests, which use the process home.)
+    const policyEdit = {
+      file_path: path.join(home, '.forge', 'policy.yaml'),
+      old_string: 'owner',
+      new_string: 'agent',
+    };
+    expect(tool.refuseBeforeApproval?.(policyEdit)).toBeUndefined();
+    await tool.handler(policyEdit, context);
+    expect(fs.readFileSync(path.join(home, '.forge', 'policy.yaml'), 'utf8')).toBe(
+      '# the agent ran the migration\n',
+    );
   });
 
   it('asks again on every decision, so deleting policy.yaml closes the file with no reload', async () => {

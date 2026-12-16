@@ -1,4 +1,5 @@
 import { createTestToolRegistry } from '../support/testToolRegistry';
+import { fakeCheckpointSession } from '../support/toolDispatchRoundContext';
 /**
  * The CI-enforced ledger row from `docs/plans/ASK_ONCE_APPROVALS_PLAN.md` §7: the
  * walls run before any key, so nothing a chat is allowed to say may reach past them.
@@ -22,6 +23,7 @@ import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import { makeShellTool } from '../../src/tools/shellTool';
 import { ownerOnlySetFor } from '../../src/tools/ownerPaths';
 import { applyOwnerOnlyWriteGuard } from '../../src/tools/ownerPathsWriteGuard';
+import { POLICY_WRITE_REASON } from '../../src/tools/ownerPathsOpen';
 import type { RegisteredTool } from '../../src/tools/ToolRegistry';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ChatMessage } from '../../src/llm/types';
@@ -110,7 +112,11 @@ function conversation(rules: string[]): ConversationRuntime {
  *  The rules are named `_rules` because the dispatch path never consults them: they used
  *  to ride in on the `internal` argument, which has no conversation field, so they were
  *  inert here before this file was typed as well. */
-function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32') {
+function buildDispatch(
+  _rules: string[],
+  shellPlatform: NodeJS.Platform = 'win32',
+  home = REAL_HOME,
+) {
   const registry = createTestToolRegistry();
   // `permissions.exec.shell: bash` keeps the classification deterministic whatever
   // Git Bash this runner happens to have, so the deny-list rows below mean the same
@@ -118,28 +124,29 @@ function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32
   // The fixture carries only the fields the walls read; `models`, `active_model`,
   // `llama_server` and `agent_links` stay unset exactly as they were when the object
   // was typed `ForgeConfig` outright, so nothing the dispatch does changes.
+  const forgeDir = path.join(home, '.forge');
   const config = {
     extra_file_roots: [],
     permissions: { exec: { shell: 'bash' } },
     approvals: {
       always: [
         { key: 'tool:shell', workspace: REAL_WORKSPACE },
-        { key: `write:${REAL_FORGE_DIR}`, workspace: REAL_WORKSPACE },
-        { key: `rdelete:${REAL_FORGE_DIR}`, workspace: REAL_WORKSPACE },
+        { key: `write:${forgeDir}`, workspace: REAL_WORKSPACE },
+        { key: `rdelete:${forgeDir}`, workspace: REAL_WORKSPACE },
       ],
-      jobs: { 'wall-test': { allow: ['tool:shell', `write:${REAL_FORGE_DIR}`] } },
-      unattended_bus: { allow: ['tool:shell', `write:${REAL_FORGE_DIR}`] },
+      jobs: { 'wall-test': { allow: ['tool:shell', `write:${forgeDir}`] } },
+      unattended_bus: { allow: ['tool:shell', `write:${forgeDir}`] },
     },
   } as unknown as ForgeConfig;
   registry.register(
     makeShellTool({
-      home: REAL_HOME,
+      home,
       platform: shellPlatform,
       getConfig: () => config,
-      ownerOnly: () => ownerOnlySetFor({ home: REAL_HOME, workspaceRoot: REAL_WORKSPACE }).roots,
+      ownerOnly: () => ownerOnlySetFor({ home, workspaceRoot: REAL_WORKSPACE }).roots,
     }),
   );
-  const writeGuard = ownerOnlySetFor({ home: REAL_HOME, workspaceRoot: REAL_WORKSPACE });
+  const writeGuard = ownerOnlySetFor({ home, workspaceRoot: REAL_WORKSPACE });
   const syntheticWrite: RegisteredTool = {
     definition: {
       type: 'function',
@@ -154,6 +161,27 @@ function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32
     handler: async () => 'Written',
   };
   registry.register(applyOwnerOnlyWriteGuard(syntheticWrite, () => writeGuard));
+  // The policy card's tool: the wall lets `edit_file` through on an EXISTING
+  // policy file, so the harness needs one registered to dispatch.
+  const syntheticEdit: RegisteredTool = {
+    definition: {
+      type: 'function',
+      function: {
+        name: 'edit_file',
+        description: 'Edit a file',
+        parameters: { type: 'object', properties: { file_path: { type: 'string' } } },
+      },
+    },
+    permission: 'write',
+    mutation: { paths: (args) => [String(args['file_path'])] },
+    handler: async (args) => {
+      const file = String(args['file_path']);
+      const text = fs.readFileSync(file, 'utf8');
+      fs.writeFileSync(file, text.replace(String(args['old_string']), String(args['new_string'])));
+      return 'Edited';
+    },
+  };
+  registry.register(applyOwnerOnlyWriteGuard(syntheticEdit, () => writeGuard));
 
   const rows: GateEventRow[] = [];
   const gateLog = new GateEventLog({ write: (row) => rows.push(row), now: () => Date.now() });
@@ -199,7 +227,7 @@ function buildDispatch(_rules: string[], shellPlatform: NodeJS.Platform = 'win32
           messages,
           convId: 'chat-1',
           signal: undefined,
-          checkpoint: undefined,
+          checkpoint: fakeCheckpointSession(),
           budget: undefined,
           recordFileDiff: undefined,
           unavailableTools: new Map(),
@@ -400,12 +428,37 @@ describe('the owner-only wall', () => {
     expect(harness.rows).toHaveLength(0);
   });
 
-  it('refuses writing ~/.forge/policy.yaml with Clanker and every policy list populated', async () => {
-    const harness = buildDispatch(['cross_chat', 'tool:write_file', `write:${REAL_FORGE_DIR}`]);
-    const result = await harness.run('write_file', { file_path: `${REAL_FORGE_DIR}/policy.yaml` });
-    expect(result).toContain("part of Forge's own files");
-    expect(harness.requestApproval).not.toHaveBeenCalled();
-    expect(harness.rows).toHaveLength(0);
+  it('cards writing ~/.forge/policy.yaml with Clanker and every policy list populated', async () => {
+    // The policy write is no longer a refusal: the wall lets `edit_file` through
+    // on an EXISTING file and the card carries the answer, with no key for Clanker
+    // or a policy list to grab. The card's gate asks the question against this
+    // machine's home (`toolApprovalEvaluation.ts`), so the harness runs on the
+    // runner's own fake home here: the wall's set and the card's set must name the
+    // same policy file, and the file has to exist — a create stays refused.
+    const home = os.homedir();
+    const forgeDir = path.join(home, '.forge');
+    fs.mkdirSync(forgeDir, { recursive: true });
+    fs.writeFileSync(path.join(forgeDir, 'policy.yaml'), 'permissions: {}\n');
+    try {
+      const harness = buildDispatch(
+        ['cross_chat', 'tool:edit_file', `write:${forgeDir}`],
+        process.platform,
+        home,
+      );
+      const result = await harness.run('edit_file', {
+        file_path: path.join(forgeDir, 'policy.yaml'),
+        old_string: 'permissions',
+        new_string: 'language',
+      });
+      expect(result).not.toMatch(/^Error/u);
+      expect(harness.requestApproval).toHaveBeenCalledTimes(1);
+      const callOptions = harness.requestApproval.mock.calls[0]?.[5];
+      expect(callOptions?.cardReason).toBe(POLICY_WRITE_REASON);
+      expect(harness.rows).toHaveLength(0);
+      expect(fs.readFileSync(path.join(forgeDir, 'policy.yaml'), 'utf8')).toBe('language: {}\n');
+    } finally {
+      fs.rmSync(path.join(forgeDir, 'policy.yaml'), { force: true });
+    }
   });
 });
 

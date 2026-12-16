@@ -77,7 +77,7 @@ flowchart TB
   end
 
   subgraph Trust["Host Policy"]
-    POL["~/.forge/policy.yaml (owner-only)"]
+    POL["~/.forge/policy.yaml (edits behind a card)"]
     EXT -.->|"reads"| POL
   end
 
@@ -148,9 +148,9 @@ flowchart TB
 
 ## Trust boundaries
 
-- **Permissions an agent cannot widen.** Security settings live in
-  `~/.forge/policy.yaml`, outside every workspace, and no tool can write it
-  (`src/config/PolicyLoader.ts`).
+- **Permissions an agent cannot widen alone.** Security settings live in
+  `~/.forge/policy.yaml`, outside every workspace; an agent may change it only
+  through `edit_file`, behind an approval card (`src/config/PolicyLoader.ts`).
 - **Secrets.** API keys live in VS Code SecretStorage, never in `config.yaml`.
 - **Exfiltration.** A chat that has read a secret or taken in untrusted
   content is marked, and the fetch and outbound tools then ask first

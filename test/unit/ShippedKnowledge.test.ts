@@ -129,7 +129,7 @@ const PLAN_PINS: Pin[] = [
     file: BUS_SKILL,
     phrase: 'Approval rules and permission settings are two different things',
   },
-  { row: 'A41', file: BUS_SKILL, phrase: 'no agent tool can write that file' },
+  { row: 'A41', file: BUS_SKILL, phrase: 'the owner approves every edit' },
   { row: 'A42', file: LOCAL_AGENTS, phrase: '"stop here if this fails"' },
   {
     row: 'A43',

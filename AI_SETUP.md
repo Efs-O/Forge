@@ -577,8 +577,8 @@ chats; name these pending owner choices in **Finish**. The owner can click **All
 on a card to remember its displayed action in that conversation; `/approvals`
 lists the chat and matching project rules, and `/approvals reset` clears only
 that chat's remembered rules. **Always in this project** is an owner button that
-writes `approvals.always` through Forge; no agent tool can write
-`~/.forge/policy.yaml`. If that file is locked, the rule remains chat-only. Scheduled
+writes `approvals.always` through Forge; an agent may change an existing
+`~/.forge/policy.yaml` only through `edit_file`, and the owner approves every edit. If that file is locked, the rule remains chat-only. Scheduled
 jobs have no card and use only their owner policy allow list; an unmatched refusal names the exact line to add, so do not retry it.
 The owner may set `permissions.approval_timeout_minutes`: a new install ships 10
 minutes, and a config with no key still waits forever.

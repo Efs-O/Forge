@@ -665,7 +665,7 @@ describe('what a refusal says', () => {
 
   it('uses the complete updated ~/.forge refusal text for policy.yaml', () => {
     expect(ownerOnlyToolRefusal('edit_file', hitFor('~/.forge/policy.yaml'))).toBe(
-      "edit_file: ~/.forge/policy.yaml is part of Forge's own files (everything under `~/.forge/` except memory files (`~/.forge/memories/<project>/<name>.md`) and skills (`~/.forge/skills/`); it holds session logs and jobs, and `policy.yaml` there is the owner's settings file, the one that says what an agent may do), which only the owner changes. Reading them with `read_file`, or with the shell (`rg`), is allowed. Tell the user what change you want and why, and let them make it.",
+      "edit_file: ~/.forge/policy.yaml is part of Forge's own files (everything under `~/.forge/` except memory files (`~/.forge/memories/<project>/<name>.md`), skills (`~/.forge/skills/`) and edits of the existing `policy.yaml` file, which `edit_file` may change behind an approval card; it holds session logs and jobs, and `policy.yaml` there is the file that says what an agent may do), which only the owner changes. Reading them with `read_file`, or with the shell (`rg`), is allowed. Tell the user what change you want and why, and let them make it. Change policy.yaml only with edit_file; the owner approves every edit. Never write it through a script, the shell or any other tool. If the owner rejects the edit, stop and ask; don't look for another way.",
     );
   });
 });

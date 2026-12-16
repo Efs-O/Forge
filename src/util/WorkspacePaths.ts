@@ -6,7 +6,7 @@ import { isPathInside } from './pathContainment';
 import { foldDrivePath } from './drivePath';
 import { WorkspacePathMissingError } from './workspacePathMissingError';
 import { currentWorkFolder } from './workFolderScope';
-import { openForgeFileRoots } from '../tools/ownerPathsOpen';
+import { openForgeFileRoots, isPolicyFileOnDisk } from '../tools/ownerPathsOpen';
 import { expandLeadingUserToken, normalizePathForMatch } from '../tools/secretPaths';
 import { errorCode } from './errorCode';
 
@@ -96,7 +96,14 @@ export function resolveWorkspacePath(
     const builtIns = new Set(openForgeFileRoots().map((r) => normalizePathForMatch(r)));
     const messageRoots = extra.filter((root) => !builtIns.has(normalizePathForMatch(root)));
     const inExtra = extra.some((r) => isPathInside(path.normalize(r), resolved));
-    if (!inExtra) {
+    const inWorkspace = root !== undefined && isPathInside(path.normalize(root), resolved);
+    // The policy file is the one sanctioned exact-file exception beside the open
+    // areas: `edit_file` may change an existing copy behind an approval card, so
+    // containment admits it like an extra root would. Create and delete never
+    // reach here — the owner-only wall refuses them first. The policy check runs
+    // only AFTER the workspace test fails, so every ordinary in-workspace path
+    // pays no realpath cost.
+    if (!inExtra && !inWorkspace && !isPolicyFileOnDisk(resolved)) {
       if (!root) throw new Error('No workspace folder open');
       if (!isPathInside(root, resolved))
         // The audited agent retried one refused folder a dozen times with other
@@ -271,7 +278,7 @@ export async function resolveRealWorkspacePath(
   try {
     const realCandidate = await fs.realpath(resolved);
     await refuseWindowFolder(realCandidate);
-    if (!insideRealRoot(realCandidate)) {
+    if (!insideRealRoot(realCandidate) && !isPolicyFileOnDisk(realCandidate)) {
       throw new Error(`Path resolves outside the workspace: ${filePath}`);
     }
     return realCandidate;

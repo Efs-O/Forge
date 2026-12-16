@@ -47,11 +47,18 @@ export function approvalCarryKey(
 }
 
 /** Format a decline or timeout for the model's tool-result row.
- * Never include alternatives after a human decline; keep them on the card or unattended refusal.
+ * Never include alternatives after a human decline — they stay on the card or in
+ * an unattended refusal — with one exception: a caller that names one
+ * (`declineAlternative`) gets it appended, because the policy edit's rule tells
+ * the model to stop and ask, which only makes sense in the sentence it declined.
  */
-export function toolApprovalResult(toolName: string, outcome: UngrantedApprovalOutcome): string {
+export function toolApprovalResult(
+  toolName: string,
+  outcome: UngrantedApprovalOutcome,
+  declineAlternative?: string,
+): string {
   return typeof outcome === 'string'
-    ? `User declined: ${toolName}. The user said no to this action: do not do the same thing another way (another tool, command or path) unless they ask for it.`
+    ? `User declined: ${toolName}. The user said no to this action: do not do the same thing another way (another tool, command or path) unless they ask for it.${declineAlternative ? ` ${declineAlternative}` : ''}`
     : outcome.carried
       ? `Not run: this ${toolName} call needs the approval that went unanswered earlier in this turn (${outcome.minutes} min), so no new card was shown. Do not retry it this turn. Finish the remaining steps, then list this one as not done in your final reply.`
       : `Not run: nobody answered the approval for ${toolName} within ${outcome.minutes} min. ` +

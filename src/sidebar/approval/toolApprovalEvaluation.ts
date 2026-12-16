@@ -8,7 +8,10 @@ import type { OwnerOnlySet } from '../../tools/ownerPaths';
 import {
   isOpenForgeWriteTarget,
   isForgeSkillsWriteTarget,
+  isPolicyEditTarget,
   SKILL_WRITE_REASON,
+  POLICY_WRITE_REASON,
+  POLICY_EDIT_RULE,
 } from '../../tools/ownerPathsOpen';
 import { normalizePathForMatch } from '../../tools/secretPaths';
 import { decideUntrustedExit, type UntrustedExitInput } from './untrustedExitPolicy';
@@ -26,12 +29,22 @@ export interface ToolApprovalEvaluation {
   outsideMutationPaths: string[];
   exitInput: UntrustedExitInput;
   exitVerdict: ReturnType<typeof decideUntrustedExit>;
+  /** The rule the model gets when the owner rejects THIS card, or undefined when
+   *  the card carries no one-off rule. Only the policy edit has one today. */
+  declineAlternative?: string | undefined;
 }
 
-/** Paths in the explicitly open Forge memory/skill areas do not need an outside-workspace card. */
+/** Paths in the explicitly open Forge memory/skill areas, and the policy file
+ *  itself, do not need an outside-workspace card. */
 export function isMutationPathOutsideWorkspace(filePath: string, ownerSet: OwnerOnlySet): boolean {
   const normalized = normalizePathForMatch(filePath, ownerSet.platform);
-  return !pathIsInWorkspace(filePath) && !isOpenForgeWriteTarget(normalized, ownerSet);
+  return (
+    !pathIsInWorkspace(filePath) &&
+    !isOpenForgeWriteTarget(normalized, ownerSet) &&
+    // The policy file is sanctioned exactly like the open areas: its own card
+    // carries the answer, so it must not also raise the outside-workspace flag.
+    !isPolicyEditTarget(normalized, ownerSet)
+  );
 }
 
 /** The environment these two questions are asked with: the owner's own home, on
@@ -73,6 +86,31 @@ function skillWriteGate(
   return { ...base, dangerous: true, clankerStop: true, cardReason: SKILL_WRITE_REASON };
 }
 
+/** A write that lands on the policy file itself, whatever else the call touches. */
+function writesForgePolicy(paths: readonly string[]): boolean {
+  const ownerSet = forgeOwnerSet();
+  return paths.some((filePath) =>
+    isPolicyEditTarget(normalizePathForMatch(filePath, ownerSet.platform), ownerSet),
+  );
+}
+
+/** The card a policy write owes the owner, layered on whatever the tool's own
+ *  gate and the skills gate said, for the same reasons `skillWriteGate` gives:
+ *  no key, no targets, no `cardTextOnly`, `dangerous` and `clankerStop` set, so
+ *  "Allow for this chat", "Always in this project" and Clanker all leave it to
+ *  the owner, and an unattended run refuses it. */
+function policyWriteGate(
+  metadata: ToolApprovalMetadata | undefined,
+  mutationPaths: readonly string[],
+): ToolApprovalMetadata | undefined {
+  if (!writesForgePolicy(mutationPaths)) return metadata;
+  const base: ToolApprovalMetadata = { ...(metadata ?? {}) };
+  delete base.approvalKey;
+  delete base.approvalTargets;
+  delete base.cardTextOnly;
+  return { ...base, dangerous: true, clankerStop: true, cardReason: POLICY_WRITE_REASON };
+}
+
 export async function readToolApprovalMetadata(
   reg: RegisteredTool,
   args: Record<string, unknown>,
@@ -107,7 +145,10 @@ function resolveApprovalMetadata(
     unattendedConversations.has(context.convId)
       ? reg.unattendedGate
       : undefined;
-  return skillWriteGate(cached.metadata ?? unattendedGate, mutationPaths);
+  return policyWriteGate(
+    skillWriteGate(cached.metadata ?? unattendedGate, mutationPaths),
+    mutationPaths,
+  );
 }
 
 /** Shared by the serial path and parallel-read preflight so the gate cannot drift. */
@@ -148,5 +189,6 @@ export function evaluateToolApproval(
     outsideMutationPaths,
     exitInput,
     exitVerdict: decideUntrustedExit(exitInput),
+    declineAlternative: writesForgePolicy(mutationPaths) ? POLICY_EDIT_RULE : undefined,
   };
 }
