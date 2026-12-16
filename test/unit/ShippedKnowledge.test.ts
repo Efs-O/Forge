@@ -164,6 +164,24 @@ const MAP_PINS: Pin[] = [
     file: PIPELINE_BODY,
     phrase: 'use the feature once for real before the tag is pushed',
   },
+  // 2026-12-16 lane: a board post before packaging kept two agents from building
+  // the same VSIX, and a local test rebuild between releases should reuse the
+  // version on purpose.
+  {
+    row: 'map-board-notice',
+    file: PIPELINE_BODY,
+    phrase: '**Shared steps go on the board first.**',
+  },
+  {
+    row: 'map-notice-not-round',
+    file: PIPELINE_BODY,
+    phrase: 'the post is a notice, not a consent round',
+  },
+  {
+    row: 'map-reuse-version',
+    file: PIPELINE_BODY,
+    phrase: '**A local test build may reuse the version; a release never does.**',
+  },
   {
     row: 'map60',
     file: BUS_SKILL,

@@ -34,7 +34,7 @@ One thing outranks both files, and it is not repeated here:
 - **"interrupt a running turn"**: `steer`, when this window offers it (see below).
 - **"read a lane back"**: `message_chat` with `view`.
 - **"a CLI agent reviews"**: `ask_agent`, when one is configured.
-- **board threads**: `board_post` and `board_read`.
+- **board threads** (stages 6, 8 and 9): `board_post` and `board_read`.
 - **"send the owner a completion notice" (stage 9)**: `notify_user`.
 
 ## Waiting (stage 4)

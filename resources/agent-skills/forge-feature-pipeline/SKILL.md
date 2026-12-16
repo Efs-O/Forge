@@ -41,6 +41,10 @@ Two things outrank both files, and neither is repeated here:
   `forge.sh view <your-name> --to <chat>` read a lane without waiting.
 - **"a fresh chat validates" (stage 5)**: `forge.sh say <your-name> --new
   <validation brief>`.
+- **"read the board / post a notice before a shared step" (stages 6, 8 and 9)**:
+  `forge.sh board read <your-name> [<threadId>]` and `forge.sh board post
+  <your-name> [--new "title" | <threadId>] [file]` (the `forge-board` skill has
+  the rest).
 - **"reload the window that should pick the build up" (stage 8)**:
   `forge.sh reload <your-name> --to <chat>`.
 - **"send the owner a completion notice" (stage 9)**: `forge.sh notify <your-name>

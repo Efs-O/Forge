@@ -76,7 +76,17 @@ const FORGE_TOOLS = [
 
 /** Machine- and repo-specific text that would make the shared body read as this
  *  PC's, on an install that has none of it. */
-const PORTABILITY_BANS = ['N:/', 'n:/', 'Strata', 'Maya', 'Co-Authored-By', '~/.claude'] as const;
+const PORTABILITY_BANS = [
+  'N:/',
+  'n:/',
+  'Strata',
+  'Maya',
+  'Co-Authored-By',
+  '~/.claude',
+  // The overwrite escape hatch is named in the repo's own instruction file, not
+  // here: PIPELINE.md ships to every repo, and this env var is this one's.
+  'FORGE_ALLOW_VSIX_OVERWRITE',
+] as const;
 
 /** `C:\`, `d:/` and the like: a drive-absolute path names the machine it was
  *  written on. `https://` would match too, so the body carries no URL either. */
@@ -146,6 +156,36 @@ describe('the feature pipeline, shipped to both agent kinds', () => {
     expect(collapsed(read(SKILL_BODY)), path.relative(REPO_ROOT, SKILL_BODY)).toContain(
       'Push only when the owner asks in their own words — never inferred from "do it", "go", or a commit/build request.',
     );
+  });
+
+  it('pins the board notice and the local-build rules (2026-12-16)', () => {
+    // A board post before packaging kept two agents from building the same VSIX,
+    // and the pipeline described only the release path for a local test rebuild.
+    // Both rules live in the body both agent kinds read, so a drop fails here.
+    const text = collapsed(read(SKILL_BODY));
+    expect(text, path.relative(REPO_ROOT, SKILL_BODY)).toContain(
+      '**Shared steps go on the board first.**',
+    );
+    expect(text, path.relative(REPO_ROOT, SKILL_BODY)).toContain(
+      'the post is a notice, not a consent round',
+    );
+    expect(text, path.relative(REPO_ROOT, SKILL_BODY)).toContain(
+      '**A local test build may reuse the version; a release never does.**',
+    );
+    expect(text, path.relative(REPO_ROOT, SKILL_BODY)).toContain(
+      "through the repo's overwrite escape hatch",
+    );
+  });
+
+  it('pins the board verbs in the CLI verb map', () => {
+    // Stage 6, 8 and 9 all read or post on the board; the CLI manifest is where a
+    // CLI agent looks for the `forge.sh` verbs, so both board verbs must be there.
+    const text = collapsed(read(CLI_MANIFEST));
+    expect(text).toContain(
+      '**"read the board / post a notice before a shared step" (stages 6, 8 and 9)**',
+    );
+    expect(text).toContain('`forge.sh board read <your-name> [<threadId>]`');
+    expect(text).toContain('`forge.sh board post <your-name> [--new "title" | <threadId>] [file]`');
   });
 
   it('keeps this machine and this repo out of the body', () => {

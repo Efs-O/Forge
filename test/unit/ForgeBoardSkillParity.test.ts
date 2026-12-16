@@ -75,4 +75,11 @@ describe('the forge-board protocol, shipped to both agent kinds', () => {
     expect(skill).not.toContain(BUS_TOKEN);
     expect(skill).not.toContain('forge.sh');
   });
+
+  it('holds the coordination notice section', () => {
+    // Shared steps (CI, packaging, release) get a board notice before they run,
+    // so the protocol must carry the rule that a notice is not a consent round.
+    expect(read(PROTOCOL)).toContain('## Coordination notice');
+    expect(collapsed(read(PROTOCOL))).toContain('a notice is not a consent round');
+  });
 });

@@ -117,7 +117,18 @@ Keep history linear: rebase a lane onto the base rather than merging siblings,
 because a repo whose push check rejects merge commits rejects the merge. A fix to
 a commit nothing has seen yet is amended or folded into it; once it is pushed, or
 another lane has built on it, it gets its own commit — never rewrite shared
-history. Then, having checked that no other heavy gate is running, and held every
+history.
+
+**Shared steps go on the board first.** When the session list or the board shows
+another agent working in this repo, read the board before starting any step you
+could collide on: full CI, packaging, a version bump, a tag, or a push. If
+another agent already claimed the step, post your commit on that thread and fold
+your work into theirs instead of running it twice. Otherwise post on the open
+thread for this work — or start one (`forge-board` skill) — naming the step and
+the commit you are about to run. Do not wait for an answer; the post is a
+notice, not a consent round.
+
+Then, having checked that no other heavy gate is running, and held every
 other running chat first (the hold rule is in `forge-local-agents`), run the
 repo's full CI **once**, in the background under its CI lock, after the last fix
 of the batch: every fix in between gets the targeted gate only. Confirm every
@@ -138,16 +149,24 @@ and install the local package so it can be checked live. Only the push (stage 9)
 waits for the owner. Skip this stage only when the owner says so, and name the skip.
 
 If the base branch carries another session's uncommitted edits, package from a
-clean temporary worktree off `HEAD`, so half-finished work never ships. Write
-the release-notes entry and bump the version in the manifest files; commit only
-those, with the subject the repo prescribes. Re-run the full CI on the exact
-release tip, so the push-hygiene proof matches the tree being packaged, then
-package in the background (a check that refuses to overwrite an existing
-artifact usually has an env-var escape hatch for an intentional rebuild).
-Install the artifact, tag the release, run the repo's push check, then reload the
-editor window that should pick it up. After that reload, use the feature once for
-real before the tag is pushed: for an agent-facing change, only a live run shows
-that the new text reached the model, and a green suite says nothing about it.
+clean temporary worktree off `HEAD`, so half-finished work never ships.
+
+**A local test build may reuse the version; a release never does.** Between
+releases, a build made only to test the work live keeps the current version,
+skips tagging, and overwrites the existing artifact on purpose through the
+repo's overwrite escape hatch (named in the repo's own instruction file). Say in
+your report that the local artifact now differs from the published build of that
+version, so the next release must bump. A release build always writes the
+release-notes entry, bumps the version in the manifest files, commits only those
+with the subject the repo prescribes, re-runs the full CI on the exact release
+tip so the push-hygiene proof matches the tree being packaged, never overwrites
+an existing artifact, and tags the release.
+
+Package in the background, install the artifact, run the repo's push check (for
+a release), then reload the editor window that should pick it up. After that
+reload, use the feature once for real before the tag is pushed: for an
+agent-facing change, only a live run shows that the new text reached the model,
+and a green suite says nothing about it.
 
 ## 9 — Push, remote CI, notify
 
