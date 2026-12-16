@@ -46,6 +46,9 @@ import { FfmpegMissingError } from '../../src/tools/ffmpegLocate';
 import { registerSidebarCommands } from '../../src/vscode/sidebarCommands';
 import { FakeWhisperRunner } from '../support/FakeWhisperRunner';
 import { testConfig } from '../support/configFixture';
+import { passthroughNormalize } from '../support/voiceNormalize';
+import { silentPcmWav } from '../support/silentPcmWav';
+import { getLogger } from '../../src/util/logger';
 import type { ForgeConfig } from '../../src/config/types';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import type { VoiceAuditEvent } from '../../src/voice/VoiceAudit';
@@ -108,6 +111,8 @@ interface Harness {
 }
 
 let baseDir: string;
+/** The voice-last insurance dir; the owner's real ~/.forge/voice-last stays untouched. */
+let lastDir: string;
 
 function harness(config: ForgeConfig, extra: Partial<SidebarVoiceServiceOptions> = {}): Harness {
   const posts: HostToWebview[] = [];
@@ -147,6 +152,7 @@ function harness(config: ForgeConfig, extra: Partial<SidebarVoiceServiceOptions>
     }) as never,
     enumerateDevicesFn: enumerateDevices as never,
     operationBaseDir: baseDir,
+    voiceLastDir: lastDir,
     ...extra,
   });
   return {
@@ -185,12 +191,14 @@ beforeEach(async () => {
   registered.clear();
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
   baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-voice-test-'));
+  lastDir = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-voice-last-'));
 });
 
 afterEach(async () => {
   vi.useRealTimers();
   Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
   await fs.rm(baseDir, { recursive: true, force: true });
+  await fs.rm(lastDir, { recursive: true, force: true });
 });
 
 describe('AC1: a start/stop pair produces one transcript and one terminal audit row', () => {
@@ -477,36 +485,202 @@ describe('AC10: cancellation', () => {
   });
 });
 
-describe('AC15: quick-press cancellation', () => {
-  it('voiceStop while the child is still starting aborts cleanly', async () => {
+describe('Minimum-clip guard (VOICE_FIXES_BATCH_PLAN item 3)', () => {
+  it('a stop at 999 ms never calls whisper: friendly message, idle, started+too_short pair, clip kept', async () => {
     const h = harness(voiceConfig());
     await h.service.voiceStart('c1');
-    // The child has not exited; the press lands well under the quick-press bound.
-    await vi.advanceTimersByTimeAsync(100);
+    // The child has not exited; the press lands one millisecond under the guard.
+    await vi.advanceTimersByTimeAsync(999);
     await h.service.voiceStop('c1');
+    expect(h.runner.calls).toHaveLength(0);
     expect(h.children[0]!.killed).toBe(true);
     expect(h.children[0]!.writes).toEqual([]);
-    expect(h.runner.calls).toHaveLength(0);
-    expect(states(h.posts)).toEqual([
-      { conversationId: 'c1', state: 'recording' },
-      { conversationId: 'c1', state: 'idle' },
+    const last = states(h.posts).at(-1);
+    expect(last).toMatchObject({
+      conversationId: 'c1',
+      state: 'idle',
+      error: 'Too short to transcribe — speak a little longer.',
+    });
+    // The guard emits the started row itself, so the pair stays complete (Forge F2).
+    expect(h.auditRows.map((row) => row.type)).toEqual([
+      'voice_ingress_started',
+      'voice_ingress_rejected',
     ]);
+    expect(h.auditRows[1]).toMatchObject({ reason: 'too_short' });
+    // The insurance copy kept the SOURCE clip: the WAV header was never finalized.
+    const meta = JSON.parse(await fs.readFile(path.join(lastDir, 'last.json'), 'utf8')) as {
+      outcome: string;
+      reason: string;
+      normalized: boolean;
+      audio_ms: number;
+    };
+    // audio_ms pins fix 2: the duration is read once at the stop, not again
+    // after abort(), so 999 ms is logged as 999 ms.
+    expect(meta).toMatchObject({
+      outcome: 'rejected',
+      reason: 'too_short',
+      normalized: false,
+      audio_ms: 999,
+    });
+    expect((await fs.stat(path.join(lastDir, 'record.wav'))).size).toBeGreaterThan(0);
     await vi.waitFor(() => expect(fs.readdir(baseDir)).resolves.toEqual([]));
   });
 
-  it('a hold press under ~300 ms never reaches whisper', async () => {
+  it('a stop at 1000 ms and above runs the normal path', async () => {
     const h = harness(voiceConfig());
     await h.service.voiceStart('c1');
-    await vi.advanceTimersByTimeAsync(299);
+    await vi.advanceTimersByTimeAsync(1_000);
     await h.service.voiceStop('c1');
-    expect(h.runner.calls).toHaveLength(0);
-    expect(h.children[0]!.writes).toEqual([]);
-    // A press over the bound does reach whisper.
-    const second = harness(voiceConfig());
-    await second.service.voiceStart('c1');
-    await vi.advanceTimersByTimeAsync(300);
-    await second.service.voiceStop('c1');
-    await vi.waitFor(() => expect(second.runner.calls).toHaveLength(1));
+    // Transcription is detached: wait for the runner call AND for the run to
+    // settle, so its insurance copy lands before afterEach deletes lastDir.
+    await vi.waitFor(() => expect(h.runner.calls).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(h.posts.filter((msg) => msg.type === 'voiceTranscript')).toHaveLength(1),
+    );
+  });
+
+  /**
+   * Claude review fix 3: the insurance copy and audit rows run BEFORE the idle
+   * post. A new press on the same chat during that window has already posted
+   * `recording`; the stale stop's idle must not clobber it.
+   */
+  it('a new press during the too-short copy keeps its recording state; the stale idle is dropped', async () => {
+    const h = harness(voiceConfig());
+    await h.service.voiceStart('c1');
+    await vi.advanceTimersByTimeAsync(999);
+    // The guard path suspends on the insurance copy; do not await it yet.
+    const stopping = h.service.voiceStop('c1');
+    // A new press lands on the same chat while the copy is in flight.
+    await h.service.voiceStart('c1');
+    await stopping;
+    const voiceStates = states(h.posts).filter((msg) => msg.conversationId === 'c1');
+    expect(voiceStates.map((msg) => msg.state)).toEqual(['recording', 'recording']);
+    expect(h.service.isRecording('c1')).toBe(true);
+    // Settle the new recording so its insurance copy lands before afterEach.
+    await vi.advanceTimersByTimeAsync(1_000);
+    await h.service.voiceStop('c1');
+    await vi.waitFor(() =>
+      expect(h.posts.filter((msg) => msg.type === 'voiceTranscript')).toHaveLength(1),
+    );
+  });
+});
+
+describe('Recording insurance (VOICE_FIXES_BATCH_PLAN item 1)', () => {
+  /**
+   * A harness whose recorder writes a real 2-second silent WAV (16 kHz mono
+   * s16: 44-byte header + 32 bytes per ms) and whose normalization passes it
+   * straight through, so the kept file's size is exactly checkable.
+   */
+  function wavHarness(): Harness {
+    return harness(voiceConfig(), {
+      normalize: passthroughNormalize,
+      spawnFn: ((_binary: string, args: string[]) => {
+        const target = args[args.length - 1] ?? 'record.wav';
+        const child = new FakeChild(target);
+        // FakeChild stamped 'RIFFfake'; the real fixture replaces it.
+        fsSync.writeFileSync(target, silentPcmWav({ durationSeconds: 2 }));
+        return child as unknown as ChildProcess;
+      }) as never,
+    });
+  }
+
+  it('an admitted dictation keeps a record.wav sized audio_ms × 32 + header and a parsable last.json', async () => {
+    const h = wavHarness();
+    await h.service.voiceStart('c1');
+    await vi.advanceTimersByTimeAsync(2_000);
+    await h.service.voiceStop('c1');
+    await vi.waitFor(() =>
+      expect(h.posts.filter((msg) => msg.type === 'voiceTranscript')).toHaveLength(1),
+    );
+    const stat = await fs.stat(path.join(lastDir, 'record.wav'));
+    expect(stat.size).toBe(44 + 2_000 * 32);
+    const meta = JSON.parse(await fs.readFile(path.join(lastDir, 'last.json'), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    expect(meta).toMatchObject({
+      audio_ms: 2_000,
+      backend: 'fake',
+      model: 'fake',
+      language: 'auto',
+      surface: 'sidebar',
+      outcome: 'admitted',
+      transcript: 'restart the backend',
+      normalized: true,
+    });
+    expect(typeof meta.ts_ms).toBe('number');
+  });
+
+  it('a second dictation overwrites both files; the folder holds exactly two', async () => {
+    const h = harness(voiceConfig());
+    for (let i = 0; i < 2; i += 1) {
+      await h.service.voiceStart('c1');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await h.service.voiceStop('c1');
+      await vi.waitFor(() =>
+        expect(h.posts.filter((msg) => msg.type === 'voiceTranscript')).toHaveLength(i + 1),
+      );
+    }
+    expect((await fs.readdir(lastDir)).sort()).toEqual(['last.json', 'record.wav']);
+  });
+
+  it('an unwritable voice-last dir never fails the dictation: warning logged, transcript flows', async () => {
+    // Point the insurance dir at a FILE: mkdir fails on every outcome.
+    const blocker = path.join(lastDir, 'not-a-dir');
+    await fs.writeFile(blocker, 'x');
+    const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+    const h = harness(voiceConfig(), { voiceLastDir: blocker });
+    await h.service.voiceStart('c1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await h.service.voiceStop('c1');
+    await vi.waitFor(() =>
+      expect(h.posts.filter((msg) => msg.type === 'voiceTranscript')).toHaveLength(1),
+    );
+    expect(states(h.posts).at(-1)).toMatchObject({ state: 'idle' });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+describe('HTTP-400 UX (VOICE_FIXES_BATCH_PLAN item 3)', () => {
+  async function runFailing(message: string): Promise<Harness> {
+    const h = harness(voiceConfig());
+    h.runner.enqueue({ kind: 'fail', message });
+    await h.service.voiceStart('c1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await h.service.voiceStop('c1');
+    await vi.waitFor(() => expect(states(h.posts).at(-1)?.error).toBeDefined());
+    return h;
+  }
+
+  it('an stt_failed whose detail contains HTTP 400 anywhere renders the friendly line', async () => {
+    // The status sits on the FIRST line: the old last-line trim would miss it.
+    const h = await runFailing('HTTP 400 from whisper-server\nInvalid request body');
+    const last = states(h.posts).at(-1);
+    expect(last).toMatchObject({
+      conversationId: 'c1',
+      state: 'idle',
+      error: 'Could not transcribe that clip — please try again',
+    });
+    expect(last?.error).not.toContain('HTTP');
+    expect(last?.error).not.toContain('Invalid request');
+    // The insurance copy still ran: the normalized WAV whisper heard is kept.
+    const meta = JSON.parse(await fs.readFile(path.join(lastDir, 'last.json'), 'utf8')) as {
+      outcome: string;
+      reason: string;
+      normalized: boolean;
+    };
+    expect(meta).toMatchObject({ outcome: 'rejected', reason: 'stt_failed', normalized: true });
+    expect(await fs.readFile(path.join(lastDir, 'record.wav'), 'utf8')).toContain(
+      'normalized from',
+    );
+  });
+
+  it('a 500 or timeout keeps its cause detail line', async () => {
+    const h = await runFailing('whisper-server HTTP 500: boom');
+    const last = states(h.posts).at(-1);
+    expect(last?.error).toContain('HTTP 500');
+    expect(last?.error).not.toContain('please try again');
   });
 });
 
@@ -518,7 +692,7 @@ describe('AC13: toggleDictation always toggles, in both modes', () => {
       const h = harness(config);
       h.service.toggle();
       // Wait for the child to spawn (so startedAt is set and recorder is in the
-      // map) before advancing past the 300 ms quick-press threshold.
+      // map) before advancing past the 1000 ms minimum-clip guard.
       await vi.waitFor(() => expect(h.children).toHaveLength(1));
       await vi.advanceTimersByTimeAsync(1_000);
       expect(h.service.isRecording('c1')).toBe(true);
@@ -644,6 +818,13 @@ describe('FIX-2: the start gap', () => {
     });
     expect(states(h.posts).at(-1)?.error).toContain('Already');
     h.service.dispose();
+    // Let the cancelled run settle so its insurance copy lands before
+    // afterEach deletes lastDir.
+    await vi.waitFor(() =>
+      expect(
+        h.posts.filter((msg) => msg.type === 'voiceState' && msg.state === 'idle'),
+      ).toHaveLength(1),
+    );
   });
 });
 
@@ -801,5 +982,13 @@ describe('FIX-11: the extension-level confirmer default (AC11)', () => {
     expect(await confirmer('start the server?')).toBe(true);
     expect(spy).toHaveBeenCalledWith('start the server?', { modal: true }, 'Start Whisper server');
     spy.mockRestore();
+    // Let the detached transcription settle so its insurance copy lands
+    // before afterEach deletes lastDir. The resolved runner is the REAL
+    // WhisperServerRunner fetching port 8092, so the outcome may be admitted
+    // or rejected — both paths post idle AFTER `run` returns, which is after
+    // the finally's keep().
+    await vi.waitFor(() =>
+      expect(states(h.posts).filter((msg) => msg.state === 'idle')).toHaveLength(1),
+    );
   });
 });

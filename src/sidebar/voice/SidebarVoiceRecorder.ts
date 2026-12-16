@@ -15,8 +15,15 @@ import { VoiceOperation } from '../../voice/VoiceOperation';
  * child and cancels the ingress call handed the same signal.
  */
 
-/** A hold press shorter than this is treated as cancelled and never reaches whisper. */
-const QUICK_PRESS_MS = 300;
+/**
+ * The minimum clip guard (VOICE_FIXES_BATCH_PLAN item 3): a stop before this
+ * elapsed time never calls whisper — it posts the friendly too-short message
+ * and an audit pair. This replaces the old 300 ms `QUICK_PRESS_MS` silent
+ * cancel: one threshold, one message. 1000 ms sits between the observed
+ * whisper-server 400 failures (961 ms, 450 ms) and the shortest success
+ * (2001 ms); a judgement value, not a measured server limit.
+ */
+export const MIN_CLIP_MS = 1_000;
 /** How long a graceful stop waits for ffmpeg to exit before killing it. */
 const GRACEFUL_EXIT_MS = 3_000;
 /** Bounded wait for a killed child to actually close, so stop() is never a hang. */
@@ -163,11 +170,6 @@ export class SidebarVoiceRecorder {
 
   elapsedMs(): number {
     return Date.now() - this.startedAt;
-  }
-
-  /** A hold press under ~300 ms is treated as cancelled and never reaches whisper. */
-  isQuickPress(): boolean {
-    return this.elapsedMs() < QUICK_PRESS_MS;
   }
 
   /** Duration of the recording for the audit row, measured at the stop. */

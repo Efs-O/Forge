@@ -146,7 +146,7 @@ function MicIcon(): React.ReactElement {
       viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="3.2"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

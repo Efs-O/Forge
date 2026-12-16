@@ -281,7 +281,7 @@
 /* ── Sidebar dictation (SIDEBAR_VOICE_INPUT_PLAN) ────────────────────────── */
 
 /*
- * The mic sits LEFT of Send with a two-icon gap so it is never pressed by
+ * The mic sits LEFT of Send with a one-icon gap so it is never pressed by
  * accident. Same box as the action button; the state ring replaces its fill.
  * `touch-action: none` keeps a touch hold from being stolen by scroll/zoom.
  */
@@ -289,8 +289,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  /* 6px lane gap + 26px = the two-icon (32px) gap to Send. */
-  margin-right: 26px;
+  /* 6px lane gap + 10px = the one-icon (~16px) gap to Send. */
+  margin-right: 10px;
   min-width: 0;
 }
 #mic-btn {
@@ -302,7 +302,7 @@
   justify-content: center;
   border-radius: var(--forge-radius-sm);
   border: 1px solid var(--vscode-input-border, #3c3c3c);
-  background: var(--vscode-input-background, #2d2d30);
+  background: transparent;
   color: var(--vscode-descriptionForeground, #b8b8b8);
   flex-shrink: 0;
   cursor: pointer;

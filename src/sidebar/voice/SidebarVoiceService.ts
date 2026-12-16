@@ -3,14 +3,17 @@ import type { HostToWebview } from '../messageBridge';
 import { VoiceIngress, type NormalizeStep } from '../../voice/VoiceIngress';
 import { VoiceAuditLog, admittedFrom, type VoiceAuditSink } from '../../voice/VoiceAudit';
 import { VoiceAuditFileSink } from '../../voice/VoiceAuditFileSink';
+import { VoiceLastRecorder } from '../../voice/VoiceLastRecorder';
 import {
   SidebarVoiceRecorder,
+  MIN_CLIP_MS,
   enumerateAudioDevices,
   type RecorderStopResult,
 } from './SidebarVoiceRecorder';
 import type { SharedWhisperRunnerService, StartConfirmer } from '../../voice/SharedWhisperRunner';
 import { logDetachedRejection } from '../../util/detachedPromise';
 import { voiceEnabledFor } from '../sidebarPayloads';
+import * as fs from 'fs/promises';
 import type { ChildProcess } from 'child_process';
 import type { FfmpegTools } from '../../tools/ffmpegLocate';
 
@@ -24,9 +27,19 @@ import type { FfmpegTools } from '../../tools/ffmpegLocate';
  * Semantics pinned by the plan: `voiceStop` for a conversation that is not
  * recording is an idempotent no-op posting `voiceState idle`; a second
  * `voiceStart` for a recording conversation is rejected with a `voiceState`
- * error; a quick press (under ~300 ms, or a stop while the child is still
- * starting) aborts before normalize/whisper, so it never reaches whisper.
+ * error; a stop under `MIN_CLIP_MS` (1000 ms) never reaches whisper — it posts
+ * the too-short message with a started+rejected audit pair (VOICE_FIXES_BATCH_PLAN
+ * item 3), replacing the old silent quick-press cancel.
  */
+
+/** The guard's user-facing line: one threshold, one message. */
+const TOO_SHORT_MESSAGE = 'Too short to transcribe — speak a little longer.';
+
+/** The friendly line for whisper-server's raw HTTP 400 (no raw HTTP text). */
+const BAD_CLIP_MESSAGE = 'Could not transcribe that clip — please try again';
+
+/** Matches the raw 400 ANYWHERE in the full detail, not just its last line. */
+const HTTP_400_DETAIL = /HTTP 400/;
 
 export interface SidebarVoiceServiceOptions {
   /** Live config read: a mode or device change must be seen on the next press. */
@@ -53,6 +66,8 @@ export interface SidebarVoiceServiceOptions {
   ) => Promise<string[]>;
   /** Test seam: temp-dir base for the recording operations. */
   operationBaseDir?: string | undefined;
+  /** Test seam: the voice-last insurance dir; defaults to `~/.forge/voice-last`. */
+  voiceLastDir?: string | undefined;
 }
 
 export class SidebarVoiceService {
@@ -61,13 +76,20 @@ export class SidebarVoiceService {
   private readonly pendingStarts = new Map<string, AbortController>();
   /** Stopped recorders whose transcription is still running; disposed aborts them. */
   private readonly inFlight = new Set<SidebarVoiceRecorder>();
+  /**
+   * Per-conversation start counter (Claude review, fix 3): a stop's late idle
+   * post is dropped when a newer start already took over the chat.
+   */
+  private readonly startGenerations = new Map<string, number>();
   private readonly audit: VoiceAuditLog;
   private readonly shared: SharedWhisperRunnerService;
+  private readonly lastRecorder: VoiceLastRecorder;
   private deviceCache: string[] | undefined;
 
   constructor(private readonly options: SidebarVoiceServiceOptions) {
     this.audit = new VoiceAuditLog(options.auditSink ?? new VoiceAuditFileSink());
     this.shared = options.shared;
+    this.lastRecorder = new VoiceLastRecorder(options.voiceLastDir);
   }
 
   /** True when a recording is live for this conversation, including a start in flight. */
@@ -112,6 +134,9 @@ export class SidebarVoiceService {
     const ffmpegPath = config.video?.ffmpeg_path;
     const controller = new AbortController();
     this.pendingStarts.set(conversationId, controller);
+    // Every accepted start takes over the chat: any stop still awaiting its
+    // insurance copy must drop its late idle post (fix 3).
+    this.startGenerations.set(conversationId, (this.startGenerations.get(conversationId) ?? 0) + 1);
     this.postState(conversationId, 'recording');
     try {
       const device = input?.device ?? (await this.firstAudioDevice(ffmpegPath));
@@ -197,16 +222,17 @@ export class SidebarVoiceService {
       return;
     }
     this.recorders.delete(conversationId);
-    // Quick press: the stop lands while the child is still starting, or the
-    // hold was under ~300 ms. Abort before normalize/whisper — no orphan, no
-    // transcript, idle (plan §8, AC15).
-    if (recorder.isQuickPress()) {
-      recorder.abort();
-      await recorder.operation.dispose();
-      this.postState(conversationId, 'idle');
+    // The duration is read ONCE here and passed through: re-reading it after
+    // abort() could log a 999 ms stop as 1000 ms (Claude review, fix 2).
+    // Minimum-clip guard (VOICE_FIXES_BATCH_PLAN item 3): a stop under
+    // MIN_CLIP_MS never calls whisper — the quick-press path stops ffmpeg
+    // before the WAV header is finalised, so the kept insurance file is the
+    // source clip, not the unfinished WAV.
+    const durationMs = recorder.elapsedMs();
+    if (durationMs < MIN_CLIP_MS) {
+      await this.rejectTooShort(conversationId, recorder, durationMs);
       return;
     }
-    const durationMs = recorder.durationMs();
     let result: RecorderStopResult;
     try {
       result = await recorder.stop();
@@ -240,6 +266,59 @@ export class SidebarVoiceService {
   }
 
   /**
+   * The too-short terminal outcome: the started audit row is emitted HERE,
+   * before the terminal row, so every terminal row keeps a started pair
+   * (`started` is only written inside `ingress.run` otherwise — the guard fires
+   * before it, Forge F2). The insurance copy keeps the source clip with
+   * `normalized: false`, then the child dies and the operation goes.
+   *
+   * The idle post is GENERATION-guarded (Claude review, fix 3): the copy and
+   * the audit rows run before it, and a new press on this chat during that
+   * window has already posted `recording` and bumped the generation — this
+   * stale stop must not clobber it.
+   */
+  private async rejectTooShort(
+    conversationId: string,
+    recorder: SidebarVoiceRecorder,
+    durationMs: number,
+  ): Promise<void> {
+    const generation = this.startGenerations.get(conversationId) ?? 0;
+    recorder.abort();
+    const sourcePath = recorder.getSourcePath();
+    await this.lastRecorder.keep(sourcePath, {
+      ts_ms: Date.now(),
+      audio_ms: durationMs,
+      language: this.options.getConfig().voice?.language ?? 'auto',
+      surface: 'sidebar',
+      outcome: 'rejected',
+      reason: 'too_short',
+      normalized: false,
+    });
+    let bytes = 0;
+    try {
+      bytes = (await fs.stat(sourcePath)).size;
+    } catch {
+      // An unreadable source still gets its audit pair; the copy already ran.
+    }
+    this.audit.started({
+      operation_id: recorder.operation.id,
+      surface: 'sidebar',
+      audio_ms: durationMs,
+      bytes,
+      media_type: 'audio/wav',
+    });
+    this.audit.rejected({
+      operation_id: recorder.operation.id,
+      reason: 'too_short',
+      detail: TOO_SHORT_MESSAGE,
+    });
+    await recorder.operation.dispose();
+    if ((this.startGenerations.get(conversationId) ?? 0) === generation) {
+      this.postState(conversationId, 'idle', TOO_SHORT_MESSAGE);
+    }
+  }
+
+  /**
    * `forge.toggleDictation` (Claude LOW-3): ALWAYS toggles for the visible
    * conversation, whatever the mode. VS Code keybindings have no key-up event,
    * so HOLD cannot be bound to a key; tap can.
@@ -265,6 +344,7 @@ export class SidebarVoiceService {
     }
     this.recorders.clear();
     this.inFlight.clear();
+    this.startGenerations.clear();
   }
 
   /** True when a transcription for this conversation is still running. */
@@ -318,7 +398,12 @@ export class SidebarVoiceService {
       // fallback / named error. The gateStartup throw never escapes here.
       const resolved = await this.shared.resolve(config, this.options.confirmStart);
       const source = await recorder.operation.adopt(recorder.getSourcePath(), 'audio/wav');
-      const ingress = new VoiceIngress(resolved.runner, this.audit, this.options.normalize);
+      const ingress = new VoiceIngress(
+        resolved.runner,
+        this.audit,
+        this.options.normalize,
+        this.lastRecorder,
+      );
       const runIngress = (): ReturnType<VoiceIngress['run']> =>
         ingress.run(recorder.operation, source, {
           surface: 'sidebar',
@@ -342,6 +427,14 @@ export class SidebarVoiceService {
         return;
       }
       if (!result.ok) {
+        // The raw whisper-server 400 is technical noise for a one-second tap;
+        // map it to the friendly line. The match runs on the FULL detail, not
+        // the last-line trim below, so a status that is not on the last line
+        // still maps (Claude B6). Other stt_failed causes keep the detail line.
+        if (result.reason === 'stt_failed' && HTTP_400_DETAIL.test(result.detail)) {
+          this.postState(conversationId, 'idle', BAD_CLIP_MESSAGE);
+          return;
+        }
         const cause = result.detail.trim().split(/\r?\n/).pop()?.slice(0, 300) ?? '';
         this.postState(
           conversationId,

@@ -19,6 +19,7 @@ export type VoiceRejectionReason =
   | 'oversize'
   | 'too_long'
   | 'decode_failed'
+  | 'too_short'
   | 'stt_failed'
   | 'empty'
   | 'refusal'

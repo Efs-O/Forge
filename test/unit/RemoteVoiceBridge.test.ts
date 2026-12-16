@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
@@ -56,6 +56,21 @@ function voiceEvent(
   };
 }
 
+/**
+ * The voice-last insurance dir (VOICE_FIXES_BATCH_PLAN item 1): every bridge
+ * run keeps its recording here, so tests point it at a temp dir — the owner's
+ * real `~/.forge/voice-last` must never be touched by this suite.
+ */
+let lastDir: string;
+
+beforeEach(async () => {
+  lastDir = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-voice-last-'));
+});
+
+afterEach(async () => {
+  await fs.rm(lastDir, { recursive: true, force: true });
+});
+
 function harness(
   settings: Partial<VoiceBridgeSettings> = {},
   downloadBytes = 2048,
@@ -88,6 +103,7 @@ function harness(
     runner: new FakeWhisperRunner(),
     audit: new VoiceAuditLog({ write: (row) => rows.push(row) }),
     drafts,
+    voiceLastDir: lastDir,
     settings: () => ({ ...SETTINGS, ...settings }),
   });
   return { bridge, drafts, rows, sent, written };
@@ -145,6 +161,7 @@ describe('RemoteVoiceBridge gates', () => {
       runner: new FakeWhisperRunner(),
       audit: new VoiceAuditLog({ write: () => undefined }),
       drafts: new PendingVoiceDraft(),
+      voiceLastDir: lastDir,
       settings: () => SETTINGS,
     });
     const result = await bridge.handle(voiceEvent());
@@ -156,15 +173,27 @@ describe('RemoteVoiceBridge gates', () => {
   });
 
   /**
-   * Whether ingress succeeds or fails on this machine, the downloaded audio must
-   * not survive the call. This is R8 as an observable property rather than a
-   * claim about where `dispose()` is called.
+   * Whether ingress succeeds or fails on this machine, the downloaded temp
+   * audio must not survive the call — but only the LAST recording survives,
+   * at the voice-last dir (VOICE_FIXES_BATCH_PLAN item 1). This is R8 plus
+   * the insurance property as observable behavior, not a claim about where
+   * `dispose()` is called.
    */
-  it('leaves no audio on disk on any path', async () => {
+  it('leaves no temp audio on disk; the last recording survives at voice-last', async () => {
     const { bridge, written } = harness();
     await bridge.handle(voiceEvent());
     expect(written).toHaveLength(1);
     await expect(fs.access(written[0]!)).rejects.toThrow();
+    // The download wrote 2048 zero bytes and normalization passed them
+    // through, so the kept file must be exactly those bytes.
+    const kept = await fs.readFile(path.join(lastDir, 'record.wav'));
+    expect(kept).toEqual(Buffer.alloc(2048));
+    const meta = JSON.parse(await fs.readFile(path.join(lastDir, 'last.json'), 'utf8')) as {
+      outcome: string;
+      surface: string;
+      normalized: boolean;
+    };
+    expect(meta).toMatchObject({ outcome: 'admitted', surface: 'telegram', normalized: true });
   });
 
   it('always tells the sender something', async () => {
@@ -254,9 +283,9 @@ describe('VoiceAuditFileSink', () => {
   });
 
   /**
-   * Audio is deliberately not retained, so a voice turn whose row failed to
-   * write is undiagnosable -- but that must never be allowed to take down the
-   * turn itself.
+   * The insurance copy keeps the audio at voice-last, but the audit row is what
+   * ties it to a turn — and a row that fails to write must never be allowed to
+   * take down the turn itself.
    */
   it('never throws when the log cannot be written', () => {
     const sink = new VoiceAuditFileSink(path.join(os.tmpdir(), 'forge-voice-\0-invalid'));
@@ -305,6 +334,7 @@ describe('spoken approvals', () => {
       runner: new FakeWhisperRunner({ kind: 'text', text }),
       audit: new VoiceAuditLog({ write: (row) => rows.push(row) }),
       drafts: new PendingVoiceDraft(),
+      voiceLastDir: lastDir,
       settings: () => SETTINGS,
     });
     const context: SpokenGateContext = {

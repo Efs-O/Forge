@@ -1,5 +1,6 @@
 import { VoiceIngress, type NormalizeStep } from '../voice/VoiceIngress';
 import { VoiceOperation } from '../voice/VoiceOperation';
+import { VoiceLastRecorder } from '../voice/VoiceLastRecorder';
 import { admittedFrom, VoiceAuditLog, type VoiceAuditSink } from '../voice/VoiceAudit';
 import { VoiceAuditFileSink } from '../voice/VoiceAuditFileSink';
 import type { VoiceTranscript, WhisperRunner } from '../voice/VoiceTypes';
@@ -62,6 +63,8 @@ export interface RemoteVoiceBridgeOptions {
   readonly signal?: AbortSignal | undefined;
   /** Test seam only; production leaves this unset and gets the real ffmpeg step. */
   readonly normalize?: NormalizeStep | undefined;
+  /** Test seam: the voice-last insurance dir; production defaults to `~/.forge/voice-last`. */
+  readonly voiceLastDir?: string | undefined;
 }
 
 export interface VoiceBridgeBundle {
@@ -85,7 +88,12 @@ export class RemoteVoiceBridge {
   >();
 
   constructor(private readonly options: RemoteVoiceBridgeOptions) {
-    this.ingress = new VoiceIngress(options.runner, options.audit, options.normalize);
+    this.ingress = new VoiceIngress(
+      options.runner,
+      options.audit,
+      options.normalize,
+      new VoiceLastRecorder(options.voiceLastDir),
+    );
   }
 
   /**

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -411,6 +412,36 @@ describe('error states (AC8)', () => {
     hostMessage({ type: 'voiceState', conversationId: 'test-conversation', state: 'idle' });
     expect(container.querySelector('.voice-error')).toBeNull();
     expect(mic()!.className).not.toContain('is-recording');
+  });
+});
+
+describe('mic styling (VOICE_FIXES_BATCH_PLAN item 2)', () => {
+  it('the idle mic SVG stroke is double thickness (1.6 → 3.2)', () => {
+    renderHarness();
+    enableVoice('hold');
+    const svg = container.querySelector('#mic-btn svg');
+    expect(svg).not.toBeNull();
+    expect(svg?.getAttribute('stroke-width')).toBe('3.2');
+  });
+
+  it('the CSS pins the transparent idle, the one-icon gap and both state behaviors', () => {
+    // jsdom never loads the webview stylesheet, so the boundaries are asserted
+    // at the source (the ChatHeader/HistoryList DOM-test precedent).
+    const css = readFileSync('webview-ui/styles/input.css', 'utf8');
+    // Idle: transparent background, the 1 px border kept.
+    expect(/#mic-btn\s*{[^}]*\bbackground:\s*transparent/.test(css)).toBe(true);
+    expect(/#mic-btn\s*{[^}]*\bborder:\s*1px solid/.test(css)).toBe(true);
+    // One-icon gap to Send (was two icons at 26px).
+    expect(/\.voice-cluster\s*{[^}]*margin-right:\s*10px/.test(css)).toBe(true);
+    expect(css).not.toContain('two-icon');
+    // Recording keeps the red ring and the tinted fill.
+    const recording = /#mic-btn\.is-recording\s*{([^}]*)}/.exec(css)?.[1] ?? '';
+    expect(recording).toContain('color-mix');
+    expect(recording).toContain('box-shadow');
+    // Transcribing keeps its border + spinner on transparent: no background override.
+    const transcribing = /#mic-btn\.is-transcribing\s*{([^}]*)}/.exec(css)?.[1] ?? '';
+    expect(transcribing).toContain('border: 2px solid');
+    expect(transcribing).not.toContain('background');
   });
 });
 
