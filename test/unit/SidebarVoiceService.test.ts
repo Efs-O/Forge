@@ -969,6 +969,7 @@ describe('FIX-11: the extension-level confirmer default (AC11)', () => {
       port: 8092,
       idle_timeout_ms: 600_000,
       confirm_on_start: true,
+      max_context: 0,
     };
     const h = harness(config, { shared });
     const spy = vi.spyOn(vscode.window, 'showWarningMessage');

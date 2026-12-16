@@ -33,6 +33,13 @@ export const VoiceConfigSchema = z
         /** Zero keeps the server resident until Forge deactivates. */
         idle_timeout_ms: z.number().int().min(0).default(600_000),
         confirm_on_start: z.boolean().default(true),
+        /**
+         * `-mc N`: text tokens the server carries between recordings. 0 (the
+         * default) is a clean slate per utterance, so language detection never
+         * rides on the previous clip's text; -1 restores whisper's own
+         * 16384-token carry-over.
+         */
+        max_context: z.number().int().min(-1).default(0),
       })
       .optional(),
     /** Removed key retained solely for the root schema's actionable rejection. */

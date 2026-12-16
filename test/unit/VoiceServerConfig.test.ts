@@ -50,7 +50,40 @@ describe('voice server config', () => {
       port: 8092,
       idle_timeout_ms: 600_000,
       confirm_on_start: true,
+      max_context: 0,
     });
+  });
+
+  it('defaults max_context to a clean slate and accepts the whisper carry-over', () => {
+    const parsed = ForgeConfigSchema.parse({
+      ...base,
+      voice: {
+        enabled: true,
+        whisper_model: 'model.bin',
+        server: { enabled: true, binary: 'whisper-server.exe' },
+      },
+    });
+    expect(parsed.voice?.server?.max_context).toBe(0);
+
+    const carry = ForgeConfigSchema.parse({
+      ...base,
+      voice: {
+        enabled: true,
+        whisper_model: 'model.bin',
+        server: { enabled: true, binary: 'whisper-server.exe', max_context: -1 },
+      },
+    });
+    expect(carry.voice?.server?.max_context).toBe(-1);
+
+    const rejected = ForgeConfigSchema.safeParse({
+      ...base,
+      voice: {
+        enabled: true,
+        whisper_model: 'model.bin',
+        server: { enabled: true, binary: 'whisper-server.exe', max_context: -2 },
+      },
+    });
+    expect(rejected.success).toBe(false);
   });
 
   it('keeps whisper-cli as the default and requires its binary', () => {

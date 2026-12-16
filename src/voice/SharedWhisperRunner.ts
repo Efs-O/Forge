@@ -145,6 +145,7 @@ export class SharedWhisperRunnerService {
       voice.whisper_model,
       port,
       serverConfig.idle_timeout_ms,
+      serverConfig.max_context,
       compute,
     ]);
     // FIX-4 (Claude M2): concurrent cold resolves used to each build a server;
@@ -185,6 +186,7 @@ export class SharedWhisperRunnerService {
         port,
         idleTimeoutMs: serverConfig.idle_timeout_ms,
         confirmOnStart: serverConfig.confirm_on_start,
+        maxContext: serverConfig.max_context,
         confirmStart: confirmStart ?? confirmWhisperServerStartModal,
         ...compute,
       };

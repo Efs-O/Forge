@@ -75,6 +75,7 @@ function voiceConfig(): ForgeConfig {
         port: 8092,
         idle_timeout_ms: 600_000,
         confirm_on_start: true,
+        max_context: 0,
       },
     },
   });
@@ -186,6 +187,7 @@ describe('shared whisper-runner resolution (AC12)', () => {
       port: 8093,
       idle_timeout_ms: 600_000,
       confirm_on_start: true,
+      max_context: 0,
     };
     await service.resolve(changed);
     expect(created).toBe(2);
@@ -217,6 +219,7 @@ describe('shared whisper-runner resolution (AC12)', () => {
       port: 8093,
       idle_timeout_ms: 600_000,
       confirm_on_start: true,
+      max_context: 0,
     };
     await service.resolve(changed);
     expect(created).toBe(2);
@@ -258,6 +261,7 @@ describe('shared whisper-runner resolution (AC12)', () => {
       port: 8093,
       idle_timeout_ms: 600_000,
       confirm_on_start: true,
+      max_context: 0,
     };
     const first = service.resolve(voiceConfig());
     const second = service.resolve(configB);

@@ -20,6 +20,8 @@ export interface WhisperServerProcessOptions extends Omit<
   readonly idleTimeoutMs?: number | undefined;
   readonly startupTimeoutMs?: number | undefined;
   readonly confirmOnStart?: boolean | undefined;
+  /** `-mc N` text-context tokens carried between recordings; unset omits the flag. */
+  readonly maxContext?: number | undefined;
   readonly confirmStart?: ((detail: string) => Promise<boolean>) | undefined;
   readonly fetchFn?: typeof fetch | undefined;
   readonly spawnFn?: ((binary: string, args: string[]) => ChildProcess) | undefined;
@@ -40,6 +42,7 @@ export function composeWhisperServerArgs(options: WhisperServerProcessOptions): 
   if (options.threads !== undefined) args.push('-t', String(options.threads));
   if (options.beamSize !== undefined) args.push('-bs', String(options.beamSize));
   if (options.flashAttn !== undefined) args.push(options.flashAttn ? '-fa' : '-nfa');
+  if (options.maxContext !== undefined) args.push('-mc', String(options.maxContext));
   return args;
 }
 

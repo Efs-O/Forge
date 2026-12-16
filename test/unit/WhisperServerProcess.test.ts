@@ -89,6 +89,31 @@ describe('WhisperServerProcess', () => {
     ]);
   });
 
+  it('passes -mc through when max_context is set and omits it otherwise', () => {
+    const base = { binary: 'server', model: 'model.bin' };
+    expect(composeWhisperServerArgs(base)).not.toContain('-mc');
+    expect(composeWhisperServerArgs({ ...base, maxContext: 0 })).toEqual([
+      '-m',
+      'model.bin',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '8092',
+      '-mc',
+      '0',
+    ]);
+    expect(composeWhisperServerArgs({ ...base, maxContext: -1 })).toEqual([
+      '-m',
+      'model.bin',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '8092',
+      '-mc',
+      '-1',
+    ]);
+  });
+
   it('requires explicit approval before spawning', async () => {
     const spawnFn = vi.fn(() => fakeChild());
     const process = new WhisperServerProcess(

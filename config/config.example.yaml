@@ -1066,6 +1066,14 @@ voice:
     voice_en: en_US-amy-medium
     voice_el: el_GR-joy-medium
     max_chars: 1200
+  # Resident whisper-server: one warm process instead of a fresh one per clip.
+  # server:
+  #   enabled: false
+  #   binary: "xxxx/whisper-server.exe"
+  #   port: 8092
+  #   idle_timeout_ms: 600000
+  #   confirm_on_start: true
+  #   max_context: 0               # -mc N: text tokens carried between recordings; 0 = clean slate per utterance (default), -1 = whisper's 16384 carry-over
 
 # Remote control. A new install ships it off, and the setup turns it on only
 # when you pick Telegram, which still needs a bot token and pairing.
