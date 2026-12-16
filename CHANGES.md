@@ -1,5 +1,17 @@
 # Forge — Recent Changes
 
+## 0.17.280
+
+**Added.** The last sidebar dictation is kept at `~/.forge/voice-last` (`record.wav` plus
+`last.json`) so a truncated or failed transcription can be re-examined; the copy is
+best-effort and never fails the dictation. **Added.** Agents can edit an existing
+`~/.forge/policy.yaml` through `edit_file` behind an approval card in every mode; create,
+delete and shell writes stay refused. **Fixed.** A stop under one second no longer reaches
+whisper as a raw `HTTP 400` — it answers "Too short to transcribe — speak a little longer,"
+and any remaining 400 renders as "Could not transcribe that clip — please try again".
+**Changed.** The mic button is transparent with a double-thickness icon and sits one icon
+from Send.
+
 ## 0.17.279
 
 **Fixed.** A refused Windows job assignment no longer leaves the process tree half-protected
