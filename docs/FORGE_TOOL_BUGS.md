@@ -854,3 +854,5 @@ Entry shape (copy it, fill it, newest entry last):
 - Workaround: none taken — the lane ran until the supervisor steered it.
 - Status: fixed 2026-12-15 — the mutation seam in `ed0db670`; the slide, grace and backstop
   (`src/agent/elapsedTimeNote.ts`, `src/tools/setCheckinTool.ts`) in the commit carrying this entry.
+
+- 2026-12-16 (this chat, v0.17.278 lane): a `python -c` write to `C:/Users/efso office/.forge/policy.yaml` should have been refused as a Forge-own-file write but ran; the shell guard only inspects direct write commands, not writes wrapped inside a script body. File verified intact afterwards (439 lines, LF preserved).
