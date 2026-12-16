@@ -4,11 +4,13 @@ import {
   findBySession,
   link,
   rebuildIndex,
+  unlink,
   type AgentLink,
   type AgentSender,
 } from '../../src/agentMesh/links/chatAgentLinks';
 import {
   formatAlsoLinkedNotice,
+  formatTakeoverNotice,
   resolveInboundAgentTarget,
   type InboundChatChoice,
   type InboundChatRoomCheck,
@@ -125,21 +127,50 @@ describe('inbound session routing', () => {
     );
   });
 
-  it('refuses --to a chat whose link of this kind names a different session', async () => {
-    // The one refusal `--to` keeps. Revert the check in
-    // `src/agentMesh/links/inboundAgentRouting.ts` and this test fails.
+  it('takes over a --to chat that links a different session, and frees the old one', async () => {
+    // The refusal is gone (plan A1): `--to` replaces the link instead of
+    // refusing. Revert the takeover in `src/agentMesh/links/inboundAgentRouting.ts`
+    // and this test fails.
     rebuildIndex([]);
     const mine = chat('mine', 'My chat');
     const theirs = chat('theirs', 'Their chat');
     link(mine, linkValue(sender.sessionId));
     link(theirs, linkValue(otherSender.sessionId, 'Other session'));
 
-    await expect(route(state(mine, [theirs]), { conversationId: 'theirs' })).rejects.toThrowError(
-      new Error('Chat "Their chat" already links a different claude session.'),
-    );
-    // Refusing must not have taken the other session's chat away from it.
-    expect(chatsForSession(otherSender.sessionId)).toEqual(['theirs']);
-    expect(findBySession(sender.sessionId)).toBe('mine');
+    const target = await route(state(mine, [theirs]), { conversationId: 'theirs' });
+    expect(target.conversationId).toBe('theirs');
+    expect(theirs.agentLinks?.claude?.sessionId).toBe(sender.sessionId); // the chat is mine now
+    // The old link rides out on the target, so admission can show the takeover notice.
+    expect(target.replacedLink).toMatchObject({
+      sessionId: otherSender.sessionId,
+      title: 'Other session',
+    });
+    // And the takeover freed the old session's index entry for this chat.
+    expect(chatsForSession(otherSender.sessionId)).toEqual([]);
+    expect(findBySession(sender.sessionId)).toBe('theirs');
+  });
+
+  it('words the takeover notice with the new title and the old session id', () => {
+    const old = linkValue('abcdef12-3456-4890-abcd-ef1234567890', 'Other session');
+    expect(
+      formatTakeoverNotice('claude', { ...linkValue(sender.sessionId), title: 'Their chat' }, old),
+    ).toBe('Claude session "Their chat" now talks with this chat; it replaced session abcdef12.');
+  });
+
+  it('titles an inbound link with the chat title when the chat is titled', async () => {
+    // No kind prefix: `who` prints `<kind> · <title>` and the chip shows the kind.
+    rebuildIndex([]);
+    const free = chat('free', 'Release plan');
+    const target = await route(state(free), {});
+    expect(target.link.title).toBe('Release plan');
+    expect(target.sender.title).toBe('Release plan');
+  });
+
+  it('keeps the session naming for an untitled chat', async () => {
+    rebuildIndex([]);
+    const untitled = chat('fresh', 'Untitled chat');
+    const target = await route(state(untitled), {});
+    expect(target.link.title).toBe(`Claude session ${sender.sessionId.slice(0, 8)}`);
   });
 
   it('--to an open chat that holds no link links it and makes it current', async () => {
@@ -195,7 +226,10 @@ describe('inbound session routing', () => {
     expect(findBySession(sender.sessionId)).toBe('elsewhere'); // still the current chat
   });
 
-  it('a session whose chats are all outside this window still says the linked chat is unavailable', async () => {
+  it('routes a stale index entry through the active chat instead of throwing', async () => {
+    // Plan A2: the session's chats all live outside this window (or were
+    // dropped). The stale entry no longer throws "linked chat … is unavailable";
+    // the message falls through to the active-chat routing and takes that chat.
     rebuildIndex([
       {
         id: 'elsewhere',
@@ -203,7 +237,190 @@ describe('inbound session routing', () => {
         agentLinks: { claude: linkValue(sender.sessionId) },
       },
     ]);
-    await expect(route(state(chat('local', 'Local chat')), {})).rejects.toThrow('is unavailable');
+    const active = chat('local', 'Local chat');
+    const target = await route(state(active), {});
+    expect(target.conversationId).toBe('local');
+    expect(active.agentLinks?.claude?.sessionId).toBe(sender.sessionId);
+  });
+
+  it('falls back to the session naming for an empty or whitespace-only chat title', async () => {
+    // `isUntitled('')` is false, so a blank title would fail the link schema's
+    // min(1) without the trim guard: it must fall back to the session naming.
+    rebuildIndex([]);
+    const blank = chat('blank', '');
+    const first = await route(state(blank), {});
+    expect(first.link.title).toBe(`Claude session ${sender.sessionId.slice(0, 8)}`);
+    rebuildIndex([]);
+    const spaces = chat('spaces', '   ');
+    const second = await route(state(spaces), {});
+    expect(second.link.title).toBe(`Claude session ${sender.sessionId.slice(0, 8)}`);
+  });
+
+  it('routes a takeover during the room check as a first message, open owner', async () => {
+    // The link matched at entry — `findSessionChatIn` proved it — and S2 takes
+    // the owner chat over while the room check is in flight. The post-await
+    // re-check must fall through to the first-message routing instead of landing
+    // the message in S2's chat with a stale link. Fails with the re-check
+    // reverted: the message would run in "My chat" under S2's link.
+    const mine = {
+      ...chat('mine', 'My chat'),
+      agentLinks: { claude: linkValue(sender.sessionId) },
+    };
+    rebuildIndex([mine]);
+    const active = chat('active', 'Active chat');
+    const sidebar: SidebarRuntime = {
+      activeConversationId: 'active',
+      conversations: [mine, active],
+      history: [],
+    };
+    const restoreChat = vi.fn(() => chat('restored', 'Restored'));
+    const target = await resolveInboundAgentTarget(
+      {
+        sidebar,
+        sender,
+        selection: {},
+        workspaceRoot: '/workspace',
+        createChat: () => undefined,
+        restoreChat,
+        persist: () => undefined,
+      },
+      async () => {
+        link(mine, linkValue(otherSender.sessionId, 'Other session'));
+      },
+    );
+    expect(target.conversationId).toBe('active'); // routed as a first message, not into S2's chat
+    expect(active.agentLinks?.claude?.sessionId).toBe(sender.sessionId);
+    expect(mine.agentLinks?.claude?.sessionId).toBe(otherSender.sessionId); // S2 kept the takeover
+    expect(restoreChat).not.toHaveBeenCalled();
+  });
+
+  it('routes a takeover during the room check as a first message without restoring a stray tab', async () => {
+    // Same race with the owner chat archived: the link is re-checked after the
+    // room check and BEFORE the restore, so no stray tab reopens. Fails with
+    // the re-check reverted: the old code restored and routed into S2's chat.
+    const archived = {
+      ...chat('archived', 'Archived chat'),
+      agentLinks: { claude: linkValue(sender.sessionId) },
+    };
+    rebuildIndex([archived]);
+    const active = chat('active', 'Active chat');
+    const sidebar: SidebarRuntime = {
+      activeConversationId: 'active',
+      conversations: [active],
+      history: [archived],
+    };
+    const restoreChat = vi.fn(() => chat('archived-restored', 'Restored archived'));
+    const asked: InboundChatChoice[] = [];
+    const target = await resolveInboundAgentTarget(
+      {
+        sidebar,
+        sender,
+        selection: {},
+        workspaceRoot: '/workspace',
+        createChat: () => undefined,
+        restoreChat,
+        persist: () => undefined,
+      },
+      async (choice) => {
+        asked.push(choice);
+        link(archived, linkValue(otherSender.sessionId, 'Other session'));
+      },
+    );
+    expect(target.conversationId).toBe('active');
+    expect(restoreChat).not.toHaveBeenCalled(); // no stray tab for the taken-over chat
+    expect(active.agentLinks?.claude?.sessionId).toBe(sender.sessionId);
+    expect(asked).toEqual([{ conversationId: 'archived' }, { conversationId: 'active' }]);
+  });
+});
+
+describe('the race across `await requireRoom`', () => {
+  /** Deps for one routing call with the given room check. */
+  function withRoom(
+    sidebar: SidebarRuntime,
+    selection: { conversationId?: string },
+    requireRoom: InboundChatRoomCheck | undefined,
+    restoreChat = () => undefined,
+  ) {
+    return resolveInboundAgentTarget(
+      {
+        sidebar,
+        sender,
+        selection,
+        workspaceRoot: '/workspace',
+        createChat: () => undefined,
+        restoreChat,
+        persist: () => undefined,
+      },
+      requireRoom,
+    );
+  }
+
+  it('takes over the link the chat holds when the check resumes, not the stale one', async () => {
+    // Scenario A: the chat links S1 at entry, and S2 takes it over while S1's
+    // room check is in flight. S1 must end on its own link, with S2's as
+    // `replacedLink`. A stale read would touch S2's link back and say nothing.
+    rebuildIndex([]);
+    const mine = chat('mine', 'My chat');
+    const target = chat('target', 'Target chat');
+    link(mine, linkValue(sender.sessionId));
+    link(target, linkValue(sender.sessionId));
+    const sidebar = state(mine, [target]);
+
+    const result = await withRoom(sidebar, { conversationId: 'target' }, async () => {
+      link(target, linkValue(otherSender.sessionId, 'Other session'));
+    });
+    expect(result.conversationId).toBe('target');
+    expect(result.link.sessionId).toBe(sender.sessionId); // S1's link, not S2's touched back
+    expect(result.replacedLink?.sessionId).toBe(otherSender.sessionId); // and the notice names S2
+    expect(chatsForSession(otherSender.sessionId)).toEqual([]); // S2's index entry freed
+  });
+
+  it('links the chat when it is unlinked while the room check is in flight', async () => {
+    // Scenario B: a stale read made `touch` throw on a chat unlinked mid-await.
+    rebuildIndex([]);
+    const mine = chat('mine', 'My chat');
+    const target = chat('target', 'Target chat');
+    link(mine, linkValue(sender.sessionId));
+    link(target, linkValue(sender.sessionId));
+    const sidebar = state(mine, [target]);
+
+    const result = await withRoom(sidebar, { conversationId: 'target' }, async () => {
+      unlink(target, 'claude');
+    });
+    expect(result.conversationId).toBe('target');
+    expect(result.link.sessionId).toBe(sender.sessionId);
+    expect(result.replacedLink).toBeUndefined();
+  });
+
+  it('names the link a concurrent first message put on the chat as replacedLink', async () => {
+    // Scenario C: both sessions --to an unlinked chat; S2's link commits while
+    // S1's room check is in flight, and S1 must not silently overwrite it.
+    rebuildIndex([]);
+    const mine = chat('mine', 'My chat');
+    const target = chat('target', 'Target chat');
+    link(mine, linkValue(sender.sessionId));
+    const sidebar = state(mine, [target]);
+
+    const result = await withRoom(sidebar, { conversationId: 'target' }, async () => {
+      link(target, linkValue(otherSender.sessionId, 'Other session'));
+    });
+    expect(result.conversationId).toBe('target');
+    expect(result.link.sessionId).toBe(sender.sessionId);
+    expect(result.replacedLink?.sessionId).toBe(otherSender.sessionId);
+  });
+
+  it('names the link a concurrent session put on the active chat as replacedLink', async () => {
+    // The first-message path has the same race: another session links the
+    // active chat while the room check is in flight, and that link must ride
+    // out as `replacedLink` instead of being silently overwritten.
+    rebuildIndex([]);
+    const active = chat('active', 'Active chat');
+    const result = await withRoom(state(active), {}, async () => {
+      link(active, linkValue(otherSender.sessionId, 'Other session'));
+    });
+    expect(result.conversationId).toBe('active');
+    expect(result.link.sessionId).toBe(sender.sessionId);
+    expect(result.replacedLink?.sessionId).toBe(otherSender.sessionId);
   });
 });
 

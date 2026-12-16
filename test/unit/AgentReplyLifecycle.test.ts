@@ -670,6 +670,7 @@ function wakeFixture(root: string, options: { live?: boolean; clock?: () => numb
     lifecycle,
     notices,
     sendLive,
+    facade,
     getRoute: () => recoveryReplyRoute,
     setRoute: (route: RecoveryReplyRoute | undefined) => {
       recoveryReplyRoute = route;
@@ -950,6 +951,123 @@ describe('the background-job reply route', () => {
       );
     } finally {
       now.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Plan A6: the reply follows the record's sender, not the chat's current link.
+// A takeover moved the link to another session; the sender of the admitted
+// message still gets its answer live, on all three delivery paths.
+// ---------------------------------------------------------------------------
+
+/** The link a takeover left on the chat: another session's, same shape. */
+const takeoverLink: AgentLink = {
+  ...linked,
+  sessionId: '00000000-0000-4000-8000-000000000202',
+  title: 'Other session',
+};
+
+describe('reply delivery follows the record sender after a takeover', () => {
+  it('delivers the single-exchange answer to the record sender, not the current link', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-takeover-single-'));
+    try {
+      const state = fixture(root, true);
+      state.facade.getAgentLink = vi.fn(
+        () => takeoverLink,
+      ) as unknown as ForgeHostFacade['getAgentLink'];
+      const record = state.pending.create(sender, 'chat-1', '/workspace');
+      await recordAcceptedInboundReply(root, record);
+      await state.lifecycle.onAgentTurnFinished(
+        { pendingReplyId: record.exchangeId, targetConversationId: 'chat-1', sender },
+        { kind: 'completed', finalText: 'Forge answer' },
+      );
+      expect(state.sendLive).toHaveBeenCalledOnce();
+      // The link it went through is built from the record: its sender session,
+      // the workspace as cwd, the sender's admission title, first-inbound origin.
+      expect(state.sendLive.mock.calls[0]?.[1]).toMatchObject({
+        sessionId: sender.sessionId,
+        cwd: '/workspace',
+        title: sender.title,
+        origin: 'first-inbound',
+      });
+      expect(eventsFor(root, record.exchangeId).at(-1)?.detail).toBe(
+        'reply delivered to the live sender session',
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('delivers a recovery answer to the route sender, not the current link', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-takeover-recovery-'));
+    try {
+      const state = fixture(root, true);
+      state.facade.getAgentLink = vi.fn(
+        () => takeoverLink,
+      ) as unknown as ForgeHostFacade['getAgentLink'];
+      const exchangeId = '00000000-0000-4000-8000-000000000301';
+      state.facade.setRecoveryReplyRoute('chat-1', {
+        exchangeId,
+        sender,
+        conversationId: 'chat-1',
+        workspace: '/workspace',
+        createdAt: 9_000,
+      });
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'Recovered answer',
+      });
+      expect(state.sendLive).toHaveBeenCalledOnce();
+      expect(state.sendLive.mock.calls[0]?.[1]).toMatchObject({ sessionId: sender.sessionId });
+      expect(eventsFor(root, exchangeId).at(-1)?.detail).toBe(
+        'recovery reply delivered to the live sender session',
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('delivers a settled group to the record sender, not the current link', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-takeover-cohort-'));
+    try {
+      const state = wakeFixture(root);
+      state.facade.getAgentLink = vi.fn(
+        () => takeoverLink,
+      ) as unknown as ForgeHostFacade['getAgentLink'];
+      const first = state.pending.create(sender, 'chat-1', '/workspace');
+      const second = state.pending.create(sender, 'chat-1', '/workspace');
+      await state.lifecycle.onAgentTurnsFinished(
+        [
+          { pendingReplyId: first.exchangeId, targetConversationId: 'chat-1', sender },
+          { pendingReplyId: second.exchangeId, targetConversationId: 'chat-1', sender },
+        ],
+        { kind: 'completed', finalText: 'one answer for both' },
+      );
+      expect(state.sendLive).toHaveBeenCalledOnce();
+      expect(state.sendLive.mock.calls[0]?.[1]).toMatchObject({ sessionId: sender.sessionId });
+      expect(state.sendLive.mock.calls[0]?.[2]).toContain('settled 2 exchanges');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('still collects without a live delivery when the record collects', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-takeover-collect-'));
+    try {
+      const state = fixture(root, true);
+      state.facade.getAgentLink = vi.fn(
+        () => takeoverLink,
+      ) as unknown as ForgeHostFacade['getAgentLink'];
+      const record = state.pending.create(sender, 'chat-1', '/workspace', true);
+      await recordAcceptedInboundReply(root, record);
+      await state.lifecycle.onAgentTurnFinished(
+        { pendingReplyId: record.exchangeId, targetConversationId: 'chat-1', sender },
+        { kind: 'completed', finalText: 'Collected answer' },
+      );
+      expect(state.sendLive).not.toHaveBeenCalled();
+    } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

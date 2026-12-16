@@ -1,6 +1,7 @@
 import type { AgentSender } from '../agentMesh/links/chatAgentLinks';
 import {
   formatAlsoLinkedNotice,
+  formatTakeoverNotice,
   InboundAgentChatNotOpenError,
   type InboundChatChoice,
 } from '../agentMesh/links/inboundAgentRouting';
@@ -82,9 +83,13 @@ async function resolveInboundAgentRoute(
       (chat) => requireRoom(deps, roomQuestion(messageOptions, chat)),
     );
   } catch (error) {
+    // A routing refusal that already carries its status stays that status; a
+    // chat not open here keeps its 404; any other routing error becomes a 409
+    // with its own message, never a bare 500.
+    if (error instanceof AgentRouteHttpError) throw error;
     if (error instanceof InboundAgentChatNotOpenError)
       throw new AgentRouteHttpError(404, error.message);
-    throw error;
+    throw new AgentRouteHttpError(409, error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -150,6 +155,13 @@ async function admitLinkedSenderMessage(
     deps.showAlsoLinkedNotice?.(
       routed.alsoLinkedFrom.conversationId,
       formatAlsoLinkedNotice(sender.kind, routed.link, routed.title),
+    );
+  // A takeover: the chat held this kind's link for another session, and this
+  // message replaced it. One notice on the target chat, naming the old session.
+  if (routed.replacedLink)
+    deps.showAlsoLinkedNotice?.(
+      routed.conversationId,
+      formatTakeoverNotice(sender.kind, routed.link, routed.replacedLink),
     );
   const workspace = deps.workspaceRoot;
   if (!workspace) throw new AgentRouteHttpError(500, 'workspace is unavailable');

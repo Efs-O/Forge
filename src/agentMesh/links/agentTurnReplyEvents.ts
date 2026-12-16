@@ -19,7 +19,7 @@ import type {
   HostConversations,
 } from '../../sidebar/hostFacadeRoles';
 import type { PendingAgentReply, PendingAgentReplies } from './pendingAgentReplies';
-import { withBackgroundJobPendingNotice } from './pendingAgentReplies';
+import { senderLink, withBackgroundJobPendingNotice } from './pendingAgentReplies';
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
 import { agentDisplayName, type AgentKind } from './chatAgentLinks';
@@ -127,8 +127,13 @@ export async function agentTurnFinished(
   // goes with this reply, and a job finishing during it must find the route.
   const armed = parts.armBackgroundReply(record, end);
   const linked = facade.getAgentLink(record.conversationId, record.sender.kind);
+  // The record's sender gets the answer whatever the chat's current link
+  // names: a takeover moved the link, but the reply still goes back to who
+  // sent the message. When the link matches, keep using it — it may carry a
+  // newer title than the one the record captured at admission.
+  const deliverLink = linked?.sessionId === record.sender.sessionId ? linked : senderLink(record);
   let delivered = false;
-  if (!record.collect && linked?.sessionId === record.sender.sessionId) {
+  if (!record.collect) {
     const payload = missingCompletedAnswer
       ? text
       : `Forge (chat "${chatTitle}") replied:\n\n${text}`;
@@ -136,7 +141,7 @@ export async function agentTurnFinished(
       delivered = await deliverAgentReply(
         parts.runtime,
         record.sender.kind,
-        linked,
+        deliverLink,
         armed ? withBackgroundJobPendingNotice(payload) : payload,
         new AbortController().signal,
       );

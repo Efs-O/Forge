@@ -2,7 +2,6 @@ import type { AgentLink, AgentSender, AgentSenderMetadata, AgentKind } from './c
 import {
   addChatForSession,
   agentDisplayName,
-  chatsForSession,
   findSessionChatIn,
   get,
   link,
@@ -12,7 +11,8 @@ import type { SidebarRuntime, ConversationRuntime } from '../../sidebar/conversa
 import { isUntitled } from '../../chat/conversationTitle';
 
 /** Route inbound messages among chats linked to an agent session.
- * Default targets the last addressed chat; `--to` may use or link an unlinked chat, but refuses conflicts.
+ * Default targets the last addressed chat; `--to` may use, link, or take over a
+ * chat — a link of this kind held by another session is replaced, never refused.
  * `--new` adds a link. Resolve choices against this window's chat list, not the process-wide index alone.
  */
 export interface InboundAgentSelection {
@@ -32,6 +32,12 @@ export interface InboundAgentTarget {
    * its link, so the notice is written on it and `--to` still reaches it.
    */
   alsoLinkedFrom?: { conversationId: string; title: string };
+  /**
+   * The link this message replaced: the chat held a link of this kind for a
+   * different session, and `--to` took it over instead of refusing. Admission
+   * shows the takeover notice on the target with it.
+   */
+  replacedLink?: AgentLink | undefined;
 }
 
 /** The one wording for a requested chat id this window does not hold (say, status, view, stop). */
@@ -82,13 +88,24 @@ function requireChat(chat: ConversationRuntime | undefined, label: string): Conv
   return chat;
 }
 
-function createInboundLink(sender: AgentSender, cwd: string | undefined): AgentLink {
+function createInboundLink(
+  sender: AgentSender,
+  chat: ConversationRuntime,
+  cwd: string | undefined,
+): AgentLink {
   if (!cwd) throw new Error('An open workspace folder is required to link this inbound session.');
   const now = Date.now();
   return {
     ...sender,
     cwd,
-    title: `${agentDisplayName(sender.kind)} session ${sender.sessionId.slice(0, 8)}`,
+    // A titled chat gives the link its name: `who` already prints
+    // `<kind> · <title>` and the chip already shows the kind, so a kind prefix
+    // here would double it. An untitled — or blank — chat keeps the session
+    // naming, because there is no name to use yet.
+    title:
+      !chat.title.trim() || isUntitled(chat.title)
+        ? `${agentDisplayName(sender.kind)} session ${sender.sessionId.slice(0, 8)}`
+        : chat.title,
     linkedAt: now,
     lastUsedAt: now,
     origin: 'first-inbound',
@@ -100,7 +117,7 @@ function linkNewSender(
   chat: ConversationRuntime,
   cwd: string | undefined,
 ): AgentLink {
-  return link(chat, createInboundLink(sender, cwd));
+  return link(chat, createInboundLink(sender, chat, cwd));
 }
 
 function makeTarget(
@@ -108,6 +125,7 @@ function makeTarget(
   sender: AgentSender,
   linked: AgentLink,
   alsoLinkedFrom?: { conversationId: string; title: string },
+  replacedLink?: AgentLink | undefined,
 ): InboundAgentTarget {
   return {
     conversationId: chat.id,
@@ -115,6 +133,7 @@ function makeTarget(
     sender: { kind: sender.kind, sessionId: sender.sessionId, title: linked.title },
     link: linked,
     ...(alsoLinkedFrom ? { alsoLinkedFrom } : {}),
+    ...(replacedLink ? { replacedLink } : {}),
   };
 }
 
@@ -124,7 +143,6 @@ export async function resolveInboundAgentTarget(
 ): Promise<InboundAgentTarget> {
   const { sidebar, sender, selection } = deps;
   const all = conversations(sidebar);
-  const ownedIds = chatsForSession(sender.sessionId);
   // Newest first, but only chats this window actually holds: the index is
   // shared across windows, so the session's current chat may live in another
   // one and this window must still be able to act on its own chat.
@@ -134,8 +152,9 @@ export async function resolveInboundAgentTarget(
   });
   const owner = ownerId ? all.find((chat) => chat.id === ownerId) : undefined;
 
-  if (ownedIds.length > 0 && !owner)
-    throw new Error(`The linked chat "${ownedIds[0]}" for ${sender.kind} is unavailable.`);
+  // A stale index entry — the session's chat lives in another window, or was
+  // dropped — no longer refuses: the message falls through to the `--to` and
+  // active-chat routing below, which link what this window holds.
 
   if (selection.newChat) return routeToNewChat(deps, requireRoom, owner);
   const requestedId = selection.conversationId ?? selection.runningConversationId;
@@ -177,26 +196,32 @@ async function routeToRequestedChat(
   const { sidebar, sender } = deps;
   const selected = byId(sidebar, requestedId);
   if (!selected) throw new InboundAgentChatNotOpenError(requestedId);
-  const existing = get(selected, sender.kind);
-  // The one thing still refused: this chat is somebody else's link of this
-  // kind. Being linked to a different chat of the same session is not a
-  // reason to refuse — that is the whole point of `--to` after `say --new`.
-  if (existing && existing.sessionId !== sender.sessionId)
-    throw new Error(`Chat "${selected.title}" already links a different ${sender.kind} session.`);
-  // Asked after the two refusals above (a chat that does not exist, or is
-  // somebody else's link, is a routing error, not a full server) and before
-  // the restore and the link below, which are the first state this changes.
+  // Nothing is refused here any more. A chat holding this kind's link for a
+  // different session takes it over: `link()` below replaces the link and frees
+  // the old session's index entry, and the old link rides out on the target as
+  // `replacedLink` so admission can show the takeover notice on this chat.
+  // Being linked to a different chat of the same session was never a refusal —
+  // that is the whole point of `--to` after `say --new`.
+  // Asked before the restore and the link below, which are the first state this
+  // changes, so a refusal leaves nothing behind.
   await requireRoom?.({ conversationId: selected.id });
   const chat = sidebar.conversations.some((item) => item.id === selected.id)
     ? selected
     : requireChat(deps.restoreChat(selected.id), `chat "${selected.title}"`);
-  const linked = existing
-    ? touch(chat, sender.kind)
-    : linkNewSender(sender, chat, deps.workspaceRoot);
-  // Both paths changed this chat's link: `touch` makes it the chat the
+  // The link is read AFTER the room check and the restore: another session can
+  // take the chat over, or unlink it, while the room is asked. A read from
+  // before the await would touch another session's link back with no takeover
+  // notice, or throw on a chat unlinked in the meantime.
+  const current = get(chat, sender.kind);
+  const replacedLink = current && current.sessionId !== sender.sessionId ? current : undefined;
+  const linked =
+    current?.sessionId === sender.sessionId
+      ? touch(chat, sender.kind)
+      : linkNewSender(sender, chat, deps.workspaceRoot);
+  // Every path changed this chat's link: `touch` makes it the chat the
   // session addresses next, and a fresh link has to be saved to survive.
   deps.persist();
-  return makeTarget(chat, sender, linked);
+  return makeTarget(chat, sender, linked, undefined, replacedLink);
 }
 
 /** No `--new`, no `--to`, and this session has a chat: the message goes back
@@ -207,22 +232,29 @@ async function routeToOwnersChat(
   owner: ConversationRuntime,
 ): Promise<InboundAgentTarget> {
   const { sidebar, sender } = deps;
+  // `findSessionChatIn` only proved the link matched at entry; the room check
+  // is async and a takeover can move it while that await is in flight. The
+  // link is therefore re-checked AFTER the await, in both branches, and a moved
+  // link falls through to the first-message routing instead of landing this
+  // message in the taken-over chat with a stale link.
   if (sidebar.conversations.some((item) => item.id === owner.id)) {
-    const linked = get(owner, sender.kind);
-    if (!linked || linked.sessionId !== sender.sessionId)
-      throw new Error(`The link for ${sender.kind} session ${sender.sessionId} changed.`);
     // Nothing here changes state, but the message still needs a chat it may
     // run in, so the room is asked before the chat is handed over.
     await requireRoom?.({ conversationId: owner.id });
+    const linked = get(owner, sender.kind);
+    if (!linked || linked.sessionId !== sender.sessionId)
+      return routeToActiveChat(deps, requireRoom);
     return makeTarget(owner, sender, linked);
   }
-  // Restoring an archived chat is a side effect: asked first, so a refusal
-  // leaves the chat archived, the way it says it does.
+  // The link is re-checked after the room check and BEFORE the restore, so a
+  // takeover that moved it never reopens a stray tab the message does not run
+  // in. The restored runtime is the same persisted chat, so one read covers it.
   await requireRoom?.({ conversationId: owner.id });
+  const linked = get(owner, sender.kind);
+  if (!linked || linked.sessionId !== sender.sessionId) return routeToActiveChat(deps, requireRoom);
+  // Restoring an archived chat is a side effect: asked after the checks, so a
+  // refusal leaves the chat archived, the way it says it does.
   const chat = requireChat(deps.restoreChat(owner.id), `chat "${owner.title}"`);
-  const linked = get(chat, sender.kind);
-  if (!linked || linked.sessionId !== sender.sessionId)
-    throw new Error(`The link for ${sender.kind} session ${sender.sessionId} changed.`);
   return makeTarget(chat, sender, linked);
 }
 
@@ -238,9 +270,14 @@ async function routeToActiveChat(
   if (!active) throw new Error('Forge has no active chat for this message.');
   if (!get(active, sender.kind)) {
     await requireRoom?.({ conversationId: active.id });
+    // Re-read after the room check: another session can link the active chat
+    // while it is asked, and that link must ride out as `replacedLink` so the
+    // takeover notice names it instead of being silently overwritten.
+    const current = get(active, sender.kind);
+    const replacedLink = current && current.sessionId !== sender.sessionId ? current : undefined;
     const linked = linkNewSender(sender, active, deps.workspaceRoot);
     deps.persist();
-    return makeTarget(active, sender, linked);
+    return makeTarget(active, sender, linked, undefined, replacedLink);
   }
   // The active chat already links a session of this kind, so this session needs
   // a chat of its own: asked before it is created, as `--new` is.
@@ -255,4 +292,14 @@ export function formatAlsoLinkedNotice(kind: AgentKind, link: AgentLink, newTitl
   // A chat opened for this message is still untitled here: its first prompt names it later.
   const destination = isUntitled(newTitle) ? 'a new chat' : `chat "${newTitle}"`;
   return `${agentDisplayName(kind)} session "${link.title}" started ${destination} as well; this chat keeps its link and stays reachable with --to.`;
+}
+
+/** The notice shown on a chat another session of the same kind took over: the
+ *  new link's title, and the old session's id it replaced. */
+export function formatTakeoverNotice(
+  kind: AgentKind,
+  newLink: AgentLink,
+  replacedLink: AgentLink,
+): string {
+  return `${agentDisplayName(kind)} session "${newLink.title}" now talks with this chat; it replaced session ${replacedLink.sessionId.slice(0, 8)}.`;
 }

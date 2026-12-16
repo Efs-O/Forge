@@ -11,7 +11,7 @@ import { agentDisplayName } from './chatAgentLinks';
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
 import type { ReplyCohort } from './replyCohorts';
-import { withBackgroundJobPendingNotice } from './pendingAgentReplies';
+import { senderLink, withBackgroundJobPendingNotice } from './pendingAgentReplies';
 import { errorMessage } from '../../util/describeError';
 import { getLogger } from '../../util/logger';
 
@@ -49,7 +49,11 @@ export async function deliverCohortGroup(
   const sender = cohort.members[0].pending.sender;
   if (cohort.members.some((member) => member.pending.collect)) return false;
   const linked = facade.getAgentLink(cohort.conversationId, sender.kind);
-  if (linked?.sessionId !== sender.sessionId) return false;
+  // The record's sender gets the group whatever the chat's current link names
+  // (a takeover moved it); when the link matches, keep using it — it may carry
+  // a newer title than the records captured at admission.
+  const deliverLink =
+    linked?.sessionId === sender.sessionId ? linked : senderLink(cohort.members[0].pending);
   const settled = groupedSettlementText(
     cohort.chatTitle,
     cohort.members.map((member) => member.exchangeId),
@@ -62,7 +66,7 @@ export async function deliverCohortGroup(
       await deliverAgentReply(
         parts.runtime,
         sender.kind,
-        linked,
+        deliverLink,
         message,
         new AbortController().signal,
       )

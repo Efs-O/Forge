@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { parseJsonValue } from '../../util/jsonInput';
-import type { AgentSenderMetadata } from './chatAgentLinks';
+import type { AgentSenderMetadata, AgentLink } from './chatAgentLinks';
 import { agentSenderMetadataSchema } from './chatAgentLinks';
 import { errorCode } from '../../util/errorCode';
 
@@ -117,6 +117,34 @@ export const pendingSchema = z
   .strict();
 
 export type PendingAgentReply = z.infer<typeof pendingSchema>;
+
+/**
+ * The link a delivery owes the record's sender when the chat's current link
+ * names a different session — a takeover. Built only from what the record
+ * holds: the sender's identity and title at admission, and the workspace
+ * folder as cwd (inbound links use the workspace folder as cwd too, see
+ * `inboundAgentRouting.createInboundLink`). `linkedAt` and `lastUsedAt` both
+ * take the record's `createdAt`, the only timestamp the record carries, and
+ * fall back to now when it is absent; `origin` is `first-inbound`, because the
+ * record was created by an inbound message. This link is never persisted — the
+ * timestamps only describe the pairing, not the chat's index.
+ */
+export function senderLink(record: {
+  sender: AgentSenderMetadata;
+  workspace: string;
+  createdAt?: number | undefined;
+}): AgentLink {
+  const at = record.createdAt ?? Date.now();
+  return {
+    kind: record.sender.kind,
+    sessionId: record.sender.sessionId,
+    cwd: record.workspace,
+    title: record.sender.title,
+    linkedAt: at,
+    lastUsedAt: at,
+    origin: 'first-inbound',
+  };
+}
 
 export class PendingAgentReplies {
   private readonly directory: string;

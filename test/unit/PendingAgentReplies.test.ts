@@ -7,6 +7,7 @@ import {
   PENDING_AGENT_REPLY_TTL_MS,
   pendingSchema,
   recoveryReplyRouteSchema,
+  senderLink,
 } from '../../src/agentMesh/links/pendingAgentReplies';
 
 const sender = {
@@ -89,5 +90,24 @@ describe('pending inbound agent replies', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('senderLink', () => {
+  it('builds the delivery link from the record sender and its workspace', () => {
+    const record = {
+      sender,
+      workspace: '/workspace',
+      createdAt: 100,
+    };
+    expect(senderLink(record)).toEqual({
+      kind: 'claude',
+      sessionId: sender.sessionId,
+      cwd: '/workspace',
+      title: sender.title,
+      linkedAt: 100,
+      lastUsedAt: 100,
+      origin: 'first-inbound',
+    });
   });
 });

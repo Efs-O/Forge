@@ -270,8 +270,10 @@ export function forgetConversation(conversationId: string): void {
 
 /**
  * Closing an empty chat drops it rather than archiving it, so no restart will
- * rebuild its links. Left in the index, the linked session's every message
- * failed with "linked chat … is unavailable", `--new` and `--to` included.
+ * rebuild its links. Left in the index, the linked session's messages no longer
+ * throw "linked chat … is unavailable": the stale entry simply finds no chat in
+ * the window, and every message falls through to the `--to` / active-chat
+ * routing instead of reaching this one.
  */
 export function forgetIfDropped(
   conversationId: string,

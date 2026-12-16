@@ -362,7 +362,7 @@ describe('batch settlement of claimed inbound replies', () => {
     expect(state.pending.list()).toEqual([]);
   });
 
-  it('never merges another sender session, and retains the group its link does not name', async () => {
+  it('never merges another sender session, and delivers each group to its own sender', async () => {
     const root = tempRoot('sender-isolation');
     const state = fixture(root, { sessionsForChat: { [CHAT]: sender.sessionId } });
     const mine = await accept(root, state.pending, 2);
@@ -370,15 +370,31 @@ describe('batch settlement of claimed inbound replies', () => {
 
     await state.lifecycle.onAgentTurnsFinished(turnsFor([...mine, ...theirs]), completed);
 
-    // Two groups, two dispositions: one delivered to the session this window can
-    // reach, the other kept, because sending it to the wrong session would lie.
-    expect(state.sendLive).toHaveBeenCalledTimes(1);
-    const payload = String(state.sendLive.mock.calls[0]?.[2]);
-    expect(payload).toContain('settled 2 exchanges (completed)');
-    for (const record of mine) expect(payload).toContain(record.exchangeId);
-    for (const record of theirs) expect(payload).not.toContain(record.exchangeId);
+    // Two groups, two sends. The chat's link names one session, but plan A6
+    // delivers each group to the sender its records name — through a link built
+    // from the record — so the group whose session the link does not name is no
+    // longer retained; only merging the two groups into one send would lie.
+    expect(state.sendLive).toHaveBeenCalledTimes(2);
+    const byLink = state.sendLive.mock.calls.find(
+      (call) => call[1]?.sessionId === sender.sessionId,
+    );
+    const byRecord = state.sendLive.mock.calls.find(
+      (call) => call[1]?.sessionId === otherSender.sessionId,
+    );
+    expect(byLink).toBeDefined();
+    expect(byRecord).toBeDefined();
+    for (const record of mine) expect(String(byLink?.[2])).toContain(record.exchangeId);
+    for (const record of theirs) expect(String(byLink?.[2])).not.toContain(record.exchangeId);
+    for (const record of theirs) expect(String(byRecord?.[2])).toContain(record.exchangeId);
+    // The link the second group went through is built from its own record: the
+    // workspace as cwd and the sender's admission title, not the chat's link.
+    expect(byRecord?.[1]).toMatchObject({
+      cwd: WORKSPACE,
+      title: otherSender.title,
+      origin: 'first-inbound',
+    });
     for (const record of theirs)
-      expect(eventsFor(root, record.exchangeId).at(-1)?.detail).toContain(
+      expect(eventsFor(root, record.exchangeId).at(-1)?.detail).not.toContain(
         'retained for read-verdict',
       );
     for (const record of [...mine, ...theirs])

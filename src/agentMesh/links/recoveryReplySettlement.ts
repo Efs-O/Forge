@@ -18,7 +18,7 @@ import type {
   HostConversations,
 } from '../../sidebar/hostFacadeRoles';
 import type { PendingAgentReplies, RecoveryReplyRoute } from './pendingAgentReplies';
-import { recoveryReplyVerdict } from './pendingAgentReplies';
+import { recoveryReplyVerdict, senderLink } from './pendingAgentReplies';
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
 import { agentDisplayName } from './chatAgentLinks';
@@ -96,13 +96,16 @@ async function settleRecoveryAnswer(
   let recorded = false;
   try {
     const linked = facade.getAgentLink(conversationId, route.sender.kind);
+    // The route's sender gets the answer whatever the chat's current link
+    // names (a takeover moved it); when the link matches, keep using it — it
+    // may carry a newer title than the route captured.
+    const deliverLink = linked?.sessionId === route.sender.sessionId ? linked : senderLink(route);
     const delivered =
       !route.collect &&
-      linked?.sessionId === route.sender.sessionId &&
       (await deliverAgentReply(
         parts.runtime,
         route.sender.kind,
-        linked,
+        deliverLink,
         end.kind === 'completed' && !finalText
           ? text
           : `Forge (chat "${chatTitle}") replied:\n\n${text}`,
