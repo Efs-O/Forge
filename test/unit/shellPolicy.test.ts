@@ -211,6 +211,18 @@ const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refu
   ['git --no-advice push --force', 'bash', 'dangerous'],
   ['git stash drop', 'bash', 'dangerous'],
   ['git stash clear', 'bash', 'dangerous'],
+  // A stash that takes the working tree off disk is a card in every spelling that
+  // moves work into the stash (docs/plans/2026-12-17-git-stash-guard.md); the rule,
+  // and which spellings it does NOT match, are pinned in DenyList.test.ts.
+  ['git stash', 'bash', 'dangerous'],
+  ['git stash push', 'bash', 'dangerous'],
+  ['git stash push -m x -- a.ts', 'bash', 'dangerous'],
+  ['git stash save wip', 'bash', 'dangerous'],
+  ['git stash -u', 'bash', 'dangerous'],
+  ['git stash --keep-index', 'bash', 'dangerous'],
+  ['a && git stash', 'bash', 'dangerous'],
+  ['git stash', 'pwsh', 'dangerous'],
+  ['git stash push', 'pwsh', 'dangerous'],
   // The stash rule must check the subcommand: a path named `drop` is not a stash.
   ['git show drop', 'bash', 'read_only'],
   ['git add drop', 'bash', 'normal'],

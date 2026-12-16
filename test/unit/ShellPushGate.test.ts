@@ -55,6 +55,7 @@ import type { ConversationRuntime } from '../../src/sidebar/conversation/session
  */
 
 const PUSH_RULE = 'git push sends commits to the remote';
+const STASH_RULE = 'git stash takes uncommitted work off disk';
 const shellTool = makeShellTool({ bashPath: TEST_BASH ?? '/bin/bash' });
 
 /** The three spellings §1A names, plus the plain one. */
@@ -361,6 +362,107 @@ describe('a Clanker chat with a configured card timeout gets the push card', () 
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+/**
+ * `docs/plans/2026-12-17-git-stash-guard.md`: a stash that takes the working tree off
+ * disk is refused in a Clanker chat at ANY card timeout, because its alternative is an
+ * action the chat takes itself — a card there would only stall the lane's turn, and a
+ * card that times out ends it. The push beside it keeps the old behaviour: its answer
+ * is a click, so with a timeout configured the call reaches the owner's card, and with
+ * none it refuses with the wording pinned word for word below.
+ */
+describe('a take-off-disk git stash refuses in a Clanker chat at any timeout', () => {
+  function optionsFor(metadata: ToolApprovalMetadata) {
+    return approvalCallOptions(
+      metadata,
+      decideUntrustedExit(cleanChatInput(metadata)),
+      undefined,
+      (metadata.reachesOut ?? 'none') as 'none' | 'network',
+    );
+  }
+
+  async function call(command: string, chat: string | undefined, timeoutMinutes?: number) {
+    const { service, cards, autoGates } = harness(configWithPolicyRules(), chat, timeoutMinutes);
+    const metadata = await metadataFor(command);
+    const outcome = await service
+      .request(
+        'shell',
+        metadata.detail ?? '',
+        true,
+        chat ?? 'chat-owner',
+        undefined,
+        optionsFor(metadata),
+      )
+      .then(() => 'approved' as const)
+      .catch((err: Error) => err);
+    return { metadata, outcome, cards: cards(), autoGates };
+  }
+
+  it.each([
+    'git stash',
+    'git stash push',
+    'git stash push -m x -- a.ts',
+    'git stash -u',
+    'a && git stash',
+  ])('%s: refused on the spot with a configured timeout, no card', async (command) => {
+    const {
+      metadata,
+      outcome,
+      cards: shown,
+      autoGates,
+    } = await call(command, 'chat-clanker-stash', 5);
+    expect(metadata.gateKind).toBe('denyList');
+    expect(metadata.denyRule).toBe(STASH_RULE);
+    expect(metadata.clankerRefuse).toBe(true);
+    expect(metadata.clankerRefuseAlways).toBe(true);
+    expect(outcome).toBeInstanceOf(Error);
+    const refusal = outcome as Error;
+    expect(refusal.name).toBe('ClankerDenyListRefusal');
+    expect(refusal.message).toContain(STASH_RULE);
+    // The alternative travels verbatim, and the message claims nothing about a
+    // timeout or about who is at the card.
+    expect(refusal.message).toContain('git commit -m <msg> -- <your files>');
+    expect(refusal.message).not.toContain('No card timeout is configured');
+    expect(refusal.message).not.toContain('nobody at its card');
+    expect(shown).toHaveLength(0);
+    expect(autoGates).toEqual([]);
+  });
+
+  it('with Clanker off the same command raises the ordinary deny-list card', async () => {
+    const { service, cards } = harness(configWithPolicyRules(), undefined, 5);
+    const metadata = await metadataFor('git stash push');
+    expect(metadata.clankerRefuseAlways).toBe(true);
+    const pending = service.request(
+      'shell',
+      metadata.detail ?? '',
+      true,
+      'chat-owner',
+      undefined,
+      optionsFor(metadata),
+    );
+    const card = cards()[0];
+    if (card?.type !== 'confirmRequest') throw new Error('the stash raised no card');
+    expect(card.isDangerous).toBe(true);
+    expect(card.detail).toContain(`Matched rule: ${STASH_RULE}`);
+    service.resolve(card.id, 'approve', 'webview');
+    await expect(pending).resolves.toBe('approved');
+  });
+
+  it('keeps the push no-timeout refusal word for word', async () => {
+    const { outcome } = await call('git push', 'chat-clanker-push');
+    expect(outcome).toBeInstanceOf(Error);
+    expect((outcome as Error).message).toBe(
+      'Clanker: "shell" was not run: git push sends commits to the remote. Use this ' +
+        'instead: Ask the owner in your final reply and let them push; a lane or a Clanker ' +
+        'chat never pushes for itself, its supervisor pushes. To show what would go: git log ' +
+        '--oneline @{u}..HEAD. No approval card was raised: a Clanker chat has nobody at its ' +
+        'card. No card timeout is configured, so a card would wait forever: set ' +
+        '`permissions.approval_timeout_minutes` (10 on new installs) to raise an owner card ' +
+        'for this call instead. Report this step as not done in your final reply rather than ' +
+        'retrying it.',
+    );
   });
 });
 

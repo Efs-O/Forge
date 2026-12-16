@@ -55,6 +55,17 @@ export interface ShellTokenRule {
    *  a push that never happened.
    */
   clankerRefuse?: boolean;
+  /** With `clankerRefuse`, this rule refuses on the spot in a Clanker chat
+   *  WHATEVER `permissions.approval_timeout_minutes` is: no card is raised at any
+   *  timeout. `clankerRefuse` alone stands down once a timeout is configured,
+   *  because a push's answer is a person's click and the owner can give it. This
+   *  flag is for the stops whose alternative is an action the chat itself takes
+   *  next (`git stash` taking the tree off disk: commit your own files instead), so
+   *  a card here would only stall the lane's turn — and a card that times out ends
+   *  it. Set it only beside `clankerRefuse`; an attended chat with Clanker off still
+   *  gets the ordinary deny-list card either way.
+   */
+  clankerRefuseAlways?: boolean;
   /** Approval-key category for a rule; explicit metadata prevents wording changes
    *  from silently changing which actions an approval covers. The targets behind an
    *  `rdelete:` key are read out of the command in `shellRdeleteKey.ts`, and the
@@ -71,28 +82,25 @@ export interface ShellTokenRule {
 
 const lower = (tokens: readonly string[]) => tokens.map((token) => token.toLowerCase());
 
-function isRecursiveForceDelete(tokens: readonly string[]): boolean {
-  return (
-    !isGitRmCachedOnly(tokens) &&
-    commandIndexes(tokens, ['rm']).some((index) => {
-      const switches = commandFlags(tokens.slice(index + 1)).map((token) => token.toLowerCase());
-      const recursive = switches.some((flag) => flag === '--recursive' || /^-[^-]*r/u.test(flag));
-      const force = switches.some((flag) => flag === '--force' || /^-[^-]*f/u.test(flag));
-      return recursive && force;
-    })
+/** The switch tokens of every `rm` in the line, folded to lower case, with the
+ *  `--cached` exclusion both recursive-delete rules share. One reader, so the two
+ *  rules cannot drift apart about which command their switches came from. */
+function rmSwitchSets(tokens: readonly string[]): string[][] {
+  if (isGitRmCachedOnly(tokens)) return [];
+  return commandIndexes(tokens, ['rm']).map((index) =>
+    commandFlags(tokens.slice(index + 1)).map((token) => token.toLowerCase()),
   );
+}
+const isRecursiveSwitch = (flag: string) => flag === '--recursive' || /^-[^-]*r/u.test(flag);
+const isForceSwitch = (flag: string) => flag === '--force' || /^-[^-]*f/u.test(flag);
+
+/** Recursive and force on the SAME `rm`: `-r` alone leaves the tree, `-rf` takes it. */
+function isRecursiveForceDelete(tokens: readonly string[]): boolean {
+  return rmSwitchSets(tokens).some((f) => f.some(isRecursiveSwitch) && f.some(isForceSwitch));
 }
 
 function isRecursiveDelete(tokens: readonly string[]): boolean {
-  return (
-    !isGitRmCachedOnly(tokens) &&
-    commandIndexes(tokens, ['rm']).some((index) =>
-      commandFlags(tokens.slice(index + 1)).some((flag) => {
-        const value = flag.toLowerCase();
-        return value === '--recursive' || /^-[^-]*r/u.test(value);
-      }),
-    )
-  );
+  return rmSwitchSets(tokens).some((f) => f.some(isRecursiveSwitch));
 }
 
 /** `git rebase` with nothing but one of these options finishes or backs out of a
@@ -223,6 +231,10 @@ function isBulkGitAdd(tokens: readonly string[]): boolean {
   });
 }
 
+/** The long `git commit` options that swallow the token after them, so their value is
+ *  text and not a flag. */
+const COMMIT_VALUE_FLAGS = new Set(['-m', '--message', '-f', '--file', '-c', '--config']);
+
 /** `git commit -a`, `--all`, or a short cluster carrying `a`: the same sweep as
  *  `git add -A`, done inside the commit, so every tracked modification another
  *  agent left behind rides along. `--amend` is not it, so long flags are matched
@@ -236,14 +248,7 @@ function isCommitAllTheTree(tokens: readonly string[]): boolean {
     for (let position = 0; position < args.length; position++) {
       const token = args[position] ?? '';
       const folded = token.toLowerCase();
-      if (
-        folded === '-m' ||
-        folded === '--message' ||
-        folded === '-f' ||
-        folded === '--file' ||
-        folded === '-c' ||
-        folded === '--config'
-      ) {
+      if (COMMIT_VALUE_FLAGS.has(folded)) {
         // Its value is the next token: text, not a flag.
         position += 1;
         continue;
@@ -294,7 +299,7 @@ function isDestructiveGitClean(tokens: readonly string[]): boolean {
 function isHistoryRewritingRebase(tokens: readonly string[]): boolean {
   return (
     commandIndexes(tokens, ['git']).some(
-      (index) => lower([tokens[index + 1] ?? ''])[0] === 'rebase',
+      (index) => tokens[index + 1]?.toLowerCase() === 'rebase',
     ) && !isRebaseFinishing(tokens)
   );
 }
@@ -369,6 +374,31 @@ const dangerousClankerMayAnswer = (
   alternative,
   match,
 });
+
+/**
+ * `git stash` in the spellings that MOVE uncommitted work into the stash and take
+ * it off the working tree: the bare form, the same form with options
+ * (`-u`, `-m x`, `--keep-index`, `-p`, `-- <path>`), and `push`/`save`. In a shared
+ * folder this is the move that reverts another chat's file under it, which is why
+ * the rule refuses every one of them: a lane has no good reason to stash here, and
+ * committing its own files is the sanctioned way to set work aside.
+ *
+ * `list`, `show`, `pop`, `apply`, `branch`, `create` and `store` write nothing off
+ * disk (`drop`/`clear` keep their own rule), and `-h`/`--help`/`--version` print.
+ * Whole tokens, read through `commandIndexes` over the statement tokens the shell
+ * classifier already splits, so `git stash` inside a quoted argument or a path named
+ * `stash` is not matched; nested forms are covered the same way `git stash drop/clear`
+ * is.
+ */
+function isStashTakingWorkOffDisk(tokens: readonly string[]): boolean {
+  return commandIndexes(tokens, ['git']).some((index) => {
+    const [subcommand, action] = lower(tokens.slice(index + 1, index + 3));
+    if (subcommand !== 'stash') return false;
+    if (action === undefined) return true;
+    if (action === '-h' || /^--(?:help|version)$/u.test(action)) return false;
+    return action.startsWith('-') || action === 'push' || action === 'save';
+  });
+}
 
 /** Destructive deletes, and the git commands that rewrite or discard history. */
 function destructiveHistoryRules(): ShellTokenRule[] {
@@ -477,6 +507,14 @@ function destructiveHistoryRules(): ShellTokenRule[] {
           return deleteFlag && forceFlag;
         }),
     ),
+  ];
+}
+
+/** The stash and history-metadata rules, split out of `destructiveHistoryRules`
+ *  (which sits at the 100-line function cap) and concatenated right after it, so the
+ *  classifier's first-match order is the one it always was. */
+function gitStashAndMetadataRules(): ShellTokenRule[] {
+  return [
     dangerous('git stash drop/clear', 'Inspect the stash before removing it.', (t) =>
       commandIndexes(t, ['git']).some((i) => {
         const [subcommand, action] = lower(t.slice(i + 1, i + 3));
@@ -665,20 +703,55 @@ function catastrophicDeleteRules(): ShellTokenRule[] {
 }
 
 /**
+ * The take-off-disk stash rule, appended last so it is the family a reader finds
+ * after every rule it can sit beside.
+ *
+ * KNOWN LIMITATION, and it stays: the classifier reads one statement at a time
+ * (`scanStatements` in `shellPolicyVerdict.ts`). A refusal in any statement still wins,
+ * but among `dangerous` rules a compound line reports the rule of its FIRST matching
+ * statement, whatever order the families sit in. `git stash && rm -rf build` therefore
+ * reports the stash rule and carries no approval key, so a stored `rdelete:` rule for
+ * the delete does not answer it. That is the safer answer: the line always gets a card,
+ * and in a Clanker chat it is refused — which is what any line that stashes in a shared
+ * folder should get, since a stored answer for the other half would otherwise run the
+ * stash half with no card and no refusal.
+ *
+ * The rule that stalled a lane on 2026-12-16: a stash push over another chat's file
+ * raised no card at all, reverted it, and the pop conflicted. The answer is an action
+ * the chat takes itself (commit its own files), so a Clanker chat refuses on the spot
+ * whatever the card timeout is — a card there would only stall the turn, and a card
+ * that times out ends it.
+ */
+const gitStashTakeOffDiskRules: ShellTokenRule[] = [
+  {
+    ...dangerous(
+      'git stash takes uncommitted work off disk',
+      "If a check is red on a file you did not change, it is another chat's work: name it in your report and leave it. To set your own work aside, commit it (git commit -m <msg> -- <your files>).",
+      isStashTakingWorkOffDisk,
+    ),
+    clankerRefuse: true,
+    clankerRefuseAlways: true,
+  },
+];
+
+/**
  * The built-in deny list. The families above are separate so a reader can find a
  * rule by what it guards, but the order is the classifier's answer:
  * `shellPolicy.ts` takes the FIRST rule whose `match` answers, so the families
  * concatenate in the order the single list was written in, and no family may be
  * reordered or moved past another. The catastrophic deletes lead because they are
- * refusals, not cards. Every rule then gets the git-token normalisation the single
- * list always gave it.
+ * refusals, not cards. The take-off-disk stash rule follows them; its position decides
+ * nothing about a compound line, which the note on that family records. Every rule then
+ * gets the git-token normalisation the single list always gave it.
  */
 export function getBuiltinDenyList(): ShellTokenRule[] {
   return [
     ...catastrophicDeleteRules(),
     ...destructiveHistoryRules(),
+    ...gitStashAndMetadataRules(),
     ...sqlAndWindowsRules(),
     ...outrightRefusals(),
+    ...gitStashTakeOffDiskRules,
   ].map((rule) => ({
     ...rule,
     match: (tokens: readonly string[]) => rule.match(gitCommandTokens(tokens)),

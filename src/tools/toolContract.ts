@@ -85,6 +85,11 @@ export interface ToolApprovalMetadata {
    *  where the rule is written. Distinct from `clankerRedirect`, whose refusal
    *  promises the target was snapshotted and Undo can bring it back. */
   clankerRefuse?: boolean;
+  /** True when the rule that stopped this call refuses in a Clanker chat WHATEVER
+   *  `permissions.approval_timeout_minutes` is: no card is raised at any timeout,
+   *  because its alternative is an action the chat takes itself. From
+   *  `ShellTokenRule.clankerRefuseAlways`, set only beside `clankerRefuse`. */
+  clankerRefuseAlways?: boolean;
   /** What made this card exist, in one line, from the gate that knows it: a
    *  matched secret pattern, a new host, a payload size. It is the reason the
    *  gate was raised, and it travels with the refusal so the agent can act on

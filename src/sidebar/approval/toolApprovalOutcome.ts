@@ -170,9 +170,14 @@ export class ClankerDenyListRedirect extends ToolApprovalRefusal {
 /** A deny-list rule whose alternative only a person can carry out (`clankerRefuse`)
  *  refuses at once in a Clanker chat: `git push` is the owner's or the supervising
  *  chat's action, so the lane's next move is to report, not to wait on a card nobody
- *  in a lane answers. It refuses only when no card timeout is configured: with
+ *  in a lane answers. How long that refusal holds depends on the rule's own marker:
+ *  `clankerRefuse` alone refuses only when no card timeout is configured — with
  *  `permissions.approval_timeout_minutes` set the call reaches the owner's card
- *  instead (`approvalAutoAnswer.ts` decides which of the two happens).
+ *  instead (`approvalAutoAnswer.ts` decides which of the two happens) — while a rule
+ *  marked `clankerRefuseAlways` (`stop.clankerAlways`) refuses at ANY card timeout,
+ *  because its alternative is an action the chat takes itself, so a card there would
+ *  only stall the turn; that wording claims nothing about a timeout and nothing about
+ *  who is at the card.
  *  Not `ClankerDenyListRedirect`: that one promises the target was
  *  snapshotted and Undo can bring it back, which is nothing a push that never ran
  *  can honour. */
@@ -184,16 +189,28 @@ export class ClankerDenyListRefusal extends ToolApprovalRefusal {
       rule: string;
       /** What to do instead, from that same rule. */
       alternative?: string;
+      /** The rule refuses in a Clanker chat whatever the card timeout is: the
+       *  alternative is the chat's own next action, not a person's click, so no card
+       *  is raised at any timeout. Set from `ToolApprovalCallOptions.clankerRefuseAlways`. */
+      clankerAlways?: boolean;
     },
   ) {
     super(
       [
         `Clanker: "${toolName}" was not run: ${asSentence(stop.rule)}`,
         stop.alternative ? `Use this instead: ${asSentence(stop.alternative)}` : '',
-        'No approval card was raised: a Clanker chat has nobody at its card.',
-        'No card timeout is configured, so a card would wait forever: set ' +
-          '`permissions.approval_timeout_minutes` (10 on new installs) to raise an owner card ' +
-          'for this call instead.',
+        ...(stop.clankerAlways === true
+          ? [
+              'No approval card was raised: this rule answers itself in a Clanker chat ' +
+                'whatever the card timeout is, because its alternative is an action this ' +
+                'chat can carry out on its own.',
+            ]
+          : [
+              'No approval card was raised: a Clanker chat has nobody at its card.',
+              'No card timeout is configured, so a card would wait forever: set ' +
+                '`permissions.approval_timeout_minutes` (10 on new installs) to raise an owner card ' +
+                'for this call instead.',
+            ]),
         'Report this step as not done in your final reply rather than retrying it.',
       ]
         .filter((part) => part !== '')
@@ -228,6 +245,10 @@ export interface ToolApprovalCallOptions {
   /** The stopping rule's own answer for a Clanker chat when its alternative is a
    *  person's action: refuse and name it, no card. From `ShellTokenRule.clankerRefuse`. */
   clankerRefuse?: boolean;
+  /** The stopping rule's own answer for a Clanker chat whatever the card timeout is:
+   *  refuse and name it, no card at any timeout. From
+   *  `ShellTokenRule.clankerRefuseAlways`, set only beside `clankerRefuse`. */
+  clankerRefuseAlways?: boolean;
   /** The card's "Allow for this chat" offer: the keys this call needs that the
    *  owner could allow, and what they say in plain words. Written by
    *  `chatApprovalRules.ts` when nothing had already answered the call, and read

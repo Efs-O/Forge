@@ -14,6 +14,7 @@ import { classifyShellCommand, type ShellClass } from '../../src/tools/shellPoli
 const BULK_ADD = 'git add -A/--all/. or git commit -a stages the whole tree';
 const PLAIN_PUSH = 'git push sends commits to the remote';
 const FORCE_PUSH = 'destructive git push';
+const STASH = 'git stash takes uncommitted work off disk';
 
 /** The classification a command earned, and the rule that earned it. */
 function matched(command: string, shell: 'bash' | 'pwsh' = 'bash'): [ShellClass, string] {
@@ -159,7 +160,21 @@ describe('a plain git push is a deny-list card, and force keeps its own rule', (
     const refusing = getBuiltinDenyList()
       .filter((rule) => rule.clankerRefuse === true)
       .map((rule) => rule.description);
-    expect(refusing).toEqual([PLAIN_PUSH]);
+    // The push refuses only with no card timeout; the stash refuses at any timeout
+    // (`clankerRefuseAlways`), because its alternative is the chat's own next move.
+    expect(refusing.sort()).toEqual([PLAIN_PUSH, STASH].sort());
+  });
+
+  it('marks the always-refuse flag on the stash rule only', () => {
+    const always = getBuiltinDenyList()
+      .filter((rule) => rule.clankerRefuseAlways === true)
+      .map((rule) => rule.description);
+    expect(always).toEqual([STASH]);
+    const rule = getBuiltinDenyList().find((candidate) => candidate.description === STASH);
+    expect(rule?.class).toBe('dangerous');
+    expect(rule?.gateKind).toBe('denyList');
+    expect(rule?.clankerRedirect).toBeUndefined();
+    expect(rule?.alternative).toContain('git commit -m <msg>');
   });
 
   it('keys the plain push rule `gitpush`, and no other push rule', () => {
@@ -218,6 +233,115 @@ describe('a plain git push is a deny-list card, and force keeps its own rule', (
         'gitpush:branch:origin/main',
       );
     }
+  });
+});
+
+/**
+ * `docs/plans/2026-12-17-git-stash-guard.md`: a stash that takes the working tree off
+ * disk is a deny-list card, in every spelling that moves work into the stash, and a
+ * lane never has a good reason to run one in a shared folder. `drop`/`clear` keep
+ * their own rule, and the read-back forms (`list`, `show`, `pop`, `apply`, `branch`)
+ * write nothing off disk.
+ */
+describe('git stash taking work off disk is dangerous', () => {
+  it.each([
+    'git stash',
+    'git stash push',
+    'git stash push -m x -- a.ts',
+    'git stash save wip',
+    'git stash -u',
+    'git stash -m x',
+    'git stash --keep-index',
+    'git stash -p',
+    'git stash -- src/a.ts',
+    'sudo git stash',
+    // Compound and nested: the same move inside another statement or a shell.
+    'a && git stash',
+    'git status && git stash',
+    'bash -c "git stash"',
+  ])('%s → dangerous, matched by the stash rule', (command) => {
+    const [classification, description] = matched(command);
+    expect(classification, command).toBe('dangerous');
+    expect(description, command).toBe(STASH);
+  });
+
+  it.each([
+    'git stash list',
+    'git stash show -p',
+    'git stash pop',
+    'git stash apply',
+    'git stash branch b',
+    'git stash create',
+    'git stash store -m x abc123',
+    // Help and version print, and remove nothing.
+    'git stash -h',
+    'git stash --help',
+    'git stash --version',
+    // `git stash` inside an argument or a path named `stash` is not the subcommand.
+    'echo "git stash"',
+    'cat stash',
+    'git add stash',
+  ])('%s is not a take-off-disk stash', (command) => {
+    const [, description] = matched(command);
+    expect(description, command).not.toBe(STASH);
+  });
+
+  it.each(['git stash drop', 'git stash clear'])(
+    '%s keeps its own rule, not the take-off-disk one',
+    (command) => {
+      const [classification, description] = matched(command);
+      expect(classification, command).toBe('dangerous');
+      expect(description, command).toBe('git stash drop/clear');
+    },
+  );
+
+  // The stash half must never be answered by a stored rule for the other half: the
+  // classifier reports its FIRST matching statement, so a compound line that stashes is
+  // still `dangerous` and still refused in a Clanker chat. Pinned as a limitation, not
+  // a target — see the note on `gitStashTakeOffDiskRules` in DenyList.ts.
+  it.each([
+    'git stash && rm -rf build',
+    'git stash && psql -c "DROP TABLE users"',
+    'git stash && git reset --hard HEAD~1',
+    'git stash && git filter-branch --x',
+    'git stash && git stash drop',
+  ])('%s reports the stash rule', (command) => {
+    const [classification, description] = matched(command);
+    expect(classification, command).toBe('dangerous');
+    expect(description, command).toBe(STASH);
+  });
+
+  it('still reports the stash rule when no other rule matches the line', () => {
+    const [classification, description] = matched('git stash && echo x');
+    expect(classification).toBe('dangerous');
+    expect(description).toBe(STASH);
+  });
+});
+
+/**
+ * The `--cached` exclusion (`isGitRmCachedOnly` in `shellCommandTokens.ts`) keeps a
+ * staged removal off both recursive-delete rules: the path stays on disk, so there is
+ * nothing for `delete_file` to save. Pinned here at the rule level; the full verdict for
+ * these lines is `normal`.
+ */
+describe('git rm --cached is not a recursive delete', () => {
+  it.each(['git rm --cached -r x', 'git rm -r --cached x', 'git rm -rf --cached x'])(
+    '%s unstages the path and leaves it on disk',
+    (command) => {
+      const [classification, description] = matched(command);
+      expect(classification, command).toBe('normal');
+      expect(description, command).not.toBe('recursive force delete');
+      expect(description, command).not.toBe('recursive rm delete');
+      expect(description, command).not.toBe('recursive Remove-Item');
+    },
+  );
+
+  it('git rm -r x is still a recursive delete', () => {
+    const [classification, description] = matched('git rm -r x');
+    expect(classification).toBe('dangerous');
+    // `git rm` reaches the PowerShell-alias rule first (`rm` is one of its names), and
+    // `isGitRmCachedOnly` is what keeps the --cached forms out of all three rules.
+    expect(description).toBe('recursive Remove-Item');
   });
 });
 

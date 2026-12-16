@@ -33,6 +33,17 @@ function applyChatRuleOptions(
   }
 }
 
+/** The stopping rule's own answer for a Clanker chat, carried as it was written:
+ *  which of the three stops it is, decided where the rule is written. */
+function applyClankerStopOptions(
+  options: ToolApprovalCallOptions,
+  metadata: ToolApprovalMetadata | undefined,
+): void {
+  if (metadata?.clankerRedirect === true) options.clankerRedirect = true;
+  if (metadata?.clankerRefuse === true) options.clankerRefuse = true;
+  if (metadata?.clankerRefuseAlways === true) options.clankerRefuseAlways = true;
+}
+
 /** Build options for one gated call; omit fields the caller left undefined.
  * An undefined offer means no key is available, no owner is present, or a rule answered already.
  */
@@ -50,8 +61,7 @@ export function approvalCallOptions(
   const alternative = metadata?.declineHint ?? exitVerdict.alternative;
   if (alternative !== undefined) options.alternative = alternative;
   if (metadata?.denyRule !== undefined) options.denyRule = metadata.denyRule;
-  if (metadata?.clankerRedirect === true) options.clankerRedirect = true;
-  if (metadata?.clankerRefuse === true) options.clankerRefuse = true;
+  applyClankerStopOptions(options, metadata);
   if (isClankerStopped(metadata, gateKind, exitVerdict, reachesOut)) options.clankerStop = true;
   applyChatRuleOptions(options, chatRule);
   if (metadata?.softDenial === true) options.softDenial = true;

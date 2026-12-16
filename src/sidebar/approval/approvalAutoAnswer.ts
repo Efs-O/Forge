@@ -4,6 +4,7 @@
  * and secret-read followed by egress. Redirect rules refuse with their target named;
  * rules whose alternative only a person can carry out refuse naming that alternative,
  * but only when no card timeout is configured — with one, the call reaches the owner's card.
+ * A rule marked always-refuse refuses at any timeout.
  * Return a settled outcome or indicate that only an owner approval card can decide.
  */
 import type { ToolApprovalAutoApprovedEvent } from './toolApprovalEvents';
@@ -27,7 +28,8 @@ interface ClankerAutoAnswerRole {
   /** The card timeout the queue would give a card here, from the service's
    *  `getTimeoutMinutes()` (`permissions.approval_timeout_minutes`). Undefined means
    *  an unanswered card would wait forever, which is the one state in which a
-   *  `clankerRefuse` rule refuses ahead of the card. */
+   *  `clankerRefuse` rule refuses ahead of the card; a `clankerRefuseAlways` rule
+   *  refuses ahead of it whatever this is. */
   cardTimeoutMinutes?: number | undefined;
 }
 
@@ -85,13 +87,15 @@ function answerUnattendedCall(
   return Promise.resolve('approved');
 }
 
-/** The two deny-list stops a Clanker chat answers itself, and nothing else: a rule
+/** The three deny-list stops a Clanker chat answers itself, and nothing else: a rule
  *  marked `clankerRedirect` refuses naming the tool that does the same job behind a
- *  checkpoint, and one marked `clankerRefuse` refuses naming an alternative only a
+ *  checkpoint, one marked `clankerRefuse` refuses naming an alternative only a
  *  person can carry out (`git push`: report it, the supervisor pushes) — but only
  *  when no card timeout is configured, because with one the owner can answer the
- *  card the call then reaches. Every other deny-list stop stays owner-gated, and an
- *  unattended run answers all of them earlier, with its own refusal. */
+ *  card the call then reaches — and one marked `clankerRefuseAlways` beside it, which
+ *  refuses at ANY timeout because its alternative is the chat's own next action. Every
+ *  other deny-list stop stays owner-gated, and an unattended run answers all of them
+ *  earlier, with its own refusal. */
 function clankerDenyListAnswer(
   toolName: string,
   clankerEnabled: boolean,
@@ -111,12 +115,15 @@ function clankerDenyListAnswer(
     // A configured timeout means an owner can answer the card: let the call through
     // to the queue instead of refusing ahead of it. Clanker still never auto-approves
     // it: `answerBeforeCard` skips the auto-approval for `gateKind === 'denyList'`.
-    // With no timeout the card would wait forever, so the refusal stays.
-    if (cardTimeoutMinutes !== undefined) return undefined;
+    // With no timeout the card would wait forever, so the refusal stays. An
+    // always-rule refuses at ANY timeout: its alternative is the chat's own next
+    // action, so a card here would only stall the turn.
+    if (options.clankerRefuseAlways !== true && cardTimeoutMinutes !== undefined) return undefined;
     return Promise.reject(
       new ClankerDenyListRefusal(toolName, {
         rule: options.denyRule,
         ...(options.alternative ? { alternative: options.alternative } : {}),
+        ...(options.clankerRefuseAlways === true ? { clankerAlways: true } : {}),
       }),
     );
   }

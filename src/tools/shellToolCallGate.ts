@@ -52,22 +52,29 @@ export function clankerShellRefusalApproval(
  * kind of gate the rule is, the deny list's own name for the rule
  * (`denyRule` — the card's `cardReason` is prose *around* that name, so a
  * decision that read the card back would break the day the card is reworded),
- * and which of the two ways a Clanker chat answers the stop itself that rule
- * picked — `clankerRedirect` (refuse naming a tool that does the same job behind
- * a checkpoint) or `clankerRefuse` (refuse naming an alternative only a person
- * can carry out). For a rule with no `keyKind` that is decided where the rule is
+ * and which way a Clanker chat answers the stop itself that rule picked —
+ * `clankerRedirect` (refuse naming a tool that does the same job behind a
+ * checkpoint), `clankerRefuse` (refuse naming an alternative only a person can
+ * carry out), or `clankerRefuseAlways` beside it (refuse at any card timeout).
+ * For a rule with no `keyKind` that is decided where the rule is
  * written; for a target-dependent one (`keyKind: 'rdelete'`) the rule carries
  * only a candidate, and the gate layer (`shellToolApproval.ts`) arbitrates it on
  * containment before this shape is returned.
  */
 export function matchedRuleGate(
   rule: ShellTokenRule | undefined,
-): Pick<ToolApprovalMetadata, 'gateKind' | 'denyRule' | 'clankerRedirect' | 'clankerRefuse'> {
+): Pick<
+  ToolApprovalMetadata,
+  'gateKind' | 'denyRule' | 'clankerRedirect' | 'clankerRefuse' | 'clankerRefuseAlways'
+> {
   if (!rule) return {};
   return {
     ...(rule.gateKind ? { gateKind: rule.gateKind } : {}),
     ...(rule.gateKind === 'denyList' ? { denyRule: rule.description } : {}),
     ...(rule.clankerRedirect ? { clankerRedirect: true } : {}),
     ...(rule.clankerRefuse ? { clankerRefuse: true } : {}),
+    // Not target-dependent, so containment cannot revoke it: a rule that refuses at
+    // any card timeout says so wherever it matched.
+    ...(rule.clankerRefuseAlways ? { clankerRefuseAlways: true } : {}),
   };
 }

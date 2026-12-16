@@ -881,3 +881,16 @@ Entry shape (copy it, fill it, newest entry last):
   `.forge/policy.yaml` write in `-c` code is refused beside the `scriptToken` rule
 - Workaround: change `policy.yaml` with `edit_file` behind the approval card
 - Status: fixed in commit "fix(tools): inline interpreter code is judged for Forge's own files"
+
+## `git stash` that takes files off disk raised no card at all
+
+- Seen: 2026-12-16, Forge 0.17.282, chat 60bf3954 (Lane A, Clanker mode)
+- Tool: `shell` with `git stash push -m "laneB-wip-during-laneA-gates" -- src/tools/shellWritePositions.ts`
+- Did: the command ran with no card and no refusal — nothing in the deny list matched `git stash`,
+  `git stash push`, `git stash save` or `git stash -<opt>` — so the file reverted under Lane B, Lane B
+  wrote it again, and the pop conflicted
+- Should: deny-list every spelling that moves uncommitted work into the stash and takes it off the
+  working tree (bare, options, `push`, `save`), and refuse it on the spot in a Clanker chat whatever
+  the card timeout is, because the alternative — commit your own files — is the chat's own next action
+- Workaround: report the red file and leave it, as FORGE.md already says
+- Status: fixed in commit "fix(tools): git stash that takes files off disk is refused in lanes"
