@@ -48,9 +48,9 @@ export interface MetricsDocument {
   [key: string]: unknown;
 }
 /**
- * One loaded Strata entry the Monitor's picker lists (F4, 2026-12-15): the config
- * name (the id sent back on `pick`), the display name the header shows, its port, and
- * whether its engine is ready.
+ * One loaded monitorable entry (Strata or llama.cpp) the Monitor's picker lists (F4):
+ * the config name (the id sent back on `pick`), the display name the header shows, its
+ * port, and whether its engine is ready.
  */
 export interface MonitorModelEntry {
   name: string;
@@ -60,8 +60,9 @@ export interface MonitorModelEntry {
 }
 
 /** What the header names: the model being shown and whether it is ready. A loaded
- *  model that is not ready stays shown with "— not ready" after its port. */
+ *  model that is not ready is flagged with a yellow dot and `"not ready"` title. */
 export interface MonitorShownInfo {
+  name: string;
   displayName: string;
   port: number | null;
   ready: boolean;

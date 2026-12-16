@@ -346,6 +346,13 @@ export class BackendPool implements IBackendPool {
     return this.gate.isPinned(key) || (this.turnPins.get(key) ?? 0) > 0;
   }
 
+  hasActiveTurn(modelName: string): boolean {
+    if (this.isBusy(modelName)) return true;
+    const key = this.poolKey(modelName);
+    if (!this.external?.isManaged(key)) return false;
+    return this.sharedRegistry.externalTurnHolders().some((h) => h.model === key);
+  }
+
   /** Pin a non-turn holder (a remote lease) with `acquireForTurn`'s counter, so `isBusy`,
    *  `makeRoom`, `freeVramForExternal` and the shared-runtime gate treat it as a turn. */
   pinModel(modelName: string): () => void {

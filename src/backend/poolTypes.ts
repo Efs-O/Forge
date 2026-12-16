@@ -54,6 +54,9 @@ export interface IBackendPool {
   /** A sidebar turn or delegation hold is using this model; releasing it would
    *  stop work in flight. Control-server holds are tracked separately. */
   isBusy(modelName: string): boolean;
+  /** Whether this model currently has an active turn, including shared-registry
+   *  external turn holders for managed external servers. */
+  hasActiveTurn?(modelName: string): boolean;
   /** The loaded models (port slots and managed external servers) a scheduled
    *  job on `modelName` would have to unload, resolved through alias and
    *  `@profile` to its pool key. For a managed external job model only the

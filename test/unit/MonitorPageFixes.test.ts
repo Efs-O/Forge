@@ -344,25 +344,38 @@ describe('F4: the header names the shown model and a picker switches ports', () 
       { name: 'strata-b', displayName: 'Qwen4 3060', port: 8094, ready: false },
     ],
     picked: 'strata-b',
-    shown: { displayName: 'Qwen4 3060', port: 8094, ready: false },
+    shown: { name: 'strata-b', displayName: 'Qwen4 3060', port: 8094, ready: false },
+  };
+
+  const SINGLE_MODEL = {
+    type: 'monitorModels',
+    models: [{ name: 'strata-b', displayName: 'Qwen4 3060', port: 8094, ready: false }],
+    picked: null,
+    shown: { name: 'strata-b', displayName: 'Qwen4 3060', port: 8094, ready: false },
   };
 
   const radio = (value: string): HTMLElement | null =>
     document.querySelector<HTMLElement>(`#model-picker [role="radio"][data-value="${value}"]`);
 
-  it('names the shown model and port once, amber dot and "not ready" as the title', () => {
+  it('with <= 1 model hides #model-picker and shows #model-shown with yellow dot and "not ready" title', () => {
     const page = loadPage();
-    page.message(MODELS);
+    page.message(SINGLE_MODEL);
     const shown = document.getElementById('model-shown') as HTMLElement;
+    const wrap = document.querySelector('.st-header .model-picker-wrap') as HTMLElement;
+    expect(wrap.hidden).toBe(true);
     expect(shown.textContent).toBe('Qwen4 3060 :8094');
     expect(shown.hidden).toBe(false);
     expect(shown.dataset.tone).toBe('warn');
     expect(shown.title).toBe('not ready');
   });
 
-  it('marks a ready shown model with the green dot and no title', () => {
+  it('marks a ready shown model with the green dot and no title when <= 1 model', () => {
     const page = loadPage();
-    page.message({ ...MODELS, shown: { displayName: 'Qwen4 lane', port: 8093, ready: true } });
+    page.message({
+      ...SINGLE_MODEL,
+      models: [{ name: 'strata-a', displayName: 'Qwen4 lane', port: 8093, ready: true }],
+      shown: { name: 'strata-a', displayName: 'Qwen4 lane', port: 8093, ready: true },
+    });
     const shown = document.getElementById('model-shown') as HTMLElement;
     expect(shown.textContent).toBe('Qwen4 lane :8093');
     expect(shown.dataset.tone).toBe('ok');
@@ -372,30 +385,57 @@ describe('F4: the header names the shown model and a picker switches ports', () 
   it('appends the port only when the displayName does not already end with it', () => {
     const page = loadPage();
     page.message({
-      ...MODELS,
-      shown: { displayName: 'Qwen4 :8093', port: 8093, ready: true },
+      ...SINGLE_MODEL,
+      shown: { name: 'strata-a', displayName: 'Qwen4 :8093', port: 8093, ready: true },
     });
     expect(text('model-shown')).toBe('Qwen4 :8093');
   });
 
-  it('with 1–3 models renders the segmented control and posts the pick', () => {
+  it('with >= 2 models hides #model-shown, renders button-only picker, and updates data-shown/title', () => {
     const page = loadPage();
     page.message(MODELS);
+    const shown = document.getElementById('model-shown') as HTMLElement;
+    const wrap = document.querySelector('.st-header .model-picker-wrap') as HTMLElement;
     const picker = document.getElementById('model-picker') as HTMLElement;
+    expect(shown.hidden).toBe(true);
+    expect(wrap.hidden).toBe(false);
     expect(picker.hidden).toBe(false);
+    expect(document.querySelector('.st-header select')).toBeNull();
     expect(
       [...picker.querySelectorAll('[role="radio"]')].map((button) => button.textContent),
-    ).toEqual(['Follow active', 'Qwen4 lane :8093', 'Qwen4 3060 :8094 — not ready']);
-    // The picked model is marked like the selected GPU button.
+    ).toEqual(['Follow active', 'Qwen4 lane :8093', 'Qwen4 3060 :8094']);
+    // The picked model is marked like the selected GPU button, and carries data-shown="not-ready".
     expect(radio('strata-b')?.getAttribute('aria-checked')).toBe('true');
+    expect(radio('strata-b')?.dataset.shown).toBe('not-ready');
+    expect(radio('strata-b')?.title).toBe('not ready');
     expect(radio('strata-a')?.getAttribute('aria-checked')).toBe('false');
+    expect(radio('strata-a')?.dataset.shown).toBeUndefined();
+    expect(radio('')?.dataset.shown).toBeUndefined();
+    expect(radio('')?.title).toBe('');
+
+    // Under Follow active, data-shown moves between model buttons without rebuilding the DOM.
+    const followBtn = radio('');
+    page.message({
+      ...MODELS,
+      picked: null,
+      shown: { name: 'strata-a', displayName: 'Qwen4 lane', port: 8093, ready: true },
+    });
+    expect(radio('')).toBe(followBtn);
+    expect(radio('')?.getAttribute('aria-checked')).toBe('true');
+    expect(radio('')?.dataset.shown).toBeUndefined();
+    expect(radio('')?.title).toBe('');
+    expect(radio('strata-a')?.dataset.shown).toBe('ok');
+    expect(radio('strata-a')?.title).toBe('');
+    expect(radio('strata-b')?.dataset.shown).toBeUndefined();
+    expect(radio('strata-b')?.title).toBe('not ready');
+
     radio('strata-a')?.click();
     expect(page.sent.at(-1)).toEqual({ type: 'pick', model: 'strata-a' });
     radio('')?.click();
     expect(page.sent.at(-1)).toEqual({ type: 'pick', model: null });
   });
 
-  it('with more than 3 models renders the styled select and follows data.picked', () => {
+  it('with >= 4 models still renders button-only segmented control (no select)', () => {
     const page = loadPage();
     const models = [1, 2, 3, 4].map((i) => ({
       name: `strata-${i}`,
@@ -404,30 +444,107 @@ describe('F4: the header names the shown model and a picker switches ports', () 
       ready: true,
     }));
     page.message({ ...MODELS, models, picked: 'strata-2', shown: models[1] });
-    const picker = document.getElementById('model-picker') as HTMLSelectElement;
-    expect(picker.tagName).toBe('SELECT');
-    expect(picker.parentElement?.className).toContain('gpu-select-wrap');
-    expect([...picker.options].map((option) => option.textContent)).toEqual([
-      'Follow active',
-      'Qwen1 :8091',
-      'Qwen2 :8092',
-      'Qwen3 :8093',
-      'Qwen4 :8094',
-    ]);
-    expect(picker.value).toBe('strata-2');
-    picker.value = 'strata-3';
-    picker.dispatchEvent(new Event('change'));
+    const picker = document.getElementById('model-picker') as HTMLElement;
+    expect(picker.tagName).toBe('DIV');
+    expect(picker.getAttribute('role')).toBe('radiogroup');
+    expect(document.querySelector('.st-header select')).toBeNull();
+    expect(
+      [...picker.querySelectorAll('[role="radio"]')].map((button) => button.textContent),
+    ).toEqual(['Follow active', 'Qwen1 :8091', 'Qwen2 :8092', 'Qwen3 :8093', 'Qwen4 :8094']);
+    expect(radio('strata-2')?.getAttribute('aria-checked')).toBe('true');
+    expect(radio('strata-2')?.dataset.shown).toBe('ok');
+    radio('strata-3')?.click();
     expect(page.sent.at(-1)).toEqual({ type: 'pick', model: 'strata-3' });
-    picker.value = '';
-    picker.dispatchEvent(new Event('change'));
+    radio('')?.click();
     expect(page.sent.at(-1)).toEqual({ type: 'pick', model: null });
+  });
+
+  it('resets reqClearedAfter and lane letters when shown.name changes (including A -> null -> B with <= 1 model)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW_MS);
+    const page = loadPage();
+    page.message({
+      type: 'monitorModels',
+      models: [{ name: 'model-a', displayName: 'Model A', port: 8093, ready: true }],
+      picked: null,
+      shown: { name: 'model-a', displayName: 'Model A', port: 8093, ready: true },
+    });
+    page.run(
+      doc({
+        requests: [
+          {
+            time: 1795519920,
+            finish: 'stop',
+            prompt_tokens: 10,
+            reused: 0,
+            output_tokens: 5,
+            decode_tok_s: 30,
+            duration_s: 1,
+            lane: 'chat-a',
+          },
+        ],
+        lanes: [
+          {
+            lane: 'chat-a',
+            requests: 1,
+            drafts_offered: 0,
+            drafts_accepted: 0,
+            last: NOW_MS / 1000,
+            state: 'idle',
+            tok_s: null,
+          },
+        ],
+      }),
+    );
+    (document.getElementById('req-clear') as HTMLElement).click();
+    expect(document.querySelectorAll('#req-body tr td')).toHaveLength(1);
+    expect(document.querySelector('#req-body tr td')?.textContent).toContain('Cleared.');
+
+    // Unload model-a -> null, then load model-b (<= 1 model, early return path).
+    page.message({ type: 'monitorModels', models: [], picked: null, shown: null });
+    page.message({
+      type: 'monitorModels',
+      models: [{ name: 'model-b', displayName: 'Model B', port: 8094, ready: true }],
+      picked: null,
+      shown: { name: 'model-b', displayName: 'Model B', port: 8094, ready: true },
+    });
+    page.run(
+      doc({
+        requests: [
+          {
+            time: 1795519910,
+            finish: 'stop',
+            prompt_tokens: 10,
+            reused: 0,
+            output_tokens: 5,
+            decode_tok_s: 30,
+            duration_s: 1,
+            lane: 'chat-b',
+          },
+        ],
+        lanes: [
+          {
+            lane: 'chat-b',
+            requests: 1,
+            drafts_offered: 0,
+            drafts_accepted: 0,
+            last: NOW_MS / 1000,
+            state: 'idle',
+            tok_s: null,
+          },
+        ],
+      }),
+    );
+    // Earlier timestamp request on model-b is NOT hidden by model-a's Clear, and chat-b gets 'A'.
+    expect(document.querySelectorAll('#req-body tr')).toHaveLength(1);
+    expect(document.querySelector('#req-body tr .lane-tag')?.textContent).toBe('A');
   });
 
   it('stays hidden when there are no models', () => {
     const page = loadPage();
     page.message({ type: 'monitorModels', models: [], shown: null, picked: '' });
     expect((document.getElementById('model-shown') as HTMLElement).hidden).toBe(true);
-    const wrap = document.querySelector('.st-header .gpu-select-wrap') as HTMLElement;
+    const wrap = document.querySelector('.st-header .model-picker-wrap') as HTMLElement;
     expect(wrap.hidden).toBe(true);
   });
 });

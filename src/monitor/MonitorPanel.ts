@@ -140,7 +140,9 @@ export class MonitorPanel implements vscode.Disposable {
   /** The picker's choice (F4): stored, and posted back so the header follows it. */
   private async setPickedModel(model: string | null): Promise<void> {
     await this.context.globalState.update(PICKED_MODEL_KEY, model ?? undefined);
+    if (this.disposed) return;
     this.postModels(true);
+    this.pollers.refresh();
   }
 
   /** Post the models snapshot when it changed (F4); `force` posts regardless. */

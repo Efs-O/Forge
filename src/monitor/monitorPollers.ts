@@ -2,7 +2,7 @@ import type { ForgeConfig, ModelConfig } from '../config/types';
 import type { IBackendPool } from '../backend/BackendPool';
 import type { ControlStats } from '../backend/controlStats';
 import { resetStrataMetrics } from './strataStats';
-import { createMonitorReaders } from './monitorReaders';
+import { createMonitorReaders, isMonitorableModel } from './monitorReaders';
 import { subscribeRequestCaptures } from '../sessions/requestStats';
 import type { RequestCapture } from '../sessions/requestStats';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
@@ -14,7 +14,6 @@ import type {
   MonitorShownInfo,
 } from './monitorTypes';
 import { NOTHING_LOADED } from './monitorTypes';
-import { isStrataEngine } from '../llm/strataLane';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 /** How often the panel's reading is refreshed: Strata's own page asks once a second.
@@ -42,10 +41,12 @@ export interface MonitorPollers {
   start(): void;
   stop(): void;
   dispose(): void;
+  /** Abort in-flight polls, clear cached engine parts, and immediately poll the current model. */
+  refresh(): void;
   /** The panel's Clear button: the totals start again, then the page repaints. */
   clear(): void;
-  /** Every loaded Strata entry, the effective pick and what is shown (F4): the header
-   *  and the picker are built from this snapshot by the panel. */
+  /** Every loaded monitorable entry (Strata and llama.cpp), the effective pick and what
+   *  is shown (F4): the header and the picker are built from this snapshot by the panel. */
   models(): MonitorModelsSnapshot;
   diagnostics(): { timers: number; controllers: AbortController[]; capturing: boolean };
 }
@@ -61,8 +62,7 @@ export interface MonitorPollers {
  */
 class MonitorPollerRunner implements MonitorPollers {
   private readonly timers = new Set<ReturnType<typeof setInterval>>();
-  private readonly controllers = new Set<AbortController>();
-  private readonly busy = new Set<string>();
+  private readonly controllers = new Map<string, AbortController>();
   private readonly fetchImpl: typeof fetch;
   private readonly readers: ReturnType<typeof createMonitorReaders>;
   private active = false;
@@ -73,6 +73,7 @@ class MonitorPollerRunner implements MonitorPollers {
   /** Whether the page already holds the "nothing loaded" document. The four readers poll
    *  on their own clocks, so the panel needs it once per showing, not four times per tick. */
   private nothingLoadedPosted = false;
+  private lastFollowedModel: string | undefined;
 
   constructor(private readonly options: MonitorPollerOptions) {
     this.fetchImpl = options.fetchImpl ?? fetch;
@@ -83,44 +84,71 @@ class MonitorPollerRunner implements MonitorPollers {
     });
   }
 
-  /** The loaded Strata entries (F4): the config's models, merged, that are Strata
-   *  engines and loaded. `shown()` and `models()` both read the pick through this one
-   *  list, so a pick holds exactly while a listed model is loaded — never for a
-   *  loaded llama.cpp model the picker does not name. */
-  private loadedStrataModels(): ModelConfig[] {
+  /** The loaded monitorable entries (Strata and llama.cpp): `shown()` and `models()`
+   *  both read the pick through this one list, so a pick holds while a listed model
+   *  is loaded. */
+  private loadedMonitorableModels(): ModelConfig[] {
     const config = this.options.getConfig();
     return config.models
       .map((model) => mergeGroupsIntoModel(config, model))
-      .filter((model) => isStrataEngine(model) && this.options.pool.isLoaded(model.name));
+      .filter((model) => isMonitorableModel(model) && this.options.pool.isLoaded(model.name));
   }
 
   /** The model the panel shows, or undefined when nothing loaded can be read.
-   *  The owner's pick holds while its model is a loaded Strata entry — ready or not —
-   *  and is ignored once that model is unloaded (F4, 2026-12-15). */
+   *  The owner's pick holds while its model is a loaded monitorable entry — ready or not —
+   *  and is ignored once that model is unloaded. */
   private shown(): ModelConfig | undefined {
     const config = this.options.getConfig();
+    const monitorable = this.loadedMonitorableModels();
     const picked = this.options.getPickedModel?.();
     if (picked) {
-      const pickedModel = this.loadedStrataModels().find((model) => model.name === picked);
+      const pickedModel = monitorable.find((model) => model.name === picked);
       if (pickedModel) return pickedModel;
     }
-    return shownModel(this.options, config);
+    const busy = monitorable.filter(
+      (model) =>
+        this.options.pool.hasActiveTurn?.(model.name) ??
+        this.options.pool.isBusy?.(model.name) ??
+        false,
+    );
+    if (busy.length > 0) {
+      const sticky = this.lastFollowedModel
+        ? busy.find((model) => model.name === this.lastFollowedModel)
+        : undefined;
+      const chosen = sticky ?? busy.find((model) => model.name === config.active_model) ?? busy[0];
+      this.lastFollowedModel = chosen.name;
+      return chosen;
+    }
+    if (monitorable.length > 0) {
+      const ready = monitorable.filter((model) => this.options.pool.isModelReady(model.name));
+      const chosen = ready.length
+        ? (ready.find((model) => model.name === config.active_model) ?? ready[0])
+        : (monitorable.find((model) => model.name === config.active_model) ?? monitorable[0]);
+      this.lastFollowedModel = chosen.name;
+      return chosen;
+    }
+    const fallback = shownModel(this.options, config);
+    this.lastFollowedModel = fallback?.name;
+    return fallback;
   }
 
   /** The picker's list, the effective pick and the shown model's header info (F4).
    *  The stored pick is echoed only while its model is loaded, matching `shown()`. */
   models(): MonitorModelsSnapshot {
-    const loaded = this.loadedStrataModels();
+    const loaded = this.loadedMonitorableModels();
     const entries: MonitorModelEntry[] = loaded.map((model) => ({
       name: model.name,
       displayName: displayNameOf(model),
-      port: portOfUrl(model.endpoint),
+      port:
+        portOfUrl(model.endpoint) ??
+        portOfUrl(this.options.pool.modelBaseUrl(model.name) ?? undefined),
       ready: this.options.pool.isModelReady(model.name),
     }));
     const picked = this.options.getPickedModel?.();
     const shown = this.shown();
     const shownInfo: MonitorShownInfo | null = shown
       ? {
+          name: shown.name,
           displayName: displayNameOf(shown),
           port:
             portOfUrl(shown.endpoint) ??
@@ -139,13 +167,12 @@ class MonitorPollerRunner implements MonitorPollers {
     key: string,
     read: (signal: AbortSignal) => Promise<MetricsDocument | undefined>,
   ): Promise<void> {
-    if (!this.active || this.disposed || this.busy.has(key)) return;
-    this.busy.add(key);
+    if (!this.active || this.disposed || this.controllers.has(key)) return;
     const controller = new AbortController();
-    this.controllers.add(controller);
+    this.controllers.set(key, controller);
     try {
       const metrics = await read(controller.signal);
-      if (!metrics || !this.active || this.disposed) return;
+      if (!metrics || controller.signal.aborted || !this.active || this.disposed) return;
       if (metrics === NOTHING_LOADED) {
         if (this.nothingLoadedPosted) return;
         this.nothingLoadedPosted = true;
@@ -162,8 +189,7 @@ class MonitorPollerRunner implements MonitorPollers {
       if (controller.signal.aborted || !this.active || this.disposed) return;
       this.options.post({ error: error instanceof Error ? error.message : String(error) });
     } finally {
-      this.controllers.delete(controller);
-      this.busy.delete(key);
+      if (this.controllers.get(key) === controller) this.controllers.delete(key);
     }
   }
 
@@ -204,8 +230,32 @@ class MonitorPollerRunner implements MonitorPollers {
     this.active = false;
     for (const timer of this.timers) clearInterval(timer);
     this.timers.clear();
-    for (const controller of this.controllers) controller.abort();
+    for (const controller of this.controllers.values()) controller.abort();
     this.controllers.clear();
+  }
+
+  refresh(): void {
+    for (const controller of this.controllers.values()) controller.abort();
+    this.controllers.clear();
+    this.nothingLoadedPosted = false;
+    this.readers.resetEngineParts();
+    if (!this.active || this.disposed) return;
+    logDetachedRejection(
+      this.run('engine', (signal) => this.readers.engineReading(signal)),
+      'monitor: poll a metric',
+    );
+    logDetachedRejection(
+      this.run('hardware', (signal) => this.readers.hardwareReading(signal)),
+      'monitor: poll a metric',
+    );
+    logDetachedRejection(
+      this.run('cpu', (signal) => this.readers.cpuReading(signal)),
+      'monitor: poll a metric',
+    );
+    logDetachedRejection(
+      this.run('ups', (signal) => this.readers.upsReading(signal)),
+      'monitor: poll a metric',
+    );
   }
 
   dispose(): void {
@@ -254,7 +304,7 @@ class MonitorPollerRunner implements MonitorPollers {
   diagnostics(): { timers: number; controllers: AbortController[]; capturing: boolean } {
     return {
       timers: this.timers.size,
-      controllers: [...this.controllers],
+      controllers: [...this.controllers.values()],
       capturing: this.capturing,
     };
   }

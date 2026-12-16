@@ -39,12 +39,21 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .gpu-select-wrap select { min-width: 180px; height: 36px; padding: 0 var(--st-s-3); border: 1px solid var(--st-line);
                          border-radius: var(--st-r-md); background: var(--st-surface); color: var(--st-ink); font: inherit; }
 /* Forge: the header's model status line — a readiness dot then the label. Colours from
-   the tokens only: green (--st-accent) when the shown model is ready, amber
-   (--st-warn) when it is not; "not ready" itself is the element's title. */
+   the tokens only: green (--st-accent) when the shown model is ready, yellow
+   (--forge-not-ready) when it is not; "not ready" itself is the element's title. */
 .model-shown { display: inline-flex; align-items: center; gap: 5px; }
 .model-shown__dot { width: 6px; height: 6px; border-radius: var(--st-r-pill); background: var(--st-ink-muted); }
 .model-shown[data-tone="ok"] .model-shown__dot { background: var(--st-accent); }
-.model-shown[data-tone="warn"] .model-shown__dot { background: var(--st-warn); }
+.model-shown[data-tone="warn"] .model-shown__dot { background: var(--forge-not-ready); }
+.model-picker-wrap { min-width: 0; max-width: 100%; }
+.model-seg button[data-shown] { display: inline-flex; align-items: center; gap: 4px; }
+.model-seg button[data-shown]::before { content: ""; width: 4px; height: 4px; border-radius: var(--st-r-pill); flex: none; }
+.model-seg button[data-shown="ok"] { color: var(--st-accent-text); background: var(--st-accent-tint); }
+.model-seg button[data-shown="ok"]::before { background: var(--st-accent); }
+.model-seg button[data-shown="not-ready"] { color: var(--forge-not-ready-text); background: var(--forge-not-ready-tint); }
+.model-seg button[data-shown="not-ready"]::before { background: var(--forge-not-ready); }
+.model-seg button[aria-checked="true"][data-shown="ok"] { color: var(--st-accent-text); background: var(--st-accent-tint); box-shadow: var(--st-sh-card); font-weight: var(--st-fw-bold); }
+.model-seg button[aria-checked="true"][data-shown="not-ready"] { color: var(--forge-not-ready-text); background: var(--forge-not-ready-tint); box-shadow: var(--st-sh-card); font-weight: var(--st-fw-bold); }
 .metric-area { display: flex; flex-direction: column; gap: var(--st-s-2); }
 .metric-toolbar { display: flex; justify-content: flex-end; }
 .metric-toolbar[hidden] { display: none; }
@@ -172,8 +181,12 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   --st-s-1: 2px; --st-s-2: 5px; --st-s-3: 7px; --st-s-4: 10px; --st-s-5: 12px;
   --st-s-6: 14px; --st-s-8: 19px; --st-s-10: 24px; --st-s-12: 29px; --st-s-16: 38px;
   --st-r-sm: 5px; --st-r-md: 8px; --st-r-lg: 12px; --st-r-xl: 14px;
+  --forge-not-ready: #ca8a04; --forge-not-ready-text: #854d0e; --forge-not-ready-tint: rgba(202, 138, 4, .12);
 }
-.st-header { height: 36px; }
+[data-theme="dark"] {
+  --forge-not-ready: #facc15; --forge-not-ready-text: #facc15; --forge-not-ready-tint: rgba(250, 204, 21, .14);
+}
+.st-header { min-height: 36px; height: auto; flex-wrap: wrap; padding-block: 4px; flex: none; }
 .forge-header__mark { width: 11px; height: 11px; }
 .st-icon { width: 12px; height: 12px; }
 .st-icon--sm { width: 10px; height: 10px; }

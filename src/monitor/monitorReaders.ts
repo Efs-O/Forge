@@ -112,6 +112,7 @@ class MonitorSourceReaders {
     const base = llamaBaseUrl(this.sources, model);
     if (!base) return undefined;
     const read = await readLlamaStats(base, signal);
+    if (signal.aborted) return undefined;
     this.parts.slots = read.slots;
     this.parts.prometheus = read.metrics;
     this.parts.engineError = read.error;
@@ -219,6 +220,13 @@ class MonitorSourceReaders {
     this.history.reset();
   }
 
+  /** Clear engine-specific reading parts so switching models never reuses stale engine data. */
+  resetEngineParts(): void {
+    this.parts.slots = undefined;
+    this.parts.prometheus = undefined;
+    this.parts.engineError = undefined;
+  }
+
   /** One history sample per engine tick, whatever each source managed to answer. */
   private sampleHistory(): void {
     const gpus = this.parts.gpu?.gpus ?? [];
@@ -247,6 +255,10 @@ class MonitorSourceReaders {
 
 export function createMonitorReaders(sources: MonitorReaderSources): MonitorSourceReaders {
   return new MonitorSourceReaders(sources);
+}
+
+export function isMonitorableModel(model: ModelConfig): boolean {
+  return isStrataEngine(model) || isLlamaModel(model);
 }
 
 /** A Forge-spawned llama-server, or an external engine declared as `stats: llama`.

@@ -77,17 +77,18 @@ its place in the file:
    Speculation and Speed cards keep their single overall figure and their old small line.
    A server that sends neither field renders exactly as before.
 8. **The header names the shown model, with a picker to switch** (Forge F4,
-   2026-12-15, and the 2026-12-15 change that made it match the GPU picker). The host
-   sends `monitorModels` (every loaded Strata entry, the current pick, and what is
-   shown); a pick goes back as `{type:'pick', model}` — a model name, or null for
-   "Follow active". The shown line (`#model-shown`) is a small status line: a readiness
-   dot (green from `--st-accent` when ready, amber from `--st-warn` when not) then the
-   label, with "not ready" as the element's title instead of trailing text. The port is
-   appended once: a `displayName` that already ends with `:<port>` keeps its own ending.
-   The picker (`#model-picker`, built in JS so the markup file stays as it shipped) is a
-   segmented control like the GPU one for 1–3 models — "Model to show", a "Follow active"
-   button plus one per model, same classes, `aria` and arrow-key handling as `#gpu-seg` —
-   and a select styled like `.gpu-select-wrap select` beyond that; hidden with no models.
+   2026-12-16). The host sends `monitorModels` (every loaded monitorable entry — Strata
+   and llama.cpp — the current pick, and what is shown); a pick goes back as
+   `{type:'pick', model}` — a model name, or null for "Follow active". With 0 or 1
+   loaded models, `#model-picker` is hidden and `#model-shown` is visible (when a model is
+   shown) with a readiness dot (green `--st-accent` when ready, yellow `--forge-not-ready`
+   when not, with `"not ready"` as the element's title). With 2+ models, `#model-shown`
+   is hidden and `#model-picker` is always a button-only `role="radiogroup"` segmented
+   control (`Follow active` plus one button per model, no `<select>`), highlighting the
+   currently shown model button via `data-shown="ok"` (green) or `data-shown="not-ready"`
+   (yellow, `title="not ready"`). Switching `shown.name` resets `reqClearedAfter`,
+   `monitorLanes`, and `laneLetters`. The port is appended once: a `displayName` that
+   already ends with `:<port>` keeps its own ending.
 
 `monitor.css` — the rules that made Strata's `.view--monitor` the scroll area are applied
 to `.monitor`, because this panel has no tab strip; `.monitor-credit` is new. A compact

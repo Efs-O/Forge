@@ -344,7 +344,12 @@ describe('Monitor layout and pick persistence (F3/F4)', () => {
       { name: 'strata-demo', displayName: 'strata-demo', port: 8091, ready: true },
     ]);
     expect(models?.picked).toBe(null);
-    expect(models?.shown).toEqual({ displayName: 'strata-demo', port: 8091, ready: true });
+    expect(models?.shown).toEqual({
+      name: 'strata-demo',
+      displayName: 'strata-demo',
+      port: 8091,
+      ready: true,
+    });
   });
 
   it('stores the picker pick and posts the models list carrying it (F4)', async () => {
@@ -372,6 +377,40 @@ describe('Monitor layout and pick persistence (F3/F4)', () => {
           .at(-1)?.picked,
       ).toBe(null),
     );
+  });
+
+  it('setPickedModel triggers pollers.refresh() and respects disposed', async () => {
+    const { context, options, signals } = setup();
+    stubMetricsFetch(signals);
+    const panel = MonitorPanel.createOrShow(context, options);
+    const pollers = (panel as unknown as { pollers: { refresh: () => void } }).pollers;
+    const refreshSpy = vi.spyOn(pollers, 'refresh');
+    state.onMessage?.({ type: 'ready' });
+    await vi.waitFor(() => expect(allPostedMessages(state.panel).length).toBeGreaterThan(0));
+
+    state.onMessage?.({ type: 'pick', model: 'strata-demo' });
+    await vi.waitFor(() => expect(refreshSpy).toHaveBeenCalledTimes(1));
+
+    // When disposed while globalState.update is pending, postModels and refresh are skipped.
+    let resolveUpdate!: () => void;
+    vi.spyOn(context.globalState, 'update').mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+    const messagesBefore = allPostedMessages(state.panel).length;
+    state.onMessage?.({ type: 'pick', model: null });
+    panel.dispose();
+    resolveUpdate();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
+    expect(
+      allPostedMessages(state.panel)
+        .slice(messagesBefore)
+        .filter((m) => m.type === 'monitorModels'),
+    ).toEqual([]);
   });
 });
 
