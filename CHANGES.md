@@ -1,5 +1,19 @@
 # Forge — Recent Changes
 
+## 0.17.281
+
+**Added.** Agents address a Forge chat by its name: `forge.sh say|status|view|wait --to`
+takes a chat id or a chat title (case-insensitive), and `status`, `view` and `wait` read
+any chat, not only one linked to the asking session. **Fixed.** Three shell approval cards
+that stopped lanes for nothing: `bash -n` (syntax check only) no longer counts as running
+the script, `git branch -d` is a normal command (only `-D` or `--delete --force` is
+dangerous), and Clanker may now answer a `git rebase` card while every other deny-list
+entry still goes to the owner. A dangerous command never inherits a broad network approval
+key. **Changed.** The shipped `forge-feature-pipeline` and `forge-board` skills ask an
+agent to post a board notice before a shared step (full CI, packaging, a version bump, a
+tag or a push) when another agent works in the repo, and allow a local test build to reuse
+the version while a release always bumps.
+
 ## 0.17.280
 
 **Added.** The last sidebar dictation is kept at `~/.forge/voice-last` (`record.wav` plus
