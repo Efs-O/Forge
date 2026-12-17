@@ -216,9 +216,28 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .st-gauge { width: 72px; height: 72px; }
 .st-table th { padding: 6px 7px; }
 .st-table td { padding: 7px; }
-@media (min-width: 1001px) { .monitor-row { grid-template-columns: minmax(min(156px, 100%), 1fr) minmax(0, 2.4fr); } }
 .table-wrap.all { max-height: 252px; }
 @media (max-width: 640px) {
   .st-btn, .st-input, .seg button { min-height: 0; }
   .st-btn--icon { width: 24px; height: 24px; }
+}
+
+/* Forge: Strata's unscaled 1000px/560px breakpoints collapse the grid far too early
+   for the compact cards (~150px wide) — dragging the Monitor split pane narrower used
+   to smash the 4-column layout at 1000px. These rules come after Strata's queries, so
+   they win where both apply: .metric-grid keeps 4 columns at 621px and above (2 for
+   341..620px, 1 at <=340px); .monitor-row and .cc-bars stay side-by-side down to
+   621px. This replaces the old min-width:1001px .monitor-row rule. */
+@media (min-width: 621px) {
+  .metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .monitor-row { grid-template-columns: minmax(min(156px, 100%), 1fr) minmax(0, 2.4fr); }
+  .cc-bars { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 620px) {
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .monitor-row { grid-template-columns: minmax(0, 1fr); }
+  .cc-bars { grid-template-columns: 1fr; }
+}
+@media (max-width: 340px) {
+  .metric-grid { grid-template-columns: minmax(0, 1fr); }
 }

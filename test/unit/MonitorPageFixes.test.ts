@@ -548,3 +548,51 @@ describe('F4: the header names the shown model and a picker switches ports', () 
     expect(wrap.hidden).toBe(true);
   });
 });
+
+/** The CSS inside the first `@media (<query>)` block of a section. */
+function mediaBlock(css: string, query: string): string {
+  const start = css.indexOf(`@media (${query})`);
+  if (start < 0) throw new Error(`no @media (${query}) block found`);
+  const open = css.indexOf('{', start);
+  const close = css.indexOf('\n}', open);
+  if (close < 0) throw new Error(`unterminated @media (${query}) block`);
+  return css.slice(open + 1, close);
+}
+
+describe('The compact 0.6x section overrides the Strata 1000px/560px breakpoints', () => {
+  const css = readFileSync(path.join(VENDOR, 'monitor.css'), 'utf8');
+  // Only the compact 0.6x section counts: the restated rules must be Forge's
+  // override, not a Strata rule from the unscaled part of the file.
+  const compactStart = css.indexOf('/* Forge: a compact page');
+  expect(compactStart).toBeGreaterThanOrEqual(0);
+  const compact = css.slice(compactStart);
+
+  it('keeps .metric-grid at 4 columns, .monitor-row side-by-side and .cc-bars at 2 columns from 621px up', () => {
+    const wide = mediaBlock(compact, 'min-width: 621px');
+    expect(wide).toContain('.metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }');
+    expect(wide).toContain(
+      '.monitor-row { grid-template-columns: minmax(min(156px, 100%), 1fr) minmax(0, 2.4fr); }',
+    );
+    expect(wide).toContain('.cc-bars { grid-template-columns: 1fr 1fr; }');
+  });
+
+  it('restates 2 columns for 341..620px and stacks .monitor-row and .cc-bars at 620px', () => {
+    const mid = mediaBlock(compact, 'max-width: 620px');
+    expect(mid).toContain('.metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }');
+    expect(mid).toContain('.monitor-row { grid-template-columns: minmax(0, 1fr); }');
+    expect(mid).toContain('.cc-bars { grid-template-columns: 1fr; }');
+  });
+
+  it('restates 1 column for the metric grid at <=340px', () => {
+    expect(mediaBlock(compact, 'max-width: 340px')).toContain(
+      '.metric-grid { grid-template-columns: minmax(0, 1fr); }',
+    );
+  });
+
+  it('drops the unscaled min-width:1001px .monitor-row rule and keeps the 640px compact buttons', () => {
+    expect(compact).not.toContain('@media (min-width: 1001px)');
+    const buttons = mediaBlock(compact, 'max-width: 640px');
+    expect(buttons).toContain('.st-btn, .st-input, .seg button { min-height: 0; }');
+    expect(buttons).toContain('.st-btn--icon { width: 24px; height: 24px; }');
+  });
+});

@@ -93,7 +93,12 @@ its place in the file:
 `monitor.css` — the rules that made Strata's `.view--monitor` the scroll area are applied
 to `.monitor`, because this panel has no tab strip; `.monitor-credit` is new. A compact
 block at the end overrides the type, spacing and radius tokens and the fixed pixel sizes
-to about 0.6 of Strata's (text no smaller than 8px). The chat,
+to about 0.6 of Strata's (text no smaller than 8px). That block also overrides Strata's
+unscaled `1000px`/`560px` grid breakpoints (2026-12-17): the compact cards are only
+~150px wide, so `.metric-grid` keeps 4 columns at 621px and above — 2 columns for
+341..620px, 1 column at <=340px — and `.monitor-row` and `.cc-bars` stay side-by-side
+down to 621px, so dragging the Monitor split pane no longer collapses the layout early.
+The chat,
 images, About, MCP, drawer and settings rules were not copied. Forge also added the
 `.model-shown` status-line rules for the header's model line (readiness dot from the
 tokens); the model picker reuses the GPU segment and select rules as they are.
