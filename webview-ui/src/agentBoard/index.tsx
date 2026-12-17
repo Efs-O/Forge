@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type {
   AgentBoardHostToPanel,
@@ -6,8 +6,16 @@ import type {
   AgentBoardStateMessage,
 } from '../../../src/agentMesh/board/AgentBoardPanelMessages';
 import type { AgentBoardThread } from '../../../src/agentMesh/board/agentBoardStore';
-import { formatActivity, participants, postCount, stateBadgeClass, whoClass } from './boardView';
+import {
+  formatActivity,
+  formatPostCount,
+  participants,
+  postCount,
+  stateBadgeClass,
+  whoClass,
+} from './boardView';
 import { PostView } from './PostView';
+import { RecipientPicker } from './RecipientPicker';
 import { ThreadHeader } from './ThreadHeader';
 import { clampLeft, LEFT_DEFAULT, useAgentBoardDivider } from './useDivider';
 import './style.css';
@@ -15,6 +23,7 @@ import './style.css';
 /** What the panel keeps for itself across a webview reload. */
 interface BoardPanelState {
   leftWidth?: number;
+  showClosed?: boolean;
 }
 
 declare function acquireVsCodeApi(): {
@@ -69,32 +78,52 @@ function ThreadNavigation({
   threads,
   selectedId,
   onSelect,
+  showClosed,
+  onToggleClosed,
 }: {
   threads: AgentBoardThread[];
   selectedId: string;
   onSelect: (id: string) => void;
+  showClosed: boolean;
+  onToggleClosed: () => void;
 }): React.ReactElement {
+  const openThreads = threads.filter((thread) => thread.state === 'open');
+  const closedThreads = threads.filter((thread) => thread.state === 'closed');
+  const row = (thread: AgentBoardThread): React.ReactElement => (
+    <button
+      key={thread.id}
+      className={thread.id === selectedId ? 'selected' : ''}
+      onClick={() => onSelect(thread.id)}
+    >
+      <span className="ab-thread-title">{thread.title}</span>
+      <span className="ab-thread-meta">
+        <span className={stateBadgeClass(thread.state)}>{thread.state}</span>
+        <span>{formatPostCount(postCount(thread))}</span>
+        <span className="ab-dots">
+          {participants(thread.events).map((person) => (
+            <span key={person.key} className={`ab-dot${whoClass(person.colour)}`} />
+          ))}
+        </span>
+        <span className="ab-thread-time">{formatActivity(thread.lastActivity)}</span>
+      </span>
+    </button>
+  );
   return (
     <nav className="ab-threads" aria-label="Threads">
-      {threads.map((thread) => (
+      {openThreads.map(row)}
+      {/* Closed threads stay hidden behind the toggle, and the toggle itself is
+          hidden when nothing is closed. */}
+      {closedThreads.length > 0 && (
         <button
-          key={thread.id}
-          className={thread.id === selectedId ? 'selected' : ''}
-          onClick={() => onSelect(thread.id)}
+          type="button"
+          className="ab-closed-toggle"
+          aria-expanded={showClosed}
+          onClick={onToggleClosed}
         >
-          <span className="ab-thread-title">{thread.title}</span>
-          <span className="ab-thread-meta">
-            <span className={stateBadgeClass(thread.state)}>{thread.state}</span>
-            <span>{postCount(thread)} posts</span>
-            <span className="ab-dots">
-              {participants(thread.events).map((person) => (
-                <span key={person.key} className={`ab-dot${whoClass(person.colour)}`} />
-              ))}
-            </span>
-            <span className="ab-thread-time">{formatActivity(thread.lastActivity)}</span>
-          </span>
+          Closed ({closedThreads.length})
         </button>
-      ))}
+      )}
+      {showClosed && closedThreads.map(row)}
       {threads.length === 0 && <span className="ab-muted">No threads yet.</span>}
     </nav>
   );
@@ -108,6 +137,7 @@ function ThreadDetail({
   setPostBody,
   to,
   setTo,
+  chatTitles,
 }: {
   selected: AgentBoardThread | undefined;
   choices: AgentBoardStateMessage['toOptions'][string];
@@ -116,7 +146,9 @@ function ThreadDetail({
   setPostBody: (value: string) => void;
   to: string;
   setTo: (value: string) => void;
+  chatTitles: Record<string, string> | undefined;
 }): React.ReactElement {
+  const threadParticipants = selected ? participants(selected.events) : [];
   return (
     <section className="ab-detail">
       {selected ? (
@@ -125,8 +157,14 @@ function ThreadDetail({
           <article className="ab-posts">
             {selected.events
               .filter((event) => event.kind !== 'close')
-              .map((event) => (
-                <PostView key={event.eventId} event={event} />
+              .map((event, index) => (
+                <PostView
+                  key={event.eventId}
+                  event={event}
+                  index={index + 1}
+                  threadParticipants={threadParticipants}
+                  chatTitles={chatTitles}
+                />
               ))}
             {selected.state === 'closed' && (
               <p className="ab-muted">This thread is closed and read-only.</p>
@@ -153,15 +191,13 @@ function ThreadDetail({
                 placeholder="Write a post"
               />
               <div className="ab-compose-row">
-                <label htmlFor="ab-to">To</label>
-                <select id="ab-to" value={to} onChange={(event) => setTo(event.target.value)}>
-                  {choices.map((choice, index) => (
-                    <option key={`${choice.id}-${index}`} value={choice.id}>
-                      {choice.label}
-                    </option>
-                  ))}
-                  <option value="">Nobody (just post, wake no one)</option>
-                </select>
+                <span className="ab-to-label">To</span>
+                <RecipientPicker
+                  options={choices}
+                  value={to}
+                  onChange={setTo}
+                  disabled={!writable}
+                />
                 <button className="ab-push" disabled={!writable || !postBody.trim()}>
                   Post
                 </button>
@@ -192,10 +228,14 @@ function useAgentBoardPanelState() {
   const [newBody, setNewBody] = useState('');
   const [postBody, setPostBody] = useState('');
   const [to, setTo] = useState('');
+  const [showClosed, setShowClosed] = useState(() => vscode.getState()?.showClosed === true);
   const [leftWidth, setLeftWidth] = useState<number>(() => {
     const stored = vscode.getState()?.leftWidth;
     return typeof stored === 'number' ? clampLeft(stored) : LEFT_DEFAULT;
   });
+  // The last snapshot before each push, so an open→closed transition of the
+  // selected thread is checked against what the host said, never against a click.
+  const prevThreads = useRef<AgentBoardThread[]>([]);
 
   useEffect(() => {
     const receive = (event: MessageEvent<AgentBoardHostToPanel>): void => {
@@ -203,12 +243,26 @@ function useAgentBoardPanelState() {
       else if (event.data.type === 'notice') setNotice(event.data.message);
       else {
         const state = event.data;
+        const previousThreads = prevThreads.current;
+        prevThreads.current = state.threads;
         setBoard(state);
-        setSelectedId((current) =>
-          state.threads.some((thread) => thread.id === current)
-            ? current
-            : (state.threads[0]?.id ?? ''),
-        );
+        setSelectedId((current) => {
+          if (!state.threads.some((thread) => thread.id === current))
+            return state.threads[0]?.id ?? '';
+          const wasOpen = previousThreads.some(
+            (thread) => thread.id === current && thread.state === 'open',
+          );
+          const nowClosed = state.threads.some(
+            (thread) => thread.id === current && thread.state === 'closed',
+          );
+          // A close the host accepted moves the selection to the next open
+          // thread; a refused close leaves it exactly where it was.
+          if (!wasOpen || !nowClosed) return current;
+          const openFirst = state.threads
+            .filter((thread) => thread.state === 'open')
+            .sort((a, b) => b.lastActivity - a.lastActivity);
+          return openFirst[0]?.id ?? '';
+        });
       }
     };
     window.addEventListener('message', receive);
@@ -236,6 +290,8 @@ function useAgentBoardPanelState() {
     setPostBody,
     to,
     setTo,
+    showClosed,
+    setShowClosed,
     leftWidth,
     setLeftWidth,
   };
@@ -278,7 +334,12 @@ function AgentBoard(): React.ReactElement {
     panel.to,
     panel.setTo,
   );
-  const saveLeftWidth = (width: number): void => vscode.setState({ leftWidth: width });
+  // One merged writer, so the divider width and the closed-thread toggle never
+  // overwrite each other's field.
+  const savePanelState = (patch: Partial<BoardPanelState>): void => {
+    vscode.setState({ ...(vscode.getState() ?? {}), ...patch });
+  };
+  const saveLeftWidth = (width: number): void => savePanelState({ leftWidth: width });
   const divider = useAgentBoardDivider(panel.leftWidth, panel.setLeftWidth, saveLeftWidth);
 
   if (panel.board && !panel.board.workspaceAvailable)
@@ -323,6 +384,12 @@ function AgentBoard(): React.ReactElement {
             panel.setTo('');
             panel.setSelectedId(id);
           }}
+          showClosed={panel.showClosed}
+          onToggleClosed={() => {
+            const next = !panel.showClosed;
+            panel.setShowClosed(next);
+            savePanelState({ showClosed: next });
+          }}
         />
       </section>
       <div
@@ -344,6 +411,7 @@ function AgentBoard(): React.ReactElement {
         setPostBody={panel.setPostBody}
         to={panel.to}
         setTo={panel.setTo}
+        chatTitles={panel.board?.chatTitles}
       />
     </main>
   );

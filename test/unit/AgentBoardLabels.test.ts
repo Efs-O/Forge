@@ -5,8 +5,10 @@ import {
   buildThreadParticipants,
   cleanDisplayTitle,
   CLI_TARGET,
+  formatPostCount,
   isCliAgentName,
   NAMED_CLI_AGENTS,
+  resolveRecipient,
   type BoardParticipant,
   type CliAgentName,
 } from '../../src/agentMesh/board/agentBoardLabels';
@@ -166,5 +168,72 @@ describe('buildThreadParticipants', () => {
   it('leaves an unnamed CLI agent nameless but present', () => {
     const participants = buildThreadParticipants([event(cliAgent('mybot:s1', 'mybot'), 1)]);
     expect(participants).toEqual([{ key: 'mybot:s1', label: 'Mybot', detail: '', colour: '' }]);
+  });
+});
+
+describe('resolveRecipient', () => {
+  const people: BoardParticipant[] = [
+    { key: 'owner', label: 'Owner', detail: '', colour: 'owner' },
+    { key: 'chat-1', label: 'Forge', detail: 'My chat', colour: 'forge' },
+    { key: 'antigravity:s2', label: 'Antigravity #1', detail: '', colour: 'antigravity' },
+  ];
+
+  it('names the owner first', () => {
+    expect(resolveRecipient('owner', people)).toEqual({
+      label: 'Owner',
+      detail: '',
+      colour: 'owner',
+    });
+  });
+
+  it('matches a thread participant by key, keeping its label and detail', () => {
+    expect(resolveRecipient('antigravity:s2', people)).toEqual({
+      label: 'Antigravity #1',
+      detail: '',
+      colour: 'antigravity',
+    });
+    // A participant beats a chatTitles entry for the same id.
+    expect(resolveRecipient('chat-1', people, { 'chat-1': 'A different title' })).toEqual({
+      label: 'Forge',
+      detail: 'My chat',
+      colour: 'forge',
+    });
+  });
+
+  it('names a chat no longer open from chatTitles, with its cleaned title', () => {
+    expect(
+      resolveRecipient('chat-9', people, {
+        'chat-9': '📨 Message from Old work (id x): **the retired thread**',
+      }),
+    ).toEqual({ label: 'Forge', detail: 'the retired thread', colour: 'forge' });
+  });
+
+  it('names a CLI session key by its agent', () => {
+    expect(resolveRecipient('claude:session-7', people)).toEqual({
+      label: 'Claude',
+      detail: '',
+      colour: 'claude',
+    });
+    expect(resolveRecipient('codex:session-8', people)).toEqual({
+      label: 'Codex',
+      detail: '',
+      colour: 'codex',
+    });
+  });
+
+  it('falls back to the raw value for a recipient nothing knows', () => {
+    expect(resolveRecipient('mystery-id', people)).toEqual({
+      label: 'mystery-id',
+      detail: '',
+      colour: '',
+    });
+  });
+});
+
+describe('formatPostCount', () => {
+  it('is singular for one and plural for every other count', () => {
+    expect(formatPostCount(0)).toBe('0 posts');
+    expect(formatPostCount(1)).toBe('1 post');
+    expect(formatPostCount(2)).toBe('2 posts');
   });
 });

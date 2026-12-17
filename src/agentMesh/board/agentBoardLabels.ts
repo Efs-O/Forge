@@ -120,3 +120,38 @@ export function buildThreadParticipants(events: AgentBoardEvent[]): BoardPartici
   }
   return [...people.values()];
 }
+
+/** One `→` recipient as the post header shows it: name, detail, colour key. */
+export interface ResolvedRecipient {
+  label: string;
+  detail: string;
+  colour: string;
+}
+
+/**
+ * Resolve a post's `to` value to what the reader sees: the owner first, then
+ * the thread's own participants by key, then any known chat by id — open or
+ * archived, its cleaned title as detail — then a CLI session key as the
+ * agent's capitalised name, and finally the raw value for anything unknown.
+ */
+export function resolveRecipient(
+  to: string,
+  participants: readonly BoardParticipant[],
+  chatTitles?: Record<string, string>,
+): ResolvedRecipient {
+  if (to === 'owner') return { label: 'Owner', detail: '', colour: 'owner' };
+  const person = participants.find((candidate) => candidate.key === to);
+  if (person) return { label: person.label, detail: person.detail, colour: person.colour };
+  const title = chatTitles?.[to];
+  if (typeof title === 'string')
+    return { label: 'Forge', detail: cleanDisplayTitle(title), colour: 'forge' };
+  const cli = CLI_TARGET.exec(to);
+  if (cli)
+    return { label: cli[1].charAt(0).toUpperCase() + cli[1].slice(1), detail: '', colour: cli[1] };
+  return { label: to, detail: '', colour: '' };
+}
+
+/** The post count's plural: `1 post` for one, `N posts` for any other count. */
+export function formatPostCount(count: number): string {
+  return count === 1 ? '1 post' : `${count} posts`;
+}

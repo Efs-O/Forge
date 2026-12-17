@@ -383,10 +383,11 @@ overlaps with an existing owner, extend the owner instead.
 | Agent board panel host/webview message contract | `src/agentMesh/board/AgentBoardPanelMessages.ts`|
 | Runtime schema for every agent board message    | `src/agentMesh/board/agentBoardPanelMessagesSchema.ts` |
 | Agent board panel HTML/CSP/nonce builder        | `src/agentMesh/board/agentBoardPanelHtml.ts`    |
-| Agent board panel webview (thread list, posts, compose, new thread) | `webview-ui/src/agentBoard/index.tsx` |
-| Agent board panel webview view helpers: author colour key, author labels, participants, post count, activity time | `webview-ui/src/agentBoard/boardView.ts` |
-| Agent board panel webview one post: author colour bar and name, body | `webview-ui/src/agentBoard/PostView.tsx` |
-| Agent board panel webview thread header: title, state badge, participants line | `webview-ui/src/agentBoard/ThreadHeader.tsx` |
+| Agent board panel webview (thread list with collapsed closed threads, posts with From → To, compose with recipient picker, new thread) | `webview-ui/src/agentBoard/index.tsx` |
+| Agent board panel webview view helpers: re-export of the shared board labels (author colour key, author labels, participants, resolved recipient, post-count plural), plus badge classes and activity time | `webview-ui/src/agentBoard/boardView.ts` |
+| Agent board panel webview one post: post number, disambiguated author name and colour bar, resolved → recipient, Markdown body | `webview-ui/src/agentBoard/PostView.tsx` |
+| Agent board panel webview thread header: title, state badge, post count, participant chips with a +N overflow toggle | `webview-ui/src/agentBoard/ThreadHeader.tsx` |
+| Agent board panel webview To picker: colour dots, clean labels, grouped Forge chats and CLI agents, wait-only tags, keyboard-accessible upward popover | `webview-ui/src/agentBoard/RecipientPicker.tsx` |
 | Agent board panel webview divider drag: pointer capture, width clamp, save on up, cancel or lost capture | `webview-ui/src/agentBoard/useDivider.ts` |
 | Monitor panel lifecycle and visibility polling  | `src/monitor/MonitorPanel.ts`                  |
 | Monitor panel HTML/CSP builder (inlines the sprite) | `src/monitor/monitorHtml.ts`               |

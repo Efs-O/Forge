@@ -17,7 +17,10 @@ button { cursor: pointer; } button:disabled { opacity: .55; cursor: default; }
 /* The owner has no colour of their own: they read as plain text. */
 .ab-who-owner { --ab-who: currentColor; }
 
-.ab-root { height: 100%; display: grid; grid-template-columns: var(--ab-left, 300px) 5px 1fr; overflow: hidden; }
+/* The list column keeps a floor of its own and never takes more than 45% of the
+   panel, so dragging narrow cannot crush the detail pane; the stored width still
+   restores in full when the panel is widened again. */
+.ab-root { height: 100%; display: grid; grid-template-columns: minmax(180px, min(var(--ab-left, 300px), 45%)) 5px minmax(0, 1fr); overflow: hidden; }
 .ab-left { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--vscode-panel-border); }
 /* The divider is 5px of dead-wide grip next to the list's border, so it is easy
    to hit. It only shows itself when the mouse is on it or being dragged. */
@@ -29,43 +32,77 @@ body.ab-dragging, body.ab-dragging * { user-select: none; cursor: col-resize; }
 .ab-threads { overflow: auto; display: flex; flex-direction: column; }
 .ab-threads button { display: block; text-align: left; border: 0; border-left: 3px solid transparent; border-bottom: 1px solid var(--vscode-panel-border); padding: 10px 12px; }
 .ab-threads button.selected { border-left-color: var(--ab-forge); background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+/* The closed threads' toggle: quieter than a row, but the same width and hit
+   area, so it reads as part of the list. */
+.ab-threads button.ab-closed-toggle { border-left: 0; padding: 7px 12px; font-size: 11px; color: var(--vscode-descriptionForeground); background: transparent; }
+.ab-threads button.ab-closed-toggle:hover { background: var(--vscode-list-hoverBackground, var(--vscode-list-activeSelectionBackground)); }
 .ab-thread-title { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .ab-thread-meta { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; opacity: .7; }
 .ab-thread-time { margin-left: auto; }
 .ab-muted { opacity: .7; }
 /* The state badge and the participant chips are outlined shapes in the author's
-   colour, softened against transparency so they sit on any surface. */
+   colour, softened against transparency so they sit on any surface. A chip is
+   capped and ellipsized: the full label and detail live in its title tooltip. */
 .ab-badge, .ab-chip { flex: none; border: 1px solid; border-radius: 10px; }
 .ab-badge { font-size: 11px; padding: 1px 8px; color: var(--ab-who, var(--vscode-descriptionForeground)); border-color: color-mix(in srgb, var(--ab-who, var(--vscode-panel-border)) 55%, transparent); }
-.ab-chip { font-size: 11px; padding: 0 7px; color: var(--ab-who, inherit); border-color: color-mix(in srgb, var(--ab-who, currentColor) 55%, transparent); }
+.ab-chip { font-size: 11px; padding: 0 7px; color: var(--ab-who, inherit); border-color: color-mix(in srgb, var(--ab-who, currentColor) 55%, transparent); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The +N toggle wears the chip shape but reads as a button. */
+button.ab-chip-more { background: transparent; }
 .ab-dots { display: inline-flex; gap: 3px; align-items: center; }
 .ab-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--ab-who, currentColor); }
 .ab-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .ab-head { padding: 12px 16px 10px; border-bottom: 1px solid var(--vscode-panel-border); }
-.ab-head-row { display: flex; align-items: center; gap: 10px; }
+.ab-head-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ab-head h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 1.35em; font-weight: 600; }
+.ab-head-count { flex: none; font-size: 11px; opacity: .7; }
 .ab-sub { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: var(--vscode-descriptionForeground); }
 .ab-posts { flex: 1; overflow: auto; padding: 8px 16px; }
 /* A post carries its author's colour three ways: the bar down its left edge, a
    faint wash over the block, and the name. */
 .ab-post { border-left: 3px solid var(--ab-who, transparent); background: color-mix(in srgb, var(--ab-who, transparent) 5%, transparent); border-bottom: 1px solid var(--vscode-panel-border); border-radius: 0 4px 4px 0; padding: 8px 12px; margin: 10px 0; }
-.ab-post header { display: flex; align-items: baseline; gap: 12px; }
+.ab-post header { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.ab-post-num { flex: none; font-size: .85em; opacity: .55; font-variant-numeric: tabular-nums; }
 .ab-author { color: var(--ab-who, inherit); font-weight: 600; }
+/* The chat title and the `→` recipient shrink out of the row when space is
+   tight; their full text sits in the title tooltip. */
+.ab-author-detail, .ab-post-to { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ab-author-detail { font-size: 11px; opacity: .7; }
-.ab-post time { margin-left: auto; opacity: .7; font-size: .9em; }
-.ab-post p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.ab-post-to { font-size: .9em; color: var(--ab-who, inherit); }
+.ab-post time { margin-left: auto; opacity: .7; font-size: .9em; flex: none; }
+/* The body is Markdown, so it gets clean block typography instead of
+   pre-wrapped text: paragraphs breathe, code and quotes read as code and quotes. */
+.ab-post-body { overflow-wrap: anywhere; }
+.ab-post-body p { margin: 6px 0; }
+.ab-post-body code { background: var(--vscode-textCodeBlock-background); border-radius: 3px; padding: 1px 4px; font-family: var(--vscode-editor-font-family, monospace); font-size: .92em; }
+.ab-post-body pre { background: var(--vscode-textCodeBlock-background); border-radius: 4px; padding: 8px 10px; margin: 6px 0; overflow-x: auto; }
+.ab-post-body pre code { background: none; padding: 0; font-size: inherit; }
+.ab-post-body ul, .ab-post-body ol { margin: 6px 0; padding-left: 22px; }
+.ab-post-body li { margin: 2px 0; }
+.ab-post-body blockquote { margin: 6px 0; padding: 2px 10px; border-left: 3px solid var(--vscode-textBlockQuote-border); color: var(--vscode-descriptionForeground); }
+.ab-post-body a { color: var(--vscode-textLink-foreground); }
 /* The post box gets its own row; who to wake, Post and Close share the row
    under it, with the two buttons pushed to the right. */
 .ab-compose { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-top: 1px solid var(--vscode-panel-border); }
 .ab-compose textarea { min-height: 64px; width: 100%; resize: vertical; }
-.ab-compose-row { display: flex; align-items: center; gap: 8px; }
-.ab-compose-row label { font-size: 12px; opacity: .8; }
-.ab-compose-row select { min-width: 0; max-width: 60%; }
-.ab-push { margin-left: auto; }
+.ab-compose-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ab-to-label { font-size: 12px; opacity: .8; flex: none; }
+/* The recipient picker: a capped trigger, and a menu that opens upward above
+   the compose row so it never clips off the bottom of the panel. */
+.ab-picker { position: relative; min-width: 0; max-width: 60%; }
+.ab-picker-trigger { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; text-align: left; }
+.ab-picker-trigger .ab-picker-label, .ab-picker-option .ab-picker-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ab-picker-menu { position: absolute; bottom: calc(100% + 4px); left: 0; max-width: 100%; max-height: 240px; overflow-y: auto; z-index: 20; background: var(--vscode-dropdown-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-panel-border); border-radius: 4px; padding: 4px; box-shadow: 0 6px 16px color-mix(in srgb, #000 30%, transparent); }
+.ab-picker-group { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; opacity: .6; padding: 5px 8px 2px; }
+.ab-picker-option { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: inherit; padding: 5px 8px; border-radius: 3px; text-align: left; }
+.ab-picker-option:hover, .ab-picker-option.ab-active { background: var(--vscode-list-hoverBackground, var(--vscode-list-activeSelectionBackground)); }
+.ab-picker-option[aria-selected='true'] .ab-picker-label { font-weight: 600; }
+/* The wait-only tag: posting here still lands on the board, the recipient just
+   will not be woken to read it. */
+.ab-tag-wait { margin-left: auto; flex: none; font-size: 10px; opacity: .65; border: 1px solid var(--vscode-panel-border); border-radius: 8px; padding: 0 5px; }
 .ab-empty { padding: 18px; }
 .ab-error, .ab-readonly { grid-column: 1 / -1; padding: 8px 12px; }
 .ab-error { color: var(--vscode-errorForeground); background: var(--vscode-inputValidation-errorBackground); }
 .ab-readonly { color: var(--vscode-descriptionForeground); background: var(--vscode-textBlockQuote-background); }
 /* Too narrow to drag meaningfully: the list takes a fixed share and the grip
    goes, rather than sitting there doing nothing. */
-@media (max-width: 650px) { .ab-root { grid-template-columns: 200px 1fr; } .ab-divider { display: none; } }
+@media (max-width: 650px) { .ab-root { grid-template-columns: minmax(160px, 38%) minmax(0, 1fr); } .ab-divider { display: none; } }
