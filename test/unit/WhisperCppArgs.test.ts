@@ -358,3 +358,43 @@ describe('WhisperCppRunner output decoding', () => {
     },
   );
 });
+
+describe('WhisperCppRunner biasPromptUsed follows the flag actually sent', () => {
+  beforeEach(() => {
+    // The scripted child exits 0 with no output: the transcript resolves empty
+    // and the field under test is the only thing observed (BL-106).
+    spawnPlan.mode = 'exit';
+    spawnPlan.code = 0;
+    spawnPlan.stderrText = '';
+  });
+
+  async function biasPromptUsedFor(binaryName: string): Promise<boolean> {
+    const fs = await import('fs');
+    const os = await import('os');
+    const path = await import('path');
+    const { WhisperCppRunner } = await import('../../src/voice/WhisperCppRunner');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-bias-used-'));
+    try {
+      const binary = path.join(dir, binaryName);
+      fs.writeFileSync(binary, '');
+      const model = path.join(dir, 'ggml.bin');
+      fs.writeFileSync(model, '');
+      const runner = new WhisperCppRunner({ binary, model });
+      const result = await runner.transcribe(path.join(dir, 'a.wav'), {
+        language: 'en',
+        initialPrompt: 'VRAM, CUDA',
+      });
+      return result.biasPromptUsed;
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('is false for parakeet-cli, which never receives --prompt', async () => {
+    expect(await biasPromptUsedFor('parakeet-cli.exe')).toBe(false);
+  });
+
+  it('is true for whisper-cli, which does receive --prompt', async () => {
+    expect(await biasPromptUsedFor('whisper-cli.exe')).toBe(true);
+  });
+});

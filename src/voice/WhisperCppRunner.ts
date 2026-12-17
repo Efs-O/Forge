@@ -117,11 +117,12 @@ export class WhisperCppRunner implements WhisperRunner {
       transcribeMs: Date.now() - started,
       backend: 'whisper.cpp',
       model: this.options.model,
+      device: this.options.useGpu === false ? 'cpu' : 'gpu',
       // Derived from the flag actually sent, not configured separately: the
       // audit row's job is to say what ran, and two sources for that guarantee
-      // they disagree eventually.
-      device: this.options.useGpu === false ? 'cpu' : 'gpu',
-      biasPromptUsed: Boolean(options.initialPrompt),
+      // they disagree eventually. parakeet-cli never receives --prompt, so its
+      // rows report false even when a bias prompt is configured (BL-106).
+      biasPromptUsed: args.includes('--prompt'),
     };
   }
 
