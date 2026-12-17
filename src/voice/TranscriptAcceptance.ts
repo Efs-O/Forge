@@ -57,12 +57,18 @@ export function joinWhisperSegments(raw: string): string {
  * the segments around it meet as if it had never been there. Replacing it with
  * a space first (the old rule) destroys the no-space signal a split word
  * carries: 'τι συμβαίν\n[BLANK_AUDIO]\nει.' must still join to 'τι συμβαίνει.'.
- * A marker inside a line is not matched here; it becomes a space below.
+ * Spaces or tabs around the marker on its line are part of the match:
+ * whisper-server begins every segment with a space, so a marker line arrives
+ * as ' [BLANK_AUDIO]'. A marker inside a line is not matched here; it becomes
+ * a space below.
  */
 const MARKER_ALTERNATION = MARKER_TOKENS.map((token) =>
   token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
 ).join('|');
-const MARKER_ON_ITS_LINE = new RegExp(`(^|\\r?\\n)(?:${MARKER_ALTERNATION})(?=\\r?\\n|$)`, 'gi');
+const MARKER_ON_ITS_LINE = new RegExp(
+  `(^|\\r?\\n)[ \\t]*(?:${MARKER_ALTERNATION})[ \\t]*(?=\\r?\\n|$)`,
+  'gi',
+);
 
 export function stripMarkers(text: string): string {
   let out = text.replace(MARKER_ON_ITS_LINE, '');

@@ -45,6 +45,14 @@ describe('stripMarkers keeps the joined shape', () => {
     expect(stripMarkers('τι συμβαίν\n[BLANK_AUDIO]\nει.')).toBe('τι συμβαίνει.');
   });
 
+  it('drops a marker line padded with spaces the way whisper-server sends it', () => {
+    expect(stripMarkers('τι συμβαίν\n [BLANK_AUDIO] \nει.')).toBe('τι συμβαίνει.');
+  });
+
+  it('drops a space-padded marker line with CRLF breaks like LF', () => {
+    expect(stripMarkers('τι συμβαίν\r\n [BLANK_AUDIO] \r\nει.')).toBe('τι συμβαίνει.');
+  });
+
   it('drops a marker line at the start without leaving a space', () => {
     expect(stripMarkers('[BLANK_AUDIO]\n Πάτε online.')).toBe('Πάτε online.');
   });
