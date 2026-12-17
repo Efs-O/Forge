@@ -41,8 +41,20 @@ describe('stripMarkers keeps the joined shape', () => {
     expect(stripMarkers('τι συμβαίν\nει.\n')).toBe('τι συμβαίνει.');
   });
 
-  it('still replaces silence markers with a space', () => {
+  it('drops a marker line between two halves of a split word', () => {
+    expect(stripMarkers('τι συμβαίν\n[BLANK_AUDIO]\nει.')).toBe('τι συμβαίνει.');
+  });
+
+  it('drops a marker line at the start without leaving a space', () => {
     expect(stripMarkers('[BLANK_AUDIO]\n Πάτε online.')).toBe('Πάτε online.');
+  });
+
+  it('still replaces a marker inside a line with a space', () => {
+    expect(stripMarkers('word [BLANK_AUDIO] word')).toBe('word word');
+  });
+
+  it('collapses a marker-only input to empty', () => {
+    expect(stripMarkers('[BLANK_AUDIO]')).toBe('');
   });
 });
 
