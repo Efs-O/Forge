@@ -9,7 +9,7 @@ import type { AttachmentData } from './messageBridge';
 import type { ChatAttachmentRef } from '../llm/types';
 import type { ConversationRuntime } from './conversation/sessionTypes';
 import { buildUserContent } from './conversation/ConversationOps';
-import { deriveTitle, stripHeadingMarker } from './conversation/sessionTypes';
+import { deriveTitle, isUntitled, stripHeadingMarker } from './conversation/sessionTypes';
 import { parseForgeInboundPrompt } from '../agentMesh/bus/busContent';
 import type { AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
 import type { MidTurnTellOrigin } from '../agent/MidTurnInbox';
@@ -45,14 +45,29 @@ export function messageCreatedAt(value?: number): number {
   return Number.isNaN(new Date(value).getTime()) ? Date.now() : value;
 }
 
-/** Append the user's message, titling the conversation from its first one. */
+/**
+ * Whether this prompt may name the conversation: it still carries a
+ * placeholder, nothing a person or the retitle job owns the name, the prompt is
+ * not Forge's own (an internal notice or a wake), and it carries text.
+ */
+function promptMayName(conv: ConversationRuntime, options?: UserPromptOptions): boolean {
+  return (
+    isUntitled(conv.title) &&
+    conv.title_source !== 'user' &&
+    conv.title_source !== 'auto' &&
+    options?.internal !== true &&
+    options?.origin?.kind !== 'worker-wake' &&
+    options?.origin?.kind !== 'background-exit'
+  );
+}
+
+/** Append the user's message, titling the conversation from its first prompt that has text. */
 export function appendUserPrompt(
   conv: ConversationRuntime,
   text: string,
   attachments?: AttachmentData[],
   options?: UserPromptOptions,
 ): void {
-  const priorUserCount = conv.messages.filter((m) => m.role === 'user').length;
   conv.messages.push({
     role: 'user',
     content: buildUserContent(text, attachments),
@@ -64,17 +79,24 @@ export function appendUserPrompt(
   });
   // A chat named before its first prompt keeps that name: `message_chat`
   // `new_chat` names a worker after its task (`auto`), and the first prompt is
-  // the `📨 Message from …` wrapper, which named every worker the same.
-  if (priorUserCount === 0 && conv.title_source !== 'user' && conv.title_source !== 'auto') {
+  // the `📨 Message from …` wrapper, which named every worker the same. The
+  // placeholder yields only to a prompt that has text (an image-only Telegram
+  // first message cannot name anything), so a chat left "Untitled chat" by an
+  // empty opening prompt gets named by the next owner prompt with text.
+  if (promptMayName(conv, options)) {
     // Named from the prompt, and marked as such: the daily retitle job proposes
-    // new names only for chats still marked `prompt` (`retitleRun.ts`).
+    // new names only for chats still marked `prompt` (`retitleRun.ts`). An
+    // empty prompt leaves the placeholder and its provenance untouched, so a
+    // later prompt with text can still name the chat.
     const named = titleLine(text);
-    conv.title = deriveTitle(named.line);
-    conv.title_source = 'prompt';
-    // Who started it, recorded next to the name rather than inside it, so the
-    // panel can show it as a badge without putting `claude: ` in front of every
-    // agent-started chat's title.
-    if (named.originAgent) conv.origin_agent = named.originAgent;
+    if (named.line.trim()) {
+      conv.title = deriveTitle(named.line);
+      conv.title_source = 'prompt';
+      // Who started it, recorded next to the name rather than inside it, so the
+      // panel can show it as a badge without putting `claude: ` in front of every
+      // agent-started chat's title.
+      if (named.originAgent) conv.origin_agent = named.originAgent;
+    }
   }
 }
 
@@ -89,7 +111,10 @@ export function appendUserPrompt(
  */
 function titleLine(text: string): { line: string; originAgent?: string } {
   const bus = parseForgeInboundPrompt(text);
-  if (!bus) return { line: text.split('\n')[0] ?? text };
+  if (!bus) {
+    const first = text.split('\n').find((line) => line.trim()) ?? '';
+    return { line: first };
+  }
   const first = bus.text.split('\n').find((line) => line.trim()) ?? '';
   return { line: stripHeadingMarker(first), originAgent: bus.from };
 }
