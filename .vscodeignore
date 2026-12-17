@@ -136,6 +136,10 @@ prodtest-*/**
 # A voxel-page build left in the repo root rode along in a local 0.17.22 VSIX.
 pagoda.html
 pagoda-build/**
+# A one-off session-log trace script a hunt lane left in the repo root
+# (2026-12-17): no pattern above excludes root *.py, so the VSIX contents
+# gate rejects it until it is named here.
+forge_tmp_trace.py
 .mcp.json
 assets/.coordination/**
 assets/_preview/**
