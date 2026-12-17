@@ -292,6 +292,23 @@ function hostOf(url: string): string {
   }
 }
 
+/** `http://Host:port/path`, lower-cased host, implied port spelled out, no
+ *  trailing slash: the form two spellings of one address agree on. The refresh
+ *  plan compares starter addresses with it, and its relay sync compares group
+ *  endpoints with it (after `normalizeOpenAiCompatibleBaseUrl`) — one home, so
+ *  the two comparisons cannot drift apart. */
+export function normalizeAddress(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    const port = parsed.port || (parsed.protocol === 'https:' ? '443' : '80');
+    const path = parsed.pathname.replace(/\/+$/, '');
+    return `${parsed.protocol.toLowerCase()}//${host}:${port}${path}`;
+  } catch {
+    return url.trim().toLowerCase();
+  }
+}
+
 /** A tailnet peer Connect can offer: online, not this machine, and with at least
  *  one address to dial. Pure, so a test can feed it `tailscale status --json`
  *  output without ever running Tailscale. */

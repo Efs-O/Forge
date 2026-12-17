@@ -31,6 +31,8 @@ import {
 import { applyRefreshPlan } from '../../src/vscode/desktopRefreshWrite';
 
 const STARTER = 'http://100.64.0.10:8798';
+/** The desktop's cloud relay: the starter's host on the relay's port. */
+const RELAY = 'http://100.64.0.10:8797';
 const TARGETS = {
   starters: [STARTER],
   sharedPort: 8798,
@@ -339,5 +341,118 @@ describe('applyRefreshPlan', () => {
     expect(outcome.wrote).toBe(false);
     expect(outcome.reason).toMatch(/expected the entry "hy3-renamed" to still be in config\.yaml/);
     expect(fs.readFileSync(configPath, 'utf8')).toBe(other);
+  });
+
+  /** The relay half of the write (phase A of
+   *  docs/plans/2026-12-17-laptop-skill-and-relay-refresh.md, criteria 4 and
+   *  6g): the entry the relay dropped goes with its sampling block and key
+   *  secret, the group it emptied goes from `groups`, and the group the
+   *  addition needs is created — all in the one atomic write. */
+  it('removes the relay entries the relay dropped, deletes the emptied group, and creates the one the addition needs', () => {
+    const text = `active_model: strata-iq3s
+llama_server: {}
+groups:
+  desktop-relay:
+    provider: openai-compatible
+    endpoint: http://100.64.0.10:8797
+models:
+  - name: grok-code-fast
+    group: desktop-relay
+    sampling: { temperature: 0.7 }
+    api_key_secret: OPENROUTER_KEY
+  - name: strata-iq3s
+    provider: openai-compatible
+    endpoint: http://100.64.0.10:8798/strata-iq3s
+    remote_start: { starter: [http://100.64.0.10:8798], model: strata-iq3s }
+    num_ctx: 32768
+    capabilities: [tool-call]
+`;
+    fs.writeFileSync(configPath, text);
+    const config = YAML.parse(text) as ForgeConfig;
+    const rows: DesktopModelRow[] = [
+      { name: 'strata-iq3s', remote: true, context: 32768, capabilities: ['tool-call'] },
+    ];
+    const plan = planRefresh(
+      config,
+      STARTER,
+      rows,
+      { ...TARGETS, starters: [...TARGETS.starters] },
+      { url: RELAY, rows: [{ id: 'mistral-large', kind: 'ollama' }] },
+    );
+    expect(plan.remove).toEqual(['grok-code-fast']);
+    expect(plan.removeGroups).toEqual(['desktop-relay']);
+    expect(applyRefreshPlan(configPath, plan)).toEqual({ wrote: true, reason: null });
+
+    const after = fs.readFileSync(configPath, 'utf8');
+    expect(modelsOf(after).map((entry) => entry.name)).toEqual(['strata-iq3s', 'mistral-large']);
+    expect(entryNamed(after, 'mistral-large').group).toBe('ollama-cloud');
+    const groups = (YAML.parse(after) as { groups: Record<string, Record<string, unknown>> })
+      .groups;
+    // The emptied relay group is gone from `groups`; the group the addition
+    // needs is created with the shape Connect would write.
+    expect(groups['desktop-relay']).toBeUndefined();
+    expect(groups['ollama-cloud']).toMatchObject({ provider: 'ollama', endpoint: RELAY });
+    // Still a config the loader accepts, so the laptop's next start is fine.
+    expect(() => ForgeConfigSchema.parse(YAML.parse(after))).not.toThrow();
+  });
+
+  /** Criterion 6g's move, through the write: an `ollama` row held in
+   *  `desktop-relay` leaves it and comes back bare in `ollama-cloud` — the
+   *  laptop's sampling does not survive the flip — while the group that still
+   *  has an entry stays. */
+  it('moves a kind-flipped entry to the group its kind picks, and keeps a group that still has an entry', () => {
+    const text = `active_model: strata-iq3s
+llama_server: {}
+groups:
+  desktop-relay:
+    provider: openai-compatible
+    endpoint: http://100.64.0.10:8797
+models:
+  - name: grok-stays
+    group: desktop-relay
+  - name: ollama-in-desktop-relay
+    group: desktop-relay
+    sampling: { temperature: 0.5 }
+  - name: strata-iq3s
+    provider: openai-compatible
+    endpoint: http://100.64.0.10:8798/strata-iq3s
+    remote_start: { starter: [http://100.64.0.10:8798], model: strata-iq3s }
+    num_ctx: 32768
+    capabilities: [tool-call]
+`;
+    fs.writeFileSync(configPath, text);
+    const config = YAML.parse(text) as ForgeConfig;
+    const rows: DesktopModelRow[] = [
+      { name: 'strata-iq3s', remote: true, context: 32768, capabilities: ['tool-call'] },
+    ];
+    const plan = planRefresh(
+      config,
+      STARTER,
+      rows,
+      { ...TARGETS, starters: [...TARGETS.starters] },
+      {
+        url: RELAY,
+        rows: [
+          { id: 'grok-stays', kind: 'openai' },
+          { id: 'ollama-in-desktop-relay', kind: 'ollama' },
+        ],
+      },
+    );
+    expect(plan.remove).toEqual(['ollama-in-desktop-relay']);
+    expect(plan.removeGroups).toEqual([]);
+    expect(applyRefreshPlan(configPath, plan)).toEqual({ wrote: true, reason: null });
+
+    const after = fs.readFileSync(configPath, 'utf8');
+    const flipped = entryNamed(after, 'ollama-in-desktop-relay');
+    expect(flipped.group).toBe('ollama-cloud');
+    // The flip is a bare re-add, as in Connect: the sampling block does not
+    // survive the move.
+    expect(flipped.sampling).toBeUndefined();
+    const groups = (YAML.parse(after) as { groups: Record<string, Record<string, unknown>> })
+      .groups;
+    // `desktop-relay` still has `grok-stays`: it stays, byte for byte.
+    expect(groups['desktop-relay']).toEqual({ provider: 'openai-compatible', endpoint: RELAY });
+    expect(groups['ollama-cloud']).toMatchObject({ provider: 'ollama', endpoint: RELAY });
+    expect(() => ForgeConfigSchema.parse(YAML.parse(after))).not.toThrow();
   });
 });

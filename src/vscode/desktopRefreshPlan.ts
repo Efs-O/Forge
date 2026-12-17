@@ -2,14 +2,15 @@
  * the answered starter can change; malformed snapshots and broken aliases or
  * active-model references refuse the whole plan. Replace desktop-owned fields,
  * preserve laptop settings/comments, and leave unrelated providers untouched.
- * The caller supplies the snapshot and Connect targets; this module does no I/O.
- */
+ * The caller supplies the snapshot, the Connect targets and (optionally) the
+ * relay read; this module does no I/O. */
 
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import { starterUrls } from '../config/modelSchema';
 import { splitModelProfile } from '../config/ConfigResolver';
 import { parseJsonValue } from '../util/jsonInput';
 import {
+  normalizeAddress,
   planConnect,
   type ConnectPlan,
   type ConnectTargets,
@@ -21,6 +22,7 @@ import {
   type OwnedField,
   type OwnedMetadata,
 } from './desktopModelMetadata';
+import { planRelaySync, type RelaySyncRead } from './desktopRefreshRelay';
 
 /** What a refresh decided to change on one existing entry: the desktop-owned
  *  fields to write, and the ones whose stale value has to go. */
@@ -53,12 +55,18 @@ export const REFRESH_GUARD_FIELDS = [
 
 /** The whole refresh, decided from the config and one desktop answer. */
 export interface RefreshPlan {
-  /** Laptop entry names whose remote model is gone. */
+  /** Laptop entry names whose remote model is gone — desktop entries the
+   *  starter dropped, and (relay sync only) relay-owned entries the answered
+   *  cloud relay no longer lists. */
   remove: string[];
+  /** Cloud relay group names the sync emptied, which the write deletes from
+   *  `groups`. Empty unless a relay sync ran. */
+  removeGroups: string[];
   /** Entry name → the owned-field changes for it. Only entries that differ. */
   update: Record<string, RefreshEntryChange>;
-  /** New remote identities, planned by Connect's own builder (desktop rows
-   *  only: a refresh does not re-read the cloud relay). */
+  /** New remote identities: desktop rows through Connect's own builder, and —
+   *  when the caller hands the run's relay read over — the cloud names through
+   *  `planRelaySync`. */
   add: ConnectPlan;
   /** Set only when `active_model` named an entry this refresh removes. */
   activeModel?: string;
@@ -97,15 +105,19 @@ export function refreshGuard(config: ForgeConfig): RefreshGuard {
  * @param answeredStarter the starter address that answered `GET /models`
  * @param rows that answer, already read through `toDesktopRow`
  * @param targets the validated addresses and shared port new entries may use
+ * @param relaySync the relay read this run took, or nothing at all for "no
+ *  relay sync" — every 4-argument call is unchanged
  */
 export function planRefresh(
   config: ForgeConfig,
   answeredStarter: string,
   rows: DesktopModelRow[],
   targets: ConnectTargets,
+  relaySync?: RelaySyncRead,
 ): RefreshPlan {
   const plan: RefreshPlan = {
     remove: [],
+    removeGroups: [],
     update: {},
     add: emptyConnectPlan(),
     notes: [],
@@ -161,9 +173,27 @@ export function planRefresh(
   plan.add.alreadyThere = plan.add.alreadyThere.filter((name) => !represented.has(name));
   plan.notes.push(...plan.add.notes);
 
+  // ── the relay half: sync the cloud entries with the read this run took ─────
+  if (relaySync !== undefined) {
+    const taken = new Set(config.models.map((model) => model.name));
+    for (const entry of plan.add.entries) taken.add(entry.name);
+    // Names the desktop half already removes no longer name a group after the
+    // write, so the group pass counts them as gone. Additions still see only
+    // `taken`: a desktop removal does not unblock a name for re-add.
+    const sync = planRelaySync(config, relaySync, taken, new Set(plan.remove));
+    plan.remove.push(...sync.remove);
+    plan.removeGroups.push(...sync.removeGroups);
+    plan.add.entries.push(...sync.entries);
+    Object.assign(plan.add.groups, sync.groups);
+    plan.notes.push(...sync.notes);
+  }
+
   // ── references the removals would leave dangling ────────────────────────────
   const removed = new Set(plan.remove);
-  const added = plan.add.entries.filter((entry) => !entry.group).map((entry) => entry.name);
+  // Step 3 counts every addition of this run, grouped or not: a cloud
+  // addition keeps `active_model` alive just as a starter one does. The
+  // `!entry.group` split is `describeRefreshChanges`' wording, not this.
+  const added = plan.add.entries.map((entry) => entry.name);
   const active = decideActiveModel(config, removed, added);
   if (active.refuse) {
     plan.refuse = active.refuse;
@@ -194,6 +224,7 @@ export function planRefresh(
 export function refreshHasChanges(plan: RefreshPlan): boolean {
   return (
     plan.remove.length > 0 ||
+    plan.removeGroups.length > 0 ||
     Object.keys(plan.update).length > 0 ||
     plan.add.entries.length > 0 ||
     Object.keys(plan.add.groups).length > 0 ||
@@ -211,6 +242,17 @@ export function describeRefreshChanges(plan: RefreshPlan): string {
   if (updated.length) parts.push(`Updated: ${updated.join(', ')}.`);
   const added = plan.add.entries.filter((entry) => !entry.group).map((entry) => entry.name);
   if (added.length) parts.push(`Added: ${added.join(', ')}.`);
+  // The cloud additions have a `group`, so the desktop-side filter above never
+  // named them; they get their own sentence instead of vanishing from the list.
+  const addedCloud = plan.add.entries
+    .filter((entry) => entry.group !== undefined)
+    .map((entry) => entry.name);
+  if (addedCloud.length) parts.push(`Added cloud: ${addedCloud.join(', ')}.`);
+  if (plan.removeGroups.length) {
+    parts.push(
+      `Removed the empty cloud ${plan.removeGroups.length === 1 ? 'group' : 'groups'}: ${plan.removeGroups.join(', ')}.`,
+    );
+  }
   if (plan.activeModel !== undefined) {
     parts.push(`The active model moves to "${plan.activeModel}".`);
   }
@@ -226,20 +268,6 @@ export function belongsToStarter(model: ModelConfig, answeredStarter: string): b
   if (!model.remote_start) return false;
   const answered = normalizeAddress(answeredStarter);
   return starterUrls(model.remote_start).some((url) => normalizeAddress(url) === answered);
-}
-
-/** `http://Host:port/path`, lower-cased host, implied port spelled out, no
- *  trailing slash: the form two spellings of one address agree on. */
-export function normalizeAddress(url: string): string {
-  try {
-    const parsed = new URL(url);
-    const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-    const port = parsed.port || (parsed.protocol === 'https:' ? '443' : '80');
-    const path = parsed.pathname.replace(/\/+$/, '');
-    return `${parsed.protocol.toLowerCase()}//${host}:${port}${path}`;
-  } catch {
-    return url.trim().toLowerCase();
-  }
 }
 
 /** Why this snapshot is not something a refresh may act on. Kept apart so the
@@ -374,8 +402,9 @@ function starterProbeAddress(config: ForgeConfig): string | undefined {
 }
 
 /** What to do with `active_model` when the refresh removes the entry it names.
- *  The plan's rule: move it to the first remaining desktop entry and say so;
- *  refuse when nothing desktop would be left. A profile suffix is refused too —
+ *  The plan's rule, in order: the first kept desktop entry; the first kept entry
+ *  of any kind (cloud, local, CLI); the first addition of this run; and refuse
+ *  only when nothing at all would be left. A profile suffix is refused too —
  *  carrying `@worker` onto a different model would be a guess about a profile
  *  that model may not expose, and the plan forbids inventing a fallback. */
 function decideActiveModel(
@@ -395,14 +424,16 @@ function decideActiveModel(
         'active_model to a model that stays, then refresh again.',
     };
   }
-  const replacement =
-    config.models.find((model) => model.remote_start && !removed.has(model.name))?.name ??
-    addedNames[0];
+  const keptDesktop = config.models.find(
+    (model) => model.remote_start && !removed.has(model.name),
+  )?.name;
+  const keptAny = config.models.find((model) => !removed.has(model.name))?.name;
+  const replacement = keptDesktop ?? keptAny ?? addedNames[0];
   if (!replacement) {
     return {
       refuse:
-        `Nothing was written: active_model is "${active}", the refresh removes it, and no desktop ` +
-        'model would be left to point it at. Turn the model back on there, or set active_model to ' +
+        `Nothing was written: active_model is "${active}", the refresh removes it, and no model ` +
+        'would be left to point it at. Turn the model back on there, or set active_model to ' +
         'a model this laptop keeps.',
     };
   }

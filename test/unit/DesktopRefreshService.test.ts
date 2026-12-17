@@ -63,6 +63,35 @@ vi.mock('vscode', () => ({
 }));
 
 const STARTER = 'http://100.64.0.10:8798';
+/** The desktop's cloud relay: the starter's host on port 8797. */
+const RELAY = 'http://100.64.0.10:8797';
+
+/** The seed config's own names as the relay's list: every one is already taken
+ *  and none is owned (they carry their own routing), so the cloud half of the
+ *  plan is inert and these tests keep pinning what they pinned before the
+ *  refresh learned to read the relay. */
+const SEED_RELAY_ROWS: Array<{ id: string }> = [
+  { id: 'strata-iq3s' },
+  { id: 'hy3-renamed' },
+  { id: 'gemma-local' },
+];
+
+/** A `GET /v1/models` answer, in the shape the desktop relay actually emits:
+ *  `kind` only survives `listRelayModels`' mapping on a row carrying
+ *  `owned_by: 'forge-relay'`, so the stub carries it on every row. */
+function relayResponse(values: Array<{ id: string; kind?: string }>): Response {
+  return new Response(
+    JSON.stringify({
+      object: 'list',
+      data: values.map((row) => ({
+        id: row.id,
+        owned_by: 'forge-relay',
+        kind: row.kind ?? 'openai',
+      })),
+    }),
+    { status: 200 },
+  );
+}
 
 /** The temp folder for the current test; `harness` writes the laptop file here. */
 let directory: string;
@@ -153,6 +182,10 @@ function harness(
     /** What the desktop answers: typed rows, or raw JSON-shaped values when the
      *  answer itself is the thing being tested. */
     rows?: unknown[] | (() => unknown[]);
+    /** The config file's text; defaults to `seedConfig(autoRefresh)`. */
+    seed?: string;
+    /** The relay's `data` rows when the default stub answers it. */
+    relayRows?: Array<{ id: string; kind?: string }>;
     /** How `fetch` behaves: the default answers the fixture list. It is used AS
      *  the fetch implementation, so it sees the real call signature — a side
      *  effect on the config file mid-read goes in `beforeResponse` instead. */
@@ -163,7 +196,7 @@ function harness(
   } = {},
 ): Harness {
   const configPath = path.join(directory, 'config.yaml');
-  fs.writeFileSync(configPath, seedConfig(options.autoRefresh));
+  fs.writeFileSync(configPath, options.seed ?? seedConfig(options.autoRefresh));
   const urls: string[] = [];
   const values = () =>
     typeof options.rows === 'function' ? options.rows() : (options.rows ?? desktopRows());
@@ -172,6 +205,7 @@ function harness(
     (async (url: string) => {
       urls.push(url);
       options.beforeResponse?.(configPath);
+      if (url.endsWith('/v1/models')) return relayResponse(options.relayRows ?? SEED_RELAY_ROWS);
       return starterResponse(values());
     });
   const controller = new AbortController();
@@ -246,7 +280,9 @@ describe('DesktopRefreshService', () => {
     const h = harness({ autoRefresh: true });
     const outcome = await h.service.refresh({ trigger: 'startup' });
     expect(outcome.kind).toBe('written');
-    expect(h.urls).toEqual([`${STARTER}/models`]);
+    // The starter read first, then the cloud relay read (phase A of
+    // docs/plans/2026-12-17-laptop-skill-and-relay-refresh.md).
+    expect(h.urls).toEqual([`${STARTER}/models`, `${RELAY}/v1/models`]);
     expect(ui.confirmations).toEqual([]);
     expect(ui.info.join(' ')).toMatch(/Refreshed desktop models\.[\s\S]*Updated: strata-iq3s/);
     expect(namesIn(h.read())).toContain('maya-m2');
@@ -269,7 +305,10 @@ describe('DesktopRefreshService', () => {
     const h = harness({ autoRefresh: true });
     const outcome = await h.service.refresh({ trigger: 'check', snapshot: snapshotOf() });
     expect(outcome.kind).toBe('written');
-    expect(h.urls).toEqual([]);
+    // The snapshot carries only starter rows, so the desktop is NOT dialed again
+    // — but the relay IS read, because a refresh that skipped it would leave the
+    // laptop's cloud entries frozen at whatever Connect last wrote.
+    expect(h.urls).toEqual([`${RELAY}/v1/models`]);
     expect(namesIn(h.read())).toContain('maya-m2');
   });
 
@@ -279,7 +318,8 @@ describe('DesktopRefreshService', () => {
       h.service.refresh({ trigger: 'startup' }),
       h.service.refresh({ trigger: 'check' }),
     ]);
-    expect(h.urls).toHaveLength(1);
+    // One run: one starter read and one relay read, not two runs.
+    expect(h.urls).toHaveLength(2);
     expect(first.kind).toBe(second.kind);
   });
 
@@ -478,6 +518,80 @@ describe('DesktopRefreshService', () => {
     const outcome = await h.service.refresh({ trigger: 'manual' });
     expect(outcome.kind).toBe('quiet');
     expect(ui.info.join(' ')).toMatch(/Nothing to change/);
+  });
+
+  /** Review finding 1 (acceptance criterion 6a): a manual run must not claim
+   *  "already matches the desktop" while the cloud half was never read. The
+   *  desktop side is in step and the relay answers HTTP 500, so the quiet
+   *  message rides the relay note. */
+  it('a manual quiet refresh says what the quiet answer would hide: the relay did not answer', async () => {
+    const h = harness({
+      rows: inStepRows(),
+      fetchBehaves: async (url) => {
+        if (url.endsWith('/v1/models')) {
+          return new Response(JSON.stringify({ error: 'boom' }), { status: 500 });
+        }
+        return starterResponse(inStepRows());
+      },
+    });
+    const before = h.read();
+    const outcome = await h.service.refresh({ trigger: 'manual' });
+    expect(outcome.kind).toBe('quiet');
+    const shown = ui.info.join(' ');
+    expect(shown).toMatch(/Nothing to change/);
+    expect(shown).toContain('Notes:');
+    expect(shown).toContain('did not answer');
+    expect(shown).toContain('HTTP 500');
+    // A failed read changes nothing for cloud entries: the file is untouched.
+    expect(h.read()).toBe(before);
+  });
+
+  /** Rule 7: an automatic trigger applies the relay sync the same way — a new
+   *  cloud name is written without asking, in the group its kind picks, with
+   *  the group shape created when the config does not have it. */
+  it('an automatic refresh applies the relay sync without asking', async () => {
+    const h = harness({
+      autoRefresh: true,
+      rows: inStepRows(),
+      relayRows: [...SEED_RELAY_ROWS, { id: 'mistral-large', kind: 'ollama' }],
+    });
+    const outcome = await h.service.refresh({ trigger: 'startup' });
+    expect(outcome.kind).toBe('written');
+    expect(ui.confirmations).toEqual([]);
+    expect(namesIn(h.read())).toContain('mistral-large');
+    const parsed = YAML.parse(h.read()) as {
+      models: Array<Record<string, unknown>>;
+      groups: Record<string, Record<string, unknown>>;
+    };
+    expect(parsed.models.find((model) => model.name === 'mistral-large')!.group).toBe(
+      'ollama-cloud',
+    );
+    expect(parsed.groups['ollama-cloud']).toMatchObject({ provider: 'ollama', endpoint: RELAY });
+    expect(ui.info.join(' ')).toMatch(/Added cloud: mistral-large/);
+  });
+
+  /** Acceptance criterion 6f: a window that closes while the relay probe is in
+   *  flight ends the run like every other abort path — skipped, nothing
+   *  written, nothing shown — and the command resolves instead of rejecting. */
+  it('a window close during the relay probe returns skipped, not a rejected command', async () => {
+    const h = harness({
+      autoRefresh: true,
+      fetchBehaves: async (url) => {
+        if (!url.endsWith('/v1/models')) return starterResponse(inStepRows());
+        // The window closes while the relay probe is in flight; the real fetch
+        // rejects the in-flight call with an abort error.
+        h.controller.abort();
+        throw new Error('The operation was aborted.');
+      },
+    });
+    const before = h.read();
+    const outcome = await h.service.refresh({ trigger: 'startup' });
+    expect(outcome.kind).toBe('skipped');
+    expect(h.read()).toBe(before);
+    expect(ui.info).toEqual([]);
+    expect(ui.warnings).toEqual([]);
+    expect(ui.errors).toEqual([]);
+    expect(ui.confirmations).toEqual([]);
   });
 
   it('registers the command the owner clicks, beside the other desktop commands', () => {

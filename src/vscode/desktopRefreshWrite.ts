@@ -6,6 +6,7 @@ import {
   addModel,
   deepEqual,
   findModelItem,
+  removeMapEntry,
   removeModel,
   setNestedField,
   setTopLevel,
@@ -59,6 +60,10 @@ export function applyRefreshPlan(configPath: string, plan: RefreshPlan): Refresh
         for (const [name, change] of Object.entries(plan.update)) {
           applyEntryChange(doc, name, change);
         }
+        // The relay groups the sync emptied: removed before any group is
+        // created, and never also in `add.groups` — a group the config has is
+        // not one the sync creates.
+        for (const name of plan.removeGroups) removeMapEntry(doc, ['groups'], name);
         for (const [name, shape] of Object.entries(plan.add.groups)) {
           // Re-checked against the live document, as `applyConnectPlan` does: a
           // group the owner wrote by hand keeps its endpoint.
@@ -140,7 +145,15 @@ function entriesMatchPlan(
   for (const entry of readModelEntries(configPath)) after.set(String(entry.name), entry);
   for (const [name, entry] of before) {
     if (plan.remove.includes(name)) {
-      if (after.has(name)) return false;
+      // A kind flip removes the entry and re-adds it bare in another group, so
+      // a removed name may legitimately be back: what has to be there is the
+      // re-add, deep-equal, not the old entry and not nothing.
+      const readded = plan.add.entries.find((candidate) => candidate.name === name);
+      if (!readded) {
+        if (after.has(name)) return false;
+        continue;
+      }
+      if (!deepEqual(after.get(name), readded)) return false;
       continue;
     }
     const afterEntry = after.get(name);

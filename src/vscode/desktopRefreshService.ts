@@ -6,10 +6,15 @@
  */
 
 import * as vscode from 'vscode';
+import type { ForgeConfig } from '../config/types';
 import { chooseStarter } from '../llm/RemoteStarterRoute';
-import { listStarterModels, StarterUnreachableError } from '../llm/RemoteStarterHttp';
+import {
+  failureReasonOf,
+  listStarterModels,
+  StarterUnreachableError,
+} from '../llm/RemoteStarterHttp';
 import { getLogger } from '../util/logger';
-import { type DesktopConnectDeps } from './desktopConnect';
+import { firstAnsweringRelay, type DesktopConnectDeps } from './desktopConnect';
 import { starterCandidatesFromConfig, type DesktopModelRow } from './desktopConnectPlan';
 import { readStarterRows } from './desktopModelMetadata';
 import {
@@ -18,6 +23,7 @@ import {
   refreshHasChanges,
   type RefreshPlan,
 } from './desktopRefreshPlan';
+import { type RelaySyncRead } from './desktopRefreshRelay';
 import { applyRefreshPlan } from './desktopRefreshWrite';
 
 const log = getLogger();
@@ -125,6 +131,42 @@ function applyAutomaticRefresh(
   return afterRefreshWrite(ui, trigger, wrote, summary, plan);
 }
 
+/** The outcome for a desktop read that produced no rows: `unreachable` when no
+ *  answer came at all, `refused` when an answer came but cannot be trusted. A
+ *  manual run is shown the reason; an automatic one only logs it. */
+function failedReadOutcome(
+  read: Exclude<DesktopRead, { kind: 'read' }>,
+  trigger: RefreshTrigger,
+  automatic: boolean,
+  ui: RefreshUi,
+): RefreshOutcome {
+  log[read.kind === 'unreachable' ? 'info' : 'warn'](`[Refresh] ${trigger}: ${read.message}`);
+  if (read.kind === 'malformed' && !automatic) ui.warning(read.message);
+  if (read.kind === 'unreachable') {
+    return { kind: 'unreachable', message: read.message, fetched: read.fetched };
+  }
+  return { kind: 'refused', message: read.message, fetched: true };
+}
+
+/** The quiet answer's outcome. An automatic run shows nothing at all for it; a
+ *  manual run is told what the quiet answer would otherwise hide — the relay
+ *  note (a failure, or an empty list) rides along instead of the bare sentence
+ *  claiming everything already matches (review finding 1). */
+function quietOutcome(plan: RefreshPlan, automatic: boolean, ui: RefreshUi): RefreshOutcome {
+  const quiet = 'Nothing to change: this laptop already matches the desktop.';
+  const message =
+    !automatic && plan.notes.length ? `${quiet} Notes: ${plan.notes.join(' ')}` : quiet;
+  if (!automatic) ui.info(message);
+  return { kind: 'quiet', message, plan, fetched: true };
+}
+
+/** The change list plus any notes: the one sentence the owner is shown or
+ *  approves, identical for the automatic write and the manual confirmation. */
+function changeSummary(plan: RefreshPlan): string {
+  const notes = plan.notes.length ? ` Notes: ${plan.notes.join(' ')}` : '';
+  return `${describeRefreshChanges(plan)}${notes}`;
+}
+
 /**
  * The service. `signal` is the window's abort, disposed through
  * `context.subscriptions`, so a window that closes mid-refresh cannot write or
@@ -176,36 +218,44 @@ export function createDesktopRefreshService(
     const read = snapshot
       ? ({ kind: 'read', snapshot } as const)
       : await readDesktop(deps, fetchImpl, signal);
-    if (read.kind === 'unreachable') {
-      log.info(`[Refresh] ${trigger}: ${read.message}`);
-      return { kind: 'unreachable', message: read.message, fetched: read.fetched };
-    }
-    if (read.kind === 'malformed') {
-      log.warn(`[Refresh] ${trigger}: ${read.message}`);
-      if (!automatic) ui.warning(read.message);
-      return { kind: 'refused', message: read.message, fetched: true };
-    }
+    if (read.kind !== 'read') return failedReadOutcome(read, trigger, automatic, ui);
     if (signal?.aborted) return { kind: 'skipped', message: '', fetched: true };
     const { answeredStarter, rows, sharedPort } = read.snapshot;
-    const plan = planRefresh(config, answeredStarter, rows, {
-      starters: starterCandidatesFromConfig(config).slice(0, 4),
-      sharedPort,
-      relay: null,
-      relayFailure: null,
-    });
+    // The relay read, with the same probe budget Connect gives it — the same
+    // candidate addresses and ports, 5 s each — because a refresh that skipped
+    // it would leave the laptop's cloud entries frozen at whatever Connect last
+    // wrote. The snapshot path reads it too: a snapshot carries only starter rows.
+    const candidates = starterCandidatesFromConfig(config);
+    const relaySync = await readRelaySync(
+      deps,
+      fetchImpl,
+      config,
+      answeredStarter,
+      candidates,
+      signal,
+    );
+    // A window that closed during the relay probe ends the run like every other
+    // abort path: skipped, nothing written, nothing shown.
+    if (signal?.aborted) return { kind: 'skipped', message: '', fetched: true };
+    const plan = planRefresh(
+      config,
+      answeredStarter,
+      rows,
+      {
+        starters: candidates.slice(0, 4),
+        sharedPort,
+        relay: null,
+        relayFailure: null,
+      },
+      relaySync,
+    );
     if (plan.refuse) {
       log.info(`[Refresh] ${trigger}: ${plan.refuse}`);
       if (!automatic) ui.warning(plan.refuse);
       return { kind: 'refused', message: plan.refuse, plan, fetched: true };
     }
-    if (!refreshHasChanges(plan)) {
-      const message = 'Nothing to change: this laptop already matches the desktop.';
-      if (!automatic) ui.info(message);
-      return { kind: 'quiet', message, plan, fetched: true };
-    }
-    const changes = describeRefreshChanges(plan);
-    const notes = plan.notes.length ? ` Notes: ${plan.notes.join(' ')}` : '';
-    const summary = `${changes}${notes}`;
+    if (!refreshHasChanges(plan)) return quietOutcome(plan, automatic, ui);
+    const summary = changeSummary(plan);
     if (automatic) return applyAutomaticRefresh(deps, ui, trigger, plan, summary);
     awaitingManualConfirmation = true;
     let accepted: boolean;
@@ -299,6 +349,34 @@ async function readDesktop(
 /** The starter read gets the same 10 s Connect and Check connection give it: the
  *  owner is waiting for an answer, and a laptop in a café must not be held up. */
 const LIST_TIMEOUT_MS = 10_000;
+
+/** The relay read for one refresh, through Connect's own probe: `firstAnsweringRelay`
+ *  rethrows on abort, so an aborted probe comes back `undefined` — the caller turns
+ *  it into a skipped run — and any other throw becomes the rule-3 relay failure,
+ *  never a rejected command. */
+async function readRelaySync(
+  deps: DesktopRefreshServiceDeps,
+  fetchImpl: typeof fetch,
+  config: ForgeConfig,
+  answeredStarter: string,
+  candidates: string[],
+  signal: AbortSignal | undefined,
+): Promise<RelaySyncRead | undefined> {
+  try {
+    const relay = await firstAnsweringRelay(
+      deps,
+      fetchImpl,
+      config,
+      answeredStarter,
+      candidates,
+      signal,
+    );
+    return relay.ok ? { url: relay.url, rows: relay.rows } : { failure: relay.reason };
+  } catch (error) {
+    if (signal?.aborted) return undefined;
+    return { failure: failureReasonOf(error) };
+  }
+}
 
 /** Register `Forge: Refresh desktop models`. The change list, the one
  *  confirmation and every message are the service's, so the command is one line

@@ -553,6 +553,7 @@ overlaps with an existing owner, extend the owner instead.
 | Desktop refresh ownership, changes, refusals and snapshot guard | `src/vscode/desktopRefreshPlan.ts` |
 | Atomic desktop refresh write, snapshot check and verification | `src/vscode/desktopRefreshWrite.ts` |
 | Shared desktop refresh triggers, coalescing, confirmation and cancellation | `src/vscode/desktopRefreshService.ts` |
+| What the refresh decides about the cloud relay: which entries it owns, the removals and kind flips, the additions, and the relay groups left empty | `src/vscode/desktopRefreshRelay.ts` |
 | This computer's `tailscale status --json` for Check connection: the daemon's state, the peers it sees (offline ones kept), and which dial addresses are tailnet rather than LAN | `src/vscode/desktopCheckTailscale.ts` |
 | Desktop "Share this computer" and "Stop sharing": the confirmed dialog, the one comment-preserving switch write, the two `serve` changes and the window kinds that do nothing at all | `src/vscode/desktopShare.ts` |
 | What Share and Stop sharing decide: which two ports are shared and which two are never named, the two config switches, the created blocks' required fields, and which shares the run leaves still open | `src/vscode/desktopSharePlan.ts` |
