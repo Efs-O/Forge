@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { DEFAULT_WHISPER_SERVER_PORT } from '../config/voiceSchema';
 import type { ForgeConfig } from '../config/types';
 import { WhisperCppRunner, type WhisperCppOptions } from './WhisperCppRunner';
 import { WhisperServerProcess, type WhisperServerProcessOptions } from './WhisperServerProcess';
@@ -139,7 +140,7 @@ export class SharedWhisperRunnerService {
 
     const binary = serverConfig.binary;
     if (!binary) throw new Error('voice.server.binary is required when voice.server.enabled: true');
-    const port = serverConfig.port ?? 8092;
+    const port = serverConfig.port ?? DEFAULT_WHISPER_SERVER_PORT;
     const signature = JSON.stringify([
       binary,
       voice.whisper_model,
@@ -170,7 +171,7 @@ export class SharedWhisperRunnerService {
     signature: string,
     confirmStart?: StartConfirmer | undefined,
   ): Promise<ResolvedVoiceRunner> {
-    const port = serverConfig.port ?? 8092;
+    const port = serverConfig.port ?? DEFAULT_WHISPER_SERVER_PORT;
     if (!this.lease || this.signature !== signature) {
       this.retireLease();
       const probe = this.deps.probeFn ?? ((url: string) => probePort(url));

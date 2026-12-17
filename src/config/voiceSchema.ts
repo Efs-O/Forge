@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+/**
+ * Default whisper-server port. 8092 is the Strata `strata-qwen4-ista-iq3xxs-3060`
+ * engine endpoint, so a fresh install probing 8092 for a resident whisper-server
+ * gets Strata's answer and drops voice to the CLI fallback or an error.
+ */
+export const DEFAULT_WHISPER_SERVER_PORT = 8096;
+
 /** Local speech input/output configuration. Paths stay explicit by design. */
 export const VoiceConfigSchema = z
   .object({
@@ -29,7 +36,7 @@ export const VoiceConfigSchema = z
         enabled: z.boolean().default(false),
         /** whisper-server executable; required when resident mode is enabled. */
         binary: z.string().min(1).optional(),
-        port: z.number().int().min(1).max(65535).default(8092),
+        port: z.number().int().min(1).max(65535).default(DEFAULT_WHISPER_SERVER_PORT),
         /** Zero keeps the server resident until Forge deactivates. */
         idle_timeout_ms: z.number().int().min(0).default(600_000),
         confirm_on_start: z.boolean().default(true),

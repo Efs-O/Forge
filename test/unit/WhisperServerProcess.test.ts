@@ -98,7 +98,7 @@ describe('WhisperServerProcess', () => {
       '--host',
       '127.0.0.1',
       '--port',
-      '8092',
+      '8096',
       '-mc',
       '0',
     ]);
@@ -108,7 +108,7 @@ describe('WhisperServerProcess', () => {
       '--host',
       '127.0.0.1',
       '--port',
-      '8092',
+      '8096',
       '-mc',
       '-1',
     ]);

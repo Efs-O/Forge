@@ -1,12 +1,12 @@
 import { spawn, type ChildProcess } from 'child_process';
 import { access } from 'fs/promises';
 import { terminateProcessTree } from '../cliAgents/cliProcess';
+import { DEFAULT_WHISPER_SERVER_PORT } from '../config/voiceSchema';
 import type { WhisperCppOptions } from './WhisperCppRunner';
 import { abortableSleep } from '../util/abortableSleep';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 const DEFAULT_HOST = '127.0.0.1';
-const DEFAULT_PORT = 8092;
 const DEFAULT_IDLE_TIMEOUT_MS = 600_000;
 const DEFAULT_STARTUP_TIMEOUT_MS = 120_000;
 
@@ -35,7 +35,7 @@ export function composeWhisperServerArgs(options: WhisperServerProcessOptions): 
     '--host',
     options.host ?? DEFAULT_HOST,
     '--port',
-    String(options.port ?? DEFAULT_PORT),
+    String(options.port ?? DEFAULT_WHISPER_SERVER_PORT),
   ];
   if (options.useGpu === false) args.push('-ng');
   else if (options.gpuDevice !== undefined) args.push('-dev', String(options.gpuDevice));
@@ -58,7 +58,7 @@ export class WhisperServerProcess {
   constructor(private readonly options: WhisperServerProcessOptions) {}
 
   baseUrl(): string {
-    return `http://${this.options.host ?? DEFAULT_HOST}:${this.options.port ?? DEFAULT_PORT}`;
+    return `http://${this.options.host ?? DEFAULT_HOST}:${this.options.port ?? DEFAULT_WHISPER_SERVER_PORT}`;
   }
 
   async withActivity<T>(operation: () => Promise<T>): Promise<T> {
@@ -110,7 +110,7 @@ export class WhisperServerProcess {
     if (this.disposed) throw new Error('whisper-server process is disposed');
     if (await this.probe()) {
       throw new Error(
-        `voice.server.port ${this.options.port ?? DEFAULT_PORT} is already in use; ` +
+        `voice.server.port ${this.options.port ?? DEFAULT_WHISPER_SERVER_PORT} is already in use; ` +
           'Forge will not adopt an externally started whisper-server',
       );
     }

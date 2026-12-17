@@ -15,6 +15,7 @@ import {
   SharedWhisperRunnerService,
   registerSidebarVoiceDisposal,
 } from '../../src/voice/SharedWhisperRunner';
+import { DEFAULT_WHISPER_SERVER_PORT } from '../../src/config/voiceSchema';
 import { buildVoiceBridge } from '../../src/remote/remoteVoiceWiring';
 import type { RemoteVoiceBridgeOptions } from '../../src/remote/RemoteVoiceBridge';
 import type { RemoteChannel } from '../../src/remote/types';
@@ -34,7 +35,7 @@ class FakeServer {
     this.options = options;
   }
   baseUrl(): string {
-    return `http://127.0.0.1:${this.options['port'] ?? 8092}`;
+    return `http://127.0.0.1:${this.options['port'] ?? DEFAULT_WHISPER_SERVER_PORT}`;
   }
   async start(): Promise<void> {
     this.startCalls += 1;

@@ -47,7 +47,7 @@ describe('voice server config', () => {
     expect(result.voice?.server).toEqual({
       enabled: true,
       binary: 'whisper-server.exe',
-      port: 8092,
+      port: 8096,
       idle_timeout_ms: 600_000,
       confirm_on_start: true,
       max_context: 0,

@@ -1070,7 +1070,7 @@ voice:
   # server:
   #   enabled: false
   #   binary: "xxxx/whisper-server.exe"
-  #   port: 8092
+  #   port: 8096
   #   idle_timeout_ms: 600000
   #   confirm_on_start: true
   #   max_context: 0               # -mc N: text tokens carried between recordings; 0 = clean slate per utterance (default), -1 = whisper's 16384 carry-over
