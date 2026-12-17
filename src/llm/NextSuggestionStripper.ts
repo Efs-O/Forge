@@ -13,6 +13,7 @@ export class NextSuggestionStripper {
   private mode: 'ordinary' | 'probe' | 'candidate' | 'after' = 'ordinary';
   private held = '';
   private closedTag = false;
+  private lastSuggestion: string | undefined;
   private column = 0;
   private fence: Fence | undefined;
   private leadingSpaces = 0;
@@ -34,8 +35,17 @@ export class NextSuggestionStripper {
           this.trackLine(character);
           continue;
         }
-        emitted += this.held;
-        this.held = '';
+        if (this.closedTag) {
+          // A standalone closed tag keeps its suggestion even when a footer or
+          // more prose follows on later lines; the held line is dropped.
+          const parsed = parseSuggestionFromHeld(this.held);
+          if (parsed !== undefined) this.lastSuggestion = parsed;
+          this.held = '';
+        } else {
+          // An unclosed <next> followed by prose is ordinary literal text.
+          emitted += this.held;
+          this.held = '';
+        }
         this.mode = 'ordinary';
       }
       if (this.mode === 'candidate') {
@@ -74,15 +84,14 @@ export class NextSuggestionStripper {
   finish(): NextSuggestionResult {
     if (this.finished) return { text: '' };
     this.finished = true;
-    if (this.mode === 'probe' && this.held === '<next') return { text: '' };
-    if (this.mode !== 'candidate' && this.mode !== 'after') return { text: this.held };
-    const line = this.held.split('\n', 1)[0];
-    const close = line.indexOf('</next>', '<next>'.length);
-    if (close < 0) return { text: '' }; // Reserved, unclosed final line.
-    const inner = line.slice('<next>'.length, close).trim().replace(/\s+/gu, ' ');
-    return inner.length > 0 && inner.length <= 200 && !asksTheUser(inner)
-      ? { text: '', suggestion: inner }
-      : { text: '' };
+    if (this.mode === 'probe' && this.held === '<next')
+      return this.lastSuggestion ? { text: '', suggestion: this.lastSuggestion } : { text: '' };
+    if (this.mode !== 'candidate' && this.mode !== 'after')
+      return this.lastSuggestion
+        ? { text: this.held, suggestion: this.lastSuggestion }
+        : { text: this.held };
+    const suggestion = parseSuggestionFromHeld(this.held) ?? this.lastSuggestion;
+    return suggestion ? { text: '', suggestion } : { text: '' };
   }
 
   /** Fence metadata is bounded; even long ordinary/code lines stream directly. */
@@ -141,6 +150,15 @@ const ASKS_THE_USER =
 
 function asksTheUser(suggestion: string): boolean {
   return ASKS_THE_USER.test(suggestion) || /\banything else\b.*\?$/iu.test(suggestion);
+}
+
+/** First-line-only suggestion parse, shared by the streaming flush and finish. */
+function parseSuggestionFromHeld(held: string): string | undefined {
+  const line = held.split('\n', 1)[0];
+  const close = line.indexOf('</next>', '<next>'.length);
+  if (close < 0) return undefined; // Reserved, unclosed final line.
+  const inner = line.slice('<next>'.length, close).trim().replace(/\s+/gu, ' ');
+  return inner.length > 0 && inner.length <= 200 && !asksTheUser(inner) ? inner : undefined;
 }
 
 /** Final extraction shares the exact streaming grammar and preserves body bytes. */
