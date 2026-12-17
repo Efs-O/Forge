@@ -1,5 +1,6 @@
 import { spawn } from 'child_process';
 import * as fs from 'fs/promises';
+import { joinWhisperSegments } from './TranscriptAcceptance';
 import {
   VoiceTranscriptionError,
   type TranscribeOptions,
@@ -181,16 +182,10 @@ export class WhisperCppRunner implements WhisperRunner {
             ),
           );
         }
-        // Segments arrive one per line; the utterance is their concatenation.
-        finish(() =>
-          resolve(
-            stdout
-              .split('\n')
-              .map((line) => line.trim())
-              .filter(Boolean)
-              .join(' '),
-          ),
-        );
+        // Segments arrive one per line. joinWhisperSegments glues back a word
+        // the decoder split across lines (a break before a non-space character)
+        // and collapses every other break to a single space; trim the ends.
+        finish(() => resolve(joinWhisperSegments(stdout).trim()));
       });
     });
   }

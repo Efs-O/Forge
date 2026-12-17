@@ -37,10 +37,24 @@ const ECHO_PREFIXES = [
   /^output only the transcription text[^:]*[:.]?\s*/i,
 ];
 
+/**
+ * Joins whisper's per-segment lines into one line of speech.
+ *
+ * A segment that starts a new word begins with a space; a segment continuing
+ * a word the decoder split mid-way begins with NO space (a real transcript:
+ * "τι συμβαίν\nει."). A line break followed by a non-whitespace character is
+ * deleted and the word glued back; every remaining break separates words and
+ * collapses to a single space. CRLF behaves like LF. Leading and trailing
+ * spaces survive the join, so callers trim.
+ */
+export function joinWhisperSegments(raw: string): string {
+  return raw.replace(/\r?\n(?=\S)/g, '').replace(/\s+/g, ' ');
+}
+
 export function stripMarkers(text: string): string {
   let out = text;
   for (const marker of MARKER_TOKENS) out = out.split(marker).join(' ');
-  return out.replace(/\s+/g, ' ').trim();
+  return joinWhisperSegments(out).trim();
 }
 
 export function stripPromptEcho(text: string): string {

@@ -101,4 +101,44 @@ describe('WhisperCppRunner output decoding', () => {
       }
     },
   );
+
+  // whisper-cli prints one segment per line; a word the decoder split mid-way
+  // arrives with NO leading space on its continuation line. The old per-line
+  // trim+join threw that signal away, so the sidebar saw "τι συμβαίν ει.".
+  // runIf: Windows cannot spawn a shebanged script file (EINVAL), same as the
+  // decoding test above; the join itself is covered cross-platform in
+  // TranscriptAcceptance.test.ts.
+  it.runIf(process.platform !== 'win32')(
+    'glues a mid-word split across stdout lines and chunks',
+    async () => {
+      const fs = await import('fs');
+      const os = await import('os');
+      const path = await import('path');
+      const { WhisperCppRunner } = await import('../../src/voice/WhisperCppRunner');
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-whisper-join-'));
+      try {
+        const binary = path.join(dir, 'whisper-cli');
+        const raw = ' Okay, it is bad. Until I say so\n.\n Are you saving? next\n retrain.\n';
+        const firstLine = Buffer.byteLength(' Okay, it is bad. Until I say so\n', 'utf8');
+        const bytes = [...Buffer.from(raw, 'utf8')];
+        // Two writes with a pause between: the chunk boundary lands right after
+        // the first line break, like whisper flushing per segment.
+        fs.writeFileSync(
+          binary,
+          `#!${process.execPath}\n` +
+            `const b = Buffer.from(${JSON.stringify(bytes)});\n` +
+            `process.stdout.write(b.subarray(0, ${firstLine}));\n` +
+            `setTimeout(() => process.stdout.write(b.subarray(${firstLine})), 30);\n`,
+          { mode: 0o755 },
+        );
+        const model = path.join(dir, 'ggml.bin');
+        fs.writeFileSync(model, '');
+        const runner = new WhisperCppRunner({ binary, model });
+        const result = await runner.transcribe(path.join(dir, 'a.wav'), { language: 'en' });
+        expect(result.text).toBe('Okay, it is bad. Until I say so. Are you saving? next retrain.');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });
