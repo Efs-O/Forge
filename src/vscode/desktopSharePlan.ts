@@ -346,7 +346,7 @@ function candidateConfig(config: ForgeConfig, edits: ConfigEdit[]): ForgeConfig 
 /** Every TCP forward `serve` reports that is NOT one of Forge's own two ports.
  *  `parseServeStatus` puts forwards in `forwards` and non-TCP handlers in
  *  `otherPorts`, so the model ports a person shared by hand before Forge had a
- *  share of its own - on this desktop 8070, 8080-8083, 8090-8092 and 8094 -
+ *  share of its own - on this desktop 8070, 8080-8083, 8090 and 8092 -
  *  live in `forwards` and would otherwise go unmentioned: they are still there
  *  and still reachable after either command, and a run that touched only its own
  *  two ports has to say so rather than let the owner read "sharing is off" as
