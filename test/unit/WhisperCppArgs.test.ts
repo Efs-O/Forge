@@ -70,6 +70,108 @@ describe('buildWhisperArgs', () => {
   });
 });
 
+describe('buildWhisperArgs (parakeet-cli)', () => {
+  const parakeet: WhisperCppOptions = {
+    binary: 'parakeet-cli.exe',
+    model: 'ggml-parakeet-tdt-0.6b-v3.bin',
+  };
+
+  it('sends only the flags parakeet-cli accepts, even with every option set', () => {
+    // -l, -nt, -bs, -fa and --prompt are dropped: parakeet-cli prints its help
+    // and exits 0 with no transcript if it sees a flag it does not know.
+    const argv = buildWhisperArgs(
+      { ...parakeet, gpuDevice: 2, threads: 4, beamSize: 5, flashAttn: true },
+      'audio.wav',
+      { language: 'el', initialPrompt: 'VRAM, CUDA' },
+    );
+    expect(argv).toEqual([
+      '-m',
+      'ggml-parakeet-tdt-0.6b-v3.bin',
+      '-f',
+      'audio.wav',
+      '-np',
+      '-dev',
+      '2',
+      '-t',
+      '4',
+    ]);
+  });
+
+  it('forces CPU with -ng and drops -dev, same rule as whisper-cli', () => {
+    const argv = buildWhisperArgs(
+      { ...parakeet, useGpu: false, gpuDevice: 1, threads: 4 },
+      'audio.wav',
+      { language: 'auto' },
+    );
+    expect(argv).toEqual([
+      '-m',
+      'ggml-parakeet-tdt-0.6b-v3.bin',
+      '-f',
+      'audio.wav',
+      '-np',
+      '-ng',
+      '-t',
+      '4',
+    ]);
+  });
+
+  it('matches a Windows path with backslashes and any case, with or without .exe', () => {
+    const expected = ['-m', 'ggml-parakeet-tdt-0.6b-v3.bin', '-f', 'audio.wav', '-np'];
+    const opts = { language: 'auto' };
+    expect(
+      buildWhisperArgs(
+        {
+          ...parakeet,
+          binary: 'N:\\AI\\Tools\\whisper.cpp\\build\\bin\\Release\\Parakeet-CLI.EXE',
+        },
+        'audio.wav',
+        opts,
+      ),
+    ).toEqual(expected);
+    expect(
+      buildWhisperArgs(
+        { ...parakeet, binary: 'N:\\AI\\Tools\\whisper.cpp\\build\\bin\\Release\\parakeet-cli' },
+        'audio.wav',
+        opts,
+      ),
+    ).toEqual(expected);
+  });
+
+  it('leaves whisper-cli arguments byte-identical with every option set', () => {
+    const argv = buildWhisperArgs(
+      {
+        binary: 'whisper-cli.exe',
+        model: 'ggml-large-v3.bin',
+        gpuDevice: 2,
+        threads: 8,
+        beamSize: 5,
+        flashAttn: true,
+      },
+      'audio.wav',
+      { language: 'el', initialPrompt: 'VRAM, CUDA' },
+    );
+    expect(argv).toEqual([
+      '-m',
+      'ggml-large-v3.bin',
+      '-f',
+      'audio.wav',
+      '-l',
+      'el',
+      '-np',
+      '-nt',
+      '-dev',
+      '2',
+      '-t',
+      '8',
+      '-bs',
+      '5',
+      '-fa',
+      '--prompt',
+      'VRAM, CUDA',
+    ]);
+  });
+});
+
 describe('WhisperCppRunner output decoding', () => {
   // A chunk boundary inside a two-byte Greek letter used to decode as U+FFFD.
   it.runIf(process.platform !== 'win32')(

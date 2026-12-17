@@ -35,12 +35,34 @@ export interface WhisperCppOptions {
   readonly timeoutMs?: number | undefined;
 }
 
+/**
+ * `parakeet-cli.exe` ships alongside whisper-cli and prints the plain transcript
+ * under `-np`, but accepts only `-m`, `-f`, `-np`, `-ng`, `-dev N` and `-t N`;
+ * any other flag (`-l`, `-nt`, `-bs`, `-fa`, `--prompt`) makes it print its help
+ * and exit 0 with no transcript. Match on the basename case-insensitively, with
+ * or without `.exe`, splitting on both separators so a Windows path is covered
+ * wherever the test or the runtime executes.
+ */
+function isParakeetCli(binary: string): boolean {
+  const name = binary.split(/[\\/]/).pop() ?? '';
+  return name.toLowerCase().startsWith('parakeet-cli');
+}
+
 /** Build whisper-cli arguments; unset options stay unset to honor CLI defaults. */
 export function buildWhisperArgs(
   options: WhisperCppOptions,
   wavPath: string,
   transcribe: TranscribeOptions,
 ): string[] {
+  if (isParakeetCli(options.binary)) {
+    // Only the flags parakeet-cli knows; anything else prints help and exits 0.
+    const args = ['-m', options.model, '-f', wavPath, '-np'];
+    if (options.useGpu === false) args.push('-ng');
+    // Same rule as whisper-cli below: `-dev` alongside `-ng` is contradictory.
+    else if (options.gpuDevice !== undefined) args.push('-dev', String(options.gpuDevice));
+    if (options.threads !== undefined) args.push('-t', String(options.threads));
+    return args;
+  }
   const args = [
     '-m',
     options.model,
