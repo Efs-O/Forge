@@ -1,5 +1,14 @@
 # Forge — Recent Changes
 
+## 0.17.285
+
+**Fixed.** The PowerShell scratch prune now deletes folders an elevated process
+marked with an explicit deny-delete ACL (BL-071): on an ownership error it runs one
+`icacls /reset` over the folder and retries the delete once, counting the healed
+folders in one line. Voice audit rows from the `parakeet-cli` backend report
+`bias_prompt_used: false` now, because the flag derives from what was actually sent
+instead of what was configured (BL-106).
+
 ## 0.17.284
 
 **Fixed.** Voice: when whisper splits one word across two segments, the transcript keeps
