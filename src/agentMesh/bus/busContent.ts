@@ -90,7 +90,8 @@ Use \`forge.sh stop <name> [--to <chat id or name>]\` to cancel a running Forge
 turn like the Stop button. Queued messages are not withdrawn and may start after
 the turn stops; use \`forge.sh cancel\` for those.
 Use \`forge.sh reload <name> --to <chat id or name> [--force] [--reopen-claude <sessionId>]\` to reload the VS Code
-window that holds that chat, so a newly installed VSIX takes effect. It can name
+window that holds that chat, so a newly installed VSIX takes effect. Reload only
+when the user says so; otherwise ask the user to reload. It can name
 any open chat in the window, whether or not that chat is linked to your session.
 If any chat in the window is running, reload refuses and names those chats; add
 \`--force\` to reload anyway. After a reload the Claude Code extension restores only a session that was

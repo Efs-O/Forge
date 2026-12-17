@@ -162,9 +162,11 @@ with the subject the repo prescribes, re-runs the full CI on the exact release
 tip so the push-hygiene proof matches the tree being packaged, never overwrites
 an existing artifact, and tags the release.
 
-Package in the background, install the artifact, run the repo's push check (for
-a release), then reload the editor window that should pick it up. After that
-reload, use the feature once for real before the tag is pushed: for an
+Package in the background, install the artifact and run the repo's push check
+(for a release). Never reload an editor window yourself: a reload happens only
+when the user says so. Tell the user the build is installed and ask them to
+reload the window that should pick it up. After that reload, use the feature
+once for real before the tag is pushed: for an
 agent-facing change, only a live run shows that the new text reached the model,
 and a green suite says nothing about it.
 

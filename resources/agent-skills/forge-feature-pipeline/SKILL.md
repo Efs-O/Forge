@@ -45,7 +45,7 @@ Two things outrank both files, and neither is repeated here:
   `forge.sh board read <your-name> [<threadId>]` and `forge.sh board post
   <your-name> [--new "title" | <threadId>] [file]` (the `forge-board` skill has
   the rest).
-- **"reload the window that should pick the build up" (stage 8)**:
-  `forge.sh reload <your-name> --to <chat>`.
+- **"ask the user to reload the window" (stage 8)**: never reload a window
+  yourself. Only when the user says so in this run: `forge.sh reload <your-name> --to <chat>`.
 - **"send the owner a completion notice" (stage 9)**: `forge.sh notify <your-name>
   [file]`.

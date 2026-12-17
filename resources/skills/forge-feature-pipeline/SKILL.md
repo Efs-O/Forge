@@ -46,8 +46,9 @@ for `wait` or `execution` only when this turn must see the output before it ends
 
 ## Reloading (stage 8)
 
-Never reload your own window: that ends your own turn. After installing the build,
-ask the user to run **Developer: Reload Window**, and do the live check in the turn
+Never reload a window yourself, your own or another: a reload happens only when
+the user says so. After installing the build, ask the user to run
+**Developer: Reload Window**, and do the live check in the turn
 that follows.
 
 ## When a tool is off

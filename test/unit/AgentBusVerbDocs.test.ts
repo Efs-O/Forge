@@ -167,7 +167,7 @@ describe('every client flag is named in the bus README', () => {
 
   it('keeps the bus-skill reload verb exact', () => {
     expect(AGENT_BUS_SKILL.split('\n').find((line) => line.includes('reload <your-name>'))).toBe(
-      "- `reload <your-name> --to <chat id or name> [--reopen-claude <sessionId>]`: reload the VS Code window that holds that chat, so a newly installed VSIX takes effect; it refuses while a turn runs there unless you add `--force`; reopens that idle Claude Code session's tab after the reload; a watcher session must still message it awake.",
+      "- `reload <your-name> --to <chat id or name> [--reopen-claude <sessionId>]`: only when the user says so, reload the VS Code window that holds that chat, so a newly installed VSIX takes effect; it refuses while a turn runs there unless you add `--force`; reopens that idle Claude Code session's tab after the reload; a watcher session must still message it awake.",
     );
   });
 
