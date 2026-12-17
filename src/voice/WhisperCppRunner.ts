@@ -140,6 +140,10 @@ export class WhisperCppRunner implements WhisperRunner {
 
   private run(args: string[], signal: AbortSignal | undefined): Promise<string> {
     return new Promise((resolve, reject) => {
+      // Name the program that actually ran: parakeet-cli exits 0 with its help
+      // text on an unknown flag, so a failure blaming whisper-cli would send the
+      // owner to the wrong program's diagnostics.
+      const program = isParakeetCli(this.options.binary) ? 'parakeet-cli' : 'whisper-cli';
       const child = spawn(this.options.binary, args, { shell: false, windowsHide: true });
       let stdout = '';
       let stderr = '';
@@ -161,7 +165,7 @@ export class WhisperCppRunner implements WhisperRunner {
           reject(
             new VoiceTranscriptionError(
               'stt_failed',
-              `whisper-cli exceeded ${this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`,
+              `${program} exceeded ${this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`,
             ),
           ),
         );
@@ -186,7 +190,7 @@ export class WhisperCppRunner implements WhisperRunner {
           reject(
             new VoiceTranscriptionError(
               'stt_failed',
-              `whisper-cli failed to start: ${error.message}`,
+              `${program} failed to start: ${error.message}`,
             ),
           ),
         );
@@ -199,7 +203,7 @@ export class WhisperCppRunner implements WhisperRunner {
             reject(
               new VoiceTranscriptionError(
                 'stt_failed',
-                `whisper-cli exited ${code}: ${stderr.trim() || 'no stderr'}`,
+                `${program} exited ${code}: ${stderr.trim() || 'no stderr'}`,
               ),
             ),
           );

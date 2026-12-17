@@ -1,5 +1,58 @@
-import { describe, expect, it } from 'vitest';
+import type { ChildProcessWithoutNullStreams, SpawnOptionsWithoutStdio } from 'child_process';
+import { EventEmitter } from 'events';
+import { PassThrough } from 'stream';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildWhisperArgs, type WhisperCppOptions } from '../../src/voice/WhisperCppRunner';
+
+/**
+ * The failure-message tests below need spawn outcomes the real programs cannot
+ * produce on demand -- a start failure, a hang -- and Node's post-CVE-2024-27980
+ * rule throws EINVAL on a .cmd/.bat fake spawned without a shell, so the fake
+ * child is driven through this mocked seam instead. `mode` defaults to
+ * passthrough: every other test in the file keeps the real spawn.
+ */
+const spawnPlan = vi.hoisted(() => ({
+  mode: 'passthrough' as 'passthrough' | 'exit' | 'startError' | 'hang',
+  code: 0,
+  stderrText: '',
+}));
+
+vi.mock('child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('child_process')>();
+  const spawn = (
+    command: string,
+    args?: readonly string[],
+    options?: SpawnOptionsWithoutStdio,
+  ): ChildProcessWithoutNullStreams => {
+    if (spawnPlan.mode === 'passthrough') return actual.spawn(command, args, options);
+    const child = new EventEmitter() as EventEmitter & {
+      stdout: PassThrough;
+      stderr: PassThrough;
+      kill(): boolean;
+    };
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = () => {
+      // Real Node delivers close only after kill returns; emitting it inside
+      // the timeout callback would race that callback's own finish() and let
+      // the close handler settle first. One tick later is the real order.
+      if (spawnPlan.mode === 'hang') queueMicrotask(() => child.emit('close', null));
+      return true;
+    };
+    // queueMicrotask, not a synchronous emit: the runner attaches its handlers
+    // only after spawn() returns, so the scripted outcome must land a tick later.
+    if (spawnPlan.mode === 'exit') {
+      queueMicrotask(() => {
+        child.stderr.write(spawnPlan.stderrText);
+        child.emit('close', spawnPlan.code);
+      });
+    } else if (spawnPlan.mode === 'startError') {
+      queueMicrotask(() => child.emit('error', new Error('fake spawn failure')));
+    }
+    return child as unknown as ChildProcessWithoutNullStreams;
+  };
+  return { ...actual, spawn: spawn as unknown as typeof actual.spawn };
+});
 
 /**
  * Covers the `voice.compute:` flag mapping.
@@ -169,6 +222,63 @@ describe('buildWhisperArgs (parakeet-cli)', () => {
       '--prompt',
       'VRAM, CUDA',
     ]);
+  });
+});
+
+describe('WhisperCppRunner failure messages name the real program', () => {
+  beforeEach(() => {
+    spawnPlan.mode = 'passthrough';
+    spawnPlan.code = 0;
+    spawnPlan.stderrText = '';
+  });
+
+  // assertReadable checks both paths before the spawn, so the fake binary and
+  // model only need to exist; the scripted child never reads them.
+  async function messageFor(binaryName: string, timeoutMs?: number): Promise<string> {
+    const fs = await import('fs');
+    const os = await import('os');
+    const path = await import('path');
+    const { WhisperCppRunner } = await import('../../src/voice/WhisperCppRunner');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-parakeet-msg-'));
+    try {
+      const binary = path.join(dir, binaryName);
+      fs.writeFileSync(binary, '');
+      const model = path.join(dir, 'ggml.bin');
+      fs.writeFileSync(model, '');
+      const runner = new WhisperCppRunner({ binary, model, timeoutMs });
+      try {
+        await runner.transcribe(path.join(dir, 'a.wav'), { language: 'en' });
+        return '<resolved>';
+      } catch (error) {
+        return (error as Error).message;
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('an exit-code failure names the program that ran', async () => {
+    spawnPlan.mode = 'exit';
+    spawnPlan.code = 3;
+    spawnPlan.stderrText = 'boom\n';
+    const parakeet = await messageFor('parakeet-cli.exe');
+    expect(parakeet).toContain('parakeet-cli exited 3: boom');
+    expect(parakeet).not.toContain('whisper-cli');
+    expect(await messageFor('whisper-cli.exe')).toContain('whisper-cli exited 3: boom');
+  });
+
+  it('a start failure names parakeet-cli too', async () => {
+    spawnPlan.mode = 'startError';
+    const failure = await messageFor('parakeet-cli.exe');
+    expect(failure).toContain('parakeet-cli failed to start');
+    expect(failure).not.toContain('whisper-cli');
+  });
+
+  it('a timeout names parakeet-cli too', async () => {
+    spawnPlan.mode = 'hang';
+    const failure = await messageFor('parakeet-cli.exe', 150);
+    expect(failure).toContain('parakeet-cli exceeded 150 ms');
+    expect(failure).not.toContain('whisper-cli');
   });
 });
 
