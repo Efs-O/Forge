@@ -1,6 +1,6 @@
 # Forge — Recent Changes
 
-## 0.17.283
+## 0.17.284
 
 **Fixed.** Voice: when whisper splits one word across two segments, the transcript keeps
 it whole instead of inserting a space mid-word, and a marker line such as `[BLANK_AUDIO]`
