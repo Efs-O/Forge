@@ -241,3 +241,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 @media (max-width: 340px) {
   .metric-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Forge (2026-12-17): the Context fill card can be hidden with its own x button
+   (same look as the metric cards); hiding it lets Recent requests span the row. */
+.ctx-card { position: relative; }
+.ctx-card[hidden] { display: none; }
+.ctx-card:hover .metric-card__hide, .ctx-card:focus-within .metric-card__hide { opacity: 1; }
+.monitor-row:has(> .ctx-card[hidden]) { grid-template-columns: minmax(0, 1fr); }

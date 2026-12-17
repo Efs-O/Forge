@@ -89,6 +89,15 @@ its place in the file:
    (yellow, `title="not ready"`). Switching `shown.name` resets `reqClearedAfter`,
    `monitorLanes`, and `laneLetters`. The port is appended once: a `displayName` that
    already ends with `:<port>` keeps its own ending.
+9. **The Context fill card can be hidden with an × (Forge, 2026-12-17).**
+   `HIDEABLE_CARDS = [...METRIC_CARDS, "ctx-card"]` widens the saved hidden set only;
+   `METRIC_CARDS` is unchanged so `ctx-card` never enters `#metric-cards` or the card
+   order. On boot `.ctx-card` is tagged `id="ctx-card"` when unset and gets the same
+   `×` button the metric cards carry (`data-hide-card="ctx-card"`,
+   `aria-label`/`title="Hide Context fill"`). Clicking it hides the card, adds
+   `"ctx-card"` to `userHiddenCards`, saves `monitor.hiddenCards` (which the extension
+   already keeps in `globalState` via `MonitorPanel.ts`) and posts `monitorLayout`.
+   `applyLayout` restores the hidden state on `ready`, and `Reset layout` unhides it.
 
 `monitor.css` — the rules that made Strata's `.view--monitor` the scroll area are applied
 to `.monitor`, because this panel has no tab strip; `.monitor-credit` is new. A compact
@@ -101,7 +110,11 @@ down to 621px, so dragging the Monitor split pane no longer collapses the layout
 The chat,
 images, About, MCP, drawer and settings rules were not copied. Forge also added the
 `.model-shown` status-line rules for the header's model line (readiness dot from the
-tokens); the model picker reuses the GPU segment and select rules as they are.
+tokens); the model picker reuses the GPU segment and select rules as they are. The
+compact section also ends with the Context fill hide rules (2026-12-17): the card is
+`position: relative`, `.ctx-card[hidden]` is `display: none`, the `×` shows on hover or
+focus-within, and `.monitor-row:has(> .ctx-card[hidden])` collapses to one column so
+Recent requests fills the row while Context fill is hidden.
 
 `tokens.css` — `url("../fonts/…")` became `url("fonts/…")` for the vendored layout.
 

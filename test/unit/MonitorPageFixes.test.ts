@@ -596,3 +596,71 @@ describe('The compact 0.6x section overrides the Strata 1000px/560px breakpoints
     expect(buttons).toContain('.st-btn--icon { width: 24px; height: 24px; }');
   });
 });
+
+describe('Hideable Context fill card (Lane M2)', () => {
+  const css = readFileSync(path.join(VENDOR, 'monitor.css'), 'utf8');
+  const compact = css.slice(css.indexOf('/* Forge: a compact page'));
+
+  const ctxCard = (): HTMLElement => document.querySelector('.ctx-card') as HTMLElement;
+  const gridKeys = (): (string | undefined)[] =>
+    [...(document.getElementById('metric-cards')?.children ?? [])].map(
+      (child) => (child as HTMLElement).dataset.cardKey,
+    );
+
+  it('injects the × button, hides the card on click, updates Reset layout and posts hiddenCards', () => {
+    const page = loadPage();
+    const card = ctxCard();
+    expect(card.id).toBe('ctx-card');
+    const button = card.querySelector('[data-hide-card="ctx-card"]') as HTMLElement;
+    expect(button).not.toBeNull();
+    expect(button.getAttribute('aria-label')).toBe('Hide Context fill');
+    expect(button.getAttribute('title')).toBe('Hide Context fill');
+    expect(button.className).toContain('metric-card__hide');
+
+    button.click();
+    expect(card.hidden).toBe(true);
+    expect(text('reset-card-order')).toBe('Reset layout · 1 icon hidden');
+    expect(page.sent.at(-1)).toEqual({
+      type: 'monitorLayout',
+      layout: { cardOrder: null, hiddenCards: ['ctx-card'], gpu: null },
+    });
+    expect(gridKeys()).not.toContain('ctx-card');
+  });
+
+  it('applyLayout restores ctx-card hidden on ready without putting it in #metric-cards', () => {
+    const page = loadPage();
+    page.message({ type: 'monitorLayout', layout: { hiddenCards: ['ctx-card'] } });
+    expect(ctxCard().hidden).toBe(true);
+    expect(text('reset-card-order')).toBe('Reset layout · 1 icon hidden');
+    const keys = gridKeys();
+    expect(keys).not.toContain('ctx-card');
+    expect(keys).toHaveLength(17);
+    expect(keys).toContain('speed');
+  });
+
+  it('Reset layout unhides ctx-card and clears hiddenCards', () => {
+    const page = loadPage();
+    page.message({ type: 'monitorLayout', layout: { hiddenCards: ['ctx-card', 'pcie'] } });
+    expect(ctxCard().hidden).toBe(true);
+    expect(text('reset-card-order')).toBe('Reset layout · 2 icons hidden');
+    (document.getElementById('reset-card-order') as HTMLElement).click();
+    expect(ctxCard().hidden).toBe(false);
+    expect(page.sent.at(-1)).toEqual({
+      type: 'monitorLayout',
+      layout: { cardOrder: null, hiddenCards: null, gpu: null },
+    });
+    expect(text('reset-card-order')).toBe('Reset layout');
+  });
+
+  it('monitor.css carries the ctx-card hide rules and the single-column :has override', () => {
+    expect(compact.length).toBeGreaterThan(0);
+    expect(compact).toContain('.ctx-card { position: relative; }');
+    expect(compact).toContain('.ctx-card[hidden] { display: none; }');
+    expect(compact).toContain(
+      '.ctx-card:hover .metric-card__hide, .ctx-card:focus-within .metric-card__hide { opacity: 1; }',
+    );
+    expect(compact).toContain(
+      '.monitor-row:has(> .ctx-card[hidden]) { grid-template-columns: minmax(0, 1fr); }',
+    );
+  });
+});

@@ -93,12 +93,23 @@ const METRIC_CARDS = ["speed", "prefill-time", "reuse", "speculation", "gpu", "v
   "power", "all-power", "pcie", "cpu-temp", "cpu", "disk", "session", "forge", "ups"];
 const metricGrid = $("metric-cards");
 metricGrid.innerHTML = METRIC_CARDS.map((key) => metricMarkup[key] || statMarkup[key]).join("");
+// Forge (2026-12-17): the Context fill card can be hidden with an x like the metric
+// cards. It is not a grid card, so METRIC_CARDS (which also orders #metric-cards)
+// stays untouched; HIDEABLE_CARDS only widens the saved hidden-card set.
+const HIDEABLE_CARDS = [...METRIC_CARDS, "ctx-card"];
+const ctxCard = document.querySelector(".ctx-card");
+if (ctxCard) {
+  if (!ctxCard.id) ctxCard.id = "ctx-card";
+  if (!ctxCard.querySelector("[data-hide-card]")) {
+    ctxCard.insertAdjacentHTML("afterbegin", `<button class="metric-card__hide st-btn st-btn--icon" data-hide-card="ctx-card" aria-label="Hide Context fill" title="Hide Context fill">${icon("close", "st-icon st-icon--sm")}</button>`);
+  }
+}
 const CARD_ORDER_KEY = "monitor.cardOrder";
 // Cards hidden with the x stay hidden across reloads; Reset layout brings them back.
 const HIDDEN_CARDS_KEY = "monitor.hiddenCards";
 const savedHidden = store.get(HIDDEN_CARDS_KEY, []);
-const userHiddenCards = new Set(Array.isArray(savedHidden) ? savedHidden.filter((key) => METRIC_CARDS.includes(key)) : []);
-for (const key of userHiddenCards) $(key).hidden = true;
+const userHiddenCards = new Set(Array.isArray(savedHidden) ? savedHidden.filter((key) => HIDEABLE_CARDS.includes(key)) : []);
+for (const key of userHiddenCards) { const el = $(key); if (el) el.hidden = true; }
 const cardKeys = () => [...metricGrid.children].map((card) => card.dataset.cardKey);
 function updateResetCardOrder() {
   const hidden = userHiddenCards.size;
@@ -146,6 +157,7 @@ $("reset-card-order").addEventListener("click", () => {
     metricGrid.appendChild(card);
     card.hidden = card.dataset.metricDataHidden === "true";
   }
+  if (ctxCard) ctxCard.hidden = false;   // Forge (2026-12-17): Reset layout unhides Context fill too
   updateResetCardOrder();
   postLayout();   // Forge (F3)
   if (lastMetrics) render(lastMetrics);
@@ -400,7 +412,7 @@ function applyLayout(layout) {
   if (!layout) return;
   const savedOrder = Array.isArray(layout.cardOrder)
     ? layout.cardOrder.filter((key, index, list) => METRIC_CARDS.includes(key) && list.indexOf(key) === index) : [];
-  const hidden = Array.isArray(layout.hiddenCards) ? layout.hiddenCards.filter((key) => METRIC_CARDS.includes(key)) : [];
+  const hidden = Array.isArray(layout.hiddenCards) ? layout.hiddenCards.filter((key) => HIDEABLE_CARDS.includes(key)) : [];
   store.set(CARD_ORDER_KEY, savedOrder.length ? savedOrder : null);
   userHiddenCards.clear();
   for (const key of hidden) userHiddenCards.add(key);
@@ -412,6 +424,9 @@ function applyLayout(layout) {
     if (userHiddenCards.has(key)) el.hidden = true;
     else if (el.dataset.metricDataHidden !== undefined) el.hidden = el.dataset.metricDataHidden === "true";
   }
+  // Forge (2026-12-17): the Context fill card follows the same hidden set, but is
+  // never part of #metric-cards or the card order.
+  if (ctxCard) ctxCard.hidden = userHiddenCards.has("ctx-card");
   const cards = new Map([...metricGrid.children].map((el) => [el.dataset.cardKey, el]));
   for (const key of [...savedOrder, ...METRIC_CARDS.filter((key) => !savedOrder.includes(key))]) {
     const el = cards.get(key);
