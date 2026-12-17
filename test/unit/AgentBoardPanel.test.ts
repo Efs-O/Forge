@@ -9,7 +9,11 @@ import {
   boardColumn,
 } from '../../src/agentMesh/board/AgentBoardPanel';
 import { AgentBoardStore } from '../../src/agentMesh/board/agentBoardStore';
-import type { AgentBoardPanelToHost } from '../../src/agentMesh/board/AgentBoardPanelMessages';
+import type {
+  AgentBoardPanelToHost,
+  AgentBoardToOption,
+} from '../../src/agentMesh/board/AgentBoardPanelMessages';
+import type { AskAgentRuntime } from '../../src/agentMesh/links/liveSessionDelivery';
 import { getLogger } from '../../src/util/logger';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { SidebarProvider } from '../../src/sidebar/SidebarProvider';
@@ -84,7 +88,10 @@ let subscriptions: Array<{ dispose(): void }>;
 let busEnabled: boolean;
 let chats: Array<{ id: string; title: string; archived: boolean }>;
 
-function createPanel(show?: { background?: boolean }): AgentBoardPanel {
+function createPanel(
+  show?: { background?: boolean },
+  askRuntime?: AskAgentRuntime,
+): AgentBoardPanel {
   return AgentBoardPanel.createOrShow(
     {
       extensionUri: { fsPath: '/extension', toString: () => '/extension' } as vscode.Uri,
@@ -98,10 +105,22 @@ function createPanel(show?: { background?: boolean }): AgentBoardPanel {
       sidebar: {
         deliverChatMessage: vi.fn(async () => ({ kind: 'turn' })),
       } as unknown as SidebarProvider,
+      ...(askRuntime ? { askRuntime } : {}),
     },
     context,
     show,
   );
+}
+
+/** A runtime with no live session and a headless turn that answers immediately. */
+function makeAskRuntime(finalText = 'cli reply from the session'): AskAgentRuntime {
+  return {
+    openPanel: async () => 'unavailable',
+    isLive: async () => false,
+    sendLive: async () => ({ status: 'completed' as const, finalText: '' }),
+    runHeadless: async () => ({ status: 'completed' as const, finalText }),
+    hasLocalTranscript: () => true,
+  };
 }
 
 const send = async (message: AgentBoardPanelToHost): Promise<void> => await receive(message);
@@ -294,7 +313,7 @@ describe('AgentBoardPanel', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('offers thread participants and this window’s open chats in the to picker', async () => {
+  it('offers clean to options: open chats first, then the thread CLI sessions', async () => {
     await store.append({
       threadId: 'picker-thread',
       kind: 'start',
@@ -312,14 +331,120 @@ describe('AgentBoardPanel', () => {
     await send({ type: 'ready' });
     const state = mocks.webview.postMessage.mock.lastCall?.[0] as {
       type: string;
-      toOptions: Record<string, Array<{ id: string; label: string }>>;
+      toOptions: Record<string, AgentBoardToOption[]>;
+      chatTitles?: Record<string, string>;
     };
     const options = state.toOptions['picker-thread'];
     expect(options).toEqual([
-      { id: 'codex:session', label: 'codex (codex:session)' },
-      { id: 'open-chat', label: 'Open chat (open-chat)' },
+      {
+        id: 'open-chat',
+        label: 'Open chat',
+        colour: 'forge',
+        group: 'chat',
+        wakeable: true,
+        detail: 'open-chat',
+      },
+      {
+        id: 'codex:session',
+        label: 'Codex',
+        colour: 'codex',
+        group: 'cli',
+        wakeable: false,
+        detail: 'codex:session',
+      },
     ]);
-    expect(options.some(({ id }) => id === 'closed-chat' || id === 'agent-id')).toBe(false);
+    expect(state.chatTitles).toEqual({ 'open-chat': 'Open chat', 'closed-chat': 'Closed chat' });
+    expect(options.some(({ id }) => id === 'closed-chat' || id === 'owner')).toBe(false);
+    expect(options.every(({ label }) => !label.includes('('))).toBe(true);
+  });
+
+  it('marks thread CLI options wakeable only when an askRuntime is wired', async () => {
+    await store.append({
+      threadId: 'wake-thread',
+      kind: 'start',
+      title: 'Wake',
+      body: 'Start',
+      from: { kind: 'owner', id: 'owner', name: 'owner' },
+    });
+    await store.append({
+      threadId: 'wake-thread',
+      kind: 'post',
+      body: 'Agent reply',
+      from: { kind: 'cli_agent', id: 'claude:session', name: 'claude' },
+    });
+    createPanel(undefined, makeAskRuntime());
+    await send({ type: 'ready' });
+    const state = mocks.webview.postMessage.mock.lastCall?.[0] as {
+      toOptions: Record<string, AgentBoardToOption[]>;
+    };
+    expect(state.toOptions['wake-thread'].find(({ id }) => id === 'claude:session')?.wakeable).toBe(
+      true,
+    );
+  });
+
+  it('numbers two sessions of one CLI agent apart in the to options', async () => {
+    await store.append({
+      threadId: 'twins',
+      kind: 'start',
+      title: 'Twins',
+      body: 'Start',
+      from: { kind: 'owner', id: 'owner', name: 'owner' },
+    });
+    await store.append({
+      threadId: 'twins',
+      kind: 'post',
+      body: 'one',
+      from: { kind: 'cli_agent', id: 'antigravity:aaa', name: 'antigravity' },
+    });
+    await store.append({
+      threadId: 'twins',
+      kind: 'post',
+      body: 'two',
+      from: { kind: 'cli_agent', id: 'antigravity:bbb', name: 'Antigravity' },
+    });
+    createPanel();
+    await send({ type: 'ready' });
+    const state = mocks.webview.postMessage.mock.lastCall?.[0] as {
+      toOptions: Record<string, AgentBoardToOption[]>;
+    };
+    expect(state.toOptions['twins'].map((option) => option.label)).toEqual([
+      'Open chat',
+      'Antigravity #1',
+      'Antigravity #2',
+    ]);
+  });
+
+  it('wakes a CLI target through askRuntime and appends its background reply', async () => {
+    createPanel(undefined, makeAskRuntime());
+    await send({ type: 'start', title: 'CLI thread', body: 'Start' });
+    const threadId = store.readThreads()[0]!.id;
+    mocks.webview.postMessage.mockClear();
+    await send({ type: 'post', threadId, body: 'Please look', to: 'antigravity:sess-9' });
+    expect(mocks.webview.postMessage).toHaveBeenCalledWith({
+      type: 'notice',
+      message: 'waking antigravity in background…',
+    });
+    await vi.waitFor(() => {
+      const events = store.readThread(threadId)?.events ?? [];
+      expect(events.at(-1)).toMatchObject({
+        kind: 'post',
+        from: { kind: 'cli_agent', id: 'antigravity:sess-9', name: 'antigravity' },
+        to: 'owner',
+        body: 'cli reply from the session',
+      });
+    });
+  });
+
+  it('keeps the not-pushed notice for a CLI target when no askRuntime is wired', async () => {
+    createPanel();
+    await send({ type: 'start', title: 'No runtime', body: 'Start' });
+    const threadId = store.readThreads()[0]!.id;
+    mocks.webview.postMessage.mockClear();
+    await send({ type: 'post', threadId, body: 'x', to: 'codex:sess' });
+    expect(mocks.webview.postMessage).toHaveBeenCalledWith({
+      type: 'notice',
+      message: 'codex is not pushed; it sees this with forge.sh board wait',
+    });
   });
 
   it('pushes changed bus and local chat state and reports the wake result', async () => {

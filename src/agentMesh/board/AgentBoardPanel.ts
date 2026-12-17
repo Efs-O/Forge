@@ -3,10 +3,23 @@ import { errorMessage } from '../../util/describeError';
 import { busPaths } from '../bus/agentBus';
 import { MonitorPanel } from '../../monitor/MonitorPanel';
 import { closeAgentBoardThread, deliverGuardedBoardWake, postToAgentBoard } from './agentBoardPost';
-import { AgentBoardStore, agentBoardKey, type AgentBoardEvent } from './agentBoardStore';
+import {
+  AgentBoardStore,
+  agentBoardKey,
+  type AgentBoardEvent,
+  type AgentBoardThread,
+} from './agentBoardStore';
 import { buildAgentBoardHtml } from './agentBoardPanelHtml';
-import type { AgentBoardHostToPanel, AgentBoardPanelToHost } from './AgentBoardPanelMessages';
+import type {
+  AgentBoardChatOption,
+  AgentBoardHostToPanel,
+  AgentBoardPanelToHost,
+  AgentBoardToOption,
+} from './AgentBoardPanelMessages';
 import { agentBoardPanelToHostSchema } from './agentBoardPanelMessagesSchema';
+import { buildThreadParticipants, cleanDisplayTitle } from './agentBoardLabels';
+import { wakeCliFromBoard } from './agentBoardCliWake';
+import type { AskAgentRuntime } from '../links/liveSessionDelivery';
 import { parseWebviewMessage } from '../../util/webviewMessageBoundary';
 import type { ForgeConfig } from '../../config/types';
 import type { HostActivity } from '../../sidebar/hostFacadeRoles';
@@ -23,6 +36,9 @@ export interface AgentBoardPanelOptions {
   getFacade: () => HostActivity;
   sidebar: SidebarProvider;
   getStore?: () => Promise<AgentBoardStore>;
+  /** Lets a post addressed to a CLI agent session wake it (`ask_agent` transport);
+   *  absent keeps the CLI `not pushed` notice and marks CLI options wait-only. */
+  askRuntime?: AskAgentRuntime;
 }
 
 /** The board of the repository holding `workspaceRoot` (worktrees share one). */
@@ -143,6 +159,7 @@ export class AgentBoardPanel {
           threads: [],
           chats: [],
           toOptions: {},
+          chatTitles: {},
           workspaceAvailable: false,
           busEnabled,
         });
@@ -151,36 +168,27 @@ export class AgentBoardPanel {
       const store = await this.store;
       if (this.stopped) return;
       const events = store.readEvents();
-      const chats = this.options
-        .getFacade()
-        .status()
-        .conversations.filter((chat) => !chat.archived)
+      // Every known chat, open and archived: `chats` feeds the picker, `chatTitles`
+      // lets the webview name a recipient that no longer has an open tab.
+      const conversations = this.options.getFacade().status().conversations;
+      const chats = conversations
+        .filter((chat) => !chat.archived)
         .map(({ id, title }) => ({ id, title }));
+      const chatTitles = Object.fromEntries(conversations.map((chat) => [chat.id, chat.title]));
       if (this.stopped) return;
-      const stateKey = `${busEnabled}|${events.length}:${events.at(-1)?.seq ?? 0}:${events.at(-1)?.eventId ?? ''}|${chats.map(({ id, title }) => `${id}:${title}`).join('|')}`;
+      const stateKey = `${busEnabled}|${events.length}:${events.at(-1)?.seq ?? 0}:${events.at(-1)?.eventId ?? ''}|${conversations.map(({ id, title }) => `${id}:${title}`).join('|')}`;
       if (stateKey === this.previousStateKey) return;
       this.previousStateKey = stateKey;
       const threads = store.readThreads();
       const toOptions = Object.fromEntries(
-        threads.map((thread) => {
-          const participants = new Map<string, { id: string; label: string }>();
-          for (const event of thread.events) {
-            if (event.from.kind === 'cli_agent')
-              participants.set(event.from.id, {
-                id: event.from.id,
-                label: `${event.from.name} (${event.from.id})`,
-              });
-          }
-          for (const chat of chats)
-            participants.set(chat.id, { id: chat.id, label: `${chat.title} (${chat.id})` });
-          return [thread.id, [...participants.values()]];
-        }),
+        threads.map((thread) => [thread.id, this.toOptionsFor(thread, chats)]),
       );
       this.post({
         type: 'state',
         threads,
         chats,
         toOptions,
+        chatTitles,
         workspaceAvailable: true,
         busEnabled,
         ...(busEnabled ? {} : { readOnlyMessage: AGENT_BOARD_READ_ONLY_MESSAGE }),
@@ -189,6 +197,41 @@ export class AgentBoardPanel {
       if (this.stopped) return;
       this.post({ type: 'error', message: errorMessage(error) });
     }
+  }
+
+  /** One thread's `To` picker options: this window's open Forge chats first,
+   *  then the CLI sessions that posted in the thread — clean labels, no raw ids. */
+  private toOptionsFor(
+    thread: AgentBoardThread,
+    chats: AgentBoardChatOption[],
+  ): AgentBoardToOption[] {
+    const options: AgentBoardToOption[] = [];
+    for (const chat of chats)
+      options.push({
+        id: chat.id,
+        label: cleanDisplayTitle(chat.title),
+        colour: 'forge',
+        group: 'chat',
+        wakeable: true,
+        detail: chat.id,
+      });
+    const cliSenders = new Set(
+      thread.events
+        .filter((event) => event.from.kind === 'cli_agent')
+        .map((event) => event.from.id),
+    );
+    for (const person of buildThreadParticipants(thread.events)) {
+      if (!cliSenders.has(person.key)) continue;
+      options.push({
+        id: person.key,
+        label: person.label,
+        colour: person.colour,
+        group: 'cli',
+        wakeable: Boolean(this.options.askRuntime),
+        detail: person.key,
+      });
+    }
+    return options;
   }
 
   private async handleMessage(message: AgentBoardPanelToHost): Promise<void> {
@@ -215,6 +258,7 @@ export class AgentBoardPanel {
         });
         if (!result.ok) this.post({ type: 'error', message: result.error });
       } else if (message.type === 'post') {
+        const askRuntime = this.options.askRuntime;
         const result = await postToAgentBoard(
           store,
           {
@@ -241,6 +285,24 @@ export class AgentBoardPanel {
                   if (delivery.kind === 'refused') throw new Error(delivery.error);
                 },
               }),
+            ...(askRuntime
+              ? {
+                  wakeCli: (agent, sessionId, text, triggerSeq) =>
+                    wakeCliFromBoard({
+                      agent,
+                      sessionId,
+                      workspaceRoot: this.options.workspaceRoot ?? '',
+                      threadId: message.threadId,
+                      threadTitle: store.readThread(message.threadId)?.title ?? '',
+                      triggerSeq,
+                      prompt: text,
+                      store,
+                      runtime: askRuntime,
+                      getConfig: this.options.getConfig,
+                      onNotice: (notice) => this.post({ type: 'notice', message: notice }),
+                    }),
+                }
+              : {}),
           },
         );
         if (!result.ok) this.post({ type: 'error', message: result.error });

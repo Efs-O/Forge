@@ -1,0 +1,346 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AgentBoardStore, type AgentBoardEvent } from '../../src/agentMesh/board/agentBoardStore';
+import {
+  resetBoardCliWakeForTests,
+  wakeCliFromBoard,
+  type BoardCliWakeOptions,
+} from '../../src/agentMesh/board/agentBoardCliWake';
+import type {
+  AskAgentRunResult,
+  AskAgentRuntime,
+} from '../../src/agentMesh/links/liveSessionDelivery';
+import type { ForgeConfig } from '../../src/config/types';
+import { getLogger } from '../../src/util/logger';
+
+/** Let the detached wake chain settle: every step is a microtask, so one macrotask turn drains it all. */
+const flushTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+const getConfig = (): ForgeConfig => ({ agent_bus: { enabled: true } }) as ForgeConfig;
+
+let tempRoot: string;
+let store: AgentBoardStore;
+
+function makeRuntime(
+  options: { live?: boolean; headless?: () => Promise<AskAgentRunResult> } = {},
+): AskAgentRuntime & {
+  isLive: ReturnType<typeof vi.fn>;
+  sendLive: ReturnType<typeof vi.fn>;
+  runHeadless: ReturnType<typeof vi.fn>;
+} {
+  const isLive = vi.fn(async () => options.live === true);
+  const sendLive = vi.fn(async () => ({ status: 'completed' as const, finalText: '' }));
+  const runHeadless = vi.fn(() =>
+    options.headless
+      ? options.headless()
+      : Promise.resolve({ status: 'completed' as const, finalText: 'cli reply' }),
+  );
+  return {
+    openPanel: async () => 'unavailable',
+    isLive,
+    hasLocalTranscript: () => true,
+    sendLive,
+    runHeadless,
+  };
+}
+
+function wakeOptions(overrides: Partial<BoardCliWakeOptions> = {}): BoardCliWakeOptions {
+  return {
+    agent: 'antigravity',
+    sessionId: 'sess-1',
+    workspaceRoot: '/repo',
+    threadId: 'thread-1',
+    threadTitle: 'Wake thread',
+    triggerSeq: 1,
+    prompt: 'wake prompt',
+    store,
+    runtime: makeRuntime(),
+    getConfig,
+    onNotice: vi.fn(),
+    ...overrides,
+  };
+}
+
+async function seedThread(): Promise<void> {
+  await store.append({
+    threadId: 'thread-1',
+    kind: 'start',
+    title: 'Wake thread',
+    body: 'Start',
+    from: { kind: 'owner', id: 'owner', name: 'owner' },
+  });
+}
+
+const threadEvents = (): AgentBoardEvent[] => store.readThread('thread-1')?.events ?? [];
+
+beforeEach(() => {
+  tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-board-cli-wake-'));
+  store = new AgentBoardStore({ root: tempRoot, board: '/repo' });
+});
+
+afterEach(() => {
+  resetBoardCliWakeForTests();
+  vi.restoreAllMocks();
+  fs.rmSync(tempRoot, { recursive: true, force: true });
+});
+
+describe('wakeCliFromBoard', () => {
+  it('delivers to a live session over a complete link and releases the guard', async () => {
+    await seedThread();
+    const runtime = makeRuntime({ live: true });
+    expect(await wakeCliFromBoard(wakeOptions({ runtime }))).toBe('woken (live)');
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
+    const [agent, link, prompt, signal] = runtime.sendLive.mock.calls[0];
+    expect(agent).toBe('antigravity');
+    expect({
+      kind: link.kind,
+      sessionId: link.sessionId,
+      cwd: link.cwd,
+      title: link.title,
+      origin: link.origin,
+      linkedAt: typeof link.linkedAt,
+      lastUsedAt: typeof link.lastUsedAt,
+    }).toEqual({
+      kind: 'antigravity',
+      sessionId: 'sess-1',
+      cwd: '/repo',
+      title: 'antigravity board session',
+      origin: 'first-inbound',
+      linkedAt: 'number',
+      lastUsedAt: 'number',
+    });
+    expect(prompt).toBe('wake prompt');
+    expect(signal).toBeInstanceOf(AbortSignal);
+    // The guard is released after a live wake: the same session can be woken again.
+    expect(await wakeCliFromBoard(wakeOptions({ runtime }))).toBe('woken (live)');
+    expect(runtime.sendLive).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to a detached headless turn when the live session did not accept', async () => {
+    await seedThread();
+    const runtime = makeRuntime({ live: true });
+    runtime.sendLive.mockImplementation(async () => ({
+      status: 'failed' as const,
+      finalText: '',
+      error: 'session gone',
+    }));
+    expect(await wakeCliFromBoard(wakeOptions({ runtime }))).toBe(
+      'waking antigravity in background…',
+    );
+    expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(threadEvents()).toHaveLength(2));
+  });
+
+  it('passes the configured Antigravity IDE store, and no appDataDir to any other agent', async () => {
+    await seedThread();
+    const claude = makeRuntime();
+    await wakeCliFromBoard(wakeOptions({ runtime: claude, agent: 'claude', sessionId: 'c-1' }));
+    await flushTurn();
+    expect(claude.runHeadless.mock.calls[0]?.[0]).not.toHaveProperty('appDataDir');
+    const antigravity = makeRuntime();
+    const ideStore = (): ForgeConfig =>
+      ({ agent_bus: { enabled: true, antigravity_ide_store: 'my-ide-store' } }) as ForgeConfig;
+    await wakeCliFromBoard(wakeOptions({ runtime: antigravity, getConfig: ideStore }));
+    await flushTurn();
+    expect(antigravity.runHeadless.mock.calls[0]?.[0]).toMatchObject({
+      appDataDir: 'my-ide-store',
+      sessionTitle: 'antigravity board session',
+    });
+    expect(typeof antigravity.runHeadless.mock.calls[0]?.[0]?.onSessionId).toBe('function');
+  });
+
+  it('appends the headless reply to the open thread, addressed to the owner', async () => {
+    await seedThread();
+    const runtime = makeRuntime({
+      headless: async () => ({ status: 'completed' as const, finalText: 'cli reply text' }),
+    });
+    const onNotice = vi.fn();
+    expect(await wakeCliFromBoard(wakeOptions({ runtime, onNotice }))).toBe(
+      'waking antigravity in background…',
+    );
+    expect(onNotice).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(threadEvents()).toHaveLength(2));
+    expect(threadEvents()[1]).toMatchObject({
+      kind: 'post',
+      threadId: 'thread-1',
+      from: { kind: 'cli_agent', id: 'antigravity:sess-1', name: 'antigravity' },
+      to: 'owner',
+      body: 'cli reply text',
+    });
+  });
+
+  it('does not append when the session already posted after the trigger', async () => {
+    await seedThread();
+    await store.append({
+      threadId: 'thread-1',
+      kind: 'post',
+      body: 'agent answer',
+      from: { kind: 'cli_agent', id: 'antigravity:sess-1', name: 'antigravity' },
+      ts: 50,
+    });
+    const runtime = makeRuntime();
+    const onNotice = vi.fn();
+    await wakeCliFromBoard(wakeOptions({ runtime, onNotice }));
+    await flushTurn();
+    expect(threadEvents()).toHaveLength(2);
+    expect(threadEvents()[1]).toMatchObject({ body: 'agent answer' });
+    expect(onNotice).not.toHaveBeenCalled();
+  });
+
+  it('does not append to a closed thread', async () => {
+    await seedThread();
+    await store.append({
+      threadId: 'thread-1',
+      kind: 'close',
+      from: { kind: 'owner', id: 'owner', name: 'owner' },
+    });
+    const runtime = makeRuntime();
+    const onNotice = vi.fn();
+    await wakeCliFromBoard(wakeOptions({ runtime, onNotice }));
+    await flushTurn();
+    expect(threadEvents()).toHaveLength(2);
+    expect(onNotice).not.toHaveBeenCalled();
+  });
+
+  it('keeps a reply of exactly the 16000-character limit whole', async () => {
+    await seedThread();
+    const exact = 'x'.repeat(16_000);
+    const runtime = makeRuntime({
+      headless: async () => ({ status: 'completed' as const, finalText: exact }),
+    });
+    await wakeCliFromBoard(wakeOptions({ runtime }));
+    await vi.waitFor(() => expect(threadEvents()).toHaveLength(2));
+    const body = threadEvents()[1]?.body ?? '';
+    expect(body).toHaveLength(16_000);
+    expect(body).toBe(exact);
+  });
+
+  it('truncates a longer reply to the limit with a trailing ellipsis', async () => {
+    await seedThread();
+    const runtime = makeRuntime({
+      headless: async () => ({
+        status: 'completed' as const,
+        finalText: `${'x'.repeat(16_000)}y`,
+      }),
+    });
+    await wakeCliFromBoard(wakeOptions({ runtime }));
+    await vi.waitFor(() => expect(threadEvents()).toHaveLength(2));
+    const body = threadEvents()[1]?.body ?? '';
+    expect(body).toHaveLength(16_000);
+    expect(body.endsWith('…')).toBe(true);
+    expect(body.slice(0, 15_999)).toBe('x'.repeat(15_999));
+  });
+
+  it('reports a refused append through onNotice and the log', async () => {
+    await seedThread();
+    const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+    const refusedThread = store.readThread('thread-1');
+    expect(refusedThread?.state).toBe('open');
+    const refusedStore = {
+      readThread: () => refusedThread,
+      appendChecked: async () => ({ ok: false as const, error: 'board is busy; try again' }),
+    };
+    const runtime = makeRuntime();
+    const onNotice = vi.fn();
+    await wakeCliFromBoard(
+      wakeOptions({
+        runtime,
+        onNotice,
+        store: refusedStore as unknown as AgentBoardStore,
+      }),
+    );
+    await vi.waitFor(() => expect(onNotice).toHaveBeenCalledWith('board is busy; try again'));
+    expect(warn).toHaveBeenCalledWith(
+      '[board] the antigravity reply to "Wake thread" was refused: board is busy; try again',
+    );
+  });
+
+  it('reports a headless run that did not complete, failed or cancelled', async () => {
+    await seedThread();
+    const failed = makeRuntime({
+      headless: async () => ({
+        status: 'failed' as const,
+        finalText: '',
+        error: 'codex cli not found',
+      }),
+    });
+    const cancelled = makeRuntime({
+      headless: async () => ({ status: 'cancelled' as const, finalText: '' }),
+    });
+    const onNotice = vi.fn();
+    const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+    await wakeCliFromBoard(wakeOptions({ runtime: failed, sessionId: 'sess-failed', onNotice }));
+    await wakeCliFromBoard(
+      wakeOptions({ runtime: cancelled, sessionId: 'sess-cancelled', onNotice }),
+    );
+    await vi.waitFor(() => expect(onNotice).toHaveBeenCalledTimes(2));
+    expect(onNotice).toHaveBeenCalledWith(
+      'board reply from antigravity did not complete: codex cli not found',
+    );
+    expect(onNotice).toHaveBeenCalledWith(
+      'board reply from antigravity did not complete: cancelled',
+    );
+    expect(warn).toHaveBeenCalled();
+    expect(threadEvents()).toHaveLength(1);
+  });
+
+  it('reports a headless run that throws', async () => {
+    await seedThread();
+    const runtime = makeRuntime({
+      headless: async () => {
+        throw new Error('spawn failed');
+      },
+    });
+    const onNotice = vi.fn();
+    await wakeCliFromBoard(wakeOptions({ runtime, onNotice }));
+    await vi.waitFor(() =>
+      expect(onNotice).toHaveBeenCalledWith('board reply from antigravity failed: spawn failed'),
+    );
+    expect(threadEvents()).toHaveLength(1);
+  });
+
+  it('keeps an empty reply off the board', async () => {
+    await seedThread();
+    const runtime = makeRuntime({
+      headless: async () => ({ status: 'completed' as const, finalText: '   ' }),
+    });
+    const onNotice = vi.fn();
+    await wakeCliFromBoard(wakeOptions({ runtime, onNotice }));
+    await flushTurn();
+    expect(threadEvents()).toHaveLength(1);
+    expect(onNotice).not.toHaveBeenCalled();
+  });
+
+  it('skips a second concurrent wake of the same session, naming the skipped thread', async () => {
+    await seedThread();
+    let finish: (result: AskAgentRunResult) => void = () => undefined;
+    const runHeadless = vi.fn(
+      () =>
+        new Promise<AskAgentRunResult>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const runtime = { ...makeRuntime(), runHeadless };
+    expect(await wakeCliFromBoard(wakeOptions({ runtime }))).toBe(
+      'waking antigravity in background…',
+    );
+    expect(
+      await wakeCliFromBoard(
+        wakeOptions({ runtime, threadId: 'thread-2', threadTitle: 'Second thread' }),
+      ),
+    ).toBe('already waking antigravity; skipped "Second thread" — re-post once it finishes');
+    expect(runHeadless).toHaveBeenCalledTimes(1);
+    finish({ status: 'completed' as const, finalText: 'done' });
+    await flushTurn();
+    // The guard released when the chain settled: the thread holds the reply and a
+    // fresh wake of the same session starts a new run instead of being skipped.
+    expect(threadEvents()).toHaveLength(2);
+    expect(threadEvents()[1]).toMatchObject({ body: 'done' });
+    expect(await wakeCliFromBoard(wakeOptions({ runtime }))).toBe(
+      'waking antigravity in background…',
+    );
+    expect(runHeadless).toHaveBeenCalledTimes(2);
+  });
+});

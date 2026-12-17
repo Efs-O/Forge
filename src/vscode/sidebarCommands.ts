@@ -11,6 +11,7 @@ import { errorMessage } from '../util/describeError';
 import { logDetachedRejection } from '../util/detachedPromise';
 import { AgentBoardPanel, agentBoardStoreFor } from '../agentMesh/board/AgentBoardPanel';
 import { watchAgentBoardForNewThreads } from '../agentMesh/board/agentBoardAutoOpen';
+import { makeAskAgentRuntime } from '../agentMesh/links/askAgentRuntime';
 import { windowWorkspaceRoot } from '../util/WorkspacePaths';
 
 export interface SidebarCommandDeps {
@@ -55,6 +56,8 @@ export function registerSidebarCommands(
     getConfig: deps.getConfig,
     getFacade: () => deps.sidebar.getHostFacade(),
     sidebar: deps.sidebar,
+    // Lets a board post addressed to a CLI agent session wake it, live or headless.
+    askRuntime: makeAskAgentRuntime({ getConfig: deps.getConfig }),
   });
 
   context.subscriptions.push(

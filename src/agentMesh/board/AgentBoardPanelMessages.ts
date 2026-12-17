@@ -1,13 +1,22 @@
 import type { AgentBoardThread } from './agentBoardStore';
 
-interface AgentBoardChatOption {
+export interface AgentBoardChatOption {
   id: string;
   title: string;
 }
 
-interface AgentBoardToOption {
+export interface AgentBoardToOption {
   id: string;
+  /** Clean display label — never carries the raw id. */
   label: string;
+  /** Colour key for the recipient's dot: `forge`, a named CLI agent, or `''`. */
+  colour: string;
+  /** `chat` for an open Forge chat, `cli` for a session the thread's CLI agents run on. */
+  group: 'chat' | 'cli';
+  /** Whether posting here can wake the recipient now; `false` means wait-only. */
+  wakeable: boolean;
+  /** Hover context: the chat id, or the CLI session key. */
+  detail?: string;
 }
 
 export interface AgentBoardStateMessage {
@@ -18,6 +27,8 @@ export interface AgentBoardStateMessage {
   readOnlyMessage?: string;
   chats: AgentBoardChatOption[];
   toOptions: Record<string, AgentBoardToOption[]>;
+  /** Every known chat id to its title, open and archived, so a recipient never renders a raw id. */
+  chatTitles?: Record<string, string>;
 }
 
 export type AgentBoardHostToPanel =

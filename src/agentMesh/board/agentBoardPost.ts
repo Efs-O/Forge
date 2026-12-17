@@ -1,11 +1,11 @@
 import { randomUUID } from 'crypto';
 import { MAX_INBOUND_CHARS } from '../bus/busContent';
 import type { AgentBoardEvent, AgentBoardStore, AgentBoardThread } from './agentBoardStore';
+import { CLI_TARGET, isCliAgentName } from './agentBoardLabels';
 import { wrapUntrusted } from '../../tools/untrustedText';
 
 const HOUR = 60 * 60_000;
 const OWNER_WINDOW = 10 * 60_000;
-const CLI_TARGET = /^(claude|codex|copilot|antigravity):/u;
 const CHAT_TARGET = /^(?!owner$)(?!claude:|codex:|copilot:|antigravity:).+/u;
 const MIB = 1024 * 1024;
 // once-flag: the oversize-board warning is printed once per host, not once per chat.
@@ -21,6 +21,18 @@ export interface AgentBoardPostInput {
 
 export interface AgentBoardPostHooks {
   wake?: (target: string, text: string) => Promise<string>;
+  /**
+   * Wake a CLI agent session a post addressed to it (`claude|codex|copilot|
+   * antigravity:<sessionId>`): live delivery first, a detached headless turn
+   * as the fallback. `triggerSeq` is the seq of the post being woken for, so
+   * the wake can tell the agent's own reply apart from earlier posts.
+   */
+  wakeCli?: (
+    agent: 'claude' | 'codex' | 'copilot' | 'antigravity',
+    sessionId: string,
+    text: string,
+    triggerSeq: number,
+  ) => Promise<string>;
   notifyOwner?: (text: string) => Promise<{ kind: 'queued' } | { kind: 'refused'; error: string }>;
 }
 
@@ -208,6 +220,43 @@ function prepareBoardPost(
   };
 }
 
+/** The wake prompt for a CLI session: the post inline, plus how to reply on the board. */
+function cliWakePrompt(
+  resolvedTitle: string,
+  threadId: string,
+  from: AgentBoardPostInput['from'],
+  body: string,
+): string {
+  const replyTo = from.kind === 'owner' ? 'owner' : from.id;
+  return `New post in agent board thread "${wrapUntrusted(resolvedTitle, 'Agent board thread title')}" (${threadId}) from ${from.name}.\n${wrapUntrusted(body, 'Agent board post')}\nReply on this thread with board_post (thread ${threadId}, to ${replyTo}); read the thread with board_read first if you need its history, and load_tool_group agents first if board_post is not loaded.`;
+}
+
+/**
+ * A post addressed to a CLI session: wake it through `hooks.wakeCli` when one
+ * is wired, and keep the wait-only notice when it is not.
+ */
+async function wakeCliBoardTarget(
+  hooks: AgentBoardPostHooks,
+  params: {
+    to: string;
+    resolvedTitle: string;
+    threadId: string;
+    from: AgentBoardPostInput['from'];
+    body: string;
+    triggerSeq: number;
+  },
+): Promise<string> {
+  const { to, resolvedTitle, threadId, from, body, triggerSeq } = params;
+  const agent = to.slice(0, to.indexOf(':'));
+  if (!hooks.wakeCli || !isCliAgentName(agent))
+    return ` ${agent} is not pushed; it sees this with forge.sh board wait`;
+  try {
+    return ` ${await hooks.wakeCli(agent, to.slice(agent.length + 1), cliWakePrompt(resolvedTitle, threadId, from, body), triggerSeq)}`;
+  } catch (error) {
+    return ` not woken (${error instanceof Error ? error.message : String(error)})`;
+  }
+}
+
 async function notifyBoardPost(
   store: AgentBoardStore,
   hooks: AgentBoardPostHooks,
@@ -219,14 +268,15 @@ async function notifyBoardPost(
     to: string | undefined;
     wakeLimited: boolean;
     ownerLimited: boolean;
+    triggerSeq: number;
   },
 ): Promise<string> {
-  const { threadId, resolvedTitle, from, body, to, wakeLimited, ownerLimited } = params;
+  const { threadId, resolvedTitle, from, body, to, wakeLimited, ownerLimited, triggerSeq } = params;
   let wake = '';
   if (wakeLimited) {
     wake = ' posted; not woken (wake limit for this thread)';
   } else if (to && CLI_TARGET.test(to)) {
-    wake = ` ${to.split(':')[0]} is not pushed; it sees this with forge.sh board wait`;
+    wake = await wakeCliBoardTarget(hooks, { threadId, resolvedTitle, from, body, to, triggerSeq });
   } else if (to === 'owner') {
     if (!ownerLimited && hooks.notifyOwner) {
       const notice = await hooks.notifyOwner(
@@ -291,6 +341,7 @@ export async function postToAgentBoard(
     to,
     wakeLimited,
     ownerLimited,
+    triggerSeq: appended.event.seq,
   });
   return { ok: true, event: appended.event, threadId, title: resolvedTitle, wake };
 }
