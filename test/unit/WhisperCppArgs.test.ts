@@ -225,13 +225,17 @@ describe('buildWhisperArgs (parakeet-cli)', () => {
   });
 });
 
-describe('WhisperCppRunner failure messages name the real program', () => {
-  beforeEach(() => {
-    spawnPlan.mode = 'passthrough';
-    spawnPlan.code = 0;
-    spawnPlan.stderrText = '';
-  });
+// File-level, not inside one describe: the mock's plan outlives a test, so a
+// 'hang' left by the timeout test would hand the real-spawn decoding tests below a
+// child that never closes (they run only off Windows, so CI on Linux and macOS
+// timed out at 40 s while the Windows run passed).
+beforeEach(() => {
+  spawnPlan.mode = 'passthrough';
+  spawnPlan.code = 0;
+  spawnPlan.stderrText = '';
+});
 
+describe('WhisperCppRunner failure messages name the real program', () => {
   // assertReadable checks both paths before the spawn, so the fake binary and
   // model only need to exist; the scripted child never reads them.
   async function messageFor(binaryName: string, timeoutMs?: number): Promise<string> {
