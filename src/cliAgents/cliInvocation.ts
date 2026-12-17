@@ -2,6 +2,7 @@
  *  logger import, so the uninstall bundle (`src/uninstall.ts`) can use them. */
 import * as path from 'path';
 import {
+  hasPathKey,
   refreshWindowsPath,
   withWindowsPath,
   type WindowsPathRefresh,
@@ -86,7 +87,7 @@ export function buildCliSpawnEnvironment(
 ): NodeJS.ProcessEnv {
   const environment = { ...inherited, ...overrides };
   for (const name of inheritedSessionVariables) delete environment[name];
-  const overrideNamesPath = Object.keys(overrides).some((key) => key.toLowerCase() === 'path');
+  const overrideNamesPath = hasPathKey(overrides);
   // `withWindowsPath` drops whatever casing the inherited block happened to use,
   // so the child gets one PATH, not two that Windows would have to choose
   // between — the same rule `where`'s environment block and the probe's own

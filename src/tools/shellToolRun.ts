@@ -13,6 +13,7 @@
  * with the foreground runner, the only code that reads it.
  */
 import { unattendedConversations } from '../chat/unattendedConversations';
+import { withFreshWindowsPath, type WindowsUserPathDeps } from '../cliAgents/windowsUserPath';
 import { type BackgroundExecutionManager } from './BackgroundExecutionManager';
 import { runShellInForeground } from './execHelpers';
 import { warmWindowsJobKeeper } from '../util/windowsJobKeeper';
@@ -136,9 +137,11 @@ export function shellWakePlan(
 
 /** What the child process sees: the bundled ripgrep and (on Windows) Git Bash on
  *  PATH, the conversation this call belongs to, and no interactive git prompts.
- *  It also says how the call runs, so a script can tell it: `FORGE_SHELL_TIMEOUT_MS`
- *  is the call's kill timer (only when a number is passed) and `FORGE_SHELL_BACKGROUND=1`
- *  marks a detached run (only when `background` is true). The CI-hold wait reads both. */
+ *  On Windows the base is also refreshed from the registry, so a CLI installed
+ *  while VS Code was open is found by `where` without a restart. It also says how
+ *  the call runs, so a script can tell it: `FORGE_SHELL_TIMEOUT_MS` is the call's
+ *  kill timer (only when a number is passed) and `FORGE_SHELL_BACKGROUND=1` marks
+ *  a detached run (only when `background` is true). The CI-hold wait reads both. */
 export function shellEnvironment(input: {
   env?: NodeJS.ProcessEnv | undefined;
   ripgrepDir?: (() => string | undefined) | undefined;
@@ -147,6 +150,9 @@ export function shellEnvironment(input: {
   conversationId: string | undefined;
   timeoutMs?: number | undefined;
   background?: boolean | undefined;
+  /** The registry reader for that refresh. Production leaves it out and runs
+   *  `reg.exe`; a test injects one, so no unit test reads the registry. */
+  pathDeps?: WindowsUserPathDeps | undefined;
 }): NodeJS.ProcessEnv {
   // An outer Forge shell's values must not leak into this call: a foreground wait
   // that inherited FORGE_SHELL_BACKGROUND=1 would refuse to hold.
@@ -155,9 +161,15 @@ export function shellEnvironment(input: {
     FORGE_SHELL_BACKGROUND: _background,
     ...base
   } = input.env ?? process.env;
+  // A CLI installed while VS Code was open is on the registry's PATH and not on
+  // the host's. The refresh runs before the two folders below are added, so Git
+  // Bash stays first, and only when the caller handed no `env` of its own: an
+  // explicit one is an override, and the tests that pass `{ PATH: '' }` mean it.
+  const refreshed =
+    input.env === undefined ? withFreshWindowsPath(base, input.platform, input.pathDeps) : base;
   return {
     ...withPathEntry(
-      withPathEntry(base, input.ripgrepDir?.()),
+      withPathEntry(refreshed, input.ripgrepDir?.()),
       input.platform === 'win32' ? input.gitBash() : undefined,
       'prepend',
     ),

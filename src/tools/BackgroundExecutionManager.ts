@@ -1,6 +1,12 @@
 import { randomUUID } from 'crypto';
 import { spawn, type ChildProcess } from 'child_process';
 import { terminateProcessTree } from '../cliAgents/cliProcess';
+import {
+  hasPathKey,
+  withFreshWindowsPath,
+  withoutPathKeys,
+  type WindowsUserPathDeps,
+} from '../cliAgents/windowsUserPath';
 import { protectProcessTree } from '../util/windowsJobKeeper';
 import { assertSpawnCwd, normalizeSpawnCwd } from '../util/processSpawn';
 import { getLogger } from '../util/logger';
@@ -58,6 +64,12 @@ export class BackgroundExecutionManager {
      * has to be able to take it away.
      */
     private readonly protectTree: (proc: ChildProcess) => void = protectProcessTree,
+    /**
+     * The registry reader for the Windows PATH refresh below. Injectable because
+     * the shell path already hands its own env to `start`: a unit test that wants
+     * the refreshed PATH has to be able to answer the registry itself.
+     */
+    private readonly pathDeps: WindowsUserPathDeps = {},
   ) {}
 
   onNotifiedExit(listener: (notice: BackgroundExecutionExitNotice) => void): { dispose(): void } {
@@ -82,6 +94,15 @@ export class BackgroundExecutionManager {
 
     const cwd = normalizeSpawnCwd(options.cwd);
     assertSpawnCwd(cwd, options.command);
+    // A CLI installed while VS Code was open is on the registry's PATH and not on
+    // the host's. A caller that names PATH itself keeps its value: every casing of
+    // the inherited one is dropped first, so exactly one PATH key reaches spawn and
+    // no registry read is spent — the shell path refreshes its own env before it
+    // gets here. A caller that names none (a media render) gets the inherited block
+    // refreshed on Windows instead.
+    const inherited = hasPathKey(options.env ?? {})
+      ? withoutPathKeys(globalThis.process.env)
+      : withFreshWindowsPath(globalThis.process.env, globalThis.process.platform, this.pathDeps);
     const child = spawn(options.command, [...options.args], {
       shell: false,
       cwd,
@@ -90,7 +111,7 @@ export class BackgroundExecutionManager {
       windowsHide: true,
       // The user env is spread before NO_COLOR/FORCE_COLOR so those still win
       // over a caller-supplied value, matching the foreground path.
-      env: { ...globalThis.process.env, ...options.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+      env: { ...inherited, ...options.env, NO_COLOR: '1', FORCE_COLOR: '0' },
     });
     const execution: BackgroundExecution = {
       id: `exec-${randomUUID()}`,

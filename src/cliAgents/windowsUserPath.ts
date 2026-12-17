@@ -30,6 +30,24 @@ export interface WindowsUserPathDeps {
   execFile?: (file: string, args: readonly string[], env: NodeJS.ProcessEnv) => string | undefined;
 }
 
+/** Whether `env` names PATH under any casing. Windows matches environment names
+ *  case-insensitively, but the object a program is handed keeps the caller's own
+ *  spelling, so the answer has to come from every key. */
+export function hasPathKey(env: NodeJS.ProcessEnv): boolean {
+  return Object.keys(env).some((key) => key.toLowerCase() === 'path');
+}
+
+/** A copy of `env` with every PATH casing taken out, so the block a caller hands
+ *  in can be the one key that reaches the child. The returned object is a copy;
+ *  `env` is never mutated. */
+export function withoutPathKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const result: NodeJS.ProcessEnv = { ...env };
+  for (const key of Object.keys(result)) {
+    if (key.toLowerCase() === 'path') delete result[key];
+  }
+  return result;
+}
+
 /** Puts `value` into `env` as the one PATH key that Windows, Node and `where`
  *  agree on. Windows matches environment names case-insensitively, but the
  *  programs read the object they are handed: `process.env` on Windows stores the
@@ -37,10 +55,7 @@ export interface WindowsUserPathDeps {
  *  `Path` and the fresh `PATH`, and which one wins is whichever sorts first.
  *  The returned object is a copy; `env` is never mutated. */
 export function withWindowsPath(env: NodeJS.ProcessEnv, value: string): NodeJS.ProcessEnv {
-  const result: NodeJS.ProcessEnv = { ...env };
-  for (const key of Object.keys(result)) {
-    if (key.toLowerCase() === 'path') delete result[key];
-  }
+  const result = withoutPathKeys(env);
   result.PATH = value;
   return result;
 }
@@ -147,6 +162,21 @@ export function refreshWindowsPath(
 
   if (merged.length === 0) return { source: 'startup' };
   return { source: 'fresh', path: merged.join(path.win32.delimiter) };
+}
+
+/** The environment block a child is spawned with: the PATH the registry holds
+ *  right now in place of the one VS Code started with, so a CLI installed while
+ *  the editor was open is found without a restart. Off Windows, and whenever the
+ *  registry cannot be read, the block handed in comes back as it is — a machine
+ *  that will not answer has only the startup PATH to give. */
+export function withFreshWindowsPath(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  deps: WindowsUserPathDeps = {},
+): NodeJS.ProcessEnv {
+  if (platform !== 'win32') return env;
+  const refresh = refreshWindowsPath(env, deps);
+  return refresh.path === undefined ? env : withWindowsPath(env, refresh.path);
 }
 
 /** The `Path` data reg.exe printed for `key`, or `undefined` when the key, the

@@ -81,9 +81,12 @@ Collect and show the user in a short table:
 - Is Ollama running? `curl http://127.0.0.1:11434/api/tags`
 - Are `llama-server`, `claude`, `codex` or `agy` on PATH, and does
   `~/.gemini/config/` already exist (that folder, not the file, decides whether
-  Antigravity is here: Antigravity's user-wide `GEMINI.md` lives in it)? Is
-  `pwsh` available if Codex is selected on Windows? Is there an existing Forge
-  config at either path the prompt gave you?
+  Antigravity is here: Antigravity's user-wide `GEMINI.md` lives in it)? Count
+  `agy` as installed when it is on PATH or `%LOCALAPPDATA%\agy\bin\agy.exe`
+  exists: an installer that writes the PATH while VS Code is open leaves the
+  folder on disk and not on this process's PATH. Is `pwsh` available if Codex is
+  selected on Windows? Is there an existing Forge config at either path the
+  prompt gave you?
 - Is `FORGE.md` already present at the repository root?
 - On Windows, is Git for Windows' `bash.exe` available? If Claude Code is
   installed, is it configured to run in bypass-permissions mode?
@@ -526,6 +529,13 @@ lets other agents act on this workspace's Forge chats. Requirements:
 - if the user picked "Run Forge's messages without asking", Step 5 added
   `"crossSessionInbound": "accept"` to `~/.claude/settings.json`; without it,
   messages from Forge wait for approval in Claude Code.
+
+**Antigravity is not a model.** It is an `agent_bus` agent Forge messages, so it
+never appears in the model list, and `agent_bus.antigravity_model` only sets the
+`--model` Forge passes when it creates an Antigravity session. A CLI installed
+while VS Code is open is found without restarting VS Code, because Forge reads
+the registry PATH for its agents. When it is not found, report the exact error:
+never tell the user to restart VS Code, or to pin `antigravity_cli`.
 
 Forge does not write a note into your `AGENTS.md` or `CLAUDE.md` by itself: a
 start refreshes a marked section that is already there and creates nothing.

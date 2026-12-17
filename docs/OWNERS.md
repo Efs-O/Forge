@@ -528,7 +528,7 @@ overlaps with an existing owner, extend the owner instead.
 | Codex approval decisions (bounded autonomy)          | `src/cliAgents/CodexApprovalPolicy.ts`   |
 | Pre-run disk checkpoint for full-access CLIs         | `src/cliAgents/WorkspaceCheckpoint.ts`   |
 | Windows `.cmd` shim quoting + Node launcher          | `src/cliAgents/windowsCmdShim.ts`        |
-| Windows PATH refresh for CLI spawns                  | `src/cliAgents/windowsUserPath.ts`       |
+| Windows PATH refresh for CLI, shell and background spawns | `src/cliAgents/windowsUserPath.ts`       |
 
 ## Backend
 

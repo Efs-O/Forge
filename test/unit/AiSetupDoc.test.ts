@@ -385,6 +385,30 @@ describe('AI_SETUP.md', () => {
     expect(text).not.toContain('note whether either is empty');
   });
 
+  // Laptop field report (2026-12-17): `agy.exe` was installed into
+  // `%LOCALAPPDATA%\agy\bin` three minutes after VS Code started, so the survey
+  // saw no `agy` on PATH and the agent told the owner to quit VS Code. Forge now
+  // reads the registry PATH for its agents and for every shell child, so the
+  // survey has to count the folder and the doc has to stop asking for a restart.
+  it('counts an Antigravity CLI installed while VS Code was open', () => {
+    const text = doc.replace(/\s+/gu, ' ');
+    expect(text).toContain(
+      'Count `agy` as installed when it is on PATH or ' +
+        '`%LOCALAPPDATA%\\agy\\bin\\agy.exe` exists: an installer that writes the PATH ' +
+        "while VS Code is open leaves the folder on disk and not on this process's PATH.",
+    );
+    expect(text).toContain(
+      '**Antigravity is not a model.** It is an `agent_bus` agent Forge messages, so it ' +
+        'never appears in the model list, and `agent_bus.antigravity_model` only sets the ' +
+        '`--model` Forge passes when it creates an Antigravity session.',
+    );
+    expect(text).toContain(
+      'A CLI installed while VS Code is open is found without restarting VS Code, because ' +
+        'Forge reads the registry PATH for its agents. When it is not found, report the ' +
+        'exact error: never tell the user to restart VS Code, or to pin `antigravity_cli`.',
+    );
+  });
+
   // "Do not ask the user to choose" is what cost the laptop its default model:
   // the backend was still not the user's call, but the default model is.
   it('offers the other computer as a backend and asks only for the default model', () => {
