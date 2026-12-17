@@ -293,6 +293,66 @@ describe('s1Failures — the printed-status shape (the S1 defect, 2026-12-15)', 
   });
 });
 
+describe('s1Failures — the ci-lock wrapper and the saved exit status (S1, 2026-12-17)', () => {
+  // The failing lane command in shape: two gates wrapped in the CI lock, each
+  // saving its own exit status, one combined echo at the end. S1 used to miss
+  // both shapes, silently re-nudge, and make the lane re-run the gates.
+  const LANE =
+    'node scripts/ci-lock.mjs npm run type-check > .forge/laneA-typecheck-5.log 2>&1; ' +
+    'tc=$?; tail -n 2 .forge/laneA-typecheck-5.log; ' +
+    'node scripts/ci-lock.mjs npx vitest run test/unit/x.test.ts > .forge/laneA-vitest-3.log 2>&1; ' +
+    'vt=$?; tail -n 8 .forge/laneA-vitest-3.log; ' +
+    'echo "type-check exit: $tc, vitest exit: $vt"';
+
+  function evidenceWithRuns(
+    mutations: string[],
+    runs: Array<[string, number | null, string?]>,
+  ): TurnEvidence {
+    const evidence = new TurnEvidence();
+    evidence.recordMutation(mutations);
+    for (const [command, exitCode, output] of runs) {
+      evidence.recordCommand(command, exitCode, output);
+    }
+    return evidence;
+  }
+
+  it('passes on the green chained lane command', () => {
+    const evidence = evidenceWithRuns(
+      ['src/a.ts', 'test/b.test.ts'],
+      [[LANE, 0, 'type-check exit: 0, vitest exit: 0']],
+    );
+    expect(s1Failures(DECLARATION, evidence)).toEqual([]);
+  });
+
+  it('names the failing gate when one of them prints 1', () => {
+    const redTc = evidenceWithRuns(
+      ['src/a.ts', 'test/b.test.ts'],
+      [[LANE, 0, 'type-check exit: 1, vitest exit: 0']],
+    );
+    const failures = s1Failures(DECLARATION, redTc);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain('printed exit 1');
+    const redVt = evidenceWithRuns(
+      ['src/a.ts', 'test/b.test.ts'],
+      [[LANE, 0, 'type-check exit: 0, vitest exit: 1']],
+    );
+    const symmetric = s1Failures(DECLARATION, redVt);
+    expect(symmetric).toHaveLength(1);
+    expect(symmetric[0]).toContain('printed exit 1');
+  });
+
+  it('counts a lone wrapped gate whose exit the shell reports', () => {
+    const evidence = evidenceWithRuns(
+      ['src/a.ts'],
+      [
+        ['node scripts/ci-lock.mjs npm run type-check', 0],
+        ['npx vitest run', 0],
+      ],
+    );
+    expect(s1Failures(DECLARATION, evidence)).toEqual([]);
+  });
+});
+
 describe('s2Failures — no leftovers list', () => {
   it('blocks a final answer that ends with a leftovers list', () => {
     const text = 'Done. The fix landed.\n\nLeftovers:\n- push the tag\n- update CHANGES.md';

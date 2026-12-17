@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { commandRanGateWithVisibleExit, gateMissCause } from '../../src/tools/shellProgramPosition';
+import {
+  commandRanGateWithVisibleExit,
+  commandRunsGate,
+  gateMissCause,
+} from '../../src/tools/shellProgramPosition';
 
 /**
  * The printed-status shape (decided 2026-12-15, the S1 defect): a gate that
@@ -100,5 +104,315 @@ describe('gateMissCause — one cause per failure text', () => {
 
   it('returns undefined for a command that never ran the gate', () => {
     expect(gateMissCause('ls -la', 'npm run ci', undefined)).toBeUndefined();
+  });
+});
+
+/**
+ * The CI-lock wrapper (S1, 2026-12-17): lanes run gates as
+ * `node scripts/ci-lock.mjs <gate>`. Gate matching unwraps the wrapper so the
+ * gate inside it is what matched; the heavy-command check must NOT unwrap it —
+ * pinned in ShellCiWait.test.ts, because the lock script already waited for
+ * the lock itself.
+ */
+describe('commandRanGateWithVisibleExit — the ci-lock.mjs wrapper', () => {
+  const wrapped = 'node scripts/ci-lock.mjs npm run type-check';
+
+  it('counts a gate run through the lock wrapper, every path form', () => {
+    expect(commandRanGateWithVisibleExit(wrapped, 'npm run type-check')).toBe(true);
+    expect(commandRanGateWithVisibleExit('./scripts/ci-lock.mjs npm run ci', 'npm run ci')).toBe(
+      true,
+    );
+    expect(commandRanGateWithVisibleExit('scripts\\ci-lock.mjs npm run ci', 'npm run ci')).toBe(
+      true,
+    );
+    expect(
+      commandRanGateWithVisibleExit(
+        'node scripts/ci-lock.mjs vitest run test/unit/x.test.ts',
+        'vitest run test/unit/x.test.ts',
+      ),
+    ).toBe(true);
+  });
+
+  it('matches a ci-lock-wrapped gate declaration too', () => {
+    expect(commandRanGateWithVisibleExit('npm run type-check', wrapped)).toBe(true);
+    expect(commandRunsGate(wrapped, 'npm run type-check')).toBe(true);
+  });
+
+  it('does not unwrap a node command that is not the lock wrapper', () => {
+    expect(commandRanGateWithVisibleExit('node -e "vitest"', 'vitest')).toBe(false);
+    expect(commandRanGateWithVisibleExit('node scripts/other.mjs vitest', 'vitest')).toBe(false);
+    // The wrapper alone carries no inner gate to match.
+    expect(commandRanGateWithVisibleExit('node scripts/ci-lock.mjs', 'npm run ci')).toBe(false);
+  });
+
+  it('does not count the wrapped gate when its exit code is masked', () => {
+    expect(commandRanGateWithVisibleExit(`${wrapped} | tail -5`, 'npm run type-check', 'x')).toBe(
+      false,
+    );
+    expect(gateMissCause(`${wrapped} | tail -5`, 'npm run type-check', undefined)).toContain(
+      '`tail`',
+    );
+  });
+});
+
+/**
+ * The saved exit-status variable (S1, 2026-12-17): a lane saves each gate's
+ * status into a variable (`tc=$?`) and prints the statuses later, often for
+ * several gates on one combined line — the shape the CI-lock wrapper lanes ran.
+ */
+describe('commandRanGateWithVisibleExit — a saved exit-status variable', () => {
+  // The chained lane command: two wrapped gates, each saving its own status,
+  // one combined echo at the end.
+  const LANE =
+    'node scripts/ci-lock.mjs npm run type-check > .forge/laneA-typecheck-5.log 2>&1; ' +
+    'tc=$?; tail -n 2 .forge/laneA-typecheck-5.log; ' +
+    'node scripts/ci-lock.mjs npx vitest run test/unit/x.test.ts > .forge/laneA-vitest-3.log 2>&1; ' +
+    'vt=$?; tail -n 8 .forge/laneA-vitest-3.log; ' +
+    'echo "type-check exit: $tc, vitest exit: $vt"';
+  const VITEST_GATE = 'npx vitest run test/unit/x.test.ts';
+  const GREEN = 'type-check exit: 0, vitest exit: 0';
+  const RED_TC = 'type-check exit: 1, vitest exit: 0';
+  const RED_VT = 'type-check exit: 0, vitest exit: 1';
+
+  it('counts both wrapped gates when the combined line prints 0 and 0', () => {
+    expect(commandRanGateWithVisibleExit(LANE, 'npm run type-check', GREEN)).toBe(true);
+    expect(commandRanGateWithVisibleExit(LANE, VITEST_GATE, GREEN)).toBe(true);
+  });
+
+  it('reads the two statuses from the combined line independently', () => {
+    expect(commandRanGateWithVisibleExit(LANE, 'npm run type-check', RED_TC)).toBe(false);
+    expect(commandRanGateWithVisibleExit(LANE, VITEST_GATE, RED_TC)).toBe(true);
+    expect(commandRanGateWithVisibleExit(LANE, 'npm run type-check', RED_VT)).toBe(true);
+    expect(commandRanGateWithVisibleExit(LANE, VITEST_GATE, RED_VT)).toBe(false);
+  });
+
+  it('names the failing gate from the combined line', () => {
+    expect(gateMissCause(LANE, 'npm run type-check', RED_TC)).toContain('printed exit 1');
+    expect(gateMissCause(LANE, VITEST_GATE, RED_VT)).toContain('printed exit 1');
+  });
+
+  it('accepts ${var} braces, a positional printf, and | tee', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; echo "exit: ${tc}"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(true);
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; printf "exit %d\\n" "$tc"',
+        'npm run ci',
+        'exit 0',
+      ),
+    ).toBe(true);
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; printf "tc=%d vt=%d\\n" "$tc" "$vt"',
+        'npm run ci',
+        'tc=0 vt=0',
+      ),
+    ).toBe(true);
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; echo "exit: $tc" | tee -a log',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('counts a saved status when the tee tail is followed by another command', () => {
+    // The `| tee` tail itself ends with `;`: tee's stdout still reaches the
+    // output, so the printed status counts.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; echo "exit: $tc" | tee -a log; echo done',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('accepts a saved assignment chained with `&&`', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$? && echo "exit: $tc"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects a file-redirected echo and names the file', () => {
+    const line = 'npm run ci > log; tc=$?; echo "exit: $tc" >> log';
+    expect(commandRanGateWithVisibleExit(line, 'npm run ci', 'exit: 0')).toBe(false);
+    expect(gateMissCause(line, 'npm run ci', undefined)).toContain('writes to a file');
+  });
+
+  it('rejects a pipe into anything other than tee, and names the mask', () => {
+    const line = 'npm run ci > log; tc=$?; echo "exit: $tc" | tail -1';
+    expect(commandRanGateWithVisibleExit(line, 'npm run ci', 'exit: 0')).toBe(false);
+    expect(gateMissCause(line, 'npm run ci', undefined)).toContain('`tail`');
+  });
+
+  it('names a backgrounded saved echo as piped or backgrounded, never as its own masker', () => {
+    // Validator finding (2026-12-17): the mask lookup started at the echo
+    // itself, so `echo "exit: $rc" &` named `echo` as the masker and the
+    // generic cause below was unreachable.
+    const line = 'npm run ci > log 2>&1; rc=$?; echo "exit: $rc" &';
+    expect(commandRanGateWithVisibleExit(line, 'npm run ci', 'exit: 0')).toBe(false);
+    const cause = gateMissCause(line, 'npm run ci', undefined);
+    expect(cause).toContain('piped or backgrounded');
+    expect(cause).not.toContain('`echo` after the saved-status');
+    expect(cause).not.toContain('sets the exit code');
+    // The pipe tail still names the mask program.
+    expect(
+      gateMissCause(
+        'npm run ci > log 2>&1; rc=$?; echo "exit: $rc" | tail -1',
+        'npm run ci',
+        undefined,
+      ),
+    ).toContain('`tail`');
+  });
+
+  it('rejects a piped or backgrounded assignment', () => {
+    // `tc=$? | tee` and `tc=$? &` run in a subshell: the variable never lands.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$? | tee log2; echo "exit: $tc"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(false);
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$? & echo started',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(false);
+  });
+
+  it('rejects a reassignment and an unset, and spares quoted look-alikes', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; tc=0; echo "exit: $tc"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(false);
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; unset tc; echo "exit: $tc"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(false);
+    expect(
+      gateMissCause('npm run ci > log; tc=$?; tc=0; echo "exit: $tc"', 'npm run ci', undefined),
+    ).toContain('overwritten');
+    // Position-limited taint: the quoted `tc=0` sits after the program.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; rg -n "tc=0" src; echo "exit: $tc"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(true);
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; git commit -m "tc=0"; echo "exit: $tc"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects case collisions and name-prefix collisions', () => {
+    // `TC=$?` saves into TC; `$tc` is a different variable.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; TC=$?; echo "exit: $tc"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(false);
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; echo "exit: $TC"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(false);
+    // `$t` is not `$tc`, and `$tc` is not `$t`.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; echo "exit: $t"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(false);
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; t=$?; echo "exit: $tc"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(false);
+  });
+
+  it('rejects a doubled reference that cannot say which run it came from', () => {
+    const line = 'npm run ci > log; tc=$?; echo "A=$tc B=$tc"';
+    expect(commandRanGateWithVisibleExit(line, 'npm run ci', 'A=0 B=0')).toBe(false);
+    expect(gateMissCause(line, 'npm run ci', 'A=0 B=0')).toContain('never printed');
+  });
+
+  it('rejects a saved status no echo ever prints', () => {
+    const line = 'npm run ci > log; tc=$?; echo done';
+    expect(commandRanGateWithVisibleExit(line, 'npm run ci', 'done')).toBe(false);
+    expect(gateMissCause(line, 'npm run ci', undefined)).toContain('never printed');
+  });
+});
+
+/**
+ * The direct `$?` shape with a `;` after the status echo (S1, 2026-12-17):
+ * `;`, `&&` and `||` never suppress the echo's stdout, so the printed status
+ * still counts — BL-098's `| tail` and `&` rejections stay.
+ */
+describe('commandRanGateWithVisibleExit — a status echo ended by `;`', () => {
+  it('counts the direct shape when a command follows the echo', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; echo "tc exit: $?"; echo done',
+        'npm run ci',
+        'tc exit: 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('counts the direct shape when `&&` or `||` follows the echo', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; echo "exit: $?" && echo done',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(true);
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; echo "exit: $?" || echo done',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects a backgrounded status echo', () => {
+    // `&` backgrounds the echo: the shell reports 0 on starting it, whether
+    // or not the gate passed.
+    expect(
+      commandRanGateWithVisibleExit('npm run ci > log; echo "exit: $?" &', 'npm run ci', 'exit: 0'),
+    ).toBe(false);
   });
 });

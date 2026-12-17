@@ -148,6 +148,18 @@ describe('isHeavyShellCommand — whole-token match, decided before running', ()
     expect(isHeavyShellCommand('npm run ci && npx vitest run')).toBe(true);
   });
 
+  it('does not unwrap the ci-lock.mjs wrapper — it already waited for the lock', () => {
+    // `segmentPrograms()` feeds the heavy check; a command wrapped in the lock
+    // script holds the lock itself, and unwrapping here would queue the lane
+    // behind a second wait. GATE MATCHING unwraps the wrapper
+    // (`shellProgramPosition.ts`); the heavy check must not.
+    expect(isHeavyShellCommand('node scripts/ci-lock.mjs npx vitest run')).toBe(false);
+    expect(isHeavyShellCommand('node scripts/ci-lock.mjs npm run type-check')).toBe(false);
+    expect(isHeavyShellCommand('./scripts/ci-lock.mjs npm run ci')).toBe(false);
+    // A chain that also carries a heavy token OUTSIDE the wrapper is heavy.
+    expect(isHeavyShellCommand('node scripts/ci-lock.mjs npm run ci && npx vitest run')).toBe(true);
+  });
+
   it('never marks a command that only names a gate program in its arguments', () => {
     // The false positive this answers: `rg -n vitest src` runs no gate, and a
     // read-only search that waits on someone else's build lock is worse than
