@@ -153,8 +153,8 @@ calls those tools as text, so the server never re-reads the conversation because
 the list grew. It cannot be combined with `text_tool_calls: native`.
 
 **Files and edits.** `read_file`, `write_file` — `mode: "append"` adds to the
-end of a file, which is how a write that was cut off is finished — `edit_file` with
-batched `edits[]`, `apply_line_edits`, `move_file`,
+end of a file, which is how a write that was cut off is finished — `edit_file`
+(several edits to one file are several calls), `apply_line_edits`, `move_file`,
 `list_directory`. `delete_file` moves to the recycle bin rather
 than destroying. Every write is checkpointed and shown as a diff.
 

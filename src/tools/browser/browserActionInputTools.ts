@@ -17,7 +17,7 @@ const num = (args: Record<string, unknown>, key: string): number | undefined =>
  * The `into_view` element a `browser_scroll` call names: exactly one of a CSS
  * selector or a `browser_inspect` index. The shapes that could silently pick a
  * different element — both, neither, a non-string selector, a non-numeric
- * index — are refused instead of guessed.
+ * index, an extra key — are refused instead of guessed.
  */
 function readIntoViewTarget(reference: unknown): { selector?: string; index?: number } {
   if (!isJsonObject(reference))
@@ -28,6 +28,11 @@ function readIntoViewTarget(reference: unknown): { selector?: string; index?: nu
   const hasIndex = Object.hasOwn(reference, 'index');
   if (hasSelector === hasIndex)
     throw new Error('browser_scroll: into_view must include exactly one of selector or index.');
+  const extraKey = Object.keys(reference).find((key) => key !== 'selector' && key !== 'index');
+  if (extraKey !== undefined)
+    throw new Error(
+      `browser_scroll: into_view accepts only selector or index (got "${extraKey}").`,
+    );
   const selector = hasSelector ? reference.selector : undefined;
   const index = hasIndex ? reference.index : undefined;
   if (

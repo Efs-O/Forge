@@ -294,7 +294,7 @@ export function makeApplyLineEditsTool(
       function: {
         name: 'apply_line_edits',
         description:
-          'Atomically apply non-overlapping replacements to one file using one-based inclusive line ranges; operations are applied in line order. Read the file first and copy the current lines of the range exactly into expected_text, one line per newline. replacement_text is the new text for that range ("" deletes it). Stale or out-of-range edits are rejected. Give start_line, end_line, or both; a missing one is derived from the number of lines in expected_text. The file goes at the top level once, not inside each operation.',
+          'Atomically apply non-overlapping replacements to one file using one-based inclusive line ranges; operations are applied in line order. Read the file first and copy the current lines of the range exactly into expected_text, one line per newline. replacement_text is the new text for that range ("" deletes it). Stale or out-of-range edits are rejected. Give start_line, end_line, or both; a missing one is derived from the number of lines in expected_text. The file goes at the top level once; operations may repeat the same path, and a call without a top-level path uses the one path they name.',
         parameters: applyLineEditsParameters,
       },
     },
@@ -322,9 +322,9 @@ export function makeApplyLineEditsTool(
  * that name different files are a real disagreement and `missingPathRefusal`
  * says so instead of guessing one, while an operation that names none does not
  * disagree with anything — it is silent about a file the other operations already
- * named. Calls may put the path inside every
- * operation instead of once at the top, and the call died on a field the tool
- * could read from the arguments it already had.
+ * named. When calls put the path inside every operation instead of once at the
+ * top, they used to die on a field the tool could read from the arguments it
+ * already had.
  */
 function callPath(args: Record<string, unknown>): string | undefined {
   const top = args['path'];

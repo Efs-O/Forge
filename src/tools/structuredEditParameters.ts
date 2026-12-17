@@ -19,7 +19,7 @@ export const applyLineEditsParameters = {
       type: 'string',
       minLength: 1,
       description:
-        'The file to edit: workspace-relative or absolute path. Send it on every call; a call without one is refused.',
+        'The file to edit: workspace-relative or absolute path. The path goes here once; an operation may repeat the same path, and a call with no top-level path takes the one path the operations name.',
     },
     operations: {
       type: 'array',
@@ -29,6 +29,12 @@ export const applyLineEditsParameters = {
       items: {
         type: 'object',
         properties: {
+          path: {
+            type: 'string',
+            minLength: 1,
+            description:
+              'Optional: the same file as the top-level path. A call without a top-level path uses the one path the operations name; operations naming different files are refused.',
+          },
           start_line: {
             type: 'integer',
             minimum: 1,
@@ -57,8 +63,8 @@ export const applyLineEditsParameters = {
     },
   },
   // `path` is not required; operations may supply it when the top-level field is absent.
-  // the file inside every operation instead of once here, and were
-  // refused for a field the tool can read from the operations it already
+  // Calls that named the file inside every operation instead of once here used
+  // to be refused for a field the tool can read from the operations it already
   // has. Declaring it required would let `ToolRegistry.invalidArgs` refuse
   // the call before this tool had a chance to lift it.
   required: ['operations'],

@@ -1,6 +1,6 @@
 /** Owns the `shell.timeout` hint text and argument check. */
 export const TIMEOUT_HINT =
-  'Foreground timeout: 1,000–600,000 ms (default 120,000); set run_in_background: true for longer commands.';
+  'Foreground timeout: 1,000–600,000 ms (default 120,000); set run_in_background: true for longer commands. A timeout over 600,000 ms runs in the background automatically.';
 
 /** A longer foreground wait is not refused: the call runs in the background. */
 export const FOREGROUND_TIMEOUT_MAX_MS = 600_000;

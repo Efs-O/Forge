@@ -36,6 +36,10 @@ interface WebFetchToolDependencies extends WebFetchDependencies {
 }
 const DEFAULT_MAX_CHARS = 30_000;
 export const MAX_MAX_CHARS = 100_000;
+// The `find` phrase cap the schema advertises and the handler enforces, so the
+// two cannot drift. Counted in code points, like `max_chars` below and JSON
+// Schema `maxLength`.
+const MAX_FIND_CHARS = 200;
 // Caps the raw body, before HTML is reduced to text: markup is often most of a
 // page, so a long docs page or thread runs 0.5-2 MB for well under MAX_MAX_CHARS
 // of text, and `find` must still reach its end. Bounds memory without cutting those.
@@ -87,6 +91,13 @@ function parseFetchArgs(args: Record<string, unknown>): {
   const maxChars = requestedMaxChars ?? DEFAULT_MAX_CHARS;
   const httpsOnly = args['https_only'] === true;
   const find = optionalStringArg(args, 'find', 'web_fetch');
+  if (find !== undefined && codePointLength(find) > MAX_FIND_CHARS) {
+    throw new ToolError(
+      `web_fetch: find must be at most ${String(MAX_FIND_CHARS)} characters; received ${String(
+        codePointLength(find),
+      )}.`,
+    );
+  }
   const blocked = ssrfCheck(url);
   if (blocked) {
     throw new ToolError(`web_fetch: ${blocked}`);
@@ -228,7 +239,7 @@ export function makeWebFetchTool(dependencies: WebFetchToolDependencies = {}): R
             },
             find: {
               type: 'string',
-              maxLength: 200,
+              maxLength: MAX_FIND_CHARS,
               description:
                 'Optional case-insensitive text to find, searched over the whole fetched body. ' +
                 'A max_chars window around its first match is returned; on a miss the first ' +

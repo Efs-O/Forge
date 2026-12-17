@@ -37,7 +37,8 @@ across ~3,000 tool calls while the agent reached for shell `rm` and got a bare
 refusal. `DenyListEntry.alternative` exists for this.
 
 **One round per tool call is the scarcest resource.** Prefer batch-capable tool
-shapes (`edit_file`'s `edits[]`) over one-call-per-change. `max_tool_rounds`
+shapes (`apply_line_edits` operations, `ask_user` questions) over
+one-call-per-change. `max_tool_rounds`
 (defaults/group/model, **default 1000** — `MAX_TOOL_ROUNDS` in
 `src/sidebar/turn/ModelTurn.ts:66`) bounds a runaway loop — it is not a judgement
 about how large a task may be.

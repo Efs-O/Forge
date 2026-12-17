@@ -276,6 +276,35 @@ describe('apply_line_edits', () => {
     expect(items.required).toEqual(['expected_text', 'replacement_text']);
   });
 
+  it('publishes the lifted path shape the handler implements', () => {
+    // The schema used to forbid what the handler does: no `path` on an
+    // operation item, and prose saying a call without a top-level path is
+    // refused, while `callPath` lifts the one path the operations name.
+    const tool = makeApplyLineEditsTool();
+    const schema = tool.definition.function.parameters as {
+      properties: {
+        path: { type: string; minLength: number; description: string };
+        operations: { items: { properties: Record<string, unknown>; required: string[] } };
+      };
+    };
+    expect(schema.properties.path).toEqual({
+      type: 'string',
+      minLength: 1,
+      description:
+        'The file to edit: workspace-relative or absolute path. The path goes here once; an operation may repeat the same path, and a call with no top-level path takes the one path the operations name.',
+    });
+    expect(schema.properties.operations.items.properties['path']).toEqual({
+      type: 'string',
+      minLength: 1,
+      description:
+        'Optional: the same file as the top-level path. A call without a top-level path uses the one path the operations name; operations naming different files are refused.',
+    });
+    expect(tool.definition.function.description).toContain(
+      'The file goes at the top level once; operations may repeat the same path, and a call without a top-level path uses the one path they name.',
+    );
+    expect(tool.definition.function.description).not.toContain('not inside each operation');
+  });
+
   it('writes once after validation and leaves stale files unchanged', async () => {
     const directory = fs.mkdtempSync(path.join(process.cwd(), '.forge-line-edit-test-'));
     const filePath = path.join(directory, 'sample.ts');

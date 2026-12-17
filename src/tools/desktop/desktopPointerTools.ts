@@ -181,7 +181,7 @@ export function makeDesktopDragTool(deps: {
       };
       const to = { x: requiredCoordinate(args, 'to_x'), y: requiredCoordinate(args, 'to_y') };
       const capId = str(args, 'capture_id') ?? '';
-      const space = coordSpace(args);
+      const space = coordSpace(args, 'desktop_drag');
       await driver.drag(from, to, capId, space);
       return `Dragged from (${from.x},${from.y}) to (${to.x},${to.y}) in ${space ?? 'image_px'}.`;
     },

@@ -7,9 +7,22 @@ export const num = (args: Record<string, unknown>, key: string): number | undefi
 export const str = (args: Record<string, unknown>, key: string): string | undefined =>
   typeof args[key] === 'string' && args[key] !== '' ? args[key] : undefined;
 
-export const coordSpace = (args: Record<string, unknown>): CoordSpace | undefined => {
+/**
+ * The coordinate space a call names. Absent stays `undefined` so the caller
+ * applies its own default; a value that is neither enum member is refused by
+ * name instead of silently becoming the default the driver would have chosen.
+ */
+export const coordSpace = (
+  args: Record<string, unknown>,
+  toolName: string,
+): CoordSpace | undefined => {
   const v = args.coord_space;
-  return v === 'norm_1000' ? 'norm_1000' : v === 'image_px' ? 'image_px' : undefined;
+  if (v === undefined) return undefined;
+  if (v === 'norm_1000') return 'norm_1000';
+  if (v === 'image_px') return 'image_px';
+  throw new Error(
+    `${toolName}: coord_space must be "image_px" or "norm_1000" (got ${JSON.stringify(v)}).`,
+  );
 };
 
 /**
@@ -42,7 +55,7 @@ export function pointArgs(
     x: num(args, 'x') ?? NaN,
     y: num(args, 'y') ?? NaN,
     capId: str(args, 'capture_id') ?? '',
-    space: coordSpace(args) ?? 'image_px',
+    space: coordSpace(args, toolName) ?? 'image_px',
   };
 }
 

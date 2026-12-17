@@ -364,7 +364,7 @@ describe('the shell tool carries the gate to the card', () => {
     expect(timeout?.description).toContain('run_in_background: true');
     const error =
       'shell: timeout must be a whole number of milliseconds. ' +
-      'Foreground timeout: 1,000–600,000 ms (default 120,000); set run_in_background: true for longer commands.';
+      'Foreground timeout: 1,000–600,000 ms (default 120,000); set run_in_background: true for longer commands. A timeout over 600,000 ms runs in the background automatically.';
     // A value over the limit is no longer refused (see the tests below); a value
     // that is not a whole number of milliseconds still is.
     await expect(tool.handler({ command: 'echo hi', timeout: 1500.5 })).rejects.toThrow(error);

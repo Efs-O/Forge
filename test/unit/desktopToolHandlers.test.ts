@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
 import type { FoundWindow } from '../../src/tools/desktop/DesktopDriver';
+import { coordSpace } from '../../src/tools/desktop/desktopToolArgs';
 import driverScript from '../../src/tools/desktop/desktopDriver.ps1';
 
 const h = vi.hoisted(() => ({
@@ -198,5 +199,67 @@ describe('desktop_click clicks (U18-03)', () => {
       tool.handler({ x: 1, y: 1, capture_id: 'c1' }, { isVisionModel: false } as never),
     ).rejects.toThrow('desktop_click requires a vision model');
     expect(h.click).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The advertised `coord_space` enum was not enforced: any value other than the
+ * two members silently became `image_px` (the driver's `?? 'image_px'` branch),
+ * so a model that meant a scaled space clicked in pixels and was never told.
+ */
+describe('desktop coord_space enforcement', () => {
+  it('refuses a coord_space that is neither enum member, and the driver is never called', async () => {
+    const tool = desktopTool('desktop_click');
+    h.click.mockReset();
+    let refusal = '';
+    try {
+      await tool.handler({ x: 1, y: 1, capture_id: 'c1', coord_space: 'pixels' }, {
+        isVisionModel: true,
+      } as never);
+    } catch (err) {
+      refusal = (err as Error).message;
+    }
+    expect(refusal).toBe(
+      'desktop_click: coord_space must be "image_px" or "norm_1000" (got "pixels").',
+    );
+    expect(h.click).not.toHaveBeenCalled();
+  });
+
+  it('passes norm_1000 to the driver as norm_1000, and an absent value as image_px', async () => {
+    const tool = desktopTool('desktop_click');
+    const ctx = { isVisionModel: true } as never;
+    h.click.mockReset().mockResolvedValue({ focusBefore: 'Edit', focusAfter: 'Edit' });
+    await tool.handler({ x: 1, y: 1, capture_id: 'c1', coord_space: 'norm_1000' }, ctx);
+    expect(h.click).toHaveBeenCalledWith(1, 1, { button: 'left', clicks: 1 }, 'c1', 'norm_1000');
+    h.click.mockClear();
+    await tool.handler({ x: 1, y: 1, capture_id: 'c1' }, ctx);
+    expect(h.click).toHaveBeenCalledWith(1, 1, { button: 'left', clicks: 1 }, 'c1', 'image_px');
+  });
+
+  it('desktop_drag refuses an invalid coord_space the same way, naming the tool', async () => {
+    // The fake driver above has no `drag`, which is the proof: the refusal has
+    // to fire before the handler reaches `driver.drag`.
+    const tool = desktopTool('desktop_drag');
+    let refusal = '';
+    try {
+      await tool.handler(
+        { from_x: 1, from_y: 1, to_x: 2, to_y: 2, capture_id: 'c1', coord_space: 'pixels' },
+        { isVisionModel: true } as never,
+      );
+    } catch (err) {
+      refusal = (err as Error).message;
+    }
+    expect(refusal).toBe(
+      'desktop_drag: coord_space must be "image_px" or "norm_1000" (got "pixels").',
+    );
+  });
+
+  it('coordSpace itself keeps the absent case undefined and the members exact', () => {
+    expect(coordSpace({}, 'desktop_drag')).toBeUndefined();
+    expect(coordSpace({ coord_space: 'image_px' }, 'desktop_drag')).toBe('image_px');
+    expect(coordSpace({ coord_space: 'norm_1000' }, 'desktop_drag')).toBe('norm_1000');
+    expect(() => coordSpace({ coord_space: 'pixels' }, 'desktop_drag')).toThrow(
+      'desktop_drag: coord_space must be "image_px" or "norm_1000" (got "pixels").',
+    );
   });
 });

@@ -85,3 +85,36 @@ describe('web_fetch echoing the find phrase', () => {
     expect(out).toContain('found-me');
   });
 });
+
+/**
+ * The advertised `maxLength: 200` was enforced nowhere: the registry checks
+ * types and numeric bounds only, so a 201-character phrase reached the fetch.
+ * `parseFetchArgs` now refuses it, counted in code points like the file's own
+ * `max_chars` counting — a 200-code-point emoji phrase is the same length as
+ * 200 letters, whatever its UTF-16 unit count.
+ */
+describe('web_fetch find length cap', () => {
+  const refusalFor = async (find: string): Promise<string> => {
+    try {
+      await call(find);
+    } catch (err) {
+      return (err as Error).message;
+    }
+    return '';
+  };
+
+  it('accepts a 200-character find and refuses a 201-character one by name', async () => {
+    await expect(call('a'.repeat(200))).resolves.toContain('No match for');
+    expect(await refusalFor('a'.repeat(201))).toBe(
+      'web_fetch: find must be at most 200 characters; received 201.',
+    );
+  });
+
+  it('counts code points, not UTF-16 units', async () => {
+    const emoji = '\u{1F642}';
+    await expect(call(emoji.repeat(200))).resolves.toContain('No match for');
+    expect(await refusalFor(emoji.repeat(201))).toBe(
+      'web_fetch: find must be at most 200 characters; received 201.',
+    );
+  });
+});

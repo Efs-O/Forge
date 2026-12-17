@@ -47,6 +47,25 @@ describe('browser_scroll into_view', () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 
+  it('refuses an extra key in into_view, naming it, and scrolls nothing', async () => {
+    // The schema declares `additionalProperties: false`, but the reader ignored
+    // any key it did not know, so a typo'd reference silently scrolled nothing.
+    const scrollIntoView = vi.fn(async () => 'scrolled target into view');
+    const scroll = vi.fn(async () => 'scrolled by amount');
+    const tool = scrollTool({ scroll, scrollIntoView });
+
+    let refusal = '';
+    try {
+      await tool.handler({ into_view: { index: 4, extra: true } });
+    } catch (err) {
+      refusal = (err as Error).message;
+    }
+
+    expect(refusal).toBe('browser_scroll: into_view accepts only selector or index (got "extra").');
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   it('declares a strict selector-or-index element reference', () => {
     const tool = scrollTool({ scroll: vi.fn(), scrollIntoView: vi.fn() });
     const properties = tool.definition.function.parameters.properties as Record<string, unknown>;
