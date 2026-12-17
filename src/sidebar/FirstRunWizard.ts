@@ -29,6 +29,7 @@ import {
   WIZARD_EXTRAS,
   type WizardExtra,
 } from './wizardExtras';
+import { verifyLlamaServerBinary, wrongLlamaBinaryHint } from './llamaBinaryCheck';
 import { markPendingLocalSetup } from './localSetupChat';
 import { resolveCliExecutable } from '../cliAgents/resolveCliExecutable';
 import type { ForgeConfig } from '../config/types';
@@ -255,7 +256,24 @@ async function askForServer(resolved: string | undefined): Promise<string | unde
   if (picked.choice === 'use') return picked.serverPath;
   if (picked.choice === 'browse') {
     const chosen = await vscode.window.showOpenDialog({ canSelectMany: false });
-    return chosen?.[0]?.fsPath;
+    const chosenPath = chosen?.[0]?.fsPath;
+    if (!chosenPath) return undefined;
+    // Issue #4: a browsed `llama.exe` passes every earlier check — warn here,
+    // offering the sibling llama-server when the same folder holds one.
+    const hint = wrongLlamaBinaryHint(chosenPath, (candidate) => fs.existsSync(candidate));
+    if (!hint) return chosenPath;
+    const buttons = hint.siblingPath
+      ? ['Use llama-server', 'Pick another…']
+      : ['Pick another…', 'Keep anyway'];
+    const action = await vscode.window.showWarningMessage(
+      hint.message,
+      { modal: true },
+      ...buttons,
+    );
+    if (action === 'Use llama-server') return hint.siblingPath;
+    if (action === 'Keep anyway') return chosenPath;
+    if (action === 'Pick another…') return askForServer(resolved);
+    return undefined;
   }
   // The page opens and the same pick comes back, so the file the user just
   // downloaded can be browsed to.
@@ -379,17 +397,12 @@ async function checkSetup(configPath: string, selection: WizardSelection): Promi
     return { ok: true, checks };
   }
 
-  let result;
-  try {
-    result = await runCommand(selection.binary, ['--version'], 15_000);
-  } catch (error) {
-    return healthFail('llama-server check', errorText(error));
-  }
-  if (result.code !== 0) {
-    const detail = result.stderr.trim() || result.stdout.trim() || `exit code ${result.code}`;
-    return healthFail('llama-server check', detail.slice(0, 200));
-  }
-  checks.push('llama-server answers --version');
+  // Issue #4: `llama.exe` and `llama-cli.exe` also exit 0 on --version, so the
+  // version alone cannot tell a server from a tool — the injected helper runs
+  // both probes (see `llamaBinaryCheck.ts`).
+  const verdict = await verifyLlamaServerBinary(selection.binary, runCommand);
+  if (!verdict.ok) return healthFail('llama-server check', verdict.reason);
+  checks.push(verdict.check);
   return { ok: true, checks };
 }
 

@@ -1,25 +1,54 @@
 import { describe, expect, it, vi } from 'vitest';
+import { EventEmitter } from 'events';
 import { DirectBackend } from '../../src/backend/DirectBackend';
 import type { ForgeConfig } from '../../src/config/types';
 
-const { probeHttp, probeServedModel, ensureOllamaReady, releaseOllamaModel } = vi.hoisted(() => ({
+const {
+  probeHttp,
+  probeServedModel,
+  ensureOllamaReady,
+  releaseOllamaModel,
+  waitForHealthy,
+  spawnLlamaServer,
+  killLlamaProcess,
+} = vi.hoisted(() => ({
   probeHttp: vi.fn(),
   probeServedModel: vi.fn(),
   ensureOllamaReady: vi.fn(),
   releaseOllamaModel: vi.fn(),
+  waitForHealthy: vi.fn(),
+  spawnLlamaServer: vi.fn(),
+  killLlamaProcess: vi.fn(async () => undefined),
 }));
 
 vi.mock('vscode', () => ({
   window: {
-    createOutputChannel: vi.fn(() => ({ appendLine: vi.fn(), clear: vi.fn(), show: vi.fn() })),
+    // `append` is what the stdio listeners write to; the spawn-path test below
+    // needs it beside the adoption tests' `appendLine`.
+    createOutputChannel: vi.fn(() => ({
+      append: vi.fn(),
+      appendLine: vi.fn(),
+      clear: vi.fn(),
+      show: vi.fn(),
+    })),
   },
 }));
 
 vi.mock('../../src/backend/HealthCheck', () => ({
   probeHttp,
   probeServedModel,
-  waitForHealthy: vi.fn(),
+  waitForHealthy,
+  probeHealthy: vi.fn(async () => true),
 }));
+
+vi.mock('../../src/backend/llamaProcess', () => ({ spawnLlamaServer, killLlamaProcess }));
+
+// assertModelFilesExist is faked so the spawn path reaches the process; the
+// real servedModelMatches stays, because the adoption tests above rely on it.
+vi.mock('../../src/backend/modelFileChecks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/backend/modelFileChecks')>();
+  return { ...actual, assertModelFilesExist: vi.fn() };
+});
 
 vi.mock('../../src/backend/OllamaAdapter', () => ({
   ensureOllamaReady,
@@ -151,5 +180,42 @@ describe('DirectBackend hotSwap() must not mutate config.active_model', () => {
     await expect(backend.hotSwap('qwen')).rejects.toThrow(
       'Port 8080 is occupied by an HTTP service',
     );
+  });
+});
+
+/**
+ * Issue #4 / validator Finding A: when the spawned process writes
+ * `error: unknown command '-m'` to stderr and the startup health check fails,
+ * the thrown error must name the configured file — proving DirectBackend
+ * passes `binary` to describeStartupFailure (without it the message would
+ * lose its "(llama.exe)" part).
+ */
+describe('DirectBackend wrong-binary startup failure', () => {
+  it('names the configured binary when stderr says unknown command -m', async () => {
+    probeHttp.mockResolvedValue({ reachable: false, ok: false });
+    const cfg = config();
+    cfg.llama_server.binary = 'C:\\Programs\\llama\\llama.exe';
+    const proc = new EventEmitter() as EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      pid: number;
+    };
+    proc.stdout = new EventEmitter();
+    proc.stderr = new EventEmitter();
+    proc.pid = 4242;
+    spawnLlamaServer.mockReturnValue(proc);
+    waitForHealthy.mockImplementation(async () => {
+      // The wrong binary wrote its complaint to stderr, then exited.
+      proc.stderr.emit('data', "error: unknown command '-m'");
+      return { ok: false, reason: 'process_exit', message: 'llama-server exited with code 1' };
+    });
+    const backend = new DirectBackend(cfg);
+
+    await expect(backend.hotSwap('qwen')).rejects.toThrow(/wrong binary \(llama\.exe\)/);
+    expect(spawnLlamaServer).toHaveBeenCalledWith(
+      'C:\\Programs\\llama\\llama.exe',
+      expect.any(Array),
+    );
+    expect(killLlamaProcess).toHaveBeenCalledWith(proc);
   });
 });

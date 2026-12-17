@@ -324,7 +324,7 @@ export class DirectBackend implements BackendController {
       await this.stopLlamaServer();
       throw new Error(
         `llama-server failed to start: ${result.message}` +
-          describeStartupFailure(diagnostics.stderrTail()),
+          describeStartupFailure(diagnostics.stderrTail(), binary),
       );
     }
 

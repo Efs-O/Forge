@@ -32,6 +32,30 @@ const OOM_SIGNATURES = [
   /\bunable to allocate\b/i,
 ];
 
+/** "You configured the wrong llama.cpp executable" signatures: a plain
+ *  `llama.exe` takes no `-m`, and a tool binary rejects the server's own
+ *  flags. Checked after the OOM set, so a tail holding both keeps the OOM
+ *  reading. The flag forms only match when the flag ends the line or a usage
+ *  hint follows, so a malformed VALUE (`--port abc`, `--port=8080`) — a flag
+ *  the binary knows but could not parse — stays a raw pass-through. */
+const WRONG_BINARY_SIGNATURES = [
+  /\berror:\s*unknown command\s+['"]?-m['"]?/i,
+  /\b(?:unknown|invalid)\s+(?:argument|option):?\s+['"]?--(?:host|port)['"]?(?=\s*$|\s+(?:usage|use|try|run)\b)/i,
+];
+
+/** The guidance when the configured binary is not the standalone server. */
+const WRONG_BINARY_GUIDANCE =
+  'Forge needs the standalone `llama-server` executable. Point `llama_server.binary` ' +
+  'in config.yaml to the path of `llama-server.exe` (or `llama-server` on Linux/macOS).';
+
+/** The configured binary's file name, read off both separators so a Windows
+ *  path still names the file on a POSIX runner. */
+function configuredBinaryName(binary: string | undefined): string {
+  if (!binary) return '';
+  const segments = binary.split(/[/\\]/).filter((segment) => segment.length > 0);
+  return segments.at(-1) ?? '';
+}
+
 const STARTUP_TAIL_CHARS = 300;
 
 /**
@@ -39,8 +63,10 @@ const STARTUP_TAIL_CHARS = 300;
  * that did not fit said only `exited with code N` — the reason sat in the
  * output channel. With `n_gpu_layers: 999` a model too big for VRAM is a hard
  * load failure rather than a silent CPU spill, so the message names the knobs.
+ * A tail that says the executable itself is wrong (`llama.exe` where
+ * `llama-server.exe` belongs) names the file and the config field to fix.
  */
-export function describeStartupFailure(stderrTail: string): string {
+export function describeStartupFailure(stderrTail: string, binary?: string): string {
   const tail = stderrTail.trim();
   if (!tail) return '';
   if (OOM_SIGNATURES.some((signature) => signature.test(tail))) {
@@ -49,6 +75,12 @@ export function describeStartupFailure(stderrTail: string): string {
       '`n_gpu_layers` (per model, or `llama_server.n_gpu_layers`; 999 = every ' +
       'layer on the GPU) to offload fewer layers, or lower `num_ctx`.'
     );
+  }
+  if (WRONG_BINARY_SIGNATURES.some((signature) => signature.test(tail))) {
+    const base = configuredBinaryName(binary);
+    return base
+      ? ` — wrong binary (${base}): ${WRONG_BINARY_GUIDANCE}`
+      : ` — wrong binary: ${WRONG_BINARY_GUIDANCE}`;
   }
   return ` — ${tail.slice(-STARTUP_TAIL_CHARS)}`;
 }
