@@ -228,6 +228,17 @@ describe('resolveRecipient', () => {
       colour: '',
     });
   });
+
+  it('falls back to the raw value for prototype keys on a plain chatTitles map', () => {
+    const chatTitles: Record<string, string> = { 'chat-9': 'A real chat' };
+    for (const key of ['constructor', 'toString', '__proto__']) {
+      expect(resolveRecipient(key, people, chatTitles)).toEqual({
+        label: key,
+        detail: '',
+        colour: '',
+      });
+    }
+  });
 });
 
 describe('formatPostCount', () => {

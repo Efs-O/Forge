@@ -301,6 +301,32 @@ describe('wakeCliFromBoard', () => {
     expect(threadEvents()).toHaveLength(1);
   });
 
+  it('releases the guard when runHeadless throws synchronously', async () => {
+    await seedThread();
+    const runHeadless = vi.fn(() => {
+      throw new Error('sync spawn failed');
+    });
+    const runtime = { ...makeRuntime(), runHeadless };
+    const onNotice = vi.fn();
+    expect(await wakeCliFromBoard(wakeOptions({ runtime, onNotice }))).toBe(
+      'waking antigravity in background…',
+    );
+    await vi.waitFor(() =>
+      expect(onNotice).toHaveBeenCalledWith(
+        'board reply from antigravity failed: sync spawn failed',
+      ),
+    );
+    expect(threadEvents()).toHaveLength(1);
+    // The guard was released: the same session can be woken again.
+    await expect(
+      wakeCliFromBoard(wakeOptions({ runtime, onNotice, threadTitle: 'Second wake' })),
+    ).resolves.toBe('waking antigravity in background…');
+    expect(runHeadless).toHaveBeenCalledTimes(2);
+    await flushTurn();
+    // Both synchronous throws are handled; no leftover rejection escapes.
+    expect(onNotice).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps an empty reply off the board', async () => {
     await seedThread();
     const runtime = makeRuntime({

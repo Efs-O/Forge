@@ -330,6 +330,20 @@ describe('agent board panel wiring', () => {
     expect(rowFor('Open one').classList.contains('selected')).toBe(true);
   });
 
+  it('clears the selection to the empty prompt when the last open thread closes', () => {
+    pushState(
+      stateMessage([boardThread('t-only', 'Only thread', 'open', 10, [postEvent(1, ownerFrom)])]),
+    );
+    expect(document.querySelector('.ab-head h1')?.textContent).toBe('Only thread');
+    expect(rowFor('Only thread').classList.contains('selected')).toBe(true);
+    pushState(
+      stateMessage([boardThread('t-only', 'Only thread', 'closed', 30, [postEvent(1, ownerFrom)])]),
+    );
+    expect(document.querySelector('.ab-head h1')).toBeNull();
+    expect(document.querySelector('.ab-detail')?.textContent).toBe('Select a thread to read it.');
+    expect(document.querySelector('.ab-closed-toggle')?.textContent).toBe('Closed (1)');
+  });
+
   it('collapses closed threads behind the Closed toggle and merges the state write', () => {
     pushState(
       stateMessage([

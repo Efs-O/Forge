@@ -8,6 +8,7 @@ import {
   AGENT_BOARD_READ_ONLY_MESSAGE,
   boardColumn,
 } from '../../src/agentMesh/board/AgentBoardPanel';
+import { postToAgentBoard } from '../../src/agentMesh/board/agentBoardPost';
 import { AgentBoardStore } from '../../src/agentMesh/board/agentBoardStore';
 import type {
   AgentBoardPanelToHost,
@@ -489,6 +490,47 @@ describe('AgentBoardPanel', () => {
       type: 'error',
       message: AGENT_BOARD_READ_ONLY_MESSAGE,
     });
+  });
+
+  it('keeps the post and reports a rejecting wakeCli as not woken', async () => {
+    const result = await postToAgentBoard(
+      store,
+      {
+        title: 'Wake failure',
+        body: 'Hello',
+        to: 'claude:sess-1',
+        from: { kind: 'owner', id: 'owner', name: 'owner' },
+      },
+      {
+        wakeCli: async () => {
+          throw new Error('cli unavailable');
+        },
+      },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.wake).toContain('not woken (cli unavailable)');
+    expect(store.readThread(result.threadId)?.events).toHaveLength(1);
+  });
+
+  it('keeps the post and reports a synchronously throwing wakeCli as not woken', async () => {
+    const result = await postToAgentBoard(
+      store,
+      {
+        title: 'Sync wake failure',
+        body: 'Hello again',
+        to: 'codex:sess-2',
+        from: { kind: 'owner', id: 'owner', name: 'owner' },
+      },
+      {
+        wakeCli: () => {
+          throw new Error('sync cli failure');
+        },
+      },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.wake).toContain('not woken (sync cli failure)');
   });
 });
 

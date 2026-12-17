@@ -118,8 +118,10 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
   }
   // No live session took the post: run the turn detached so the panel stays
   // responsive, and append the answer when it lands.
-  const background = runtime
-    .runHeadless({
+  // The async body also turns a synchronous throw from runHeadless into a
+  // rejection, so the guard below is released on every path.
+  const background = (async () => {
+    const result = await runtime.runHeadless({
       agent,
       link,
       prompt,
@@ -132,25 +134,22 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
           }
         : {}),
       onSessionId: () => undefined,
+    });
+    if (result.status !== 'completed') {
+      const message = `board reply from ${agent} did not complete: ${result.error ?? result.status}`;
+      onNotice(message);
+      log.warn(`[board] ${message}`);
+      return;
+    }
+    const body = truncateReply(result.finalText);
+    if (!body) return;
+    return appendCliReply(options, body);
+  })()
+    .catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      onNotice(`board reply from ${agent} failed: ${message}`);
+      log.warn(`[board] the background ${agent} board wake failed: ${message}`);
     })
-    .then(
-      (result) => {
-        if (result.status !== 'completed') {
-          const message = `board reply from ${agent} did not complete: ${result.error ?? result.status}`;
-          onNotice(message);
-          log.warn(`[board] ${message}`);
-          return;
-        }
-        const body = truncateReply(result.finalText);
-        if (!body) return;
-        return appendCliReply(options, body);
-      },
-      (error) => {
-        const message = error instanceof Error ? error.message : String(error);
-        onNotice(`board reply from ${agent} failed: ${message}`);
-        log.warn(`[board] the background ${agent} board wake failed: ${message}`);
-      },
-    )
     .finally(() => {
       inFlight.delete(key);
     });
