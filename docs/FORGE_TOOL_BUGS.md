@@ -894,3 +894,22 @@ Entry shape (copy it, fill it, newest entry last):
   the card timeout is, because the alternative — commit your own files — is the chat's own next action
 - Workaround: report the red file and leave it, as FORGE.md already says
 - Status: fixed in commit "fix(tools): git stash that takes files off disk is refused in lanes"
+
+## Stop check S1 never counts a gate wrapped in the repo's CI lock
+
+- Seen: 2026-12-17, Forge 0.17.282, chat unknown (Lane A, Clanker mode)
+- Tool: `shell` — every gate wrapped the way the lane-ci-gate skill says:
+  `node scripts/ci-lock.mjs npm run type-check`, `node scripts/ci-lock.mjs npx vitest run <files>`.
+  S1 then fired "no test gate ran" and "no type-check ran" on every retry, until the run's budget
+  was spent and it said "Publishing the answer as it stands"
+- Did: S1 reads each segment's program position (`src/tools/shellProgramPosition.ts`), so the
+  wrapped segment's program is `node` and the declared gates (`npm run type-check`, `vitest`, …)
+  never match. A bare `npm run type-check` / `npx vitest run <files>`, gate as the last `&&`
+  segment, matched and passed on the first try. A trailing `; tail …; echo "exit: $?"` also hides
+  the gate: the status echo must be the very next segment or the gate must end the line
+- Should: either S1 sees through the lock wrapper (`node scripts/ci-lock.mjs <gate>` counts as
+  `<gate>`), or the lane-ci-gate skill says that where the shell tool already waits the lock for
+  heavy commands (`src/tools/shellCiWait.ts`) gates run bare
+- Workaround: run gates bare — the shell tool still waits for a live holder first; the trade is
+  that a bare heavy command does not HOLD the lock for its own run, so two bare gates can overlap
+- Status: open
