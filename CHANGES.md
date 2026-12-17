@@ -1,5 +1,18 @@
 # Forge — Recent Changes
 
+## 0.17.283
+
+**Fixed.** Voice: when whisper splits one word across two segments, the transcript keeps
+it whole instead of inserting a space mid-word, and a marker line such as `[BLANK_AUDIO]`
+is dropped without splitting the word around it. whisper-server's default port moves from
+8092 (Strata's) to 8096. A CLI installed while VS Code is open (for example Antigravity's
+`agy`) is now found by Forge's shell tool and background jobs without restarting VS Code:
+their PATH is re-read from the Windows registry. The setup wizard and diagnostics flag a
+`llama_server_binary` that is not llama.cpp's llama-server. **Added.** `voice.whisper_binary`
+may point at `parakeet-cli` (NVIDIA Parakeet TDT, run one-shot with `voice.server.enabled:
+false`); its errors name parakeet-cli. AI_SETUP.md counts `agy` as installed when
+`%LOCALAPPDATA%\agy\bin\agy.exe` exists and explains that Antigravity is an agent, not a model.
+
 ## 0.17.282
 
 **Fixed.** The sidebar mic icon's stroke went from 3.2 back to 2: at 3.2 the doubled line
