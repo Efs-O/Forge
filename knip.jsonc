@@ -33,7 +33,9 @@
     // Locates executables on PATH (src/tools/execProgramResolver.ts).
     "where.exe",
     // `net use` for the drive-mapping probe (src/util/windowsNetworkDrives.ts).
-    "net"
+    "net",
+    // ACL reset for the scratch prune's denied folders (src/util/powershellScratchDir.ts).
+    "icacls"
   ],
   // Ambient types, not an import: tsc resolves `import * as vscode from 'vscode'`
   // through this package (measured 2026-12-05: removing it from node_modules

@@ -6,12 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { powershellScratch } from '../../src/util/powershellScratchDir';
 import { windowsFileHolders } from '../../src/util/windowsFileHolders';
 
-// The owner/ACL probe spawns PowerShell; the unit test never does. The real
-// `spawn`/`spawnSync` stay intact for the windowsFileHolders tests below.
+// The owner/ACL probe and the ACL reset spawn Windows children; the unit test
+// never does. The real `spawn`/`spawnSync` stay intact for the windowsFileHolders
+// tests below.
 const execFileMock = vi.hoisted(() => vi.fn());
+const execFileSyncMock = vi.hoisted(() => vi.fn());
 vi.mock('child_process', async (importOriginal) => ({
   ...(await importOriginal<typeof import('child_process')>()),
   execFile: execFileMock,
+  execFileSync: execFileSyncMock,
 }));
 
 // The same pass-through shape `AtomicWrite.test.ts` uses: an ESM namespace is
@@ -101,6 +104,7 @@ describe('powershellScratch failure reporting', () => {
 
   beforeEach(() => {
     execFileMock.mockReset();
+    execFileSyncMock.mockReset();
   });
 
   afterEach(() => {
@@ -301,6 +305,84 @@ describe('powershellScratch failure reporting', () => {
     expect(messages[1]).toContain('1 more');
     expect(messages[1]).toContain(root);
     expect(execFileMock).not.toHaveBeenCalled();
+  });
+
+  it('heals a denied folder with one ACL reset and removes it without a failure line', () => {
+    stubPlatform('win32');
+    const root = path.join(home, '.forge', 'rm-probe');
+    fs.mkdirSync(root, { recursive: true });
+    const stale = staleFolder(root, 'ps-7-old');
+    // The real `rmSync` refuses once with the deny shape, then succeeds after
+    // the reset - the folder really disappears, which an always-throwing mock
+    // cannot show.
+    const realRmSync = fs.rmSync;
+    let firstCall = true;
+    vi.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
+      if (firstCall) {
+        firstCall = false;
+        throw errno('EPERM');
+      }
+      return realRmSync(target, options);
+    });
+
+    const messages: string[] = [];
+    powershellScratch('rm-probe', home, (message) => messages.push(message));
+
+    expect(fs.existsSync(stale)).toBe(false);
+    expect(execFileSyncMock).toHaveBeenCalledTimes(1);
+    expect(execFileSyncMock.mock.calls[0]?.[0]).toBe('icacls');
+    expect(execFileSyncMock.mock.calls[0]?.[1]).toEqual([stale, '/reset', '/t', '/c']);
+    // A healed folder is not a failure: the pass reports the one healing line
+    // and nothing else.
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('cleared denied ACLs');
+    expect(messages[0]).toContain(root);
+  });
+
+  it('keeps the old failure report when the ACL reset itself fails', () => {
+    stubPlatform('win32');
+    const root = path.join(home, '.forge', 'rm-probe');
+    fs.mkdirSync(root, { recursive: true });
+    const stale = staleFolder(root, 'ps-8-old');
+    vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+      throw errno('EPERM');
+    });
+    execFileSyncMock.mockImplementation(() => {
+      throw errno('ENOENT'); // no icacls, or the reset itself refused
+    });
+    execFileMock.mockImplementation((_file, _args, _options, callback) => {
+      callback(null, 'Owner: NT AUTHORITY\\SYSTEM');
+    });
+
+    const messages: string[] = [];
+    powershellScratch('rm-probe', home, (message) => messages.push(message));
+
+    // Reset failed: the pass reports exactly what it reported before the heal -
+    // the full first line, then the owner probe.
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toContain('prune');
+    expect(messages[0]).toContain('ps-8-old');
+    expect(messages[0]).toContain('EPERM');
+    expect(messages[1]).toContain('Owner');
+    expect(execFileSyncMock).toHaveBeenCalledTimes(1);
+    expect(fs.existsSync(stale)).toBe(true);
+  });
+
+  it('never attempts the ACL reset off Windows', () => {
+    stubPlatform('linux');
+    const root = path.join(home, '.forge', 'rm-probe');
+    fs.mkdirSync(root, { recursive: true });
+    staleFolder(root, 'ps-9-old');
+    vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+      throw errno('EPERM');
+    });
+
+    const messages: string[] = [];
+    powershellScratch('rm-probe', home, (message) => messages.push(message));
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('prune');
+    expect(execFileSyncMock).not.toHaveBeenCalled();
   });
 });
 
