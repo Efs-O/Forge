@@ -912,4 +912,4 @@ Entry shape (copy it, fill it, newest entry last):
   heavy commands (`src/tools/shellCiWait.ts`) gates run bare
 - Workaround: run gates bare — the shell tool still waits for a live holder first; the trade is
   that a bare heavy command does not HOLD the lock for its own run, so two bare gates can overlap
-- Status: open
+- Status: fixed in commit 97765ccf ("fix(tools): S1 recognizes ci-lock.mjs wrappers and saved exit-status variables")
