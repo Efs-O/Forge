@@ -40,6 +40,7 @@ export const MAX_MAX_CHARS = 100_000;
 // two cannot drift. Counted in code points, like `max_chars` below and JSON
 // Schema `maxLength`.
 const MAX_FIND_CHARS = 200;
+const MAX_ERROR_BODY_CHARS = 300;
 // Caps the raw body, before HTML is reduced to text: markup is often most of a
 // page, so a long docs page or thread runs 0.5-2 MB for well under MAX_MAX_CHARS
 // of text, and `find` must still reach its end. Bounds memory without cutting those.
@@ -184,10 +185,11 @@ async function runWebFetch(
   const { response, body: html, bytesRead, truncated } = result;
   const cutNotice = truncated ? `\n[body cut at ${String(bytesRead)} bytes]` : '';
   if (!response.ok) {
+    const bodyNote = response.status === 400 ? errorBodyNote(html) : '';
     throw new ToolError(
       `web_fetch: HTTP ${String(response.status)}${statusTextNote(response.statusText)}${
         response.status === 404 ? NOT_FOUND_HINT : ''
-      }${authHint(url, response.status)}`,
+      }${authHint(url, response.status)}${bodyNote ? ` — server said: ${bodyNote}` : ''}`,
     );
   }
   // Plain text and JSON go through the same pass: stray tags are stripped
@@ -285,6 +287,17 @@ function statusTextNote(statusText: string): string {
   // lone surrogate in an unfenced error message.
   const kept = sliceCodePoints(clean, 64);
   return kept ? ` ${kept}` : '';
+}
+
+/**
+ * Extracts a bounded, single-line, marker-defused plain-text excerpt from an
+ * HTTP 400 error body so the model can see why the server rejected the request.
+ */
+function errorBodyNote(rawBody: string): string {
+  const clean = defuseMarkers(htmlToText(rawBody)).replace(/\s+/gu, ' ').trim();
+  if (!clean) return '';
+  if (codePointLength(clean) <= MAX_ERROR_BODY_CHARS) return clean;
+  return `${sliceCodePoints(clean, MAX_ERROR_BODY_CHARS)}…`;
 }
 
 /** True when the code unit at `index` is a low surrogate half. */

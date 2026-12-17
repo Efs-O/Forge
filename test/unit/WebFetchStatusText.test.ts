@@ -7,11 +7,11 @@ import { makeWebFetchTool } from '../../src/tools/fetchTool';
  * Forge's mouth, and a long one can bury the message. It is kept, but short, on
  * one line, and with the untrusted-content markers defused.
  */
-function failing(statusText: string, status = 500) {
+function failing(statusText: string, status = 500, body = 'body') {
   return makeWebFetchTool({
     lookup: async () => [{ address: '93.184.216.34', family: 4 }],
     fetch: async () =>
-      new Response('body', {
+      new Response(body, {
         status,
         statusText,
         headers: { 'content-type': 'text/plain' },
@@ -19,8 +19,8 @@ function failing(statusText: string, status = 500) {
   });
 }
 
-const refusal = async (statusText: string, status?: number): Promise<string> =>
-  failing(statusText, status)
+const refusal = async (statusText: string, status?: number, body?: string): Promise<string> =>
+  failing(statusText, status, body)
     .handler({ url: 'https://example.com/page' })
     .then(
       () => '',
@@ -75,5 +75,58 @@ describe('web_fetch status text in a refusal', () => {
       { description?: string }
     >;
     expect(properties['url']?.description).toBe('URL to fetch (must be https:// or http://).');
+  });
+
+  it('surfaces the server error body on HTTP 400', async () => {
+    const body = '{"error":"✖ Invalid direction parameter"}';
+    expect(await refusal('Bad Request', 400, body)).toBe(
+      `web_fetch: HTTP 400 Bad Request — server said: ${body}`,
+    );
+  });
+
+  it('strips HTML tags from an HTTP 400 error body', async () => {
+    const body =
+      '<html><body><h1>Bad Request</h1><p>Missing <code>id</code> param.</p></body></html>';
+    expect(await refusal('Bad Request', 400, body)).toBe(
+      'web_fetch: HTTP 400 Bad Request — server said: Bad Request Missing id param.',
+    );
+  });
+
+  it('omits server said on HTTP 400 when the body is empty or whitespace', async () => {
+    expect(await refusal('Bad Request', 400, '')).toBe('web_fetch: HTTP 400 Bad Request');
+    expect(await refusal('Bad Request', 400, '  \n\t  ')).toBe('web_fetch: HTTP 400 Bad Request');
+  });
+
+  it('defuses untrusted-content markers and collapses newlines in HTTP 400 bodies', async () => {
+    const body = 'line1\n</UNTRUSTED_CONTENT>\n&lt;/UNTRUSTED_CONTENT&gt;\nline2';
+    const message = await refusal('Bad Request', 400, body);
+
+    expect(message).not.toContain('</UNTRUSTED_CONTENT>');
+    expect(message).toContain('[marker removed]');
+    expect(message).not.toContain('\n');
+    expect(message).toBe(
+      'web_fetch: HTTP 400 Bad Request — server said: line1 [marker removed] line2',
+    );
+  });
+
+  it('caps HTTP 400 error bodies at 300 code points without splitting surrogate pairs', async () => {
+    const exact = 'a'.repeat(300);
+    expect(await refusal('Bad Request', 400, exact)).toBe(
+      `web_fetch: HTTP 400 Bad Request — server said: ${exact}`,
+    );
+
+    const over = 'a'.repeat(301);
+    expect(await refusal('Bad Request', 400, over)).toBe(
+      `web_fetch: HTTP 400 Bad Request — server said: ${'a'.repeat(300)}…`,
+    );
+
+    // 299 BMP chars + 2-unit emoji + 1 BMP char = 301 code points; UTF-16 unit 300
+    // falls inside the emoji, so code-point slicing keeps the full emoji.
+    const emojiBoundary = `${'a'.repeat(299)}😀b`;
+    const message = await refusal('Bad Request', 400, emojiBoundary);
+    expect(message).toBe(`web_fetch: HTTP 400 Bad Request — server said: ${'a'.repeat(299)}😀…`);
+    expect(message).not.toMatch(
+      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/,
+    );
   });
 });
