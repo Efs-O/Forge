@@ -27,7 +27,16 @@ vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
     discoverTargets = mocks.discover;
   },
 }));
+vi.mock('../../src/agentMesh/state/antigravityDiscovery', () => ({
+  AntigravityDiscovery: class {
+    discoverSessions = async () => [];
+  },
+}));
 vi.mock('../../src/agentMesh/bus/claudePeer', () => ({ readClaudeSessions: mocks.claude }));
+vi.mock('../../src/agentMesh/bus/claudeSessionStore', () => ({
+  listClaudeTranscriptsForCwd: () => [],
+  findClaudeTranscriptInStore: () => undefined,
+}));
 vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
   resolveCliExecutable: mocks.cli,
 }));

@@ -947,6 +947,7 @@ overlaps with an existing owner, extend the owner instead.
 | Top-level monitor UPS configuration schema             | `src/config/monitorSchema.ts`        |
 | Top-level video configuration schema                   | `src/config/videoSchema.ts`          |
 | Runtime CLI target discovery and expiring chat-scoped target ids | `src/agentMesh/links/agentTargets.ts` |
+| Per-agent existing-session store queries and uncapped `findInStore` lookup | `src/agentMesh/links/agentTargetStores.ts` |
 | Explicit CLI target execution without changing links or defaults | `src/agentMesh/links/selectedAgentAsk.ts` |
 | Model-facing CLI target discovery tool | `src/tools/listAgentTargetsTool.ts` |
 | Model config schema (model/profile/active/group field)  | `src/config/modelSchema.ts`          |
@@ -1153,6 +1154,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | The `vscode:uninstall` entry: removes recorded agent notes, Forge-owned CLI MCP entries and bus scripts | `src/uninstall.ts` |
 | Agent-bus client script (`~/.forge/agent-bus/forge.sh`)    | `src/agentMesh/bus/forge.sh` (bundled as text by busContent.ts)     |
 | Claude session registry + peer-pipe delivery, transcript existence, liveness check | `src/agentMesh/bus/claudePeer.ts` |
+| Claude Code transcript store discovery (`~/.claude/projects/<slug>/<id>.jsonl`) | `src/agentMesh/bus/claudeSessionStore.ts` |
 | One-shot Claude Code session reopen across a VS Code window reload | `src/agentMesh/bus/claudeReopen.ts`                                  |
 | Inbound agent messages → Forge turns (queue)               | `src/agentMesh/bus/agentInbox.ts`                                   |
 | Inbound queue mid-turn eligibility, release + arrival listeners | `src/agentMesh/bus/agentInboxMidTurn.ts`                          |

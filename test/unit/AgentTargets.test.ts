@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   AgentTargetCatalog,
   discoverAgentTargets,
+  findInStore,
   rediscoverTarget,
   stableTargetId,
   TARGET_TTL_MS,
@@ -19,13 +20,31 @@ import { makeAskAgentTool } from '../../src/tools/askAgentTool';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 
-const mocks = vi.hoisted(() => ({ discover: vi.fn(), claude: vi.fn(), cli: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  discover: vi.fn(),
+  codexAll: vi.fn(),
+  agy: vi.fn(),
+  claude: vi.fn(),
+  claudeTranscripts: vi.fn(),
+  claudeFind: vi.fn(),
+  cli: vi.fn(),
+}));
 vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
   CodexDiscovery: class {
     discoverTargets = mocks.discover;
+    discover = mocks.codexAll;
+  },
+}));
+vi.mock('../../src/agentMesh/state/antigravityDiscovery', () => ({
+  AntigravityDiscovery: class {
+    discoverSessions = mocks.agy;
   },
 }));
 vi.mock('../../src/agentMesh/bus/claudePeer', () => ({ readClaudeSessions: mocks.claude }));
+vi.mock('../../src/agentMesh/bus/claudeSessionStore', () => ({
+  listClaudeTranscriptsForCwd: mocks.claudeTranscripts,
+  findClaudeTranscriptInStore: mocks.claudeFind,
+}));
 vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
   resolveCliExecutable: mocks.cli,
 }));
@@ -69,6 +88,10 @@ const antigravityNew = {
 beforeEach(() => {
   mocks.cli.mockResolvedValue('cli-executable');
   mocks.claude.mockReturnValue([]);
+  mocks.claudeTranscripts.mockReturnValue([]);
+  mocks.claudeFind.mockReturnValue(undefined);
+  mocks.agy.mockResolvedValue([]);
+  mocks.codexAll.mockResolvedValue({ threads: [] });
   mocks.discover.mockResolvedValue({
     models: [
       {
@@ -101,11 +124,13 @@ describe('CLI target discovery and capabilities', () => {
     expect(await discoverAgentTargets(config, cwd)).toEqual({
       targets: [fresh, claudeNew, antigravityNew],
       errors: [],
+      moreSessions: { claude: 0, codex: 0, antigravity: 0 },
     });
     mocks.discover.mockRejectedValueOnce(new Error('not logged in'));
     expect(await discoverAgentTargets(config, cwd)).toEqual({
       targets: [claudeNew, antigravityNew],
       errors: ['Codex discovery failed: not logged in'],
+      moreSessions: { claude: 0, codex: 0, antigravity: 0 },
     });
   });
 
@@ -123,8 +148,8 @@ describe('CLI target discovery and capabilities', () => {
     const unresolved = await discoverAgentTargets(config, cwd);
     expect(unresolved.targets).toEqual([fresh]);
     expect(unresolved.errors).toEqual([
-      'Claude discovery failed: claude CLI not found on PATH',
       'Antigravity discovery failed: agy CLI not found on PATH',
+      'Claude discovery failed: claude CLI not found on PATH',
     ]);
   });
 
@@ -145,32 +170,181 @@ describe('CLI target discovery and capabilities', () => {
 
   it('never lists a fresh session row for an existing_session listing', async () => {
     const result = await discoverAgentTargets(config, cwd, undefined, 'existing_session');
-    expect(result.targets.some((t) => t.agent === 'claude' && t.kind === 'new_task')).toBe(false);
-    // B4: antigravity has no thread listing, so an existing_session listing has
-    // nothing to offer it either — a row here would name a session it never saw.
-    expect(result.targets.some((t) => t.agent === 'antigravity')).toBe(false);
+    expect(result.targets.some((t) => t.kind === 'new_task')).toBe(false);
     expect(result.errors).toEqual([]);
   });
 
-  it('lists exact workspace sessions without guessing model from their names', async () => {
+  it('lists exact workspace sessions (including sdk and transcripts) with state and this_chat', async () => {
     mocks.claude.mockReturnValue([
-      { sessionId: 'live', name: 'Sol high', cwd, sdk: false },
-      { sessionId: 'sdk', name: 'SDK', cwd, sdk: true },
+      { sessionId: 'live', name: 'Sol high', cwd, sdk: false, status: 'busy', startedAt: 200 },
+      { sessionId: 'sdk', name: 'SDK', cwd, sdk: true, status: 'idle', startedAt: 100 },
       { sessionId: 'elsewhere', cwd: `${cwd}/elsewhere`, sdk: false },
+    ]);
+    mocks.claudeTranscripts.mockReturnValue([
+      { sessionId: 'live', title: 'Transcript Title', updatedAtMs: 50 },
+      { sessionId: 'headless-1', title: 'Headless Task', updatedAtMs: 300 },
     ]);
     mocks.discover.mockResolvedValueOnce({
       models: [],
       threads: [
-        { id: 'codex-live', cwd, name: 'Luna' },
+        { id: 'codex-live', cwd, name: 'Luna', updatedAt: 150 },
         { id: 'foreign', cwd: `${cwd}/foreign` },
       ],
     });
-    expect((await discoverAgentTargets(config, cwd)).targets).toEqual([
-      { agent: 'claude', kind: 'existing_session', title: 'Sol high', cwd, sessionId: 'live' },
-      { agent: 'codex', kind: 'existing_session', title: 'Luna', cwd, sessionId: 'codex-live' },
-      claudeNew,
-      antigravityNew,
+    mocks.agy.mockResolvedValueOnce([
+      { sessionId: 'agy-1', cwd, title: 'Agy Task', updatedAt: '2026-12-18T00:00:00Z' },
+      { sessionId: 'agy-no-cwd', title: 'No Cwd Task' },
+      { sessionId: 'agy-other', cwd: `${cwd}/other`, title: 'Other' },
     ]);
+    const result = await discoverAgentTargets(
+      config,
+      cwd,
+      undefined,
+      'existing_session',
+      undefined,
+      [{ agent: 'codex', sessionId: 'codex-live', cwd, title: 'Recorded Codex Title' }],
+    );
+    expect(result.targets).toEqual([
+      {
+        agent: 'codex',
+        kind: 'existing_session',
+        cwd,
+        sessionId: 'codex-live',
+        title: 'Recorded Codex Title',
+        state: 'resumable',
+        thisChat: true,
+      },
+      {
+        agent: 'claude',
+        kind: 'existing_session',
+        cwd,
+        sessionId: 'headless-1',
+        title: 'Headless Task',
+        state: 'resumable',
+        thisChat: false,
+      },
+      {
+        agent: 'claude',
+        kind: 'existing_session',
+        cwd,
+        sessionId: 'live',
+        title: 'Sol high',
+        state: 'live',
+        thisChat: false,
+      },
+      {
+        agent: 'claude',
+        kind: 'existing_session',
+        cwd,
+        sessionId: 'sdk',
+        title: 'SDK',
+        state: 'idle',
+        thisChat: false,
+      },
+      {
+        agent: 'antigravity',
+        kind: 'existing_session',
+        cwd,
+        sessionId: 'agy-1',
+        title: 'Agy Task',
+        state: 'resumable',
+        thisChat: false,
+      },
+      {
+        agent: 'antigravity',
+        kind: 'existing_session',
+        cwd,
+        sessionId: 'agy-no-cwd',
+        title: 'No Cwd Task',
+        state: 'resumable',
+        thisChat: false,
+        folderUnknown: true,
+      },
+    ]);
+  });
+
+  it('caps other sessions at 20 per agent, keeps all recorded ones, and reports more_sessions', async () => {
+    const agySessions = Array.from({ length: 25 }, (_, i) => ({
+      sessionId: `agy-${i}`,
+      cwd,
+      title: `Task ${i}`,
+      updatedAt: new Date(1_700_000_000_000 + i * 1000).toISOString(),
+    }));
+    mocks.agy.mockResolvedValueOnce(agySessions);
+    const result = await discoverAgentTargets(
+      config,
+      cwd,
+      undefined,
+      'existing_session',
+      'antigravity',
+      [{ agent: 'antigravity', sessionId: 'agy-recorded-only', cwd, title: 'Recorded Only' }],
+    );
+    expect(result.targets).toHaveLength(21);
+    expect(result.targets[0]).toMatchObject({
+      sessionId: 'agy-recorded-only',
+      thisChat: true,
+      state: 'resumable',
+    });
+    expect(result.targets[1]).toMatchObject({ sessionId: 'agy-24', thisChat: false });
+    expect(result.moreSessions).toEqual({ antigravity: 5 });
+  });
+
+  it('supports uncapped findInStore across claude, codex, antigravity, and copilot', async () => {
+    mocks.claudeFind.mockReturnValueOnce({
+      sessionId: 'claude-old',
+      cwd: 'D:\\Other',
+      title: 'Old Claude',
+    });
+    expect(await findInStore(config, 'claude', 'claude-old', cwd)).toEqual({
+      sessionId: 'claude-old',
+      cwd: 'D:\\Other',
+      title: 'Old Claude',
+    });
+
+    mocks.codexAll.mockResolvedValueOnce({
+      threads: [{ id: 'codex-old', cwd: 'D:\\Other', name: 'Old Codex' }],
+    });
+    expect(await findInStore(config, 'codex', 'codex-old', cwd)).toEqual({
+      sessionId: 'codex-old',
+      cwd: 'D:\\Other',
+      title: 'Old Codex',
+    });
+
+    mocks.agy.mockResolvedValueOnce([{ sessionId: 'agy-old', title: 'Old Agy' }]);
+    expect(await findInStore(config, 'antigravity', 'agy-old', cwd)).toEqual({
+      sessionId: 'agy-old',
+      title: 'Old Agy',
+    });
+
+    expect(await findInStore(config, 'copilot', 'cop-1', cwd)).toBeUndefined();
+  });
+
+  it('rediscovers a recorded session even when store discovery misses it', async () => {
+    const recorded = [{ agent: 'claude' as const, sessionId: 'rec-1', cwd, title: 'My Task' }];
+    const { targets } = await discoverAgentTargets(
+      config,
+      cwd,
+      undefined,
+      'existing_session',
+      'claude',
+      recorded,
+    );
+    const id = stableTargetId('chat-1', cwd, targets[0]!);
+    const rediscovered = await rediscoverTarget(
+      config,
+      'chat-1',
+      cwd,
+      id,
+      'claude',
+      undefined,
+      recorded,
+    );
+    expect(rediscovered.target).toMatchObject({
+      targetId: id,
+      sessionId: 'rec-1',
+      title: 'My Task',
+      thisChat: true,
+    });
   });
 
   it('rejects forged, cross-chat, cross-folder, expired and replaced target ids', () => {

@@ -1,10 +1,25 @@
 import { createHash } from 'crypto';
-import * as path from 'path';
 import { CodexDiscovery } from '../state/codexDiscovery';
-import { readClaudeSessions } from '../bus/claudePeer';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import type { ForgeConfig } from '../../config/types';
 import type { AgentKind } from './chatAgentLinks';
+import {
+  collectAntigravityExisting,
+  collectClaudeExisting,
+  findInStore,
+  sameFolder,
+  type ExistingCandidate,
+} from './agentTargetStores';
+
+export { findInStore };
+
+export interface RecordedSessionLike {
+  agent: AgentKind;
+  sessionId: string;
+  cwd: string;
+  title: string;
+  ideStore?: true;
+}
 
 export interface AgentTarget {
   targetId: string;
@@ -13,6 +28,9 @@ export interface AgentTarget {
   title: string;
   cwd: string;
   sessionId?: string;
+  state?: 'live' | 'idle' | 'resumable';
+  thisChat?: boolean;
+  folderUnknown?: true;
   /** Existing sessions have unknown model/effort; never infer them from a title. */
   model?: string;
   effort?: string;
@@ -222,15 +240,34 @@ function discoveryFailure(prefix: string, error: unknown): string {
  *  thread listing — so each is advertised by one row whenever its CLI resolves. A
  *  row for an agent that never appears in an `existing_session` listing is dropped,
  *  because a session it does not know about cannot be selected. */
+async function resolveAntigravityExecutable(
+  bus: NonNullable<ForgeConfig['agent_bus']>,
+  signal: AbortSignal | undefined,
+  errors: string[],
+): Promise<boolean> {
+  try {
+    await resolveCliExecutable(bus.antigravity_cli, 'antigravity');
+    return true;
+  } catch (error) {
+    signal?.throwIfAborted();
+    errors.push(discoveryFailure('Antigravity discovery failed', error));
+    return false;
+  }
+}
+
 async function appendFreshSessions(
   bus: NonNullable<ForgeConfig['agent_bus']>,
   cwd: string,
   signal: AbortSignal | undefined,
   targets: Omit<AgentTarget, 'targetId'>[],
   errors: string[],
-  kind: 'new_task' | 'existing_session' | undefined,
-  agent: AgentKind | undefined,
+  options: {
+    kind?: 'new_task' | 'existing_session';
+    agent?: AgentKind;
+    antigravityResolved?: boolean;
+  },
 ): Promise<void> {
+  const { kind, agent, antigravityResolved } = options;
   if (kind === 'existing_session') return;
   if (!agent || agent === 'claude') {
     // Claude names its own session: the runtime mints the id, so the row carries no
@@ -243,71 +280,129 @@ async function appendFreshSessions(
       errors.push(discoveryFailure('Claude discovery failed', error));
     }
   }
-  if (!agent || agent === 'antigravity') {
+  if ((!agent || agent === 'antigravity') && antigravityResolved) {
     // Antigravity's model and effort come from `agent_bus`, which the runtime already
     // reads, so the row carries them only when configured and never demands a pair
     // the owner did not pick.
-    try {
-      await resolveCliExecutable(bus.antigravity_cli, 'antigravity');
-      const model = bus.antigravity_model;
-      const effort = bus.antigravity_effort;
-      targets.push({
-        agent: 'antigravity',
-        kind: 'new_task',
-        cwd,
-        title: model ? `Antigravity (${model})` : 'Antigravity (new session)',
-        ...(model ? { model } : {}),
-        ...(effort ? { effort } : {}),
-      });
-    } catch (error) {
-      signal?.throwIfAborted();
-      errors.push(discoveryFailure('Antigravity discovery failed', error));
-    }
+    const model = bus.antigravity_model;
+    const effort = bus.antigravity_effort;
+    targets.push({
+      agent: 'antigravity',
+      kind: 'new_task',
+      cwd,
+      title: model ? `Antigravity (${model})` : 'Antigravity (new session)',
+      ...(model ? { model } : {}),
+      ...(effort ? { effort } : {}),
+    });
   }
 }
 
-export async function discoverAgentTargets(
-  config: ForgeConfig,
+const MAX_OTHER_SESSIONS_PER_AGENT = 20;
+
+function indexRecorded(
   cwd: string,
-  signal?: AbortSignal,
-  kind?: 'new_task' | 'existing_session',
-  agent?: AgentKind,
-) {
-  if (!config.agent_bus?.enabled) throw new Error('CLI agent messaging is disabled.');
-  const targets: Omit<AgentTarget, 'targetId'>[] = [];
-  const errors: string[] = [];
-  const sameFolder = (folder: string): boolean => {
-    const normalize = (value: string): string => {
-      const resolved = path.resolve(value);
-      return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-    };
-    return normalize(folder) === normalize(cwd);
-  };
-  if (!agent || agent === 'claude') {
-    for (const session of readClaudeSessions()) {
-      if (kind === 'new_task' || !session.sessionId || session.sdk || !sameFolder(session.cwd))
-        continue;
-      targets.push({
-        agent: 'claude',
+  recordedSessions: readonly RecordedSessionLike[] | undefined,
+  agent: AgentKind | undefined,
+): Map<string, RecordedSessionLike> {
+  const recordedByKey = new Map<string, RecordedSessionLike>();
+  for (const rec of recordedSessions ?? []) {
+    if ((agent && rec.agent !== agent) || !sameFolder(rec.cwd, cwd)) continue;
+    const key = `${rec.agent}:${rec.sessionId}`;
+    if (!recordedByKey.has(key)) recordedByKey.set(key, rec);
+  }
+  return recordedByKey;
+}
+
+function buildRecordedRows(
+  cwd: string,
+  recordedByKey: Map<string, RecordedSessionLike>,
+  discoveredByKey: Map<string, ExistingCandidate>,
+): Omit<AgentTarget, 'targetId'>[] {
+  const rows: Array<{ target: Omit<AgentTarget, 'targetId'>; activity: number }> = [];
+  for (const [key, rec] of recordedByKey) {
+    const match = discoveredByKey.get(key);
+    rows.push({
+      activity: match?.lastActivityMs ?? 0,
+      target: {
+        agent: rec.agent,
         kind: 'existing_session',
-        title: session.name,
         cwd,
-        sessionId: session.sessionId,
+        sessionId: rec.sessionId,
+        title: rec.title,
+        state: match?.state ?? 'resumable',
+        thisChat: true,
+      },
+    });
+  }
+  rows.sort((a, b) => b.activity - a.activity);
+  return rows.map((r) => r.target);
+}
+
+function buildExistingTargets(
+  cwd: string,
+  discovered: readonly ExistingCandidate[],
+  recordedSessions: readonly RecordedSessionLike[] | undefined,
+  kind: 'new_task' | 'existing_session' | undefined,
+  agent: AgentKind | undefined,
+): { targets: Omit<AgentTarget, 'targetId'>[]; moreSessions: Partial<Record<AgentKind, number>> } {
+  if (kind === 'new_task') return { targets: [], moreSessions: {} };
+  const discoveredByKey = new Map<string, ExistingCandidate>();
+  for (const item of discovered) discoveredByKey.set(`${item.agent}:${item.sessionId}`, item);
+  const recordedByKey = indexRecorded(cwd, recordedSessions, agent);
+  const thisChatRows = buildRecordedRows(cwd, recordedByKey, discoveredByKey);
+
+  const otherByAgent = new Map<AgentKind, ExistingCandidate[]>();
+  for (const item of discovered) {
+    if (recordedByKey.has(`${item.agent}:${item.sessionId}`)) continue;
+    const list = otherByAgent.get(item.agent) ?? [];
+    list.push(item);
+    otherByAgent.set(item.agent, list);
+  }
+
+  const moreSessions: Partial<Record<AgentKind, number>> = {};
+  const otherRows: Omit<AgentTarget, 'targetId'>[] = [];
+  const agents: AgentKind[] = agent ? [agent] : ['claude', 'codex', 'antigravity'];
+  for (const ag of agents) {
+    if (ag === 'copilot') continue;
+    const list = (otherByAgent.get(ag) ?? []).sort((a, b) => b.lastActivityMs - a.lastActivityMs);
+    moreSessions[ag] = Math.max(0, list.length - MAX_OTHER_SESSIONS_PER_AGENT);
+    for (const item of list.slice(0, MAX_OTHER_SESSIONS_PER_AGENT)) {
+      otherRows.push({
+        agent: item.agent,
+        kind: 'existing_session',
+        cwd,
+        sessionId: item.sessionId,
+        title: item.title,
+        state: item.state,
+        thisChat: false,
+        ...(item.folderUnknown ? { folderUnknown: true } : {}),
       });
     }
   }
-  if (!agent || agent === 'codex') {
-    try {
-      const executable = await resolveCliExecutable(config.agent_bus.codex_cli, 'codex');
-      const found = await new CodexDiscovery({
-        executable,
-        cwd,
-        timeoutMs: 15_000,
-        ...(signal ? { signal } : {}),
-      }).discoverTargets(kind);
+  return { targets: [...thisChatRows, ...otherRows], moreSessions };
+}
+
+async function collectCodexTargets(
+  codexCli: string,
+  cwd: string,
+  signal: AbortSignal | undefined,
+  kind: 'new_task' | 'existing_session' | undefined,
+  newTaskTargets: Omit<AgentTarget, 'targetId'>[],
+  existingCandidates: ExistingCandidate[],
+  errors: string[],
+): Promise<void> {
+  try {
+    const executable = await resolveCliExecutable(codexCli, 'codex');
+    const found = await new CodexDiscovery({
+      executable,
+      cwd,
+      timeoutMs: 15_000,
+      ...(signal ? { signal } : {}),
+    }).discoverTargets(kind);
+    if (kind !== 'existing_session') {
       for (const model of found.models) {
         for (const effort of model.supportedReasoningEfforts) {
-          targets.push({
+          newTaskTargets.push({
             agent: 'codex',
             kind: 'new_task',
             cwd,
@@ -317,22 +412,75 @@ export async function discoverAgentTargets(
           });
         }
       }
-      for (const thread of found.threads.filter((thread) => sameFolder(thread.cwd))) {
-        targets.push({
-          agent: 'codex',
-          kind: 'existing_session',
-          cwd,
-          sessionId: thread.id,
-          title: thread.name ?? thread.preview ?? thread.id,
-        });
-      }
-    } catch (error) {
-      signal?.throwIfAborted();
-      errors.push(discoveryFailure('Codex discovery failed', error));
     }
+    for (const thread of found.threads.filter((t) => sameFolder(t.cwd, cwd))) {
+      existingCandidates.push({
+        agent: 'codex',
+        sessionId: thread.id,
+        title: thread.name ?? thread.preview ?? thread.id,
+        state: 'resumable',
+        lastActivityMs: (thread.updatedAt ?? 0) * 1000,
+      });
+    }
+  } catch (error) {
+    signal?.throwIfAborted();
+    errors.push(discoveryFailure('Codex discovery failed', error));
   }
-  await appendFreshSessions(config.agent_bus, cwd, signal, targets, errors, kind, agent);
-  return { targets, errors };
+}
+
+export async function discoverAgentTargets(
+  config: ForgeConfig,
+  cwd: string,
+  signal?: AbortSignal,
+  kind?: 'new_task' | 'existing_session',
+  agent?: AgentKind,
+  recordedSessions?: readonly RecordedSessionLike[],
+): Promise<{
+  targets: Omit<AgentTarget, 'targetId'>[];
+  errors: string[];
+  moreSessions?: Partial<Record<AgentKind, number>>;
+}> {
+  if (!config.agent_bus?.enabled) throw new Error('CLI agent messaging is disabled.');
+  const newTaskTargets: Omit<AgentTarget, 'targetId'>[] = [];
+  const existingCandidates: ExistingCandidate[] = [];
+  const errors: string[] = [];
+
+  if (kind !== 'new_task' && (!agent || agent === 'claude')) {
+    existingCandidates.push(...collectClaudeExisting(cwd));
+  }
+  if (!agent || agent === 'codex') {
+    await collectCodexTargets(
+      config.agent_bus.codex_cli,
+      cwd,
+      signal,
+      kind,
+      newTaskTargets,
+      existingCandidates,
+      errors,
+    );
+  }
+  let antigravityResolved = false;
+  if (!agent || agent === 'antigravity') {
+    antigravityResolved = await resolveAntigravityExecutable(config.agent_bus, signal, errors);
+  }
+  if (antigravityResolved && kind !== 'new_task') {
+    const agy = await collectAntigravityExisting(config.agent_bus, cwd, signal, errors);
+    existingCandidates.push(...agy.candidates);
+  }
+
+  const { targets: existingTargets, moreSessions } = buildExistingTargets(
+    cwd,
+    existingCandidates,
+    recordedSessions,
+    kind,
+    agent,
+  );
+  await appendFreshSessions(config.agent_bus, cwd, signal, newTaskTargets, errors, {
+    ...(kind ? { kind } : {}),
+    ...(agent ? { agent } : {}),
+    antigravityResolved,
+  });
+  return { targets: [...existingTargets, ...newTaskTargets], errors, moreSessions };
 }
 
 export interface RediscoverTargetResult {
@@ -354,10 +502,18 @@ export async function rediscoverTarget(
   targetId: string,
   agent: AgentKind,
   signal?: AbortSignal,
+  recordedSessions?: readonly RecordedSessionLike[],
 ): Promise<RediscoverTargetResult> {
   signal?.throwIfAborted();
   try {
-    const { targets, errors } = await discoverAgentTargets(config, cwd, signal, undefined, agent);
+    const { targets, errors } = await discoverAgentTargets(
+      config,
+      cwd,
+      signal,
+      undefined,
+      agent,
+      recordedSessions,
+    );
     for (const target of targets) {
       const id = stableTargetId(chatId, cwd, target);
       if (id === targetId) return { target: { ...target, targetId: id }, errors };
