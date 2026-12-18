@@ -832,4 +832,39 @@ describe('list_agent_targets listing', () => {
     expect(first.thisChat).toBeUndefined();
     expect(first.folderUnknown).toBeUndefined();
   });
+
+  it('lists a recorded session in list_agent_targets with this_chat: true and the recorded title (C1)', async () => {
+    const tool = makeListAgentTargetsTool(
+      () => config,
+      () => cwd,
+    );
+    const parsed = JSON.parse(
+      (await tool.handler({ kind: 'existing_session' }, {
+        conversation: {
+          id: 'recorded-chat',
+          agentSessions: [
+            {
+              agent: 'claude',
+              sessionId: '11111111-1111-4111-8111-111111111111',
+              cwd,
+              title: 'Recorded Claude task',
+              origin: 'new_task',
+              createdAt: 100,
+              lastUsedAt: 200,
+            },
+          ],
+        },
+      } as unknown as ToolHandlerContext)) as string,
+    );
+    expect(parsed.cli_agents.targets).toContainEqual(
+      expect.objectContaining({
+        agent: 'claude',
+        kind: 'existing_session',
+        session_id: '11111111-1111-4111-8111-111111111111',
+        title: 'Recorded Claude task',
+        this_chat: true,
+        state: 'resumable',
+      }),
+    );
+  });
 });

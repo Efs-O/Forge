@@ -19,7 +19,7 @@ export interface RecordedSessionLike {
   sessionId: string;
   cwd: string;
   title: string;
-  ideStore?: true;
+  ideStore?: true | undefined;
 }
 
 export interface AgentTarget {

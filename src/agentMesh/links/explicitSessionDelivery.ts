@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { findInStore } from './agentTargets';
 import type { ForgeConfig } from '../../config/types';
 import { runAntigravityIdeAsk } from './antigravityIdeAsk';
 import type { AskAgentRequest } from './askAgentRequest';
@@ -111,7 +112,7 @@ async function resolveExplicitTarget(
       ),
     };
   }
-  const found = await options.findInStore?.(
+  const found = await (options.findInStore ?? findInStore)(
     options.getConfig(),
     request.agent,
     sessionId,

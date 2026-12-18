@@ -2,9 +2,12 @@ import { randomUUID } from 'crypto';
 import {
   agentTargetCatalog,
   agentTargetIdentity,
+  findInStore,
   formatRediscoveryMiss,
   rediscoverTarget,
+  type RecordedSessionLike,
 } from '../agentMesh/links/agentTargets';
+import { listSessions } from '../agentMesh/links/chatAgentSessions';
 import type { CheckpointStack } from '../checkpoint/CheckpointStack';
 import { AgentLinksConfigSchema } from '../config/agentBusSchema';
 import type { ForgeConfig } from '../config/types';
@@ -72,6 +75,7 @@ function askHandlerFor(
       ...(waitLimitMs ? { waitLimitMs } : {}),
     }),
     getLinkConfig: () => AgentLinksConfigSchema.parse(options.getConfig().agent_links),
+    findInStore,
     ...(options.postSessionSync ? { postSessionSync: options.postSessionSync } : {}),
   });
 }
@@ -223,6 +227,7 @@ async function resolveStartTargetIdentity(
   targetId: string,
   queuedRequest: AskAgentRequest,
   request: AskAgentRequest,
+  recordedSessions: readonly RecordedSessionLike[],
 ): Promise<{ ok: true; targetIdentity: string } | { ok: false; error: string }> {
   try {
     const selected = agentTargetCatalog.pin(queuedRequest, conversationId, cwd, targetId);
@@ -239,6 +244,8 @@ async function resolveStartTargetIdentity(
       cwd,
       targetId,
       request.agent,
+      undefined,
+      recordedSessions,
     );
     if (rediscovered.target) {
       const selected = agentTargetCatalog.pinTarget(
@@ -288,6 +295,7 @@ async function startAgentAsk(
       request.targetId,
       queuedRequest,
       request,
+      listSessions(conversation),
     );
     if (!resolved.ok) return resolved.error;
     targetIdentity = resolved.targetIdentity;

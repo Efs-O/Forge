@@ -1,4 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
+
+const storeMocks = vi.hoisted(() => ({
+  readClaudeSessions: vi.fn(() => []),
+  findClaudeTranscriptInStore: vi.fn(),
+}));
+vi.mock('../../src/agentMesh/bus/claudePeer', () => ({
+  readClaudeSessions: storeMocks.readClaudeSessions,
+}));
+vi.mock('../../src/agentMesh/bus/claudeSessionStore', () => ({
+  findClaudeTranscriptInStore: storeMocks.findClaudeTranscriptInStore,
+  listClaudeTranscripts: vi.fn(async () => []),
+  readClaudeSessionMeta: vi.fn(async () => undefined),
+}));
 import {
   makeAskAgentHandler,
   type AskAgentRuntime,
@@ -548,5 +561,30 @@ describe('explicit session delivery and recording', () => {
       expect.objectContaining({ appDataDir: 'antigravity' }),
     );
     expect(findSession(conversation, 'antigravity', IDE_ID)?.ideStore).toBe(true);
+  });
+
+  it('finds a store session through the real findInStore when no stub is injected (C1)', async () => {
+    storeMocks.readClaudeSessions.mockReturnValueOnce([]);
+    storeMocks.findClaudeTranscriptInStore.mockResolvedValueOnce({
+      sessionId: CLAUDE_ID,
+      cwd: 'C:/repo',
+      title: 'Found via real findInStore',
+    });
+    const { handler, runtime, context } = makeSetup();
+    const result = await handler(
+      { agent: 'claude', message: 'ping', sessionId: CLAUDE_ID },
+      context,
+    );
+    expect(result.status).toBe('completed');
+    expect(storeMocks.findClaudeTranscriptInStore).toHaveBeenCalledWith(CLAUDE_ID);
+    expect(runtime.runHeadless).toHaveBeenCalledWith(
+      expect.objectContaining({
+        link: expect.objectContaining({
+          kind: 'claude',
+          sessionId: CLAUDE_ID,
+          title: 'Found via real findInStore',
+        }),
+      }),
+    );
   });
 });

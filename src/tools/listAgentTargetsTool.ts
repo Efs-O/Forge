@@ -9,6 +9,7 @@ import {
   type AgentTarget,
 } from '../agentMesh/links/agentTargets';
 import type { AgentKind, AgentLinks } from '../agentMesh/links/chatAgentLinks';
+import { listSessions } from '../agentMesh/links/chatAgentSessions';
 import { REMOTE_MEDIA_GROUP } from '../config/remoteMediaSchema';
 import type { ForgeConfig } from '../config/types';
 import { listEligibleDelegationTargets } from '../agentMesh/links/eligibility';
@@ -216,7 +217,14 @@ async function runListAgentTargets(
   // answering its own list with an error. Forge's own models need no bus.
   const busOn = config.agent_bus?.enabled === true;
   const { targets, errors, moreSessions } = busOn
-    ? await discoverAgentTargets(config, cwd, context.abortSignal, kind)
+    ? await discoverAgentTargets(
+        config,
+        cwd,
+        context.abortSignal,
+        kind,
+        undefined,
+        listSessions(context.conversation),
+      )
     : { targets: [], errors: [], moreSessions: {} };
   const listed = busOn ? agentTargetCatalog.publish(context.conversation.id, cwd, targets) : [];
   const models = handoffModelLines(config);

@@ -11,7 +11,7 @@ import type { AskAgentContext, AskAgentRequest, AskAgentServiceOptions } from '.
 import type { AskAgentResult } from './askAgentResult';
 import { askLinkedAgent } from './askAgentSessionRoutes';
 import { agentDisplayName, get, type AgentKind, type AgentLink } from './chatAgentLinks';
-import { recordSession } from './chatAgentSessions';
+import { listSessions, recordSession } from './chatAgentSessions';
 import { deliverExplicitSession } from './explicitSessionDelivery';
 import type { AskAgentRunResult, AskAgentRuntime } from './liveSessionDelivery';
 
@@ -184,6 +184,8 @@ async function resolveRetiredTarget(
         context.workspaceRoot,
         context.signal,
         'new_task',
+        undefined,
+        listSessions(context.conversation),
       );
       agentTargetCatalog.publish(
         context.conversation.id,
@@ -241,6 +243,7 @@ async function resolveSelectedTarget(
       targetId,
       request.agent,
       context.signal,
+      listSessions(context.conversation),
     );
     if (!rediscovered.target) {
       if (rediscovered.errors.length === 0) throw error;
