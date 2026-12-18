@@ -211,6 +211,16 @@ async function attemptLinkedTransport(
   return { liveResult, lead, absent };
 }
 
+function withSessionIdNotice(
+  lead: string | undefined,
+  sessionId: string | undefined,
+): string | undefined {
+  const trimmed = lead?.trim() ?? '';
+  if (!sessionId) return trimmed ? `${trimmed}\n` : undefined;
+  if (trimmed.includes(sessionId)) return `${trimmed}\n`;
+  return trimmed ? `${trimmed} Session <${sessionId}>.\n` : `Session <${sessionId}>.\n`;
+}
+
 /** Drop a link that cannot be answered from here and say where its session
  *  went. Both the transport path and the resume path end here, each with the
  *  notice that names why. */
@@ -264,11 +274,14 @@ async function resumeLinkedSession(
         linked.title,
         resumed,
         false,
-        resumed.status === 'completed'
-          ? step.lead || undefined
-          : step.lead
-            ? `${step.lead.trimEnd()}${RESUME_FAILED_HINT}`
-            : undefined,
+        withSessionIdNotice(
+          resumed.status === 'completed'
+            ? step.lead || undefined
+            : step.lead
+              ? `${step.lead.trimEnd()}${RESUME_FAILED_HINT}`
+              : undefined,
+          linked.sessionId,
+        ),
       ),
     };
   const dropped = unlinkGoneSession(
@@ -318,7 +331,7 @@ async function askLinkedSession(
         linked.title,
         liveResult,
         true,
-        lead || undefined,
+        withSessionIdNotice(lead || undefined, linked.sessionId),
       ),
     };
   if (liveResult?.sessionGone || absent) {
@@ -501,7 +514,10 @@ async function startNewSessionAsk(
     linked?.title ?? placeholder.title,
     result,
     false,
-    formatStartLead(firstCodexAsk, acceptedId, step.lead),
+    withSessionIdNotice(
+      formatStartLead(firstCodexAsk, acceptedId, step.lead),
+      acceptedId ?? linked?.sessionId,
+    ),
   );
 }
 

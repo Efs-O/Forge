@@ -202,7 +202,10 @@ overlaps with an existing owner, extend the owner instead.
 | Webview HTML builder                                 | `src/sidebar/WebviewBuilder.ts`          |
 | Multi-conversation session types + persist           | `src/sidebar/conversation/sessionTypes.ts`            |
 | Slim persisted message form (tool turns kept) and its ChatMessage conversion | `src/sidebar/conversation/slimPersist.ts` |
+| Agent identity schema (`AgentKind`, `sessionIdSchemas`, `parseAgentIdentity`) | `src/agentMesh/links/agentIdentitySchema.ts` |
 | Agent links: one session may hold several chats, current = newest `lastUsedAt` (sole `agentLinks` writer) | `src/agentMesh/links/chatAgentLinks.ts` |
+| Per-chat durable agent session records (`agentSessions`, cap 200) | `src/agentMesh/links/chatAgentSessions.ts` |
+| Explicit session delivery (`session_id` and `existing_session` `target_id`) | `src/agentMesh/links/explicitSessionDelivery.ts` |
 | Linked-agent ask lifecycle and delivery policy | `src/agentMesh/links/askAgentService.ts` |
 | The four routes one linked-agent ask takes: live session, panel, headless resume, fresh session | `src/agentMesh/links/askAgentSessionRoutes.ts` |
 | The ask_agent route that writes into a linked Antigravity IDE chat: which store to point `agy` at, one writer per chat, and never unlinking an IDE link | `src/agentMesh/links/antigravityIdeAsk.ts` |

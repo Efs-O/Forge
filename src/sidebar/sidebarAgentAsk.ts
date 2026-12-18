@@ -14,12 +14,15 @@ import {
   type AskAgentResult,
 } from '../agentMesh/links/askAgentService';
 import { makeAskAgentRuntime } from '../agentMesh/links/askAgentRuntime';
+import { get } from '../agentMesh/links/chatAgentLinks';
+import { findSession } from '../agentMesh/links/chatAgentSessions';
 import {
   renderAskAgentResult,
   renderAskQueued,
   renderAskReplyMessage,
   renderAskStarted,
   renderAskStillPending,
+  type AskStartedTarget,
 } from '../agentMesh/links/askAgentResult';
 import {
   addPendingAgentAsk,
@@ -104,6 +107,22 @@ function deliverAgentAskReply(
  * was waiting behind. A queued entry reports as queued or started, never as the
  * answer, because the answer reaches the chat as a delivery later.
  */
+function startedTargetFor(
+  conversation: NonNullable<ReturnType<typeof findConversation>>,
+  request: AskAgentRequest,
+): AskStartedTarget | undefined {
+  if (request.sessionId) {
+    const recorded = findSession(conversation, request.agent, request.sessionId);
+    return {
+      sessionId: request.sessionId,
+      ...(recorded?.title ? { title: recorded.title } : {}),
+    };
+  }
+  if (request.targetId) return undefined;
+  const linked = get(conversation, request.agent);
+  return linked ? { sessionId: linked.sessionId, title: linked.title } : { startingNew: true };
+}
+
 async function runAgentAskEntry(
   options: SidebarAgentAskOptions,
   backgroundHandler: ReturnType<typeof makeAskAgentHandler>,
@@ -193,7 +212,11 @@ async function runAgentAskEntry(
     ? renderAskQueued(entry.agent, entry.exchangeId, entry.queuedAfterExchangeId ?? '')
     : early
       ? renderAskAgentResult(early)
-      : renderAskStarted(entry.agent, entry.exchangeId);
+      : renderAskStarted(
+          entry.agent,
+          entry.exchangeId,
+          startedTargetFor(conversation, entry.request),
+        );
 }
 
 async function resolveStartTargetIdentity(

@@ -21,6 +21,8 @@ import type { z } from 'zod';
 import { handleAgentPeerRoute } from '../backend/agentPeerRoutes';
 import type { createBridgeWindowRuntime } from './agentBridgeWindowRuntime';
 
+export const BRIDGE_TARGET_TTL_MS = 600_000;
+
 export interface WindowBridgeCore {
   config: AgentBridgeConfig;
   pair: BridgePairing;
@@ -241,7 +243,7 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
           source: JSON.stringify(source),
           machine: destination,
           agent: target.id,
-          expires: Date.now() + 600_000,
+          expires: Date.now() + BRIDGE_TARGET_TTL_MS,
           core,
         });
         return {
@@ -256,7 +258,7 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
     return JSON.stringify({
       targets: listed,
       errors: targets.filter((t) => !t.available).map((t) => t.reason),
-      expires_in_minutes: 10,
+      expires_in_minutes: Math.round(BRIDGE_TARGET_TTL_MS / 60_000),
       usage:
         'Pass machine, agent and target_id to ask_agent. Acceptance is not completion; do not replay uncertain sends.',
     });

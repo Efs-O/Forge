@@ -233,7 +233,9 @@ describe('ask_agent background asks', () => {
     const { asker, deliver, checkpoints, onPendingChanged } = setup();
     const text = await asker.start(chatId, { agent: 'claude', message: 'Review the plan' });
     const exchange = /exchange ([0-9a-f]{8})/u.exec(text)?.[1];
-    expect(text).toMatch(/^Asked Claude \(exchange [0-9a-f]{8}\)\. Its reply will arrive/u);
+    expect(text).toMatch(
+      /^resuming Forge · claude [0-9a-f-]+\nAsked Claude \(exchange [0-9a-f]{8}\)\. Its reply will arrive/u,
+    );
     expect(isAskAgentRunning(chatId)).toBe(true);
     expect(pendingAgentAsksNotice(chatId)).toContain(`exchange ${exchange}`);
     expect(onPendingChanged).toHaveBeenCalledWith(chatId);
@@ -252,7 +254,8 @@ describe('ask_agent background asks', () => {
     // No live link here, so the heading says a new background session answered.
     expect(deliver.mock.calls[0]![0]).toBe(
       `**Claude replied** (ask_agent exchange ${exchange}: Review the plan; ` +
-        'a new background Claude session answered, not a session the owner has open)\n\nLooks right.',
+        'a new background Claude session answered, not a session the owner has open)\n\n' +
+        'Session <11111111-1111-4111-8111-111111111111>.\nLooks right.',
     );
     expect(checkpoints.commitTurn).toHaveBeenCalledTimes(1);
     expect(isAskAgentRunning(chatId)).toBe(false);
@@ -303,7 +306,7 @@ describe('ask_agent background asks', () => {
     );
     await vi.waitFor(() => expect(runs.filter((run) => run.agent === 'claude')).toHaveLength(1));
     const codex = await asker.start(chatId, { agent: 'codex', message: 'three' });
-    expect(codex).toMatch(/^Asked Codex/u);
+    expect(codex).toMatch(/^resuming Forge · codex [0-9a-f-]+\nAsked Codex/u);
     await vi.waitFor(() => expect(runs.filter((run) => run.agent === 'codex')).toHaveLength(1));
     for (const run of runs) run.settle({ status: 'completed', finalText: 'done' });
     await flush();

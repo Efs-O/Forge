@@ -361,4 +361,39 @@ describe('explicit session delivery and recording', () => {
     expect(failed.status).toBe('failed');
     expect(failSetup.conversation.agentSessions).toBeUndefined();
   });
+
+  it('names the session id in reply notices on fresh, resumed, and live routes (AC12)', async () => {
+    const fresh = makeSetup();
+    const freshRes = await fresh.handler({ agent: 'claude', message: 'hello' }, fresh.context);
+    expect(freshRes.notice).toContain(CLAUDE_ID);
+
+    const resumed = makeSetup();
+    link(resumed.conversation, {
+      kind: 'claude',
+      sessionId: CLAUDE_ID,
+      cwd: 'C:/repo',
+      title: 'Linked Claude',
+      linkedAt: 1,
+      lastUsedAt: 1,
+      origin: 'forge-created',
+    });
+    const resumedRes = await resumed.handler(
+      { agent: 'claude', message: 'hello' },
+      resumed.context,
+    );
+    expect(resumedRes.notice).toContain(CLAUDE_ID);
+
+    const live = makeSetup({ isLive: vi.fn(async () => true) });
+    link(live.conversation, {
+      kind: 'claude',
+      sessionId: CLAUDE_ID,
+      cwd: 'C:/repo',
+      title: 'Live Claude',
+      linkedAt: 1,
+      lastUsedAt: 1,
+      origin: 'forge-created',
+    });
+    const liveRes = await live.handler({ agent: 'claude', message: 'hello' }, live.context);
+    expect(liveRes.notice).toContain(CLAUDE_ID);
+  });
 });

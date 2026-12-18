@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { renderAskQueued, renderAskReplyMessage } from '../../src/agentMesh/links/askAgentResult';
+import {
+  renderAskQueued,
+  renderAskReplyMessage,
+  renderAskStarted,
+} from '../../src/agentMesh/links/askAgentResult';
+import { BRIDGE_TARGET_TTL_MS } from '../../src/vscode/agentBridgeWindowSurface';
 import type { AskAgentResult } from '../../src/agentMesh/links/askAgentResult';
 
 function completed(agent: 'claude' | 'codex', live: boolean): AskAgentResult {
@@ -42,5 +47,16 @@ describe('renderAskReplyMessage', () => {
     expect(renderAskReplyMessage('ex-2', completed('codex', true))).toBe(
       '**Codex replied** (ask_agent exchange ex-2: Review)\n\nfinished\n\nEdits this live session makes after its reply are outside this ask’s checkpoint.',
     );
+  });
+
+  it('names the route on immediate ask start (AC11)', () => {
+    const resuming = renderAskStarted('claude', 'ex-1', {
+      sessionId: '00000000-0000-4000-8000-000000000001',
+      title: 'My Claude',
+    });
+    expect(resuming.split('\n')[0]).toBe('resuming My Claude 00000000-0000-4000-8000-000000000001');
+    const starting = renderAskStarted('codex', 'ex-2', { startingNew: true });
+    expect(starting.split('\n')[0]).toBe('starting a new codex session (this chat had no link)');
+    expect(BRIDGE_TARGET_TTL_MS).toBe(600_000);
   });
 });

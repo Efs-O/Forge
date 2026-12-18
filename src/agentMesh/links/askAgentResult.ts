@@ -70,9 +70,26 @@ export function renderAskAgentResult(result: AskAgentResult): string {
   return `${result.notice ?? ''}**Asked ${label} (${result.sessionTitle}):** ${result.subject}\n\n**${label} says:**\n\n${result.finalText.trim()}${note}`;
 }
 
+export interface AskStartedTarget {
+  sessionId?: string;
+  title?: string;
+  startingNew?: boolean;
+}
+
 /** What `ask_agent` returns once the ask is running in the background. */
-export function renderAskStarted(agent: AgentKind, exchangeId: string): string {
-  return `Asked ${agentDisplayName(agent)} (exchange ${exchangeId}). Its reply will arrive as a message in this chat; carry on with the rest of the task.`;
+export function renderAskStarted(
+  agent: AgentKind,
+  exchangeId: string,
+  target?: AskStartedTarget,
+): string {
+  const body = `Asked ${agentDisplayName(agent)} (exchange ${exchangeId}). Its reply will arrive as a message in this chat; carry on with the rest of the task.`;
+  if (target?.sessionId) {
+    return `resuming ${target.title ?? target.sessionId} ${target.sessionId}\n${body}`;
+  }
+  if (target?.startingNew) {
+    return `starting a new ${agent} session (this chat had no link)\n${body}`;
+  }
+  return body;
 }
 
 /** What `ask_agent` returns when its distinct ask is queued behind another. */

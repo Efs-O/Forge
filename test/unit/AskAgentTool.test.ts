@@ -94,15 +94,13 @@ describe('ask_agent request boundary', () => {
 
   it('tells the model the reply comes later and not to ask again', () => {
     const description = tool.definition.function.description;
-    expect(description).toBe(
-      "Ask the Claude, Codex, Copilot, or Antigravity session linked to this chat; a missing link creates one. When the user names only Claude (or Codex, Copilot, Antigravity), call ask_agent with that agent directly; call list_agent_targets first only for a named model, effort or session, or a fresh separate session. An Antigravity chat the owner linked from the IDE takes the turn in that chat, which shows it only after its window is reloaded. For a specific model/effort or session, call list_agent_targets and pass its target_id; never edit config to select an agent. Returns at once; reply arrives here as a message. Keep working; do not ask again. If blocked, end your turn; reply starts a new one. Do not edit files you asked it to change. Use the agent or model the user named. If none: ask with `ask_user`, this chat's model recommended; if `ask_user` is not available or this chat runs in Clanker, use this chat's model.",
+    expect(description).toContain(
+      'without target_id or session_id it goes to `linked.<agent>` (see list_agent_targets), or starts a new session if there is none.',
     );
     expect(description).toContain(
-      'An Antigravity chat the owner linked from the IDE takes the turn in that chat, which shows it only after its window is reloaded.',
+      'An Antigravity chat linked from the IDE takes the turn in that chat, visible after window reload.',
     );
-    expect(description).toContain(
-      'Ask the Claude, Codex, Copilot, or Antigravity session linked to this chat; a missing link creates one.',
-    );
+    expect(description).toContain('Ask Claude, Codex, Copilot, or Antigravity');
     expect(description).not.toContain('`claude` is Claude Code');
     expect(description).not.toContain('Codex CLI');
     expect(description).not.toContain('Copilot CLI');

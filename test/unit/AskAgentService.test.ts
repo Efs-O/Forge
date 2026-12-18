@@ -284,7 +284,7 @@ describe('ask_agent session resolution', () => {
         ownerChat: true,
       });
       expect(result.notice).toBe(
-        'Written to Antigravity IDE chat "Forge · Design chat". Reload the Antigravity window to see it, and do not type in that chat until you have: a turn typed there now can overwrite this one.\n\n',
+        `Written to Antigravity IDE chat "Forge · Design chat" <${ideSession}>. Reload the Antigravity window to see it, and do not type in that chat until you have: a turn typed there now can overwrite this one.\n\n`,
       );
       expect(renderAskAgentResult(result)).toContain('resumed');
       // Never the ladder: no liveness probe, no panel, no live send.
@@ -919,7 +919,7 @@ describe('ask_agent session resolution', () => {
     expect(run).toMatchObject({ agent: 'claude', createSessionId: otherId });
     expect(run).not.toHaveProperty('sessionId');
     expect(result.notice).toBe(
-      'Claude session "Forge · Design chat" is not on this machine; started a new one. ',
+      `Claude session "Forge · Design chat" is not on this machine; started a new one. Session <${otherId}>.\n`,
     );
     expect(renderAskAgentResult(result)).toContain('is not on this machine; started a new one.');
     expect(result).toMatchObject({ status: 'completed', finalText: 'new reply', live: false });

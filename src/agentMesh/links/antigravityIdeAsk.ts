@@ -139,17 +139,27 @@ async function performAntigravityIdeAsk(args: AntigravityIdeAskArgs): Promise<As
     // `renderAskReplyMessage` place a completed ask's notice immediately before
     // the reply with no separator of their own, and one newline is not a
     // paragraph break in Markdown.
-    return ideAskResult(args, touched.title, run, `${writtenText(touched.title)}\n\n`);
+    return ideAskResult(
+      args,
+      touched.title,
+      run,
+      `${writtenText(touched.title, linked.sessionId)}\n\n`,
+    );
   }
   if (run.status === 'cancelled')
     // A cancelled ask's notice is joined straight to the status line by the same
     // renderer, so it carries its own break too.
-    return ideAskResult(args, linked.title, run, `${endedEarlyText(linked.title)}\n\n`);
+    return ideAskResult(
+      args,
+      linked.title,
+      run,
+      `${endedEarlyText(linked.title, linked.sessionId)}\n\n`,
+    );
   if (run.status === 'timed_out')
     // A timed-out ask goes down the failure path, where that renderer supplies
     // its own `\n\n` after the notice: ending this one with no break of its own
     // keeps the gap one break instead of two.
-    return ideAskResult(args, linked.title, run, endedEarlyText(linked.title));
+    return ideAskResult(args, linked.title, run, endedEarlyText(linked.title, linked.sessionId));
   // A conversation the store no longer has is the one failure the owner can act
   // on, so it gets words of its own. The CLI's detail is
   // `conversation "<id>" not found`, which names neither the store that was read
@@ -163,18 +173,18 @@ async function performAntigravityIdeAsk(args: AntigravityIdeAskArgs): Promise<As
 }
 
 /** The notice for a turn that landed in the chat. */
-function writtenText(sessionTitle: string): string {
-  return `Written to Antigravity IDE chat "${sessionTitle}". ${RELOAD_NOTE}`;
+function writtenText(sessionTitle: string, sessionId: string): string {
+  return `Written to Antigravity IDE chat "${sessionTitle}" <${sessionId}>. ${RELOAD_NOTE}`;
 }
 
 /** The notice for an ask that ended before the CLI answered: the half turn is
  *  already in the chat (measured 2026-12-10, P7 — SIGTERM with no output, and
  *  the next ask saw the half turn), so the same reload warning the success text
  *  carries applies here too. */
-function endedEarlyText(sessionTitle: string): string {
+function endedEarlyText(sessionTitle: string, sessionId: string): string {
   return (
     'The ask ended before Antigravity answered, but a half turn may already be in ' +
-    `IDE chat "${sessionTitle}". ${RELOAD_NOTE}`
+    `IDE chat "${sessionTitle}" <${sessionId}>. ${RELOAD_NOTE}`
   );
 }
 

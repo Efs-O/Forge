@@ -402,7 +402,7 @@ describe('the text an Antigravity IDE ask renders as', () => {
       return { status: 'completed', finalText: 'PONG-P5\n' };
     });
     expect(renderAskAgentResult(result)).toBe(
-      'Written to Antigravity IDE chat "IDE · Rivers chat". Reload the Antigravity window to see it, and do not type in that chat until you have: a turn typed there now can overwrite this one.\n\n' +
+      `Written to Antigravity IDE chat "IDE · Rivers chat" <${IDE_SESSION}>. Reload the Antigravity window to see it, and do not type in that chat until you have: a turn typed there now can overwrite this one.\n\n` +
         '**Asked Antigravity (IDE · Rivers chat):** Continue\n\n' +
         '**Antigravity says:**\n\n' +
         'PONG-P5',
@@ -417,7 +417,7 @@ describe('the text an Antigravity IDE ask renders as', () => {
     const rendered = renderAskReplyMessage('ex-7', result);
     expect(rendered).toBe(
       '**Antigravity replied** (ask_agent exchange ex-7: Continue)\n\n' +
-        'Written to Antigravity IDE chat "IDE · Rivers chat". Reload the Antigravity window to see it, and do not type in that chat until you have: a turn typed there now can overwrite this one.\n\n' +
+        `Written to Antigravity IDE chat "IDE · Rivers chat" <${IDE_SESSION}>. Reload the Antigravity window to see it, and do not type in that chat until you have: a turn typed there now can overwrite this one.\n\n` +
         'PONG-P5',
     );
     // The turn went into the owner's own IDE chat through a one-shot run that has
@@ -434,7 +434,7 @@ describe('the text an Antigravity IDE ask renders as', () => {
       error: 'Cancelled.',
     }));
     expect(renderAskAgentResult(result)).toBe(
-      'The ask ended before Antigravity answered, but a half turn may already be in IDE chat "IDE · Rivers chat". Reload the Antigravity window to see it, and do not type in that chat until you have: a turn typed there now can overwrite this one.\n\n' +
+      `The ask ended before Antigravity answered, but a half turn may already be in IDE chat "IDE · Rivers chat" <${IDE_SESSION}>. Reload the Antigravity window to see it, and do not type in that chat until you have: a turn typed there now can overwrite this one.\n\n` +
         'Stopped the Antigravity ask before it returned a reply.',
     );
   });
@@ -446,7 +446,7 @@ describe('the text an Antigravity IDE ask renders as', () => {
       error: 'antigravity CLI exceeded 2ms timeout.',
     }));
     expect(renderAskAgentResult(result)).toBe(
-      'The ask ended before Antigravity answered, but a half turn may already be in IDE chat "IDE · Rivers chat". Reload the Antigravity window to see it, and do not type in that chat until you have: a turn typed there now can overwrite this one.\n\n' +
+      `The ask ended before Antigravity answered, but a half turn may already be in IDE chat "IDE · Rivers chat" <${IDE_SESSION}>. Reload the Antigravity window to see it, and do not type in that chat until you have: a turn typed there now can overwrite this one.\n\n` +
         'Error: Antigravity could not answer: antigravity CLI exceeded 2ms timeout.',
     );
   });
