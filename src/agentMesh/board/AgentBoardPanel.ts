@@ -19,7 +19,7 @@ import type {
 import { agentBoardPanelToHostSchema } from './agentBoardPanelMessagesSchema';
 import { buildThreadParticipants, cleanDisplayTitle } from './agentBoardLabels';
 import { createBoardCliWaker, findRecordedSessionInFacade } from './agentBoardCliWake';
-import type { ConversationSessionHost } from '../links/chatAgentSessions';
+import { listSessions, type ConversationSessionHost } from '../links/chatAgentSessions';
 import type { AskAgentRuntime } from '../links/liveSessionDelivery';
 import { parseWebviewMessage } from '../../util/webviewMessageBoundary';
 import type { ForgeConfig } from '../../config/types';
@@ -173,18 +173,21 @@ export class AgentBoardPanel {
       const events = store.readEvents();
       // Every known chat, open and archived: `chats` feeds the picker, `chatTitles`
       // lets the webview name a recipient that no longer has an open tab.
-      const conversations = this.options.getFacade().status().conversations;
+      const facade = this.options.getFacade();
+      const conversations = facade.status().conversations;
       const chats = conversations
         .filter((chat) => !chat.archived)
         .map(({ id, title }) => ({ id, title }));
       const chatTitles = Object.fromEntries(conversations.map((chat) => [chat.id, chat.title]));
+      const chatCliSessions = this.collectChatCliSessions(facade, chats);
       if (this.stopped) return;
-      const stateKey = `${busEnabled}|${events.length}:${events.at(-1)?.seq ?? 0}:${events.at(-1)?.eventId ?? ''}|${conversations.map(({ id, title }) => `${id}:${title}`).join('|')}`;
+      const cliKey = chatCliSessions.map((entry) => `${entry.id}:${entry.label}`).join('|');
+      const stateKey = `${busEnabled}|${events.length}:${events.at(-1)?.seq ?? 0}:${events.at(-1)?.eventId ?? ''}|${conversations.map(({ id, title }) => `${id}:${title}`).join('|')}|${cliKey}`;
       if (stateKey === this.previousStateKey) return;
       this.previousStateKey = stateKey;
       const threads = store.readThreads();
       const toOptions = Object.fromEntries(
-        threads.map((thread) => [thread.id, this.toOptionsFor(thread, chats)]),
+        threads.map((thread) => [thread.id, this.toOptionsFor(thread, chats, chatCliSessions)]),
       );
       this.post({
         type: 'state',
@@ -202,11 +205,49 @@ export class AgentBoardPanel {
     }
   }
 
+  /** CLI sessions linked or recorded by this window's open chats, deduplicated by `agent:sessionId`. */
+  private collectChatCliSessions(
+    facade: ReturnType<AgentBoardPanelOptions['getFacade']>,
+    chats: readonly AgentBoardChatOption[],
+  ): AgentBoardToOption[] {
+    if (!facade.getConversation) return [];
+    const seen = new Set<string>();
+    const options: AgentBoardToOption[] = [];
+    const pushSession = (agent: string, sessionId: string, title: string): void => {
+      const id = `${agent}:${sessionId}`;
+      if (seen.has(id)) return;
+      seen.add(id);
+      options.push({
+        id,
+        label: `${agent} · ${cleanDisplayTitle(title)}`,
+        colour: agent,
+        group: 'cli',
+        wakeable: Boolean(this.options.askRuntime),
+        detail: id,
+      });
+    };
+    for (const chat of chats) {
+      const conversation = facade.getConversation(chat.id);
+      if (!conversation) continue;
+      for (const session of listSessions(conversation)) {
+        pushSession(session.agent, session.sessionId, session.title);
+      }
+      for (const link of Object.values(conversation.agentLinks ?? {})) {
+        if (!link) continue;
+        const linkTitle =
+          'title' in link && typeof link.title === 'string' ? link.title : link.sessionId;
+        pushSession(link.kind, link.sessionId, linkTitle);
+      }
+    }
+    return options;
+  }
+
   /** One thread's `To` picker options: this window's open Forge chats first,
-   *  then the CLI sessions that posted in the thread — clean labels, no raw ids. */
+   *  then the CLI sessions that posted in the thread, then open chats' linked/recorded CLI sessions. */
   private toOptionsFor(
     thread: AgentBoardThread,
     chats: AgentBoardChatOption[],
+    chatCliSessions: readonly AgentBoardToOption[],
   ): AgentBoardToOption[] {
     const options: AgentBoardToOption[] = [];
     for (const chat of chats)
@@ -223,8 +264,10 @@ export class AgentBoardPanel {
         .filter((event) => event.from.kind === 'cli_agent')
         .map((event) => event.from.id),
     );
+    const seenCli = new Set<string>();
     for (const person of buildThreadParticipants(thread.events)) {
       if (!cliSenders.has(person.key)) continue;
+      seenCli.add(person.key);
       options.push({
         id: person.key,
         label: person.label,
@@ -233,6 +276,11 @@ export class AgentBoardPanel {
         wakeable: Boolean(this.options.askRuntime),
         detail: person.key,
       });
+    }
+    for (const session of chatCliSessions) {
+      if (seenCli.has(session.id)) continue;
+      seenCli.add(session.id);
+      options.push(session);
     }
     return options;
   }
