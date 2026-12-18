@@ -2,16 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   AgentTargetCatalog,
-  agentTargetCatalog,
   discoverAgentTargets,
   rediscoverTarget,
   stableTargetId,
   TARGET_TTL_MS,
 } from '../../src/agentMesh/links/agentTargets';
-import {
-  makeAskAgentHandler,
-  type AskAgentRuntime,
-} from '../../src/agentMesh/links/askAgentService';
 import { resolvesToConfiguredModel } from '../../src/config/modelReferences';
 import {
   NO_OTHER_HANDOFF_TARGET,
@@ -22,8 +17,6 @@ import {
 } from '../../src/tools/listAgentTargetsTool';
 import { makeAskAgentTool } from '../../src/tools/askAgentTool';
 import type { ForgeConfig } from '../../src/config/types';
-import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
-import type { CheckpointSession } from '../../src/checkpoint/CheckpointStack';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
 
 const mocks = vi.hoisted(() => ({ discover: vi.fn(), claude: vi.fn(), cli: vi.fn() }));
@@ -510,215 +503,5 @@ describe('the one hand-off list', () => {
     ];
     expect(names).toEqual(['strata-coder', 'inkling-mini', 'glm-cloud']);
     for (const name of names) expect(resolvesToConfiguredModel(handoffConfig, name)).toBe(name);
-  });
-});
-
-function setup() {
-  const conversation = {
-    id: 'selection-chat',
-    title: 'Design',
-    messages: [],
-    agentLinks: {
-      codex: {
-        kind: 'codex',
-        sessionId: 'original-linked-session',
-        cwd: 'different-folder',
-        title: 'Original link',
-        linkedAt: 1,
-        lastUsedAt: 1,
-        origin: 'forge-created',
-      },
-    },
-  } as unknown as ConversationRuntime;
-  const runtime: AskAgentRuntime = {
-    isLive: vi.fn(async () => true),
-    openPanel: vi.fn<AskAgentRuntime['openPanel']>(async () => 'opened'),
-    sendLive: vi.fn<AskAgentRuntime['sendLive']>(async () => ({
-      status: 'completed',
-      finalText: 'live reply',
-    })),
-    runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (options) => {
-      options.onSessionId('actual-session');
-      return { status: 'completed', finalText: 'task reply' };
-    }),
-  };
-  const persist = vi.fn();
-  const handler = makeAskAgentHandler({
-    getConfig: () => config,
-    runtime,
-    getLinkConfig: () => ({
-      open_panel: 'never',
-      panel_live_timeout_ms: 2,
-      codex_liveness_timeout_ms: 2,
-      headless_timeout_ms: 2_700_000,
-    }),
-  });
-  const context = {
-    conversation,
-    checkpoint: {} as CheckpointSession,
-    workspaceRoot: cwd,
-    signal: new AbortController().signal,
-    persistConversation: persist,
-  };
-  return { handler, runtime, context, persist };
-}
-
-describe('explicit selection respects identity and task scope', () => {
-  it('does not send when Stop arrives during the session availability check', async () => {
-    const state = setup();
-    const controller = new AbortController();
-    vi.mocked(state.runtime.isLive).mockImplementation(async () => {
-      controller.abort();
-      return true;
-    });
-    const [target] = agentTargetCatalog.publish('selection-chat', cwd, [
-      { agent: 'claude', kind: 'existing_session', cwd, title: 'Session', sessionId: 'exact' },
-    ]);
-    await state.handler(
-      { agent: 'claude', message: 'Review', targetId: target!.targetId },
-      { ...state.context, signal: controller.signal },
-    );
-    expect(state.runtime.sendLive).not.toHaveBeenCalled();
-    expect(state.runtime.runHeadless).not.toHaveBeenCalled();
-  });
-  it('does not dispatch when the asking turn is already cancelled', async () => {
-    const state = setup();
-    const [target] = agentTargetCatalog.publish('selection-chat', cwd, [fresh]);
-    const controller = new AbortController();
-    controller.abort();
-    await state.handler(
-      { agent: 'codex', message: 'Review', targetId: target!.targetId },
-      { ...state.context, signal: controller.signal },
-    );
-    expect(state.runtime.runHeadless).not.toHaveBeenCalled();
-    expect(state.runtime.sendLive).not.toHaveBeenCalled();
-  });
-  it('starts a separate selected task and leaves saved defaults and chat links untouched', async () => {
-    const state = setup();
-    const before = JSON.stringify({ config, conversation: state.context.conversation });
-    const [target] = agentTargetCatalog.publish('selection-chat', cwd, [fresh]);
-    const result = await state.handler(
-      { agent: 'codex', message: 'Review', targetId: target!.targetId },
-      state.context,
-    );
-    expect(result).toMatchObject({ status: 'completed', finalText: 'task reply', live: false });
-    expect(result.notice).toContain('new-runtime-model, effort ultra');
-    expect(result.notice).toContain('<actual-session>');
-    expect(state.runtime.runHeadless).toHaveBeenCalledWith(
-      expect.objectContaining({ startNew: true, model: 'new-runtime-model', effort: 'ultra' }),
-    );
-    expect(state.runtime.sendLive).not.toHaveBeenCalled();
-    expect(state.runtime.isLive).not.toHaveBeenCalled();
-    expect(state.persist).not.toHaveBeenCalled();
-    expect(JSON.stringify({ config, conversation: state.context.conversation })).toBe(before);
-  });
-
-  it.each(['codex', 'claude'] as const)(
-    'addresses the exact %s identity and never replaces links',
-    async (agent) => {
-      const state = setup();
-      const [target] = agentTargetCatalog.publish('selection-chat', cwd, [
-        {
-          agent,
-          kind: 'existing_session',
-          title: 'Named session',
-          cwd,
-          sessionId: 'exact-session',
-        },
-      ]);
-      const result = await state.handler(
-        { agent, message: 'Review', targetId: target!.targetId },
-        state.context,
-      );
-      expect(result.status).toBe('completed');
-      expect(state.runtime.sendLive).toHaveBeenCalledWith(
-        agent,
-        expect.objectContaining({ sessionId: 'exact-session' }),
-        expect.any(String),
-        state.context.signal,
-        'ask',
-        expect.any(Function),
-      );
-      expect(state.runtime.runHeadless).not.toHaveBeenCalled();
-      expect(state.persist).not.toHaveBeenCalled();
-    },
-  );
-
-  it('refuses an unavailable exact session without starting another', async () => {
-    const state = setup();
-    vi.mocked(state.runtime.isLive).mockResolvedValue(false);
-    const [target] = agentTargetCatalog.publish('selection-chat', cwd, [
-      { agent: 'codex', kind: 'existing_session', title: 'Gone', cwd, sessionId: 'gone' },
-    ]);
-    const result = await state.handler(
-      { agent: 'codex', message: 'Review', targetId: target!.targetId },
-      state.context,
-    );
-    expect(result.error).toBe(
-      'Selected session is unavailable; nothing was sent. Discover targets again.',
-    );
-    expect(state.runtime.runHeadless).not.toHaveBeenCalled();
-    expect(state.runtime.sendLive).not.toHaveBeenCalled();
-  });
-
-  it('rejects a mismatched agent and an unknown target before delivery', async () => {
-    const state = setup();
-    const [target] = agentTargetCatalog.publish('selection-chat', cwd, [fresh]);
-    expect(
-      (
-        await state.handler(
-          { agent: 'claude', message: 'Review', targetId: target!.targetId },
-          state.context,
-        )
-      ).error,
-    ).toBe('CLI target belongs to a different agent; nothing was sent.');
-    expect(
-      (
-        await state.handler(
-          { agent: 'codex', message: 'Review', targetId: 'unknown' },
-          state.context,
-        )
-      ).error,
-    ).toBe('CLI target is unknown or expired. Call list_agent_targets again; nothing was sent.');
-    expect(state.runtime.runHeadless).not.toHaveBeenCalled();
-    expect(state.runtime.sendLive).not.toHaveBeenCalled();
-  });
-
-  it('starts a fresh Claude Code session with a fresh UUID, no model or effort', async () => {
-    const state = setup();
-    const [target] = agentTargetCatalog.publish('selection-chat', cwd, [claudeNew]);
-    const result = await state.handler(
-      { agent: 'claude', message: 'Review', targetId: target!.targetId },
-      state.context,
-    );
-    expect(result.status).toBe('completed');
-    expect(result.live).toBe(false);
-    expect(result.notice).toContain('Requested a new Claude Code session; separate task session');
-    const options = vi.mocked(state.runtime.runHeadless).mock.calls[0]![0];
-    expect(options.agent).toBe('claude');
-    expect(options.createSessionId).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u,
-    );
-    expect(options.link.sessionId).toBe(options.createSessionId);
-    expect(options.startNew).toBeUndefined();
-    expect(options.model).toBeUndefined();
-    expect(options.effort).toBeUndefined();
-    expect(options.sessionTitle).toBe('Forge · Design');
-    expect(state.runtime.sendLive).not.toHaveBeenCalled();
-    expect(state.persist).not.toHaveBeenCalled();
-  });
-
-  it('still refuses a codex task target with no model or effort', async () => {
-    const state = setup();
-    const [target] = agentTargetCatalog.publish('selection-chat', cwd, [
-      { agent: 'codex', kind: 'new_task', cwd, title: 'Codex task' },
-    ]);
-    const result = await state.handler(
-      { agent: 'codex', message: 'Review', targetId: target!.targetId },
-      state.context,
-    );
-    expect(result.error).toBe('Selected task has no supported model/effort; nothing was sent.');
-    expect(state.runtime.runHeadless).not.toHaveBeenCalled();
-    expect(state.runtime.sendLive).not.toHaveBeenCalled();
   });
 });

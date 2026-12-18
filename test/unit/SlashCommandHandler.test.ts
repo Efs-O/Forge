@@ -882,6 +882,13 @@ describe('linking an agent session from a list', () => {
       sessionId: CLAUDE_NEW,
       title: CLAUDE_NEW,
     });
+    expect(harness.conversation.agentSessions).toContainEqual(
+      expect.objectContaining({
+        agent: 'claude',
+        sessionId: CLAUDE_NEW,
+        origin: 'user_set',
+      }),
+    );
   });
 
   it('compares folders the way the platform does, not by string equality', () => {

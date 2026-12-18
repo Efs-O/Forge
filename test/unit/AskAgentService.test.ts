@@ -819,7 +819,7 @@ describe('ask_agent session resolution', () => {
       },
     );
     expect(state.conv.agentLinks?.claude?.sessionId).toBe(otherId);
-    expect(state.persistConversation).toHaveBeenCalledOnce();
+    expect(state.persistConversation).toHaveBeenCalledTimes(2);
   });
 
   it('saves a new Codex thread at the first session id event and carries the title in the first line', async () => {

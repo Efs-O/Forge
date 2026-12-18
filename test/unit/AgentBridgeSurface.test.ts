@@ -20,6 +20,13 @@ import {
   rootProof,
 } from '../../src/agentMesh/bridge/agentBridgeProtocol';
 import type { TailnetListener } from '../../src/backend/TailnetListener';
+import {
+  AgentBridgeWindowSurface,
+  BRIDGE_TARGET_TTL_MS,
+  type WindowBridgeCore,
+} from '../../src/vscode/agentBridgeWindowSurface';
+import type { SidebarProvider } from '../../src/sidebar/SidebarProvider';
+import type { ForgeConfig } from '../../src/config/types';
 
 const directories: string[] = [];
 const listeners: TailnetListener[] = [];
@@ -261,5 +268,38 @@ describe('agent bridge loopback surface and two-endpoint transport', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     await expect(sender.send(f.request, source)).rejects.toThrow('already exists');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('listTargets reports expires_in_minutes from BRIDGE_TARGET_TTL_MS (AC13)', async () => {
+    const f = await fixture();
+    const chatId = randomUUID();
+    const core = {
+      config: f.config,
+      pair: f.pair,
+      store: f.store,
+      assertActive: () => undefined,
+      client: {
+        who: vi.fn(async () => ({
+          targets: [{ id: 'forge' as const, available: true, authority: 'local' }],
+        })),
+      },
+    } as unknown as WindowBridgeCore;
+    const sidebar = {
+      getHostFacade: () => ({
+        getConversation: () => ({ id: chatId, title: 'Chat', messages: [] }),
+      }),
+    } as unknown as SidebarProvider;
+    const surface = new AgentBridgeWindowSurface({
+      core: () => core,
+      sidebar,
+      getConfig: () => ({}) as ForgeConfig,
+      markers: new Map(),
+      pendingLaunches: new Set(),
+      refreshCustody: () => false,
+      reportError: () => undefined,
+    });
+    const parsed = JSON.parse(await surface.targets(chatId, 'desktop'));
+    expect(parsed.expires_in_minutes).toBe(BRIDGE_TARGET_TTL_MS / 60_000);
+    expect(parsed.expires_in_minutes).toBe(10);
   });
 });

@@ -396,4 +396,157 @@ describe('explicit session delivery and recording', () => {
     const liveRes = await live.handler({ agent: 'claude', message: 'hello' }, live.context);
     expect(liveRes.notice).toContain(CLAUDE_ID);
   });
+
+  it('records Codex and Antigravity new_task reported ids and 80-char fallback titles (D1, AC1)', async () => {
+    const longMessage = `${'A'.repeat(90)} trailing`;
+    const codexSetup = makeSetup({
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (args) => {
+        args.onSessionId?.(CODEX_ID);
+        return { status: 'completed', finalText: 'codex ok' };
+      }),
+    });
+    const [codexTarget] = agentTargetCatalog.publish('chat-1', 'C:/repo', [
+      {
+        agent: 'codex',
+        kind: 'new_task',
+        cwd: 'C:/repo',
+        title: 'Codex task',
+        model: 'gpt-6-luna',
+        effort: 'high',
+      },
+    ]);
+    await codexSetup.handler(
+      { agent: 'codex', message: longMessage, targetId: codexTarget!.targetId },
+      codexSetup.context,
+    );
+    expect(findSession(codexSetup.conversation, 'codex', CODEX_ID)).toMatchObject({
+      origin: 'new_task',
+      title: 'A'.repeat(80),
+    });
+
+    const agySetup = makeSetup({
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (args) => {
+        args.onSessionId?.(AGY_ID);
+        return { status: 'completed', finalText: 'agy ok' };
+      }),
+    });
+    const [agyTarget] = agentTargetCatalog.publish('chat-1', 'C:/repo', [
+      { agent: 'antigravity', kind: 'new_task', cwd: 'C:/repo', title: 'Agy task' },
+    ]);
+    await agySetup.handler(
+      {
+        agent: 'antigravity',
+        message: 'Inspect',
+        subject: 'Agy sub',
+        targetId: agyTarget!.targetId,
+      },
+      agySetup.context,
+    );
+    expect(findSession(agySetup.conversation, 'antigravity', AGY_ID)).toMatchObject({
+      origin: 'new_task',
+      title: 'Agy sub',
+    });
+  });
+
+  it('records nothing for a failed, unconfirmed Copilot run (AC1)', async () => {
+    const copilotSetup = makeSetup({
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'failed',
+        finalText: '',
+        error: 'copilot crashed',
+      })),
+    });
+    const res = await copilotSetup.handler(
+      { agent: 'copilot', message: 'Try copilot' },
+      copilotSetup.context,
+    );
+    expect(res.status).toBe('failed');
+    expect(copilotSetup.conversation.agentSessions).toBeUndefined();
+    expect(copilotSetup.conversation.agentLinks?.copilot).toBeUndefined();
+  });
+
+  it('does NOT flag Antigravity conversation "<id>" not found as sessionGone when startNew is true', async () => {
+    const driver = {
+      run: vi.fn(async () => ({
+        status: 'failed' as const,
+        finalText: '',
+        error: `conversation "${AGY_ID}" not found`,
+      })),
+    } as unknown as CliAgentDriver;
+    const runtime = makeAskAgentRuntime({
+      getConfig: () =>
+        ({
+          agent_bus: AgentBusConfigSchema.parse({ enabled: true }),
+          agent_links: {
+            open_panel: 'never',
+            panel_live_timeout_ms: 2,
+            codex_liveness_timeout_ms: 2,
+            headless_timeout_ms: 60_000,
+          },
+        }) as ForgeConfig,
+      driver,
+    });
+    const result = await runtime.runHeadless({
+      agent: 'antigravity',
+      link: {
+        kind: 'antigravity',
+        sessionId: AGY_ID,
+        cwd: 'C:/repo',
+        title: 'Agy',
+        linkedAt: 1,
+        lastUsedAt: 1,
+        origin: 'forge-created',
+      },
+      prompt: 'hi',
+      startNew: true,
+      sessionTitle: 'Agy',
+      signal: new AbortController().signal,
+      onSessionId: () => undefined,
+    });
+    expect(result.sessionGone).toBeUndefined();
+  });
+
+  it('delivers session_id to IDE Antigravity session after link replacement without touching replacement link (AC7)', async () => {
+    const { conversation, handler, runtime, context } = makeSetup();
+    link(conversation, {
+      kind: 'antigravity',
+      sessionId: IDE_ID,
+      cwd: 'C:/repo',
+      title: 'IDE chat',
+      linkedAt: 1,
+      lastUsedAt: 1,
+      origin: 'first-inbound',
+    });
+    recordSession(conversation, {
+      agent: 'antigravity',
+      sessionId: IDE_ID,
+      cwd: 'C:/repo',
+      title: 'IDE chat',
+      origin: 'inbound',
+      ideStore: true,
+      createdAt: 1,
+      lastUsedAt: 1,
+    });
+    link(conversation, {
+      kind: 'antigravity',
+      sessionId: AGY_ID,
+      cwd: 'C:/repo',
+      title: 'Replacement link',
+      linkedAt: 2,
+      lastUsedAt: 2,
+      origin: 'forge-created',
+    });
+
+    const result = await handler(
+      { agent: 'antigravity', message: 'hello IDE', sessionId: IDE_ID },
+      context,
+    );
+    expect(result.status).toBe('completed');
+    expect(conversation.agentLinks?.antigravity?.sessionId).toBe(AGY_ID);
+    expect(conversation.agentLinks?.antigravity?.lastUsedAt).toBe(2);
+    expect(runtime.runHeadless).toHaveBeenCalledWith(
+      expect.objectContaining({ appDataDir: 'antigravity' }),
+    );
+    expect(findSession(conversation, 'antigravity', IDE_ID)?.ideStore).toBe(true);
+  });
 });

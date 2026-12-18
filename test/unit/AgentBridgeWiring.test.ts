@@ -91,7 +91,13 @@ describe('bridge actual native dispatch and local route integration', () => {
     // fields a test reads off `properties` are widened once, here.
     const askProps = ask.definition.function.parameters.properties as Record<string, unknown>;
     const listProps = list.definition.function.parameters.properties as Record<string, unknown>;
-    expect(Object.keys(askProps)).toEqual(['agent', 'message', 'subject', 'target_id']);
+    expect(Object.keys(askProps)).toEqual([
+      'agent',
+      'message',
+      'subject',
+      'target_id',
+      'session_id',
+    ]);
     expect(Object.keys(listProps)).toEqual(['kind']);
     expect(ask.describe?.()).toEqual(originalAsk);
     expect(list.describe?.()).toEqual(originalList);

@@ -344,6 +344,7 @@ async function askLinkedSession(
       absent
         ? `${step.label} session "${linked.title}" is not on this machine; started a new one. `
         : `${step.label} session "${linked.title}" no longer exists; started a new one. `,
+      Boolean(liveResult?.sessionGone),
     );
     return {
       kind: 'start-fresh',
@@ -393,6 +394,7 @@ function recordConfirmedLink(
     createdAt: sessionLink.linkedAt,
     lastUsedAt: sessionLink.lastUsedAt,
   });
+  run.context.persistConversation();
 }
 
 function missingSessionIdResult(
@@ -496,7 +498,6 @@ async function startNewSessionAsk(
       recordConfirmedLink(run, agent, saved, sessionTitle);
       acceptedId = saved.sessionId;
       linked = saved;
-      context.persistConversation();
       context.onSessionLinked?.(saved);
     },
   });

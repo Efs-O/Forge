@@ -131,4 +131,18 @@ describe('ask_agent request boundary', () => {
       /^Error: ask_agent: the Forge sidebar is not ready/u,
     );
   });
+
+  it('refuses session_id + target_id and bad session_id shape at the Zod boundary', async () => {
+    const uuid1 = '11111111-1111-4111-8111-111111111111';
+    const uuid2 = '22222222-2222-4222-8222-222222222222';
+    await expect(
+      tool.handler(
+        { agent: 'claude', message: 'review', target_id: uuid1, session_id: uuid2 },
+        context,
+      ),
+    ).rejects.toThrow('Pass either target_id or session_id, not both.');
+    await expect(
+      tool.handler({ agent: 'claude', message: 'review', session_id: 'not-a-uuid' }, context),
+    ).rejects.toThrow('Invalid session_id shape for claude.');
+  });
 });

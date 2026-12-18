@@ -130,6 +130,7 @@ async function runAgentAskEntry(
   conversation: NonNullable<ReturnType<typeof findConversation>>,
   queued: boolean,
 ): Promise<string> {
+  const startedTarget = startedTargetFor(conversation, entry.request);
   if (entry.controller.signal.aborted) {
     removePendingAgentAsk(entry);
     const next = pendingAgentAsksForAgent(entry.conversationId, entry.agent)[0];
@@ -212,11 +213,7 @@ async function runAgentAskEntry(
     ? renderAskQueued(entry.agent, entry.exchangeId, entry.queuedAfterExchangeId ?? '')
     : early
       ? renderAskAgentResult(early)
-      : renderAskStarted(
-          entry.agent,
-          entry.exchangeId,
-          startedTargetFor(conversation, entry.request),
-        );
+      : renderAskStarted(entry.agent, entry.exchangeId, startedTarget);
 }
 
 async function resolveStartTargetIdentity(

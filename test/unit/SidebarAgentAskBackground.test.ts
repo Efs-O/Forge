@@ -555,4 +555,37 @@ describe('ask_agent background asks', () => {
       'Error: CLI target is unknown or expired. Call list_agent_targets again; nothing was sent. Rediscovery: Claude discovery failed: claude CLI not found on PATH',
     );
   });
+
+  it('says starting a new session on an unlinked chat even when the background run links it before resolving', async () => {
+    const { asker, sidebar } = setup();
+    const conv = sidebar.conversations[0]!;
+    const clearLinks = (c: ConversationRuntime) => {
+      delete c.agentLinks;
+    };
+    clearLinks(conv);
+    const text = await asker.start(chatId, { agent: 'claude', message: 'First ask' });
+    expect(text.split('\n')[0]).toBe('starting a new claude session (this chat had no link)');
+    expect(conv.agentLinks?.claude).toBeDefined();
+    runs[0]!.settle({ status: 'completed', finalText: 'done' });
+    await flush();
+  });
+
+  it('records into agentSessions on a remote ask through ask (D1.4)', async () => {
+    const { asker, sidebar } = setup();
+    const conv = sidebar.conversations[0]!;
+    const remotePromise = asker.ask(
+      chatId,
+      { agent: 'claude', message: 'Remote ping', subject: 'Remote check' },
+      new AbortController().signal,
+    );
+    await vi.waitFor(() => expect(runs).toHaveLength(1));
+    runs[0]!.settle({ status: 'completed', finalText: 'remote answer' });
+    const res = await remotePromise;
+    expect(res.status).toBe('completed');
+    expect(
+      conv.agentSessions?.some(
+        (s) => s.agent === 'claude' && s.sessionId === link('claude').sessionId,
+      ),
+    ).toBe(true);
+  });
 });
