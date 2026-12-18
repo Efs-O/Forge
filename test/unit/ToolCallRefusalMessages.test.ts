@@ -730,6 +730,67 @@ describe('ToolRegistry.invalidArgs array-item refusal (Fix D)', () => {
     } as never);
     expect(registry.invalidArgs(stage, { paths: ['a.ts', 'b.ts'] })).toBeUndefined();
   });
+
+  // L2-b (2026-12-18): the check judged only object items, so a number in a
+  // string-items array reached the handler and was silently dropped.
+  const imageTool = makeBoolTool('generate_image', {
+    reference_paths: { type: 'array', items: { type: 'string' } },
+  } as never);
+
+  it('refuses a number where the schema declares string items, naming index and type', () => {
+    expect(registry.invalidArgs(imageTool, { reference_paths: [1] })).toBe(
+      'Error: generate_image "reference_paths" entries must be strings, not entry 1 (number). ' +
+        'Resend each entry as a string.',
+    );
+  });
+
+  it('refuses the same through the JSON-text repair path', () => {
+    expect(registry.invalidArgs(imageTool, { reference_paths: '[1]' })).toBe(
+      'Error: generate_image "reference_paths" entries must be strings, not entry 1 (number). ' +
+        'Resend each entry as a string.',
+    );
+  });
+
+  it('accepts a real string array and the JSON text that repairs to one', () => {
+    expect(registry.invalidArgs(imageTool, { reference_paths: ['a.png'] })).toBeUndefined();
+    const repaired = { reference_paths: '["a.png"]' };
+    expect(registry.invalidArgs(imageTool, repaired)).toBeUndefined();
+    // The repair rewrote the argument in place, so the handler gets the array.
+    expect(repaired.reference_paths).toEqual(['a.png']);
+  });
+
+  it('judges number, integer and boolean item types on a non-image array property', () => {
+    const weights = makeBoolTool('weights', {
+      values: { type: 'array', items: { type: 'number' } },
+    } as never);
+    expect(registry.invalidArgs(weights, { values: ['a'] })).toBe(
+      'Error: weights "values" entries must be numbers, not entry 1 (string). ' +
+        'Resend each entry as a number.',
+    );
+    const sizes = makeBoolTool('sizes', {
+      steps: { type: 'array', items: { type: 'integer' } },
+    } as never);
+    expect(registry.invalidArgs(sizes, { steps: [1.5] })).toBe(
+      'Error: sizes "steps" entries must be integers, not entry 1 (number). ' +
+        'Resend each entry as an integer.',
+    );
+    const flags = makeBoolTool('flags', {
+      on: { type: 'array', items: { type: 'boolean' } },
+    } as never);
+    expect(registry.invalidArgs(flags, { on: ['x'] })).toBe(
+      'Error: flags "on" entries must be booleans, not entry 1 (string). ' +
+        'Resend each entry as a boolean.',
+    );
+  });
+
+  it('falls back to the generic for a primitive item refusal that cannot fit', () => {
+    const long = makeBoolTool('y'.repeat(190), {
+      long_field: { type: 'array', items: { type: 'string' } },
+    } as never);
+    const message = registry.invalidArgs(long, { long_field: ['x', 1] });
+    expect(message?.length).toBeLessThanOrEqual(200);
+    expect(message).toBe('Error: invalid array argument; its entries must be strings.');
+  });
 });
 
 describe('tool argument field locations (PTF F5)', () => {

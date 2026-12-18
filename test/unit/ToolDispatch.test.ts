@@ -493,6 +493,48 @@ describe('ToolDispatch', () => {
     });
   });
 
+  it('hands a repaired string-items array to the handler and refuses the wrong item type (L2-b)', async () => {
+    const handler = vi.fn().mockResolvedValue('collected');
+    toolRegistry.register({
+      definition: {
+        type: 'function',
+        function: {
+          name: 'collect_images',
+          description: 'Collect images',
+          parameters: {
+            type: 'object',
+            properties: { reference_paths: { type: 'array', items: { type: 'string' } } },
+            required: [],
+          },
+        },
+      },
+      permission: 'read',
+      handler,
+    });
+
+    // The argument arrived as JSON text; the repair pass reads it as the array
+    // and the item check finds nothing wrong, so the handler gets the array.
+    await dispatch.dispatch(
+      [makeToolCall('collect_images', { reference_paths: '["a.png", "b.png"]' })],
+      { ...roundContext(allowed), messages: [], convId: 'array-items-ok' },
+    );
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0]).toEqual({ reference_paths: ['a.png', 'b.png'] });
+
+    // A number item is refused at the seam: the handler never runs, and the
+    // refusal names the index and the declared type.
+    const messages: ChatMessage[] = [];
+    await dispatch.dispatch([makeToolCall('collect_images', { reference_paths: '[1]' })], {
+      ...roundContext(allowed),
+      messages,
+      convId: 'array-items-bad',
+    });
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(messages[0]?.content).toContain('entries must be strings, not entry 1 (number)');
+  });
+
   it('does not let a bad argument change the tool protocol', async () => {
     // Audit R1: this used to count toward "this model cannot call tools". A
     // malformed argument reached the tool, so the protocol worked; only a

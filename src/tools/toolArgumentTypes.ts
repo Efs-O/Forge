@@ -75,6 +75,13 @@ export function jsonTypeName(value: unknown): string {
  * bare array" sent `["", ""]` — valid JSON, an array, and still useless to the
  * handler. The top-level array check alone cannot see it.
  *
+ * L2-b (2026-12-18) judges every declared primitive element type — `string`,
+ * `number`, `integer`, `boolean`, `object` — not only `object`: `generate_image`
+ * took `reference_paths: [1]` through the seam and `resolveReferencePaths`
+ * silently dropped the non-string, answering with zero references and no refusal.
+ * The check runs after the repair pass (`ToolRegistry.invalidArgs`), so it covers
+ * both a real array and a repaired JSON string.
+ *
  * Only the element TYPE is judged, never the keys inside an element: a
  * half-built OBJECT still reaches the handler, which owns the field-level
  * message (`apply_line_edits` names the operation and the missing field).
@@ -88,6 +95,15 @@ export function jsonTypeName(value: unknown): string {
  * ordering look like a bug when it is the intended precedence (audit F3,
  * The refusal keeps the malformed value's required shape explicit.
  */
+/** The words each judged element type uses in its refusal. */
+const ITEM_TYPE_WORDS: Record<string, { plural: string; article: string; singular: string }> = {
+  string: { plural: 'strings', article: 'a', singular: 'string' },
+  number: { plural: 'numbers', article: 'a', singular: 'number' },
+  integer: { plural: 'integers', article: 'an', singular: 'integer' },
+  boolean: { plural: 'booleans', article: 'a', singular: 'boolean' },
+  object: { plural: 'objects', article: 'an', singular: 'object' },
+};
+
 export function invalidArrayItems(
   name: string,
   declared: Array<[string, DeclaredProperty]>,
@@ -101,10 +117,11 @@ export function invalidArrayItems(
       schema.items && typeof schema.items === 'object' && !Array.isArray(schema.items)
         ? (schema.items as { type?: unknown })
         : undefined;
-    if (itemSchema?.type !== 'object') continue;
+    const itemType = typeof itemSchema?.type === 'string' ? itemSchema.type : undefined;
+    if (!itemType || !(itemType in ITEM_TYPE_WORDS)) continue;
     const bad = value
       .map((item, index) => ({ item, index }))
-      .filter(({ item }) => item === null || typeof item !== 'object' || Array.isArray(item));
+      .filter(({ item }) => !matchesJsonType(item, itemType));
     if (bad.length === 0) continue;
     const where = bad
       .slice(0, 3)
@@ -114,14 +131,24 @@ export function invalidArrayItems(
       )
       .join(', ');
     const more = bad.length > 3 ? ` and ${bad.length - 3} more` : '';
-    const message = `Error: ${name} "${key}" entries must be objects, not ${where}${more}. Resend each entry as an object with the fields the schema declares.`;
+    if (itemType === 'object') {
+      // The object wording is pinned by the existing tests; keep it as it is.
+      const message = `Error: ${name} "${key}" entries must be objects, not ${where}${more}. Resend each entry as an object with the fields the schema declares.`;
+      if (message.length <= 200) return message;
+      const shorter = `Error: ${name} "${key}" has entries that are not objects. Resend each entry as an object.`;
+      // Same three-tier bound as the boolean refusal: name the field when it fits,
+      // else a generic that still names the tool and the fix.
+      return shorter.length <= 200
+        ? shorter
+        : 'Error: invalid array argument; its entries must be objects.';
+    }
+    const words = ITEM_TYPE_WORDS[itemType];
+    const message = `Error: ${name} "${key}" entries must be ${words.plural}, not ${where}${more}. Resend each entry as ${words.article} ${words.singular}.`;
     if (message.length <= 200) return message;
-    const shorter = `Error: ${name} "${key}" has entries that are not objects. Resend each entry as an object.`;
-    // Same three-tier bound as the boolean refusal: name the field when it fits,
-    // else a generic that still names the tool and the fix.
+    const shorter = `Error: ${name} "${key}" has entries that are not ${words.plural}. Resend each entry as ${words.article} ${words.singular}.`;
     return shorter.length <= 200
       ? shorter
-      : 'Error: invalid array argument; its entries must be objects.';
+      : `Error: invalid array argument; its entries must be ${words.plural}.`;
   }
   return undefined;
 }
