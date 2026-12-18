@@ -110,7 +110,9 @@ const HIDDEN_CARDS_KEY = "monitor.hiddenCards";
 const savedHidden = store.get(HIDDEN_CARDS_KEY, []);
 const userHiddenCards = new Set(Array.isArray(savedHidden) ? savedHidden.filter((key) => HIDEABLE_CARDS.includes(key)) : []);
 for (const key of userHiddenCards) { const el = $(key); if (el) el.hidden = true; }
-const cardKeys = () => [...metricGrid.children].map((card) => card.dataset.cardKey);
+// Forge (BL-107): the drag placeholder is a grid child with no data-card-key; without
+// this filter it lands in the saved order as null and the host drops the whole message.
+const cardKeys = () => [...metricGrid.children].filter((card) => card.dataset.cardKey !== undefined).map((card) => card.dataset.cardKey);
 function updateResetCardOrder() {
   const hidden = userHiddenCards.size;
   const button = $("reset-card-order");

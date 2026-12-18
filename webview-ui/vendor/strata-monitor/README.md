@@ -98,6 +98,14 @@ its place in the file:
    `"ctx-card"` to `userHiddenCards`, saves `monitor.hiddenCards` (which the extension
    already keeps in `globalState` via `MonitorPanel.ts`) and posts `monitorLayout`.
    `applyLayout` restores the hidden state on `ready`, and `Reset layout` unhides it.
+10. **The drag placeholder no longer poisons the saved card order (Forge, BL-107,
+    2026-12-18).** `cardKeys()` now filters to grid children that carry
+    `data-card-key`. While a card is dragged, the placeholder `div` the page inserts
+    in its place is a grid child of its own and has no key, and `finishCardDrag`
+    saves the order before removing it — so `monitor.cardOrder` carried `null` in
+    the dragged card's slot, the host's schema rejected the whole `monitorLayout`
+    message, the dragged order never reached `globalState`, and the stale host copy
+    overwrote the page on every reopen.
 
 `monitor.css` — the rules that made Strata's `.view--monitor` the scroll area are applied
 to `.monitor`, because this panel has no tab strip; `.monitor-credit` is new. A compact

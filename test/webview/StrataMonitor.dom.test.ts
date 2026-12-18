@@ -194,6 +194,8 @@ function llamaDocument(): MetricsDocument {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  delete (Element.prototype as unknown as { setPointerCapture?: unknown }).setPointerCapture;
+  delete (document as unknown as { elementFromPoint?: unknown }).elementFromPoint;
   document.documentElement.innerHTML = '';
 });
 
@@ -552,5 +554,137 @@ describe('the vendored Monitor page', () => {
     // The host answers the next reading with the refusal; the page says it, not swallows it.
     page.run({ ...llamaDocument(), clear_error: 'The server answered 500: nope' });
     expect(text('req-totals')).toContain('totals not reset: The server answered 500: nope');
+  });
+});
+
+describe('BL-107: a card drag saves its order to the host', () => {
+  const ALL_KEYS = [
+    'speed',
+    'prefill-time',
+    'reuse',
+    'speculation',
+    'gpu',
+    'vram',
+    'vram-free',
+    'temp',
+    'power',
+    'all-power',
+    'pcie',
+    'cpu-temp',
+    'cpu',
+    'disk',
+    'session',
+    'forge',
+    'ups',
+  ];
+
+  /** jsdom implements neither pointer capture nor elementFromPoint; a real browser has both. */
+  function stubDragApis(): void {
+    Element.prototype.setPointerCapture = (): void => {};
+    Element.prototype.releasePointerCapture = (): void => {};
+    document.elementFromPoint = elementAt;
+  }
+
+  /** The element at (x, y) by the page's own rule: the card whose box contains it. */
+  function elementAt(x: number, y: number): Element | null {
+    for (const el of document.querySelectorAll<HTMLElement>('#metric-cards .metric-card')) {
+      const rect = el.getBoundingClientRect();
+      if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return el;
+    }
+    return null;
+  }
+
+  /** Give the dragged card a real box so the before/after math has numbers. */
+  function boxFor(id: string, left: number, top: number, width: number, height: number): void {
+    const el = document.getElementById(id) as HTMLElement;
+    el.getBoundingClientRect = (): DOMRect =>
+      ({ left, top, right: left + width, bottom: top + height, width, height }) as DOMRect;
+  }
+
+  function pointer(type: string, x: number, y: number, target: EventTarget = document): void {
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+        clientX: x,
+        clientY: y,
+      }),
+    );
+  }
+
+  it('posts the dragged order with all seventeen keys and no null', () => {
+    stubDragApis();
+    const page = loadPage();
+    const grid = document.getElementById('metric-cards') as HTMLElement;
+    const speed = card('speed');
+    boxFor('speed', 0, 0, 100, 50);
+    boxFor('prefill-time', 100, 0, 100, 50);
+    // The pointerdown listener needs a real element as its target, so the press goes to
+    // the Speed card itself; the move past the six-pixel threshold starts the drag and
+    // inserts the placeholder, the second move places it after Prefill time.
+    pointer('pointerdown', 50, 25, speed);
+    pointer('pointermove', 60, 25);
+    pointer('pointermove', 150, 25);
+    expect(grid.querySelector('.metric-card-placeholder')).not.toBeNull();
+    // Release over the right half of Prefill time: the card lands after it.
+    pointer('pointerup', 150, 25);
+    expect(grid.querySelector('.metric-card-placeholder')).toBeNull();
+    const expected = ['prefill-time', 'speed', ...ALL_KEYS.slice(2)];
+    expect(page.sent.at(-1)).toEqual({
+      type: 'monitorLayout',
+      layout: { cardOrder: expected, hiddenCards: null, gpu: null },
+    });
+    // The webview state carries the same order, so a reopen applies the drag, not the stale copy.
+    const saved = (page.sent.at(-1) as { layout: { cardOrder: string[] } }).layout.cardOrder;
+    expect(saved.slice(0, 2)).toEqual(['prefill-time', 'speed']);
+    expect(saved).not.toContain(null);
+    expect(saved).toHaveLength(17);
+  });
+
+  it('a hide after a drag posts the dragged order too, and a GPU pick keeps it', () => {
+    stubDragApis();
+    const page = loadPage();
+    const speed = card('speed');
+    boxFor('speed', 0, 0, 100, 50);
+    boxFor('prefill-time', 100, 0, 100, 50);
+    // Press on the Speed card itself, move past the threshold onto Prefill time's right
+    // half, release there — the same drag as the test above.
+    pointer('pointerdown', 50, 25, speed);
+    pointer('pointermove', 60, 25);
+    pointer('pointermove', 150, 25);
+    pointer('pointerup', 150, 25);
+    const dragged = ['prefill-time', 'speed', ...ALL_KEYS.slice(2)];
+    expect(page.sent.at(-1)).toEqual({
+      type: 'monitorLayout',
+      layout: { cardOrder: dragged, hiddenCards: null, gpu: null },
+    });
+    // The host answers the next reading: the GPU picker only appears with more than one
+    // GPU in the reading, so this one carries two. Picking a GPU posts the layout with
+    // the dragged order intact.
+    page.run({
+      ...STRATA_DOCUMENT,
+      hardware: {
+        ...STRATA_DOCUMENT.hardware,
+        gpus: [
+          { index: 0, util: 37, mem_used: 14633 * 1048576, mem_total: 16311 * 1048576 },
+          { index: 1, util: 21, mem_used: 8192 * 1048576, mem_total: 16311 * 1048576 },
+        ],
+      },
+    });
+    expect(document.getElementById('gpu-seg')?.hidden).toBe(false);
+    (document.querySelector('#gpu-seg [role="radio"][data-value="0"]') as HTMLElement).click();
+    expect(page.sent.at(-1)).toEqual({
+      type: 'monitorLayout',
+      layout: { cardOrder: dragged, hiddenCards: null, gpu: '0' },
+    });
+    // Hiding a card posts the dragged order and the hidden set together — no null element.
+    (document.querySelector('[data-hide-card="temp"]') as HTMLElement).click();
+    expect(page.sent.at(-1)).toEqual({
+      type: 'monitorLayout',
+      layout: { cardOrder: dragged, hiddenCards: ['temp'], gpu: '0' },
+    });
+    expect((card('temp') as HTMLElement).hidden).toBe(true);
   });
 });
