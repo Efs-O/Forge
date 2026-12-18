@@ -89,6 +89,7 @@ describe('author identity', () => {
     expect(authorColourKey(cliAgent('codex:s1', 'codex'))).toBe('codex');
     expect(authorColourKey(cliAgent('antigravity:s2', '  Antigravity '))).toBe('antigravity');
     expect(authorColourKey(cliAgent('mybot:s3', 'mybot'))).toBe('');
+    expect(authorColourKey({ kind: 'system', id: 'board', name: 'board' })).toBe('');
   });
 
   it('labels Owner, Forge, and the capitalized agent name', () => {
@@ -96,6 +97,7 @@ describe('author identity', () => {
     expect(authorLabel(forgeChat('chat-1', 'My chat'))).toBe('Forge');
     expect(authorLabel(cliAgent('codex:s1', 'codex'))).toBe('Codex');
     expect(authorLabel(cliAgent('mybot:s2', ''))).toBe('');
+    expect(authorLabel({ kind: 'system', id: 'board', name: 'board' })).toBe('System');
   });
 });
 

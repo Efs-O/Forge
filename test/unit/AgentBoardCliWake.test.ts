@@ -59,6 +59,7 @@ function wakeOptions(overrides: Partial<BoardCliWakeOptions> = {}): BoardCliWake
     runtime: makeRuntime(),
     getConfig,
     onNotice: vi.fn(),
+    findInStore: async () => undefined,
     ...overrides,
   };
 }
@@ -129,8 +130,78 @@ describe('wakeCliFromBoard', () => {
     expect(await wakeCliFromBoard(wakeOptions({ runtime }))).toBe(
       'waking antigravity in background…',
     );
-    expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(runtime.runHeadless).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(threadEvents()).toHaveLength(2));
+  });
+
+  it('uses recorded ideStore for Antigravity without calling findInStore', async () => {
+    await seedThread();
+    const findInStore = vi.fn(async () => ({ sessionId: 'sess-1', title: 'cli' }));
+    const ideStore = (): ForgeConfig =>
+      ({ agent_bus: { enabled: true, antigravity_ide_store: 'my-ide-store' } }) as ForgeConfig;
+
+    const cliRecorded = makeRuntime();
+    await wakeCliFromBoard(
+      wakeOptions({
+        runtime: cliRecorded,
+        getConfig: ideStore,
+        findInStore,
+        findRecordedSession: () => ({
+          agent: 'antigravity',
+          sessionId: 'sess-1',
+          cwd: '/repo',
+          title: 'cli task',
+          origin: 'new_task',
+          createdAt: 1,
+          lastUsedAt: 1,
+        }),
+      }),
+    );
+    await flushTurn();
+    expect(findInStore).not.toHaveBeenCalled();
+    expect(cliRecorded.runHeadless.mock.calls[0]?.[0]).not.toHaveProperty('appDataDir');
+
+    const ideRecorded = makeRuntime();
+    await wakeCliFromBoard(
+      wakeOptions({
+        runtime: ideRecorded,
+        sessionId: 'sess-2',
+        getConfig: ideStore,
+        findInStore,
+        findRecordedSession: () => ({
+          agent: 'antigravity',
+          sessionId: 'sess-2',
+          cwd: '/repo',
+          title: 'ide task',
+          origin: 'linked',
+          ideStore: true,
+          createdAt: 1,
+          lastUsedAt: 1,
+        }),
+      }),
+    );
+    await flushTurn();
+    expect(findInStore).not.toHaveBeenCalled();
+    expect(ideRecorded.runHeadless.mock.calls[0]?.[0]).toMatchObject({
+      appDataDir: 'my-ide-store',
+    });
+  });
+
+  it('uses findInStore for unrecorded Antigravity: omits appDataDir when in CLI store, else uses IDE store', async () => {
+    await seedThread();
+    const ideStore = (): ForgeConfig =>
+      ({ agent_bus: { enabled: true, antigravity_ide_store: 'my-ide-store' } }) as ForgeConfig;
+    const cliFound = makeRuntime();
+    const findInStore = vi.fn(async () => ({ sessionId: 'sess-1', title: 'cli' }));
+    await wakeCliFromBoard(wakeOptions({ runtime: cliFound, getConfig: ideStore, findInStore }));
+    await flushTurn();
+    expect(findInStore).toHaveBeenCalledWith(
+      'antigravity',
+      'sess-1',
+      '/repo',
+      expect.any(AbortSignal),
+    );
+    expect(cliFound.runHeadless.mock.calls[0]?.[0]).not.toHaveProperty('appDataDir');
   });
 
   it('passes the configured Antigravity IDE store, and no appDataDir to any other agent', async () => {
@@ -277,13 +348,48 @@ describe('wakeCliFromBoard', () => {
     );
     await vi.waitFor(() => expect(onNotice).toHaveBeenCalledTimes(2));
     expect(onNotice).toHaveBeenCalledWith(
-      'board reply from antigravity did not complete: codex cli not found',
+      'board: waking antigravity session sess-failed failed: codex cli not found; the post is on the board.',
     );
     expect(onNotice).toHaveBeenCalledWith(
-      'board reply from antigravity did not complete: cancelled',
+      'board: waking antigravity session sess-cancelled failed: cancelled; the post is on the board.',
     );
     expect(warn).toHaveBeenCalled();
     expect(threadEvents()).toHaveLength(1);
+  });
+
+  it('reports the gone notice when runHeadless sets sessionGone or local transcript is missing', async () => {
+    await seedThread();
+    const goneRuntime = makeRuntime({
+      headless: async () => ({
+        status: 'failed' as const,
+        finalText: '',
+        error: 'conversation "sess-gone" not found',
+        sessionGone: true,
+      }),
+    });
+    const onNotice = vi.fn();
+    await wakeCliFromBoard(wakeOptions({ runtime: goneRuntime, sessionId: 'sess-gone', onNotice }));
+    await vi.waitFor(() => expect(onNotice).toHaveBeenCalledTimes(1));
+    expect(onNotice).toHaveBeenCalledWith(
+      "board: antigravity session sess-gone no longer exists in antigravity's store; the post is on the board but nothing was delivered.",
+    );
+
+    const noTranscript = makeRuntime();
+    noTranscript.hasLocalTranscript = () => false;
+    const syncNotice = vi.fn();
+    const wakeText = await wakeCliFromBoard(
+      wakeOptions({
+        runtime: noTranscript,
+        agent: 'claude',
+        sessionId: 'c-missing',
+        onNotice: syncNotice,
+      }),
+    );
+    const expected =
+      "board: claude session c-missing no longer exists in claude's store; the post is on the board but nothing was delivered.";
+    expect(wakeText).toBe(expected);
+    expect(syncNotice).toHaveBeenCalledWith(expected);
+    expect(noTranscript.runHeadless).not.toHaveBeenCalled();
   });
 
   it('reports a headless run that throws', async () => {
@@ -296,7 +402,9 @@ describe('wakeCliFromBoard', () => {
     const onNotice = vi.fn();
     await wakeCliFromBoard(wakeOptions({ runtime, onNotice }));
     await vi.waitFor(() =>
-      expect(onNotice).toHaveBeenCalledWith('board reply from antigravity failed: spawn failed'),
+      expect(onNotice).toHaveBeenCalledWith(
+        'board: waking antigravity session sess-1 failed: spawn failed; the post is on the board.',
+      ),
     );
     expect(threadEvents()).toHaveLength(1);
   });
@@ -313,7 +421,7 @@ describe('wakeCliFromBoard', () => {
     );
     await vi.waitFor(() =>
       expect(onNotice).toHaveBeenCalledWith(
-        'board reply from antigravity failed: sync spawn failed',
+        'board: waking antigravity session sess-1 failed: sync spawn failed; the post is on the board.',
       ),
     );
     expect(threadEvents()).toHaveLength(1);
@@ -367,6 +475,6 @@ describe('wakeCliFromBoard', () => {
     expect(await wakeCliFromBoard(wakeOptions({ runtime }))).toBe(
       'waking antigravity in background…',
     );
-    expect(runHeadless).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(runHeadless).toHaveBeenCalledTimes(2));
   });
 });

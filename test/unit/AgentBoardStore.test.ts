@@ -192,4 +192,20 @@ describe('AgentBoardStore', () => {
       store.append({ threadId: 't', from: poster('c:1', 'codex'), kind: 'post', body: 'x' }),
     ).rejects.toMatchObject({ message: 'permission denied', code: 'EACCES' });
   });
+
+  it('persists and reads system-authored board events', async () => {
+    const root = temp();
+    const store = new AgentBoardStore({ root, board: 'repo' });
+    await store.append({
+      threadId: 't',
+      from: { kind: 'system', id: 'board', name: 'board' },
+      kind: 'post',
+      to: 'claude:c-1',
+      body: 'notice',
+    });
+    const events = new AgentBoardStore({ root, board: 'repo' }).readEvents();
+    expect(events).toHaveLength(1);
+    expect(events[0]?.from).toEqual({ kind: 'system', id: 'board', name: 'board' });
+    expect(events[0]?.to).toBe('claude:c-1');
+  });
 });

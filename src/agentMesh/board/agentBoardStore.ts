@@ -22,7 +22,7 @@ export interface AgentBoardEvent {
   ts: number;
   board: string;
   threadId: string;
-  from: { kind: 'forge_chat' | 'cli_agent' | 'owner'; id: string; name: string };
+  from: { kind: 'forge_chat' | 'cli_agent' | 'owner' | 'system'; id: string; name: string };
   kind: AgentBoardKind;
   title?: string;
   body?: string;
@@ -45,7 +45,7 @@ const EventSchema = z
     threadId: z.string(),
     from: z
       .object({
-        kind: z.enum(['forge_chat', 'cli_agent', 'owner']),
+        kind: z.enum(['forge_chat', 'cli_agent', 'owner', 'system']),
         id: z.string(),
         name: z.string(),
       })

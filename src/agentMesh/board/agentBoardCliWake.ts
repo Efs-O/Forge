@@ -10,6 +10,8 @@ import { getLogger } from '../../util/logger';
 import { logDetachedRejection } from '../../util/detachedPromise';
 import { MAX_INBOUND_CHARS } from '../bus/busContent';
 import type { AgentKind, AgentLink } from '../links/chatAgentLinks';
+import { findInStore } from '../links/agentTargetStores';
+import type { ChatAgentSession } from '../links/chatAgentSessions';
 import type { AskAgentRuntime } from '../links/liveSessionDelivery';
 import { deliverAgentReply } from '../links/liveSessionDelivery';
 import type { AgentBoardStore } from './agentBoardStore';
@@ -25,6 +27,13 @@ export function resetBoardCliWakeForTests(): void {
   inFlight.clear();
 }
 
+type BoardCliFindInStore = (
+  agent: AgentKind,
+  sessionId: string,
+  cwd: string,
+  signal?: AbortSignal,
+) => Promise<{ sessionId: string; cwd?: string; title: string } | undefined>;
+
 export interface BoardCliWakeOptions {
   agent: AgentKind;
   sessionId: string;
@@ -38,6 +47,46 @@ export interface BoardCliWakeOptions {
   runtime: AskAgentRuntime;
   getConfig: () => ForgeConfig;
   onNotice: (message: string) => void;
+  /** Recorded session lookup across this window's open chats; skips `findInStore` when known. */
+  findRecordedSession?: (agent: AgentKind, sessionId: string) => ChatAgentSession | undefined;
+  /** Override for store lookup in unit tests; defaults to `findInStore`. */
+  findInStore?: BoardCliFindInStore;
+}
+
+function goneBoardNotice(agent: AgentKind, sessionId: string): string {
+  return `board: ${agent} session ${sessionId} no longer exists in ${agent}'s store; the post is on the board but nothing was delivered.`;
+}
+
+function failedBoardNotice(agent: AgentKind, sessionId: string, reason: string): string {
+  return `board: waking ${agent} session ${sessionId} failed: ${reason}; the post is on the board.`;
+}
+
+async function resolveAntigravityAppDataDir(
+  options: BoardCliWakeOptions,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  if (options.agent !== 'antigravity') return undefined;
+  const ideStore = (): string =>
+    options.getConfig().agent_bus?.antigravity_ide_store ?? DEFAULT_ANTIGRAVITY_IDE_STORE;
+  const recorded = options.findRecordedSession?.(options.agent, options.sessionId);
+  if (recorded) return recorded.ideStore ? ideStore() : undefined;
+  try {
+    const lookup = options.findInStore
+      ? await options.findInStore(options.agent, options.sessionId, options.workspaceRoot, signal)
+      : await findInStore(
+          options.getConfig(),
+          options.agent,
+          options.sessionId,
+          options.workspaceRoot,
+          signal,
+        );
+    if (lookup) return undefined;
+  } catch (error) {
+    log.warn(
+      `[board] antigravity CLI store lookup failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  return ideStore();
 }
 
 /** Cut a reply to the board's inbound limit, ending with `…` when it was cut. */
@@ -85,8 +134,7 @@ async function appendCliReply(options: BoardCliWakeOptions, body: string): Promi
  * can re-post deliberately instead of colliding two writers.
  */
 export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<string> {
-  const { agent, sessionId, workspaceRoot, threadTitle, prompt, runtime, getConfig, onNotice } =
-    options;
+  const { agent, sessionId, workspaceRoot, threadTitle, prompt, runtime, onNotice } = options;
   const key = `${agent}:${sessionId}`;
   if (inFlight.has(key))
     return `already waking ${agent}; skipped "${threadTitle}" — re-post once it finishes`;
@@ -116,27 +164,32 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
     inFlight.delete(key);
     return 'woken (live)';
   }
+  if (runtime.hasLocalTranscript?.(agent, link) === false) {
+    inFlight.delete(key);
+    const message = goneBoardNotice(agent, sessionId);
+    onNotice(message);
+    log.warn(`[board] ${message}`);
+    return message;
+  }
   // No live session took the post: run the turn detached so the panel stays
   // responsive, and append the answer when it lands.
   // The async body also turns a synchronous throw from runHeadless into a
   // rejection, so the guard below is released on every path.
   const background = (async () => {
+    const appDataDir = await resolveAntigravityAppDataDir(options, controller.signal);
     const result = await runtime.runHeadless({
       agent,
       link,
       prompt,
       sessionTitle: link.title,
       signal: controller.signal,
-      ...(agent === 'antigravity'
-        ? {
-            appDataDir:
-              getConfig().agent_bus?.antigravity_ide_store ?? DEFAULT_ANTIGRAVITY_IDE_STORE,
-          }
-        : {}),
+      ...(appDataDir ? { appDataDir } : {}),
       onSessionId: () => undefined,
     });
     if (result.status !== 'completed') {
-      const message = `board reply from ${agent} did not complete: ${result.error ?? result.status}`;
+      const message = result.sessionGone
+        ? goneBoardNotice(agent, sessionId)
+        : failedBoardNotice(agent, sessionId, result.error ?? result.status);
       onNotice(message);
       log.warn(`[board] ${message}`);
       return;
@@ -146,9 +199,10 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
     return appendCliReply(options, body);
   })()
     .catch((error) => {
-      const message = error instanceof Error ? error.message : String(error);
-      onNotice(`board reply from ${agent} failed: ${message}`);
-      log.warn(`[board] the background ${agent} board wake failed: ${message}`);
+      const reason = error instanceof Error ? error.message : String(error);
+      const message = failedBoardNotice(agent, sessionId, reason);
+      onNotice(message);
+      log.warn(`[board] ${message}`);
     })
     .finally(() => {
       inFlight.delete(key);

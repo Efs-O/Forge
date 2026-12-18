@@ -28,6 +28,7 @@ export const CLI_TARGET = /^(claude|codex|copilot|antigravity):/u;
 export function authorColourKey(from: AgentBoardEvent['from']): string {
   if (from.kind === 'forge_chat') return 'forge';
   if (from.kind === 'owner') return 'owner';
+  if (from.kind === 'system') return '';
   const name = from.name.trim().toLowerCase();
   return NAMED_CLI_AGENTS.has(name) ? name : '';
 }
@@ -40,6 +41,7 @@ export function authorColourKey(from: AgentBoardEvent['from']): string {
 export function authorLabel(from: AgentBoardEvent['from']): string {
   if (from.kind === 'owner') return 'Owner';
   if (from.kind === 'forge_chat') return 'Forge';
+  if (from.kind === 'system') return 'System';
   return from.name.length > 0 ? from.name.charAt(0).toUpperCase() + from.name.slice(1) : from.name;
 }
 
