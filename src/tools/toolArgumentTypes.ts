@@ -3,6 +3,10 @@
 /** A declared property, narrowed to the two fields the refusals read. */
 export type DeclaredProperty = {
   type?: unknown;
+  /** The schema's allowed values; `ToolRegistry` reads a string enum to coerce a
+   *  bare number (`time_signature: 4` → `"4"`). Optional and `unknown` because
+   *  it is a JSON-schema field, not a typed one. */
+  enum?: unknown | undefined;
   items?: unknown;
   minimum?: unknown;
   maximum?: unknown;

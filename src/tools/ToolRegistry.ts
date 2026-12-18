@@ -64,6 +64,36 @@ function coerceQuotedBooleans(properties: unknown, present: Record<string, unkno
   }
 }
 
+/** The enum's strings when the property declares `'string'` (or a union that
+ *  includes it) with a non-empty, all-string `enum`; undefined otherwise. */
+function allowsStringEnum(rawSchema: DeclaredProperty): readonly string[] | undefined {
+  const expected: unknown = rawSchema.type;
+  const types = Array.isArray(expected) ? expected : [expected];
+  if (!types.includes('string')) return undefined;
+  const values: unknown = rawSchema.enum;
+  if (!Array.isArray(values) || values.length === 0) return undefined;
+  if (!values.every((entry): entry is string => typeof entry === 'string')) return undefined;
+  return values;
+}
+
+/** A finite JSON number naming one of a string enum's values (`time_signature:
+ *  4` for enum `["2","3","4","6"]`) is rewritten in place to that string, so the
+ *  handler's `enumArg` receives what the schema declares and the declared-type
+ *  check at the end of `invalidArgs` passes. A number outside the enum, or any
+ *  other mismatch, keeps the existing refusal. */
+function coerceNumericEnumStrings(properties: unknown, present: Record<string, unknown>): void {
+  if (typeof properties !== 'object' || properties === null) return;
+  for (const [key, rawSchema] of Object.entries(properties)) {
+    if (!isDeclaredProperty(rawSchema)) continue;
+    const allowed = allowsStringEnum(rawSchema);
+    if (!allowed) continue;
+    const value = present[key];
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    const text = String(value);
+    if (allowed.includes(text)) present[key] = text;
+  }
+}
+
 function numericBoundsError(
   name: string,
   key: string,
@@ -253,6 +283,11 @@ export class ToolRegistry {
     // stripped for the same reason: `"TRUE "` is the same claim as `"true"`, and the model that
     // emitted it meant the job to run in the background. Anything else ("yes", "1") stays a refusal.
     coerceQuotedBooleans(parameters.properties, present);
+    // Same seam, same source (the static properties): a bare number that names
+    // a string enum value (`time_signature: 4`) becomes that string here, so
+    // `enumArg` downstream sees what the schema declares. Read before the
+    // declared-type check at the end of this method would refuse it.
+    coerceNumericEnumStrings(parameters.properties, present);
     // An array or object argument that arrived as hand-written JSON text is the
     // same call with one slip in it. Repair the three escape slips whose meaning
     // is certain and re-read the text; the handler then gets the real value and
