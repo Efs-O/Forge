@@ -23,7 +23,6 @@ import type { TemplateEngine } from '../../llm/TemplateEngine';
 import type { ForgeInstructionsLoader } from '../../llm/ForgeInstructionsLoader';
 import type { CliAgentDriver } from '../../cliAgents/CliAgentDriver';
 import type { CliSessionRegistry } from '../../cliAgents/CliSessionRegistry';
-import type { ToolApprovalService } from '../approval/ToolApprovalService';
 import type { ToolDispatch } from '../toolDispatch/ToolDispatch';
 import type { TurnLifecycle } from './TurnLifecycle';
 import type { SidebarProviderEvents } from '../AgentLoop';
@@ -45,7 +44,6 @@ export interface TurnServices {
   toolRegistry: ToolRegistry;
   toolDispatch: ToolDispatch;
   failureTracker: ToolFailureTracker;
-  approvals: ToolApprovalService;
   checkpoints: CheckpointStack;
   lifecycle: TurnLifecycle;
   events: SidebarProviderEvents;

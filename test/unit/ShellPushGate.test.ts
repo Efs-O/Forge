@@ -346,7 +346,11 @@ describe('a Clanker chat with a configured card timeout gets the push card', () 
       );
       expect(cards()).toHaveLength(1);
       vi.advanceTimersByTime(10 * 60_000);
-      await expect(first).resolves.toEqual({ kind: 'timeout', minutes: 10 });
+      await expect(first).resolves.toEqual({
+        kind: 'timeout',
+        minutes: 10,
+        detail: metadata.detail ?? '',
+      });
       // The same turn: the unanswered card already silenced this approval, so the
       // retry gets the carried result and no second card is shown.
       const second = service.request(
@@ -357,7 +361,12 @@ describe('a Clanker chat with a configured card timeout gets the push card', () 
         undefined,
         options,
       );
-      await expect(second).resolves.toEqual({ kind: 'timeout', minutes: 10, carried: true });
+      await expect(second).resolves.toEqual({
+        kind: 'timeout',
+        minutes: 10,
+        carried: true,
+        detail: metadata.detail ?? '',
+      });
       expect(cards()).toHaveLength(1);
     } finally {
       vi.useRealTimers();

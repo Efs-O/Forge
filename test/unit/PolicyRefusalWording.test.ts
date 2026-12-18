@@ -173,11 +173,24 @@ describe('a decline by a human says no, and nothing else', () => {
     expect(neverRanResult('Clanker: on\nexit 0')).toBe(false);
   });
 
-  it('a timeout keeps its instruction and names no alternative either', () => {
+  it('a timeout keeps its instruction with optional detail and names no alternative', () => {
     const timedOut = toolApprovalResult('shell', { kind: 'timeout', minutes: 30 });
     expect(timedOut).toContain('Not run: nobody answered the approval for shell within 30 min.');
     expect(timedOut).toContain('Do not retry it this turn.');
+    expect(timedOut).toContain(
+      'Finish the remaining steps, then list this one as not done in your final reply.',
+    );
+    expect(timedOut).not.toContain('This turn stops here');
     expect(timedOut).not.toContain('use this instead');
+
+    const withDetail = toolApprovalResult('shell', {
+      kind: 'timeout',
+      minutes: 30,
+      detail: 'git status',
+    });
+    expect(withDetail).toBe(
+      'Not run: nobody answered the approval for shell (git status) within 30 min. Do not retry it this turn. Finish the remaining steps, then list this one as not done in your final reply.',
+    );
     // `Not run:` is the never-ran prefix (`toolResultView.ts`); it was never
     // part of `isFailureResult`, and this fix does not quietly change that.
     expect(neverRanResult(timedOut)).toBe(true);
@@ -192,6 +205,15 @@ describe('a decline by a human says no, and nothing else', () => {
     });
     expect(carried).toBe(
       'Not run: this write_file call needs the approval that went unanswered earlier in this turn (15 min), so no new card was shown. Do not retry it this turn. Finish the remaining steps, then list this one as not done in your final reply.',
+    );
+    const carriedWithDetail = toolApprovalResult('write_file', {
+      kind: 'timeout',
+      minutes: 15,
+      carried: true,
+      detail: 'src/app.ts',
+    });
+    expect(carriedWithDetail).toBe(
+      'Not run: this write_file (src/app.ts) call needs the approval that went unanswered earlier in this turn (15 min), so no new card was shown. Do not retry it this turn. Finish the remaining steps, then list this one as not done in your final reply.',
     );
   });
 });

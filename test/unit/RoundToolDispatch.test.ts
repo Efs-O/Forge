@@ -47,7 +47,7 @@ function harness(initial: Partial<HarnessConfig> = {}) {
   };
   const dispatcher = new RoundToolDispatch(options);
   const turn = new StreamedAssistantTurn(messages);
-  const runRound = (reasoning: string, roundIndex: number): Promise<boolean> => {
+  const runRound = (reasoning: string, roundIndex: number): Promise<void> => {
     const calls = cfg.identicalRounds
       ? [call('c1', 'read_file', '{}')]
       : [call(`c${roundIndex}`, 'read_file', JSON.stringify({ query: `q${roundIndex}` }))];
@@ -61,7 +61,7 @@ describe('RoundToolDispatch thinking-loop guard (criteria 6, 7)', () => {
   it('12 heavy rounds without edits nudge at 3, 6, 9, 12 and never stop the turn', async () => {
     const h = harness();
     for (let round = 1; round <= 12; round++) {
-      expect(await h.runRound(HEAVY_REASONING, round)).toBe(true);
+      await h.runRound(HEAVY_REASONING, round);
     }
     const nudges = h.nudges();
     expect(nudges).toHaveLength(4);
@@ -75,11 +75,9 @@ describe('RoundToolDispatch thinking-loop guard (criteria 6, 7)', () => {
     // is the third heavy round of the next streak — it must still nudge even
     // though the loop guard recovered (and replaced itself) in that round.
     const h = harness({ identicalRounds: true });
-    const results: boolean[] = [];
     for (let round = 1; round <= 8; round++) {
-      results.push(await h.runRound(HEAVY_REASONING, round));
+      await h.runRound(HEAVY_REASONING, round);
     }
-    expect(results.every((kept) => kept === true)).toBe(true);
     const nudges = h.nudges().filter((m) => m.content === thinkingNudge());
     expect(nudges).toHaveLength(2);
     const recoveries = h.nudges().filter((m) => String(m.content).includes('The turn continues'));
@@ -94,14 +92,12 @@ describe('RoundToolDispatch thinking-loop guard (criteria 6, 7)', () => {
     // reset its records. The thinking guard also nudges at rounds 6 and 9.
     const h = harness();
     for (let round = 1; round <= 3; round++) {
-      expect(await h.runRound(HEAVY_REASONING, round)).toBe(true);
+      await h.runRound(HEAVY_REASONING, round);
     }
     h.cfg.identicalRounds = true;
-    const results: boolean[] = [];
     for (let round = 4; round <= 9; round++) {
-      results.push(await h.runRound(HEAVY_REASONING, round));
+      await h.runRound(HEAVY_REASONING, round);
     }
-    expect(results.every((kept) => kept === true)).toBe(true);
     expect(h.nudges().filter((m) => m.content === thinkingNudge())).toHaveLength(3);
     expect(h.nudges().filter((m) => String(m.content).includes('The turn continues'))).toHaveLength(
       1,
@@ -120,7 +116,7 @@ describe('RoundToolDispatch thinking-loop guard (criteria 6, 7)', () => {
     expect(second.nudges()).toHaveLength(0);
     // First dispatcher's third heavy round nudges — its count survived the
     // other dispatcher running beside it.
-    expect(await first.runRound(HEAVY_REASONING, 3)).toBe(true);
+    await first.runRound(HEAVY_REASONING, 3);
     expect(first.nudges()).toHaveLength(1);
     expect(second.nudges()).toHaveLength(0);
   });

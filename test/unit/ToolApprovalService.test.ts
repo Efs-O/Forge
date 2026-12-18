@@ -522,7 +522,7 @@ describe('ToolApprovalService', () => {
 
     await vi.advanceTimersByTimeAsync(60_000);
 
-    await expect(pending).resolves.toEqual({ kind: 'timeout', minutes: 1 });
+    await expect(pending).resolves.toEqual({ kind: 'timeout', minutes: 1, detail: 'result/' });
     expect(resolved).toHaveBeenCalledWith(
       expect.objectContaining({ approved: false, reason: 'timeout', toolName: 'delete_file' }),
     );
@@ -541,12 +541,13 @@ describe('ToolApprovalService', () => {
     );
     const first = service.request('write_file', 'one', true, 'conv-1');
     await vi.advanceTimersByTimeAsync(60_000);
-    await expect(first).resolves.toEqual({ kind: 'timeout', minutes: 1 });
+    await expect(first).resolves.toEqual({ kind: 'timeout', minutes: 1, detail: 'one' });
 
     await expect(service.request('write_file', 'two', true, 'conv-1')).resolves.toEqual({
       kind: 'timeout',
       minutes: 1,
       carried: true,
+      detail: 'two',
     });
     expect(
       posted.filter(
@@ -577,8 +578,8 @@ describe('ToolApprovalService', () => {
     await expect(nextTurn).resolves.toBe('approved');
   });
 
-  /** The turn-stop verdict, whole: only a card nobody answered ends a turn. */
-  it('stops the turn only for an unanswered card, not for one that was answered', async () => {
+  /** An unanswered card records only its own carry key and chat; beginTurn clears it. */
+  it('records carry state only for an unanswered card and clears it on beginTurn', async () => {
     vi.useFakeTimers();
     const posted: HostToWebview[] = [];
     const service = new ToolApprovalService(
@@ -598,35 +599,32 @@ describe('ToolApprovalService', () => {
       return card;
     };
 
-    // A card the owner answered: the owner is present, so the turn goes on.
     const approved = service.request('write_file', 'approve me', true, 'answered-approve');
     service.resolve(activeCard('answered-approve').id, 'approve', 'webview');
     await expect(approved).resolves.toBe('approved');
-    expect(service.turnStoppedFor('answered-approve')).toBe(false);
 
-    // A card the owner declined is still an answer, and a refusal is not a stall.
     const declined = service.request('write_file', 'decline me', true, 'answered-decline');
     service.resolve(activeCard('answered-decline').id, 'decline', 'webview');
     await expect(declined).resolves.toBe('declined');
-    expect(service.turnStoppedFor('answered-decline')).toBe(false);
 
-    // Clanker answering its own gate is an answer too: nobody was left waiting.
-    service.setClankerMode('clanker-chat', true);
-    await expect(service.request('write_file', 'safe', false, 'clanker-chat')).resolves.toBe(
-      'approved',
-    );
-    expect(service.turnStoppedFor('clanker-chat')).toBe(false);
-
-    // A card nobody answered: the verdict lands, and only for that chat.
     const ignored = service.request('delete_file', 'result/', true, 'unanswered');
     await vi.advanceTimersByTimeAsync(60_000);
-    await expect(ignored).resolves.toEqual({ kind: 'timeout', minutes: 1 });
-    expect(service.turnStoppedFor('unanswered')).toBe(true);
-    expect(service.turnStoppedFor('answered-approve')).toBe(false);
+    await expect(ignored).resolves.toEqual({ kind: 'timeout', minutes: 1, detail: 'result/' });
 
-    // The next message the owner sends starts a turn that may wait again.
+    // Same key in the same turn returns carried immediately with its own detail.
+    await expect(service.request('delete_file', 'other/', true, 'unanswered')).resolves.toEqual({
+      kind: 'timeout',
+      minutes: 1,
+      carried: true,
+      detail: 'other/',
+    });
+
+    // Next turn clears it so a new card is shown.
     service.beginTurn('unanswered');
-    expect(service.turnStoppedFor('unanswered')).toBe(false);
+    const nextTurn = service.request('delete_file', 'next/', true, 'unanswered');
+    expect(service.pending()?.conversationId).toBe('unanswered');
+    service.resolve(activeCard('unanswered').id, 'approve', 'webview');
+    await expect(nextTurn).resolves.toBe('approved');
   });
 
   it('clears a conversation timeout latch when that conversation is disposed', async () => {
@@ -640,7 +638,7 @@ describe('ToolApprovalService', () => {
     service.addSink({ requested: vi.fn(), resolved: vi.fn() });
     const first = service.request('write_file', 'first', true, 'conv');
     await vi.advanceTimersByTimeAsync(60_000);
-    await expect(first).resolves.toEqual({ kind: 'timeout', minutes: 1 });
+    await expect(first).resolves.toEqual({ kind: 'timeout', minutes: 1, detail: 'first' });
 
     service.clearConversationState('conv');
     const next = service.request('write_file', 'after close', true, 'conv');
@@ -694,14 +692,14 @@ describe('ToolApprovalService', () => {
 
     // Only now does the second card's own clock apply.
     await vi.advanceTimersByTimeAsync(60_000);
-    await expect(queued).resolves.toEqual({ kind: 'timeout', minutes: 1 });
+    await expect(queued).resolves.toEqual({ kind: 'timeout', minutes: 1, detail: 'queued' });
     expect(notices).toContainEqual({
       type: 'notice',
       severity: 'warning',
       conversationId: 'second',
       message:
-        'Forge: owner approval for write_file timed out after 1 min. That call was not run, and ' +
-        'this turn stops here: nobody answered the card. Send a new message to continue.',
+        'Forge: owner approval for write_file timed out after 1 min. That call was not run; ' +
+        'the turn continues without it.',
     });
   });
 
@@ -716,13 +714,14 @@ describe('ToolApprovalService', () => {
     );
     const ignored = service.request('schedule_wake', 'wake', true, 'conv');
     await vi.advanceTimersByTimeAsync(60_000);
-    await expect(ignored).resolves.toEqual({ kind: 'timeout', minutes: 1 });
+    await expect(ignored).resolves.toEqual({ kind: 'timeout', minutes: 1, detail: 'wake' });
 
     // The same approval again: no second card, the turn already lost that one.
     await expect(service.request('schedule_wake', 'wake again', true, 'conv')).resolves.toEqual({
       kind: 'timeout',
       minutes: 1,
       carried: true,
+      detail: 'wake again',
     });
 
     // A DIFFERENT approval is a question nobody has been given a chance to answer.
@@ -788,7 +787,7 @@ describe('ToolApprovalService', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(service.pending()?.detail).toBe('second');
     await vi.advanceTimersByTimeAsync(60_000);
-    await expect(second).resolves.toEqual({ kind: 'timeout', minutes: 2 });
+    await expect(second).resolves.toEqual({ kind: 'timeout', minutes: 2, detail: 'second' });
   });
 
   it('clears timers on answer, cancel, abort, cancelAll, and dispose', async () => {

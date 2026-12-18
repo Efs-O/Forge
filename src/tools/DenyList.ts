@@ -61,8 +61,8 @@ export interface ShellTokenRule {
    *  because a push's answer is a person's click and the owner can give it. This
    *  flag is for the stops whose alternative is an action the chat itself takes
    *  next (`git stash` taking the tree off disk: commit your own files instead), so
-   *  a card here would only stall the lane's turn — and a card that times out ends
-   *  it. Set it only beside `clankerRefuse`; an attended chat with Clanker off still
+   *  a card here would only stall the lane's turn for the full timeout. Set it only
+   *  beside `clankerRefuse`; an attended chat with Clanker off still
    *  gets the ordinary deny-list card either way.
    */
   clankerRefuseAlways?: boolean;

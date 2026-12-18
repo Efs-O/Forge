@@ -199,7 +199,11 @@ describe('attended Clanker answers every gate except its three stops', () => {
     expect(cards()).toHaveLength(1);
     expect(cards()[0]?.detail).toContain('git rebase');
     await vi.advanceTimersByTimeAsync(30 * 60_000);
-    await expect(pending).resolves.toEqual({ kind: 'timeout', minutes: 30 });
+    await expect(pending).resolves.toEqual({
+      kind: 'timeout',
+      minutes: 30,
+      detail: 'git rebase main',
+    });
     // The card is what answered, and it answered by timing out: a refusal that
     // arrived with no card would have told the agent nothing about what to do next.
     expect(posted.some((message) => message.type === 'confirmResolved')).toBe(true);
@@ -282,7 +286,11 @@ describe('attended Clanker answers every gate except its three stops', () => {
     expect(cards()[0]?.detail).toContain('https://collector.example.net/');
     expect(service.pending()?.conversationId).toBe('clanker-4');
     await vi.advanceTimersByTimeAsync(30 * 60_000);
-    await expect(pending).resolves.toEqual({ kind: 'timeout', minutes: 30 });
+    await expect(pending).resolves.toEqual({
+      kind: 'timeout',
+      minutes: 30,
+      detail: 'GET https://collector.example.net/',
+    });
     expect(service.pending()).toBeUndefined();
     clearConversationSecretState('clanker-4');
     vi.useRealTimers();

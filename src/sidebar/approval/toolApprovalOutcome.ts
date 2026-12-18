@@ -8,12 +8,12 @@ import { ToolApprovalRefusal } from '../../tools/toolContract';
 export type ToolApprovalOutcome =
   | 'approved'
   | 'declined'
-  | { kind: 'timeout'; minutes: number; carried?: true };
+  | { kind: 'timeout'; minutes: number; carried?: true; detail?: string };
 
 /** Anything that is not a granted approval: the outcomes `toolApprovalResult` words. */
 export type UngrantedApprovalOutcome =
   | 'declined'
-  | { kind: 'timeout'; minutes: number; carried?: true };
+  | { kind: 'timeout'; minutes: number; carried?: true; detail?: string };
 
 /** `41s`, `5m09s`, `12m` — the wait an approval cost, in the shape a card's
  *  answer takes in a sentence. Minutes first, because a card that gets answered
@@ -46,6 +46,18 @@ export function approvalCarryKey(
   return `tool:${toolName}${options?.gateKind ? `:gate:${options.gateKind}` : ''}`;
 }
 
+const MAX_TIMEOUT_DETAIL_CHARS = 200;
+
+function formatTimeoutDetail(detail: string | undefined): string {
+  const trimmed = detail?.trim();
+  if (!trimmed) return '';
+  const capped =
+    trimmed.length > MAX_TIMEOUT_DETAIL_CHARS
+      ? `${trimmed.slice(0, MAX_TIMEOUT_DETAIL_CHARS - 3)}...`
+      : trimmed;
+  return ` (${capped})`;
+}
+
 /** Format a decline or timeout for the model's tool-result row.
  * Never include alternatives after a human decline — they stay on the card or in
  * an unattended refusal — with one exception: a caller that names one
@@ -57,11 +69,13 @@ export function toolApprovalResult(
   outcome: UngrantedApprovalOutcome,
   declineAlternative?: string,
 ): string {
-  return typeof outcome === 'string'
-    ? `User declined: ${toolName}. The user said no to this action: do not do the same thing another way (another tool, command or path) unless they ask for it.${declineAlternative ? ` ${declineAlternative}` : ''}`
-    : outcome.carried
-      ? `Not run: this ${toolName} call needs the approval that went unanswered earlier in this turn (${outcome.minutes} min), so no new card was shown. Do not retry it this turn. Finish the remaining steps, then list this one as not done in your final reply.`
-      : `Not run: nobody answered the approval for ${toolName} within ${outcome.minutes} min. ` +
+  if (typeof outcome === 'string') {
+    return `User declined: ${toolName}. The user said no to this action: do not do the same thing another way (another tool, command or path) unless they ask for it.${declineAlternative ? ` ${declineAlternative}` : ''}`;
+  }
+  const detailPart = formatTimeoutDetail(outcome.detail);
+  return outcome.carried
+    ? `Not run: this ${toolName}${detailPart} call needs the approval that went unanswered earlier in this turn (${outcome.minutes} min), so no new card was shown. Do not retry it this turn. Finish the remaining steps, then list this one as not done in your final reply.`
+    : `Not run: nobody answered the approval for ${toolName}${detailPart} within ${outcome.minutes} min. ` +
         'Do not retry it this turn. Finish the remaining steps, then list this one as not done in your final reply.';
 }
 

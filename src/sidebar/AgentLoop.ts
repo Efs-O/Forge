@@ -261,7 +261,6 @@ export class AgentLoop {
       toolRegistry: options.toolRegistry,
       toolDispatch: this.toolDispatch,
       failureTracker: options.failureTracker,
-      approvals: this.approvals,
       checkpoints: options.checkpoints,
       lifecycle: this.lifecycle,
       events: options.events,

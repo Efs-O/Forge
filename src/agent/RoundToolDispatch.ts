@@ -26,15 +26,13 @@ export class RoundToolDispatch {
 
   constructor(private readonly options: ToolCallingLoopOptions) {}
 
-  /** Fold results into the transcript; return false when another model round must not start.
-   * If owner approval went unanswered, retain later tells for the next turn rather than draining them.
-   */
+  /** Fold this round's tool calls and results into the transcript. */
   async run(
     streamedAssistant: StreamedAssistantTurn,
     calls: ToolCall[],
     assistantContent: string,
     assistantReasoning: string,
-  ): Promise<boolean> {
+  ): Promise<void> {
     // Carry this round's reasoning on the tool-call turn. rawReasoning resets
     // every round, so dropping it here discarded the model's thinking for every
     // round that ended in a tool call — only the final round's survived, and
@@ -90,8 +88,7 @@ export class RoundToolDispatch {
     // internal user message on the same channel as the loop guard's recovery
     // nudge, so it reaches the model and the session log, not a person.
     this.nudgeThinking(assistantReasoning, mutatingSucceeded);
-    if (this.options.shouldEndTurn?.()) return false;
-    if (recoverLoop) return true;
+    if (recoverLoop) return;
     const drained = await this.options.drainTells?.();
     if (drained && drained.messages.length > 0) {
       this.options.messages.push(...drained.messages);
@@ -104,7 +101,6 @@ export class RoundToolDispatch {
     // injected turn is durable; if that persist threw we never reach here and
     // the record stays `running` for the store's restart recovery.
     await drained?.settle?.();
-    return true;
   }
 
   /** Dispatch the round's calls and report whether a mutating tool succeeded.

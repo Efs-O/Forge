@@ -21,7 +21,6 @@ import type { ToolRegistry } from '../../tools/ToolRegistry';
 import type { MidTurnDrainResult } from '../../agent/MidTurnInbox';
 import type { CheckinDue, CheckinStage } from '../../agent/elapsedTimeNote';
 import type { ToolDispatch } from '../toolDispatch/ToolDispatch';
-import type { ToolApprovalService } from '../approval/ToolApprovalService';
 import type { ToolFailureTracker } from '../../tools/StripTools';
 import type { TurnLifecycle } from './TurnLifecycle';
 import { createOutputBudgetTracker } from '../../util/contextBudget';
@@ -84,10 +83,6 @@ export interface ModelTurnContext {
   onTextToolCalls?: (convId: string, names: readonly string[], unlisted: readonly string[]) => void;
   onRequestStats?: (conversationId: string, capture: RequestCapture) => void;
   onTranscriptChanged?: (conv: ConversationRuntime) => void;
-  /** The approval queue, read for its per-chat turn verdict: once an owner card in
-   *  this conversation times out unanswered, the loop ends the turn instead of
-   *  starting another round. Absent: an approval never stops a turn. */
-  approvals?: Pick<ToolApprovalService, 'turnStoppedFor'>;
   emitAgentProgress: (event: AgentProgressEvent) => void;
   streamMeter?: LiveStreamMeter;
   /** Remote chats bound to a conversation. Absent when no transport is live. */
@@ -191,10 +186,6 @@ export async function runModelTurn(
     turnEvidence,
   });
   const compactor = ctx.compactMidTurn;
-  // Bound once, like `compactor` above: an optional collaborator read off `ctx`
-  // inside a callback cannot be narrowed by the ternary that guards it, so the
-  // binding is what keeps the call below free of an assertion.
-  const approvals = ctx.approvals;
   const drainTells = ctx.drainTells;
   const outputBudget = createOutputBudgetTracker(
     conv,
@@ -238,10 +229,6 @@ export async function runModelTurn(
         // folder on the disk that happens to be called `src`.
         ...(turnRoot ? { workspaceRoot: turnRoot } : {}),
       },
-      // An owner approval card that timed out unanswered ends this turn: the
-      // verdict is the queue's, read per round, and `beginTurn` cleared it when
-      // this turn's message arrived, so a fresh message can wait for a card again.
-      ...(approvals ? { shouldEndTurn: (): boolean => approvals.turnStoppedFor(conv.id) } : {}),
       isMutatingTool: (name) => isMutatingTool(ctx.toolRegistry.get(name)),
       onMessagesChanged: () => ctx.onTranscriptChanged?.(conv),
       ...(drainTells ? { drainTells: () => drainTells(conv.id) } : {}),

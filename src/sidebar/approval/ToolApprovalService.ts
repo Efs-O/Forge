@@ -156,11 +156,6 @@ export class ToolApprovalService {
     this.clankerFlags.delete(conversationId);
   }
 
-  /** The queue's turn verdict for this chat; see `ApprovalTimeoutState.turnStoppedFor`. */
-  turnStoppedFor(conversationId: string): boolean {
-    return this.timeouts.turnStoppedFor(conversationId);
-  }
-
   setClankerMode(conversationId: string, enabled: boolean): void {
     const current = this.getClankerMode(conversationId);
     if (current === enabled) return;
@@ -200,7 +195,7 @@ export class ToolApprovalService {
     // call that needs a DIFFERENT approval still gets its own card.
     const carryKey = approvalCarryKey(toolName, options);
     if (conversationId) {
-      const timedOut = this.timeouts.timedOutResult(conversationId, carryKey);
+      const timedOut = this.timeouts.timedOutResult(conversationId, carryKey, detail);
       if (timedOut) return Promise.resolve(timedOut);
     }
     const autoAnswer = answerBeforeCard(toolName, detail, dangerous, conversationId, options, {
@@ -391,11 +386,13 @@ export class ToolApprovalService {
       severity: 'warning',
       message:
         `Forge: owner approval for ${item.toolName} timed out after ${minutes} min. That call was ` +
-        'not run, and this turn stops here: nobody answered the card. Send a new message to continue.',
+        'not run; the turn continues without it.',
       ...(conversationId ? { conversationId } : {}),
     });
-    if (conversationId) this.timeouts.record(conversationId, item.carryKey, minutes);
-    this.finish(item, { kind: 'timeout', minutes }, 'timeout');
+    if (conversationId) {
+      this.timeouts.record(conversationId, item.carryKey, minutes);
+    }
+    this.finish(item, { kind: 'timeout', minutes, detail: item.detail }, 'timeout');
     if (conversationId) {
       // Only the cards asking for THAT approval die with it. A card asking for
       // something else is still a question nobody has been given a chance to
@@ -407,7 +404,7 @@ export class ToolApprovalService {
           !this.removePending(queued)
         )
           continue;
-        this.finish(queued, { kind: 'timeout', minutes }, 'timeout');
+        this.finish(queued, { kind: 'timeout', minutes, detail: queued.detail }, 'timeout');
       }
     }
     this.pump();

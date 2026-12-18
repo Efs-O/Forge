@@ -46,13 +46,6 @@ export {
   ROUND_CAP_INCOMPLETE_PREFIX,
 } from './truncationRecovery';
 
-/** What the transcript says when a turn stops because nobody answered an approval
- *  card. The chat already got the card's own timeout notice; this row is the durable
- *  half, so the next request can tell a stopped turn from a finished one. */
-export const APPROVAL_TIMEOUT_STOP_NOTICE =
-  'Forge: stopped — nobody answered the approval card, so this turn ends here. ' +
-  'Send a new message to continue.';
-
 type StreamedRoundResult = {
   finishReason: string | null;
   toolCalls: ToolCall[] | null;
@@ -318,33 +311,6 @@ function parseRoundOutput(
   };
 }
 
-function buildApprovalTimeoutResult(
-  options: ToolCallingLoopOptions,
-  round: number,
-): ToolCallingLoopResult {
-  // An owner approval card nobody answered: the calls that had already
-  // started finished, and the turn stops here rather than asking the model to
-  // plan around a call that will never run. `hitRoundCap` stays false — this
-  // stop is not a budget, and marking the turn incomplete would have the
-  // post-turn resume start the very round the unanswered card just refused.
-  const createdAt = Date.now();
-  options.messages.push({
-    role: 'assistant',
-    content: APPROVAL_TIMEOUT_STOP_NOTICE,
-    createdAt,
-  });
-  options.onMessagesChanged?.();
-  options.onToken?.(`\n\n_${APPROVAL_TIMEOUT_STOP_NOTICE}_`, createdAt);
-  options.onDone?.('approval_timeout');
-  return {
-    finishReason: 'approval_timeout',
-    finalText: APPROVAL_TIMEOUT_STOP_NOTICE,
-    rounds: round + 1,
-    repeatedCall: false,
-    hitRoundCap: false,
-  };
-}
-
 function handleEmptyOrReasoningStop(params: {
   options: ToolCallingLoopOptions;
   state: RoundStreamState;
@@ -499,14 +465,13 @@ export async function runToolCallingLoop(
     if (parsed.calls?.length) {
       // The retry produced real work, so the next round may think again.
       reasoningStopRetries = 0;
-      const continued = await toolRound.run(
+      await toolRound.run(
         state.streamedAssistant,
         parsed.calls,
         parsed.assistantContent,
         parsed.assistantReasoning,
       );
-      if (continued) continue;
-      return buildApprovalTimeoutResult(options, round);
+      continue;
     }
 
     const emptyStop = handleEmptyOrReasoningStop({
