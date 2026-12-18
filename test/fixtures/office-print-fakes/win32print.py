@@ -24,6 +24,11 @@ def _record(entry):
             fh.write(json.dumps(entry) + "\n")
 
 
+# The Windows default this process holds. `SetDefaultPrinter` moves it, so the
+# `follows-system-default` Word mode can read back what the script set.
+_CURRENT_DEFAULT = "Canon MB2700 series Printer"
+
+
 def EnumPrinters(flags, server, level):
     _record({"call": "EnumPrinters"})
     return [dict(info) for info in PRINTERS]
@@ -31,16 +36,27 @@ def EnumPrinters(flags, server, level):
 
 def GetDefaultPrinter():
     _record({"call": "GetDefaultPrinter"})
-    return "Canon MB2700 series Printer"
+    return _CURRENT_DEFAULT
 
 
 def SetDefaultPrinter(name):
+    global _CURRENT_DEFAULT
     _record({"call": "SetDefaultPrinter", "name": name})
     if os.environ.get("FORGE_FAKE_SET_DEFAULT_FAILS"):
         # The real call raises when the named printer has gone away or access is
         # denied. The script must not lose the print result over it, and the
         # outcome line must still name the printer that may be wrong.
         raise RuntimeError("SetDefaultPrinter failed: the printer is unavailable")
+    _CURRENT_DEFAULT = name
+    return name
+
+
+def device_of(name):
+    """The "Name on Port:" string for an installed printer, or the name itself."""
+    wanted = (name or "").lower()
+    for info in PRINTERS:
+        if info["pPrinterName"].lower() == wanted:
+            return "%s on %s" % (info["pPrinterName"], info["pPortName"])
     return name
 
 

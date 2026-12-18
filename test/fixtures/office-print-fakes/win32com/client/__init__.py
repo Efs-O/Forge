@@ -5,9 +5,11 @@ objects: property sets stick, `Documents.Open` returns a document, and `PrintOut
 behaves per FORGE_FAKE_PRINT_MODE — `ok` writes the output file the way a
 print-to-file driver does, `hang` never returns (the timeout path), `nofile`
 returns without writing anything, `printer-ignored` keeps Word's own printer
-after the ActivePrinter assignment, `open-fails` raises out of `Documents.Open`
-the way a locked file does. Every interesting call lands as one JSON
-line in FORGE_FAKE_RECORD so a test can assert the flags reached PrintOut.
+after the ActivePrinter assignment, `follows-system-default` keeps Word's own
+printer after the assignment but reads the Windows default back (the run-4
+failure the script now moves the default for), `open-fails` raises out of
+`Documents.Open` the way a locked file does. Every interesting call lands as one
+JSON line in FORGE_FAKE_RECORD so a test can assert the flags reached PrintOut.
 """
 
 import json
@@ -32,7 +34,9 @@ def _print_out(record_name, kwargs):
     if mode == "hang":
         time.sleep(300)
         return
-    if mode == "ok":
+    # Every mode that returns writes the target, `nofile` is the one that does
+    # not: a print-to-file driver writes the file unless the test says it did not.
+    if mode != "nofile":
         target = kwargs.get("OutputFileName") or kwargs.get("PrToFileName")
         if target:
             with open(target, "wb") as fh:
@@ -74,15 +78,25 @@ class FakeWordApp:
 
     @property
     def ActivePrinter(self):
+        # `follows-system-default` is the mode the run-4 failure showed (L2-d,
+        # 2026-12-18): the ActivePrinter assignment does not stick and Word
+        # reads the Windows default back. The script moves that default to the
+        # requested printer before the assignment, so the read-back lands on it.
+        if _mode() == "follows-system-default":
+            import win32print
+
+            return win32print.device_of(win32print.GetDefaultPrinter())
         return self._active_printer
 
     @ActivePrinter.setter
     def ActivePrinter(self, value):
         _record({"call": "Word.ActivePrinter", "value": value})
-        # `printer-ignored` mode answers the way Word 2007 on this machine's
-        # probes did: the assignment does not stick, so the read-back keeps
-        # the Canon device and the script must refuse before printing.
-        if _mode() != "printer-ignored":
+        # `printer-ignored` answers the way Word 2007 on this machine's probes
+        # did: the assignment does not stick, so the read-back keeps the Canon
+        # device and the script must refuse before printing.
+        # `follows-system-default` does not stick either; its read-back comes
+        # from the Windows default instead (see the getter above).
+        if _mode() not in ("printer-ignored", "follows-system-default"):
             self._active_printer = value
 
     def Quit(self):

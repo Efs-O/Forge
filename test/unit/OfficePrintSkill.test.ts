@@ -121,15 +121,24 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       expect(printerSet?.value).toBe('Microsoft Print to PDF on PORTPROMPT:');
       const printOut = calls.find((c) => c.call === 'Word.PrintOut');
       expect(String(printOut?.OutputFileName ?? '').endsWith('out.pdf')).toBe(true);
+      // Word's Document.PrintOut documents both OutputFileName and PrintToFile
+      // (Microsoft Learn): OutputFileName applies when PrintToFile is True.
       expect(printOut?.PrintToFile).toBe(true);
       // The document and the application are closed even on the success path.
       const close = calls.find((c) => c.call === 'Word.Close');
       expect(close?.SaveChanges).toBe(0);
       expect(calls.some((c) => c.call === 'Word.Quit')).toBe(true);
-      // Pointing Word at the device changed the Windows default too; the saved
-      // default is put back before the run ends.
-      const restore = calls.find((c) => c.call === 'SetDefaultPrinter');
-      expect(restore?.name).toBe('Canon MB2700 series Printer');
+      // L2-d: Word reads the Windows default back when Windows manages it, so
+      // the script moves the Windows default to the requested printer BEFORE
+      // the ActivePrinter assignment; the saved default goes back at the end
+      // (BL-100). Both moves are recorded, in that order.
+      const defaults = calls.filter((c) => c.call === 'SetDefaultPrinter');
+      expect(defaults[0]?.name).toBe('Microsoft Print to PDF');
+      expect(defaults.at(-1)?.name).toBe('Canon MB2700 series Printer');
+      const moveIndex = calls.findIndex(
+        (c) => c.call === 'SetDefaultPrinter' && c.name === 'Microsoft Print to PDF',
+      );
+      expect(moveIndex).toBeLessThan(calls.findIndex((c) => c.call === 'Word.ActivePrinter'));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -305,12 +314,50 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       // Refused BEFORE printing: the document was never opened and nothing written.
       expect(records(recordFile).some((c) => c.call === 'Word.Open')).toBe(false);
       expect(existsSync(outPdf)).toBe(false);
-      // BL-100: the ActivePrinter assignment had already moved the Windows
-      // default, so the refusal puts it back — nothing else in the script does.
-      expect(records(recordFile).find((c) => c.call === 'SetDefaultPrinter')?.name).toBe(
-        'Canon MB2700 series Printer',
-      );
+      // BL-100 + L2-d: the script moved the Windows default to the requested
+      // printer before the assignment; in this mode Word still keeps its own
+      // printer, so the refusal fires and the saved default goes back.
+      const defaults = records(recordFile).filter((c) => c.call === 'SetDefaultPrinter');
+      expect(defaults[0]?.name).toBe('Microsoft Print to PDF');
+      expect(defaults.at(-1)?.name).toBe('Canon MB2700 series Printer');
       // Restored, so the refusal line does not warn about a wrong default.
+      expect(result.stdout).not.toContain('may have been left on');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('moves the Windows default when Word reads it back instead of honouring the assignment (L2-d)', () => {
+    // The run-4 failure: the ActivePrinter assignment did not stick and Word
+    // reported the Windows default back. The script now moves the Windows
+    // default to the requested printer before the assignment, so this mode —
+    // the assignment ignored, the read-back taken from the system default —
+    // lands on the requested printer and prints.
+    const dir = mkdtempSync(join(tmpdir(), 'forge-office-print-'));
+    try {
+      const docx = join(dir, 'managed.docx');
+      writeFileSync(docx, 'x', 'utf8');
+      const outPdf = join(dir, 'out.pdf');
+      const { result, recordFile } = runPrint(
+        ['print', docx, '--printer', 'Microsoft Print to PDF', '--output', outPdf],
+        'follows-system-default',
+        dir,
+      );
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+      expect(result.stdout).toContain('PRINTED:');
+      expect(existsSync(outPdf)).toBe(true);
+      const calls = records(recordFile);
+      const move = calls.findIndex(
+        (c) => c.call === 'SetDefaultPrinter' && c.name === 'Microsoft Print to PDF',
+      );
+      const assign = calls.findIndex((c) => c.call === 'Word.ActivePrinter');
+      expect(move).toBeGreaterThanOrEqual(0);
+      expect(move).toBeLessThan(assign);
+      // The saved Windows default went back before Quit (BL-100), so the line
+      // carries no stale warning.
+      const restore = [...calls].reverse().find((c) => c.call === 'SetDefaultPrinter');
+      expect(restore?.name).toBe('Canon MB2700 series Printer');
+      expect(calls.at(-1)?.call).toBe('Word.Quit');
       expect(result.stdout).not.toContain('may have been left on');
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -330,9 +377,11 @@ describe.skipIf(!python)('the office-files print mode (F-21)', () => {
       expect(result.status).toBe(1);
       expect(result.stdout).toContain('FAILED');
       expect(result.stdout).toContain('file is in use');
-      expect(records(recordFile).find((c) => c.call === 'SetDefaultPrinter')?.name).toBe(
-        'Canon MB2700 series Printer',
-      );
+      // L2-d: the move to the requested printer happened before the assignment,
+      // and the refusal path still puts the saved default back (BL-100).
+      const defaults = records(recordFile).filter((c) => c.call === 'SetDefaultPrinter');
+      expect(defaults[0]?.name).toBe('Microsoft Print to PDF');
+      expect(defaults.at(-1)?.name).toBe('Canon MB2700 series Printer');
       // The restore ran, so the FAILED line carries no stale warning.
       expect(result.stdout).not.toContain('may have been left on');
     } finally {

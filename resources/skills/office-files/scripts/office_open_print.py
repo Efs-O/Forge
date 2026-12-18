@@ -11,14 +11,17 @@ print   : print it and answer with one outcome line. Without flags: the shell
           printer and a print-to-file output file; waits --timeout seconds
           (default 60), never forever.
 
-Pointing Word's ActivePrinter at another printer changes the Windows default
-printer too, so the saved default is put back after PrintOut returns; a
-timed-out print may leave it changed, and the outcome line then names the
-saved value. `print` without flags still lands in the printer driver's own
-preview if that driver has one: screenshot the screen afterwards, and check
-the queue with print_status.ps1. Excel prints the first worksheet. Greek and
-spaced paths go through Python because `cmd //c start` and `explorer.exe`
-mangle them from Git Bash.
+Print mode with --printer: Word on a machine where Windows manages the default
+printer does not honour the ActivePrinter assignment — it reads the Windows
+default back (run-4 L2-d, 2026-12-18) — so the script moves the Windows
+default to the requested printer before Word starts, keeps the read-back
+guard, and puts the saved default back after PrintOut returns; a timed-out
+print may leave it changed, and the outcome line then names the saved value.
+`print` without flags still lands in the printer driver's own preview if that
+driver has one: screenshot the screen afterwards, and check the queue with
+print_status.ps1. Excel prints the first worksheet. Greek and spaced paths go
+through Python because `cmd //c start` and `explorer.exe` mangle them from Git
+Bash.
 """
 
 import glob
@@ -179,21 +182,42 @@ def leftover_default_printer_suffix(device):
     return " (%s)" % default_printer_note(device, saved) if saved else ""
 
 
+def bare_printer_name(device):
+    """The printer-name part of a "Name on Port:" string, cased as installed.
+
+    `SetDefaultPrinter` wants the bare name; `device` carries the port too.
+    The split mirrors `printer_name_of`, which the read-back guard uses.
+    """
+    return (device or "").split(" on ")[0].strip()
+
+
 def print_word(path, device, output, deadline):
     import win32com.client
     import win32print
 
-    word = win32com.client.DispatchEx("Word.Application")
-    word.Visible = False
-    word.DisplayAlerts = 0
-    note_process_pid(word)
+    word = None
     saved_default = None
     try:
         if device:
-            # Pointing Word's ActivePrinter at a device changes the Windows
-            # default printer too, so save it and put it back below.
+            # Word on a machine where Windows manages the default printer does
+            # not honour the ActivePrinter assignment: it reads the Windows
+            # default back (run-4 L2-d, 2026-12-18). So move the Windows
+            # default to the requested printer BEFORE the assignment and
+            # before Word starts; the read-back below then sees the requested
+            # device either way, and the saved default goes back on every
+            # path (BL-100). A failed move is not the run's error: Word may
+            # still honour the assignment, and the read-back is the judge.
             saved_default = win32print.GetDefaultPrinter()
             TIMEOUT_BOX["saved_default"] = saved_default
+            try:
+                win32print.SetDefaultPrinter(bare_printer_name(device))
+            except Exception:
+                pass
+        word = win32com.client.DispatchEx("Word.Application")
+        word.Visible = False
+        word.DisplayAlerts = 0
+        note_process_pid(word)
+        if device:
             word.ActivePrinter = device
             # Word may ignore the assignment and keep its own printer; the job
             # would then go to a device the caller did not name. Read it back
@@ -208,6 +232,9 @@ def print_word(path, device, output, deadline):
         doc = word.Documents.Open(path, ReadOnly=True, AddToRecentFiles=False)
         try:
             if output:
+                # Microsoft Learn documents both OutputFileName and PrintToFile
+                # on Word's Document.PrintOut, with OutputFileName applying when
+                # PrintToFile is True; pass both.
                 doc.PrintOut(OutputFileName=output, PrintToFile=True)
             else:
                 doc.PrintOut()
@@ -217,13 +244,14 @@ def print_word(path, device, output, deadline):
         # Restore BEFORE Quit: Quit is the COM call that can hang, the restore
         # is one win32print call. Every path reaches this now — the read-back
         # refusal, a failed Open and a failed PrintOut all used to leave the
-        # Windows default on the asked-for device (BL-100). The timeout is the
-        # one path that cannot: the caller ends the process with os._exit while
-        # this thread sits in a COM call, so TIMEOUT_BOX stays filled and that
-        # line warns the user instead.
+        # Windows default on the asked-for device (BL-100), and the move above
+        # is restored here too. The timeout is the one path that cannot: the
+        # caller ends the process with os._exit while this thread sits in a COM
+        # call, so TIMEOUT_BOX stays filled and that line warns the user instead.
         if saved_default is not None:
             restore_default_printer(saved_default)
-        word.Quit()
+        if word is not None:
+            word.Quit()
     return wait_for_file(output, deadline)
 
 
