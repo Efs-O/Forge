@@ -24,7 +24,7 @@ const TAIL_BYTES = 256 * 1024;
 
 /** Claude Code's project directory slug for a working directory. */
 export function claudeProjectSlug(cwd: string): string {
-  return cwd.replace(/[^A-Za-z0-9]/g, '-');
+  return path.resolve(cwd).replace(/[^A-Za-z0-9]/g, '-');
 }
 
 function claudeProjectsDir(home: string = os.homedir()): string {
@@ -135,8 +135,9 @@ export async function readClaudeTranscriptMeta(
       head.aiTitle ??
       head.firstUserLine ??
       sessionId;
+    const resolvedCwd = head.cwd ?? tail.cwd;
     return {
-      ...(head.cwd ? { cwd: head.cwd } : {}),
+      ...(resolvedCwd ? { cwd: resolvedCwd } : {}),
       title,
     };
   } finally {

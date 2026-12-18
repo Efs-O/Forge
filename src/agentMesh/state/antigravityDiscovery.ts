@@ -48,6 +48,7 @@ export class AntigravityDiscovery {
   private input: readline.Interface | undefined;
   private readonly pending = new JsonRpcPending();
   private protocolError: string | undefined;
+  private disposePromise: Promise<void> | undefined;
 
   constructor(private readonly options: AntigravityDiscoveryOptions) {}
 
@@ -156,6 +157,13 @@ export class AntigravityDiscovery {
   }
 
   async dispose(): Promise<void> {
+    if (!this.disposePromise) {
+      this.disposePromise = this.performDispose();
+    }
+    return this.disposePromise;
+  }
+
+  private async performDispose(): Promise<void> {
     const child = this.child;
     this.child = undefined;
     this.input?.close();

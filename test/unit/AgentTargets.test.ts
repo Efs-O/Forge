@@ -224,6 +224,15 @@ describe('CLI target discovery and capabilities', () => {
         thisChat: true,
       },
       {
+        agent: 'antigravity',
+        kind: 'existing_session',
+        cwd,
+        sessionId: 'agy-1',
+        title: 'Agy Task',
+        state: 'resumable',
+        thisChat: false,
+      },
+      {
         agent: 'claude',
         kind: 'existing_session',
         cwd,
@@ -248,15 +257,6 @@ describe('CLI target discovery and capabilities', () => {
         sessionId: 'sdk',
         title: 'SDK',
         state: 'idle',
-        thisChat: false,
-      },
-      {
-        agent: 'antigravity',
-        kind: 'existing_session',
-        cwd,
-        sessionId: 'agy-1',
-        title: 'Agy Task',
-        state: 'resumable',
         thisChat: false,
       },
       {
@@ -324,6 +324,52 @@ describe('CLI target discovery and capabilities', () => {
       title: 'Title for claude-29',
     });
     expect(result.moreSessions).toEqual({ claude: 9 });
+  });
+
+  it('ignores empty or whitespace cwd entries in Claude registry and Codex threads', async () => {
+    mocks.claude.mockReturnValueOnce([
+      { sessionId: 'empty-claude', name: 'Empty', cwd: '', sdk: false, status: 'idle' },
+      { sessionId: 'ws-claude', name: 'Whitespace', cwd: '   ', sdk: false, status: 'idle' },
+    ]);
+    mocks.discover.mockResolvedValueOnce({
+      models: [],
+      threads: [{ id: 'empty-codex', cwd: '', name: 'Empty Codex' }],
+    });
+    const result = await discoverAgentTargets(config, cwd, undefined, 'existing_session');
+    expect(result.targets).toEqual([]);
+  });
+
+  it('drops Claude transcript slug collisions whose meta.cwd belongs to another folder and backfills up to 20', async () => {
+    const transcripts = Array.from({ length: 22 }, (_, i) => ({
+      sessionId: `claude-${i}`,
+      updatedAtMs: 1_700_000_000_000 + i * 1000,
+      filePath: `/tmp/claude-${i}.jsonl`,
+    }));
+    mocks.claudeTranscripts.mockResolvedValueOnce(transcripts);
+    mocks.claudeMeta.mockImplementation(async (_p: string, id: string) => ({
+      cwd: id === 'claude-21' || id === 'claude-20' ? 'D:\\OtherFolder' : cwd,
+      title: `Title ${id}`,
+    }));
+    const result = await discoverAgentTargets(config, cwd, undefined, 'existing_session', 'claude');
+    expect(result.targets).toHaveLength(20);
+    expect(
+      result.targets.some((t) => t.sessionId === 'claude-21' || t.sessionId === 'claude-20'),
+    ).toBe(false);
+    expect(result.targets[0]).toMatchObject({ sessionId: 'claude-19', title: 'Title claude-19' });
+    expect(result.moreSessions).toEqual({ claude: 0 });
+  });
+
+  it('surfaces AntigravityDiscovery rejection under errors[] prefixed with Antigravity discovery failed:', async () => {
+    mocks.agy.mockRejectedValueOnce(new Error('acp timed out'));
+    const result = await discoverAgentTargets(
+      config,
+      cwd,
+      undefined,
+      'existing_session',
+      'antigravity',
+    );
+    expect(result.targets).toEqual([]);
+    expect(result.errors).toEqual(['Antigravity discovery failed: acp timed out']);
   });
 
   it('supports uncapped findInStore across claude, codex, antigravity, and copilot', async () => {
@@ -753,5 +799,37 @@ describe('list_agent_targets listing', () => {
       },
     });
     expect(parsed.usage).toContain('session_id');
+  });
+
+  it('serializes existing_session fields (session_id, this_chat, folder_unknown) and non-zero more_sessions without camelCase leaks', async () => {
+    const agySessions = Array.from({ length: 22 }, (_, i) => ({
+      sessionId: `agy-${i}`,
+      ...(i === 21 ? {} : { cwd }),
+      title: `Agy ${i}`,
+      updatedAt: new Date(1_700_000_000_000 + i * 1000).toISOString(),
+    }));
+    mocks.agy.mockResolvedValueOnce(agySessions);
+    const tool = makeListAgentTargetsTool(
+      () => config,
+      () => cwd,
+    );
+    const parsed = JSON.parse(
+      (await tool.handler({ kind: 'existing_session' }, {
+        conversation: { id: 'list-existing-chat' },
+      } as ToolHandlerContext)) as string,
+    );
+    expect(parsed.more_sessions).toEqual({ claude: 0, codex: 0, antigravity: 2 });
+    const first = parsed.cli_agents.targets[0];
+    expect(first).toMatchObject({
+      agent: 'antigravity',
+      kind: 'existing_session',
+      session_id: 'agy-21',
+      this_chat: false,
+      folder_unknown: true,
+      state: 'resumable',
+    });
+    expect(first.sessionId).toBeUndefined();
+    expect(first.thisChat).toBeUndefined();
+    expect(first.folderUnknown).toBeUndefined();
   });
 });

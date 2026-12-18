@@ -5,6 +5,7 @@ import { readClaudeSessions } from '../bus/claudePeer';
 import {
   findClaudeTranscriptInStore,
   listClaudeTranscriptsForCwd,
+  readClaudeTranscriptMeta,
 } from '../bus/claudeSessionStore';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import type { ForgeConfig } from '../../config/types';
@@ -21,11 +22,26 @@ export interface ExistingCandidate {
 }
 
 export function sameFolder(a: string, b: string): boolean {
+  if (!a.trim() || !b.trim()) return false;
   const normalize = (value: string): string => {
     const resolved = path.resolve(value);
     return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
   };
   return normalize(a) === normalize(b);
+}
+
+export async function resolveCandidateForCwd(
+  item: ExistingCandidate,
+  cwd: string,
+): Promise<ExistingCandidate | undefined> {
+  if (!item.filePath) return item;
+  try {
+    const meta = await readClaudeTranscriptMeta(item.filePath, item.sessionId);
+    if (meta.cwd !== undefined && !sameFolder(meta.cwd, cwd)) return undefined;
+    return { ...item, title: meta.title };
+  } catch {
+    return item;
+  }
 }
 
 export async function collectClaudeExisting(cwd: string): Promise<ExistingCandidate[]> {

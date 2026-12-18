@@ -8,6 +8,8 @@ import { fakeCliChild, type FakeCliChildBehaviour } from '../support/fakeCli';
 const fake = vi.hoisted(() => ({
   behaviour: undefined as FakeCliChildBehaviour | undefined,
   responder: undefined as ((method: string, id: number) => unknown) | undefined,
+  terminateDelayMs: 0,
+  terminated: false,
 }));
 
 function makeResponsiveChild(): ChildProcess {
@@ -57,7 +59,11 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
       return makeResponsiveChild();
     },
     terminateProcessTree: async (child: Parameters<typeof real.terminateProcessTree>[0]) => {
+      if (fake.terminateDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, fake.terminateDelayMs));
+      }
       child.kill();
+      fake.terminated = true;
     },
   };
 });
@@ -65,6 +71,8 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
 beforeEach(() => {
   fake.behaviour = undefined;
   fake.responder = undefined;
+  fake.terminateDelayMs = 0;
+  fake.terminated = false;
 });
 
 describe('AntigravityDiscovery (agy acp session/list)', () => {
@@ -151,5 +159,13 @@ describe('AntigravityDiscovery (agy acp session/list)', () => {
     const promise = d3.discoverSessions();
     controller.abort();
     await expect(promise).rejects.toThrow('disposed');
+  });
+
+  it('waits for terminateProcessTree to settle before discoverSessions rejects on timeout', async () => {
+    fake.responder = () => undefined;
+    fake.terminateDelayMs = 40;
+    const d = new AntigravityDiscovery({ executable: 'agy', cwd: process.cwd(), timeoutMs: 15 });
+    await expect(d.discoverSessions()).rejects.toThrow('timed out');
+    expect(fake.terminated).toBe(true);
   });
 });

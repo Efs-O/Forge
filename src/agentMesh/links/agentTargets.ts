@@ -1,6 +1,5 @@
 import { createHash } from 'crypto';
 import { CodexDiscovery } from '../state/codexDiscovery';
-import { readClaudeTranscriptMeta } from '../bus/claudeSessionStore';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import type { ForgeConfig } from '../../config/types';
 import type { AgentKind } from './chatAgentLinks';
@@ -8,6 +7,7 @@ import {
   collectAntigravityExisting,
   collectClaudeExisting,
   findInStore,
+  resolveCandidateForCwd,
   sameFolder,
   type ExistingCandidate,
 } from './agentTargetStores';
@@ -338,13 +338,20 @@ function buildRecordedRows(
   return rows.map((r) => r.target);
 }
 
-async function resolveTranscriptTitle(item: ExistingCandidate): Promise<string> {
-  if (!item.filePath) return item.title;
-  try {
-    return (await readClaudeTranscriptMeta(item.filePath, item.sessionId)).title;
-  } catch {
-    return item.title;
+async function selectOtherCandidatesForAgent(
+  list: readonly ExistingCandidate[],
+  cwd: string,
+): Promise<{ kept: ExistingCandidate[]; more: number }> {
+  const sorted = [...list].sort((a, b) => b.lastActivityMs - a.lastActivityMs);
+  const kept: ExistingCandidate[] = [];
+  let index = 0;
+  while (index < sorted.length && kept.length < MAX_OTHER_SESSIONS_PER_AGENT) {
+    const item = sorted[index++];
+    if (!item) break;
+    const resolved = await resolveCandidateForCwd(item, cwd);
+    if (resolved) kept.push(resolved);
   }
+  return { kept, more: sorted.length - index };
 }
 
 async function buildExistingTargets(
@@ -376,22 +383,21 @@ async function buildExistingTargets(
   const agents: AgentKind[] = agent ? [agent] : ['claude', 'codex', 'antigravity'];
   for (const ag of agents) {
     if (ag === 'copilot') continue;
-    const list = (otherByAgent.get(ag) ?? []).sort((a, b) => b.lastActivityMs - a.lastActivityMs);
-    moreSessions[ag] = Math.max(0, list.length - MAX_OTHER_SESSIONS_PER_AGENT);
-    shownOther.push(...list.slice(0, MAX_OTHER_SESSIONS_PER_AGENT));
+    const { kept, more } = await selectOtherCandidatesForAgent(otherByAgent.get(ag) ?? [], cwd);
+    moreSessions[ag] = more;
+    shownOther.push(...kept);
   }
-  const otherRows = await Promise.all(
-    shownOther.map(async (item) => ({
-      agent: item.agent,
-      kind: 'existing_session' as const,
-      cwd,
-      sessionId: item.sessionId,
-      title: await resolveTranscriptTitle(item),
-      state: item.state,
-      thisChat: false,
-      ...(item.folderUnknown ? { folderUnknown: true as const } : {}),
-    })),
-  );
+  shownOther.sort((a, b) => b.lastActivityMs - a.lastActivityMs);
+  const otherRows: Omit<AgentTarget, 'targetId'>[] = shownOther.map((item) => ({
+    agent: item.agent,
+    kind: 'existing_session',
+    cwd,
+    sessionId: item.sessionId,
+    title: item.title,
+    state: item.state,
+    thisChat: false,
+    ...(item.folderUnknown ? { folderUnknown: true } : {}),
+  }));
   return { targets: [...thisChatRows, ...otherRows], moreSessions };
 }
 

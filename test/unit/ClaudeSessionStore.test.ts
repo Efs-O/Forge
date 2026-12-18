@@ -26,21 +26,21 @@ afterEach(async () => {
 });
 
 describe('claudeSessionStore', () => {
-  it('computes slug and lists transcripts across case-variant project dirs on Windows', async () => {
+  it('normalizes trailing separators in claudeProjectSlug and finds case-variant project dirs', async () => {
     const home = await makeTempHome();
     const cwd = 'N:\\vs code apps\\Forge';
     const slug = claudeProjectSlug(cwd);
     expect(slug).toBe('N--vs-code-apps-Forge');
+    expect(claudeProjectSlug(`${cwd}\\`)).toBe(slug);
 
-    const dirUpper = path.join(home, '.claude', 'projects', slug);
+    // Create only the lower-case directory so NTFS case-insensitive matching is exercised.
     const dirLower = path.join(home, '.claude', 'projects', slug.toLowerCase());
-    await fsp.mkdir(dirUpper, { recursive: true });
-    if (dirLower !== dirUpper) await fsp.mkdir(dirLower, { recursive: true });
+    await fsp.mkdir(dirLower, { recursive: true });
 
     const id1 = '11111111-1111-4111-8111-111111111111';
     const id2 = '22222222-2222-4222-8222-222222222222';
     await fsp.writeFile(
-      path.join(dirUpper, `${id1}.jsonl`),
+      path.join(dirLower, `${id1}.jsonl`),
       [
         JSON.stringify({ type: 'user', cwd, message: { role: 'user', content: 'First prompt' } }),
         JSON.stringify({ type: 'ai-title', aiTitle: 'AI Title' }),
@@ -59,7 +59,7 @@ describe('claudeSessionStore', () => {
       ].join('\n'),
     );
 
-    const found = await listClaudeTranscriptsForCwd(cwd, home);
+    const found = await listClaudeTranscriptsForCwd(`${cwd}\\`, home);
     expect(found.map((s) => s.sessionId).sort()).toEqual([id1, id2].sort());
     const meta1 = await readClaudeTranscriptMeta(
       found.find((s) => s.sessionId === id1)!.filePath,
@@ -93,7 +93,24 @@ describe('claudeSessionStore', () => {
         JSON.stringify({ type: 'custom-title', customTitle: 'Tail Custom Title' }),
       ].join('\n'),
     );
-    expect((await readClaudeTranscriptMeta(pathCustom, idCustom)).title).toBe('Tail Custom Title');
+    const metaCustom = await readClaudeTranscriptMeta(pathCustom, idCustom);
+    expect(metaCustom.title).toBe('Tail Custom Title');
+
+    const idTailCwd = '77777777-7777-4777-8777-777777777777';
+    const pathTailCwd = path.join(dir, `${idTailCwd}.jsonl`);
+    await fsp.writeFile(
+      pathTailCwd,
+      [
+        JSON.stringify({ type: 'user', message: { role: 'user', content: 'No head cwd' } }),
+        headFiller,
+        tailFiller,
+        JSON.stringify({ type: 'assistant', cwd: 'D:\\TailFolder' }),
+      ].join('\n'),
+    );
+    expect(await readClaudeTranscriptMeta(pathTailCwd, idTailCwd)).toMatchObject({
+      cwd: 'D:\\TailFolder',
+      title: 'No head cwd',
+    });
 
     const idMidAi = '66666666-6666-4666-8666-666666666666';
     const pathMidAi = path.join(dir, `${idMidAi}.jsonl`);
