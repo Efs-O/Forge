@@ -268,7 +268,8 @@ export interface AgentChatReadRouteDeps {
     | { ok: false; error: string }
     | Promise<{ ok: true } | { ok: false; error: string }>;
   /**
-   * `forge.sh who` — read-only projection of agent sessions linked to chats.
+   * `forge.sh who` — read-only projection of the window's open chats: one row
+   * per agent link, and one `unlinked` row for a chat that holds no link.
    * Absent ⇒ `GET /agent/who` is 404.
    */
   who?: () => Promise<unknown> | unknown;

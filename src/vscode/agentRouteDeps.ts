@@ -208,24 +208,44 @@ function whoActivity(conversationId: string, streaming: ReadonlySet<string>): st
   return isAskAgentRunning(conversationId) ? 'busy' : 'idle';
 }
 
-function buildWhoReport(facade: ForgeHostFacade) {
+/** One row per open chat: one per kind it is linked to, or a single `unlinked`
+ *  row when it holds no link at all. The unlinked row exists because a lane
+ *  the owner starts by hand has no agent session, and a `who` that emitted
+ *  only linked rows showed it as absent: on 2026-12-18 a supervisor read an
+ *  idle-only list and concluded no chat was running while two owner-started
+ *  lanes were mid-turn. `status().conversations` carries archived chats, and
+ *  `who` answers about what is open, so they get no row of either kind.
+ *  Exported for `test/unit/AgentWhoReport.test.ts`, which pins both kinds. */
+export function buildWhoReport(facade: ForgeHostFacade) {
   const status = facade.status();
   const streaming = new Set(status.streamingConversationIds);
-  return status.conversations.flatMap((conversation) =>
-    agentKindSchema.options.flatMap((kind) => {
+  return status.conversations.flatMap((conversation) => {
+    if (conversation.archived) return [];
+    const activity = whoActivity(conversation.id, streaming);
+    const linkedRows = agentKindSchema.options.flatMap((kind) => {
       const linked = facade.getAgentLink(conversation.id, kind);
       return linked
         ? [
             {
               session: `${kind} · ${linked.title}`,
               attachment: 'linked',
-              activity: whoActivity(conversation.id, streaming),
+              activity,
               detail: conversation.title,
             },
           ]
         : [];
-    }),
-  );
+    });
+    return linkedRows.length > 0
+      ? linkedRows
+      : [
+          {
+            session: `forge · ${conversation.title}`,
+            attachment: 'unlinked',
+            activity,
+            detail: conversation.title,
+          },
+        ];
+  });
 }
 
 function buildBusStatusRoute(

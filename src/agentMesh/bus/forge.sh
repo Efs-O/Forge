@@ -18,7 +18,7 @@
 #   forge.sh stop <your-name> [--to <chat id or name>]  cancel a running Forge turn; queued messages may still start
 #   forge.sh reload <your-name> --to <chat id or name> [--force] [--reopen-claude <sessionId>]  reload the window holding that chat; --force allows a running turn to be cut off; --reopen-claude reopens an idle Claude Code session
 #   forge.sh cancel <your-name> <id|all>  withdraw your queued message(s) to Forge not yet started
-#   forge.sh who                      every live Forge window's linked agent sessions, one row per linked chat (titles may contain brackets or quotes)
+#   forge.sh who                      every open chat in every live Forge window: one row per agent link, a chat with no link as unlinked, each row with its activity (titles may contain brackets or quotes)
 #   forge.sh status <your-name> [--to <chat id or name>]  what your chat with Forge is doing now (tool, last words, context); --to reads any chat in the window by its id or exact title; before your first turn starts, your queue
 #   forge.sh view <your-name> [n] [--to <chat id or name>]  the last n answers in your chat (default 3, max 10); --to reads any chat in the window by its id or exact title
 #   forge.sh wait <your-name> [minutes] [--to <chat id or name>]  block until your chat is idle with nothing queued (default 60 min, exit 124 on timeout); --to waits on that chat, any chat in the window by its id or exact title
@@ -634,7 +634,7 @@ if [ -n "$BRIDGE_MACHINE" ]; then
   echo "forge.sh: bridge operation failed or is uncertain; do not resend work automatically." >&2
   exit 1
 fi
-# who is a GET with no body: it prints linked sessions and exits before the body logic.
+# who is a GET with no body: it prints one row per open chat and exits before the body logic.
 if [ "$VERB" = "who" ]; then
   [ $# -le 1 ] || usage
   # Ask every window, not the focused one: endpoint.json is a single window's
