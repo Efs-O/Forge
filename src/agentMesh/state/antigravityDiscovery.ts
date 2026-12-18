@@ -1,0 +1,190 @@
+import * as readline from 'readline';
+import { z } from 'zod';
+import { collectStderrTail } from '../../cliAgents/CliAgentDriver';
+import {
+  spawnCliProcess,
+  terminateProcessTree,
+  waitForCliProcessExit,
+} from '../../cliAgents/cliProcess';
+import { JsonRpcPending, routeJsonRpcLine } from '../../cliAgents/jsonRpcStdio';
+import { logDetachedRejection } from '../../util/detachedPromise';
+
+const SessionItemSchema = z
+  .object({
+    sessionId: z.string().min(1),
+    cwd: z.unknown().optional(),
+    title: z.unknown().optional(),
+    updatedAt: z.unknown().optional(),
+  })
+  .passthrough();
+
+const SessionListResultSchema = z
+  .object({
+    sessions: z.array(z.unknown()),
+  })
+  .passthrough();
+
+export interface DiscoveredAntigravitySession {
+  sessionId: string;
+  cwd?: string;
+  title: string;
+  updatedAt?: string;
+}
+
+export interface AntigravityDiscoveryOptions {
+  executable: string;
+  cwd: string;
+  argsPrefix?: readonly string[];
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+/**
+ * Discovers Antigravity sessions via a short-lived `agy acp` process
+ * (`initialize` -> `session/list`), then disposes without resuming or writing.
+ */
+export class AntigravityDiscovery {
+  private child: ReturnType<typeof spawnCliProcess> | undefined;
+  private input: readline.Interface | undefined;
+  private readonly pending = new JsonRpcPending();
+  private protocolError: string | undefined;
+
+  constructor(private readonly options: AntigravityDiscoveryOptions) {}
+
+  async discoverSessions(): Promise<DiscoveredAntigravitySession[]> {
+    return this.withServer(async () => {
+      const result = await this.request('session/list', {});
+      return parseSessions(result);
+    });
+  }
+
+  private async withServer<T>(operation: () => Promise<T>): Promise<T> {
+    this.options.signal?.throwIfAborted();
+    const child = spawnCliProcess({
+      executable: this.options.executable,
+      args: [...(this.options.argsPrefix ?? []), 'acp'],
+      cwd: this.options.cwd,
+      stdin: 'pipe',
+      cliName: 'antigravity',
+    });
+    this.child = child;
+    const stderr = collectStderrTail(child);
+    this.input = child.stdout
+      ? readline.createInterface({ input: child.stdout, crlfDelay: Infinity })
+      : undefined;
+    this.input?.on('line', (line) => this.handleLine(line));
+    this.watchChildExit(child, stderr);
+    const onAbort = (): void => {
+      logDetachedRejection(this.dispose(), 'agentMesh: dispose the Antigravity discovery client');
+    };
+    this.options.signal?.addEventListener('abort', onAbort, { once: true });
+    const timeout = this.startTimeout();
+    try {
+      await this.request('initialize', { protocolVersion: 1 });
+      return await operation();
+    } finally {
+      this.options.signal?.removeEventListener('abort', onAbort);
+      if (timeout) clearTimeout(timeout);
+      await this.dispose();
+    }
+  }
+
+  private watchChildExit(
+    child: ReturnType<typeof spawnCliProcess>,
+    stderr: ReturnType<typeof collectStderrTail>,
+  ): void {
+    logDetachedRejection(
+      waitForCliProcessExit(child).then((exit) => {
+        if (this.child !== child) return;
+        const exited = `Antigravity ACP exited with code ${exit.code ?? '?'} before session/list completed.`;
+        const tail = stderr.tail().trim();
+        this.protocolError = exit.error
+          ? `Antigravity ACP transport failed: ${exit.error.message}`
+          : tail
+            ? `${exited} stderr: ${tail}`
+            : exited;
+        this.pending.rejectAll(new Error(this.protocolError));
+      }),
+      'agentMesh: watch the Antigravity ACP exit',
+    );
+  }
+
+  private startTimeout(): NodeJS.Timeout | undefined {
+    if (!this.options.timeoutMs || this.options.timeoutMs <= 0) return undefined;
+    const timeout = setTimeout(() => {
+      this.protocolError =
+        this.protocolError ?? `Antigravity discovery timed out after ${this.options.timeoutMs}ms.`;
+      this.pending.rejectAll(new Error(this.protocolError));
+      logDetachedRejection(this.dispose(), 'agentMesh: dispose the Antigravity discovery client');
+    }, this.options.timeoutMs);
+    timeout.unref?.();
+    return timeout;
+  }
+
+  private request(method: string, params: object): Promise<unknown> {
+    if (this.protocolError) return Promise.reject(new Error(this.protocolError));
+    return new Promise((resolve, reject) => {
+      const id = this.pending.open(method, resolve, reject);
+      this.write({ id, method, params });
+    });
+  }
+
+  private write(message: object): void {
+    if (!this.child?.stdin?.writable) {
+      this.protocolError = this.protocolError ?? 'Antigravity ACP stdin is unavailable.';
+      return;
+    }
+    this.child.stdin.write(`${JSON.stringify(message)}\n`, (error) => {
+      if (error) {
+        this.protocolError = this.protocolError ?? `Antigravity ACP write failed: ${error.message}`;
+      }
+    });
+  }
+
+  private handleLine(line: string): void {
+    routeJsonRpcLine(line, this.pending, {
+      onRequest: () => {
+        this.protocolError = this.protocolError ?? 'Antigravity ACP sent an unexpected request.';
+      },
+      onNotification: () => {
+        // Notifications are ignored during discovery.
+      },
+      onProtocolError: (message) => {
+        this.protocolError = this.protocolError ?? message;
+      },
+    });
+  }
+
+  async dispose(): Promise<void> {
+    const child = this.child;
+    this.child = undefined;
+    this.input?.close();
+    this.input = undefined;
+    this.pending.rejectAll(new Error('Antigravity discovery disposed.'));
+    if (child) await terminateProcessTree(child);
+  }
+}
+
+function parseSessions(result: unknown): DiscoveredAntigravitySession[] {
+  const parsed = SessionListResultSchema.safeParse(result);
+  if (!parsed.success) {
+    throw new Error('Antigravity ACP session/list returned an unexpected payload.');
+  }
+  const out: DiscoveredAntigravitySession[] = [];
+  for (const raw of parsed.data.sessions) {
+    const item = SessionItemSchema.safeParse(raw);
+    if (!item.success) continue;
+    const s = item.data;
+    const cwd = typeof s.cwd === 'string' && s.cwd.trim() ? s.cwd.trim() : undefined;
+    const title = typeof s.title === 'string' && s.title.trim() ? s.title.trim() : s.sessionId;
+    const updatedAt =
+      typeof s.updatedAt === 'string' && s.updatedAt.trim() ? s.updatedAt.trim() : undefined;
+    out.push({
+      sessionId: s.sessionId,
+      ...(cwd ? { cwd } : {}),
+      title,
+      ...(updatedAt ? { updatedAt } : {}),
+    });
+  }
+  return out;
+}

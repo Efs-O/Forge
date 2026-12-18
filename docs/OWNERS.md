@@ -1198,6 +1198,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | The waiting-answer trailer on a route response    | `src/backend/agentWaitingVerdicts.ts` |
 | Announcing a waiting answer when a window starts   | `src/agentMesh/links/agentReplyLifecycle.ts` |
 | Codex thread liveness for a linked session       | `src/agentMesh/links/codexThreadLiveness.ts` |
+| Antigravity session discovery (`agy acp` `session/list`) | `src/agentMesh/state/antigravityDiscovery.ts` |
 | Authenticated verdict read/ack HTTP handlers     | `src/backend/agentVerdictRoute.ts`|
 | Authenticated agent exchange state route         | `src/backend/agentExchangeRoute.ts`|
 | Forge agent mesh MCP stdio server                | `src/agentMesh/mcp/forgeMeshMcp.ts`|
