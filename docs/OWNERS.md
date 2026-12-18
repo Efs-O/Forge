@@ -1256,6 +1256,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Path containment test (vscode-free)         | `src/util/pathContainment.ts` |
 | Every JSON parse in src — `parseJsonValue` / `parseJson` / `readResponseJson` — for tool arguments, session views and provider payloads | `src/util/jsonInput.ts` |
 | Per-conversation async work-folder scope     | `src/util/workFolderScope.ts` |
+| Per-call approved outside-workspace paths    | `src/util/approvedOutsideScope.ts` |
 | Work-folder git repository validation       | `src/util/workFolderValidation.ts` |
 | Work-folder write isolation guard            | `src/tools/workFolderWriteGuard.ts` |
 | The drive fold `/n/x` → `N:/x` (vscode-free) | `src/util/drivePath.ts`       |

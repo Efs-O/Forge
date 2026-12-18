@@ -768,7 +768,7 @@ describe('ToolDispatch', () => {
 
     expect(requestApproval).toHaveBeenCalledWith(
       'write_file',
-      expect.stringContaining('hello'),
+      expect.stringContaining('outside the workspace:'),
       false,
       'conv-flagged',
       undefined,
@@ -1411,7 +1411,7 @@ describe('ToolDispatch', () => {
     });
 
     expect(toolRegistry.get('write_file')?.handler).not.toHaveBeenCalled();
-    expect(messages[0].content).toMatch(/declined/);
+    expect(messages[0].content).toMatch(/Path is outside the workspace/);
   });
 
   it('returns the timeout instruction as the tool result and does not execute the action', async () => {

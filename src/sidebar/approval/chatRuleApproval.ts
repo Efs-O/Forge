@@ -26,6 +26,7 @@ import {
   type ApprovalKeyInput,
 } from '../../approval/approvalKey';
 import { allowForChat, approvalEnvFor, coveredByChatRules } from '../../approval/chatApprovalRules';
+import { sanctionedRootFor } from '../../approval/approvalKeyGrammar';
 import type { ConversationRuntime } from '../conversation/sessionTypes';
 
 /**
@@ -61,7 +62,8 @@ export interface ChatRuleCall {
 export type ChatRuleDecision =
   | { kind: 'answered'; key?: string }
   | { kind: 'offer'; offer: ApprovalOffer; alwaysInProject?: ApprovalOffer }
-  | { kind: 'policy-denied'; allowPath: string; key: string };
+  | { kind: 'policy-denied'; allowPath: string; key: string }
+  | { kind: 'unattended-outside-refusal' };
 
 /** A key an "Allow for this chat" click could not store, with the reason it
  *  refused it — reported to the owner, because the call ran either way and a rule
@@ -89,6 +91,8 @@ export interface ChatRuleApproval {
   allow(conversationId: string, keys: readonly string[]): readonly ChatRuleAllowFailure[];
   /** Persist the owner's separate "Always in this project" click. */
   always(keys: readonly string[]): AlwaysApprovalWriteResult;
+  /** Configured `extra_file_roots` for this window, if known. */
+  extraFileRoots?(): readonly string[];
 }
 
 /** The key input for one gated call, read from the pieces `ToolDispatch` handed
@@ -200,6 +204,20 @@ function policyDeniedResult(
   };
 }
 
+function isUnapprovedOutsideOnlyCall(
+  call: Parameters<ChatRuleApproval['decide']>[0],
+  ctx: ApprovalEnv['ctx'],
+): boolean {
+  return (
+    !call.dangerous &&
+    !call.toolGate &&
+    call.exitVerdict.gateKind !== 'taintGate' &&
+    call.outsideWorkspace &&
+    call.outsideMutationPaths.length > 0 &&
+    sanctionedRootFor(call.outsideMutationPaths, ctx) === undefined
+  );
+}
+
 function decideChatRuleCall(
   options: CreateChatRuleApprovalOptions,
   env: (workspaceRoot?: string) => ApprovalEnv,
@@ -233,7 +251,11 @@ function decideChatRuleCall(
     recordChatRuleAnswer(options, call, 'policy_rule', approvalKey);
     return { kind: 'answered', key: approvalKey };
   }
-  if (unattended) return policyDeniedResult(call.conversationId, policy, approvalKey);
+  if (unattended) {
+    return isUnapprovedOutsideOnlyCall(call, ctx)
+      ? { kind: 'unattended-outside-refusal' }
+      : policyDeniedResult(call.conversationId, policy, approvalKey);
+  }
   if (coveredByChatRules(call.conversation, call.conversationId, keys, ctx, config)) {
     recordChatRuleAnswer(options, call, 'chat_rule', approvalKey);
     return { kind: 'answered', key: approvalKey };
@@ -315,5 +337,6 @@ export function createChatRuleApproval(options: CreateChatRuleApprovalOptions): 
       if (result.kind === 'written') policySession.rememberWritten(keys);
       return result;
     },
+    extraFileRoots: () => options.getConfig?.()?.extra_file_roots ?? [],
   };
 }

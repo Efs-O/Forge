@@ -21,6 +21,7 @@ import { checkConfigCrossRefs } from './configChecks';
 import { everyModelRef } from './modelReferences';
 import { reconcileModels, reconcileTopLevel } from './ConfigWriterHelpers';
 import { errorCode } from '../util/errorCode';
+import { isPathInside } from '../util/pathContainment';
 
 export {
   addModel,
@@ -371,28 +372,63 @@ export function addApprovalAlwaysRules(
       const root = doc.get('approvals', true);
       if (!root) {
         doc.set('approvals', doc.createNode({ always: rules }));
-        return;
+      } else {
+        if (!YAML.isMap(root)) throw new Error('Forge: approvals in policy.yaml must be a map.');
+        const always = root.get('always', true);
+        if (!always) {
+          root.set('always', doc.createNode(rules));
+        } else {
+          if (!YAML.isSeq(always))
+            throw new Error('Forge: approvals.always in policy.yaml must be a list.');
+          for (const rule of rules) {
+            const exists = always.items.some(
+              (item) =>
+                YAML.isMap(item) &&
+                item.get('key') === rule.key &&
+                item.get('workspace') === rule.workspace,
+            );
+            if (!exists) always.add(doc.createNode(rule));
+          }
+        }
       }
-      if (!YAML.isMap(root)) throw new Error('Forge: approvals in policy.yaml must be a map.');
-      const always = root.get('always', true);
-      if (!always) {
-        root.set('always', doc.createNode(rules));
-        return;
-      }
-      if (!YAML.isSeq(always))
-        throw new Error('Forge: approvals.always in policy.yaml must be a list.');
-      for (const rule of rules) {
-        const exists = always.items.some(
-          (item) =>
-            YAML.isMap(item) &&
-            item.get('key') === rule.key &&
-            item.get('workspace') === rule.workspace,
+      const writeRoots = rules
+        .filter((rule) => rule.key.startsWith('write:'))
+        .map((rule) => ({
+          folder: rule.key.slice('write:'.length),
+          workspace: rule.workspace,
+        }))
+        .filter(({ folder, workspace }) => !isPathInside(workspace, folder));
+      if (writeRoots.length > 0) {
+        addExtraFileRootsToDoc(
+          doc,
+          writeRoots.map((entry) => entry.folder),
         );
-        if (!exists) always.add(doc.createNode(rule));
       }
     },
     options,
   );
+}
+
+function addExtraFileRootsToDoc(doc: YAML.Document, folders: readonly string[]): void {
+  const existingNode = doc.get('extra_file_roots', true);
+  if (!existingNode) {
+    const unique: string[] = [];
+    for (const folder of folders) {
+      if (!unique.some((seen) => isPathInside(seen, folder))) unique.push(folder);
+    }
+    doc.set('extra_file_roots', doc.createNode(unique));
+    return;
+  }
+  if (!YAML.isSeq(existingNode)) {
+    throw new Error('Forge: extra_file_roots in policy.yaml must be a list.');
+  }
+  for (const folder of folders) {
+    const covered = existingNode.items.some(
+      (item) =>
+        YAML.isScalar(item) && typeof item.value === 'string' && isPathInside(item.value, folder),
+    );
+    if (!covered) existingNode.add(doc.createNode(folder));
+  }
 }
 
 /** Back up any existing file, then replace it through the shared atomic

@@ -3,6 +3,27 @@ import * as path from 'path';
 import { isOnWindowsNetworkDrive } from './windowsNetworkDrives';
 import { errorCode } from './errorCode';
 
+/** Walk up from `resolved` until an existing ancestor can be real-pathed, collecting missing tail segments. */
+function walkNearestExistingAncestor(resolved: string): { real: string; tail: string[] } {
+  if (isOnWindowsNetworkDrive(resolved)) return { real: resolved, tail: [] };
+  const tail: string[] = [];
+  let current = resolved;
+  for (;;) {
+    try {
+      const real =
+        process.platform === 'win32' ? fs.realpathSync.native(current) : fs.realpathSync(current);
+      return { real, tail };
+    } catch (error) {
+      const code = errorCode(error);
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
+      const parent = path.dirname(current);
+      if (parent === current) return { real: resolved, tail: [] };
+      tail.unshift(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
 /**
  * Real-path the nearest existing ancestor and re-append the missing tail, so a
  * target that does not exist yet — or has just been deleted — lands on the same
@@ -18,23 +39,13 @@ import { errorCode } from './errorCode';
  * symlink loop); the caller decides what an uninspectable path means.
  */
 export function realPathOfNearestAncestor(resolved: string): string {
-  if (isOnWindowsNetworkDrive(resolved)) return resolved;
-  const tail: string[] = [];
-  let current = resolved;
-  for (;;) {
-    try {
-      const real =
-        process.platform === 'win32' ? fs.realpathSync.native(current) : fs.realpathSync(current);
-      return path.join(real, ...tail);
-    } catch (error) {
-      const code = errorCode(error);
-      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
-      const parent = path.dirname(current);
-      if (parent === current) return resolved;
-      tail.unshift(path.basename(current));
-      current = parent;
-    }
-  }
+  const { real, tail } = walkNearestExistingAncestor(resolved);
+  return path.join(real, ...tail);
+}
+
+/** Real path of the nearest existing ancestor itself, without re-attaching missing tail segments. */
+export function realNearestExistingAncestor(resolved: string): string {
+  return walkNearestExistingAncestor(resolved).real;
 }
 
 /**

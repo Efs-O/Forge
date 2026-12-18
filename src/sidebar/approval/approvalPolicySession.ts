@@ -1,5 +1,6 @@
 /** Keeps an owner-clicked policy rule effective in the current window immediately. */
 import type { ForgeConfig } from '../../config/types';
+import { isPathInside } from '../../util/pathContainment';
 
 export function createApprovalPolicySession(options: {
   workspaceRoot?: string;
@@ -25,6 +26,18 @@ export function createApprovalPolicySession(options: {
         always.push(rule);
     }
     config.approvals = { ...config.approvals, always };
+    const extraRoots = [...(config.extra_file_roots ?? [])];
+    let rootsChanged = false;
+    for (const key of keys) {
+      if (!key.startsWith('write:')) continue;
+      const folder = key.slice('write:'.length);
+      if (isPathInside(workspace, folder)) continue;
+      if (!extraRoots.some((existing) => isPathInside(existing, folder))) {
+        extraRoots.push(folder);
+        rootsChanged = true;
+      }
+    }
+    if (rootsChanged) config.extra_file_roots = extraRoots;
   };
   return {
     rulesFor: (current) => {

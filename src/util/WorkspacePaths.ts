@@ -6,6 +6,8 @@ import { isPathInside } from './pathContainment';
 import { foldDrivePath } from './drivePath';
 import { WorkspacePathMissingError } from './workspacePathMissingError';
 import { currentWorkFolder } from './workFolderScope';
+import { currentApprovedOutsidePaths } from './approvedOutsideScope';
+import { realNearestExistingAncestor } from './realPath';
 import { openForgeFileRoots, isPolicyFileOnDisk } from '../tools/ownerPathsOpen';
 import { expandLeadingUserToken, normalizePathForMatch } from '../tools/secretPaths';
 import { errorCode } from './errorCode';
@@ -90,11 +92,14 @@ export function resolveWorkspacePath(
         })();
   const mustBeInsideWorkspace = options.mustBeInsideWorkspace ?? false;
   if (mustBeInsideWorkspace) {
-    const extra = options.extraRoots ?? [];
+    const configuredExtra = options.extraRoots ?? [];
+    const extra = [...configuredExtra, ...currentApprovedOutsidePaths()];
     // The shared matcher, so a built-in root spelled with another case, slash
     // or trailing separator is still kept out of the message.
     const builtIns = new Set(openForgeFileRoots().map((r) => normalizePathForMatch(r)));
-    const messageRoots = extra.filter((root) => !builtIns.has(normalizePathForMatch(root)));
+    const messageRoots = configuredExtra.filter(
+      (root) => !builtIns.has(normalizePathForMatch(root)),
+    );
     const inExtra = extra.some((r) => isPathInside(path.normalize(r), resolved));
     const inWorkspace = root !== undefined && isPathInside(path.normalize(root), resolved);
     // The policy file is the one sanctioned exact-file exception beside the open
@@ -238,6 +243,44 @@ async function resolveMissingTarget(
   throw new Error(`No existing workspace parent for path: ${filePath}`);
 }
 
+async function isDanglingSymlink(target: string): Promise<boolean> {
+  let current = target;
+  for (;;) {
+    try {
+      if (!(await fs.lstat(current)).isSymbolicLink()) return false;
+      try {
+        await fs.realpath(current);
+        return false;
+      } catch (err) {
+        const code = errorCode(err);
+        if (code === 'ENOENT' || code === 'ENOTDIR') return true;
+        throw err;
+      }
+    } catch (err) {
+      const code = errorCode(err);
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw err;
+      const parent = path.dirname(current);
+      if (parent === current) return false;
+      current = parent;
+    }
+  }
+}
+
+async function approvedRealRootsFor(approved: readonly string[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const target of approved) {
+    try {
+      out.push(await fs.realpath(target));
+    } catch (err) {
+      const code = errorCode(err);
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw err;
+      if (await isDanglingSymlink(target)) continue;
+      out.push(realNearestExistingAncestor(path.dirname(target)));
+    }
+  }
+  return out;
+}
+
 /**
  * Realpath-aware workspace containment. `resolveWorkspacePath` is lexical and
  * cannot see a symlink or junction inside the workspace that points outside it
@@ -259,7 +302,8 @@ export async function resolveRealWorkspacePath(
 
   // The lexical check passed (workspace or an extra root). Now confirm the REAL
   // path stays there.
-  const realRoots = await realRootsOf(root, extra);
+  const approvedReal = await approvedRealRootsFor(currentApprovedOutsidePaths());
+  const realRoots = [...(await realRootsOf(root, extra)), ...approvedReal];
   const insideRealRoot = (p: string): boolean => realRoots.some((r) => isPathInside(r, p));
 
   const refuseWindowFolder = async (realPath: string): Promise<void> => {

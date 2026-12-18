@@ -12,6 +12,7 @@ import { repairTrailingPathSpace } from '../../tools/pathArgTrim';
 import { ToolFailureTracker } from '../../tools/StripTools';
 import type { DiffDecorations } from '../DiffDecorations';
 import { resolveWorkspacePath } from '../../util/WorkspacePaths';
+import { runWithApprovedOutsidePaths } from '../../util/approvedOutsideScope';
 import { rememberQuestionRecord } from '../conversation/sessionQuestionRecords';
 import { isFailureResult } from '../../tools/toolResultView';
 import type { QuestionAnswerRecord } from '../../util/questionAnswers';
@@ -19,7 +20,6 @@ import type { ChatRuleApproval } from '../approval/chatRuleApproval';
 import { getLogger } from '../../util/logger';
 import {
   ToolApprovalPolicyDenied,
-  toolApprovalResult,
   type ApprovalGrantRecord,
   type ToolApprovalCallOptions,
   type ToolApprovalOutcome,
@@ -32,11 +32,7 @@ import {
   type BufferedToolDispatchEffects,
   type ToolDispatchEffects,
 } from './ToolDispatchParallel';
-import {
-  evaluateToolApproval,
-  readToolApprovalMetadata,
-  type CachedToolApproval,
-} from '../approval/toolApprovalEvaluation';
+import type { CachedToolApproval } from '../approval/toolApprovalEvaluation';
 import {
   toolResultContent,
   toolResultMessage,
@@ -47,7 +43,8 @@ import {
 import { preflightToolCall } from './toolCallPreflight';
 import { withRunNotes } from './toolCallRunNotes';
 import {
-  requestCallApproval,
+  approvalDeniedResult,
+  approveToolCall,
   requestFetchRedirectApproval,
   type CallApprovalRoute,
 } from './callApproval';
@@ -278,7 +275,8 @@ export class ToolDispatch {
         args,
       );
 
-      const { evaluation, outcome } = await this.approveCall(
+      const { evaluation, outcome, allowOutsidePaths } = await approveToolCall(
+        this.approvalRoute,
         tc,
         args,
         reg,
@@ -286,49 +284,31 @@ export class ToolDispatch {
         internal?.cachedApproval,
         grant,
       );
-      const { mutationPaths } = evaluation;
       if (outcome !== 'approved') {
-        result = toolApprovalResult(tc.function.name, outcome, evaluation.declineAlternative);
+        result = approvalDeniedResult(
+          this.approvalRoute,
+          tc.function.name,
+          outcome,
+          evaluation,
+          args,
+        );
         this.postRefusedResult(tc, result, startedAt, convId, effects, messages);
         return;
       }
 
-      this.snapshotPaths(mutationPaths, checkpoint);
-      const callBase = reg.mutation?.showDiff ? readCallDiffBase(mutationPaths) : undefined;
-      // Paths a tool reports at run time, on top of the `mutation.paths` the
-      // evaluation already resolved. The file-change reminder needs both.
-      const reportedMutationPaths: string[] = [];
-
-      result = await this.toolRegistry.dispatch(
-        tc.function.name,
-        args,
-        allowed,
-        this.buildHandlerOptions(
-          tc,
-          handlerArgs,
-          reg,
-          round,
-          grant,
-          reportedMutationPaths,
-          clankerMode,
-        ),
-      );
-
-      result = withRunNotes(result, repairedPathArgs, jsonArgRepairs, grant.waitedMs);
-
-      if (reg.mutation) {
-        this.renderMutationEffects(reg, mutationPaths, checkpoint, callBase, tc, round);
-      }
-
-      this.recordCallEffects(
-        reg,
+      const rawResult = await this.runApprovedToolCall({
         tc,
         handlerArgs,
-        result,
+        reg,
+        round,
         context,
-        [...mutationPaths, ...reportedMutationPaths],
+        evaluation,
+        allowOutsidePaths,
+        grant,
+        clankerMode,
         effects,
-      );
+      });
+      result = withRunNotes(rawResult, repairedPathArgs, jsonArgRepairs, grant.waitedMs);
     } catch (err) {
       const policyDenied = err instanceof ToolApprovalPolicyDenied;
       const approvalRefused = err instanceof ToolApprovalRefusal;
@@ -349,6 +329,53 @@ export class ToolDispatch {
     messages.push(toolResultMessage(tc, toolResultContent(result), startedAt));
   }
 
+  /** Execute an approved tool call, snapshot its mutation targets, and record effects. */
+  private async runApprovedToolCall(params: {
+    tc: ToolCall;
+    handlerArgs: Record<string, unknown>;
+    reg: RegisteredTool;
+    round: DispatchRound;
+    context: ToolDispatchRoundContext;
+    evaluation: Awaited<ReturnType<typeof approveToolCall>>['evaluation'];
+    allowOutsidePaths: boolean;
+    grant: ApprovalGrantRecord;
+    clankerMode: boolean;
+    effects: ToolDispatchEffects;
+  }): Promise<ToolHandlerResult> {
+    const { tc, handlerArgs, reg, round, context, evaluation, allowOutsidePaths, grant } = params;
+    const { mutationPaths } = evaluation;
+    const reportedMutationPaths: string[] = [];
+    const callBase = reg.mutation?.showDiff ? readCallDiffBase(mutationPaths) : undefined;
+    this.snapshotPaths(mutationPaths, round.checkpoint);
+    const handlerOptions = this.buildHandlerOptions(
+      tc,
+      handlerArgs,
+      reg,
+      round,
+      grant,
+      reportedMutationPaths,
+      params.clankerMode,
+    );
+    const result = await runWithApprovedOutsidePaths(
+      allowOutsidePaths ? evaluation.outsideMutationPaths : [],
+      () =>
+        this.toolRegistry.dispatch(tc.function.name, handlerArgs, round.allowed, handlerOptions),
+    );
+    if (reg.mutation) {
+      this.renderMutationEffects(reg, mutationPaths, round.checkpoint, callBase, tc, round);
+    }
+    this.recordCallEffects(
+      reg,
+      tc,
+      handlerArgs,
+      result,
+      context,
+      [...mutationPaths, ...reportedMutationPaths],
+      params.effects,
+    );
+    return result;
+  }
+
   /** Whether this chat's approvals are answered by Clanker rather than the owner.
    *  An unattended chat is never a Clanker chat: its owner is the phone. */
   private clankerEnabledFor(convId: string | undefined): boolean {
@@ -357,42 +384,6 @@ export class ToolDispatch {
       !unattendedConversations.has(convId) &&
       this.chatRuleApproval?.isClankerEnabled?.(convId) === true
     );
-  }
-
-  /** The approval a call must pass before its handler runs: the answer the
-   *  parallel path carried with it, or a fresh metadata read and evaluation,
-   *  then the chat rules and the queue. */
-  private async approveCall(
-    tc: ToolCall,
-    args: Record<string, unknown>,
-    reg: RegisteredTool,
-    context: ToolDispatchRoundContext,
-    cachedApproval: CachedToolApproval | undefined,
-    grant: ApprovalGrantRecord,
-  ): Promise<{
-    evaluation: ReturnType<typeof evaluateToolApproval>;
-    outcome: ToolApprovalOutcome;
-  }> {
-    const approvalCache =
-      cachedApproval ??
-      (await readToolApprovalMetadata(reg, args, context.convId, this.toolRegistry.exfilTaint));
-    const evaluation = evaluateToolApproval(
-      tc,
-      reg,
-      args,
-      context,
-      approvalCache,
-      this.toolRegistry,
-    );
-    const outcome = await requestCallApproval(
-      this.approvalRoute,
-      tc,
-      args,
-      evaluation,
-      context,
-      grant,
-    );
-    return { evaluation, outcome };
   }
 
   /** A call that never ran: its refusal text posted and written, with no args,
