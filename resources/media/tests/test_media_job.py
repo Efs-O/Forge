@@ -73,6 +73,14 @@ def test_manifest_json_write_is_atomic_and_utf8(tmp_path):
     assert not list(destination.parent.glob("*.tmp"))
 
 
+def test_local_process_environment_forces_utf8_stdio(tmp_path):
+    # ACE-Step 1.5 prints "×" (KV cache) and "✅ Generation successful!" — the second
+    # after the audio is saved — so on this PC's cp1253 console the child raises
+    # UnicodeEncodeError and a successful render exits 1.
+    environment = media_job.local_process_environment(_job(tmp_path))
+    assert environment["PYTHONIOENCODING"] == "utf-8"
+
+
 def test_runner_writes_manifest_only_after_fake_output_validation(tmp_path, monkeypatch):
     job = _job(tmp_path)
     job["tool_reports"] = ['Removed vocal sentence: "A singer enters."']

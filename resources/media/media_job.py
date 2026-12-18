@@ -221,6 +221,10 @@ def local_process_environment(job: dict[str, Any]) -> dict[str, str]:
     environment.update(
         {
             "CUDA_VISIBLE_DEVICES": ",".join(str(device) for device in job["cuda_devices"]),
+            # This PC's console is cp1253; engines that print non-ASCII (ACE-Step's
+            # "×" and "✅ Generation successful!") would raise UnicodeEncodeError
+            # without a UTF-8 stdout. A no-op on UTF-8 locales.
+            "PYTHONIOENCODING": "utf-8",
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONPYCACHEPREFIX": str(pycache_dir),
             "HF_HUB_OFFLINE": "1",
