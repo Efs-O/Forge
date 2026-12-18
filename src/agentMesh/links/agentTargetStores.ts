@@ -17,6 +17,7 @@ export interface ExistingCandidate {
   state: 'live' | 'idle' | 'resumable';
   lastActivityMs: number;
   folderUnknown?: true;
+  filePath?: string;
 }
 
 export function sameFolder(a: string, b: string): boolean {
@@ -27,7 +28,7 @@ export function sameFolder(a: string, b: string): boolean {
   return normalize(a) === normalize(b);
 }
 
-export function collectClaudeExisting(cwd: string): ExistingCandidate[] {
+export async function collectClaudeExisting(cwd: string): Promise<ExistingCandidate[]> {
   const byId = new Map<string, ExistingCandidate>();
   for (const session of readClaudeSessions()) {
     if (!session.sessionId || !sameFolder(session.cwd, cwd)) continue;
@@ -39,27 +40,27 @@ export function collectClaudeExisting(cwd: string): ExistingCandidate[] {
       lastActivityMs: session.startedAt ?? 0,
     });
   }
-  for (const transcript of listClaudeTranscriptsForCwd(cwd)) {
+  for (const transcript of await listClaudeTranscriptsForCwd(cwd)) {
     if (byId.has(transcript.sessionId)) continue;
     byId.set(transcript.sessionId, {
       agent: 'claude',
       sessionId: transcript.sessionId,
-      title: transcript.title,
+      title: transcript.sessionId,
       state: 'resumable',
       lastActivityMs: transcript.updatedAtMs,
+      filePath: transcript.filePath,
     });
   }
   return [...byId.values()];
 }
 
 export async function collectAntigravityExisting(
-  bus: NonNullable<ForgeConfig['agent_bus']>,
+  executable: string,
   cwd: string,
   signal: AbortSignal | undefined,
   errors: string[],
-): Promise<{ candidates: ExistingCandidate[]; failed: boolean }> {
+): Promise<ExistingCandidate[]> {
   try {
-    const executable = await resolveCliExecutable(bus.antigravity_cli, 'antigravity');
     const sessions = await new AntigravityDiscovery({
       executable,
       cwd,
@@ -78,12 +79,12 @@ export async function collectAntigravityExisting(
         ...(session.cwd === undefined ? { folderUnknown: true } : {}),
       });
     }
-    return { candidates, failed: false };
+    return candidates;
   } catch (error) {
     signal?.throwIfAborted();
     const detail = error instanceof Error ? error.message : String(error);
     errors.push(`Antigravity discovery failed: ${detail}`);
-    return { candidates: [], failed: true };
+    return [];
   }
 }
 
@@ -98,7 +99,7 @@ export async function findInStore(
   if (agent === 'claude') {
     const live = readClaudeSessions().find((s) => s.sessionId === sessionId);
     if (live) return { sessionId, ...(live.cwd ? { cwd: live.cwd } : {}), title: live.name };
-    const transcript = findClaudeTranscriptInStore(sessionId);
+    const transcript = await findClaudeTranscriptInStore(sessionId);
     if (!transcript) return undefined;
     return {
       sessionId: transcript.sessionId,

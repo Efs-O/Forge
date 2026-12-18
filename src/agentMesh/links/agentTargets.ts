@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { CodexDiscovery } from '../state/codexDiscovery';
+import { readClaudeTranscriptMeta } from '../bus/claudeSessionStore';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import type { ForgeConfig } from '../../config/types';
 import type { AgentKind } from './chatAgentLinks';
@@ -244,14 +245,13 @@ async function resolveAntigravityExecutable(
   bus: NonNullable<ForgeConfig['agent_bus']>,
   signal: AbortSignal | undefined,
   errors: string[],
-): Promise<boolean> {
+): Promise<string | undefined> {
   try {
-    await resolveCliExecutable(bus.antigravity_cli, 'antigravity');
-    return true;
+    return await resolveCliExecutable(bus.antigravity_cli, 'antigravity');
   } catch (error) {
     signal?.throwIfAborted();
     errors.push(discoveryFailure('Antigravity discovery failed', error));
-    return false;
+    return undefined;
   }
 }
 
@@ -338,13 +338,25 @@ function buildRecordedRows(
   return rows.map((r) => r.target);
 }
 
-function buildExistingTargets(
+async function resolveTranscriptTitle(item: ExistingCandidate): Promise<string> {
+  if (!item.filePath) return item.title;
+  try {
+    return (await readClaudeTranscriptMeta(item.filePath, item.sessionId)).title;
+  } catch {
+    return item.title;
+  }
+}
+
+async function buildExistingTargets(
   cwd: string,
   discovered: readonly ExistingCandidate[],
   recordedSessions: readonly RecordedSessionLike[] | undefined,
   kind: 'new_task' | 'existing_session' | undefined,
   agent: AgentKind | undefined,
-): { targets: Omit<AgentTarget, 'targetId'>[]; moreSessions: Partial<Record<AgentKind, number>> } {
+): Promise<{
+  targets: Omit<AgentTarget, 'targetId'>[];
+  moreSessions: Partial<Record<AgentKind, number>>;
+}> {
   if (kind === 'new_task') return { targets: [], moreSessions: {} };
   const discoveredByKey = new Map<string, ExistingCandidate>();
   for (const item of discovered) discoveredByKey.set(`${item.agent}:${item.sessionId}`, item);
@@ -360,25 +372,26 @@ function buildExistingTargets(
   }
 
   const moreSessions: Partial<Record<AgentKind, number>> = {};
-  const otherRows: Omit<AgentTarget, 'targetId'>[] = [];
+  const shownOther: ExistingCandidate[] = [];
   const agents: AgentKind[] = agent ? [agent] : ['claude', 'codex', 'antigravity'];
   for (const ag of agents) {
     if (ag === 'copilot') continue;
     const list = (otherByAgent.get(ag) ?? []).sort((a, b) => b.lastActivityMs - a.lastActivityMs);
     moreSessions[ag] = Math.max(0, list.length - MAX_OTHER_SESSIONS_PER_AGENT);
-    for (const item of list.slice(0, MAX_OTHER_SESSIONS_PER_AGENT)) {
-      otherRows.push({
-        agent: item.agent,
-        kind: 'existing_session',
-        cwd,
-        sessionId: item.sessionId,
-        title: item.title,
-        state: item.state,
-        thisChat: false,
-        ...(item.folderUnknown ? { folderUnknown: true } : {}),
-      });
-    }
+    shownOther.push(...list.slice(0, MAX_OTHER_SESSIONS_PER_AGENT));
   }
+  const otherRows = await Promise.all(
+    shownOther.map(async (item) => ({
+      agent: item.agent,
+      kind: 'existing_session' as const,
+      cwd,
+      sessionId: item.sessionId,
+      title: await resolveTranscriptTitle(item),
+      state: item.state,
+      thisChat: false,
+      ...(item.folderUnknown ? { folderUnknown: true as const } : {}),
+    })),
+  );
   return { targets: [...thisChatRows, ...otherRows], moreSessions };
 }
 
@@ -446,7 +459,7 @@ export async function discoverAgentTargets(
   const errors: string[] = [];
 
   if (kind !== 'new_task' && (!agent || agent === 'claude')) {
-    existingCandidates.push(...collectClaudeExisting(cwd));
+    existingCandidates.push(...(await collectClaudeExisting(cwd)));
   }
   if (!agent || agent === 'codex') {
     await collectCodexTargets(
@@ -459,16 +472,17 @@ export async function discoverAgentTargets(
       errors,
     );
   }
-  let antigravityResolved = false;
+  let antigravityExecutable: string | undefined;
   if (!agent || agent === 'antigravity') {
-    antigravityResolved = await resolveAntigravityExecutable(config.agent_bus, signal, errors);
+    antigravityExecutable = await resolveAntigravityExecutable(config.agent_bus, signal, errors);
   }
-  if (antigravityResolved && kind !== 'new_task') {
-    const agy = await collectAntigravityExisting(config.agent_bus, cwd, signal, errors);
-    existingCandidates.push(...agy.candidates);
+  if (antigravityExecutable && kind !== 'new_task') {
+    existingCandidates.push(
+      ...(await collectAntigravityExisting(antigravityExecutable, cwd, signal, errors)),
+    );
   }
 
-  const { targets: existingTargets, moreSessions } = buildExistingTargets(
+  const { targets: existingTargets, moreSessions } = await buildExistingTargets(
     cwd,
     existingCandidates,
     recordedSessions,
@@ -478,7 +492,7 @@ export async function discoverAgentTargets(
   await appendFreshSessions(config.agent_bus, cwd, signal, newTaskTargets, errors, {
     ...(kind ? { kind } : {}),
     ...(agent ? { agent } : {}),
-    antigravityResolved,
+    antigravityResolved: antigravityExecutable !== undefined,
   });
   return { targets: [...existingTargets, ...newTaskTargets], errors, moreSessions };
 }

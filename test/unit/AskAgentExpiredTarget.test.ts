@@ -34,8 +34,9 @@ vi.mock('../../src/agentMesh/state/antigravityDiscovery', () => ({
 }));
 vi.mock('../../src/agentMesh/bus/claudePeer', () => ({ readClaudeSessions: mocks.claude }));
 vi.mock('../../src/agentMesh/bus/claudeSessionStore', () => ({
-  listClaudeTranscriptsForCwd: () => [],
-  findClaudeTranscriptInStore: () => undefined,
+  listClaudeTranscriptsForCwd: async () => [],
+  findClaudeTranscriptInStore: async () => undefined,
+  readClaudeTranscriptMeta: async (_filePath: string, sessionId: string) => ({ title: sessionId }),
 }));
 vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
   resolveCliExecutable: mocks.cli,

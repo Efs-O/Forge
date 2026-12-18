@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   claude: vi.fn(),
   claudeTranscripts: vi.fn(),
   claudeFind: vi.fn(),
+  claudeMeta: vi.fn(),
   cli: vi.fn(),
 }));
 vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
@@ -44,6 +45,7 @@ vi.mock('../../src/agentMesh/bus/claudePeer', () => ({ readClaudeSessions: mocks
 vi.mock('../../src/agentMesh/bus/claudeSessionStore', () => ({
   listClaudeTranscriptsForCwd: mocks.claudeTranscripts,
   findClaudeTranscriptInStore: mocks.claudeFind,
+  readClaudeTranscriptMeta: mocks.claudeMeta,
 }));
 vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
   resolveCliExecutable: mocks.cli,
@@ -88,8 +90,12 @@ const antigravityNew = {
 beforeEach(() => {
   mocks.cli.mockResolvedValue('cli-executable');
   mocks.claude.mockReturnValue([]);
-  mocks.claudeTranscripts.mockReturnValue([]);
-  mocks.claudeFind.mockReturnValue(undefined);
+  mocks.claudeTranscripts.mockResolvedValue([]);
+  mocks.claudeFind.mockResolvedValue(undefined);
+  mocks.claudeMeta.mockClear();
+  mocks.claudeMeta.mockImplementation(async (_filePath: string, sessionId: string) => ({
+    title: sessionId,
+  }));
   mocks.agy.mockResolvedValue([]);
   mocks.codexAll.mockResolvedValue({ threads: [] });
   mocks.discover.mockResolvedValue({
@@ -180,10 +186,13 @@ describe('CLI target discovery and capabilities', () => {
       { sessionId: 'sdk', name: 'SDK', cwd, sdk: true, status: 'idle', startedAt: 100 },
       { sessionId: 'elsewhere', cwd: `${cwd}/elsewhere`, sdk: false },
     ]);
-    mocks.claudeTranscripts.mockReturnValue([
-      { sessionId: 'live', title: 'Transcript Title', updatedAtMs: 50 },
-      { sessionId: 'headless-1', title: 'Headless Task', updatedAtMs: 300 },
+    mocks.claudeTranscripts.mockResolvedValueOnce([
+      { sessionId: 'live', updatedAtMs: 50, filePath: '/tmp/live.jsonl' },
+      { sessionId: 'headless-1', updatedAtMs: 300, filePath: '/tmp/headless-1.jsonl' },
     ]);
+    mocks.claudeMeta.mockImplementation(async (_filePath: string, id: string) => ({
+      title: id === 'headless-1' ? 'Headless Task' : 'Transcript Title',
+    }));
     mocks.discover.mockResolvedValueOnce({
       models: [],
       threads: [
@@ -289,8 +298,36 @@ describe('CLI target discovery and capabilities', () => {
     expect(result.moreSessions).toEqual({ antigravity: 5 });
   });
 
+  it('resolves Claude transcript titles only for the 20 shown non-recorded rows', async () => {
+    const transcripts = Array.from({ length: 30 }, (_, i) => ({
+      sessionId: `claude-${i}`,
+      updatedAtMs: 1_700_000_000_000 + i * 1000,
+      filePath: `/tmp/claude-${i}.jsonl`,
+    }));
+    mocks.claudeTranscripts.mockResolvedValueOnce(transcripts);
+    mocks.claudeMeta.mockImplementation(async (_p: string, id: string) => ({
+      title: `Title for ${id}`,
+    }));
+    const result = await discoverAgentTargets(
+      config,
+      cwd,
+      undefined,
+      'existing_session',
+      'claude',
+      [{ agent: 'claude', sessionId: 'claude-0', cwd, title: 'Recorded 0' }],
+    );
+    expect(mocks.claudeMeta).toHaveBeenCalledTimes(20);
+    expect(result.targets).toHaveLength(21);
+    expect(result.targets[0]).toMatchObject({ sessionId: 'claude-0', title: 'Recorded 0' });
+    expect(result.targets[1]).toMatchObject({
+      sessionId: 'claude-29',
+      title: 'Title for claude-29',
+    });
+    expect(result.moreSessions).toEqual({ claude: 9 });
+  });
+
   it('supports uncapped findInStore across claude, codex, antigravity, and copilot', async () => {
-    mocks.claudeFind.mockReturnValueOnce({
+    mocks.claudeFind.mockResolvedValueOnce({
       sessionId: 'claude-old',
       cwd: 'D:\\Other',
       title: 'Old Claude',
