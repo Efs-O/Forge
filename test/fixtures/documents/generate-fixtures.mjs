@@ -97,8 +97,13 @@ function png() {
   ]);
 }
 function write(name, bytes) { fs.writeFileSync(new URL(name, output), bytes); }
+// L2-c (2026-12-18): every part below must be well-formed XML. The docx used to
+// leave the second table cell's <w:p> unclosed (a mismatched tag at line 1
+// col 387), and the pptx slides used `p:`/`a:` prefixes they never declared;
+// strict readers (office_dump.py, the new DocumentsFixturesXml.test.ts) refused
+// both. The lenient readers kept working, which is why the breakage survived.
 const docx = {
-  'word/document.xml': '<w:document xmlns:w="x"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Quarterly Report</w:t></w:r></w:p><w:p><w:r><w:t>Revenue grew.</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Region</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Sales</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>North</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>12</w:t></w:r></w:tc></w:tr></w:tbl></w:body></w:document>',
+  'word/document.xml': '<w:document xmlns:w="x"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Quarterly Report</w:t></w:r></w:p><w:p><w:r><w:t>Revenue grew.</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Region</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Sales</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>North</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>12</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>',
 };
 const orderedDocx = {
   'word/document.xml': '<w:document xmlns:w="x"><w:body><w:p><w:r><w:t>Before the table</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>After the table</w:t></w:r></w:p></w:body></w:document>',
@@ -111,13 +116,16 @@ const xlsx = {
   'xl/worksheets/sheet2.xml': '<worksheet><sheetData><row><c r="A1"><v>Expenses</v></c></row></sheetData></worksheet>',
   'xl/worksheets/sheet3.xml': '<worksheet><sheetData><row><c r="A1"><v>Forecast 2027</v></c></row></sheetData></worksheet>',
 };
+// The slides and the notes part declare the prefixes they use (L2-c).
+const PML_NS = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+const DRAWING_NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
 const pptx = {
   'ppt/presentation.xml': '<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst><p:sldId id="2" r:id="rId2"/><p:sldId id="1" r:id="rId1"/></p:sldIdLst></p:presentation>',
   'ppt/_rels/presentation.xml.rels': '<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/><Relationship Id="rId2" Target="slides/slide2.xml"/></Relationships>',
-  'ppt/slides/slide1.xml': '<p:sld><a:p><a:r><a:t>Plan</a:t></a:r></a:p><a:p><a:r><a:t>Ship Friday</a:t></a:r></a:p></p:sld>',
+  'ppt/slides/slide1.xml': `<p:sld ${PML_NS} ${DRAWING_NS}><a:p><a:r><a:t>Plan</a:t></a:r></a:p><a:p><a:r><a:t>Ship Friday</a:t></a:r></a:p></p:sld>`,
   'ppt/slides/_rels/slide1.xml.rels': '<Relationships><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide3.xml"/></Relationships>',
-  'ppt/slides/slide2.xml': '<p:sld><a:p><a:r><a:t>Earlier slide in presentation</a:t></a:r></a:p></p:sld>',
-  'ppt/notesSlides/notesSlide3.xml': '<p:notes><a:p><a:r><a:t>Speaker note</a:t></a:r></a:p></p:notes>',
+  'ppt/slides/slide2.xml': `<p:sld ${PML_NS} ${DRAWING_NS}><a:p><a:r><a:t>Earlier slide in presentation</a:t></a:r></a:p></p:sld>`,
+  'ppt/notesSlides/notesSlide3.xml': `<p:notes ${PML_NS} ${DRAWING_NS}><a:p><a:r><a:t>Speaker note</a:t></a:r></a:p></p:notes>`,
 };
 write('sample.pdf', pdf('PDF sample text'));
 // A second page, because `sample.pdf` answers for the one-page case only: the

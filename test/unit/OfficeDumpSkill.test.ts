@@ -1,10 +1,12 @@
 /**
  * The shipped `office-files` dumper and the shipped `read_file` reader must agree
- * on the same bytes (F-06). `read_file` reads `sample.docx`, `sample.xlsx` and
- * `sample.pptx` from `test/fixtures/documents/` fine; the dumper used to answer
- * `ParseError('mismatched tag')`, `ParseError('unbound prefix')` and zero
- * sheets for the very same files, because it parsed strictly and the reader does
- * not. These cases run the real script against the real fixtures.
+ * on the same bytes (F-06). The fixtures used to be malformed — a mismatched tag
+ * in `sample.docx`, undeclared `p:`/`a:` prefixes in `sample.pptx` — so the
+ * dumper answered `ParseError('mismatched tag')`, `ParseError('unbound prefix')`
+ * and zero sheets while `read_file` read them without complaint. L2-c
+ * (2026-12-18) repaired the fixtures, so the strict path is what they exercise
+ * now and the malformed cases pack their own broken bytes. These cases run the
+ * real script against the real fixtures.
  *
  * GitHub's runner images ship Python 3, so this runs in CI; it skips, and says
  * so, only on a machine that has no Python at all.
@@ -64,14 +66,46 @@ describe.skipIf(!python)('the office-files dumper agrees with read_file (F-06)',
     return docx;
   }
 
-  it('pulls the text out of the malformed-docx fixture instead of a ParseError', () => {
+  it('pulls the text out of a malformed docx instead of a ParseError', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'forge-office-dump-'));
+    try {
+      // The old sample.docx carried this exact mismatched tag — the second
+      // table cell's <w:p> never closed. The fixture itself is repaired now
+      // (L2-c), so the malformed case packs the markup it used to be.
+      const docx = packDocx(
+        tempDir,
+        'malformed.docx',
+        '<w:document xmlns:w="x"><w:body>' +
+          '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Quarterly Report</w:t></w:r></w:p>' +
+          '<w:p><w:r><w:t>Revenue grew.</w:t></w:r></w:p>' +
+          '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Region</w:t></w:r></w:p></w:tc>' +
+          '<w:tc><w:p><w:r><w:t>Sales</w:t></w:r></w:p></w:tc></w:tr>' +
+          '<w:tr><w:tc><w:p><w:r><w:t>North</w:t></w:r></w:p></w:tc>' +
+          '<w:tc><w:p><w:r><w:t>12</w:t></w:r></w:tc></w:tr></w:tbl>' +
+          '</w:body></w:document>',
+      );
+      const out = run(docx);
+      expect(out).not.toContain('ERROR');
+      // The lenient path is allowed, but it has to say it took it.
+      expect(out).toContain('LENIENT');
+      for (const text of ['Quarterly Report', 'Revenue grew.', 'Region', 'Sales', 'North', '12']) {
+        expect(out).toContain(text);
+      }
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the repaired sample.docx on the strict path, with its table cell read', () => {
+    // L2-c: the fixture's second table cell used to leave its <w:p> unclosed, so
+    // a strict reader refused the whole part. It must now parse strictly, and
+    // the lenient path must no longer be needed.
     const out = run(join(fixtureDir, 'sample.docx'));
     expect(out).not.toContain('ERROR');
-    // The lenient path is allowed, but it has to say it took it.
-    expect(out).toContain('LENIENT');
-    for (const text of ['Quarterly Report', 'Revenue grew.', 'Region', 'Sales', 'North', '12']) {
-      expect(out).toContain(text);
-    }
+    expect(out).not.toContain('LENIENT');
+    expect(out).toContain("PARA 0 runs=1 'Quarterly Report'");
+    expect(out).toContain("'North'");
+    expect(out).toContain("'12'");
   });
 
   it('lists the sheets the xlsx fixture declares, without a default namespace', () => {
@@ -82,10 +116,12 @@ describe.skipIf(!python)('the office-files dumper agrees with read_file (F-06)',
     expect(out).toContain("'Widget'");
   });
 
-  it('reads the pptx fixture whose prefixes are never declared', () => {
+  it('reads the pptx fixture on the strict path now that its prefixes are declared', () => {
+    // L2-c: the slides used to carry undeclared p:/a: prefixes and needed the
+    // lenient path; the fixture declares them now, so strict must stay strict.
     const out = run(join(fixtureDir, 'sample.pptx'));
     expect(out).not.toContain('ERROR');
-    expect(out).toContain('LENIENT');
+    expect(out).not.toContain('LENIENT');
     for (const text of ["'Plan'", "'Ship Friday'", "'Earlier slide in presentation'"]) {
       expect(out).toContain(text);
     }

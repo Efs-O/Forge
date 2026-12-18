@@ -31,6 +31,9 @@ describe('document readers', () => {
     expect(result).toContain('# Quarterly Report');
     expect(result).toContain('Revenue grew.');
     expect(result).toContain('| Region | Sales |');
+    // L2-c: the fixture's second table cell used to leave its <w:p> unclosed, so
+    // this cell read empty; the repaired fixture reads 12.
+    expect(result).toContain('| North | 12 |');
   });
 
   it('preserves paragraph, table, paragraph body order in Word documents', async () => {
