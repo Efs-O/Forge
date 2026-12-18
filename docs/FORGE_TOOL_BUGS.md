@@ -225,14 +225,14 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: run the pipeline, or refuse with the reason; a SIGABRT from the shell's own job control
   is not something the caller can act on
 - Workaround: `find_files` / `grep_search` instead of piping `ls` into `grep`
-- Status: open, cause narrowed 2026-12-10 — it is not the job object. The same command answers
+- Status: fixed in c69114c5 (2026-12-18) — a foreground bash command exiting 134 as `read_only` gets one retry with every retryable grep's patterns merged into a single `grep -E -e`. Cause narrowed 2026-12-10 — it is not the job object. The same command answers
   `exit 134` with the Windows job keeper on, with it off (protection injected as a dependency the
   test passes in), and from a plain `spawn` of Git Bash with no Forge code in the process at all:
   the abort follows the command, not the protection. The rule measured here is `grep` as a pipeline
   stage given two or more `-e` patterns — `-e ssrf -e fetch` aborts, one pattern does not, and
   `sed -e s/a/A/ -e s/b/B/` and `wc -l -c` in the same pipeline are fine. All three arms are pinned
   in `test/unit/ShellPipelineJobKeeper.test.ts`; the exit-134 note in `src/tools/shellOutput.ts`
-  stays as the safety net. Plan item F9: no job-assignment change
+  stays as the safety net. Plan item F9: no job-assignment change. Residual (recorded, not fixed): `egrep`/`fgrep` classify `normal` so the retry never reaches them; a downstream stage hides the abort; the reader allowlist refuses awk/sed/file/find/rg/xargs/git/python stages even when read_only.
 
 ## `manage_jobs` `resume` fails with EPERM when another window holds the job state file
 
@@ -838,7 +838,7 @@ Entry shape (copy it, fill it, newest entry last):
   message *is* the answer that card would have waited for.
 - Workaround: none taken — routing the push through a script or another chat would be routing
   around the refusal. Reported as not done, with the exact command handed to the owner.
-- Status: open
+- Status: fixed by 2d387dd7 + 94351cd9 (2026-12-15) — a Clanker push now raises the owner card with the approval timeout and per-ref `gitpush:` keys, and a stored chat/project rule answers it without a card. Residual: the 5-minute stall is the designed timeout behavior (its result says "list this one as not done"); a Clanker auto-answer opt-in (branch refs only, tags keep the card) remains available if the owner asks.
 
 ## `set_checkin` slid its due while the chat only thought, and no note ever fired
 
@@ -913,3 +913,46 @@ Entry shape (copy it, fill it, newest entry last):
 - Workaround: run gates bare — the shell tool still waits for a live holder first; the trade is
   that a bare heavy command does not HOLD the lock for its own run, so two bare gates can overlap
 - Status: fixed in commit 97765ccf ("fix(tools): S1 recognizes ci-lock.mjs wrappers and saved exit-status variables")
+
+## generate_music `time_signature` refuses a bare digit even when sent as a string
+- Seen: 2026-12-17, Forge 0.17.282, chat "song cover" (Tindersticks task)
+- Tool: `generate_music` argument `time_signature` sent as `"4"`
+- Did: `"time_signature" must be a JSON string, not a number. Resend the call with time_signature as "text".` — the value arrived as a JSON number despite being quoted at the call site; resending the identical call produced the identical refusal twice
+- Should: accept a numeric time signature (coerce 4 → "4"), or offer a string form that survives transport (e.g. "4/4")
+- Workaround: omit `time_signature` entirely — ACE-Step decides; the song was 4/4 either way
+- Status: fixed in b75c28c5 (2026-12-18) — a bare JSON number naming a string-enum value (e.g. `time_signature: 4`) is coerced to its string at the argument seam before the declared-type check, so it reaches `enumArg` as `"4"`; a number outside the enum still refuses
+
+## generate_music style caption over ACE-Step's 512-character limit
+- Seen: 2026-12-17, Forge 0.17.282, chat "song cover" (Tindersticks task)
+- Tool: `generate_music` argument `style` (590 characters sent)
+- Did: `"generate_music: style is 590 characters, over ACE-Step's 512-character caption limit. Shorten it before rendering."` — accurate and actionable, but the ceiling is not visible until a call trips it
+- Should: the limit is documented in the music skill and enforced correctly; logged here because two errors of this kind in one task is the signal that the cap should be surfaced earlier (schema description or pre-flight trim warning)
+- Workaround: shortened the caption to ~430 characters; the call was accepted
+- Status: by design
+
+## ACE-Step 1.5 CLI crashes on this PC's cp1253 console (engine under test, not a Forge tool)
+- Seen: 2026-12-17, ACE-Step at N:/AI/ACE-Step-1.5 (engine venv), chat "song cover" (reference-audio test)
+- Did: two crashes per run without `PYTHONIOENCODING=utf-8`. (1) nanovllm prints a '×' while allocating its KV cache → `UnicodeEncodeError: 'charmap' codec can't encode character '\xd7'` kills vLLM LM init; the engine falls back to PyTorch silently — a run can look configured one way and execute another. (2) the final "✅ Generation successful!" print raises the same error AFTER the audio is saved — exit code 1 on a fully successful render
+- Should: the engine should force UTF-8 on its own stdout, or catch the encode error; both prints are unconditional
+- Workaround: `PYTHONIOENCODING=utf-8` in the run environment; verify success by the saved file, not the exit code
+- Status: fixed for Forge children in 35d8e5a8 (2026-12-18) — `local_process_environment` now sets `PYTHONIOENCODING=utf-8` for every media child (a no-op on UTF-8 locales), so ACE-Step's two prints encode and a successful render exits 0; the engine itself still does not force UTF-8, so report upstream if it bites elsewhere
+
+## The repo's own `coverage/` folder shadows the real `coverage` package for python run from the repo root
+- Seen: 2026-12-17, Forge 0.17.282, chat 639bc642 (song cover / voice-lora task)
+- Tool: `shell` — `"N:/AI/ComfyUI/.venv/Scripts/python.exe" forge_tmp_fresh_vs_old.py` with the script in the repo root
+- Did: every load failed with `AttributeError: module 'coverage' has no attribute 'types'` inside numba's import
+  chain; the repo's untracked `coverage/` directory wins the import because sys.path[0] is the script's folder,
+  so a plain librosa script dies before it reads a single file
+- Should: not a tool failure — an environment trap, logged here because it will bite any python script run from
+  the repo root and costs a round each time it does
+- Workaround: run python scripts from outside the repo root (the script was moved to `.forge/tmp/songwork/` and
+  imported the real package there)
+- Status: open (environment)
+
+## A finished CLI task session drops off the reachable list, and nothing accepts its session id
+- Seen: 2026-12-18, Forge 0.17.282, this chat (Staples voice task)
+- Tool: `list_agent_targets`, `ask_agent`
+- Did: the two one-shot second-opinion task sessions from the night (Claude `ec2bb55f…`, Antigravity `dd3a2ab7…`) were absent from `list_agent_targets` at 08:44 — the listing showed a different Claude session and zero Antigravity sessions, so both read as gone. At 08:47 the SAME Claude session reappeared with the same sessionId, retitled with this chat's title ("Forge · Ok where are we standing"), and `ask_agent` reached it with its history intact. Antigravity's old session never reappeared; a no-target `ask_agent` spawned a fresh one ("a new background Antigravity session answered"). Across two listings Antigravity showed 0 existing sessions while Codex showed ~100 and Claude 2.
+- Should: (1) a dormant/resumable state in the list, so a finished-but-alive session is not indistinguishable from a dead one; (2) `ask_agent` to accept a raw session id for resume — a known UUID was unusable by every tool; (3) Antigravity discovery to behave like Codex's (its sessions appear to never register); (4) task sessions to keep their task title when linked to a chat, and the listing to show UUIDs so the owner can match against the UI in one step; (5) a no-target ask to say in advance whether it resumes or spawns
+- Workaround: keep the session UUID from the ack; re-list before every send (target ids expire in ~10 min); match by UUID, not title; treat "gone" as point-in-time, not permanent
+- Status: open — owner fixing in Forge code (feedback delivered 2026-12-18)
