@@ -28,19 +28,26 @@ afterEach(async () => {
 describe('claudeSessionStore', () => {
   it('normalizes trailing separators in claudeProjectSlug and finds case-variant project dirs', async () => {
     const home = await makeTempHome();
-    const cwd = 'N:\\vs code apps\\Forge';
+    // Claude Code names a project folder from the OS-native cwd, and the store
+    // resolves with the host `path`: a drive-lettered path slugs only on Windows,
+    // so a POSIX runner resolves it against its cwd and misses (run 50396229424).
+    // Feed the platform its own shape so the expectation is the slug Claude Code
+    // writes on that OS.
+    const win = process.platform === 'win32';
+    const cwd = win ? 'N:\\vs code apps\\Forge' : '/N/vs code apps/Forge';
     const slug = claudeProjectSlug(cwd);
-    expect(slug).toBe('N--vs-code-apps-Forge');
-    expect(claudeProjectSlug(`${cwd}\\`)).toBe(slug);
+    expect(slug).toBe(win ? 'N--vs-code-apps-Forge' : '-N-vs-code-apps-Forge');
+    expect(claudeProjectSlug(`${cwd}${path.sep}`)).toBe(slug);
 
-    // Create only the lower-case directory so NTFS case-insensitive matching is exercised.
-    const dirLower = path.join(home, '.claude', 'projects', slug.toLowerCase());
-    await fsp.mkdir(dirLower, { recursive: true });
+    // The store matches project dirs case-insensitively on Windows (NTFS) and
+    // exactly elsewhere: create the variant that matching accepts on this OS.
+    const dir = path.join(home, '.claude', 'projects', win ? slug.toLowerCase() : slug);
+    await fsp.mkdir(dir, { recursive: true });
 
     const id1 = '11111111-1111-4111-8111-111111111111';
     const id2 = '22222222-2222-4222-8222-222222222222';
     await fsp.writeFile(
-      path.join(dirLower, `${id1}.jsonl`),
+      path.join(dir, `${id1}.jsonl`),
       [
         JSON.stringify({ type: 'user', cwd, message: { role: 'user', content: 'First prompt' } }),
         JSON.stringify({ type: 'ai-title', aiTitle: 'AI Title' }),
@@ -49,7 +56,7 @@ describe('claudeSessionStore', () => {
       ].join('\n'),
     );
     await fsp.writeFile(
-      path.join(dirLower, `${id2}.jsonl`),
+      path.join(dir, `${id2}.jsonl`),
       [
         '{"broken-json',
         JSON.stringify({
@@ -59,7 +66,7 @@ describe('claudeSessionStore', () => {
       ].join('\n'),
     );
 
-    const found = await listClaudeTranscriptsForCwd(`${cwd}\\`, home);
+    const found = await listClaudeTranscriptsForCwd(`${cwd}${path.sep}`, home);
     expect(found.map((s) => s.sessionId).sort()).toEqual([id1, id2].sort());
     const meta1 = await readClaudeTranscriptMeta(
       found.find((s) => s.sessionId === id1)!.filePath,
