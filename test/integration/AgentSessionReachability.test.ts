@@ -269,6 +269,7 @@ describe('agent session reachability matrix (AC3, AC4, AC5, AC6, AC7, AC16)', ()
       expect(firstAck.status).toBe('completed');
       const firstSessionId = state.lastDeliveredSessionId!;
       expect(firstSessionId).toBeTruthy();
+      expect(firstAck.notice).toContain(firstSessionId);
       expect(findSession(conversation, agent, firstSessionId)).toMatchObject({
         agent,
         sessionId: firstSessionId,

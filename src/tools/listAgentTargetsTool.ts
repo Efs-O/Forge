@@ -256,7 +256,7 @@ async function runListAgentTargets(
     more_sessions: moreSessions ?? {},
     errors,
     usage:
-      'A model: message_chat action:new with model set to its name. A CLI target: pass agent and target_id (or session_id for a known session) to ask_agent. new_task creates a separate session; existing_session addresses that identity without changing chat links. Model and effort of existing sessions are unknown; use new_task for a specified model/effort. Missing models are unavailable; do not change config or guess ids. A claude new_task target starts a fresh, separate Claude Code session.',
+      'A model: message_chat action:new with model set to its name. A CLI target: new_task rows → pass agent and target_id; existing_session rows → pass agent and session_id. new_task creates a separate session; existing_session addresses that identity without changing chat links. Model and effort of existing sessions are unknown; use new_task for a specified model/effort. Missing models are unavailable; do not change config or guess ids. A claude new_task target starts a fresh, separate Claude Code session.',
     ...(onTheRelay
       ? {
           machine_note:
@@ -278,8 +278,8 @@ export function makeListAgentTargetsTool(
         description:
           'The one list of everyone this chat can hand work to: its own model, the other ' +
           'configured models, the installed CLI agents, and paired machines. Start a model with ' +
-          'message_chat action:new and model; start a CLI target with ask_agent and target_id. ' +
-          'Never read config.yaml to find a name, and never guess one.',
+          'message_chat action:new and model; ask a CLI target with ask_agent using target_id ' +
+          '(new_task) or session_id (existing_session). Never read config.yaml to find a name, and never guess one.',
         parameters: {
           type: 'object',
           properties: {

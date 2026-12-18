@@ -123,6 +123,7 @@ describe('a selected Antigravity target runs, without a model pair the row never
       title: 'Antigravity (new session)',
     });
     const result = await askSelectedAgent(request, context(), options);
+    expect(result.error).toBeUndefined();
     expect(result.status).toBe('completed');
     expect(result.finalText).toBe('task answer');
     expect(headless).toHaveBeenCalledWith(
@@ -234,6 +235,7 @@ describe('a selected Antigravity target runs, without a model pair the row never
       context(),
       { ...options, getConfig: () => agyConfig },
     );
+    expect(result.error).toBeUndefined();
     expect(result.status).toBe('completed');
     expect(headless).toHaveBeenCalledWith(
       expect.objectContaining({ agent: 'antigravity', model: 'gemini-4-neon-medium' }),
@@ -433,6 +435,7 @@ describe('explicit selection respects identity and task scope', () => {
         { agent, message: 'Review', targetId: target!.targetId },
         state.context,
       );
+      expect(result.error).toBeUndefined();
       expect(result.status).toBe('completed');
       expect(state.runtime.sendLive).toHaveBeenCalledWith(
         agent,
@@ -471,6 +474,7 @@ describe('explicit selection respects identity and task scope', () => {
       { agent: 'codex', message: 'Review', targetId: target!.targetId },
       state.context,
     );
+    expect(result.error).toBeUndefined();
     expect(result.status).toBe('completed');
     expect(result.finalText).toBe('resumed reply');
     expect(state.runtime.runHeadless).toHaveBeenCalledOnce();
@@ -507,6 +511,7 @@ describe('explicit selection respects identity and task scope', () => {
       { agent: 'claude', message: 'Review', targetId: target!.targetId },
       state.context,
     );
+    expect(result.error).toBeUndefined();
     expect(result.status).toBe('completed');
     expect(result.live).toBe(false);
     expect(result.notice).toContain('Requested a new Claude Code session; separate task session');
@@ -536,5 +541,50 @@ describe('explicit selection respects identity and task scope', () => {
     expect(result.error).toBe('Selected task has no supported model/effort; nothing was sent.');
     expect(state.runtime.runHeadless).not.toHaveBeenCalled();
     expect(state.runtime.sendLive).not.toHaveBeenCalled();
+  });
+
+  it('passes listSessions(conversation) into rediscoverTarget so a chat-recorded session resolves on miss', async () => {
+    const state = selectionSetup();
+    vi.mocked(state.runtime.isLive).mockResolvedValue(false);
+    vi.mocked(state.runtime.runHeadless).mockImplementationOnce(async (runOptions) => {
+      runOptions.onSessionId(runOptions.createSessionId ?? runOptions.link.sessionId);
+      return { status: 'completed', finalText: 'resumed recorded reply' };
+    });
+    const recordedId = '55555555-5555-4555-8555-555555555555';
+    state.context.conversation.agentSessions = [
+      {
+        agent: 'claude',
+        sessionId: recordedId,
+        cwd: selectionCwd,
+        title: 'Recorded only in chat',
+        origin: 'new_task',
+        createdAt: 1,
+        lastUsedAt: 2,
+      },
+    ];
+    discoveryMocks.claude.mockReturnValue([]);
+    const recordedTargetId = stableTargetId(state.context.conversation.id, selectionCwd, {
+      agent: 'claude',
+      kind: 'existing_session',
+      cwd: selectionCwd,
+      sessionId: recordedId,
+      title: 'Recorded only in chat',
+    });
+
+    const result = await state.handler(
+      { agent: 'claude', message: 'Resume recorded session', targetId: recordedTargetId },
+      state.context,
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe('completed');
+    expect(state.runtime.runHeadless).toHaveBeenCalledWith(
+      expect.objectContaining({
+        link: expect.objectContaining({
+          kind: 'claude',
+          sessionId: recordedId,
+          title: 'Recorded only in chat',
+        }),
+      }),
+    );
   });
 });

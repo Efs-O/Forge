@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as agentTargets from '../../src/agentMesh/links/agentTargets';
 import { AgentTargetCatalog, agentTargetCatalog } from '../../src/agentMesh/links/agentTargets';
 import { askSelectedAgent } from '../../src/agentMesh/links/selectedAgentAsk';
 import type {
@@ -171,6 +172,7 @@ describe('ask_agent target_id resolution without expiry (D7)', () => {
 
     vi.advanceTimersByTime(24 * 60 * 60_000);
 
+    const rediscoverSpy = vi.spyOn(agentTargets, 'rediscoverTarget');
     const runtime = makeRuntime();
     const result = await askSelectedAgent(
       { agent: 'claude', message: 'check status', targetId: claudeNewTask!.target_id! },
@@ -179,6 +181,8 @@ describe('ask_agent target_id resolution without expiry (D7)', () => {
     );
     expect(result.status).toBe('completed');
     expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+    expect(rediscoverSpy).not.toHaveBeenCalled();
+    rediscoverSpy.mockRestore();
   });
 
   it('rediscovers a missing target_id by identity after catalog eviction or reload (AC16)', async () => {
@@ -235,23 +239,23 @@ describe('ask_agent target_id resolution without expiry (D7)', () => {
       title: 'New Claude',
     };
     const [first] = catalog.publish('chat-0', cwd, [fresh]);
-    for (let i = 1; i < 64; i++) {
+    const [second] = catalog.publish('chat-1', cwd, [fresh]);
+    const [third] = catalog.publish('chat-2', cwd, [fresh]);
+    for (let i = 3; i < 64; i++) {
       catalog.publish(`chat-${i}`, cwd, [fresh]);
     }
     // Touch chat-0 so chat-1 becomes the least recently used.
     expect(catalog.resolve('chat-0', cwd, first!.targetId).targetId).toBe(first!.targetId);
-    const [evicted] = catalog.publish('chat-1', cwd, [fresh]);
-    // Re-publishing chat-1 keeps 64 entries; adding chat-64 evicts chat-2 (not chat-0 or chat-1).
-    const [chat2] = catalog.publish('chat-2', cwd, [fresh]);
-    expect(chat2).toBeDefined();
-    // Currently size is 64 (chat-0, chat-1, chat-3..63, chat-2). Adding chat-64 evicts chat-3.
-    catalog.publish('chat-64', cwd, [fresh]);
+    // Publishing chat-64 evicts chat-1 while keeping chat-0.
+    const [chat64] = catalog.publish('chat-64', cwd, [fresh]);
     expect(catalog.resolve('chat-0', cwd, first!.targetId).targetId).toBe(first!.targetId);
-    expect(catalog.resolve('chat-1', cwd, evicted!.targetId).targetId).toBe(evicted!.targetId);
+    expect(catalog.resolve('chat-64', cwd, chat64!.targetId).targetId).toBe(chat64!.targetId);
+    expect(() => catalog.resolve('chat-1', cwd, second!.targetId)).toThrow('is not available now');
 
-    // One more chat evicts the oldest untouched chat.
+    // Publishing chat-65 evicts chat-2 (now the least recently used).
     const [chat65] = catalog.publish('chat-65', cwd, [fresh]);
-    expect(chat65).toBeDefined();
+    expect(catalog.resolve('chat-65', cwd, chat65!.targetId).targetId).toBe(chat65!.targetId);
+    expect(() => catalog.resolve('chat-2', cwd, third!.targetId)).toThrow('is not available now');
   });
 
   it('does not advertise target_id expiry in ask_agent tool description', () => {
@@ -263,7 +267,7 @@ describe('ask_agent target_id resolution without expiry (D7)', () => {
       target_id: { description: string };
     };
     expect(props.target_id.description).toBe(
-      "Leave out target_id to reach this chat's linked session; use it only to pick a target from list_agent_targets.",
+      "Leave out target_id to reach this chat's linked session; use it only for a new_task row's target_id from list_agent_targets (existing sessions use session_id).",
     );
     expect(props.target_id.description.toLowerCase()).not.toContain('expire');
   });

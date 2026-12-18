@@ -178,7 +178,7 @@ export function makeAskAgentTool(options: {
           target_id: {
             type: 'string',
             description:
-              "Leave out target_id to reach this chat's linked session; use it only to pick a target from list_agent_targets.",
+              "Leave out target_id to reach this chat's linked session; use it only for a new_task row's target_id from list_agent_targets (existing sessions use session_id).",
           },
           session_id: {
             type: 'string',

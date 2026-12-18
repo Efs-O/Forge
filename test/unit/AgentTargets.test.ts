@@ -428,20 +428,27 @@ describe('CLI target discovery and capabilities', () => {
   });
 
   it('rejects forged, cross-chat, cross-folder, and replaced target ids without time expiry', () => {
-    const catalog = new AgentTargetCatalog();
-    const [target] = catalog.publish('chat', cwd, [fresh]);
-    for (const args of [
-      ['other', cwd, target!.targetId],
-      ['chat', 'other', target!.targetId],
-      ['chat', cwd, 'forged'],
-    ])
-      expect(() => catalog.resolve(args[0]!, args[1]!, args[2]!)).toThrow('is not available now');
-    expect(catalog.resolve('chat', cwd, target!.targetId).targetId).toBe(target!.targetId);
-    const [same] = catalog.publish('chat', cwd, [fresh]);
-    catalog.publish('chat', cwd, [fresh]);
-    expect(catalog.resolve('chat', cwd, same!.targetId).targetId).toBe(same!.targetId);
-    catalog.publish('chat', cwd, []);
-    expect(() => catalog.resolve('chat', cwd, same!.targetId)).toThrow('is not available now');
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-18T10:00:00Z'));
+    try {
+      const catalog = new AgentTargetCatalog();
+      const [target] = catalog.publish('chat', cwd, [fresh]);
+      for (const args of [
+        ['other', cwd, target!.targetId],
+        ['chat', 'other', target!.targetId],
+        ['chat', cwd, 'forged'],
+      ])
+        expect(() => catalog.resolve(args[0]!, args[1]!, args[2]!)).toThrow('is not available now');
+      vi.advanceTimersByTime(24 * 60 * 60_000);
+      expect(catalog.resolve('chat', cwd, target!.targetId).targetId).toBe(target!.targetId);
+      const [same] = catalog.publish('chat', cwd, [fresh]);
+      catalog.publish('chat', cwd, [fresh]);
+      expect(catalog.resolve('chat', cwd, same!.targetId).targetId).toBe(same!.targetId);
+      catalog.publish('chat', cwd, []);
+      expect(() => catalog.resolve('chat', cwd, same!.targetId)).toThrow('is not available now');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('produces stable UUIDs across catalog instances, scopes by chat and folder, and deduplicates', () => {
