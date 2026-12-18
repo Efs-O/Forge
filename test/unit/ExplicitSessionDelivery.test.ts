@@ -270,7 +270,19 @@ describe('explicit session delivery and recording', () => {
     const runtime = makeAskAgentRuntime({
       getConfig: () =>
         ({
-          agent_bus: AgentBusConfigSchema.parse({ enabled: true }),
+          // `runHeadless` resolves the CLI executable before the driver runs,
+          // and a bare `agy` needs it on PATH — which the GitHub runners do not
+          // have (run 50396229424: the resolve throws, the catch returns a bare
+          // failure that bypasses `withFailureFlags`, and `sessionGone` stays
+          // undefined). Point the config at an absolute path that exists on
+          // every OS; the absolute branch only checks existence, and the driver
+          // is faked, so nothing is ever spawned. This test drives the real
+          // runtime — its siblings stub `runHeadless` away, and this is the one
+          // place that must not be stubbed.
+          agent_bus: AgentBusConfigSchema.parse({
+            enabled: true,
+            antigravity_cli: process.execPath,
+          }),
           agent_links: {
             open_panel: 'never',
             panel_live_timeout_ms: 2,
@@ -296,6 +308,10 @@ describe('explicit session delivery and recording', () => {
       signal: new AbortController().signal,
       onSessionId: () => undefined,
     });
+    // The driver's own error reached the flagger: a failed executable resolve
+    // would answer "agy CLI not found" and carry no conversation id.
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(AGY_ID);
     expect(result.sessionGone).toBe(true);
   });
 
@@ -489,7 +505,13 @@ describe('explicit session delivery and recording', () => {
     const runtime = makeAskAgentRuntime({
       getConfig: () =>
         ({
-          agent_bus: AgentBusConfigSchema.parse({ enabled: true }),
+          // The same absolute-path pin as the AC5 test above: without it a
+          // runner with no `agy` on PATH fails the resolve before the driver,
+          // and this test passes without ever exercising startNew.
+          agent_bus: AgentBusConfigSchema.parse({
+            enabled: true,
+            antigravity_cli: process.execPath,
+          }),
           agent_links: {
             open_panel: 'never',
             panel_live_timeout_ms: 2,
@@ -516,6 +538,10 @@ describe('explicit session delivery and recording', () => {
       signal: new AbortController().signal,
       onSessionId: () => undefined,
     });
+    // The driver's error reached the flagger (a failed resolve would carry no
+    // conversation id), and startNew kept the gone-conversation unflagged.
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(AGY_ID);
     expect(result.sessionGone).toBeUndefined();
   });
 
