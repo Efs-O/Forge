@@ -52,13 +52,18 @@ export function osProcessStartMs(pid: number): number | undefined {
   return posixProcessStartMs(pid);
 }
 
+/** The sync reader runs on the extension host at lock/startup, so its timeout stays 5 s. */
+const WINDOWS_START_TIMEOUT_SYNC_MS = 5_000;
+/** The async reader runs off the host hot path; 15 s lets PowerShell + WMI finish under full-CI load. */
+const WINDOWS_START_TIMEOUT_ASYNC_MS = 15_000;
+
 /** Nonblocking identity lookup for background execution registration and reaping. */
 export async function osProcessStartMsAsync(pid: number): Promise<number | undefined> {
   if (process.platform === 'darwin') return darwinProcessStartMsAsync(pid);
   if (process.platform !== 'win32') return posixProcessStartMs(pid);
   try {
     const { stdout } = await execFileAsync('powershell', windowsProcessStartArgs(pid), {
-      timeout: 5_000,
+      timeout: WINDOWS_START_TIMEOUT_ASYNC_MS,
       encoding: 'utf8',
       windowsHide: true,
     });
@@ -103,7 +108,7 @@ function posixProcessStartMs(pid: number): number | undefined {
 function windowsProcessStartMs(pid: number): number | undefined {
   try {
     const out = execFileSync('powershell', windowsProcessStartArgs(pid), {
-      timeout: 5_000,
+      timeout: WINDOWS_START_TIMEOUT_SYNC_MS,
       encoding: 'utf8',
       windowsHide: true,
     });

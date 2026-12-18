@@ -137,7 +137,7 @@ describe('osProcessStartMs (real OS)', () => {
     expect(Math.abs((ms as number) - started)).toBeLessThan(10_000);
   });
 
-  it('the nonblocking reader answers for this process too', { timeout: 15_000 }, async () => {
+  it('the nonblocking reader answers for this process too', { timeout: 30_000 }, async () => {
     // The remote-media ledger sweep goes through the async reader, so this is
     // the exact path BL-095 relies on to catch a recycled pid.
     const started = Date.now() - process.uptime() * 1000;
