@@ -339,8 +339,9 @@ function stepLongOption(tokens: Token[], index: number, state: GrepParse): numbe
 }
 
 /** A recognised non-pattern long option: a value option keeps its operand
- *  (`--after-context 3`, `--after-context=3`), a switch stays as written, and
- *  `--color always` keeps its separate optional operand. Null when the value
+ *  (`--after-context 3`, `--after-context=3`), a switch stays as written.
+ *  `--color`/`--colour` take their value only attached (`--color=WHEN`), so a
+ *  separate `always` is a file operand, not the option's. Null when the value
  *  is missing or the name is unknown. */
 function stepKeptLongOption(
   tokens: Token[],
@@ -363,9 +364,6 @@ function stepKeptLongOption(
   }
   if (!LONG_SWITCHES.has(name)) return null;
   state.flags.push(raw);
-  if (name === '--color' || name === '--colour') {
-    return inline === undefined && tokens[index + 1]?.value === 'always' ? index + 1 : index;
-  }
   return index;
 }
 

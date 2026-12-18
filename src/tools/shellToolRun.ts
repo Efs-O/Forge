@@ -334,8 +334,10 @@ function canRetryGrepAbort(
  *  A foreground bash run that aborts (134) as `read_only` gets ONE retry with
  *  the grep patterns merged (`shellGrepRetry.ts`): background runs keep the
  *  note only, and a retry that also aborts reports the ORIGINAL result with
- *  `sigabrtNote` unchanged. The record and the hints name the command that
- *  produced the reported result. */
+ *  `sigabrtNote` unchanged. A retry cut short by a timeout or abort (a null
+ *  code) is reported as-is — its own truncated output, without the SIGABRT
+ *  note — because that abort was requested. The record and the hints name the
+ *  command that produced the reported result. */
 export async function runShellForeground(input: {
   resolved: { command: string; args: string[] };
   cwd: string;

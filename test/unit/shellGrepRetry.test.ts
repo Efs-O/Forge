@@ -96,6 +96,20 @@ describe('retryGrepCommand: merging pattern sources', () => {
     expect(rewrite('grep -i -e a -e b d.txt e.txt')).toBe("grep -i -E -e 'a|b' d.txt e.txt");
     expect(rewrite('grep -i -e a -e b -- d.txt')).toBe("grep -i -E -e 'a|b' -- d.txt");
   });
+
+  it('treats --color/--colour as a plain switch: a separate always is a file operand', () => {
+    // GNU grep takes --color's value only attached (`--color=WHEN`), so a
+    // separate `always` is a searched file and the rewrite must keep it.
+    expect(rewrite('grep -i --color always -e alpha -e beta c.txt')).toBe(
+      "grep -i --color -E -e 'alpha|beta' always c.txt",
+    );
+    expect(rewrite('grep -i --colour always -e alpha -e beta c.txt')).toBe(
+      "grep -i --colour -E -e 'alpha|beta' always c.txt",
+    );
+    expect(rewrite('grep -i -e alpha -e beta --color=always c.txt')).toBe(
+      "grep -i --color=always -E -e 'alpha|beta' c.txt",
+    );
+  });
 });
 
 describe('retryGrepCommand: refusals (null means keep the original behaviour)', () => {

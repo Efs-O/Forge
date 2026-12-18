@@ -6,17 +6,19 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const spawned: Array<{ command: string; args: string[] }> = [];
+const optionSets: Array<{ timeoutMs: number; signal?: AbortSignal | undefined }> = [];
 let codes: Array<number | null> = [];
 
 vi.mock('../../src/tools/execHelpers', () => ({
   runShellInForeground: async (
     command: string,
     args: string[],
-    _options: unknown,
+    options: { timeoutMs: number; signal?: AbortSignal | undefined },
     output: { append: (chunk: string) => void },
   ) => {
     spawned.push({ command, args: [...args] });
-    const code = codes.shift() ?? 0;
+    optionSets.push({ timeoutMs: options.timeoutMs, signal: options.signal });
+    const code = codes.shift() ?? null;
     output.append(`attempt:${args[args.length - 1] ?? ''}\n`);
     return { code, timedOut: false, seconds: 0.1 };
   },
@@ -34,9 +36,11 @@ function run(
     shell?: 'bash' | 'pwsh';
     classified?: ShellClassification;
     cwd?: string;
+    abortSignal?: AbortSignal;
   } = {},
 ) {
   spawned.length = 0;
+  optionSets.length = 0;
   const evidence = new TurnEvidence();
   const shell = overrides.shell ?? 'bash';
   return runShellForeground({
@@ -45,7 +49,11 @@ function run(
     cwdNote: undefined,
     timeout: 5_000,
     env: {},
-    context: { beforeMutate: () => {}, turnEvidence: evidence },
+    context: {
+      beforeMutate: () => {},
+      turnEvidence: evidence,
+      ...(overrides.abortSignal ? { abortSignal: overrides.abortSignal } : {}),
+    },
     classified: overrides.classified ?? READ_ONLY,
     shell,
     command,
@@ -117,6 +125,39 @@ describe('runShellForeground: retrying a grep abort once', () => {
     const { spawned: calls, text } = await run('ls | grep -i -e a -e b');
     expect(calls).toHaveLength(1);
     expect(text).toMatch(/^exit 0 /u);
+  });
+
+  it('does not retry a null-code first attempt (timed out or aborted)', async () => {
+    codes = [null];
+    const { spawned: calls, text } = await run('ls | grep -i -e a -e b');
+    expect(calls).toHaveLength(1);
+    expect(text).toMatch(/^exit null /u);
+    expect(text).not.toContain('SIGABRT');
+  });
+
+  it('a retry cut short by a null code reports the retry result, not the original 134', async () => {
+    codes = [134, null];
+    const command = 'ls | grep -i -e alpha -e beta';
+    const { text, spawned: calls, evidence } = await run(command);
+    expect(calls).toHaveLength(2);
+    expect(text).toMatch(/^exit null /u);
+    expect(text).not.toContain('SIGABRT');
+    expect(evidence.commandsRun).toHaveLength(1);
+    expect(evidence.commandsRun[0]?.command).toBe("ls | grep -i -E -e 'alpha|beta'");
+  });
+
+  it('the retry spawn carries the same timeout and abort signal as the first', async () => {
+    codes = [134, 0];
+    const controller = new AbortController();
+    const { spawned: calls } = await run('ls | grep -i -e a -e b', {
+      abortSignal: controller.signal,
+    });
+    expect(calls).toHaveLength(2);
+    expect(optionSets).toHaveLength(2);
+    expect(optionSets[0]?.timeoutMs).toBe(5_000);
+    expect(optionSets[1]?.timeoutMs).toBe(5_000);
+    expect(optionSets[0]?.signal).toBe(controller.signal);
+    expect(optionSets[1]?.signal).toBe(controller.signal);
   });
 
   it('a redirect command is refused by the transformer, so it runs once', async () => {
