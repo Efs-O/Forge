@@ -1140,7 +1140,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Agent board event store, thread projection, lock and repository key | `src/agentMesh/board/agentBoardStore.ts` |
 | Agent board post rules: thread lookup and refusal texts, close, size warning, guarded wake | `src/agentMesh/board/agentBoardPost.ts` |
 | Agent board shared labels: CLI target regex, author colour and label, clean display titles, thread participants | `src/agentMesh/board/agentBoardLabels.ts` |
-| Agent board owner-to-CLI wake: live delivery, detached headless fallback, guarded reply append | `src/agentMesh/board/agentBoardCliWake.ts` |
+| Agent board-to-CLI wake: live delivery, detached headless fallback, guarded reply append | `src/agentMesh/board/agentBoardCliWake.ts` |
 | Agent board read text: thread list, thread pages, wait pages, budget paging | `src/agentMesh/board/agentBoardRead.ts` |
 | Agent board auto-open: watch this repository's board for agent-started threads | `src/agentMesh/board/agentBoardAutoOpen.ts` |
 | Agent-bus shipped text (README, message bodies)            | `src/agentMesh/bus/busContent.ts`                                   |

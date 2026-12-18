@@ -66,7 +66,7 @@ import { makeImageSearchTool } from './imageSearch/imageSearchTool';
 import { makeBrowserTools } from './browser/browserTools';
 import { makeDesktopTools } from './desktop/desktopTools';
 import { makeExecutionTool } from './backgroundExecutionTools';
-import { makeAgentBoardTools } from './agentBoardTools';
+import { deliverBoardCliNotice, makeAgentBoardTools } from './agentBoardTools';
 import {
   createBoardCliWaker,
   findRecordedSessionInFacade,
@@ -79,7 +79,6 @@ import { defaultOutboxDir } from '../jobs/JobOutbox';
 
 import { makeAllowCliAgents } from '../jobs/cliAgentGate';
 import { logDetachedRejection } from '../util/detachedPromise';
-import { getLogger } from '../util/logger';
 import {
   buildToolRegistrationSteps,
   type RegisterAllToolsOptions,
@@ -401,7 +400,7 @@ function registerAgentMessagingTools(ctx: ToolRegistrationSteps): void {
     const boardCliWaker = createBoardCliWaker({
       runtime: makeAskAgentRuntime({ getConfig }),
       getConfig,
-      workspaceRoot: windowWorkspaceRoot(),
+      getWorkspaceRoot: windowWorkspaceRoot,
       findRecordedSession: (agent, sessionId) =>
         findRecordedSessionInFacade(messageChatSidebar?.()?.getHostFacade(), agent, sessionId),
     });
@@ -425,25 +424,8 @@ function registerAgentMessagingTools(ctx: ToolRegistrationSteps): void {
       wakeCli: (store, senderConversationId) =>
         boardCliWaker({
           store,
-          onNotice: (notice) => {
-            const sidebar = messageChatSidebar?.();
-            if (!sidebar) {
-              getLogger().warn(
-                `[board] could not deliver board notice to ${senderConversationId}: sidebar unavailable`,
-              );
-              return;
-            }
-            logDetachedRejection(
-              sidebar.deliverChatMessage(notice, senderConversationId).then((delivery) => {
-                if (delivery.kind === 'refused') {
-                  getLogger().warn(
-                    `[board] board notice delivery to ${senderConversationId} refused: ${delivery.error}`,
-                  );
-                }
-              }),
-              `board: deliver notice to ${senderConversationId}`,
-            );
-          },
+          onNotice: (notice) =>
+            deliverBoardCliNotice(() => messageChatSidebar?.(), senderConversationId, notice),
         }),
       getChatTitle: (conversationId) =>
         messageChatSidebar?.()

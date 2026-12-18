@@ -63,6 +63,7 @@ export interface AgentBoardRouteDeps {
     forRoot: (root: string) => Promise<AgentBoardStore>;
     wakeCli?: (options: {
       store: AgentBoardStore;
+      cwd?: string;
       onNotice: (notice: string, threadId: string) => void;
     }) => NonNullable<AgentBoardPostHooks['wakeCli']>;
   };

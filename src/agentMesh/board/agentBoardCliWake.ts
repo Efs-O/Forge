@@ -1,5 +1,5 @@
 /**
- * Owner-to-CLI board delivery, one truth: a board post addressed to a CLI
+ * Board-to-CLI delivery, one truth: a board post addressed to a CLI
  * agent session (`claude|codex|copilot|antigravity:<id>`) reaches a live
  * session immediately and otherwise runs a headless turn detached, appending
  * the agent's answer to the board when it did not post one itself.
@@ -74,22 +74,16 @@ async function resolveAntigravityAppDataDir(
     options.getConfig().agent_bus?.antigravity_ide_store ?? DEFAULT_ANTIGRAVITY_IDE_STORE;
   const recorded = options.findRecordedSession?.(options.agent, options.sessionId);
   if (recorded) return recorded.ideStore ? ideStore() : undefined;
-  try {
-    const lookup = options.findInStore
-      ? await options.findInStore(options.agent, options.sessionId, options.workspaceRoot, signal)
-      : await findInStore(
-          options.getConfig(),
-          options.agent,
-          options.sessionId,
-          options.workspaceRoot,
-          signal,
-        );
-    if (lookup) return undefined;
-  } catch (error) {
-    log.warn(
-      `[board] antigravity CLI store lookup failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
+  const lookup = options.findInStore
+    ? await options.findInStore(options.agent, options.sessionId, options.workspaceRoot, signal)
+    : await findInStore(
+        options.getConfig(),
+        options.agent,
+        options.sessionId,
+        options.workspaceRoot,
+        signal,
+      );
+  if (lookup) return undefined;
   return ideStore();
 }
 
@@ -139,6 +133,13 @@ async function appendCliReply(options: BoardCliWakeOptions, body: string): Promi
  */
 export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<string> {
   const { agent, sessionId, workspaceRoot, threadTitle, prompt, runtime, onNotice } = options;
+  const resolvedRoot = workspaceRoot.trim();
+  if (!resolvedRoot) {
+    const message = `board: cannot wake ${agent} session ${sessionId}: no workspace folder is open; the post is on the board.`;
+    onNotice(message);
+    log.warn(`[board] ${message}`);
+    return message;
+  }
   const key = `${agent}:${sessionId}`;
   if (inFlight.has(key))
     return `already waking ${agent}; skipped "${threadTitle}" — re-post once it finishes`;
@@ -149,7 +150,7 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
   const link: AgentLink = {
     kind: agent,
     sessionId,
-    cwd: workspaceRoot,
+    cwd: resolvedRoot,
     title: `${agent} board session`,
     origin: 'first-inbound',
     linkedAt: now,
@@ -240,13 +241,14 @@ export function findRecordedSessionInFacade(
 export interface BoardCliWakerOptions {
   runtime: AskAgentRuntime;
   getConfig: () => ForgeConfig;
-  workspaceRoot: string | undefined;
+  getWorkspaceRoot: () => string | undefined;
   findRecordedSession?: (agent: AgentKind, sessionId: string) => ChatAgentSession | undefined;
   findInStore?: BoardCliFindInStore;
 }
 
 export interface BoardCliWakerPostContext {
   store: AgentBoardStore;
+  cwd?: string | undefined;
   onNotice: (message: string, threadId: string) => void;
 }
 
@@ -254,12 +256,12 @@ export interface BoardCliWakerPostContext {
 export function createBoardCliWaker(
   deps: BoardCliWakerOptions,
 ): (context: BoardCliWakerPostContext) => NonNullable<AgentBoardPostHooks['wakeCli']> {
-  return ({ store, onNotice }) =>
+  return ({ store, cwd, onNotice }) =>
     (agent, sessionId, prompt, triggerSeq, threadId, threadTitle) =>
       wakeCliFromBoard({
         agent,
         sessionId,
-        workspaceRoot: deps.workspaceRoot ?? '',
+        workspaceRoot: cwd ?? deps.getWorkspaceRoot() ?? '',
         threadId,
         threadTitle: threadTitle || store.readThread(threadId)?.title || '',
         triggerSeq,

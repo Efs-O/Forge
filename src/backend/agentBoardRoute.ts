@@ -45,6 +45,7 @@ async function handleBoardPost(
   res: http.ServerResponse,
   fields: Record<string, unknown>,
   store: BoardStore,
+  cwd: string,
   from: BoardSender,
   deps: BoardRouteDeps,
 ): Promise<void> {
@@ -57,6 +58,7 @@ async function handleBoardPost(
   const notifyOwner = deps.notifyOwner;
   const wakeCli = deps.board?.wakeCli?.({
     store,
+    cwd,
     onNotice: (notice, threadId) => {
       logDetachedRejection(
         postToAgentBoard(store, {
@@ -200,7 +202,7 @@ export async function handleAgentBoardRoute(
       name: sender.kind,
     };
     if (route === '/agent/board/post') {
-      return await handleBoardPost(req, res, fields, store, from, deps);
+      return await handleBoardPost(req, res, fields, store, cwd, from, deps);
     }
     if (route === '/agent/board/read') return handleBoardRead(req, res, fields, store);
     if (route === '/agent/board/wait-poll') {

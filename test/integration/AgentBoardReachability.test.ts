@@ -28,7 +28,7 @@ import { DEFAULT_ANTIGRAVITY_IDE_STORE } from '../../src/config/agentBusSchema';
 import type { ForgeConfig } from '../../src/config/types';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import type { SidebarProvider } from '../../src/sidebar/SidebarProvider';
-import { makeAgentBoardTools } from '../../src/tools/agentBoardTools';
+import { deliverBoardCliNotice, makeAgentBoardTools } from '../../src/tools/agentBoardTools';
 
 const panelMocks = vi.hoisted(() => {
   const webview = {
@@ -185,7 +185,7 @@ describe('AgentBoardReachability (D8)', () => {
     const waker = createBoardCliWaker({
       runtime,
       getConfig,
-      workspaceRoot: '/repo',
+      getWorkspaceRoot: () => '/repo',
       findRecordedSession: (agent, id) => findRecordedSessionInFacade(facade, agent, id),
       findInStore,
     });
@@ -231,7 +231,7 @@ describe('AgentBoardReachability (D8)', () => {
     const syncWaker = createBoardCliWaker({
       runtime: noTranscriptRuntime,
       getConfig,
-      workspaceRoot: '/repo',
+      getWorkspaceRoot: () => '/repo',
       findInStore: async () => undefined,
     });
     const syncPost = await postToAgentBoard(
@@ -252,18 +252,18 @@ describe('AgentBoardReachability (D8)', () => {
     expect(syncNotices).toEqual([expectedSyncGone]);
     expect(noTranscriptRuntime.runHeadless).not.toHaveBeenCalled();
 
-    // 2. Detached gone notice from Forge chat board_post delivers directly to posting chat.
+    // 2. Detached gone notice from Forge chat board_post delivers directly via deliverBoardCliNotice.
     const goneAgyRuntime = makeRuntime(async () => ({
       status: 'failed',
       finalText: '',
       error: 'conversation "agy-404" not found',
       sessionGone: true,
     }));
-    const deliveredChatNotices: Array<{ text: string; chatId: string }> = [];
+    const deliverChatMessage = vi.fn(async () => ({ kind: 'turn' }));
     const chatWaker = createBoardCliWaker({
       runtime: goneAgyRuntime,
       getConfig,
-      workspaceRoot: '/repo',
+      getWorkspaceRoot: () => '/repo',
       findInStore: async () => undefined,
     });
     const [boardPostTool] = makeAgentBoardTools({
@@ -272,7 +272,8 @@ describe('AgentBoardReachability (D8)', () => {
       wakeCli: (s, senderChatId) =>
         chatWaker({
           store: s,
-          onNotice: (notice) => deliveredChatNotices.push({ text: notice, chatId: senderChatId }),
+          onNotice: (notice) =>
+            deliverBoardCliNotice(() => ({ deliverChatMessage }), senderChatId, notice),
         }),
     });
     const toolReply = await boardPostTool!.handler(
@@ -280,11 +281,64 @@ describe('AgentBoardReachability (D8)', () => {
       { conversationId: 'chat-sender-1' } as never,
     );
     expect(toolReply).toContain('waking antigravity in background…');
-    await vi.waitFor(() => expect(deliveredChatNotices).toHaveLength(1));
-    expect(deliveredChatNotices[0]).toEqual({
-      chatId: 'chat-sender-1',
-      text: "board: antigravity session agy-404 no longer exists in antigravity's store; the post is on the board but nothing was delivered.",
+    await vi.waitFor(() => expect(deliverChatMessage).toHaveBeenCalledTimes(1));
+    expect(deliverChatMessage).toHaveBeenCalledWith(
+      "board: antigravity session agy-404 no longer exists in antigravity's store; the post is on the board but nothing was delivered.",
+      'chat-sender-1',
+    );
+
+    // 2b. Detached failure through a mounted AgentBoardPanel posts { type: 'notice' } to the panel.
+    const panelStart = await postToAgentBoard(store, {
+      title: 'Panel detached fail',
+      body: 'init',
+      from: { kind: 'owner', id: 'owner', name: 'owner' },
     });
+    if (!panelStart.ok) throw new Error('seed failed');
+    let panelReceive!: (msg: unknown) => Promise<void>;
+    panelMocks.webview.onDidReceiveMessage.mockImplementation((handler) => {
+      panelReceive = handler;
+      return { dispose: vi.fn() };
+    });
+    const panelFailRuntime = makeRuntime(async () => ({
+      status: 'failed',
+      finalText: '',
+      error: 'codex crashed',
+    }));
+    const panelFacade = {
+      status: () => ({ conversations: [] }),
+      getConversation: () => undefined,
+    } as unknown as ForgeHostFacade;
+    AgentBoardPanel.createOrShow(
+      {
+        extensionUri: { fsPath: '/ext' } as vscode.Uri,
+        workspaceRoot: '/repo',
+        getConfig,
+        getFacade: () => panelFacade,
+        sidebar: { deliverChatMessage: vi.fn() } as unknown as SidebarProvider,
+        getStore: async () => store,
+        askRuntime: panelFailRuntime,
+      },
+      { subscriptions: [] } as unknown as vscode.ExtensionContext,
+    );
+    await panelReceive({
+      type: 'post',
+      threadId: panelStart.threadId,
+      body: 'wake codex',
+      to: 'codex:x-panel-fail',
+    });
+    await vi.waitFor(() => {
+      const notices = panelMocks.webview.postMessage.mock.calls
+        .map((call) => call[0] as AgentBoardHostToPanel)
+        .filter((msg) => msg.type === 'notice');
+      expect(notices).toContainEqual({
+        type: 'notice',
+        message:
+          'board: waking codex session x-panel-fail failed: codex crashed; the post is on the board.',
+      });
+    });
+    AgentBoardPanel.current = undefined;
+    panelMocks.webview.postMessage.mockReset();
+    panelMocks.webview.onDidReceiveMessage.mockReset();
 
     // 3. Detached failure from forge.sh route appends a system post addressed to the poster, with no hooks.
     const failedRuntime = makeRuntime(async () => ({
@@ -295,7 +349,7 @@ describe('AgentBoardReachability (D8)', () => {
     const routeWaker = createBoardCliWaker({
       runtime: failedRuntime,
       getConfig,
-      workspaceRoot: '/repo',
+      getWorkspaceRoot: () => '/repo',
       findInStore: async () => undefined,
     });
     const postResponse = fakeRes();
@@ -322,6 +376,7 @@ describe('AgentBoardReachability (D8)', () => {
       const events = store.readThread(postedThreadId)?.events ?? [];
       expect(events).toHaveLength(2);
     });
+    expect(failedRuntime.runHeadless).toHaveBeenCalledTimes(1);
     const sysEvent = store.readThread(postedThreadId)?.events[1];
     expect(sysEvent?.from).toEqual({ kind: 'system', id: 'board', name: 'board' });
     expect(sysEvent?.to).toBe(`claude:${posterUuid}`);
@@ -355,7 +410,7 @@ describe('AgentBoardReachability (D8)', () => {
     const waker = createBoardCliWaker({
       runtime,
       getConfig,
-      workspaceRoot: '/repo',
+      getWorkspaceRoot: () => '/repo',
       findInStore: async () => undefined,
     });
     const [boardPostTool] = makeAgentBoardTools({
@@ -517,5 +572,92 @@ describe('AgentBoardReachability (D8)', () => {
       'antigravity · Silent agy task',
     );
     expect(options.some((o) => o.id === 'board')).toBe(false);
+  });
+
+  it('refuses wakes with no open workspace folder and uses route-validated cwd when present', async () => {
+    const runtime = makeRuntime();
+    const findInStore = vi.fn(async () => ({ sessionId: 'agy-route', title: 'Route task' }));
+    const notices: string[] = [];
+    const waker = createBoardCliWaker({
+      runtime,
+      getConfig,
+      getWorkspaceRoot: () => undefined,
+      findInStore,
+    });
+
+    // Missing workspace folder refuses synchronously before lookup or spawn.
+    const emptyResult = await postToAgentBoard(
+      store,
+      {
+        title: 'No folder',
+        body: 'hello',
+        from: { kind: 'owner', id: 'owner', name: 'owner' },
+        to: 'antigravity:agy-empty',
+      },
+      { wakeCli: waker({ store, onNotice: (msg) => notices.push(msg) }) },
+    );
+    expect(emptyResult.ok).toBe(true);
+    if (!emptyResult.ok) return;
+    const expectedRefusal =
+      'board: cannot wake antigravity session agy-empty: no workspace folder is open; the post is on the board.';
+    expect(emptyResult.wake.trim()).toBe(expectedRefusal);
+    expect(notices).toEqual([expectedRefusal]);
+    expect(findInStore).not.toHaveBeenCalled();
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
+
+    // forge.sh route passes its validated cwd even when window workspaceRoot is undefined.
+    const routeRes = fakeRes();
+    await handleAgentBoardRoute(
+      fakeReq('POST'),
+      routeRes.res,
+      '/agent/board/post',
+      {
+        cwd: '/validated/repo',
+        kind: 'claude',
+        sessionId: '44444444-4444-4444-8444-444444444444',
+        title: 'Route cwd',
+        body: 'wake agy',
+        to: 'antigravity:agy-route',
+      },
+      { board: { forRoot: async () => store, wakeCli: waker } },
+    );
+    expect(routeRes.status()).toBe(200);
+    await vi.waitFor(() => expect(runtime.runHeadless).toHaveBeenCalledTimes(1));
+    expect(findInStore).toHaveBeenCalledWith(
+      'antigravity',
+      'agy-route',
+      '/validated/repo',
+      expect.any(AbortSignal),
+    );
+    expect(runtime.runHeadless.mock.calls[0]?.[0]?.link.cwd).toBe('/validated/repo');
+  });
+
+  it('surfaces findInStore errors via failedBoardNotice instead of falling back to a false gone notice', async () => {
+    const runtime = makeRuntime();
+    const notices: string[] = [];
+    const waker = createBoardCliWaker({
+      runtime,
+      getConfig,
+      getWorkspaceRoot: () => '/repo',
+      findInStore: async () => {
+        throw new Error('agy acp timed out');
+      },
+    });
+    const res = await postToAgentBoard(
+      store,
+      {
+        title: 'Lookup error',
+        body: 'ping',
+        from: { kind: 'owner', id: 'owner', name: 'owner' },
+        to: 'antigravity:agy-err',
+      },
+      { wakeCli: waker({ store, onNotice: (msg) => notices.push(msg) }) },
+    );
+    expect(res.ok).toBe(true);
+    await vi.waitFor(() => expect(notices).toHaveLength(1));
+    expect(notices[0]).toBe(
+      'board: waking antigravity session agy-err failed: agy acp timed out; the post is on the board.',
+    );
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
   });
 });

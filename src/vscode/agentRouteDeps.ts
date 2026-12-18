@@ -486,7 +486,7 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
   const wakeCliBoard = createBoardCliWaker({
     runtime: askRuntime,
     getConfig,
-    workspaceRoot,
+    getWorkspaceRoot: () => workspaceRoot,
     findRecordedSession: (agent, sessionId) =>
       findRecordedSessionInFacade(getFacade(), agent, sessionId),
   });

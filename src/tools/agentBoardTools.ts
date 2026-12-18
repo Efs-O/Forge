@@ -7,6 +7,8 @@ import { wrapUntrusted } from './untrustedText';
 import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
 import type { ForgeConfig } from '../config/types';
+import { logDetachedRejection } from '../util/detachedPromise';
+import { getLogger } from '../util/logger';
 
 const postSchema = z
   .object({
@@ -30,6 +32,38 @@ export interface AgentBoardToolOptions {
   notifyOwner?: (text: string) => Promise<{ kind: 'queued' } | { kind: 'refused'; error: string }>;
   getChatTitle?: (conversationId: string) => string | undefined;
 }
+export interface BoardNoticeSidebar {
+  deliverChatMessage(
+    text: string,
+    conversationId: string,
+  ): Promise<{ kind: 'refused'; error: string } | { kind: string }>;
+}
+
+/** Deliver a detached board-wake notice back to the posting Forge chat, logging any refusal. */
+export function deliverBoardCliNotice(
+  getSidebar: () => BoardNoticeSidebar | undefined,
+  senderConversationId: string,
+  notice: string,
+): void {
+  const sidebar = getSidebar();
+  if (!sidebar) {
+    getLogger().warn(
+      `[board] could not deliver board notice to ${senderConversationId}: sidebar unavailable`,
+    );
+    return;
+  }
+  logDetachedRejection(
+    sidebar.deliverChatMessage(notice, senderConversationId).then((delivery) => {
+      if (delivery.kind === 'refused' && 'error' in delivery) {
+        getLogger().warn(
+          `[board] board notice delivery to ${senderConversationId} refused: ${delivery.error}`,
+        );
+      }
+    }),
+    `board: deliver notice to ${senderConversationId}`,
+  );
+}
+
 const enabled = (options: AgentBoardToolOptions): boolean =>
   options.getConfig?.().agent_bus?.enabled === true;
 export function makeAgentBoardTools(options: AgentBoardToolOptions): RegisteredTool[] {

@@ -493,7 +493,7 @@ describe('wakeCliFromBoard', () => {
     const waker = createBoardCliWaker({
       runtime,
       getConfig,
-      workspaceRoot: '/repo',
+      getWorkspaceRoot: () => '/repo',
       findInStore: async () => undefined,
     });
     const hook = waker({ store, onNotice });

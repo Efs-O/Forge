@@ -341,7 +341,7 @@ export class AgentBoardPanel {
                   wakeCli: createBoardCliWaker({
                     runtime: askRuntime,
                     getConfig: this.options.getConfig,
-                    workspaceRoot: this.options.workspaceRoot,
+                    getWorkspaceRoot: () => this.options.workspaceRoot,
                     findRecordedSession: (agent, sessionId) =>
                       findRecordedSessionInFacade(this.options.getFacade(), agent, sessionId),
                   })({
