@@ -6,7 +6,9 @@ import {
   agentTargetCatalog,
   discoverAgentTargets,
   TARGET_TTL_MS,
+  type AgentTarget,
 } from '../agentMesh/links/agentTargets';
+import type { AgentKind, AgentLinks } from '../agentMesh/links/chatAgentLinks';
 import { REMOTE_MEDIA_GROUP } from '../config/remoteMediaSchema';
 import type { ForgeConfig } from '../config/types';
 import { listEligibleDelegationTargets } from '../agentMesh/links/eligibility';
@@ -127,6 +129,63 @@ function describeListAgentTargets(
   };
 }
 
+function buildLinkedSummary(
+  agentLinks: AgentLinks | undefined,
+  listed: readonly AgentTarget[],
+): Partial<
+  Record<AgentKind, { session_id: string; title: string; state: 'live' | 'idle' | 'resumable' }>
+> {
+  const linked: Partial<
+    Record<AgentKind, { session_id: string; title: string; state: 'live' | 'idle' | 'resumable' }>
+  > = {};
+  if (!agentLinks) return linked;
+  for (const link of Object.values(agentLinks)) {
+    if (!link) continue;
+    const match = listed.find(
+      (t) =>
+        t.kind === 'existing_session' && t.agent === link.kind && t.sessionId === link.sessionId,
+    );
+    linked[link.kind] = {
+      session_id: link.sessionId,
+      title: link.title,
+      state: match?.state ?? 'resumable',
+    };
+  }
+  return linked;
+}
+
+function serializeListedTarget({
+  targetId,
+  sessionId,
+  thisChat,
+  folderUnknown,
+  ...target
+}: AgentTarget) {
+  return {
+    target_id: targetId,
+    ...(sessionId !== undefined ? { session_id: sessionId } : {}),
+    ...(thisChat !== undefined ? { this_chat: thisChat } : {}),
+    ...(folderUnknown ? { folder_unknown: true } : {}),
+    ...target,
+  };
+}
+
+async function runBridgeList(
+  bridge: NonNullable<ReturnType<typeof bridgeSurface>>,
+  conversationId: string,
+  kind: 'new_task' | 'existing_session' | undefined,
+  machine: 'desktop' | 'laptop' | undefined,
+  signal: AbortSignal | undefined,
+): Promise<string> {
+  if (kind === 'existing_session') {
+    return 'Error: the bridge exposes new tasks only, never owner sessions.';
+  }
+  if (!bridge.enabled()) {
+    return 'Error: the agent bridge is disabled, unpaired or unavailable in this workspace.';
+  }
+  return bridge.targets(conversationId, machine, signal);
+}
+
 async function runListAgentTargets(
   getConfig: () => ForgeConfig,
   getWorkspaceRoot: typeof defaultWorkspaceRoot,
@@ -146,28 +205,31 @@ async function runListAgentTargets(
   }
   const config = getConfig();
   const bridge = bridgeSurface();
-  if (machine || bridge?.marker(context.conversation.id)) {
-    if (kind === 'existing_session') {
-      return 'Error: the bridge exposes new tasks only, never owner sessions.';
-    }
-    if (!bridge?.enabled()) {
-      return 'Error: the agent bridge is disabled, unpaired or unavailable in this workspace.';
-    }
-    return bridge.targets(context.conversation.id, machine, context.abortSignal);
+  if (bridge && (machine || bridge.marker(context.conversation.id))) {
+    return runBridgeList(bridge, context.conversation.id, kind, machine, context.abortSignal);
+  }
+  if (machine) {
+    return 'Error: the agent bridge is disabled, unpaired or unavailable in this workspace.';
   }
   // A2: a CLI agent is reachable only through the bus, and `discoverAgentTargets`
   // throws without it, so the bus-off config skips that source instead of
   // answering its own list with an error. Forge's own models need no bus.
   const busOn = config.agent_bus?.enabled === true;
-  const { targets, errors } = busOn
+  const { targets, errors, moreSessions } = busOn
     ? await discoverAgentTargets(config, cwd, context.abortSignal, kind)
-    : { targets: [], errors: [] };
+    : { targets: [], errors: [], moreSessions: {} };
   const listed = busOn ? agentTargetCatalog.publish(context.conversation.id, cwd, targets) : [];
   const models = handoffModelLines(config);
   const currentModel = currentModelLine(config);
+  const linked = buildLinkedSummary(context.conversation.agentLinks, listed);
   // B's one-line answer: with nothing but this chat's model, the whole list
   // would be a sentence saying so, so it says only that.
-  if (models.length === 0 && listed.length === 0 && errors.length === 0) {
+  if (
+    models.length === 0 &&
+    listed.length === 0 &&
+    errors.length === 0 &&
+    Object.keys(linked).length === 0
+  ) {
     return NO_OTHER_HANDOFF_TARGET;
   }
   // A laptop on the desktop relay sees only its own CLI installs, and a
@@ -177,16 +239,18 @@ async function runListAgentTargets(
   return JSON.stringify({
     current_model: currentModel,
     models,
+    linked,
     // The bus mark B asks for: it is the difference between "ask_agent can
     // reach these" and "these are not reachable from this chat at all".
     cli_agents: {
       bus_on: busOn,
-      targets: listed.map(({ targetId, ...target }) => ({ target_id: targetId, ...target })),
+      targets: listed.map(serializeListedTarget),
     },
+    more_sessions: moreSessions ?? {},
     errors,
     expires_in_minutes: TARGET_TTL_MS / 60_000,
     usage:
-      'A model: message_chat action:new with model set to its name. A CLI target: pass agent and target_id to ask_agent. new_task creates a separate session; existing_session addresses that identity without changing chat links. Model and effort of existing sessions are unknown; use new_task for a specified model/effort. Missing models are unavailable; do not change config or guess ids. A claude new_task target starts a fresh, separate Claude Code session.',
+      'A model: message_chat action:new with model set to its name. A CLI target: pass agent and target_id (or session_id for a known session) to ask_agent. new_task creates a separate session; existing_session addresses that identity without changing chat links. Model and effort of existing sessions are unknown; use new_task for a specified model/effort. Missing models are unavailable; do not change config or guess ids. A claude new_task target starts a fresh, separate Claude Code session.',
     ...(onTheRelay
       ? {
           machine_note:

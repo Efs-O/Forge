@@ -556,7 +556,9 @@ describe('the one hand-off list', () => {
     expect(Object.keys(result)).toEqual([
       'current_model',
       'models',
+      'linked',
       'cli_agents',
+      'more_sessions',
       'errors',
       'expires_in_minutes',
       'usage',
@@ -677,5 +679,42 @@ describe('the one hand-off list', () => {
     ];
     expect(names).toEqual(['strata-coder', 'inkling-mini', 'glm-cloud']);
     for (const name of names) expect(resolvesToConfiguredModel(handoffConfig, name)).toBe(name);
+  });
+});
+
+describe('list_agent_targets listing', () => {
+  it('AC11 listing: reports linked.<agent>, never returns NO_OTHER_HANDOFF_TARGET when linked is non-empty, and mentions session_id in usage', async () => {
+    const tool = makeListAgentTargetsTool(
+      () => ({ models: [], agent_bus: { enabled: false } }) as unknown as ForgeConfig,
+      () => cwd,
+    );
+    const unlinkedContext = { conversation: { id: 'empty-chat' } } as ToolHandlerContext;
+    expect(await tool.handler({}, unlinkedContext)).toBe(NO_OTHER_HANDOFF_TARGET);
+
+    const linkedContext = {
+      conversation: {
+        id: 'linked-chat',
+        agentLinks: {
+          claude: {
+            kind: 'claude',
+            sessionId: '11111111-1111-4111-8111-111111111111',
+            cwd,
+            title: 'Linked Claude',
+            linkedAt: 1,
+            lastUsedAt: 2,
+            origin: 'forge-created',
+          },
+        },
+      },
+    } as unknown as ToolHandlerContext;
+    const parsed = JSON.parse((await tool.handler({}, linkedContext)) as string);
+    expect(parsed.linked).toEqual({
+      claude: {
+        session_id: '11111111-1111-4111-8111-111111111111',
+        title: 'Linked Claude',
+        state: 'resumable',
+      },
+    });
+    expect(parsed.usage).toContain('session_id');
   });
 });
