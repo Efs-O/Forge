@@ -619,7 +619,7 @@ added in Step 7, and only when the user said yes to question 13.
 
 **Check:** `forge.sh who` reports every open chat held by open Forge windows:
 one row per agent link, a chat with no link as `unlinked`, each row with its
-activity. An empty list is normal before any session is linked. Then run the
+activity. An empty list means no open Forge window holds a chat. Then run the
 end-to-end check yourself: send a prompt on stdin with
 `printf 'Reply with the word ready.' | forge.sh say <name> --new`, capture the
 chat id from the command result or `forge.sh who`, and read the finished answer

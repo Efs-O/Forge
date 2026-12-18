@@ -181,9 +181,10 @@ relay. A 202 exchange id means accepted, not answered. Read its verdict or
 failure before reporting success. Do not repeat a failed relay through the
 same stale link. Forge's \`ask_agent\` reaches the agent linked to its current
 chat; use the Claude session picker and \`/link\` to bind a specific live
-Claude session to that chat. \`bash ~/.forge/agent-bus/forge.sh who\` lists the
-linked sessions and the Forge window that holds each; \`/agents\` in Telegram
-shows the current chat's links and their last-use times.
+Claude session to that chat. \`bash ~/.forge/agent-bus/forge.sh who\` lists every
+open chat in every live window: one row per agent link, a chat with no link as
+\`unlinked\`, each row with its activity; \`/agents\` in Telegram shows the
+current chat's links and their last-use times.
 
 ## Review findings
 

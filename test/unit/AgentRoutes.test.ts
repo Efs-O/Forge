@@ -4035,7 +4035,7 @@ describe('forge.sh who against the routes (§11)', () => {
     routes.onListening(base);
   }
 
-  it('prints one line per linked session from the route JSON', async (ctx) => {
+  it('prints one line per who row from the route JSON', async (ctx) => {
     if (!usable) ctx.skip();
     install({
       paths: () => paths,
@@ -4049,6 +4049,12 @@ describe('forge.sh who against the routes (§11)', () => {
           detail: 'Review chat',
         },
         { session: 'codex · Build', attachment: 'linked', activity: 'busy', detail: 'Build chat' },
+        {
+          session: 'forge · Owner lane',
+          attachment: 'unlinked',
+          activity: 'running',
+          detail: 'Owner lane',
+        },
       ],
     });
     const res = await runClient(['who'], '');
@@ -4058,6 +4064,8 @@ describe('forge.sh who against the routes (§11)', () => {
     expect(res.out).toContain('linked');
     expect(res.out).toContain('busy');
     expect(res.out).toContain('Build chat');
+    expect(res.out).toContain('unlinked');
+    expect(res.out).toContain('Owner lane');
   }, 30_000);
 
   it('A9: who takes no arguments (an extra arg is a usage error)', async (ctx) => {
