@@ -11,7 +11,7 @@ an empty `who` is normal before any session is linked.
 
 **The verbs** — `<your-name>` is `claude`, `codex`, `copilot` or `antigravity`:
 
-- `who`: the linked agent sessions open Forge windows hold.
+- `who`: every open chat the Forge windows hold: one row per agent link, a chat with no link as `unlinked`, each row with its activity.
 - `say <your-name> [--model <name>] [--new] [--to <chat id or name>|--to-running]`:
   message Forge. `--model` picks the model explicitly; `--new` starts and links a
   second chat, so the first keeps its link; `--to <chat id or name>` picks any chat

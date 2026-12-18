@@ -115,7 +115,7 @@
       },
       {
         "file": "AI_SETUP.md",
-        "anchor": "**Check:** `forge.sh who` reports the linked agent sessions"
+        "anchor": "**Check:** `forge.sh who` reports every open chat held by open Forge windows"
       }
     ]
   },
