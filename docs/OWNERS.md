@@ -780,6 +780,7 @@ overlaps with an existing owner, extend the owner instead.
 | The shell command-line parser: statements, separators, redirection targets, what can still be a read | `src/tools/shellCommandParse.ts` |
 | Bash heredoc bodies split out before shell classification | `src/tools/shellHeredoc.ts` |
 | Shell/git output cap + spill files          | `src/tools/shellOutput.ts`            |
+| Git Bash `grep` abort recovery: merges a read-only command's grep patterns into one `grep -E -e` for a bounded retry | `src/tools/shellGrepRetry.ts` |
 | Exec child-process helpers                 | `src/tools/execHelpers.ts`            |
 | Git Bash / program resolution              | `src/tools/execProgramResolver.ts`    |
 | Windows Restart Manager file-holder lookup | `src/util/windowsFileHolders.ts` |

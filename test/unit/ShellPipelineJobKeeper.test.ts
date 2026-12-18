@@ -84,7 +84,9 @@ async function runThroughForeground(
   return { code: finished.code, text: capped.text };
 }
 
-async function runThroughShellTool(command: string): Promise<number | null> {
+async function runThroughShellTool(
+  command: string,
+): Promise<{ code: number | null; text: string }> {
   const folders = mockWorkspace.workspaceFolders;
   const previous = folders ? [...folders] : undefined;
   // The tool resolves its cwd against the workspace; the report was run at the
@@ -92,10 +94,13 @@ async function runThroughShellTool(command: string): Promise<number | null> {
   folders?.splice(0, Infinity, { uri: vscode.Uri.file(process.cwd()) });
   try {
     const text = String(
-      await makeShellTool().handler({ command, cwd: process.cwd() }, { beforeMutate: () => {} }),
+      await makeShellTool().handler(
+        { command, cwd: process.cwd(), ...(process.platform === 'win32' ? { shell: 'bash' } : {}) },
+        { beforeMutate: () => {} },
+      ),
     );
     const matched = /^exit (\d+)/u.exec(text);
-    return matched ? Number(matched[1]) : null;
+    return { code: matched ? Number(matched[1]) : null, text };
   } finally {
     folders?.splice(0, Infinity, ...(previous ?? []));
   }
@@ -107,20 +112,24 @@ afterAll(async () => {
 });
 
 maybe('a Git Bash pipeline: the job object is not what changes its exit code', () => {
-  it('the reported two-pattern pipeline exits the same way with the keeper on and off', async () => {
+  it('the raw two-pattern pipeline exits 134 with the keeper on and off', async () => {
     const on = await runThroughForeground(PIPE_COMMAND, true);
     const off = await runThroughForeground(PIPE_COMMAND, false);
-    const throughTool = await runThroughShellTool(PIPE_COMMAND);
-    // The three exit codes ride along in the failure message: a divergence
-    // prints its own measurement, so the run needs no console line.
     const measured =
       `keeper ON exit ${String(on.code)} | keeper OFF exit ${String(off.code)} | ` +
-      `shell tool exit ${String(throughTool)} | stderr ${JSON.stringify(off.text.slice(0, 200))}`;
-    expect(on.code, `${measured}\nkeeper ON: ${on.text}`).toBe(off.code);
+      `stderr ${JSON.stringify(off.text.slice(0, 200))}`;
+    expect(on.code, `${measured}\nkeeper ON: ${on.text}`).toBe(134);
+    expect(off.code, `${measured}\nkeeper OFF: ${off.text}`).toBe(134);
+  }, 90_000);
+
+  it('the shell tool recovers the abort with the merged-grep retry: exit 0 and the listing', async () => {
+    const throughTool = await runThroughShellTool(PIPE_COMMAND);
     expect(
-      throughTool,
-      `the shell tool answered a different code than the spawn path: ${measured}`,
-    ).toBe(on.code);
+      throughTool.code,
+      `shell tool exit ${String(throughTool.code)}: ${throughTool.text}`,
+    ).toBe(0);
+    expect(throughTool.text).toContain('WebFetchSsrf.test.ts');
+    expect(throughTool.text).not.toContain('exit 134 is SIGABRT');
   }, 90_000);
 
   it('the same listing through a one-pattern grep runs clean, so the arms are not vacuous', async () => {

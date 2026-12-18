@@ -66,7 +66,10 @@ function selectStringFlagTakes(token: string): FlagTakes | undefined {
   const named = [...SELECT_STRING_FLAG_TAKES.keys()].filter((name) => name.startsWith(prefix));
   return named.length === 1 ? SELECT_STRING_FLAG_TAKES.get(named[0] ?? '') : undefined;
 }
-const GREP_VALUE_OPTIONS = new Set([
+/** The grep options that take a value (so their operand is never a pattern):
+ *  shared with `shellGrepRetry.ts`, which skips these values when merging a
+ *  retry's patterns. */
+export const GREP_VALUE_OPTIONS = new Set([
   '-m',
   '-A',
   '-B',

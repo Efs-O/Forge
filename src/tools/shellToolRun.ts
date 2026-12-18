@@ -21,7 +21,8 @@ import { withPathEntry } from './shellPathEnv';
 import type { ShellClassification } from './shellPolicy';
 import { clankerMayRunShellRefusal } from './shellToolCallGate';
 import type { ShellKind } from './shellCommandTokens';
-import { ShellOutputCollector, sigabrtNote } from './shellOutput';
+import { retryGrepCommand } from './shellGrepRetry';
+import { ShellOutputCollector, sigabrtNote, type CappedShellOutput } from './shellOutput';
 import { DEFAULT_TOOL_OUTPUT_LIMITS } from './toolOutputLimits';
 import { appendElevationResultNote } from './shellScriptFiles';
 import { andChainHint, gitIdentityHint, pwshHint } from './commandHints';
@@ -254,10 +255,87 @@ function markSecretTaint(
   );
 }
 
+/** 134 is SIGABRT — the code `sigabrtNote` explains. */
+const SIGABRT_EXIT = 134;
+
+/** What one foreground spawn produced, with its capped output. */
+interface ForegroundAttempt {
+  code: number | null;
+  timedOut: boolean;
+  seconds: number;
+  capped: CappedShellOutput;
+}
+
+/** The foreground-run options both attempts share. */
+type ForegroundRunSeam = Pick<
+  Parameters<typeof runShellForeground>[0],
+  'cwd' | 'timeout' | 'env' | 'context'
+>;
+
+/** Spawn once with a FRESH collector: `finish()` is one-shot, so a retry cannot
+ *  reuse the first attempt's collector. */
+async function runForegroundAttempt(
+  seam: ForegroundRunSeam,
+  resolved: { command: string; args: string[] },
+): Promise<ForegroundAttempt> {
+  const output = new ShellOutputCollector(
+    seam.context?.conversationId ?? 'unknown',
+    seam.context?.toolCallId ?? 'unknown',
+    seam.context?.outputLimits?.shellInlineChars ?? DEFAULT_TOOL_OUTPUT_LIMITS.shellInlineChars,
+  );
+  const result = await runShellInForeground(
+    resolved.command,
+    resolved.args,
+    {
+      cwd: seam.cwd,
+      timeoutMs: seam.timeout,
+      env: seam.env,
+      signal: seam.context?.abortSignal,
+    },
+    output,
+  );
+  const capped = await output.finish();
+  return { ...result, capped };
+}
+
+/** Replace the bash `-c` command argument — the LAST element of resolved.args
+ *  (`invocation()` pushes it, `shellTool.ts:138`). Undefined when the args hold
+ *  no command slot to replace. */
+function withBashCommand(
+  resolved: { command: string; args: string[] },
+  command: string,
+): { command: string; args: string[] } | undefined {
+  if (resolved.args.length === 0) return undefined;
+  const args = [...resolved.args];
+  args[args.length - 1] = command;
+  return { command: resolved.command, args };
+}
+
+/** Whether a first attempt's SIGABRT is one the merged-grep retry may recover:
+ *  bash, `read_only` (so no stage can write or run a script — and the
+ *  transformer's allowlist closes the `awk -f` / `sort --compress-program`
+ *  leaks), and the `-i` grep shapes the retry merges. A retry re-runs the whole
+ *  line, so anything else keeps the original result with the note. */
+function canRetryGrepAbort(
+  attempt: ForegroundAttempt,
+  shell: ShellKind,
+  classified: ShellClassification,
+): boolean {
+  return (
+    attempt.code === SIGABRT_EXIT && shell === 'bash' && classified.classification === 'read_only'
+  );
+}
+
 /** Run the command to its exit and format what it printed. The spill-file
- *  collector is built per call, so a long run's tail is still readable after the
- *  inline cap; a command that printed a secret path taints the chat for its next
- *  fetch, allow list or not. */
+ *  collector is built per attempt, so a long run's tail is still readable after
+ *  the inline cap; a command that printed a secret path taints the chat for its
+ *  next fetch, allow list or not.
+ *
+ *  A foreground bash run that aborts (134) as `read_only` gets ONE retry with
+ *  the grep patterns merged (`shellGrepRetry.ts`): background runs keep the
+ *  note only, and a retry that also aborts reports the ORIGINAL result with
+ *  `sigabrtNote` unchanged. The record and the hints name the command that
+ *  produced the reported result. */
 export async function runShellForeground(input: {
   resolved: { command: string; args: string[] };
   cwd: string;
@@ -272,28 +350,32 @@ export async function runShellForeground(input: {
   /** One line naming the CI-lock holder this call waited for, when it waited. */
   waitNote?: string | undefined;
 }): Promise<string> {
-  const output = new ShellOutputCollector(
-    input.context?.conversationId ?? 'unknown',
-    input.context?.toolCallId ?? 'unknown',
-    input.context?.outputLimits?.shellInlineChars ?? DEFAULT_TOOL_OUTPUT_LIMITS.shellInlineChars,
-  );
   try {
-    const result = await runShellInForeground(
-      input.resolved.command,
-      input.resolved.args,
-      {
-        cwd: input.cwd,
-        timeoutMs: input.timeout,
-        env: input.env,
-        signal: input.context?.abortSignal,
-      },
-      output,
-    );
-    const capped = await output.finish();
+    const seam: ForegroundRunSeam = {
+      cwd: input.cwd,
+      timeout: input.timeout,
+      env: input.env,
+      context: input.context,
+    };
+    let command = input.command;
+    let attempt = await runForegroundAttempt(seam, input.resolved);
+    if (canRetryGrepAbort(attempt, input.shell, input.classified)) {
+      const rewritten = retryGrepCommand(input.command, input.cwd);
+      const retried = rewritten === null ? undefined : withBashCommand(input.resolved, rewritten);
+      if (rewritten !== null && retried !== undefined) {
+        const second = await runForegroundAttempt(seam, retried);
+        if (second.code !== SIGABRT_EXIT) {
+          attempt = second;
+          command = rewritten;
+        }
+      }
+    }
+    const { code, timedOut, seconds } = attempt;
+    const capped = attempt.capped;
     // The stop checks' evidence (plan §1C): this command ran, with its exit
     // code and the output the model saw. A refusal never reaches here, so only
     // real runs are recorded.
-    input.context?.turnEvidence?.recordCommand(input.command, result.code, capped.text);
+    input.context?.turnEvidence?.recordCommand(command, code, capped.text);
     // The command printed a secret path into this chat, allow list or not,
     // so its next fetch is judged; a background run is not marked, as its
     // output never reaches the chat.
@@ -301,9 +383,9 @@ export async function runShellForeground(input: {
     return appendElevationResultNote(
       noteLine(input.waitNote) +
         noteLine(input.cwdNote) +
-        formatResult(result.code, result.seconds, result.timedOut, capped.text) +
-        pwshHint(input.shell, result.code, input.command) +
-        andChainHint(input.shell, result.code, result.timedOut, input.command) +
+        formatResult(code, seconds, timedOut, capped.text) +
+        pwshHint(input.shell, code, command) +
+        andChainHint(input.shell, code, timedOut, command) +
         gitIdentityHint(capped.text),
       input.classified.elevatedProcess,
     );
