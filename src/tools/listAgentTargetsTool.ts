@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { bridgeSurface } from '../agentMesh/bridge/agentBridgeRegistry';
 import { effectiveParallelCapacity } from '../backend/parallelCapacity';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
-import { agentTargetCatalog, discoverAgentTargets } from '../agentMesh/links/agentTargets';
+import {
+  agentTargetCatalog,
+  discoverAgentTargets,
+  TARGET_TTL_MS,
+} from '../agentMesh/links/agentTargets';
 import { REMOTE_MEDIA_GROUP } from '../config/remoteMediaSchema';
 import type { ForgeConfig } from '../config/types';
 import { listEligibleDelegationTargets } from '../agentMesh/links/eligibility';
@@ -180,7 +184,7 @@ async function runListAgentTargets(
       targets: listed.map(({ targetId, ...target }) => ({ target_id: targetId, ...target })),
     },
     errors,
-    expires_in_minutes: 10,
+    expires_in_minutes: TARGET_TTL_MS / 60_000,
     usage:
       'A model: message_chat action:new with model set to its name. A CLI target: pass agent and target_id to ask_agent. new_task creates a separate session; existing_session addresses that identity without changing chat links. Model and effort of existing sessions are unknown; use new_task for a specified model/effort. Missing models are unavailable; do not change config or guess ids. A claude new_task target starts a fresh, separate Claude Code session.',
     ...(onTheRelay

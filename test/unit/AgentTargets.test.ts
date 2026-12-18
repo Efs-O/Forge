@@ -6,6 +6,7 @@ import {
   discoverAgentTargets,
   rediscoverTarget,
   stableTargetId,
+  TARGET_TTL_MS,
 } from '../../src/agentMesh/links/agentTargets';
 import {
   makeAskAgentHandler,
@@ -402,6 +403,9 @@ describe('the one hand-off list', () => {
     );
     expect(result.cli_agents.bus_on).toBe(true);
     expect(result.cli_agents.targets[0]).toMatchObject({ agent: 'codex', kind: 'new_task' });
+    // The reported lifetime is the catalog's real one; a stale literal told
+    // models ids die after 10 minutes while they lived 50.
+    expect(result.expires_in_minutes).toBe(TARGET_TTL_MS / 60_000);
   });
 
   // An external engine is a cloud PROVIDER but a GPU user: naming it "bills

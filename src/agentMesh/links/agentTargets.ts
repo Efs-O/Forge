@@ -18,7 +18,8 @@ export interface AgentTarget {
   effort?: string;
 }
 
-const TTL_MS = 50 * 60_000;
+/** How long a listed target id stays addressable; list_agent_targets reports it. */
+export const TARGET_TTL_MS = 50 * 60_000;
 const RETIRED_TTL_MS = 24 * 60 * 60_000;
 const MAX_CHATS = 128;
 const MAX_RETIRED = 64;
@@ -77,7 +78,7 @@ export class AgentTargetCatalog {
       ...target,
       targetId: stableTargetId(chatId, cwd, target),
     }));
-    this.snapshots.set(chatId, { cwd, expiresAt: this.now() + TTL_MS, targets: listed });
+    this.snapshots.set(chatId, { cwd, expiresAt: this.now() + TARGET_TTL_MS, targets: listed });
     return listed.map((target) => ({ ...target }));
   }
 
