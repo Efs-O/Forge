@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AgentBoardStore } from '../agentMesh/board/agentBoardStore';
-import { postToAgentBoard } from '../agentMesh/board/agentBoardPost';
+import { postToAgentBoard, type AgentBoardPostHooks } from '../agentMesh/board/agentBoardPost';
 import { renderThreadList, renderThreadPage } from '../agentMesh/board/agentBoardRead';
 import { agentBoardLookupMessage, lookupAgentBoardThread } from '../agentMesh/board/agentBoardPost';
 import { wrapUntrusted } from './untrustedText';
@@ -23,6 +23,10 @@ export interface AgentBoardToolOptions {
   getStore: () => Promise<AgentBoardStore>;
   getConfig?: () => ForgeConfig;
   wake?: (target: string, text: string, context: ToolHandlerContext | undefined) => Promise<string>;
+  wakeCli?: (
+    store: AgentBoardStore,
+    senderConversationId: string,
+  ) => NonNullable<AgentBoardPostHooks['wakeCli']>;
   notifyOwner?: (text: string) => Promise<{ kind: 'queued' } | { kind: 'refused'; error: string }>;
   getChatTitle?: (conversationId: string) => string | undefined;
 }
@@ -81,6 +85,7 @@ export function makeAgentBoardTools(options: AgentBoardToolOptions): RegisteredT
         },
         {
           ...(wake ? { wake: (target: string, text: string) => wake(target, text, context) } : {}),
+          ...(options.wakeCli ? { wakeCli: options.wakeCli(store, senderId) } : {}),
           ...(options.notifyOwner ? { notifyOwner: options.notifyOwner } : {}),
         },
       );

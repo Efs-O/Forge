@@ -18,7 +18,8 @@ import type {
 } from './AgentBoardPanelMessages';
 import { agentBoardPanelToHostSchema } from './agentBoardPanelMessagesSchema';
 import { buildThreadParticipants, cleanDisplayTitle } from './agentBoardLabels';
-import { wakeCliFromBoard } from './agentBoardCliWake';
+import { createBoardCliWaker, findRecordedSessionInFacade } from './agentBoardCliWake';
+import type { ConversationSessionHost } from '../links/chatAgentSessions';
 import type { AskAgentRuntime } from '../links/liveSessionDelivery';
 import { parseWebviewMessage } from '../../util/webviewMessageBoundary';
 import type { ForgeConfig } from '../../config/types';
@@ -33,7 +34,9 @@ export interface AgentBoardPanelOptions {
   extensionUri: vscode.Uri;
   workspaceRoot: string | undefined;
   getConfig: () => ForgeConfig;
-  getFacade: () => HostActivity;
+  getFacade: () => HostActivity & {
+    getConversation?: (conversationId: string) => ConversationSessionHost | undefined;
+  };
   sidebar: SidebarProvider;
   getStore?: () => Promise<AgentBoardStore>;
   /** Lets a post addressed to a CLI agent session wake it (`ask_agent` transport);
@@ -287,20 +290,16 @@ export class AgentBoardPanel {
               }),
             ...(askRuntime
               ? {
-                  wakeCli: (agent, sessionId, text, triggerSeq) =>
-                    wakeCliFromBoard({
-                      agent,
-                      sessionId,
-                      workspaceRoot: this.options.workspaceRoot ?? '',
-                      threadId: message.threadId,
-                      threadTitle: store.readThread(message.threadId)?.title ?? '',
-                      triggerSeq,
-                      prompt: text,
-                      store,
-                      runtime: askRuntime,
-                      getConfig: this.options.getConfig,
-                      onNotice: (notice) => this.post({ type: 'notice', message: notice }),
-                    }),
+                  wakeCli: createBoardCliWaker({
+                    runtime: askRuntime,
+                    getConfig: this.options.getConfig,
+                    workspaceRoot: this.options.workspaceRoot,
+                    findRecordedSession: (agent, sessionId) =>
+                      findRecordedSessionInFacade(this.options.getFacade(), agent, sessionId),
+                  })({
+                    store,
+                    onNotice: (notice) => this.post({ type: 'notice', message: notice }),
+                  }),
                 }
               : {}),
           },

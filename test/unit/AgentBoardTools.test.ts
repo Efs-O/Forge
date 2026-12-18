@@ -497,6 +497,43 @@ describe('agent board tools', () => {
     expect(notifyOwner).toHaveBeenCalledTimes(1);
   });
 
+  it('wakes CLI targets via wakeCli and enforces the 20-wake thread limit on CLI targets', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-board-cli-tool-'));
+    roots.push(root);
+    const store = new AgentBoardStore({ root, board: 'repo' });
+    const wakeCli = vi.fn(async () => 'waking claude in background…');
+    const [post] = makeAgentBoardTools({
+      getStore: async () => store,
+      getConfig: () => boardConfig(true),
+      wakeCli: () => wakeCli,
+    });
+    const started = await post!.handler({ title: 'CLI wake', body: 'ping', to: 'claude:c-1' }, {
+      conversationId: 'chat-1',
+    } as never);
+    expect(started).toContain('waking claude in background…');
+    expect(wakeCli).toHaveBeenCalledWith(
+      'claude',
+      'c-1',
+      expect.stringContaining('ping'),
+      1,
+      expect.any(String),
+      'CLI wake',
+    );
+    const threadId = /\(([^)]+)\)/u.exec(String(started))?.[1];
+    expect(threadId).toBeDefined();
+    for (let i = 2; i <= 20; i++) {
+      await post!.handler({ thread: threadId, body: `m-${i}`, to: 'claude:c-1' }, {
+        conversationId: 'chat-1',
+      } as never);
+    }
+    expect(wakeCli).toHaveBeenCalledTimes(20);
+    const limited = await post!.handler({ thread: threadId, body: 'm-21', to: 'claude:c-1' }, {
+      conversationId: 'chat-1',
+    } as never);
+    expect(limited).toContain('posted; not woken (wake limit for this thread)');
+    expect(wakeCli).toHaveBeenCalledTimes(20);
+  });
+
   it('uses the live chat title in the exact wake text', async () => {
     const { store } = make();
     const wake = vi.fn<

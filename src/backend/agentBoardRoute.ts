@@ -15,6 +15,8 @@ import {
   renderWaitPage,
 } from '../agentMesh/board/agentBoardRead';
 import { arrayMax } from '../util/arrayMax';
+import { logDetachedRejection } from '../util/detachedPromise';
+import { getLogger } from '../util/logger';
 
 /** What the board routes read: the store for the sender's workspace folder, the
  *  owner notice a post may queue, and the three chat checks that guard a wake.
@@ -53,6 +55,24 @@ async function handleBoardPost(
   if (!body) throw new AgentRouteHttpError(400, 'body is required');
   const target = typeof fields['to'] === 'string' ? fields['to'] : undefined;
   const notifyOwner = deps.notifyOwner;
+  const wakeCli = deps.board?.wakeCli?.({
+    store,
+    onNotice: (notice, threadId) => {
+      logDetachedRejection(
+        postToAgentBoard(store, {
+          thread: threadId,
+          body: notice,
+          from: { kind: 'system', id: 'board', name: 'board' },
+          to: from.id,
+        }).then((posted) => {
+          if (!posted.ok) {
+            getLogger().warn(`[board] system notice post to ${threadId} refused: ${posted.error}`);
+          }
+        }),
+        `board: append system notice to ${threadId}`,
+      );
+    },
+  });
   const result = await postToAgentBoard(
     store,
     {
@@ -64,6 +84,7 @@ async function handleBoardPost(
     },
     {
       ...(notifyOwner ? { notifyOwner: (text: string) => notifyOwner('agent-board', text) } : {}),
+      ...(wakeCli ? { wakeCli } : {}),
       wake: (chatId, text) =>
         deliverGuardedBoardWake(chatId, text, {
           isClosed: (id) => deps.chatClosed?.(id) === true,

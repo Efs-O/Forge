@@ -11,11 +11,15 @@ import { logDetachedRejection } from '../../util/detachedPromise';
 import { MAX_INBOUND_CHARS } from '../bus/busContent';
 import type { AgentKind, AgentLink } from '../links/chatAgentLinks';
 import { findInStore } from '../links/agentTargetStores';
-import type { ChatAgentSession } from '../links/chatAgentSessions';
+import {
+  findSession,
+  type ChatAgentSession,
+  type ConversationSessionHost,
+} from '../links/chatAgentSessions';
 import type { AskAgentRuntime } from '../links/liveSessionDelivery';
 import { deliverAgentReply } from '../links/liveSessionDelivery';
 import type { AgentBoardStore } from './agentBoardStore';
-import { postToAgentBoard } from './agentBoardPost';
+import { postToAgentBoard, type AgentBoardPostHooks } from './agentBoardPost';
 
 const log = getLogger();
 
@@ -209,4 +213,62 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
     });
   logDetachedRejection(background, `board: wake ${agent} session ${sessionId}`);
   return `waking ${agent} in background…`;
+}
+
+export interface BoardCliSessionFacade {
+  status(): { conversations: readonly { id: string; archived?: boolean }[] };
+  getConversation?: (id: string) => ConversationSessionHost | undefined;
+}
+
+/** Find a recorded CLI session across this window's open (non-archived) chats. */
+export function findRecordedSessionInFacade(
+  facade: BoardCliSessionFacade | undefined,
+  agent: AgentKind,
+  sessionId: string,
+): ChatAgentSession | undefined {
+  if (!facade?.getConversation) return undefined;
+  for (const chat of facade.status().conversations) {
+    if (chat.archived) continue;
+    const conversation = facade.getConversation(chat.id);
+    if (!conversation) continue;
+    const match = findSession(conversation, agent, sessionId);
+    if (match) return match;
+  }
+  return undefined;
+}
+
+export interface BoardCliWakerOptions {
+  runtime: AskAgentRuntime;
+  getConfig: () => ForgeConfig;
+  workspaceRoot: string | undefined;
+  findRecordedSession?: (agent: AgentKind, sessionId: string) => ChatAgentSession | undefined;
+  findInStore?: BoardCliFindInStore;
+}
+
+export interface BoardCliWakerPostContext {
+  store: AgentBoardStore;
+  onNotice: (message: string, threadId: string) => void;
+}
+
+/** Shared factory for wiring CLI board wakes into the panel, chat tool, and forge.sh route. */
+export function createBoardCliWaker(
+  deps: BoardCliWakerOptions,
+): (context: BoardCliWakerPostContext) => NonNullable<AgentBoardPostHooks['wakeCli']> {
+  return ({ store, onNotice }) =>
+    (agent, sessionId, prompt, triggerSeq, threadId, threadTitle) =>
+      wakeCliFromBoard({
+        agent,
+        sessionId,
+        workspaceRoot: deps.workspaceRoot ?? '',
+        threadId,
+        threadTitle: threadTitle || store.readThread(threadId)?.title || '',
+        triggerSeq,
+        prompt,
+        store,
+        runtime: deps.runtime,
+        getConfig: deps.getConfig,
+        onNotice: (notice) => onNotice(notice, threadId),
+        ...(deps.findRecordedSession ? { findRecordedSession: deps.findRecordedSession } : {}),
+        ...(deps.findInStore ? { findInStore: deps.findInStore } : {}),
+      });
 }

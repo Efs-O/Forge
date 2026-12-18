@@ -51,6 +51,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('vscode', () => ({
   window: {
     createWebviewPanel: mocks.createWebviewPanel,
+    createOutputChannel: vi.fn(() => ({ appendLine: vi.fn() })),
     tabGroups: {
       activeTabGroup: {
         get viewColumn() {
@@ -78,6 +79,10 @@ vi.mock('../../src/monitor/MonitorPanel', () => ({
   MonitorPanel: {
     placement: () => mocks.monitorPlacement,
   },
+}));
+
+vi.mock('../../src/agentMesh/links/agentTargetStores', () => ({
+  findInStore: vi.fn(async () => undefined),
 }));
 
 let tempRoot: string;

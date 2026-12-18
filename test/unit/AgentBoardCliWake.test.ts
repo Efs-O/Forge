@@ -4,6 +4,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentBoardStore, type AgentBoardEvent } from '../../src/agentMesh/board/agentBoardStore';
 import {
+  createBoardCliWaker,
   resetBoardCliWakeForTests,
   wakeCliFromBoard,
   type BoardCliWakeOptions,
@@ -476,5 +477,33 @@ describe('wakeCliFromBoard', () => {
       'waking antigravity in background…',
     );
     await vi.waitFor(() => expect(runHeadless).toHaveBeenCalledTimes(2));
+  });
+
+  it('createBoardCliWaker wires shared CLI wake and forwards notices with threadId', async () => {
+    await seedThread();
+    const runtime = makeRuntime({
+      headless: async () => ({
+        status: 'failed' as const,
+        finalText: '',
+        error: 'conversation "sess-1" not found',
+        sessionGone: true,
+      }),
+    });
+    const onNotice = vi.fn();
+    const waker = createBoardCliWaker({
+      runtime,
+      getConfig,
+      workspaceRoot: '/repo',
+      findInStore: async () => undefined,
+    });
+    const hook = waker({ store, onNotice });
+    const status = await hook('antigravity', 'sess-1', 'wake prompt', 1, 'thread-1', 'Wake thread');
+    expect(status).toBe('waking antigravity in background…');
+    await vi.waitFor(() =>
+      expect(onNotice).toHaveBeenCalledWith(
+        "board: antigravity session sess-1 no longer exists in antigravity's store; the post is on the board but nothing was delivered.",
+        'thread-1',
+      ),
+    );
   });
 });

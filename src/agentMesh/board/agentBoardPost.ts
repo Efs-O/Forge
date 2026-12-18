@@ -6,8 +6,9 @@ import { wrapUntrusted } from '../../tools/untrustedText';
 
 const HOUR = 60 * 60_000;
 const OWNER_WINDOW = 10 * 60_000;
-const CHAT_TARGET = /^(?!owner$)(?!claude:|codex:|copilot:|antigravity:).+/u;
 const MIB = 1024 * 1024;
+const isWakeTarget = (target: string | undefined): target is string =>
+  Boolean(target && target !== 'owner');
 // once-flag: the oversize-board warning is printed once per host, not once per chat.
 let sizeWarningSent = false;
 
@@ -32,6 +33,8 @@ export interface AgentBoardPostHooks {
     sessionId: string,
     text: string,
     triggerSeq: number,
+    threadId: string,
+    threadTitle: string,
   ) => Promise<string>;
   notifyOwner?: (text: string) => Promise<{ kind: 'queued' } | { kind: 'refused'; error: string }>;
 }
@@ -194,9 +197,8 @@ function prepareBoardPost(
   }
   const recent = threadEvents.filter((event) => event.ts >= now - HOUR);
   const wakeLimited = Boolean(
-    to &&
-    CHAT_TARGET.test(to) &&
-    recent.filter((event) => event.to !== undefined && CHAT_TARGET.test(event.to)).length >= 20,
+    isWakeTarget(to) &&
+    recent.filter((event) => event.from.kind !== 'system' && isWakeTarget(event.to)).length >= 20,
   );
   const ownerLimited = threadEvents.some(
     (event) => event.to === 'owner' && event.ts >= now - OWNER_WINDOW,
@@ -251,7 +253,7 @@ async function wakeCliBoardTarget(
   if (!hooks.wakeCli || !isCliAgentName(agent))
     return ` ${agent} is not pushed; it sees this with forge.sh board wait`;
   try {
-    return ` ${await hooks.wakeCli(agent, to.slice(agent.length + 1), cliWakePrompt(resolvedTitle, threadId, from, body), triggerSeq)}`;
+    return ` ${await hooks.wakeCli(agent, to.slice(agent.length + 1), cliWakePrompt(resolvedTitle, threadId, from, body), triggerSeq, threadId, resolvedTitle)}`;
   } catch (error) {
     return ` not woken (${error instanceof Error ? error.message : String(error)})`;
   }

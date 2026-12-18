@@ -67,6 +67,11 @@ import { makeBrowserTools } from './browser/browserTools';
 import { makeDesktopTools } from './desktop/desktopTools';
 import { makeExecutionTool } from './backgroundExecutionTools';
 import { makeAgentBoardTools } from './agentBoardTools';
+import {
+  createBoardCliWaker,
+  findRecordedSessionInFacade,
+} from '../agentMesh/board/agentBoardCliWake';
+import { makeAskAgentRuntime } from '../agentMesh/links/askAgentRuntime';
 import { AgentBoardStore, agentBoardKey } from '../agentMesh/board/agentBoardStore';
 import { busPaths } from '../agentMesh/bus/agentBus';
 import { makeNotifyOwner } from '../backend/agentNotifyRoute';
@@ -74,6 +79,7 @@ import { defaultOutboxDir } from '../jobs/JobOutbox';
 
 import { makeAllowCliAgents } from '../jobs/cliAgentGate';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { getLogger } from '../util/logger';
 import {
   buildToolRegistrationSteps,
   type RegisterAllToolsOptions,
@@ -392,6 +398,13 @@ function registerAgentMessagingTools(ctx: ToolRegistrationSteps): void {
   registry.register(messageChatTool);
   if (getConfig) {
     let boardStore: Promise<AgentBoardStore> | undefined;
+    const boardCliWaker = createBoardCliWaker({
+      runtime: makeAskAgentRuntime({ getConfig }),
+      getConfig,
+      workspaceRoot: windowWorkspaceRoot(),
+      findRecordedSession: (agent, sessionId) =>
+        findRecordedSessionInFacade(messageChatSidebar?.()?.getHostFacade(), agent, sessionId),
+    });
     for (const boardTool of makeAgentBoardTools({
       getConfig,
       getStore: () => {
@@ -409,6 +422,29 @@ function registerAgentMessagingTools(ctx: ToolRegistrationSteps): void {
         context?.conversationId
           ? messageChatTool.boardWake(target, text, context.conversationId, context.abortSignal)
           : Promise.resolve('Error: board_post requires an active chat turn.'),
+      wakeCli: (store, senderConversationId) =>
+        boardCliWaker({
+          store,
+          onNotice: (notice) => {
+            const sidebar = messageChatSidebar?.();
+            if (!sidebar) {
+              getLogger().warn(
+                `[board] could not deliver board notice to ${senderConversationId}: sidebar unavailable`,
+              );
+              return;
+            }
+            logDetachedRejection(
+              sidebar.deliverChatMessage(notice, senderConversationId).then((delivery) => {
+                if (delivery.kind === 'refused') {
+                  getLogger().warn(
+                    `[board] board notice delivery to ${senderConversationId} refused: ${delivery.error}`,
+                  );
+                }
+              }),
+              `board: deliver notice to ${senderConversationId}`,
+            );
+          },
+        }),
       getChatTitle: (conversationId) =>
         messageChatSidebar?.()
           ?.getHostFacade()

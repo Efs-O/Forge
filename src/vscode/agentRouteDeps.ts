@@ -4,6 +4,10 @@ import * as path from 'path';
 import { windowWorkspaceRoot as getWindowWorkspaceRoot } from '../util/WorkspacePaths';
 import { busPaths } from '../agentMesh/bus/agentBus';
 import { AgentBoardStore, agentBoardKey } from '../agentMesh/board/agentBoardStore';
+import {
+  createBoardCliWaker,
+  findRecordedSessionInFacade,
+} from '../agentMesh/board/agentBoardCliWake';
 import type { AgentInbox } from '../agentMesh/bus/agentInbox';
 import { BUS_TARGET_SCAN, senderConversation } from '../agentMesh/bus/busTarget';
 import { renderBusStatus, renderBusView, renderQueuedStatus } from '../agentMesh/bus/busStatusView';
@@ -479,6 +483,13 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
     isFocused,
   } = hosts;
   const busAt = () => busPaths(home);
+  const wakeCliBoard = createBoardCliWaker({
+    runtime: askRuntime,
+    getConfig,
+    workspaceRoot,
+    findRecordedSession: (agent, sessionId) =>
+      findRecordedSessionInFacade(getFacade(), agent, sessionId),
+  });
   return {
     agentBusEnabled: () => getConfig().agent_bus?.enabled === true,
     deliverBoardWake: (conversationId, text) =>
@@ -495,6 +506,7 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
         const key = await agentBoardKey(root);
         return new AgentBoardStore({ root: busAt().root, board: key });
       },
+      wakeCli: wakeCliBoard,
     },
     paths: busAt,
     inbox,

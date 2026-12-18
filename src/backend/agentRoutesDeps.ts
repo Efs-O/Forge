@@ -38,6 +38,7 @@ import {
 import type { RemoteSessionActionResult } from '../remote/RemoteSessionBridge';
 import type { AgentNotifyResult } from './agentNotifyRoute';
 import type { AgentBoardStore } from '../agentMesh/board/agentBoardStore';
+import type { AgentBoardPostHooks } from '../agentMesh/board/agentBoardPost';
 
 /** What a relay, an agent relay and a steer all report: an exchange accepted,
  *  how it was delivered, and `note` for a steer that withdrew an earlier
@@ -58,7 +59,13 @@ type ReloadPreparation =
  * @public Exported for the DepsBagSize guard, which counts exported bags.
  */
 export interface AgentBoardRouteDeps {
-  board?: { forRoot: (root: string) => Promise<AgentBoardStore> };
+  board?: {
+    forRoot: (root: string) => Promise<AgentBoardStore>;
+    wakeCli?: (options: {
+      store: AgentBoardStore;
+      onNotice: (notice: string, threadId: string) => void;
+    }) => NonNullable<AgentBoardPostHooks['wakeCli']>;
+  };
   deliverBoardWake?: (conversationId: string, text: string) => Promise<void>;
   chatClosed?: (conversationId: string) => boolean;
   holdsChat?: (conversationId: string) => boolean;
