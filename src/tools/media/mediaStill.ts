@@ -2,7 +2,10 @@
 import * as path from 'path';
 import { writeFileAtomic } from '../../util/atomicWrite';
 import { EXTENSION_BY_MIME } from '../imageGeneration/generateImageToolFormat';
-import { renderLocalVariation } from '../imageGeneration/generateImageToolLocal';
+import {
+  renderLocalVariation,
+  type LocalRenderDeps,
+} from '../imageGeneration/generateImageToolLocal';
 
 const EXT = '.png';
 
@@ -20,6 +23,13 @@ export interface MediaStillDeps {
   server: Parameters<typeof renderLocalVariation>[0]['server'];
   /** The other configured backends, named in every refusal. */
   alternatives: readonly string[];
+  /**
+   * The same local render deps `generate_image` passes to its own render (L1-a
+   * item 2, C8b 2026-12-18): the freeing wrapper around the txt2img call, so a
+   * card that goes short between the hoisted gate and the render is freed and
+   * re-read, and that refusal carries the freed-context tail too.
+   */
+  localDeps: LocalRenderDeps;
   /** Injectable: the sd-server call itself, so a unit test needs no port or GPU. */
   renderLocal?: typeof renderLocalVariation;
   signal?: AbortSignal;
@@ -52,7 +62,7 @@ export async function renderMediaStill(
     size: req.sizeName,
     seed: req.seed,
     alternatives: deps.alternatives,
-    deps: {},
+    deps: deps.localDeps,
     ...(deps.signal ? { signal: deps.signal } : {}),
   });
   const extension = EXTENSION_BY_MIME[variation.mime] ?? EXT;

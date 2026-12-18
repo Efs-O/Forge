@@ -6,7 +6,7 @@ import { mimeFromHeader } from '../imageTool';
 import { MAX_GENERATED_IMAGE_BYTES } from './cloudImageBackend';
 import { alternativeText, describeHttpFailure } from './sdcppErrors';
 import type { SdServerHandle, SdcppFetch } from './sdcppImageBackend';
-import { assertVramAvailable } from './sdcppVramGate';
+import { assertVramAvailable, type VramGateFreeing } from './sdcppVramGate';
 import { abortableSleep } from '../../util/abortableSleep';
 import { z } from 'zod';
 import { readResponseJson } from '../../util/jsonInput';
@@ -60,6 +60,12 @@ export interface SdcppImageJobRequest {
   fetchImpl?: SdcppFetch;
   /** Injectable VRAM probe for the spawn gate, as on the sync path. */
   probe?: () => Promise<GpuInfo[]>;
+  /**
+   * F-22/L1-b (2026-12-18): free on refusal, then re-gate — the same seam the
+   * sync path carries, so the job path's refusal answers for the free it ran.
+   * Absent = check only, exactly the old behaviour.
+   */
+  freeing?: VramGateFreeing;
   /** Poll cadence override; tests use a small value, production uses the default. */
   pollIntervalMs?: number;
 }
@@ -236,6 +242,7 @@ export async function runSdcppImageJob(request: SdcppImageJobRequest): Promise<S
             backend,
             alternatives: request.alternatives,
             ...(request.probe ? { probe: request.probe } : {}),
+            ...(request.freeing ? { freeing: request.freeing } : {}),
           }),
       },
     );

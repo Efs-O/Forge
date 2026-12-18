@@ -29,7 +29,14 @@ import {
 import { adapterInvocation, isFileQuiet, writeRunNotes, type MediaRunFolders } from './mediaRun';
 import { noConversationDeliveryReason, type MediaDeliveryReport } from './mediaRunDelivery';
 import { renderMediaStill, stillSizeName } from './mediaStill';
-import { assertMediaEngineVram, renderDepsFrom, type MediaToolDeps } from './mediaToolDeps';
+import {
+  assertMediaEngineVram,
+  freeingForCall,
+  renderDepsFrom,
+  type MediaToolDeps,
+} from './mediaToolDeps';
+import type { LocalRenderDeps } from '../imageGeneration/generateImageToolLocal';
+import { generateSdcppImage, type SdServerHandle } from '../imageGeneration/sdcppImageBackend';
 
 export type VideoSelection = NonNullable<ReturnType<typeof resolveVideoEngine>>;
 
@@ -72,6 +79,33 @@ function sdcppBackends(config: ForgeConfig): SdcppImageBackendConfig[] {
 
 export function sdcppBackendNames(config: ForgeConfig): string[] {
   return sdcppBackends(config).map((backend) => backend.name);
+}
+
+/**
+ * The still target when this call will render a still locally: the configured
+ * sdcpp backend `resolveVideoStill` names, with the running server this window
+ * owns. `ok: false` carries the reason `resolveVideoStill` refuses with, and
+ * makes the hoisted still gate skip (L1-a, C8b 2026-12-18): when no local still
+ * render will happen, there is nothing local to gate.
+ */
+export function resolveLocalStillTarget(
+  deps: MediaToolDeps,
+  config: ForgeConfig,
+  backendName: string,
+):
+  | { ok: true; backend: SdcppImageBackendConfig; server: SdServerHandle }
+  | { ok: false; reason: string } {
+  const backend = sdcppBackends(config).find((candidate) => candidate.name === backendName);
+  const server = deps.sdServers?.().get(backendName);
+  if (!backendName) return { ok: false, reason: 'not set' };
+  if (!backend) {
+    return {
+      ok: false,
+      reason: `not a configured sdcpp backend (configured: ${sdcppBackendNames(config).join(', ') || 'none'})`,
+    };
+  }
+  if (!server) return { ok: false, reason: 'a backend whose server this window cannot own' };
+  return { ok: true, backend, server };
 }
 
 /**
@@ -125,20 +159,36 @@ export async function resolveVideoStill(
     };
   }
   const backendName = media.video.still_backend.trim();
-  const backend = sdcppBackends(config).find((candidate) => candidate.name === backendName);
-  const server = deps.sdServers?.().get(backendName);
-  if (!backend || !server) {
-    const reason = !backendName
-      ? 'not set'
-      : !backend
-        ? `not a configured sdcpp backend (configured: ${sdcppBackendNames(config).join(', ') || 'none'})`
-        : 'a backend whose server this window cannot own';
+  const target = resolveLocalStillTarget(deps, config, backendName);
+  if (!target.ok) {
     throw new Error(
       `generate_video: text-to-video needs media.video.still_backend to name a configured ` +
         `sdcpp image entry whose sd-server is running in this window. ` +
-        `"${backendName || '(empty)'}" is ${reason}. Set still_backend, or pass image_path to animate a still you already have.`,
+        `"${backendName || '(empty)'}" is ${target.reason}. Set still_backend, or pass image_path ` +
+        'to animate a still you already have.',
     );
   }
+  const { backend, server } = target;
+  // L1-a item 2 (C8b, 2026-12-18): the still render rides the same local render
+  // deps `generate_image` passes — the freeing wrapper around the txt2img call —
+  // so a card that goes short between the hoisted gate and the render is freed
+  // and re-read, and that refusal carries the freed-context tail too. The still
+  // never has references, so the job path and the ffmpeg fields stay out.
+  const freeing = freeingForCall({ lifecycle: deps.lifecycle, getConfig: deps.getConfig }, context);
+  const localDeps: LocalRenderDeps = {
+    generateLocal: (request) =>
+      (deps.generateLocal ?? generateSdcppImage)({
+        ...request,
+        freeing: {
+          cards: [request.backend.cuda_device],
+          free: () => freeing.free([request.backend.cuda_device], context?.abortSignal),
+          ...(context?.abortSignal ? { signal: context.abortSignal } : {}),
+          // The settle after an unload is the deps' injectable timer, as on the
+          // engine gate, so a unit test never sleeps on the reclaim wait.
+          ...(deps.wait ? { settle: deps.wait } : {}),
+        },
+      }),
+  };
   const still = await (deps.renderStill ?? renderMediaStill)(
     {
       prompt: parsed.prompt,
@@ -150,6 +200,7 @@ export async function resolveVideoStill(
       backend,
       server,
       alternatives: sdcppBackendNames(config).filter((name) => name !== backendName),
+      localDeps,
       ...(context?.abortSignal ? { signal: context.abortSignal } : {}),
     },
   );

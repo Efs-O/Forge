@@ -23,7 +23,9 @@ import { MediaConfigSchema } from '../../src/config/mediaSchema';
 import { acquireMediaGpuLease } from '../../src/media/mediaGpuLease';
 import { makeGenerateVideoTool } from '../../src/tools/media/generateVideoTool';
 import type { MediaToolDeps } from '../../src/tools/media/mediaToolDeps';
+import { renderMediaStill } from '../../src/tools/media/mediaStill';
 import type { SdcppImageBackendConfig } from '../../src/config/types';
+import type { SdcppImageRequest } from '../../src/tools/imageGeneration/sdcppImageBackend';
 import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
 import type { SdServerHandle } from '../../src/tools/imageGeneration/sdcppImageBackend';
 import type { ToolHandlerContext } from '../../src/tools/ToolRegistry';
@@ -148,6 +150,7 @@ function toolFor(
   started: Started[],
   stillCalls: { sizeName: string; outDir: string }[],
   acquireLease?: MediaToolDeps['acquireLease'],
+  overrides: Partial<MediaToolDeps> = {},
 ): VideoStillTool {
   const fakeAcquireLease: NonNullable<MediaToolDeps['acquireLease']> = async (owner, gpu) => ({
     record: {
@@ -211,6 +214,7 @@ function toolFor(
       return { path: target, seed: request.seed, width: 1152, height: 896 };
     },
     log: () => {},
+    ...overrides,
   });
   return {
     handler: async (args, context) => {
@@ -410,5 +414,75 @@ describe('generate_video: the still comes from the configured image backend', ()
     ).rejects.toThrow(/already held by another render/);
     expect(stillCalls).toHaveLength(0);
     expect(await videoRunFolders()).toEqual([]);
+  });
+
+  it('hands the still render the same freeing deps generate_image rides (AC2)', async () => {
+    // Run-4 fix batch, L1-a item 2: the still render used to get `deps: {}` —
+    // no free on refusal — while `generate_image` hands its render a freeing
+    // seam over the backend's card. The still now rides the same local render
+    // deps, so a card that goes short between the hoisted gate and the render
+    // is freed and re-read there too. The shipped `renderMediaStill` runs (no
+    // fake), so the deps asserted below are the ones `resolveVideoStill`
+    // actually builds, and the foreign model on the still backend's card is
+    // what the seam's free is offered.
+    const media = await configuredMedia();
+    const started: Started[] = [];
+    const unloads: string[] = [];
+    const seen: SdcppImageRequest[] = [];
+    const tool = toolFor(media, started, [], undefined, {
+      // The shipped still render, so `localDeps` reaches the txt2img call.
+      renderStill: renderMediaStill,
+      lifecycle: {
+        loadedModels: () => [
+          { name: 'strata', gpus: [0, 1] },
+          // The foreign model the free must be offered: it overlaps the still
+          // backend's card (2); nothing else on the list does.
+          { name: 'whisper-mmproj', gpus: [2] },
+        ],
+        isBusy: () => false,
+        unloadModel: async (name) => {
+          unloads.push(name);
+          return { unloaded: true };
+        },
+      },
+      generateLocal: async (request) => {
+        seen.push(request);
+        return {
+          bytes: Buffer.from('fake still bytes'),
+          mime: 'image/png',
+          seed: 7,
+          width: 1152,
+          height: 896,
+        };
+      },
+    });
+    const text = await tool.handler(
+      { prompt: 'Slow lateral move over a neutral landscape.' },
+      { conversationId: 'conversation-1' },
+    );
+    expect(seen).toHaveLength(1);
+    const request = seen[0]!;
+    expect(request.backend.name).toBe('sdcpp-local');
+    // The freeing seam generate_image builds: the still backend's own card.
+    expect(request.freeing?.cards).toEqual([BACKEND.cuda_device]);
+    expect(typeof request.freeing?.free).toBe('function');
+    // Offering the free what overlaps the card unloads the foreign model, and
+    // only it: the gates above needed no free (the probe reads free). The clip
+    // render's own authoritative guard frees the engine's card after the still,
+    // so the recorded unload list can carry the same name twice — what this
+    // seam answers for is `freed`, asserted exactly.
+    const freed = await request.freeing!.free();
+    expect(freed.unloaded).toEqual(['whisper-mmproj']);
+    expect(unloads).toContain('whisper-mmproj');
+    // The render rode the seam through: still written, clip started.
+    expect(text).toContain('made by image_generation.backends.sdcpp-local');
+    expect(started).toHaveLength(1);
+    const job = JSON.parse(await fs.readFile(started[0].args[1], 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    const stillPath = (job.inputs as Record<string, string>).image_path;
+    expect(stillPath).toContain(path.join('input', 'still.png'));
+    expect(await fs.readFile(stillPath, 'utf8')).toBe('fake still bytes');
   });
 });

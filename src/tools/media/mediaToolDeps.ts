@@ -1,7 +1,11 @@
 /** Shared injected Forge lifecycle, server, background-job, and GPU-lease dependencies; tests replace them to exercise ordering without starting external work. */
 import type { ForgeConfig } from '../../config/types';
 import type { MediaMusicEngineConfig, MediaVideoEngineConfig } from '../../config/mediaSchema';
-import type { SdServerHandle } from '../imageGeneration/sdcppImageBackend';
+import type {
+  SdcppGeneratedImage,
+  SdcppImageRequest,
+  SdServerHandle,
+} from '../imageGeneration/sdcppImageBackend';
 import { assertDevicesVramAvailable } from '../imageGeneration/sdcppVramGate';
 import { acquireMediaGpuLease } from '../../media/mediaGpuLease';
 import type { GpuInfo } from '../../system/systemProbes';
@@ -47,6 +51,12 @@ export interface MediaToolDeps {
   idlePollMs?: number;
   log?: (line: string) => void;
   renderStill?: typeof renderMediaStill;
+  /**
+   * Injectable for tests: the sd-server txt2img call the still render rides, so
+   * a unit test needs no port. Absent, the still render calls the shipped one
+   * through the freeing wrapper (L1-a, C8b 2026-12-18).
+   */
+  generateLocal?: (request: SdcppImageRequest) => Promise<SdcppGeneratedImage>;
   /** The source audio's duration, for a music default the user did not set. */
   probeDuration?: (file: string, tools: FfmpegTools) => Promise<number | undefined>;
   ffmpegTools?: FfmpegTools;

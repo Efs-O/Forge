@@ -1,7 +1,6 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import type { SdServerBackend } from '../../backend/SdServerBackend';
 import type { ForgeConfig, ImageBackendConfig, ImageGenerationConfig } from '../../config/types';
 import type { UserNotificationService } from '../../sidebar/UserNotificationService';
 import { resolveRealWorkspacePath } from '../../util/WorkspacePaths';
@@ -33,12 +32,23 @@ import {
   generateSdcppImage,
   type SdcppGeneratedImage,
   type SdcppImageRequest,
+  type SdServerHandle,
 } from './sdcppImageBackend';
 import type { MediaCardFreeingDeps } from '../media/mediaToolDeps';
-import type { runSdcppImageJob, SdcppJobResult } from './sdcppJobPoll';
+import { runSdcppImageJob, type SdcppJobResult } from './sdcppJobPoll';
 
 const MAX_PROMPT_CHARS = 10_000;
 const CAPTION_PROMPT_CHARS = 200;
+
+/**
+ * The part of an `sd-server` owner this tool needs, as a contract: the render
+ * handle the image backend drives, plus the cold-start approval notice. Named
+ * so a test fake can be typed without a cast — the class's private fields are
+ * nominal, and an object literal can never satisfy them.
+ */
+export type SdServerImageOwner = SdServerHandle & {
+  startApproval(): { detail: string } | undefined;
+};
 
 export interface GenerateImageDeps extends MediaCardFreeingDeps {
   getConfig: () => ForgeConfig;
@@ -49,7 +59,7 @@ export interface GenerateImageDeps extends MediaCardFreeingDeps {
    *  ordinary behaviour (the first workspace folder), so nothing else changes. */
   workspaceRoot?: string;
   /** The window's live `sd-server` owners, by backend name. Absent = no local backend wired. */
-  sdServers?: () => ReadonlyMap<string, SdServerBackend>;
+  sdServers?: () => ReadonlyMap<string, SdServerImageOwner>;
   /** Injectable for tests. */
   generate?: typeof generateCloudImage;
   /** Injectable for tests. */
@@ -360,25 +370,27 @@ function buildLocalRenderDeps(
   context: ToolHandlerContext | undefined,
 ): LocalRenderDeps {
   const free = deps.freeCardsForMedia;
+  // F-22: `renderLocalVariation` builds the request field by field, so the
+  // freeing seam rides on the request through this wrapper instead of a change
+  // to the builder. An injected `generateLocal`/`generateJob` receives the same
+  // request shape, freeing included. L1-b (D2, 2026-12-18): the job path rides
+  // the same wrapper — it used to skip the free entirely, so a reference edit
+  // refused a card the free would have cleared, and its refusal carried no
+  // freed-context tail.
+  const withFreeing = <T extends { backend: { cuda_device: number } }>(request: T) =>
+    free
+      ? {
+          ...request,
+          freeing: {
+            cards: [request.backend.cuda_device],
+            free: () => free([request.backend.cuda_device], context, context?.abortSignal),
+            ...(context?.abortSignal ? { signal: context.abortSignal } : {}),
+          },
+        }
+      : request;
   return {
-    // F-22: `renderLocalVariation` builds the txt2img request field by field, so
-    // the freeing seam rides on the request through this wrapper instead of a
-    // change to the builder. An injected `generateLocal` receives the same
-    // request shape, freeing included.
-    generateLocal: (request) => {
-      const withFreeing = free
-        ? {
-            ...request,
-            freeing: {
-              cards: [request.backend.cuda_device],
-              free: () => free([request.backend.cuda_device], context, context?.abortSignal),
-              ...(context?.abortSignal ? { signal: context.abortSignal } : {}),
-            },
-          }
-        : request;
-      return (deps.generateLocal ?? generateSdcppImage)(withFreeing);
-    },
-    ...(deps.generateJob ? { generateJob: deps.generateJob } : {}),
+    generateLocal: (request) => (deps.generateLocal ?? generateSdcppImage)(withFreeing(request)),
+    generateJob: (request) => (deps.generateJob ?? runSdcppImageJob)(withFreeing(request)),
     ...(deps.onReferenceSpawn ? { onReferenceSpawn: deps.onReferenceSpawn } : {}),
     ...(deps.ffmpegTools ? { ffmpegTools: deps.ffmpegTools } : {}),
     ...(deps.runReference ? { runReference: deps.runReference } : {}),

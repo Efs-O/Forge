@@ -31,6 +31,7 @@ import type { SdServerBackend } from '../../src/backend/SdServerBackend';
 import type { MediaToolDeps } from '../../src/tools/media/mediaToolDeps';
 import { makeGenerateVideoTool } from '../../src/tools/media/generateVideoTool';
 import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
+import { sleepOrThrow } from '../../src/util/abortableSleep';
 import { testConfig } from '../support/configFixture';
 
 let root: string;
@@ -188,8 +189,18 @@ function fakeSdServer(): SdServerBackend {
   } as unknown as SdServerBackend;
 }
 
+/** The rejection an aborted turn's reclaim settle throws: AbortError by name, as the media path's other aborts are. */
+function turnAbortError(): Error {
+  const error = new Error('The operation was aborted.');
+  error.name = 'AbortError';
+  return error;
+}
+
 /** The media config plus a configured still backend, named by `still_backend`. */
-function stillCapableConfig(media: MediaConfig): ForgeConfig {
+function stillCapableConfig(
+  media: MediaConfig,
+  backendOverrides: Record<string, unknown> = {},
+): ForgeConfig {
   return testConfig({
     active_model: 'primary',
     llama_server: { binary: 'llama-server' },
@@ -215,6 +226,7 @@ function stillCapableConfig(media: MediaConfig): ForgeConfig {
           extra_args: [],
           confirm_on_start: true,
           confirm_each: false,
+          ...backendOverrides,
         },
       ],
     }),
@@ -573,6 +585,9 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     // never reached the h3 card check; the still must not be rendered to earn
     // an engine refusal. The still path here is whole — backend, server and a
     // render spy — so only the fail-fast can keep the spy at zero calls.
+    // L1-a (2026-12-18) runs the still backend's gate BEFORE the engine's, so
+    // the state gives the still gate a pass (10,000 MB free against its 7,000
+    // floor): the engine gate is the refuser this test still pins.
     const media = await configuredMedia(0);
     media.video.still_backend = 'qwen-test';
     const starts: Started[] = [];
@@ -600,12 +615,13 @@ describe('generate_video: the engine default, the reserve flag and the size grid
           release: async () => undefined,
         };
       },
-      // h3 wants card 0 and 15,000 MB free (its schema default); GPU 0 has 4,000.
+      // h3 wants card 0 and 15,000 MB free (its schema default); GPU 0 has
+      // 10,000 — enough for the still backend, not for the engine.
       async () => [
         {
           index: 0,
           name: 'RTX test',
-          memoryUsedMb: 12_000,
+          memoryUsedMb: 6_000,
           memoryTotalMb: 16_000,
           utilizationPercent: 0,
           temperatureC: 30,
@@ -643,7 +659,7 @@ describe('generate_video: the engine default, the reserve flag and the size grid
         (error: unknown) => error as Error,
       );
     expect(failure?.message).toContain('engine "h3"');
-    expect(failure?.message).toMatch(/only 4[.,]000 MB free/);
+    expect(failure?.message).toMatch(/only 10[.,]000 MB free/);
     expect(failure?.message).toMatch(/15[,.]000 MB is required/);
     expect(renderStill).not.toHaveBeenCalled();
     expect(leaseTakes).toBe(0);
@@ -677,5 +693,271 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     expect(renderStill).not.toHaveBeenCalled();
     expect(starts).toHaveLength(0);
     expect(await videoRunFolders()).toEqual([]);
+  });
+
+  it('C8b: refuses the still on its own card before the engine gate spends an unload (L1-a)', async () => {
+    // The live bug (run-4, C8b): the engine fail-fast ran first and unloaded
+    // this chat's model off the engine card, then the still backend refused on
+    // its own card — the unload bought nothing. The still gate now runs first:
+    // the chat model stays loaded, and the refusal names the still step, the
+    // image backend's own figures, and the free it ran.
+    const media = await configuredMedia(0);
+    media.video.still_backend = 'qwen-test';
+    const starts: Started[] = [];
+    const renderStill = vi.fn(async () => ({
+      path: path.join(root, 'made-still.png'),
+      seed: 7,
+      width: 928,
+      height: 1664,
+    }));
+    const unloads: string[] = [];
+    const tool = toolFor(
+      media,
+      starts,
+      undefined,
+      // h3 wants card 0 (15,000 MB) and the still backend card 2 (7,000 MB);
+      // both cards read 4,000 MB free on every read.
+      async () => [
+        {
+          index: 0,
+          name: 'RTX test',
+          memoryUsedMb: 12_000,
+          memoryTotalMb: 16_000,
+          utilizationPercent: 0,
+          temperatureC: 30,
+        },
+        {
+          index: 1,
+          name: 'RTX test',
+          memoryUsedMb: 0,
+          memoryTotalMb: 16_000,
+          utilizationPercent: 0,
+          temperatureC: 30,
+        },
+        {
+          index: 2,
+          name: 'RTX test',
+          memoryUsedMb: 12_000,
+          memoryTotalMb: 16_000,
+          utilizationPercent: 0,
+          temperatureC: 30,
+        },
+      ],
+      {
+        // A chat model on the ENGINE card: the old order unloaded it at the
+        // engine gate before the still refused. Nothing overlaps the still's
+        // card, so the still gate's own free finds nothing to unload.
+        lifecycle: {
+          loadedModels: () => [{ name: 'chat-model', gpus: [0] }],
+          isBusy: () => false,
+          unloadModel: async (name) => {
+            unloads.push(name);
+            return { unloaded: true };
+          },
+        },
+        getConfig: () => stillCapableConfig(media, { cuda_device: 2 }),
+        renderStill,
+        sdServers: () => new Map([['qwen-test', fakeSdServer()]]),
+      },
+    );
+    const failure = await tool
+      .handler(
+        { prompt: 'A slow lateral move over the still.', engine: 'h3' },
+        { conversationId: 'conversation-1' },
+      )
+      .then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      );
+    expect(
+      failure?.message.startsWith('generate_video: the still for this clip could not be rendered:'),
+    ).toBe(true);
+    expect(failure?.message).toContain('qwen-test');
+    expect(failure?.message).toMatch(/only 4[.,]000 MB free/);
+    expect(failure?.message).toMatch(/7[,.]000 MB is required/);
+    expect(failure?.message).toContain(
+      'Nothing was unloaded: no model this tool may unload overlaps GPU 2.',
+    );
+    expect(unloads, 'the chat model was not unloaded for a still that never rendered').toEqual([]);
+    expect(renderStill).not.toHaveBeenCalled();
+    expect(starts).toHaveLength(0);
+    expect(await videoRunFolders()).toEqual([]);
+  });
+
+  it('ends a cancelled call at once when the abort lands in the still gate reclaim settle (Low 0a)', async () => {
+    // Validator Low 0a (2026-12-18): the freeing object carried no `signal`, so
+    // after an unload the 500 ms reclaim settle ran to the end even on a
+    // cancelled call. The turn's signal now reaches the settle: the abort ends
+    // the call with AbortError, not a refusal nobody asked for half a second
+    // later. The free must unload something for the settle to run at all.
+    const media = await configuredMedia(0);
+    media.video.still_backend = 'qwen-test';
+    const starts: Started[] = [];
+    const unloads: string[] = [];
+    const controller = new AbortController();
+    const renderStill = vi.fn(async () => ({
+      path: path.join(root, 'made-still.png'),
+      seed: 7,
+      width: 928,
+      height: 1664,
+    }));
+    const tool = toolFor(
+      media,
+      starts,
+      undefined,
+      // The still backend's card reads 4,000 MB free against its 7,000 floor on
+      // every read; the foreign model holding it is what the free unloads.
+      async () => [
+        {
+          index: 2,
+          name: 'RTX test',
+          memoryUsedMb: 12_000,
+          memoryTotalMb: 16_000,
+          utilizationPercent: 0,
+          temperatureC: 30,
+        },
+      ],
+      {
+        lifecycle: {
+          loadedModels: () => [{ name: 'foreign-model', gpus: [2] }],
+          isBusy: () => false,
+          unloadModel: async (name) => {
+            unloads.push(name);
+            return { unloaded: true };
+          },
+        },
+        getConfig: () => stillCapableConfig(media, { cuda_device: 2 }),
+        renderStill,
+        sdServers: () => new Map([['qwen-test', fakeSdServer()]]),
+        // The turn is cancelled while the reclaim wait runs: the abort lands
+        // inside the settle, before its timer can fire.
+        wait: async (ms, signal) => {
+          setTimeout(() => controller.abort(), 0);
+          await sleepOrThrow(ms, signal, turnAbortError);
+        },
+      },
+    );
+    const startedAt = Date.now();
+    const failure = await tool
+      .handler(
+        { prompt: 'A slow lateral move over the still.' },
+        { conversationId: 'conversation-1', abortSignal: controller.signal },
+      )
+      .then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      );
+    const elapsedMs = Date.now() - startedAt;
+    expect(unloads, 'the free ran, which is what makes the settle run').toEqual(['foreign-model']);
+    expect(
+      failure?.message.startsWith('generate_video: the still for this clip could not be rendered:'),
+    ).toBe(true);
+    expect((failure?.cause as Error | undefined)?.name).toBe('AbortError');
+    expect(elapsedMs, 'the call did not wait out the 500 ms settle').toBeLessThan(250);
+    expect(renderStill).not.toHaveBeenCalled();
+    expect(starts).toHaveLength(0);
+    expect(await videoRunFolders()).toEqual([]);
+  });
+
+  it('ends a cancelled call at once when the abort lands in the engine gate reclaim settle (Low 0a)', async () => {
+    // With `image_path` given the still gate is skipped, so this pins the
+    // engine gate's freeing object: the same turn signal, the same prompt end.
+    const media = await configuredMedia(0);
+    const still = await fixture(path.join(root, 'still.png'));
+    const starts: Started[] = [];
+    const unloads: string[] = [];
+    const controller = new AbortController();
+    const tool = toolFor(
+      media,
+      starts,
+      undefined,
+      // The engine card reads 10,000 MB free against ltx25's 11,000 floor; the
+      // foreign model holding it is what the free unloads.
+      async () => [
+        {
+          index: 2,
+          name: 'RTX test',
+          memoryUsedMb: 6_000,
+          memoryTotalMb: 16_000,
+          utilizationPercent: 0,
+          temperatureC: 30,
+        },
+      ],
+      {
+        lifecycle: {
+          loadedModels: () => [{ name: 'foreign-model', gpus: [2] }],
+          isBusy: () => false,
+          unloadModel: async (name) => {
+            unloads.push(name);
+            return { unloaded: true };
+          },
+        },
+        // The turn is cancelled while the reclaim wait runs, as above.
+        wait: async (ms, signal) => {
+          setTimeout(() => controller.abort(), 0);
+          await sleepOrThrow(ms, signal, turnAbortError);
+        },
+      },
+    );
+    const startedAt = Date.now();
+    const failure = await tool
+      .handler(
+        { prompt: 'A slow lateral move over the still.', image_path: still },
+        { conversationId: 'conversation-1', abortSignal: controller.signal },
+      )
+      .then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      );
+    const elapsedMs = Date.now() - startedAt;
+    expect(unloads, 'the free ran, which is what makes the settle run').toEqual(['foreign-model']);
+    // The engine gate carries no wrapper: the abort itself is what surfaces.
+    expect(failure?.name).toBe('AbortError');
+    expect(elapsedMs, 'the call did not wait out the 500 ms settle').toBeLessThan(250);
+    expect(starts).toHaveLength(0);
+    expect(await videoRunFolders()).toEqual([]);
+  });
+
+  it('words the off-grid refusal exactly (C7b, L1-c)', async () => {
+    // The live sentence lost the object of "must be" and ran straight into the
+    // suggestion. This pins the exact text; the loose pins above stay.
+    const media = await configuredMedia(0);
+    const still = await fixture(path.join(root, 'still.png'));
+    const starts: Started[] = [];
+    const tool = toolFor(media, starts);
+    const one = await tool
+      .handler(
+        { prompt: 'A slow lateral move over the still.', image_path: still, width: 1_000 },
+        { conversationId: 'conversation-1' },
+      )
+      .then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      );
+    expect(one?.message).toBe(
+      'generate_video: 1000 is not a multiple of 64, and every LTX-2.5 dimension must be ' +
+        'a multiple of 64. Try 1024, or omit width/height for media.video.default_size ' +
+        '(1344x768). No GPU lease was taken and nothing was started.',
+    );
+    const two = await tool
+      .handler(
+        {
+          prompt: 'A slow lateral move over the still.',
+          image_path: still,
+          width: 1_000,
+          height: 900,
+        },
+        { conversationId: 'conversation-1' },
+      )
+      .then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      );
+    expect(two?.message).toBe(
+      'generate_video: 1000 and 900 is not a multiple of 64, and every LTX-2.5 dimension must be ' +
+        'a multiple of 64. Try 1024 and 896, or omit width/height for media.video.default_size ' +
+        '(1344x768). No GPU lease was taken and nothing was started.',
+    );
+    expect(starts).toHaveLength(0);
   });
 });

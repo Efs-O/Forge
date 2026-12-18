@@ -22,10 +22,11 @@ import {
 import { displayPath } from '../displayPath';
 import { enumArg, pathArg, textArg } from './mediaArgs';
 import { optionalNumberArg } from '../toolArgs';
-import { assertDevicesVramAvailable } from '../imageGeneration/sdcppVramGate';
+import { assertDevicesVramAvailable, assertVramAvailable } from '../imageGeneration/sdcppVramGate';
 import { freeGpusForEngine } from './mediaGpuFreeing';
 import {
   formatVideoResult,
+  resolveLocalStillTarget,
   resolveVideoStill,
   sdcppBackendNames,
   startVideoRenderJob,
@@ -33,7 +34,12 @@ import {
   type VideoRunPlan,
   type VideoSelection,
 } from './generateVideoRunner';
-import { renderDepsFrom, toolWorkspaceRoot, type MediaToolDeps } from './mediaToolDeps';
+import {
+  freeingForCall,
+  renderDepsFrom,
+  toolWorkspaceRoot,
+  type MediaToolDeps,
+} from './mediaToolDeps';
 import type { RegisteredTool, ToolHandlerContext } from '../ToolRegistry';
 
 const TOOL_NAME = 'generate_video';
@@ -238,8 +244,11 @@ function validateLtx25GridAndFrames(
   const offGrid = [size.width, size.height].filter((value) => value % 64 !== 0);
   if (offGrid.length) {
     throw new Error(
+      // C7b (2026-12-18, L1-c): the object of "must be" was missing, so the
+      // sentence ran straight into the suggestion. Two sentences now, and the
+      // plural join stays: `1000 and 900 ... Try 1024 and 896, ...`.
       `generate_video: ${offGrid.join(' and ')} is not a multiple of 64, and every LTX-2.5 ` +
-        `dimension must be: try ${offGrid
+        `dimension must be a multiple of 64. Try ${offGrid
           .map((value) => Math.round(value / 64) * 64)
           .join(' and ')}, or omit width/height for media.video.default_size ` +
         `(${media.video.default_size.join('x')}). No GPU lease was taken and nothing ` +
@@ -260,13 +269,18 @@ function validateLtx25GridAndFrames(
 }
 
 /**
- * F-23 (2026-12-14): the engine's own VRAM gate as a cheap fail-fast, run before
- * the still is rendered and before any lease or render. The still is ~40 s of GPU
- * work; an `engine: "h3"` request with no `image_path` used to die in the image
- * backend's refusal and never reach the h3 check. No lease, no render, no run
- * folder. The authoritative guard stays where it is (`generateVideoRunner.ts:305`,
- * under the lease), because the still's model can take VRAM on the same card
- * between the two checks. The field list mirrors that guard and must stay in step.
+ * F-23 (2026-12-14), reordered by L1-a (C8b, 2026-12-18): the engine's own VRAM
+ * gate as a cheap fail-fast, run before any lease or render. When the call
+ * renders a still locally, {@link failFastStillVram} runs before this one: an
+ * `engine: "h3"` request with no `image_path` used to unload this chat's model
+ * at the engine gate and then die in the image backend's still refusal — the
+ * unload bought nothing, because the still never rendered. The still is ~40 s of
+ * GPU work on its own card; the still gate refuses it first, with the backend's
+ * own wording, so the engine gate does not spend an unload on a still that was
+ * never going to render. No lease, no render, no run folder. The authoritative
+ * guard stays where it is (`generateVideoRunner.ts:305`, under the lease),
+ * because the still's model can take VRAM on the same card between the two
+ * checks. The field list mirrors that guard and must stay in step.
  *
  * It carries the same free-on-refusal seam the image path uses (F-22), because a
  * fail-fast that refuses before trying to free is F-03 again — the bug F-03 fixed,
@@ -307,9 +321,64 @@ async function failFastEngineVram(
       // The settle after an unload is the deps' injectable timer, so a unit test
       // never sleeps on the default 500 ms reclaim wait.
       ...(deps.wait ? { settle: deps.wait } : {}),
+      // Validator Low 0a (2026-12-18): the turn's signal, as the image path
+      // carries it, so a cancel during the reclaim settle ends the call instead
+      // of waiting the settle out on a call nobody wants any more.
+      ...(context?.abortSignal ? { signal: context.abortSignal } : {}),
     },
     ...(deps.gpuProbe ? { probe: deps.gpuProbe } : {}),
   });
+}
+
+/**
+ * L1-a (C8b, 2026-12-18): when this call will render a still locally, the still
+ * backend's VRAM gate runs BEFORE the engine fail-fast, with the same free-first
+ * behaviour `generate_image` uses (F-22): unload models Forge may unload that
+ * overlap the still backend's card, then re-read. A refusal starts with
+ * `generate_video: the still for this clip could not be rendered:` and keeps the
+ * image backend's own text unchanged, tail included — the C8b refusal arrived
+ * with nothing saying it was the still step, after the engine gate had already
+ * unloaded the chat model for nothing. Skipped when no local still render will
+ * happen (`image_path` given, or the still backend is not a running local sdcpp
+ * server): `resolveVideoStill` keeps today's refusal for those shapes.
+ */
+async function failFastStillVram(
+  deps: MediaToolDeps,
+  config: ForgeConfig,
+  media: MediaConfig,
+  parsed: ParsedVideoArgs,
+  context: ToolHandlerContext | undefined,
+): Promise<void> {
+  if (parsed.imagePath) return;
+  const backendName = media.video.still_backend.trim();
+  const target = resolveLocalStillTarget(deps, config, backendName);
+  if (!target.ok) return;
+  const alternatives = sdcppBackendNames(config).filter((name) => name !== backendName);
+  const freeing = freeingForCall({ lifecycle: deps.lifecycle, getConfig: deps.getConfig }, context);
+  try {
+    await assertVramAvailable({
+      backend: target.backend,
+      alternatives,
+      freeing: {
+        cards: [target.backend.cuda_device],
+        free: () => freeing.free([target.backend.cuda_device], context?.abortSignal),
+        // The settle after an unload is the deps' injectable timer, as the engine
+        // gate uses it, so a unit test never sleeps on the reclaim wait.
+        ...(deps.wait ? { settle: deps.wait } : {}),
+        // Validator Low 0a (2026-12-18): the turn's signal, so the settle ends
+        // with the abort instead of waiting the reclaim wait out.
+        ...(context?.abortSignal ? { signal: context.abortSignal } : {}),
+      },
+      ...(deps.gpuProbe ? { probe: deps.gpuProbe } : {}),
+    });
+  } catch (error) {
+    throw new Error(
+      `generate_video: the still for this clip could not be rendered: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+      { cause: error },
+    );
+  }
 }
 
 /**
@@ -357,6 +426,11 @@ async function runGenerateVideo(
   const fpsValue = parsed.fps ?? media.video.default_fps;
   const secondsValue = parsed.seconds ?? media.video.default_seconds;
   validateLtx25GridAndFrames(engine, media, size, secondsValue, fpsValue);
+  // L1-a (C8b, 2026-12-18): when this call renders a still locally, the still
+  // backend's VRAM gate runs FIRST — free-on-refusal, then re-read — so a still
+  // that was never going to render does not pay for an engine-side unload. It
+  // skips when no local still render will happen.
+  await failFastStillVram(deps, config, media, parsed, context);
   // F-23: the engine's config is checked above; this is its VRAM gate, before any
   // GPU work — no run folder, no lease, no still render. It may unload a foreign
   // model to clear the card (F-03), which is why it is not a bare read.
