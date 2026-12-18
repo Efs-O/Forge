@@ -1,0 +1,364 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  makeAskAgentHandler,
+  type AskAgentRuntime,
+} from '../../src/agentMesh/links/askAgentService';
+import { makeAskAgentRuntime } from '../../src/agentMesh/links/askAgentRuntime';
+import { agentTargetCatalog } from '../../src/agentMesh/links/agentTargets';
+import { link, unlink } from '../../src/agentMesh/links/chatAgentLinks';
+import { findSession, recordSession } from '../../src/agentMesh/links/chatAgentSessions';
+import type { FindInStore } from '../../src/agentMesh/links/explicitSessionDelivery';
+import type { CliAgentDriver } from '../../src/cliAgents/CliAgentDriver';
+import type { CheckpointSession } from '../../src/checkpoint/CheckpointStack';
+import { AgentBusConfigSchema } from '../../src/config/agentBusSchema';
+import type { ForgeConfig } from '../../src/config/types';
+import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
+
+const CLAUDE_ID = '00000000-0000-4000-8000-000000000011';
+const CODEX_ID = '00000000-0000-4000-8000-000000000022';
+const AGY_ID = '00000000-0000-4000-8000-000000000033';
+const IDE_ID = 'aa579f7d-5118-4e03-be95-4e53b37f3fb5';
+
+function makeContext(conversation: ConversationRuntime, workspaceRoot = 'C:/repo') {
+  const checkpoint = {
+    prepareWorkspace: vi.fn(async () => ({
+      finish: async () => undefined,
+      discard: async () => undefined,
+    })),
+  } as unknown as CheckpointSession;
+  return {
+    conversation,
+    checkpoint,
+    signal: new AbortController().signal,
+    workspaceRoot,
+    persistConversation: vi.fn(),
+  };
+}
+
+function makeSetup(runtimeOverrides: Partial<AskAgentRuntime> = {}, findInStore?: FindInStore) {
+  const conversation: ConversationRuntime = {
+    id: 'chat-1',
+    title: 'Design chat',
+    createdAt: 1,
+    updatedAt: 1,
+    messages: [],
+  };
+  const runtime: AskAgentRuntime = {
+    openPanel: vi.fn<AskAgentRuntime['openPanel']>(async () => 'unavailable'),
+    isLive: vi.fn(async () => false),
+    hasLocalTranscript: vi.fn(() => true),
+    sendLive: vi.fn<AskAgentRuntime['sendLive']>(async () => ({
+      status: 'completed',
+      finalText: 'live reply',
+    })),
+    runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async (args) => {
+      args.onSessionId?.(args.createSessionId ?? args.link.sessionId);
+      return { status: 'completed', finalText: 'headless reply' };
+    }),
+    ...runtimeOverrides,
+  };
+  const busConfig = AgentBusConfigSchema.parse({ enabled: true });
+  const handler = makeAskAgentHandler({
+    getConfig: () => ({ agent_bus: busConfig }) as ForgeConfig,
+    runtime,
+    getLinkConfig: () => ({
+      open_panel: 'never',
+      panel_live_timeout_ms: 2,
+      codex_liveness_timeout_ms: 2,
+      headless_timeout_ms: 60_000,
+    }),
+    createSessionId: () => CLAUDE_ID,
+    ...(findInStore ? { findInStore } : {}),
+  });
+  return { conversation, runtime, handler, context: makeContext(conversation) };
+}
+
+describe('explicit session delivery and recording', () => {
+  it('refuses unknown session_id before spawning any CLI process (AC7)', async () => {
+    const findInStore = vi.fn<FindInStore>(async () => undefined);
+    const { handler, runtime, context } = makeSetup({}, findInStore);
+    const result = await handler(
+      { agent: 'claude', message: 'ping', sessionId: CLAUDE_ID },
+      context,
+    );
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(CLAUDE_ID);
+    expect(result.error).toContain('nothing was sent');
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
+    expect(runtime.sendLive).not.toHaveBeenCalled();
+  });
+
+  it('refuses session_id + target_id in validateRequest (AC7)', async () => {
+    const { handler, context } = makeSetup();
+    await expect(
+      handler(
+        { agent: 'claude', message: 'ping', sessionId: CLAUDE_ID, targetId: CODEX_ID },
+        context,
+      ),
+    ).rejects.toThrow('not both');
+  });
+
+  it('refuses unrecorded copilot session_id without calling findInStore (AC7)', async () => {
+    const findInStore = vi.fn<FindInStore>(async () => ({
+      sessionId: 'copilot-1',
+      title: 'Copilot',
+    }));
+    const { handler, runtime, context } = makeSetup({}, findInStore);
+    const result = await handler(
+      { agent: 'copilot', message: 'ping', sessionId: 'copilot-1' },
+      context,
+    );
+    expect(result.status).toBe('failed');
+    expect(findInStore).not.toHaveBeenCalled();
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
+  });
+
+  it('refuses Claude session_id with no local transcript and keeps record (AC7)', async () => {
+    const { conversation, handler, runtime, context } = makeSetup({
+      hasLocalTranscript: vi.fn(() => false),
+    });
+    recordSession(conversation, {
+      agent: 'claude',
+      sessionId: CLAUDE_ID,
+      cwd: 'C:/repo',
+      title: 'Remote Claude',
+      origin: 'linked',
+      createdAt: 10,
+      lastUsedAt: 10,
+    });
+    const result = await handler(
+      { agent: 'claude', message: 'ping', sessionId: CLAUDE_ID },
+      context,
+    );
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('no local transcript');
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
+    expect(findSession(conversation, 'claude', CLAUDE_ID)).toBeDefined();
+  });
+
+  it('refuses session_id belonging to another folder, naming the folder (AC7)', async () => {
+    const findInStore = vi.fn<FindInStore>(async () => ({
+      sessionId: CODEX_ID,
+      cwd: 'D:/other-repo',
+      title: 'Other',
+    }));
+    const { handler, runtime, context } = makeSetup({}, findInStore);
+    const result = await handler({ agent: 'codex', message: 'ping', sessionId: CODEX_ID }, context);
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('D:/other-repo');
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
+  });
+
+  it('delivers to folder_unknown Antigravity session from findInStore (AC7)', async () => {
+    const findInStore = vi.fn<FindInStore>(async () => ({
+      sessionId: AGY_ID,
+      title: 'Agy task',
+    }));
+    const { conversation, handler, runtime, context } = makeSetup({}, findInStore);
+    const result = await handler(
+      { agent: 'antigravity', message: 'check status', subject: 'Agy subject', sessionId: AGY_ID },
+      context,
+    );
+    expect(result.status).toBe('completed');
+    expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+    expect(findSession(conversation, 'antigravity', AGY_ID)?.title).toBe('Agy subject');
+  });
+
+  it('delivers session_id to IDE Antigravity session after link was removed/replaced without touching link (AC7)', async () => {
+    const { conversation, handler, runtime, context } = makeSetup();
+    link(conversation, {
+      kind: 'antigravity',
+      sessionId: IDE_ID,
+      cwd: 'C:/repo',
+      title: 'IDE chat',
+      linkedAt: 1,
+      lastUsedAt: 1,
+      origin: 'first-inbound',
+    });
+    recordSession(conversation, {
+      agent: 'antigravity',
+      sessionId: IDE_ID,
+      cwd: 'C:/repo',
+      title: 'IDE chat',
+      origin: 'inbound',
+      ideStore: true,
+      createdAt: 1,
+      lastUsedAt: 1,
+    });
+    unlink(conversation, 'antigravity');
+
+    const result = await handler(
+      { agent: 'antigravity', message: 'hello IDE', sessionId: IDE_ID },
+      context,
+    );
+    expect(result.status).toBe('completed');
+    expect(conversation.agentLinks?.antigravity).toBeUndefined();
+    expect(runtime.runHeadless).toHaveBeenCalledWith(
+      expect.objectContaining({ appDataDir: 'antigravity' }),
+    );
+    expect(findSession(conversation, 'antigravity', IDE_ID)?.ideStore).toBe(true);
+  });
+
+  it('resumes non-live existing_session target_id headlessly instead of refusing (AC4)', async () => {
+    const { conversation, handler, runtime, context } = makeSetup();
+    const published = agentTargetCatalog.publish('chat-1', 'C:/repo', [
+      {
+        agent: 'codex',
+        kind: 'existing_session',
+        cwd: 'C:/repo',
+        title: 'Old Codex thread',
+        sessionId: CODEX_ID,
+      },
+    ]);
+    const targetId = published[0]!.targetId;
+    const result = await handler({ agent: 'codex', message: 'continue', targetId }, context);
+    expect(result.status).toBe('completed');
+    expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+    expect(findSession(conversation, 'codex', CODEX_ID)?.origin).toBe('existing_session');
+  });
+
+  it('removes record and refuses without starting a new session when gone (AC5)', async () => {
+    const { conversation, handler, runtime, context } = makeSetup({
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'failed',
+        finalText: '',
+        error: 'session not found',
+        sessionGone: true,
+      })),
+    });
+    recordSession(conversation, {
+      agent: 'claude',
+      sessionId: CLAUDE_ID,
+      cwd: 'C:/repo',
+      title: 'Gone session',
+      origin: 'linked',
+      createdAt: 1,
+      lastUsedAt: 1,
+    });
+    const result = await handler(
+      { agent: 'claude', message: 'ping', sessionId: CLAUDE_ID },
+      context,
+    );
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(CLAUDE_ID);
+    expect(result.error).toContain('no longer exists');
+    expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+    expect(findSession(conversation, 'claude', CLAUDE_ID)).toBeUndefined();
+  });
+
+  it('flags Antigravity conversation "<id>" not found as sessionGone on resume (AC5)', async () => {
+    const driver = {
+      run: vi.fn(async () => ({
+        status: 'failed' as const,
+        finalText: '',
+        error: `conversation "${AGY_ID}" not found`,
+      })),
+    } as unknown as CliAgentDriver;
+    const runtime = makeAskAgentRuntime({
+      getConfig: () =>
+        ({
+          agent_bus: AgentBusConfigSchema.parse({ enabled: true }),
+          agent_links: {
+            open_panel: 'never',
+            panel_live_timeout_ms: 2,
+            codex_liveness_timeout_ms: 2,
+            headless_timeout_ms: 60_000,
+          },
+        }) as ForgeConfig,
+      driver,
+    });
+    const result = await runtime.runHeadless({
+      agent: 'antigravity',
+      link: {
+        kind: 'antigravity',
+        sessionId: AGY_ID,
+        cwd: 'C:/repo',
+        title: 'Agy',
+        linkedAt: 1,
+        lastUsedAt: 1,
+        origin: 'forge-created',
+      },
+      prompt: 'hi',
+      sessionTitle: 'Agy',
+      signal: new AbortController().signal,
+      onSessionId: () => undefined,
+    });
+    expect(result.sessionGone).toBe(true);
+  });
+
+  it('keeps record and refuses when Codex is locked (AC6)', async () => {
+    const { conversation, handler, context } = makeSetup({
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'failed',
+        finalText: '',
+        error: 'thread-store conflict',
+        sessionLocked: true,
+      })),
+    });
+    recordSession(conversation, {
+      agent: 'codex',
+      sessionId: CODEX_ID,
+      cwd: 'C:/repo',
+      title: 'Locked Codex',
+      origin: 'linked',
+      createdAt: 1,
+      lastUsedAt: 1,
+    });
+    const result = await handler({ agent: 'codex', message: 'ping', sessionId: CODEX_ID }, context);
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('another Codex window');
+    expect(findSession(conversation, 'codex', CODEX_ID)).toBeDefined();
+  });
+
+  it('records new_task with subject title and skips unconfirmed failed Claude (AC1, D5)', async () => {
+    const { conversation, handler, runtime, context } = makeSetup();
+    const published = agentTargetCatalog.publish('chat-1', 'C:/repo', [
+      {
+        agent: 'claude',
+        kind: 'new_task',
+        cwd: 'C:/repo',
+        title: 'New Claude task',
+      },
+    ]);
+    const ok = await handler(
+      {
+        agent: 'claude',
+        message: 'do work',
+        subject: 'Build feature',
+        targetId: published[0]!.targetId,
+      },
+      context,
+    );
+    expect(ok.status).toBe('completed');
+    expect(runtime.runHeadless).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionTitle: 'Forge · Build feature' }),
+    );
+    expect(
+      conversation.agentSessions?.some(
+        (s) => s.origin === 'new_task' && s.title === 'Build feature',
+      ),
+    ).toBe(true);
+
+    const failSetup = makeSetup({
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'failed',
+        finalText: '',
+        error: 'spawn failed',
+      })),
+    });
+    const failedPub = agentTargetCatalog.publish('chat-1', 'C:/repo', [
+      {
+        agent: 'claude',
+        kind: 'new_task',
+        cwd: 'C:/repo',
+        title: 'New Claude task',
+      },
+    ]);
+    const failed = await failSetup.handler(
+      { agent: 'claude', message: 'do work', targetId: failedPub[0]!.targetId },
+      failSetup.context,
+    );
+    expect(failed.status).toBe('failed');
+    expect(failSetup.conversation.agentSessions).toBeUndefined();
+  });
+});

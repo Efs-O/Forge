@@ -4,21 +4,52 @@ import type { RegisteredTool, ToolHandlerContext } from './ToolRegistry';
 import type { ToolDefinition } from '../llm/types';
 import type { ForgeConfig } from '../config/types';
 import { agentKindSchema } from '../agentMesh/links/chatAgentLinks';
+import { sessionIdSchemas } from '../agentMesh/links/agentIdentitySchema';
 import type { StartAgentAsk } from '../agentMesh/links/pendingAgentAsks';
 import { MAX_QUESTION_CHARS } from '../agentMesh/bus/liveSessionLimit';
 
-const bridgeRequestSchema = z
+const baseRequestShape = z
   .object({
     agent: z.enum([...agentKindSchema.options, 'forge']),
     machine: z.enum(['desktop', 'laptop']).optional(),
     message: z.string().min(1).max(MAX_QUESTION_CHARS),
     subject: z.string().min(1).max(160).optional(),
     target_id: z.string().uuid().optional(),
+    session_id: z.string().min(1).max(256).optional(),
   })
   .strict();
-const requestSchema = bridgeRequestSchema
+
+function refineAskRequest(
+  value: { agent: string; target_id?: string | undefined; session_id?: string | undefined },
+  context: z.RefinementCtx,
+): void {
+  if (value.target_id && value.session_id) {
+    context.addIssue({
+      code: 'custom',
+      path: ['session_id'],
+      message: 'Pass either target_id or session_id, not both.',
+    });
+  }
+  if (value.session_id !== undefined && value.agent !== 'forge') {
+    const parsedAgent = agentKindSchema.safeParse(value.agent);
+    if (
+      parsedAgent.success &&
+      !sessionIdSchemas[parsedAgent.data].safeParse(value.session_id).success
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['session_id'],
+        message: `Invalid session_id shape for ${value.agent}.`,
+      });
+    }
+  }
+}
+
+const bridgeRequestSchema = baseRequestShape.superRefine(refineAskRequest);
+const requestSchema = baseRequestShape
   .omit({ machine: true })
-  .extend({ agent: agentKindSchema });
+  .extend({ agent: agentKindSchema })
+  .superRefine(refineAskRequest);
 
 /**
  * `ask_agent` returns as soon as the ask is running: the sidebar's starter owns
@@ -104,6 +135,7 @@ async function runAskAgent(
     message: parsed.message,
     ...(parsed.subject ? { subject: parsed.subject } : {}),
     ...(parsed.target_id ? { targetId: parsed.target_id } : {}),
+    ...(parsed.session_id ? { sessionId: parsed.session_id } : {}),
   });
 }
 
@@ -147,6 +179,13 @@ export function makeAskAgentTool(options: {
             type: 'string',
             description:
               "Leave out target_id to reach this chat's linked session; use it only to pick a target from list_agent_targets, which expires after 50 minutes.",
+          },
+          session_id: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 256,
+            description:
+              'Reach a specific session by id (from a previous reply or list_agent_targets); mutually exclusive with target_id.',
           },
         },
         required: ['agent', 'message'],

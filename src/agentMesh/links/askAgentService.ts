@@ -20,6 +20,7 @@ export type { AskAgentRunResult, AskAgentRuntime } from './liveSessionDelivery';
 export type { AskAgentRequest } from './askAgentRequest';
 import type { ConversationRuntime } from '../../sidebar/conversation/sessionTypes';
 import { askLinkedAgent } from './askAgentSessionRoutes';
+import { deliverExplicitSession, type FindInStore } from './explicitSessionDelivery';
 
 export interface AskAgentContext {
   conversation: ConversationRuntime;
@@ -39,6 +40,7 @@ export interface AskAgentServiceOptions {
   getLinkConfig: () => AgentLinksConfig;
   createSessionId?: () => string;
   maxConcurrent?: number;
+  findInStore?: FindInStore;
   /**
    * Re-posts the sidebar tab projection after every persist an ask performs,
    * so a link created, touched or dropped by an ask is visible in the chat
@@ -99,6 +101,25 @@ async function finishAskCapture(
   }
 }
 
+function dispatchAskRequest(
+  request: AskAgentRequest,
+  context: AskAgentContext,
+  options: AskAgentServiceOptions,
+  createSessionId: () => string,
+): Promise<AskAgentResult> {
+  if (request.sessionId) {
+    return deliverExplicitSession({
+      request,
+      sessionId: request.sessionId,
+      context,
+      options,
+    });
+  }
+  return request.targetId
+    ? askSelectedAgent(request, context, options)
+    : askLinkedAgent(request, context, options, createSessionId);
+}
+
 export function makeAskAgentHandler(options: AskAgentServiceOptions) {
   const createSessionId = options.createSessionId ?? randomUUID;
   const maxConcurrent = options.maxConcurrent ?? DEFAULT_MAX_CLI_AGENTS;
@@ -153,9 +174,10 @@ export function makeAskAgentHandler(options: AskAgentServiceOptions) {
         { status: 'failed', finalText: '', error: refusal },
         false,
       );
-    const workspaceRoot = request.targetId
-      ? context.workspaceRoot
-      : (get(context.conversation, request.agent)?.cwd ?? context.workspaceRoot);
+    const workspaceRoot =
+      request.targetId || request.sessionId
+        ? context.workspaceRoot
+        : (get(context.conversation, request.agent)?.cwd ?? context.workspaceRoot);
     if (!workspaceRoot)
       return structuredAskResult(
         request.agent,
@@ -184,9 +206,7 @@ export function makeAskAgentHandler(options: AskAgentServiceOptions) {
             workspaceRoot,
             context.signal,
           );
-        result = request.targetId
-          ? await askSelectedAgent(request, context, options)
-          : await askLinkedAgent(request, context, options, createSessionId);
+        result = await dispatchAskRequest(request, context, options, createSessionId);
       } catch (error) {
         result = structuredAskResult(
           request.agent,

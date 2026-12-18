@@ -271,6 +271,15 @@ async function startAgentAsk(
     );
     if (!resolved.ok) return resolved.error;
     targetIdentity = resolved.targetIdentity;
+  } else if (request.sessionId) {
+    targetIdentity = agentTargetIdentity({
+      targetId: '',
+      agent: request.agent,
+      kind: 'existing_session',
+      cwd: conversation.workFolder ?? options.workspaceRoot ?? '',
+      title: request.sessionId,
+      sessionId: request.sessionId,
+    });
   }
   const queue = pendingAgentAsksForAgent(conversationId, request.agent);
   const busy = queue.find(

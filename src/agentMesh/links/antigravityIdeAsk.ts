@@ -23,7 +23,8 @@
 import { isAntigravityConversationNotFound } from '../../cliAgents/adapters/antigravityStreamProtocol';
 import { DEFAULT_ANTIGRAVITY_IDE_STORE } from '../../config/agentBusSchema';
 import { structuredAskResult, type AskAgentResult } from './askAgentResult';
-import { touch, type AgentKind, type AgentLink } from './chatAgentLinks';
+import { get, touch, type AgentKind, type AgentLink } from './chatAgentLinks';
+import { recordSession } from './chatAgentSessions';
 import type { AskAgentRunResult } from './liveSessionDelivery';
 import type { AskAgentRequest } from './askAgentRequest';
 import type { AskAgentContext, AskAgentServiceOptions } from './askAgentService';
@@ -120,9 +121,20 @@ async function performAntigravityIdeAsk(args: AntigravityIdeAskArgs): Promise<As
   });
   if (reportedDifferentId) return ideAskFailure(args, CHANGED_CONVERSATION_TEXT);
   if (run.status === 'completed') {
-    const touched = touch(context.conversation, request.agent);
+    const isCurrentLink = get(context.conversation, request.agent)?.sessionId === linked.sessionId;
+    const touched = isCurrentLink ? touch(context.conversation, request.agent) : linked;
+    recordSession(context.conversation, {
+      agent: request.agent,
+      sessionId: linked.sessionId,
+      cwd: linked.cwd,
+      title: linked.title,
+      origin: linked.origin === 'first-inbound' ? 'inbound' : 'user_set',
+      ideStore: true,
+      createdAt: linked.linkedAt,
+      lastUsedAt: touched.lastUsedAt,
+    });
     context.persistConversation();
-    context.onSessionLinked?.(touched);
+    if (isCurrentLink) context.onSessionLinked?.(touched);
     // The paragraph break belongs to the notice: `renderAskAgentResult` and
     // `renderAskReplyMessage` place a completed ask's notice immediately before
     // the reply with no separator of their own, and one newline is not a

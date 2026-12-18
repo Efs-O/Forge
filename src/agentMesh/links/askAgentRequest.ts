@@ -7,7 +7,7 @@
  * uses beside it.
  */
 import { MAX_QUESTION_CHARS, questionSizeRefusal } from '../bus/liveSessionLimit';
-import type { AgentKind } from './chatAgentLinks';
+import { sessionIdSchemas, type AgentKind } from './agentIdentitySchema';
 import type { AskAgentOrigin } from './liveSessionDelivery';
 
 /** The longest one-line subject an ask may carry: it becomes the heading the
@@ -20,6 +20,7 @@ export interface AskAgentRequest {
   subject?: string;
   origin?: AskAgentOrigin;
   targetId?: string;
+  sessionId?: string;
 }
 
 export function validateRequest(value: AskAgentRequest): AskAgentRequest {
@@ -32,5 +33,12 @@ export function validateRequest(value: AskAgentRequest): AskAgentRequest {
     throw new Error(
       `ask_agent: "subject" must be one line of at most ${MAX_SUBJECT_CHARS} characters.`,
     );
+  if (value.targetId && value.sessionId)
+    throw new Error('ask_agent: pass either "target_id" or "session_id", not both.');
+  if (
+    value.sessionId !== undefined &&
+    !sessionIdSchemas[value.agent].safeParse(value.sessionId).success
+  )
+    throw new Error(`ask_agent: invalid "session_id" for ${value.agent}.`);
   return value;
 }

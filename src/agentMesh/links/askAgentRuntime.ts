@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
+import { isAntigravityConversationNotFound } from '../../cliAgents/adapters/antigravityStreamProtocol';
 import { CliAgentDriver } from '../../cliAgents/CliAgentDriver';
 import { codexThreadIsLive } from './codexThreadLiveness';
 import {
@@ -289,13 +290,13 @@ function withFailureFlags(
   startNew: boolean | undefined,
 ): AskAgentRunResult {
   if (mapped.status !== 'failed') return mapped;
-  if (isGoneMessage(mapped.error ?? '')) return { ...mapped, sessionGone: true };
+  const isResume = !createSessionId && !startNew;
   if (
-    agent === 'codex' &&
-    !createSessionId &&
-    !startNew &&
-    isWriterConflictMessage(mapped.error ?? '')
+    isGoneMessage(mapped.error ?? '') ||
+    (agent === 'antigravity' && isResume && isAntigravityConversationNotFound(mapped.error ?? ''))
   )
+    return { ...mapped, sessionGone: true };
+  if (agent === 'codex' && isResume && isWriterConflictMessage(mapped.error ?? ''))
     return { ...mapped, sessionLocked: true };
   return mapped;
 }

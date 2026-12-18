@@ -25,7 +25,7 @@ import {
 } from './chatAgentLinks';
 import { structuredAskResult, type AskAgentResult } from './askAgentResult';
 import { antigravityIdeLinkOf, runAntigravityIdeAsk } from './antigravityIdeAsk';
-import { recordSession } from './chatAgentSessions';
+import { forgetSession, recordSession } from './chatAgentSessions';
 import { waitForLive, type AskAgentRunResult } from './liveSessionDelivery';
 import type { ConversationRuntime } from '../../sidebar/conversation/sessionTypes';
 import type { AskAgentContext, AskAgentServiceOptions } from './askAgentService';
@@ -218,8 +218,10 @@ function unlinkGoneSession(
   run: AskRun,
   linked: AgentLink,
   notice: string,
+  forget = true,
 ): { sessionCwd: string; lead: string } {
   unlink(run.context.conversation, run.request.agent);
+  if (forget) forgetSession(run.context.conversation, run.request.agent, linked.sessionId);
   run.context.persistConversation();
   return { sessionCwd: linked.cwd, lead: notice };
 }
@@ -275,6 +277,7 @@ async function resumeLinkedSession(
     resumed.sessionLocked
       ? `${step.label} session "${linked.title}" is open in another Codex window (for example the VS Code Codex panel) and could not be resumed; unlinked it and started a new one. `
       : `${step.label} session "${linked.title}" no longer exists; started a new one. `,
+    Boolean(resumed.sessionGone),
   );
   // The link stays visible to the fresh-session step: it was unlinked, not
   // erased, so the notice that step answers with still names the session that
@@ -377,7 +380,6 @@ function recordConfirmedLink(
     createdAt: sessionLink.linkedAt,
     lastUsedAt: sessionLink.lastUsedAt,
   });
-  run.context.persistConversation();
 }
 
 function missingSessionIdResult(
@@ -399,6 +401,23 @@ function missingSessionIdResult(
   );
 }
 
+function newSessionLinkTitle(request: AskAgentRequest, chatTitle: string): string {
+  const subject = request.subject?.trim();
+  return subject ? `Forge · ${subject}` : `Forge · ${chatTitle}`;
+}
+
+function formatStartLead(
+  firstCodexAsk: boolean,
+  acceptedId: string | undefined,
+  baseLead: string,
+): string | undefined {
+  if (firstCodexAsk && acceptedId) {
+    const startedLine = `Codex: started a new background thread <${acceptedId}> (not your open Codex panel chat); use /link in this chat to link a panel chat instead.`;
+    return `${[startedLine, baseLead.trim()].filter(Boolean).join('\n')}\n`;
+  }
+  return baseLead || undefined;
+}
+
 /** The ladder's last step: start a session this chat did not have, take the id
  *  the CLI reports as the link, and refuse an answer that never named one. */
 async function startNewSessionAsk(
@@ -416,10 +435,11 @@ async function startNewSessionAsk(
   const agent = request.agent;
   let linked = step.linked;
   const now = Date.now();
+  const linkTitle = newSessionLinkTitle(request, context.conversation.title);
   const sessionId =
     agent === 'codex' || agent === 'antigravity' ? undefined : step.createSessionId();
   const initial = sessionId
-    ? createLink(agent, sessionId, step.sessionCwd, `Forge · ${context.conversation.title}`, now)
+    ? createLink(agent, sessionId, step.sessionCwd, linkTitle, now)
     : undefined;
   if (initial) {
     linked = link(context.conversation, initial, { record: false });
@@ -427,14 +447,7 @@ async function startNewSessionAsk(
     context.onSessionLinked?.(linked);
   }
   const placeholder =
-    initial ??
-    createLink(
-      agent,
-      `pending-${agent}-session`,
-      step.sessionCwd,
-      `Forge · ${context.conversation.title}`,
-      now,
-    );
+    initial ?? createLink(agent, `pending-${agent}-session`, step.sessionCwd, linkTitle, now);
   let acceptedId = initial?.sessionId;
   let sessionConfirmed = false;
   const firstCodexAsk = agent === 'codex' && !initial;
@@ -470,6 +483,7 @@ async function startNewSessionAsk(
       recordConfirmedLink(run, agent, saved, sessionTitle);
       acceptedId = saved.sessionId;
       linked = saved;
+      context.persistConversation();
       context.onSessionLinked?.(saved);
     },
   });
@@ -481,19 +495,13 @@ async function startNewSessionAsk(
   }
   if (result.status === 'completed' && !acceptedId)
     return missingSessionIdResult(agent, step.title, placeholder.title, step.label);
-  let lead = step.lead;
-  if (firstCodexAsk && acceptedId) {
-    const startedLine = `Codex: started a new background thread <${acceptedId}> (not your open Codex panel chat); use /link in this chat to link a panel chat instead.`;
-    lead = [startedLine, lead.trim()].filter(Boolean).join('\n');
-    lead += '\n';
-  }
   return structuredAskResult(
     agent,
     step.title,
     linked?.title ?? placeholder.title,
     result,
     false,
-    lead || undefined,
+    formatStartLead(firstCodexAsk, acceptedId, step.lead),
   );
 }
 

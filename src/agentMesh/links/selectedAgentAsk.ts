@@ -11,6 +11,8 @@ import type { AskAgentContext, AskAgentRequest, AskAgentServiceOptions } from '.
 import type { AskAgentResult } from './askAgentResult';
 import { askLinkedAgent } from './askAgentSessionRoutes';
 import { agentDisplayName, get, type AgentKind, type AgentLink } from './chatAgentLinks';
+import { recordSession } from './chatAgentSessions';
+import { deliverExplicitSession } from './explicitSessionDelivery';
 import type { AskAgentRunResult, AskAgentRuntime } from './liveSessionDelivery';
 
 function buildSelectedPrompt(
@@ -256,6 +258,46 @@ async function resolveSelectedTarget(
   }
 }
 
+async function runNewTaskTarget(
+  target: AgentTarget,
+  linked: AgentLink,
+  prompt: string,
+  request: AskAgentRequest,
+  context: AskAgentContext,
+  options: AskAgentServiceOptions,
+  accepted: () => void,
+): Promise<{ run: AskAgentRunResult; sessionId: string | undefined; confirmed: boolean }> {
+  if (target.agent === 'claude') {
+    const id = randomUUID();
+    linked.sessionId = id;
+    let sessionId: string = id;
+    let confirmed = false;
+    const claudeTitle = request.subject?.trim()
+      ? `Forge · ${request.subject.trim()}`
+      : `Forge · ${context.conversation.title}`;
+    const run = await options.runtime.runHeadless({
+      agent: 'claude',
+      link: linked,
+      prompt,
+      createSessionId: id,
+      sessionTitle: claudeTitle,
+      signal: context.signal,
+      onAccepted: accepted,
+      onSessionId: (s) => {
+        sessionId = s;
+        confirmed = true;
+      },
+    });
+    return { run, sessionId, confirmed };
+  }
+  const task =
+    target.agent === 'antigravity'
+      ? await runAntigravityTask(options.runtime, linked, prompt, target, context.signal, accepted)
+      : await runCodexTask(options.runtime, linked, prompt, target, context.signal, accepted);
+  requireReportedSession(target.agent, task.run, task.sessionId);
+  return { run: task.run, sessionId: task.sessionId, confirmed: Boolean(task.sessionId) };
+}
+
 /** Explicit selections never mutate links, resume elsewhere, or write defaults. */
 export async function askSelectedAgent(
   request: AskAgentRequest,
@@ -269,6 +311,17 @@ export async function askSelectedAgent(
   const target = resolved.target;
   if (target.agent !== request.agent)
     throw new Error('CLI target belongs to a different agent; nothing was sent.');
+  if (target.kind === 'existing_session') {
+    if (!target.sessionId)
+      throw new Error('Selected session is unavailable; nothing was sent. Discover targets again.');
+    return deliverExplicitSession({
+      request,
+      sessionId: target.sessionId,
+      context,
+      options,
+      discoveredTarget: { title: target.title, cwd: target.cwd },
+    });
+  }
   const now = Date.now();
   const linked: AgentLink = {
     kind: target.agent,
@@ -281,64 +334,28 @@ export async function askSelectedAgent(
   };
   const subject = request.subject?.trim() ?? 'Selected agent task';
   const prompt = buildSelectedPrompt(request, context, subject);
-  const accepted = (): void => context.onAccepted?.(linked);
-  let sessionId = target.sessionId;
-  let run: AskAgentRunResult;
-  if (target.kind === 'existing_session') {
-    if (!sessionId || !(await options.runtime.isLive(target.agent, linked)))
-      throw new Error('Selected session is unavailable; nothing was sent. Discover targets again.');
-    context.signal.throwIfAborted();
-    run = await options.runtime.sendLive(
-      target.agent,
-      linked,
-      prompt,
-      context.signal,
-      'ask',
-      accepted,
-      ...(request.origin ? [request.origin] : []),
-    );
-  } else if (target.agent === 'claude') {
-    // Claude names its own session: a fresh UUID becomes its --session-id, so
-    // the link carries that id instead of the Codex placeholder.
-    const id = randomUUID();
-    linked.sessionId = id;
-    sessionId = id;
-    run = await options.runtime.runHeadless({
-      agent: 'claude',
-      link: linked,
-      prompt,
-      createSessionId: id,
-      sessionTitle: `Forge · ${context.conversation.title}`,
-      signal: context.signal,
-      onAccepted: accepted,
-      onSessionId: (s) => {
-        sessionId = s;
-      },
+  const { run, sessionId, confirmed } = await runNewTaskTarget(
+    target,
+    linked,
+    prompt,
+    request,
+    context,
+    options,
+    () => context.onAccepted?.(linked),
+  );
+  if (sessionId && (confirmed || run.status === 'completed')) {
+    const recordTitle =
+      request.subject?.trim() || request.message.trim().slice(0, 80) || target.title;
+    recordSession(context.conversation, {
+      agent: target.agent,
+      sessionId,
+      cwd: target.cwd,
+      title: recordTitle,
+      origin: 'new_task',
+      createdAt: now,
+      lastUsedAt: now,
     });
-  } else if (target.agent === 'antigravity') {
-    const agy = await runAntigravityTask(
-      options.runtime,
-      linked,
-      prompt,
-      target,
-      context.signal,
-      accepted,
-    );
-    run = agy.run;
-    sessionId = agy.sessionId;
-    requireReportedSession(target.agent, run, sessionId);
-  } else {
-    const codex = await runCodexTask(
-      options.runtime,
-      linked,
-      prompt,
-      target,
-      context.signal,
-      accepted,
-    );
-    run = codex.run;
-    sessionId = codex.sessionId;
-    requireReportedSession(target.agent, run, sessionId);
+    context.persistConversation();
   }
   const selection = selectionNotice(target);
   return {
@@ -347,7 +364,7 @@ export async function askSelectedAgent(
     finalText: run.finalText,
     subject,
     sessionTitle: target.title,
-    live: target.kind === 'existing_session',
+    live: false,
     ...(run.error ? { error: run.error } : {}),
     ...(run.mayStillBeWorking ? { mayStillBeWorking: true } : {}),
     notice: `${selection}${sessionId ? ` <${sessionId}>` : ''}.\n`,
