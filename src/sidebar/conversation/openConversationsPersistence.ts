@@ -48,6 +48,7 @@ const OPEN_SIGNATURE_FIELDS = [
   'keep_open',
   'messages',
   'agentLinks',
+  'agentSessions',
   'recovery_reply_route',
   'bridge_marker',
   'bridge_session_ids',
@@ -169,7 +170,7 @@ function extrasSignatureFields(extras: SignatureExtras): unknown[] {
  * Other persisted metadata is included too, so a save cannot skip it.
  */
 function signatureFor(conversation: SignatureInput, extras: SignatureExtras): string {
-  const historySignature = `${conversation.updatedAt}:${conversation.title}:${conversation.messages.length}:${JSON.stringify(conversation.agentLinks ?? {})}:${JSON.stringify(extras.recoveryReplyRoute ?? null)}`;
+  const historySignature = `${conversation.updatedAt}:${conversation.title}:${conversation.messages.length}:${JSON.stringify(conversation.agentLinks ?? {})}:${JSON.stringify(conversation.agentSessions ?? [])}:${JSON.stringify(extras.recoveryReplyRoute ?? null)}`;
   return JSON.stringify([
     historySignature,
     conversation.id,

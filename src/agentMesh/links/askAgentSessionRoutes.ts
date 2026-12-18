@@ -25,6 +25,7 @@ import {
 } from './chatAgentLinks';
 import { structuredAskResult, type AskAgentResult } from './askAgentResult';
 import { antigravityIdeLinkOf, runAntigravityIdeAsk } from './antigravityIdeAsk';
+import { recordSession } from './chatAgentSessions';
 import { waitForLive, type AskAgentRunResult } from './liveSessionDelivery';
 import type { ConversationRuntime } from '../../sidebar/conversation/sessionTypes';
 import type { AskAgentContext, AskAgentServiceOptions } from './askAgentService';
@@ -357,6 +358,47 @@ function failedBeforeSessionExisted(
   );
 }
 
+function askSessionTitle(request: AskAgentRequest, fallbackTitle: string): string {
+  return request.subject?.trim() || request.message.trim().slice(0, 80) || fallbackTitle;
+}
+
+function recordConfirmedLink(
+  run: AskRun,
+  agent: AgentKind,
+  sessionLink: AgentLink,
+  title: string,
+): void {
+  recordSession(run.context.conversation, {
+    agent,
+    sessionId: sessionLink.sessionId,
+    cwd: sessionLink.cwd,
+    title,
+    origin: 'linked',
+    createdAt: sessionLink.linkedAt,
+    lastUsedAt: sessionLink.lastUsedAt,
+  });
+  run.context.persistConversation();
+}
+
+function missingSessionIdResult(
+  agent: AgentKind,
+  title: string,
+  fallbackTitle: string,
+  label: string,
+): AskAgentResult {
+  return structuredAskResult(
+    agent,
+    title,
+    fallbackTitle,
+    {
+      status: 'failed',
+      finalText: '',
+      error: `${label} returned without reporting a session id; its reply was not accepted.`,
+    },
+    false,
+  );
+}
+
 /** The ladder's last step: start a session this chat did not have, take the id
  *  the CLI reports as the link, and refuse an answer that never named one. */
 async function startNewSessionAsk(
@@ -380,7 +422,7 @@ async function startNewSessionAsk(
     ? createLink(agent, sessionId, step.sessionCwd, `Forge · ${context.conversation.title}`, now)
     : undefined;
   if (initial) {
-    linked = link(context.conversation, initial);
+    linked = link(context.conversation, initial, { record: false });
     context.persistConversation();
     context.onSessionLinked?.(linked);
   }
@@ -397,6 +439,7 @@ async function startNewSessionAsk(
   let sessionConfirmed = false;
   const firstCodexAsk = agent === 'codex' && !initial;
   const prompt = promptFor(request, placeholder, firstCodexAsk, context.conversation);
+  const sessionTitle = askSessionTitle(request, placeholder.title);
   const result = await options.runtime.runHeadless({
     agent,
     link: placeholder,
@@ -415,36 +458,29 @@ async function startNewSessionAsk(
             `${step.label} created session ${reportedId}, expected ${initial.sessionId}.`,
           );
         sessionConfirmed = true;
+        recordConfirmedLink(run, agent, initial, sessionTitle);
+        return;
       }
-      if (!initial) {
-        if (!reportedId.trim()) throw new Error(`${step.label} reported an empty session id.`);
-        const saved = link(
-          context.conversation,
-          createLink(agent, reportedId, step.sessionCwd, placeholder.title, now),
-        );
-        acceptedId = saved.sessionId;
-        linked = saved;
-        context.persistConversation();
-        context.onSessionLinked?.(saved);
-      }
+      if (!reportedId.trim()) throw new Error(`${step.label} reported an empty session id.`);
+      const saved = link(
+        context.conversation,
+        createLink(agent, reportedId, step.sessionCwd, placeholder.title, now),
+        { record: false },
+      );
+      recordConfirmedLink(run, agent, saved, sessionTitle);
+      acceptedId = saved.sessionId;
+      linked = saved;
+      context.onSessionLinked?.(saved);
     },
   });
   if (failedBeforeSessionExisted(agent, initial, result, sessionConfirmed)) {
     unlink(context.conversation, agent);
     context.persistConversation();
+  } else if (initial && !sessionConfirmed) {
+    recordConfirmedLink(run, agent, initial, sessionTitle);
   }
   if (result.status === 'completed' && !acceptedId)
-    return structuredAskResult(
-      agent,
-      step.title,
-      placeholder.title,
-      {
-        status: 'failed',
-        finalText: '',
-        error: `${step.label} returned without reporting a session id; its reply was not accepted.`,
-      },
-      false,
-    );
+    return missingSessionIdResult(agent, step.title, placeholder.title, step.label);
   let lead = step.lead;
   if (firstCodexAsk && acceptedId) {
     const startedLine = `Codex: started a new background thread <${acceptedId}> (not your open Codex panel chat); use /link in this chat to link a panel chat instead.`;

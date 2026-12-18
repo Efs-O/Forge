@@ -1,12 +1,15 @@
 import { z } from 'zod';
 import type { ConversationRuntime } from '../../sidebar/conversation/sessionTypes';
+import {
+  agentDisplayName,
+  agentKindSchema,
+  parseAgentIdentity,
+  sessionIdSchemas,
+  type AgentKind,
+} from './agentIdentitySchema';
+import { findSession, recordSession, type ChatAgentSessionOrigin } from './chatAgentSessions';
 
-export const agentKindSchema = z.enum(['claude', 'codex', 'copilot', 'antigravity']);
-export type AgentKind = z.infer<typeof agentKindSchema>;
-
-export function agentDisplayName(kind: AgentKind): string {
-  return { claude: 'Claude', codex: 'Codex', copilot: 'Copilot', antigravity: 'Antigravity' }[kind];
-}
+export { agentDisplayName, agentKindSchema, parseAgentIdentity, type AgentKind };
 
 const agentSenderShape = z
   .object({
@@ -42,28 +45,6 @@ export const agentSenderMetadataSchema = agentSenderShape
   .strict()
   .superRefine(checkSessionId);
 export type AgentSenderMetadata = z.infer<typeof agentSenderMetadataSchema>;
-
-const sessionIdSchemas = {
-  claude: z.string().uuid(),
-  codex: z.string().uuid(),
-  copilot: z
-    .string()
-    .min(1)
-    .max(256)
-    .regex(/^[A-Za-z0-9._:-]+$/u),
-  antigravity: z.string().uuid(),
-} satisfies Record<AgentKind, z.ZodType<string>>;
-
-export function parseAgentIdentity(
-  kind: unknown,
-  sessionId: unknown,
-): {
-  kind: AgentKind;
-  sessionId: string;
-} {
-  const parsedKind = agentKindSchema.parse(kind);
-  return { kind: parsedKind, sessionId: sessionIdSchemas[parsedKind].parse(sessionId) };
-}
 
 const agentLinkSchema = z
   .object({
@@ -159,6 +140,12 @@ export function rebuildIndex(
   for (const [sessionId, chats] of next) chatsBySession.set(sessionId, chats);
 }
 
+function sessionOriginFromLink(origin: AgentLink['origin']): ChatAgentSessionOrigin {
+  if (origin === 'forge-created') return 'linked';
+  if (origin === 'first-inbound') return 'inbound';
+  return 'user_set';
+}
+
 /**
  * Put a link on a chat. Several chats may hold the same session, so this no
  * longer refuses a chat another one already links: `say --new`, `--to` an
@@ -167,13 +154,40 @@ export function rebuildIndex(
  * kind, so re-linking a chat to a different session frees this chat from the
  * session it was holding.
  */
-export function link(conversation: ConversationRuntime, value: AgentLink): AgentLink {
+export function link(
+  conversation: ConversationRuntime,
+  value: AgentLink,
+  options?: { record?: boolean },
+): AgentLink {
   const next = agentLinkSchema.parse(value);
   const previous = conversation.agentLinks?.[next.kind];
-  if (previous && previous.sessionId !== next.sessionId)
+  if (previous && previous.sessionId !== next.sessionId) {
     forgetChat(previous.sessionId, conversation.id);
+    if (!findSession(conversation, previous.kind, previous.sessionId)) {
+      recordSession(conversation, {
+        agent: previous.kind,
+        sessionId: previous.sessionId,
+        cwd: previous.cwd,
+        title: previous.title,
+        origin: sessionOriginFromLink(previous.origin),
+        createdAt: previous.linkedAt,
+        lastUsedAt: previous.lastUsedAt,
+      });
+    }
+  }
   conversation.agentLinks = { ...conversation.agentLinks, [next.kind]: next };
   rememberChat(next.sessionId, conversation.id, next.lastUsedAt);
+  if (options?.record ?? true) {
+    recordSession(conversation, {
+      agent: next.kind,
+      sessionId: next.sessionId,
+      cwd: next.cwd,
+      title: next.title,
+      origin: sessionOriginFromLink(next.origin),
+      createdAt: next.linkedAt,
+      lastUsedAt: next.lastUsedAt,
+    });
+  }
   return next;
 }
 

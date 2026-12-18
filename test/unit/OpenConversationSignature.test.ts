@@ -151,6 +151,22 @@ describe('open conversation signature', () => {
         };
       },
     ],
+    [
+      'agentSessions',
+      (value) => {
+        value.agentSessions = [
+          {
+            agent: 'copilot',
+            sessionId: 'session-1',
+            cwd: 'workspace',
+            title: 'Agent',
+            origin: 'user_set',
+            createdAt: 1,
+            lastUsedAt: 2,
+          },
+        ];
+      },
+    ],
     ['opened_by', (value) => (value.opened_by = 'opener-chat')],
     ['origin_channel', (value) => (value.origin_channel = 'telegram')],
     ['workFolder', (value) => (value.workFolder = 'worktree')],

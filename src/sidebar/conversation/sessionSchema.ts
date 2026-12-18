@@ -15,6 +15,10 @@ import type { ForgeInstructionsPin } from '../turn/forgeInstructionsPin';
 import type { ContextTrimState } from '../../agent/toolResultContext';
 import type { PromptAnchor } from '../../util/contextBudget';
 import { agentLinksSchema, type AgentLinks } from '../../agentMesh/links/chatAgentLinks';
+import {
+  chatAgentSessionsSchema,
+  type ChatAgentSession,
+} from '../../agentMesh/links/chatAgentSessions';
 import { recoveryReplyRouteSchema } from '../../agentMesh/links/pendingAgentReplies';
 import { compactionPersistedSchema } from '../compaction/compactionPersistedSchema';
 import { PLAN_STATUSES, canonicalPlanStatus } from '../planStatus';
@@ -171,6 +175,7 @@ export const conversationPersistedBaseSchema = z.object({
   keep_open: z.boolean().optional(),
   messages: z.array(slimMsgSchema),
   agentLinks: agentLinksSchema.optional(),
+  agentSessions: chatAgentSessionsSchema.optional(),
   recovery_reply_route: recoveryReplyRouteSchema.optional(),
   bridge_marker: BridgeMarkerSchema.optional(),
   bridge_session_ids: z.array(z.string().min(1).max(200)).max(64).optional(),
@@ -301,6 +306,8 @@ export interface ConversationRuntime {
   messages: ChatMessage[];
   /** Per-chat agent session links; only chatAgentLinks.ts mutates this field. */
   agentLinks?: AgentLinks;
+  /** Per-chat agent session records; only chatAgentSessions.ts mutates this field. */
+  agentSessions?: ChatAgentSession[];
   recoveryReplyRoute?: z.infer<typeof recoveryReplyRouteSchema>;
   bridgeMarker?: z.infer<typeof BridgeMarkerSchema>;
   bridgeSessionIds?: string[];

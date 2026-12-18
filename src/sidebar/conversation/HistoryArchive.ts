@@ -27,7 +27,7 @@ export const HISTORY_BODIES_DIR = 'history';
 export const OPEN_BODIES_DIR = 'open';
 
 function signatureOf(conversation: ConversationRuntime | ConversationPersisted): string {
-  return `${conversation.updatedAt}:${conversation.title}:${conversation.messages.length}:${JSON.stringify(conversation.agentLinks ?? {})}`;
+  return `${conversation.updatedAt}:${conversation.title}:${conversation.messages.length}:${JSON.stringify(conversation.agentLinks ?? {})}:${JSON.stringify(conversation.agentSessions ?? [])}`;
 }
 
 function detailOf(error: unknown): string {

@@ -13,6 +13,7 @@ import type { SlimPersistMessage } from './slimPersist';
 import { screenshotDirectory } from '../../tools/screenshots';
 import { isJsonObject, parseJsonValue } from '../../util/jsonInput';
 import { agentLinksSchema } from '../../agentMesh/links/chatAgentLinks';
+import { chatAgentSessionsSchema } from '../../agentMesh/links/chatAgentSessions';
 import { errorCode } from '../../util/errorCode';
 
 /** One archive row. Named apart from the array so a single entry can be parsed
@@ -40,6 +41,7 @@ const indexRowSchema = z.object({
   messageCount: z.number(),
   active_model: z.string().optional(),
   agentLinks: agentLinksSchema.optional(),
+  agentSessions: chatAgentSessionsSchema.optional(),
   source: z.enum(['body', 'log']).optional(),
 });
 const indexSchema = z.array(indexRowSchema);
@@ -147,6 +149,7 @@ export class ArchivedSessions {
         messageCount: orphan.messages.length,
         ...(orphan.active_model ? { active_model: orphan.active_model } : {}),
         ...(orphan.agentLinks ? { agentLinks: orphan.agentLinks } : {}),
+        ...(orphan.agentSessions ? { agentSessions: orphan.agentSessions } : {}),
         ...(orphan.title_source ? { title_source: orphan.title_source } : {}),
         ...(orphan.origin_agent ? { origin_agent: orphan.origin_agent } : {}),
         ...(orphan.origin_channel ? { origin_channel: orphan.origin_channel } : {}),
@@ -219,6 +222,7 @@ export class ArchivedSessions {
       messageCount: conversation.messages.length,
       ...(conversation.active_model ? { active_model: conversation.active_model } : {}),
       ...(conversation.agentLinks ? { agentLinks: conversation.agentLinks } : {}),
+      ...(conversation.agentSessions ? { agentSessions: conversation.agentSessions } : {}),
       ...(conversation.title_source ? { title_source: conversation.title_source } : {}),
       ...(conversation.origin_agent ? { origin_agent: conversation.origin_agent } : {}),
       ...(conversation.origin_channel ? { origin_channel: conversation.origin_channel } : {}),
@@ -462,6 +466,7 @@ export class ArchivedSessions {
       ...(meta.origin_channel ? { origin_channel: meta.origin_channel } : {}),
       ...(meta.opened_by ? { opened_by: meta.opened_by } : {}),
       ...(meta.agentLinks ? { agentLinks: meta.agentLinks } : {}),
+      ...(meta.agentSessions ? { agentSessions: meta.agentSessions } : {}),
     };
   }
 
@@ -506,6 +511,7 @@ function carriedFields(kept: ArchivedSessionMeta | undefined): Partial<ArchivedS
     ...(kept.origin_channel ? { origin_channel: kept.origin_channel } : {}),
     ...(kept.opened_by ? { opened_by: kept.opened_by } : {}),
     ...(kept.agentLinks ? { agentLinks: kept.agentLinks } : {}),
+    ...(kept.agentSessions ? { agentSessions: kept.agentSessions } : {}),
   };
 }
 
