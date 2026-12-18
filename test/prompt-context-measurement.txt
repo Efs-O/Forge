@@ -2,13 +2,13 @@
 active_model: strata-flashnext-iq3s
 num_ctx (spawn): 200000
 
-system prompt (execute.njk + FORGE.md)        29389 chars    7521 tok
+system prompt (execute.njk + FORGE.md)        29500 chars    7521 tok
 native tools (13 advertised)                  11940 chars    2577 tok
 load_tool_group (discovery, always on)         2009 chars     442 tok
 halluscribe MCP tools (6, on demand)          10336 chars    2382 tok
 
-TOTAL static -- halluscribe UNLOADED          43338 chars   10540 tok
-TOTAL static -- halluscribe ACTIVATED         53674 chars   12922 tok
+TOTAL static -- halluscribe UNLOADED          43449 chars   10540 tok
+TOTAL static -- halluscribe ACTIVATED         53785 chars   12922 tok
 recovered on a conversation that never        10336 chars    2382 tok
   asks about past sessions
 

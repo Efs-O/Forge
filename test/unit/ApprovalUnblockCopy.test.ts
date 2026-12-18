@@ -32,4 +32,18 @@ describe('delete approval prompt copy', () => {
     expect(template).toContain('If a read of a secret path is declined, do not get it another way');
     expect(template).toContain('tell the user it was declined');
   });
+
+  it('teaches scratch placement in execute.njk without duplicating it in FORGE.starter.md', () => {
+    const template = fs.readFileSync(path.resolve('config/templates/builtin/execute.njk'), 'utf8');
+    const starter = fs.readFileSync(
+      path.resolve('resources/instructions/FORGE.starter.md'),
+      'utf8',
+    );
+    const gitignore = fs.readFileSync(path.resolve('.gitignore'), 'utf8');
+    expect(template).toContain(
+      'Put scratch files, probe scripts and logs under `.forge/tmp/`, never at the repo root or in the source tree.',
+    );
+    expect(starter).not.toContain('scratch files, probe scripts and logs');
+    expect(gitignore).toMatch(/^\.forge\/$/m);
+  });
 });
