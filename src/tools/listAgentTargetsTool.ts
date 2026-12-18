@@ -5,7 +5,6 @@ import { isManagedExternalModel } from '../backend/ExternalModelServers';
 import {
   agentTargetCatalog,
   discoverAgentTargets,
-  TARGET_TTL_MS,
   type AgentTarget,
 } from '../agentMesh/links/agentTargets';
 import type { AgentKind, AgentLinks } from '../agentMesh/links/chatAgentLinks';
@@ -163,7 +162,7 @@ function serializeListedTarget({
   ...target
 }: AgentTarget) {
   return {
-    target_id: targetId,
+    ...(target.kind === 'new_task' ? { target_id: targetId } : {}),
     ...(sessionId !== undefined ? { session_id: sessionId } : {}),
     ...(thisChat !== undefined ? { this_chat: thisChat } : {}),
     ...(folderUnknown ? { folder_unknown: true } : {}),
@@ -256,7 +255,6 @@ async function runListAgentTargets(
     },
     more_sessions: moreSessions ?? {},
     errors,
-    expires_in_minutes: TARGET_TTL_MS / 60_000,
     usage:
       'A model: message_chat action:new with model set to its name. A CLI target: pass agent and target_id (or session_id for a known session) to ask_agent. new_task creates a separate session; existing_session addresses that identity without changing chat links. Model and effort of existing sessions are unknown; use new_task for a specified model/effort. Missing models are unavailable; do not change config or guess ids. A claude new_task target starts a fresh, separate Claude Code session.',
     ...(onTheRelay

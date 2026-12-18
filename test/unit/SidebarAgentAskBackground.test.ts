@@ -500,37 +500,16 @@ describe('ask_agent background asks', () => {
     );
     expect(deliver).toHaveBeenCalledWith(expect.stringContaining('rediscovered reply'), chatId);
 
-    // Retired id (past 50 minutes) is not refused at pin and reaches resolveRetiredTarget.
+    // Missing target_id with no rediscovery match refuses with "not available now" (never "expired").
     discoveryMocks.claude.mockReturnValue([]);
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
-    try {
-      const [retiredTarget] = agentTargetCatalog.publish(chatId, 'C:/repo', [
-        {
-          agent: 'claude',
-          kind: 'existing_session',
-          cwd: 'C:/repo',
-          title: 'Forge · claude',
-          sessionId: '11111111-1111-4111-8111-111111111111',
-        },
-      ]);
-      vi.setSystemTime(new Date(Date.now() + 50 * 60_000 + 1));
-      vi.mocked(runtime.isLive).mockResolvedValueOnce(true);
-      vi.mocked(runtime.sendLive).mockResolvedValueOnce({
-        status: 'completed',
-        finalText: 'retired path reply',
-      });
-      const retiredStarted = await asker.start(chatId, {
-        agent: 'claude',
-        message: 'Ping after 50m',
-        targetId: retiredTarget!.targetId,
-      });
-      expect(retiredStarted).toMatch(/^Asked Claude \(exchange [0-9a-f]{8}\)\./u);
-      await flush();
-      expect(deliver).toHaveBeenCalledWith(expect.stringContaining('retired path reply'), chatId);
-    } finally {
-      vi.useRealTimers();
-    }
+    const missingId = '99999999-9999-4999-8999-999999999999';
+    const missingResult = await asker.start(chatId, {
+      agent: 'claude',
+      message: 'Ping missing',
+      targetId: missingId,
+    });
+    expect(missingResult).toContain(`target ${missingId} is not available now; nothing was sent.`);
+    expect(missingResult.toLowerCase()).not.toContain('expired');
 
     // Random UUID returns the existing error text.
     const unknown = await asker.start(chatId, {
@@ -539,7 +518,7 @@ describe('ask_agent background asks', () => {
       targetId: '99999999-9999-4999-8999-999999999999',
     });
     expect(unknown).toBe(
-      'Error: CLI target is unknown or expired. Call list_agent_targets again; nothing was sent.',
+      'Error: target 99999999-9999-4999-8999-999999999999 is not available now; nothing was sent. Call list_agent_targets.',
     );
   });
 
@@ -552,7 +531,7 @@ describe('ask_agent background asks', () => {
       targetId: '99999999-9999-4999-8999-999999999999',
     });
     expect(failed).toBe(
-      'Error: CLI target is unknown or expired. Call list_agent_targets again; nothing was sent. Rediscovery: Claude discovery failed: claude CLI not found on PATH',
+      'Error: target 99999999-9999-4999-8999-999999999999 is not available now; nothing was sent. Call list_agent_targets. Rediscovery: Claude discovery failed: claude CLI not found on PATH',
     );
   });
 

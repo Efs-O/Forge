@@ -37,45 +37,27 @@ export interface AgentTarget {
   effort?: string;
 }
 
-/** How long a listed target id stays addressable; list_agent_targets reports it. */
-export const TARGET_TTL_MS = 50 * 60_000;
-const RETIRED_TTL_MS = 24 * 60 * 60_000;
-const MAX_CHATS = 128;
-const MAX_RETIRED = 64;
+const MAX_CHATS = 64;
 const MAX_TARGETS = 2048;
 interface Snapshot {
   cwd: string;
-  expiresAt: number;
   targets: readonly AgentTarget[];
-}
-
-interface RetiredEntry extends Omit<AgentTarget, 'targetId'> {
-  chatId: string;
-  retiredAt: number;
 }
 
 /** Memory-only capabilities: a target belongs to one chat, folder and discovery. */
 export class AgentTargetCatalog {
   private readonly snapshots = new Map<string, Snapshot>();
-  private readonly retired = new Map<string, RetiredEntry>();
   private readonly pinned = new WeakMap<
     object,
     { chatId: string; cwd: string; target: AgentTarget }
   >();
-
-  constructor(private readonly now: () => number = () => Date.now()) {}
 
   publish(
     chatId: string,
     cwd: string,
     targets: readonly Omit<AgentTarget, 'targetId'>[],
   ): AgentTarget[] {
-    this.prune();
-    const previous = this.snapshots.get(chatId);
-    if (previous) {
-      this.retireSnapshot(chatId, previous);
-      this.snapshots.delete(chatId);
-    }
+    this.snapshots.delete(chatId);
     const seen = new Set<string>();
     const unique: Omit<AgentTarget, 'targetId'>[] = [];
     for (const target of targets) {
@@ -89,19 +71,17 @@ export class AgentTargetCatalog {
     while (this.snapshots.size >= MAX_CHATS) {
       const oldest = this.snapshots.keys().next().value;
       if (oldest === undefined) break;
-      const evicted = this.snapshots.get(oldest);
-      if (evicted) this.retireSnapshot(oldest, evicted);
       this.snapshots.delete(oldest);
     }
     const listed = unique.map((target) => ({
       ...target,
       targetId: stableTargetId(chatId, cwd, target),
     }));
-    this.snapshots.set(chatId, { cwd, expiresAt: this.now() + TARGET_TTL_MS, targets: listed });
+    this.snapshots.set(chatId, { cwd, targets: listed });
     return listed.map((target) => ({ ...target }));
   }
 
-  /** Capture an accepted ask before queueing; later discovery/TTL cannot retarget it. */
+  /** Capture an accepted ask before queueing; later discovery cannot retarget it. */
   pin(request: object, chatId: string, cwd: string, targetId: string): AgentTarget {
     const target = this.resolve(chatId, cwd, targetId);
     return this.pinTarget(request, chatId, cwd, target);
@@ -123,85 +103,18 @@ export class AgentTargetCatalog {
       pinned.target.targetId === targetId
     )
       return { ...pinned.target };
-    this.prune();
     const snapshot = this.snapshots.get(chatId);
+    if (snapshot) {
+      this.snapshots.delete(chatId);
+      this.snapshots.set(chatId, snapshot);
+    }
     const target =
       snapshot?.cwd === cwd ? snapshot.targets.find((t) => t.targetId === targetId) : undefined;
     if (!target)
       throw new Error(
-        'CLI target is unknown or expired. Call list_agent_targets again; nothing was sent.',
+        `target ${targetId} is not available now; nothing was sent. Call list_agent_targets.`,
       );
     return { ...target };
-  }
-
-  /** Look up an expired or replaced targetId for the same chat and folder. */
-  findRetired(
-    chatId: string,
-    cwd: string,
-    targetId: string,
-  ): Omit<AgentTarget, 'targetId'> | undefined {
-    this.prune();
-    const entry = this.retired.get(targetId);
-    if (!entry || entry.chatId !== chatId || entry.cwd !== cwd) return undefined;
-    return {
-      agent: entry.agent,
-      kind: entry.kind,
-      cwd: entry.cwd,
-      title: entry.title,
-      ...(entry.sessionId ? { sessionId: entry.sessionId } : {}),
-      ...(entry.model ? { model: entry.model } : {}),
-      ...(entry.effort ? { effort: entry.effort } : {}),
-    };
-  }
-
-  /** Find an active target in the current snapshot matching the given identity. */
-  findActiveByIdentity(
-    chatId: string,
-    cwd: string,
-    candidate: Omit<AgentTarget, 'targetId'>,
-  ): AgentTarget | undefined {
-    this.prune();
-    const snapshot = this.snapshots.get(chatId);
-    if (!snapshot || snapshot.cwd !== cwd) return undefined;
-    const identity = agentTargetIdentity({ ...candidate, targetId: '' });
-    const match = snapshot.targets.find((t) => agentTargetIdentity(t) === identity);
-    return match ? { ...match } : undefined;
-  }
-
-  private retireSnapshot(chatId: string, snapshot: Snapshot): void {
-    const retiredAt = this.now();
-    for (const target of snapshot.targets) {
-      this.retired.delete(target.targetId);
-      while (this.retired.size >= MAX_RETIRED) {
-        const oldest = this.retired.keys().next().value;
-        if (oldest === undefined) break;
-        this.retired.delete(oldest);
-      }
-      this.retired.set(target.targetId, {
-        chatId,
-        agent: target.agent,
-        kind: target.kind,
-        cwd: target.cwd,
-        title: target.title,
-        ...(target.sessionId ? { sessionId: target.sessionId } : {}),
-        ...(target.model ? { model: target.model } : {}),
-        ...(target.effort ? { effort: target.effort } : {}),
-        retiredAt,
-      });
-    }
-  }
-
-  private prune(): void {
-    const now = this.now();
-    for (const [id, entry] of this.snapshots) {
-      if (entry.expiresAt <= now) {
-        this.retireSnapshot(id, entry);
-        this.snapshots.delete(id);
-      }
-    }
-    for (const [targetId, entry] of this.retired) {
-      if (entry.retiredAt + RETIRED_TTL_MS <= now) this.retired.delete(targetId);
-    }
   }
 }
 

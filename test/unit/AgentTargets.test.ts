@@ -6,7 +6,6 @@ import {
   findInStore,
   rediscoverTarget,
   stableTargetId,
-  TARGET_TTL_MS,
 } from '../../src/agentMesh/links/agentTargets';
 import { resolvesToConfiguredModel } from '../../src/config/modelReferences';
 import {
@@ -112,18 +111,16 @@ beforeEach(() => {
 });
 
 describe('CLI target discovery and capabilities', () => {
-  it('pins accepted queued work across expiry while refusing new uses of an expired id', () => {
-    let now = 0;
-    const catalog = new AgentTargetCatalog(() => now);
+  it('pins accepted queued work across replacement while refusing unknown ids', () => {
+    const catalog = new AgentTargetCatalog();
     const [target] = catalog.publish('chat', cwd, [fresh]);
     const request = {};
     catalog.pin(request, 'chat', cwd, target!.targetId);
-    now = 600_001;
     catalog.publish('chat', cwd, []);
     expect(catalog.resolve('chat', cwd, target!.targetId, request)).toEqual(target);
-    expect(() => catalog.resolve('chat', cwd, target!.targetId)).toThrow('unknown or expired');
+    expect(() => catalog.resolve('chat', cwd, target!.targetId)).toThrow('is not available now');
     expect(() => catalog.resolve('other', cwd, target!.targetId, request)).toThrow(
-      'unknown or expired',
+      'is not available now',
     );
   });
   it('discovers new model names and efforts, with explicit errors rather than hidden fallback', async () => {
@@ -430,25 +427,21 @@ describe('CLI target discovery and capabilities', () => {
     });
   });
 
-  it('rejects forged, cross-chat, cross-folder, expired and replaced target ids', () => {
-    let now = 0;
-    const catalog = new AgentTargetCatalog(() => now);
+  it('rejects forged, cross-chat, cross-folder, and replaced target ids without time expiry', () => {
+    const catalog = new AgentTargetCatalog();
     const [target] = catalog.publish('chat', cwd, [fresh]);
     for (const args of [
       ['other', cwd, target!.targetId],
       ['chat', 'other', target!.targetId],
       ['chat', cwd, 'forged'],
     ])
-      expect(() => catalog.resolve(args[0]!, args[1]!, args[2]!)).toThrow('unknown or expired');
-    now = 3_000_000 - 1;
+      expect(() => catalog.resolve(args[0]!, args[1]!, args[2]!)).toThrow('is not available now');
     expect(catalog.resolve('chat', cwd, target!.targetId).targetId).toBe(target!.targetId);
-    now = 3_000_000;
-    expect(() => catalog.resolve('chat', cwd, target!.targetId)).toThrow('unknown or expired');
     const [same] = catalog.publish('chat', cwd, [fresh]);
     catalog.publish('chat', cwd, [fresh]);
     expect(catalog.resolve('chat', cwd, same!.targetId).targetId).toBe(same!.targetId);
     catalog.publish('chat', cwd, []);
-    expect(() => catalog.resolve('chat', cwd, same!.targetId)).toThrow('unknown or expired');
+    expect(() => catalog.resolve('chat', cwd, same!.targetId)).toThrow('is not available now');
   });
 
   it('produces stable UUIDs across catalog instances, scopes by chat and folder, and deduplicates', () => {
@@ -543,8 +536,8 @@ describe('CLI target discovery and capabilities', () => {
     const [target] = catalog.publish('first', cwd, [fresh]);
     target!.model = 'tampered';
     expect(catalog.resolve('first', cwd, target!.targetId).model).toBe('new-runtime-model');
-    for (let i = 0; i < 128; i++) catalog.publish(String(i), cwd, []);
-    expect(() => catalog.resolve('first', cwd, target!.targetId)).toThrow('unknown or expired');
+    for (let i = 0; i < 64; i++) catalog.publish(String(i), cwd, []);
+    expect(() => catalog.resolve('first', cwd, target!.targetId)).toThrow('is not available now');
   });
 
   it('offers discovery through the tool and passes its selected id through ask_agent', async () => {
@@ -643,7 +636,6 @@ describe('the one hand-off list', () => {
       'cli_agents',
       'more_sessions',
       'errors',
-      'expires_in_minutes',
       'usage',
     ]);
     expect(result.current_model).toEqual({
@@ -655,9 +647,8 @@ describe('the one hand-off list', () => {
     );
     expect(result.cli_agents.bus_on).toBe(true);
     expect(result.cli_agents.targets[0]).toMatchObject({ agent: 'codex', kind: 'new_task' });
-    // The reported lifetime is the catalog's real one; a stale literal told
-    // models ids die after 10 minutes while they lived 50.
-    expect(result.expires_in_minutes).toBe(TARGET_TTL_MS / 60_000);
+    expect(result.cli_agents.targets[0].target_id).toBeTruthy();
+    expect(result.expires_in_minutes).toBeUndefined();
   });
 
   // An external engine is a cloud PROVIDER but a GPU user: naming it "bills
@@ -828,6 +819,7 @@ describe('list_agent_targets listing', () => {
       folder_unknown: true,
       state: 'resumable',
     });
+    expect(first.target_id).toBeUndefined();
     expect(first.sessionId).toBeUndefined();
     expect(first.thisChat).toBeUndefined();
     expect(first.folderUnknown).toBeUndefined();

@@ -247,7 +247,7 @@ describe('a selected Antigravity target runs, without a model pair the row never
         { ...options, getConfig: () => agyConfig },
       ),
     ).rejects.toThrow(
-      'CLI target is unknown or expired. Call list_agent_targets again; nothing was sent.',
+      `target ${missingId} is not available now; nothing was sent. Call list_agent_targets.`,
     );
   });
 
@@ -268,7 +268,7 @@ describe('a selected Antigravity target runs, without a model pair the row never
         { ...options, getConfig: () => agyConfig },
       ),
     ).rejects.toThrow(
-      'CLI target is unknown or expired. Call list_agent_targets again; nothing was sent. Rediscovery: Antigravity discovery failed: agy CLI not found on PATH',
+      `target ${missingId} is not available now; nothing was sent. Call list_agent_targets. Rediscovery: Antigravity discovery failed: agy CLI not found on PATH`,
     );
   });
 });
@@ -495,7 +495,7 @@ describe('explicit selection respects identity and task scope', () => {
           state.context,
         )
       ).error,
-    ).toBe('CLI target is unknown or expired. Call list_agent_targets again; nothing was sent.');
+    ).toBe('target unknown is not available now; nothing was sent. Call list_agent_targets.');
     expect(state.runtime.runHeadless).not.toHaveBeenCalled();
     expect(state.runtime.sendLive).not.toHaveBeenCalled();
   });

@@ -261,15 +261,6 @@ async function resolveStartTargetIdentity(
         };
       return { ok: true, targetIdentity: agentTargetIdentity(selected) };
     }
-    const retired = agentTargetCatalog.findRetired(conversationId, cwd, targetId);
-    if (retired) {
-      if (retired.agent !== request.agent)
-        return {
-          ok: false,
-          error: 'Error: CLI target belongs to a different agent; nothing was sent.',
-        };
-      return { ok: true, targetIdentity: agentTargetIdentity({ ...retired, targetId }) };
-    }
     return { ok: false, error: `Error: ${formatRediscoveryMiss(error, rediscovered.errors)}` };
   }
 }
