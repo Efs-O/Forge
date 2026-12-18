@@ -19,7 +19,7 @@ import {
 } from './turn/turnOutcome';
 import { isContextExhaustionReason } from '../agent/truncationRecovery';
 import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager';
-import { notifyConversationSettled } from '../chat/workerChatWake';
+import { chainStartOrigin, notifyConversationSettled } from '../chat/workerChatWake';
 import {
   groupTellBatches,
   heldTellsOf,
@@ -377,6 +377,16 @@ async function settleAfterChainRelease(
 
 export async function runSendChain(req: SendChainRequest): Promise<ForgeRequestOutcome> {
   const { deps, conv, chain, metadata } = req;
+  // L2-a: the worker wake reads this mark when the chain settles, so only a
+  // chain an origin-carrying message started wakes its opener. Suppressed
+  // follow-up tell batches never notify on their own, and marking them would
+  // hand the parent's settle notification the wrong chain's answer.
+  // Known race: a chain admitted between chain A's reservation release and
+  // A's settle notification overwrites A's mark, so A's settle can wake the
+  // opener once with A's outcome, or not at all if B was owner-typed. The
+  // worst case stays one missed or misattributed wake, never a double wake.
+  if (!metadata?.suppressWorkerWake)
+    chainStartOrigin.mark(conv.id, Boolean(req.promptOptions?.origin));
   let outcome: ForgeRequestOutcome;
   const pendingTellBatches: TellBatch[] = [];
   // Set when "Send now" interrupted the turn: its batches run after release.

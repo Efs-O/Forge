@@ -17,6 +17,7 @@ import type { ForgeRequestOutcome } from '../../src/sidebar/turn/turnOutcome';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import {
+  chainStartOrigin,
   createWorkerChatWake,
   notifyConversationSettled,
   workerWakeSuppression,
@@ -643,7 +644,10 @@ describe('C3: an unattended opener gets the answer inside the run', () => {
     // The wake comes back the moment the wait ends: a parent that stopped waiting
     // still gets told, once, when the worker finishes.
     expect(workerWakeSuppression.isSuppressed('new-1')).toBe(false);
-    // void: wake() is fire-and-forget here; the assertion is that nothing was routed.
+    // L2-a: this settle stands for a chain the opener started, so it gets the
+    // chain-start mark `runSendChain` would have set; the wake routes once.
+    chainStartOrigin.mark('new-1', true);
+    // void: wake() is fire-and-forget here; the assertion reads the routed list.
     void wake('new-1', { kind: 'completed', finalText: 'late' });
     expect(routed).toHaveLength(1);
     marker.dispose();

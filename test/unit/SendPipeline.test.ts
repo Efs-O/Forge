@@ -24,6 +24,7 @@ import { RequestChainLifecycle } from '../../src/sidebar/RequestChainLifecycle';
 import { CONTEXT_EXHAUSTED_MESSAGE } from '../../src/agent/truncationRecovery';
 import { MidTurnInbox } from '../../src/agent/MidTurnInbox';
 import {
+  awaitConversationSettled,
   createWorkerChatWake,
   subscribeConversationSettled,
   type ConversationSettledListener,
@@ -576,7 +577,11 @@ describe('SendPipeline.send', () => {
     );
     h.midTurnInbox.add('conv-1', { id: 'follow-up', text: 'finish the second part' });
 
-    const outcome = await h.pipeline.send('start');
+    // L2-a: the opener's `message_chat` send carries an origin, which is what
+    // marks this chain as one the wake may restate in the opener.
+    const outcome = await h.pipeline.send('start', undefined, undefined, {
+      origin: { kind: 'chat' },
+    });
 
     expect(outcome).toMatchObject({ kind: 'completed' });
     expect(h.runTurn).toHaveBeenCalledTimes(2);
@@ -586,6 +591,43 @@ describe('SendPipeline.send', () => {
       workerId: 'conv-1',
     });
     expect(reservedAtWake).toEqual([false]);
+  });
+
+  it('does not wake the opener for an owner-typed chain, even with an origin-carrying tell mid-chain (L2-a)', async () => {
+    const h = harness({ conv: { opened_by: 'opener' } });
+    const routeInternal = vi.fn();
+    settledSubscriptions.push(
+      subscribeConversationSettled(
+        createWorkerChatWake({
+          openConversations: () => [conversation({ id: 'opener' }), h.conv],
+          routeInternal,
+          logDrop: vi.fn(),
+        }),
+      ),
+    );
+    const otherListener = listenForSettled(vi.fn());
+    const waiting = awaitConversationSettled(h.conv.id);
+    settledSubscriptions.push({ dispose: () => waiting.dispose() });
+    h.runTurn.mockImplementationOnce(async () => {
+      // An origin-carrying tell lands mid-chain: it is consumed inside this
+      // chain and must not turn an owner-started chain into a woken one.
+      h.midTurnInbox.add(h.conv.id, {
+        id: 'mid-chain',
+        text: 'a tell from another chat',
+        origin: { kind: 'chat' },
+      });
+      return { kind: 'completed', finalText: 'done', finishReason: 'stop' };
+    });
+
+    // No origin in promptOptions: the owner typed this message into the worker.
+    const outcome = await h.pipeline.send('start');
+
+    expect(outcome).toMatchObject({ kind: 'completed' });
+    expect(h.runTurn).toHaveBeenCalledTimes(2);
+    expect(routeInternal).not.toHaveBeenCalled();
+    // The other settled listeners and the blocked `message_chat` wait still fire.
+    expect(otherListener).toHaveBeenCalledOnce();
+    await expect(waiting.promise).resolves.toMatchObject({ kind: 'completed' });
   });
 
   it('keeps an internal tell out of the visible prompt when drained after a turn', async () => {

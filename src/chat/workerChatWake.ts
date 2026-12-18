@@ -66,6 +66,27 @@ export const workerWakeSuppression = {
   },
 };
 
+/**
+ * Per-conversation "was this chain STARTED by an origin-carrying message" mark
+ * (L2-a, 2026-12-18). `runSendChain` sets it when a chain starts; the worker
+ * wake reads and clears it when that chain settles. The stored messages cannot
+ * answer this — a chain has no boundary in the transcript — so the mark lives
+ * in memory only (the plan's ledger row says so): a host that dies mid-chain
+ * loses it and the next chain sets it again, costing at most one missed wake.
+ */
+const chainStartOrigins = new Map<string, boolean>();
+
+export const chainStartOrigin = {
+  mark(conversationId: string, startedByOrigin: boolean): void {
+    chainStartOrigins.set(conversationId, startedByOrigin);
+  },
+  take(conversationId: string): boolean | undefined {
+    const started = chainStartOrigins.get(conversationId);
+    chainStartOrigins.delete(conversationId);
+    return started;
+  },
+};
+
 /** What an awaited worker wait can end on: the settled outcome, or the parent's
  *  abort, which is the one thing that can end it before the worker settles. */
 export type AwaitedWorkerTurn = ForgeRequestOutcome | { kind: 'aborted' };
@@ -122,6 +143,12 @@ export function createWorkerChatWake(deps: {
   logDrop?: (message: string) => void;
 }): ConversationSettledListener {
   return (conversationId, outcome) => {
+    // L2-a: only chains the opener (or Forge itself) started wake it. The mark
+    // was set when this chain started and is read-and-cleared here; a chain the
+    // owner typed into carries no origin, so its answer stays in the worker
+    // even when an origin-carrying tell landed mid-chain. Every other settled
+    // listener and `awaitConversationSettled` still fire for those chains.
+    if (chainStartOrigin.take(conversationId) !== true) return;
     const conversations = deps.openConversations();
     const worker = conversations.find((conversation) => conversation.id === conversationId);
     if (!worker) return;
