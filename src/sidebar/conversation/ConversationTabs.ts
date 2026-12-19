@@ -211,13 +211,14 @@ export class ConversationTabs {
     this.deps.setSidebar(result.sidebar);
     if (id !== leavingId) this.deps.retention.markActivity(id);
     this.deps.retention.refresh();
-    if (result.activeModelOverride) this.deps.setActiveModel(result.activeModelOverride);
     // No failure-tracker reset: a streak belongs to its conversation and
     // survives a switch away and back.
     // Without an archive, a switch changes only the active id and can use the
     // pointer-only save. Archiving also changes the open set and history.
     this.deps.refreshUi({ pointerOnly: true });
-    this.deps.events.onConversationSwitched?.(this.deps.getConfig().active_model ?? null);
+    this.deps.events.onConversationSwitched?.(
+      result.activeModelOverride ?? this.deps.getConfig().active_model ?? null,
+    );
   }
 
   async close(id: string): Promise<void> {
@@ -239,13 +240,6 @@ export class ConversationTabs {
     forgetIfDropped(id, result.sidebar);
     this.deps.setSidebar(result.sidebar);
     this.deps.failureTracker.reset(id);
-    // Closing a tab hands focus to another one, which is a change of active
-    // conversation like any other: adopt its pinned model instead of leaving
-    // the closed tab's selection in place.
-    const nextActive = this.deps
-      .getSidebar()
-      .conversations.find((c) => c.id === result.newActiveId);
-    if (nextActive?.active_model) this.deps.setActiveModel(nextActive.active_model);
     this.deps.refreshUi();
     this.deps.retention.refresh();
     if (modelName) this.release.offerUnload(modelName);
@@ -341,10 +335,6 @@ export class ConversationTabs {
     this.deps.setSidebar(result.sidebar);
     this.deps.failureTracker.reset(id);
     forgetConversation(id);
-    const nextActive = this.deps
-      .getSidebar()
-      .conversations.find((c) => c.id === result.newActiveId);
-    if (nextActive?.active_model) this.deps.setActiveModel(nextActive.active_model);
     this.deps.refreshUi();
     this.deps.retention.refresh();
     if (modelName) this.release.offerUnload(modelName);
@@ -434,7 +424,7 @@ export class ConversationTabs {
     }
     const result = this.restoreWithCapEviction(sidebar, id, options);
     if (!result) return undefined;
-    return this.finalizeRestoredTab(result.sidebar, id, options, result.activeModelOverride);
+    return this.finalizeRestoredTab(result.sidebar, id, options);
   }
 
   private restoreWithCapEviction(
@@ -468,7 +458,6 @@ export class ConversationTabs {
     nextSidebar: SidebarRuntime,
     id: string,
     options: { activate?: boolean },
-    activeModelOverride?: string,
   ): ConversationRuntime | undefined {
     const restored = nextSidebar.conversations.find((conv) => conv.id === id);
     if (restored)
@@ -484,7 +473,6 @@ export class ConversationTabs {
       logDetachedRejection(this.deps.persistSession(), 'save chat state');
       this.deps.postSessionSync();
     } else {
-      if (activeModelOverride) this.deps.setActiveModel(activeModelOverride);
       this.deps.refreshUi();
     }
     repostPendingCheckpoint(this.deps.checkpoints, this.deps.post, id);

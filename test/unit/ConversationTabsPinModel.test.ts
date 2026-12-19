@@ -921,6 +921,66 @@ describe('ConversationTabs.unloadModelOf', () => {
   });
 });
 
+describe('global active_model isolation across tab focus changes', () => {
+  function withLiveConfig(tabsList: string[]) {
+    const liveConfig = config();
+    const switchedModels: Array<string | null> = [];
+    const built = harness({ tabs: tabsList });
+    const deps = (built.tabs as unknown as { deps: ConversationTabsDeps }).deps;
+    deps.getConfig = () => liveConfig;
+    deps.setActiveModel = (name) => {
+      liveConfig.active_model = name;
+    };
+    deps.events = {
+      onConversationSwitched: (modelName) => switchedModels.push(modelName),
+    };
+    return { ...built, liveConfig, switchedModels };
+  }
+
+  it('keeps config active_model when switching to a tab with an explicit model, so remote /new gets active_model', () => {
+    const { tabs, liveConfig, switchedModels } = withLiveConfig(['12b']);
+    const addressed = tabs.create({ activate: true });
+    expect(addressed).toBeDefined();
+    expect(tabs.setModelById(addressed!.id, 'grok')).toBe(true);
+
+    tabs.switch('tab0');
+    tabs.switch(addressed!.id);
+
+    expect(switchedModels).toEqual(['12b', 'grok']);
+    expect(liveConfig.active_model).toBe('12b');
+
+    const remoteNew = tabs.create({ activate: false });
+    expect(remoteNew?.active_model).toBe('12b');
+    const sidebarNew = tabs.create();
+    expect(sidebarNew?.active_model).toBe('12b');
+  });
+
+  it('keeps config active_model when closing or restoring into a tab with an explicit model', async () => {
+    const { tabs, liveConfig } = withLiveConfig(['12b', 'grok']);
+    const deps = (tabs as unknown as { deps: ConversationTabsDeps }).deps;
+    const sidebarState = deps.getSidebar();
+    sidebarState.history.push({
+      id: 'archived-grok',
+      title: 'Archived Grok',
+      createdAt: 1,
+      updatedAt: 1,
+      active_model: 'grok',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    deps.setSidebar(sidebarState);
+
+    await tabs.close('tab0');
+    expect(liveConfig.active_model).toBe('12b');
+
+    const restored = tabs.restore('archived-grok');
+    expect(restored?.active_model).toBe('grok');
+    expect(liveConfig.active_model).toBe('12b');
+
+    const remoteNew = tabs.create({ activate: false });
+    expect(remoteNew?.active_model).toBe('12b');
+  });
+});
+
 /** The route each recorded request went to, without the port noise. */
 function askedOf(asked: { url: string }[]): string[] {
   return asked.map((entry) => new URL(entry.url).pathname);
