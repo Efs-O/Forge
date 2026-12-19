@@ -108,7 +108,10 @@ describe('App heavy streaming load', () => {
     });
 
     const reactDepthErrors = consoleError.mock.calls.filter((args) =>
-      args.some((arg) => String(arg).includes('Maximum update depth exceeded')),
+      args.some((arg) => {
+        const msg = String(arg);
+        return msg.includes('Maximum update depth exceeded') || msg.includes('Too many re-renders');
+      }),
     );
     expect(uncaught).toEqual([]);
     expect(reactDepthErrors).toEqual([]);
