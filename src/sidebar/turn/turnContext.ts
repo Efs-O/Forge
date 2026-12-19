@@ -41,9 +41,9 @@ export interface TurnContextState {
   /** Nobody is present: a job run or an unattended agent-bus turn. */
   unattended?: boolean | undefined;
   /**
-   * Clanker is armed for this chat: approvals answer themselves, so
-   * `ask_user` has nobody to answer it (`approvalAutoAnswer.ts`). Said to the
-   * model because a question it asks here is a turn that waits for nothing.
+   * Clanker is armed for this chat: approvals answer themselves
+   * (`approvalAutoAnswer.ts`). `ask_user` still reaches the owner in an attended
+   * turn; unattended turns withhold it (`unattendedConversations.ts`).
    */
   clanker?: boolean | undefined;
   /** One-shot note attached to the first request after compaction. */
@@ -143,15 +143,18 @@ const UNATTENDED_NOTE =
   'delete_file call per file.';
 
 /**
- * A Clanker chat never stops for an approval, and `ask_user` waits for a person
- * who is not answering. Without this line the model asked, waited, and ended the
- * turn with its own question open (AGENT_HANDOFF_SIMPLIFY_PLAN.md S6). Same
- * reason as `UNATTENDED_NOTE` above: it is a runtime fact about this turn, not a
- * rule that belongs in the system prompt.
+ * A Clanker chat never stops for an approval, but `ask_user` still reaches the
+ * owner. The old line said nobody answers ask_user; the model then stopped
+ * asking altogether, even when a choice was really open (the 2026-12 silence).
+ * The "when someone is present" clause keeps it consistent for unattended
+ * Clanker turns, where `ask_user` is withheld (`unattendedConversations.ts`).
+ * Same reason as `UNATTENDED_NOTE` above: a runtime fact about this turn, not
+ * a rule that belongs in the system prompt.
  */
 const CLANKER_NOTE =
-  'Clanker is on in this chat: approvals are answered for you and nobody answers ask_user. ' +
-  "Keep going without questions; when a choice is open, use this chat's model.";
+  'Clanker is on in this chat: approvals are answered for you, and `ask_user` still ' +
+  'reaches the owner when someone is present. Use it with a recommended option when ' +
+  'a choice is really open; otherwise keep going.';
 
 /** Newest command always; earlier ones only when they failed. */
 function renderUserTerminalCommands(

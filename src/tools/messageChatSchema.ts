@@ -184,8 +184,7 @@ export function messageChatDefinition(flags: MessageChatActionFlags): Registered
         // The same choice rule `ask_agent` carries: who to hand the work to is
         // the owner's call, and a silent pick is a model they never chose.
         " Use the agent or model the user named. If none: ask with `ask_user`, this chat's " +
-        'model recommended; if `ask_user` is not available or this chat runs in Clanker, ' +
-        "use this chat's model.",
+        "model recommended; if `ask_user` is not available, use this chat's model.",
       parameters: {
         type: 'object',
         properties: {
