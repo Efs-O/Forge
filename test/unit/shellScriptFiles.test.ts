@@ -341,6 +341,36 @@ describe('shell scripts are classified from their file contents', () => {
   });
 });
 
+/** docs/FORGE_TOOL_BUGS.md (2026-12-19): `bash src/agentMesh/bus/forge.sh who`
+ *  was refused as "disk format". The quote scan had no notion of a comment: the
+ *  apostrophe in forge.sh's own comments ("today's") opened a quote nothing
+ *  closed, every later quote sat misaligned, and the JS inside the single-quoted
+ *  `RESOLVE_CHAT_ADDRESS_JS='…'` assignment was read as bash — its `(format)`
+ *  call group reached command position and the disk-format rule fired on data.
+ *  Comments are now skipped as data (`src/tools/shellNestedBlocks.ts`). */
+describe('a comment in a script is data, not code', () => {
+  it('does not read forge.sh `who` as a disk format command', () => {
+    const forgeSh = fs.readFileSync(path.resolve('src/agentMesh/bus/forge.sh'), 'utf8');
+    const result = classifyShellCommand(
+      'bash src/agentMesh/bus/forge.sh who 2>&1 | head -30',
+      'bash',
+      check({ [abs('src/agentMesh/bus/forge.sh')]: forgeSh }),
+    );
+    expect(result.classification).not.toBe('refused');
+    expect(result.rule?.description ?? '').not.toContain('disk format');
+  });
+
+  it('does not read an apostrophe in a comment as an opening quote', () => {
+    // The same shape as forge.sh in two lines: without comment skipping the `'`
+    // in "owner's" opens a quote the `'` after `RESOLVE_JS=` closes, and the JS
+    // `(format)` group reaches command position.
+    const script = "# resolve the owner's chats\nRESOLVE_JS='const f = (x) => x.map(format);'\n";
+    const result = classifyShellCommand('bash s.sh', 'bash', check({ [abs('s.sh')]: script }));
+    expect(result.classification).not.toBe('refused');
+    expect(result.rule?.description ?? '').not.toContain('disk format');
+  });
+});
+
 /** `docs/plans/APPROVAL_EASE_PLAN.md` item 1: `bash -n` (alone, in a short
  *  cluster, or via `--noexec` / `-o noexec`) reads the script as syntax and runs
  *  nothing, so the launch must not be classified from the script's contents. */

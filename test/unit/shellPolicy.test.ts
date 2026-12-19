@@ -297,6 +297,8 @@ const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refu
   // wrapper in front of a named folder keeps the ordinary card.
   ['timeout 30 rm -rf build', 'bash', 'dangerous'],
   ['format D:', 'pwsh', 'refused'],
+  // The bare form prompts for a volume interactively; today's rule covers it.
+  ['format', 'bash', 'refused'],
   ['diskpart', 'pwsh', 'refused'],
   ['shutdown /s', 'pwsh', 'refused'],
   ['pwsh -EncodedCommand YQ==', 'pwsh', 'refused'],
@@ -464,5 +466,49 @@ describe('heredoc bodies (bash)', () => {
 
   it('extracts one nested command from repeated eval', () => {
     expect(extractCommandStrings([['eval', 'eval', 'eval', 'ls']])).toHaveLength(1);
+  });
+});
+
+// B11/B31 (validator on 3744155a, 2026-12-19): the comment skip must not eat code a
+// shell still runs. bash expands a here-doc body it feeds to a program — `#` there is
+// data, so a leading `#` must not swallow `$(…)`. pwsh `<# … #>` block comments are data
+// too, apostrophes included; a `#` inside a quoted string stays data as well.
+const commentScanCases: Array<[string, string, 'bash' | 'pwsh', string]> = [
+  [
+    'B11 an expanded here-doc body keeps `#` as data',
+    'cat <<EOF\n# note $(format D:)\nEOF',
+    'bash',
+    'refused',
+  ],
+  [
+    'B12 a quoted here-doc body stays inert',
+    "cat <<'EOF'\n# note $(format D:)\nEOF",
+    'bash',
+    'normal',
+  ],
+  [
+    'B31 a pwsh block comment with an apostrophe is skipped',
+    "<# a don't #>\nformat D:",
+    'pwsh',
+    'refused',
+  ],
+  [
+    "a pwsh single-quoted string's `#` stays data",
+    "Write-Output 'it''s #not a comment'\nformat D:",
+    'pwsh',
+    'refused',
+  ],
+];
+
+describe('comment and block-comment scan (B11/B31)', () => {
+  it.each(commentScanCases)('%s', (_name, command, shell, expected) => {
+    expect(classifyShellCommand(command, shell).classification).toBe(expected);
+  });
+
+  it('refuses B11 and B31 through the disk-format rule, not another gate', () => {
+    const b11 = classifyShellCommand('cat <<EOF\n# note $(format D:)\nEOF', 'bash');
+    const b31 = classifyShellCommand("<# a don't #>\nformat D:", 'pwsh');
+    expect(b11.rule?.description).toContain('disk format');
+    expect(b31.rule?.description).toContain('disk format');
   });
 });

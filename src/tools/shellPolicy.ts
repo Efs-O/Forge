@@ -168,6 +168,7 @@ function nestedCommandBlocks(input: {
   parsed: ReturnType<typeof parseCommand>;
   scriptDepth: number;
   scriptPaths: ReadonlySet<string>;
+  commentsInert: boolean;
 }) {
   const shellReadsHeredoc = input.parsed.statements.some((statement) =>
     feedsHeredocToShell(statement),
@@ -188,8 +189,14 @@ function nestedCommandBlocks(input: {
     ),
     ...input.heredocs.bodies
       .filter((body) => shellReadsHeredoc || body.expands)
-      .map((body) => body.text),
-    ...nestedShellCommands(input.command, input.shell),
+      .map((body) => ({
+        command: body.text,
+        shell: 'bash' as const,
+        // A body bash expands and feeds to a program keeps `#` as data (B11); a body
+        // a shell reads is a script, where `#` is a comment.
+        commentsInert: !shellReadsHeredoc,
+      })),
+    ...nestedShellCommands(input.command, input.shell, input.commentsInert),
     ...extractCommandStrings(input.parsed.statements),
   ];
 }
@@ -236,12 +243,18 @@ function foldNestedCommands(input: {
     const nestedPaths = nestedIsScript
       ? new Set([...input.scriptPaths, nestedCommand.path])
       : input.scriptPaths;
+    // A here-doc body bash expands and feeds to a program keeps `#` as data (B11).
+    const commentsInert =
+      typeof nestedCommand !== 'string' && 'commentsInert' in nestedCommand
+        ? (nestedCommand as { commentsInert: boolean }).commentsInert
+        : false;
     const nested = classifyShellCommandAtDepth(
       nestedText,
       typeof nestedCommand === 'string' ? input.shell : nestedCommand.shell,
       input.check,
       input.scriptDepth + (nestedIsScript ? 1 : 0),
       nestedPaths,
+      commentsInert,
     );
     if (takesOverStrongest(nested, strongest)) {
       // The nested block's OWN approval key is dropped rather than inherited. The
@@ -275,6 +288,7 @@ function classifyShellCommandAtDepth(
   check: ShellSecretCheck,
   scriptDepth: number,
   scriptPaths: ReadonlySet<string>,
+  commentsInert = false,
 ): ShellClassification {
   // A here-document body is stdin, not commands, unless a shell reads it or bash expands `$(` in it.
   const heredocs = extractHeredocs(command, shell);
@@ -297,6 +311,7 @@ function classifyShellCommandAtDepth(
       parsed,
       scriptDepth,
       scriptPaths,
+      commentsInert,
     }),
     shell,
     check,

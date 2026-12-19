@@ -8,6 +8,7 @@
  * writes to it.
  */
 import type { ShellKind } from './shellCommandTokens';
+import { opensBlockComment, opensComment } from './shellNestedBlocks';
 
 /**
  * A file a `>` writes into, and the statement it sits in.
@@ -338,6 +339,25 @@ function stepSeparatorOrRedirect(
   return { handled: false, advance: 0 };
 }
 
+/** pwsh comments are data the tokeniser must not see: a `<# … #>` block or a `#` line
+ *  comment. bash never reaches here — its here-doc bodies are judged by
+ *  `shellNestedBlocks`, and a top-level `#` stays a word. Returns the loop advance that
+ *  lands past the comment; a line comment leaves the `\n` to be read as the statement
+ *  break, so the next line still starts its own statement. An apostrophe inside the
+ *  comment must not open a quote that swallows the rest of the line (B31, 2026-12-19). */
+function commentAdvance(command: string, index: number, shell: ShellKind): number | undefined {
+  if (shell === 'bash') return undefined;
+  if (opensBlockComment(command, index, shell)) {
+    const end = command.indexOf('#>', index + 2);
+    return end === -1 ? command.length - index - 1 : end - index + 1;
+  }
+  if (opensComment(command, index)) {
+    const end = command.indexOf('\n', index);
+    return end === -1 ? command.length - index - 1 : end - index - 1;
+  }
+  return undefined;
+}
+
 export function parseCommand(command: string, shell: ShellKind): ParsedCommand {
   const state: ParserState = {
     statements: [[]],
@@ -367,6 +387,13 @@ export function parseCommand(command: string, shell: ShellKind): ParsedCommand {
     const quoted = stepQuoteOpenOrSubshell(state, shell, char, next);
     if (quoted.handled) {
       i += quoted.advance;
+      continue;
+    }
+    // pwsh `<# … #>` and `#` comments are data; skipping them keeps an apostrophe
+    // inside one from opening a quote that swallows the rest of the line (B31).
+    const comment = commentAdvance(command, i, shell);
+    if (comment !== undefined) {
+      i += comment;
       continue;
     }
     const op = stepAmpersandOrPipe(state, shell, char, next);
