@@ -612,6 +612,79 @@ describe('ToolDispatch', () => {
     expect(messages[0]?.content).not.toContain('arrived as JSON text');
   });
 
+  it('keeps the restore note when the handler throws after the repair ran (Probe B)', async () => {
+    const handler = vi
+      .fn()
+      .mockRejectedValue(new Error('reference image at index 0 could not be read'));
+    toolRegistry.register({
+      definition: {
+        type: 'function',
+        function: {
+          name: 'collect_images',
+          description: 'Collect images',
+          parameters: {
+            type: 'object',
+            properties: { reference_paths: { type: 'array', items: { type: 'string' } } },
+            required: [],
+          },
+        },
+      },
+      permission: 'read',
+      handler,
+    });
+
+    // The seam restored the item's escapes before the handler ran. When the
+    // handler then throws, the error and the note must both reach the model:
+    // the repair is a fact about the call, not a reward for its success.
+    const messages: ChatMessage[] = [];
+    await dispatch.dispatch(
+      [makeToolCall('collect_images', { reference_paths: ['C:\n' + 'ew\test.png'] })],
+      { ...roundContext(allowed), messages, convId: 'thrown-after-restore' },
+    );
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(messages[0]?.content).toContain('Error: reference image at index 0 could not be read');
+    expect(messages[0]?.content).toContain('reference_paths entry 1 held control characters');
+    expect(messages[0]?.content).not.toContain('arrived as JSON text');
+  });
+
+  it('keeps the JSON repair note when the handler throws after the repair ran', async () => {
+    const handler = vi.fn().mockRejectedValue(new Error('collector failed'));
+    toolRegistry.register({
+      definition: {
+        type: 'function',
+        function: {
+          name: 'collect_images',
+          description: 'Collect images',
+          parameters: {
+            type: 'object',
+            properties: { reference_paths: { type: 'array', items: { type: 'string' } } },
+            required: [],
+          },
+        },
+      },
+      permission: 'read',
+      handler,
+    });
+
+    // The argument arrived as JSON text with four unreadable escapes; the repair
+    // pass read it as the array before the handler ran. The handler throws: the
+    // note survives the error so the model still sees what was repaired.
+    const messages: ChatMessage[] = [];
+    await dispatch.dispatch(
+      [
+        makeToolCall('collect_images', {
+          reference_paths: String.raw`["\.forge\tmp\mt\r5-d1.png"]`,
+        }),
+      ],
+      { ...roundContext(allowed), messages, convId: 'thrown-after-json-repair' },
+    );
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(messages[0]?.content).toContain('Error: collector failed');
+    expect(messages[0]?.content).toContain('reference_paths arrived as JSON text with 4 slips');
+  });
+
   it('gives the string-form array its escapes back after a clean parse', async () => {
     const handler = vi.fn().mockResolvedValue('collected');
     toolRegistry.register({

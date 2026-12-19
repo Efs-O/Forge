@@ -9,6 +9,7 @@ import type { RegisteredTool, ToolHandlerResult } from '../../tools/ToolRegistry
 import { ToolApprovalRefusal, isMutatingTool } from '../../tools/toolContract';
 import { ToolRegistry } from '../../tools/ToolRegistry';
 import { repairTrailingPathSpace } from '../../tools/pathArgTrim';
+import type { JsonArgumentRepairReport } from '../../tools/jsonArgumentRepair';
 import { ToolFailureTracker } from '../../tools/StripTools';
 import type { DiffDecorations } from '../DiffDecorations';
 import { resolveWorkspacePath } from '../../util/WorkspacePaths';
@@ -231,6 +232,15 @@ export class ToolDispatch {
     const startedAt = Date.now();
     let result: ToolHandlerResult;
     let args: Record<string, unknown> | undefined;
+    // Run notes live above the try so the catch can append whatever was already
+    // repaired when a handler throws: a repair the model cannot see is a lie by
+    // omission on the failure path too (Probe B, live run 6). The empty defaults
+    // mean withRunNotes appends nothing until the call assigns them below. The
+    // grant box receives the owner's answer time from the queue, so a result
+    // says a human was asked and what the wait cost (BUG-14).
+    let jsonArgRepairs: JsonArgumentRepairReport = { replacedKeys: [], repairs: [], total: 0 };
+    const grant: ApprovalGrantRecord = {};
+    let repairedPathArgs: string[] = [];
     try {
       const clankerMode = this.clankerEnabledFor(convId);
       const pre = preflightToolCall(tc, {
@@ -261,16 +271,13 @@ export class ToolDispatch {
             'snapshot into. Nothing was written.',
         );
       }
-      const jsonArgRepairs = pre.repairs;
-      // The queue writes the owner's answer time into this box; the call's own
-      // result then says a human was asked and what the wait cost (BUG-14).
-      const grant: ApprovalGrantRecord = {};
+      jsonArgRepairs = pre.repairs;
 
       // A path argument ending in whitespace is a stray space, not a filename
       // (pathArgTrim.ts). Repair it here, before the approval metadata, `mutation.paths`
       // and the checkpoint snapshot read `args`, so every gate and the handler judge the
       // one path the tool will write. The repair is reported with the call's result.
-      const repairedPathArgs = repairTrailingPathSpace(
+      repairedPathArgs = repairTrailingPathSpace(
         (reg.describe ? reg.describe() : reg.definition).function.parameters,
         args,
       );
@@ -285,12 +292,13 @@ export class ToolDispatch {
         grant,
       );
       if (outcome !== 'approved') {
-        result = approvalDeniedResult(
-          this.approvalRoute,
-          tc.function.name,
-          outcome,
-          evaluation,
-          args,
+        // The denial is the result, but the repairs already made are facts about
+        // the call too: they are reported beside it.
+        result = withRunNotes(
+          approvalDeniedResult(this.approvalRoute, tc.function.name, outcome, evaluation, args),
+          repairedPathArgs,
+          jsonArgRepairs,
+          grant.waitedMs,
         );
         this.postRefusedResult(tc, result, startedAt, convId, effects, messages);
         return;
@@ -316,9 +324,12 @@ export class ToolDispatch {
       // A schema refusal is formatted, not printed: Zod's own message is a JSON
       // array of issues, which the model reads as data and re-sends unchanged.
       // `toolErrorText.ts` owns the one place every thrown tool error becomes a
-      // result string, so no tool has to word its own refusals.
-      result =
+      // result string, so no tool has to word its own refusals. The run notes go
+      // on the error as well: a repair already made is a fact about the call,
+      // not a reward for its success.
+      const errorText =
         policyDenied || approvalRefused ? err.message : toolErrorText(tc.function.name, err, args);
+      result = withRunNotes(errorText, repairedPathArgs, jsonArgRepairs, grant.waitedMs);
     }
 
     const questionRecord = toolResultQuestionRecord(result);
