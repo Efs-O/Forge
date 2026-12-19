@@ -81,6 +81,7 @@ export class IndexManager {
   private indexLoaded = false;
   private readonly dirtyPaths = new Set<string>();
   private pendingSave = false;
+  private disposed = false;
   private activeBackground: ActiveBackgroundReindex | null = null;
 
   constructor(
@@ -142,7 +143,7 @@ export class IndexManager {
   }
 
   startBackgroundReindex(): boolean {
-    if (this.activeBackground) return false;
+    if (this.disposed || this.activeBackground) return false;
     const controller = new AbortController();
     const progressListeners = new Set<(progress: ReindexProgress) => void>();
     const waiters = new Set<symbol>();
@@ -162,6 +163,20 @@ export class IndexManager {
         if (this.activeBackground === entry) this.activeBackground = null;
       });
     return true;
+  }
+
+  async dispose(): Promise<void> {
+    this.disposed = true;
+    const active = this.activeBackground;
+    if (!active) return;
+    active.controller.abort(new DOMException('IndexManager disposed', 'AbortError'));
+    try {
+      await active.promise;
+    } catch {
+      // Background reindex failure or abort is already logged by startBackgroundReindex.
+    } finally {
+      if (this.activeBackground === active) this.activeBackground = null;
+    }
   }
 
   async reindex(options?: ReindexOptions): Promise<SearchResultSummary> {
@@ -235,7 +250,7 @@ export class IndexManager {
       let files: SearchIndexFile['files'];
       try {
         const paths = await this.findWorkspaceFiles(signal);
-        files = await this.statFiles(paths, signal);
+        files = await statWorkspaceFiles(this.workspaceRoot(), paths, signal);
         chunks = await this.buildChunksForPaths(paths, ...(options ? [options] : []));
       } catch (error) {
         this.restoreDirtyPaths(covered);
@@ -309,7 +324,9 @@ export class IndexManager {
       if (this.pendingSave) await this.saveIndex(signal);
 
       const queryEmbedding = await this.client.embedQuery(query, signal);
-      const scopedPaths = scopeGlob ? await this.findScopedPaths(scopeGlob, signal) : null;
+      const scopedPaths = scopeGlob
+        ? await findScopedPaths(this.workspaceRoot(), scopeGlob, this.excludePattern(), signal)
+        : null;
       const hits = this.index.chunks
         .filter((chunk) => scopedPaths === null || scopedPaths.has(chunk.path))
         .map((chunk) => ({
@@ -341,7 +358,7 @@ export class IndexManager {
     let replacements: SearchChunk[];
     let fileMetadata: SearchIndexFile['files'];
     try {
-      fileMetadata = await this.statFiles(dirty, signal);
+      fileMetadata = await statWorkspaceFiles(this.workspaceRoot(), dirty, signal);
       replacements = await this.buildChunksForPaths(dirty, ...(signal ? [{ signal }] : []));
     } catch (error) {
       this.restoreDirtyPaths(dirty);
@@ -386,7 +403,7 @@ export class IndexManager {
       if (!listed.has(relPath)) this.removePath(path.join(this.workspaceRoot(), relPath));
     }
 
-    const metadata = await this.statFiles(paths, signal);
+    const metadata = await statWorkspaceFiles(this.workspaceRoot(), paths, signal);
     for (const relPath of paths) {
       const current = metadata[relPath];
       if (!current) {
@@ -398,13 +415,6 @@ export class IndexManager {
         this.markDirty(path.join(this.workspaceRoot(), relPath));
       }
     }
-  }
-
-  private async statFiles(
-    relativePaths: string[],
-    signal?: AbortSignal,
-  ): Promise<SearchIndexFile['files']> {
-    return statWorkspaceFiles(this.workspaceRoot(), relativePaths, signal);
   }
 
   /** Empties the set BEFORE the embedding await, so a file saved during it is
@@ -430,7 +440,7 @@ export class IndexManager {
       signal?.throwIfAborted();
       const relPath = relativePaths[fileIndex];
       if (!relPath) continue;
-      const doc = await this.openEligibleDocument(relPath);
+      const doc = await openEligibleDocument(this.workspaceRoot(), relPath, this.maxFileSizeKb());
       if (doc) {
         const seeds = await buildChunkSeeds(
           doc,
@@ -474,10 +484,6 @@ export class IndexManager {
     return chunks;
   }
 
-  private async openEligibleDocument(relativePath: string): Promise<vscode.TextDocument | null> {
-    return openEligibleDocument(this.workspaceRoot(), relativePath, this.maxFileSizeKb());
-  }
-
   private async findWorkspaceFiles(signal?: AbortSignal): Promise<string[]> {
     return findWorkspaceFiles(
       this.workspaceRoot(),
@@ -485,10 +491,6 @@ export class IndexManager {
       this.excludePattern(),
       signal,
     );
-  }
-
-  private async findScopedPaths(scopeGlob: string, signal?: AbortSignal): Promise<Set<string>> {
-    return findScopedPaths(this.workspaceRoot(), scopeGlob, this.excludePattern(), signal);
   }
 
   private async loadIndex(signal?: AbortSignal): Promise<SearchIndexFile | null> {

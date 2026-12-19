@@ -72,6 +72,8 @@ function chunk(relPath: string): SearchChunk {
   };
 }
 
+const createdManagers: IndexManager[] = [];
+
 function manager(): IndexManager {
   const config = { embeddings: { enabled: true, model_path: 'embed.gguf' } } as ForgeConfig;
   const backend = {
@@ -79,7 +81,14 @@ function manager(): IndexManager {
     withActivity: <T>(operation: () => Promise<T>) => operation(),
     baseUrl: () => 'http://127.0.0.1:1',
   } as unknown as EmbeddingBackend;
-  return new IndexManager(config, backend);
+  const instance = new IndexManager(config, backend);
+  createdManagers.push(instance);
+  return instance;
+}
+
+async function disposeCreatedManagers(): Promise<void> {
+  const managers = createdManagers.splice(0, createdManagers.length);
+  await Promise.all(managers.map((m) => m.dispose()));
 }
 
 describe('IndexManager dirty paths (D-01)', () => {
@@ -97,7 +106,8 @@ describe('IndexManager dirty paths (D-01)', () => {
     build = vi.spyOn(internals, 'buildChunksForPaths');
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await disposeCreatedManagers();
     vi.restoreAllMocks();
     setWorkspaceFolders();
   });
@@ -177,6 +187,7 @@ describe('IndexManager file freshness', () => {
   });
 
   afterEach(async () => {
+    await disposeCreatedManagers();
     vi.restoreAllMocks();
     setWorkspaceFolders();
     await fs.rm(root, { recursive: true, force: true });
@@ -481,5 +492,30 @@ describe('IndexManager file freshness', () => {
     c2.abort(new DOMException('Caller 2 cancelled', 'AbortError'));
     await expect(j2).rejects.toMatchObject({ name: 'AbortError' });
     await vi.waitFor(() => expect(sharedAborted).toBe(true));
+  });
+
+  it('aborts and awaits an unawaited background rebuild on dispose so removing root leaves no recreated folder', async () => {
+    saveWorkerGate.markerPath = path.join(root, 'save-worker-marker');
+    saveWorkerGate.replyDelayMs = 200;
+    try {
+      const index = manager();
+      await fs.writeFile(path.join(root, 'bg-dispose.ts'), 'export const bgDispose = true;');
+      files.push('bg-dispose.ts');
+
+      expect(index.startBackgroundReindex()).toBe(true);
+      await vi.waitFor(() => expect(existsSync(path.join(root, 'save-worker-marker'))).toBe(true), {
+        timeout: 10_000,
+        interval: 5,
+      });
+
+      await index.dispose();
+      await fs.rm(root, { recursive: true, force: true });
+
+      expect(existsSync(root)).toBe(false);
+      expect(existsSync(path.join(root, '.forge'))).toBe(false);
+    } finally {
+      saveWorkerGate.markerPath = '';
+      saveWorkerGate.replyDelayMs = 0;
+    }
   });
 });
