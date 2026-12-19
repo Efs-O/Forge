@@ -14,7 +14,7 @@ interface GitLogEntry {
   message: string;
 }
 
-export function gitLogArgs(maxEntries: number, ref?: string): string[] {
+export function gitLogArgs(maxEntries: number, ref?: string, relativePath?: string): string[] {
   if (!Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > MAX_ENTRIES_LIMIT) {
     throw new Error(
       `git_read operation "log": max_entries must be an integer between 1 and ${MAX_ENTRIES_LIMIT} (got ${String(maxEntries)})`,
@@ -37,6 +37,9 @@ export function gitLogArgs(maxEntries: number, ref?: string): string[] {
   // Everything before `--` is a revision. Without it, a ref that is also a
   // filename would be read as a pathspec and silently log the wrong thing.
   args.push('--');
+  if (relativePath !== undefined) {
+    args.push(relativePath);
+  }
   return args;
 }
 

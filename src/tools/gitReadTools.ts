@@ -68,6 +68,10 @@ export function makeGitLogTool(): RegisteredTool {
           properties: {
             max_entries: { type: 'integer', description: 'Max commits to return. Default 20.' },
             branch: { type: 'string', description: 'Branch or ref to log. Optional.' },
+            path: {
+              type: 'string',
+              description: 'Limit log to commits touching this file or directory path. Optional.',
+            },
             cwd: cwdParameter,
           },
           required: [],
@@ -78,12 +82,18 @@ export function makeGitLogTool(): RegisteredTool {
     permission: 'git-read',
     handler: async (args) => {
       const cwd = optionalStringArg(args, 'cwd', 'git_read');
-      const { repo } = await resolveGitRequest('git_read', cwd);
+      const filePath = optionalStringArg(args, 'path', 'git_read');
+      const { repo, paths } = await resolveGitRequest(
+        'git_read',
+        cwd,
+        filePath === undefined ? [] : [filePath],
+      );
       const maxEntries = optionalNumberArg(args, 'max_entries', 'git_read') ?? 20;
       const ref = optionalStringArg(args, 'branch', 'git_read');
+      const relativePath = filePath === undefined ? undefined : repoRelative(repo, paths[0]) || '.';
 
       try {
-        return formatGitLog(await runGit(repo, gitLogArgs(maxEntries, ref)));
+        return formatGitLog(await runGit(repo, gitLogArgs(maxEntries, ref, relativePath)));
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         // A repository with no commits yet has an empty log; that is an answer,

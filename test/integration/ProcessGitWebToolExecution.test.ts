@@ -479,6 +479,43 @@ describe('isolated process, Git, and web tool execution', () => {
     expect(log).toContain('Ünïcode Authör');
   });
 
+  it('scopes git_read log to a file path and rejects paths outside the repo', async () => {
+    vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue(undefined as never);
+    execFileSync('git', ['init', '-b', 'main'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: root });
+    execFileSync('git', ['config', 'user.email', 'forge@test.invalid'], { cwd: root });
+
+    fs.writeFileSync(path.join(root, 'a.txt'), 'a1\n', 'utf8');
+    execFileSync('git', ['add', 'a.txt'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'add a.txt'], { cwd: root });
+
+    fs.writeFileSync(path.join(root, 'b.txt'), 'b1\n', 'utf8');
+    execFileSync('git', ['add', 'b.txt'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'add b.txt'], { cwd: root });
+
+    fs.writeFileSync(path.join(root, 'a.txt'), 'a2\n', 'utf8');
+    execFileSync('git', ['add', 'a.txt'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'update a.txt'], { cwd: root });
+
+    const aLog = String(await makeGitReadTool().handler({ operation: 'log', path: 'a.txt' }));
+    expect(aLog).toContain('update a.txt');
+    expect(aLog).toContain('add a.txt');
+    expect(aLog).not.toContain('add b.txt');
+    expect(aLog.split('\n')).toHaveLength(2);
+
+    await expect(
+      makeGitReadTool().handler({ operation: 'log', path: '../outside.txt' }),
+    ).rejects.toThrow(/no git repository contains "\.\.\/outside\.txt"/u);
+
+    const outsideResolved = path.resolve(root, '../outside.txt');
+    const repoRoot = fs.realpathSync.native(root);
+    await expect(
+      makeGitReadTool().handler({ operation: 'log', cwd: '.', path: '../outside.txt' }),
+    ).rejects.toThrow(
+      `git_read: path "../outside.txt" resolves to ${outsideResolved}, which is outside the repository that cwd "." selects (${repoRoot}). Pass a path inside that repository, relative to cwd or to the workspace root.`,
+    );
+  });
+
   it('executes fetch and search handlers with deterministic network adapters', async () => {
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
       if (url.includes('tavily')) {
