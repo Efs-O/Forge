@@ -126,18 +126,24 @@ afterAll(async () => {
 });
 
 maybe('a Git Bash pipeline: the job object is not what changes its exit code', () => {
-  // The baseline: the same command through a plain spawn, with the same
-  // environment the arms get (runShellInForeground adds these three keys to
-  // the empty options env), so the only difference left is the job object.
+  // The baseline: the same command through a plain spawn, with the arm's own
+  // spawn shape — the environment runShellInForeground builds from the empty
+  // options env, stdin ignored, and the same 30 s bound the arms run under —
+  // so the only difference left is the job object. A hung probe kills at the
+  // bound and answers null, which fails both arms loudly instead of hanging.
   beforeAll(() => {
     const probe = spawnSync(TEST_BASH!, ['--noprofile', '--norc', '-c', PIPE_COMMAND], {
       cwd: process.cwd(),
       env: { GIT_TERMINAL_PROMPT: '0', NO_COLOR: '1', FORCE_COLOR: '0' },
+      stdio: ['ignore', 'pipe', 'pipe'],
       encoding: 'utf8',
       windowsHide: true,
+      timeout: 30_000,
     });
     rawExit = probe.status;
-  }, 30_000);
+    // Longer than the probe's own bound, so a hung bash times out inside
+    // spawnSync and the arms fail on `null` with the measured line, not here.
+  }, 60_000);
 
   it('the raw two-pattern pipeline exits the same with the keeper on and off as the bare run answers', async () => {
     const on = await runThroughForeground(PIPE_COMMAND, true);
