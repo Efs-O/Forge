@@ -956,7 +956,7 @@ describe('global active_model isolation across tab focus changes', () => {
   });
 
   it('keeps config active_model when closing or restoring into a tab with an explicit model', async () => {
-    const { tabs, liveConfig } = withLiveConfig(['12b', 'grok']);
+    const { tabs, liveConfig, switchedModels } = withLiveConfig(['12b', 'grok']);
     const deps = (tabs as unknown as { deps: ConversationTabsDeps }).deps;
     const sidebarState = deps.getSidebar();
     sidebarState.history.push({
@@ -971,13 +971,44 @@ describe('global active_model isolation across tab focus changes', () => {
 
     await tabs.close('tab0');
     expect(liveConfig.active_model).toBe('12b');
+    expect(switchedModels).toEqual(['grok']);
+
+    // Background restore leaves focus unchanged, so no switch event fires.
+    sidebarState.history.push({
+      id: 'archived-27b',
+      title: 'Archived 27b',
+      createdAt: 1,
+      updatedAt: 1,
+      active_model: '27b',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    const bgRestored = tabs.restore('archived-27b', { activate: false });
+    expect(bgRestored?.active_model).toBe('27b');
+    expect(switchedModels).toEqual(['grok']);
 
     const restored = tabs.restore('archived-grok');
     expect(restored?.active_model).toBe('grok');
     expect(liveConfig.active_model).toBe('12b');
+    expect(switchedModels).toEqual(['grok', 'grok']);
 
     const remoteNew = tabs.create({ activate: false });
     expect(remoteNew?.active_model).toBe('12b');
+  });
+
+  it('fires onConversationSwitched only when close or deleteConversation changes focus', async () => {
+    const { tabs, liveConfig, switchedModels } = withLiveConfig(['12b', 'grok', '27b']);
+    vi.spyOn(vscode.window, 'showWarningMessage').mockResolvedValue('Delete' as never);
+
+    // Closing or deleting a background tab leaves focus on tab0: no switch event.
+    await tabs.close('tab2');
+    expect(switchedModels).toEqual([]);
+    await tabs.deleteConversation('tab2');
+    expect(switchedModels).toEqual([]);
+
+    // Deleting the active tab (tab0) focuses tab1 (grok) without mutating config.active_model.
+    await tabs.deleteConversation('tab0');
+    expect(liveConfig.active_model).toBe('12b');
+    expect(switchedModels).toEqual(['grok']);
   });
 });
 

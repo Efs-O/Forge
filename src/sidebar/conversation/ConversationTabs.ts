@@ -216,8 +216,13 @@ export class ConversationTabs {
     // Without an archive, a switch changes only the active id and can use the
     // pointer-only save. Archiving also changes the open set and history.
     this.deps.refreshUi({ pointerOnly: true });
+    this.emitConversationSwitched(result.sidebar);
+  }
+
+  private emitConversationSwitched(sidebar: SidebarRuntime): void {
+    const active = sidebar.conversations.find((c) => c.id === sidebar.activeConversationId);
     this.deps.events.onConversationSwitched?.(
-      result.activeModelOverride ?? this.deps.getConfig().active_model ?? null,
+      conversationModelName(this.deps.getConfig(), active) ?? null,
     );
   }
 
@@ -235,13 +240,16 @@ export class ConversationTabs {
     await this.deps.agentLoop.stopStreamingIfNeeded(id);
     await this.deps.agentLoop.disposeConversation(id);
     await this.deps.checkpoints.disposeConversation(id);
-    const result = opCloseConversation(this.deps.getSidebar(), id);
+    const currentSidebar = this.deps.getSidebar();
+    const prevActiveId = currentSidebar.activeConversationId;
+    const result = opCloseConversation(currentSidebar, id);
     if (!result) return;
     forgetIfDropped(id, result.sidebar);
     this.deps.setSidebar(result.sidebar);
     this.deps.failureTracker.reset(id);
     this.deps.refreshUi();
     this.deps.retention.refresh();
+    if (result.newActiveId !== prevActiveId) this.emitConversationSwitched(result.sidebar);
     if (modelName) this.release.offerUnload(modelName);
   }
 
@@ -327,6 +335,7 @@ export class ConversationTabs {
       await this.deps.agentLoop.disposeConversation(id);
       await this.deps.checkpoints.disposeConversation(id);
     }
+    const prevActiveId = sidebar.activeConversationId;
     const result = opDeleteConversation(sidebar, id);
     if (!('ok' in result)) return;
     await deleteRequestDumps(id);
@@ -337,6 +346,7 @@ export class ConversationTabs {
     forgetConversation(id);
     this.deps.refreshUi();
     this.deps.retention.refresh();
+    if (result.newActiveId !== prevActiveId) this.emitConversationSwitched(result.sidebar);
     if (modelName) this.release.offerUnload(modelName);
   }
 
@@ -424,7 +434,7 @@ export class ConversationTabs {
     }
     const result = this.restoreWithCapEviction(sidebar, id, options);
     if (!result) return undefined;
-    return this.finalizeRestoredTab(result.sidebar, id, options);
+    return this.finalizeRestoredTab(result.sidebar, id, options, leavingId);
   }
 
   private restoreWithCapEviction(
@@ -458,6 +468,7 @@ export class ConversationTabs {
     nextSidebar: SidebarRuntime,
     id: string,
     options: { activate?: boolean },
+    prevActiveId: string,
   ): ConversationRuntime | undefined {
     const restored = nextSidebar.conversations.find((conv) => conv.id === id);
     if (restored)
@@ -474,6 +485,9 @@ export class ConversationTabs {
       this.deps.postSessionSync();
     } else {
       this.deps.refreshUi();
+      if (nextSidebar.activeConversationId !== prevActiveId) {
+        this.emitConversationSwitched(nextSidebar);
+      }
     }
     repostPendingCheckpoint(this.deps.checkpoints, this.deps.post, id);
     this.deps.archivedSessions?.delete(id);

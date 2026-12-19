@@ -7,6 +7,7 @@
  */
 
 import * as vscode from 'vscode';
+import { conversationModelName } from '../chat/conversationModel';
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import { errorMessage } from '../util/describeError';
 import type { NativeCommandDeps } from './commandDeps';
@@ -122,7 +123,9 @@ export async function draftScratch(deps: NativeCommandDeps, instruction: string)
     void vscode.window.showInformationMessage('Forge: no editor context found for scratch output');
     return;
   }
-  deps.statusBar.setGenerating(deps.getConfig().active_model);
+  deps.statusBar.setGenerating(
+    conversationModelName(deps.getConfig(), deps.sidebar.activeConversation()),
+  );
   try {
     const content = await deps.sidebar.runPromptToMarkdown(
       `${instruction}\n\n${formatContextBlocks([block])}`,
@@ -133,7 +136,10 @@ export async function draftScratch(deps: NativeCommandDeps, instruction: string)
     deps.statusBar.setError(message);
     void vscode.window.showErrorMessage(`Forge: ${message}`);
   } finally {
-    if (deps.backend.isAnyReady()) deps.statusBar.setReady(deps.getConfig().active_model);
+    if (deps.backend.isAnyReady())
+      deps.statusBar.setReady(
+        conversationModelName(deps.getConfig(), deps.sidebar.activeConversation()),
+      );
   }
 }
 
