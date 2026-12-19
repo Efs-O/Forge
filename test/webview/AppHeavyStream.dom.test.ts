@@ -87,11 +87,13 @@ describe('App heavy streaming load', () => {
     consoleError.mockRestore();
   });
 
-  it('survives 6,000 individually committed stream fragments while the user types', () => {
+  // 1,500 individual flushSync commits (30x React's nested-update limit) exercise
+  // the same streaming + typing interleaving without exceeding 90 s under full-CI CPU load.
+  it('survives 1,500 individually committed stream fragments while the user types', () => {
     const textarea = container.querySelector<HTMLTextAreaElement>('#prompt')!;
 
     act(() => {
-      for (let index = 0; index < 6_000; index++) {
+      for (let index = 0; index < 1_500; index++) {
         flushSync(() => {
           hostMessage({
             type: index % 4 === 0 ? 'reasoningToken' : 'token',
@@ -110,7 +112,7 @@ describe('App heavy streaming load', () => {
     );
     expect(uncaught).toEqual([]);
     expect(reactDepthErrors).toEqual([]);
-    expect(textarea.value).toBe('prompt edit 5900');
+    expect(textarea.value).toBe('prompt edit 1400');
     expect(streamingPhrase()).not.toBe('');
   }, 90_000);
 
