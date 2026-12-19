@@ -469,7 +469,7 @@ describe('heredoc bodies (bash)', () => {
   });
 });
 
-// B11/B31 (validator on 3744155a, 2026-12-19): the comment skip must not eat code a
+// B11/B31 (validator on fd75cfa3, 2026-12-19): the comment skip must not eat code a
 // shell still runs. bash expands a here-doc body it feeds to a program — `#` there is
 // data, so a leading `#` must not swallow `$(…)`. pwsh `<# … #>` block comments are data
 // too, apostrophes included; a `#` inside a quoted string stays data as well.
