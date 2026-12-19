@@ -188,6 +188,24 @@ export interface ForegroundRunOptions {
   warmJobKeeper?: () => Promise<void>;
 }
 
+/**
+ * The environment every foreground spawn ships, built from what the caller
+ * handed in: `FORGE_CONVERSATION_ID` is carried through when present, and the
+ * git/color switches are Forge's own. Exported because
+ * `ShellPipelineJobKeeper.test.ts` builds its bare-run baseline env from this
+ * same function — the baseline cannot drift from what the arms run with, and
+ * `runShellInForeground` below is its caller in src.
+ */
+export function foregroundSpawnEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return {
+    ...env,
+    FORGE_CONVERSATION_ID: env.FORGE_CONVERSATION_ID,
+    GIT_TERMINAL_PROMPT: '0',
+    NO_COLOR: '1',
+    FORCE_COLOR: '0',
+  };
+}
+
 /** Runs a foreground command until its process tree exits; abort cleanup kills the tree, and POSIX-only detachment prevents orphaned descendants. */
 export async function runShellInForeground(
   executable: string,
@@ -208,13 +226,7 @@ export async function runShellInForeground(
       cwd: normalizeSpawnCwd(cwd),
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
-      env: {
-        ...env,
-        FORGE_CONVERSATION_ID: env.FORGE_CONVERSATION_ID,
-        GIT_TERMINAL_PROMPT: '0',
-        NO_COLOR: '1',
-        FORCE_COLOR: '0',
-      },
+      env: foregroundSpawnEnv(env),
       ...(process.platform !== 'win32' ? { detached: true } : {}),
     });
     // The job object is the half of the tree kill that survives an MSYS2 forker:

@@ -5,7 +5,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import { workspace as mockWorkspace } from '../support/vscode';
-import { runShellInForeground } from '../../src/tools/execHelpers';
+import { foregroundSpawnEnv, runShellInForeground } from '../../src/tools/execHelpers';
 import { ShellOutputCollector } from '../../src/tools/shellOutput';
 import { makeShellTool } from '../../src/tools/shellTool';
 import {
@@ -127,14 +127,15 @@ afterAll(async () => {
 
 maybe('a Git Bash pipeline: the job object is not what changes its exit code', () => {
   // The baseline: the same command through a plain spawn, with the arm's own
-  // spawn shape — the environment runShellInForeground builds from the empty
-  // options env, stdin ignored, and the same 30 s bound the arms run under —
-  // so the only difference left is the job object. A hung probe kills at the
-  // bound and answers null, which fails both arms loudly instead of hanging.
+  // spawn shape — the env `runShellInForeground` builds with its own
+  // `foregroundSpawnEnv`, from the same empty input the arms hand it, stdin
+  // ignored, and the same 30 s bound the arms run under — so the only
+  // difference left is the job object. A hung probe kills at the bound and
+  // answers null, which fails both arms loudly instead of hanging.
   beforeAll(() => {
     const probe = spawnSync(TEST_BASH!, ['--noprofile', '--norc', '-c', PIPE_COMMAND], {
       cwd: process.cwd(),
-      env: { GIT_TERMINAL_PROMPT: '0', NO_COLOR: '1', FORCE_COLOR: '0' },
+      env: foregroundSpawnEnv({}),
       stdio: ['ignore', 'pipe', 'pipe'],
       encoding: 'utf8',
       windowsHide: true,
