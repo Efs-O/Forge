@@ -99,9 +99,9 @@ describe('eslint-disable ratchet (clone-ready plan item 6)', () => {
         ? ''
         : `New escape hatch(es): ${missing.join(', ')}.\n` +
             'An `eslint-disable` is a rule switched off for its own line, which no ' +
-            'violation-counting ratchet can see. Fix the violation, or add the line to ' +
-            'test/fixtures/eslint-disable-baseline.json with a one-line reason and the ' +
-            "owner's OK.",
+            'violation-counting ratchet can see. Remove the disable by fixing the ' +
+            'violation it hides. Never edit test/fixtures/eslint-disable-baseline.json ' +
+            'to pass — it only shrinks: a line is deleted when the disable leaves `src`.',
     ).toEqual([]);
   });
 

@@ -172,8 +172,10 @@ describe('dependency bag ratchet (clone-ready plan item 6)', () => {
       problems.length === 0
         ? ''
         : `${problems.join('\n')}\n` +
-            'The list only goes down: group the new members into a role interface, or ' +
-            "update the count in test/fixtures/deps-bag-ceiling.json with the owner's OK.",
+            'The list only goes down: group the new members into a role interface, the way ' +
+            '`hostFacadeDeps.ts` and `agentRoutesDeps.ts` do. Never edit ' +
+            'test/fixtures/deps-bag-ceiling.json to pass — it only shrinks: a count comes ' +
+            'down when a bag loses members, and an entry is deleted when a bag leaves `src`.',
     ).toEqual([]);
   }, 60_000);
 });
