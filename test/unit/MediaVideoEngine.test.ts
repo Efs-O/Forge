@@ -584,7 +584,7 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     // request with no `image_path` died in the image backend's VRAM refusal and
     // never reached the h3 card check; the still must not be rendered to earn
     // an engine refusal. The still path here is whole — backend, server and a
-    // render spy — so only the fail-fast can keep the spy at zero calls.
+    // txt2img spy — so only the fail-fast can keep the spy at zero calls.
     // L1-a (2026-12-18) runs the still backend's gate BEFORE the engine's, so
     // the state gives the still gate a pass (10,000 MB free against its 7,000
     // floor): the engine gate is the refuser this test still pins.
@@ -592,8 +592,9 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     media.video.still_backend = 'qwen-test';
     const starts: Started[] = [];
     let leaseTakes = 0;
-    const renderStill = vi.fn(async () => ({
-      path: path.join(root, 'made-still.png'),
+    const generateLocal = vi.fn(async () => ({
+      bytes: Buffer.from('made-still bytes'),
+      mime: 'image/png',
       seed: 7,
       width: 928,
       height: 1664,
@@ -645,7 +646,7 @@ describe('generate_video: the engine default, the reserve flag and the size grid
       ],
       {
         getConfig: () => stillCapableConfig(media),
-        renderStill,
+        generateLocal,
         sdServers: () => new Map([['qwen-test', fakeSdServer()]]),
       },
     );
@@ -661,7 +662,7 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     expect(failure?.message).toContain('engine "h3"');
     expect(failure?.message).toMatch(/only 10[.,]000 MB free/);
     expect(failure?.message).toMatch(/15[,.]000 MB is required/);
-    expect(renderStill).not.toHaveBeenCalled();
+    expect(generateLocal).not.toHaveBeenCalled();
     expect(leaseTakes).toBe(0);
     expect(starts).toHaveLength(0);
     expect(await videoRunFolders()).toEqual([]);
@@ -673,15 +674,16 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     const media = await configuredMedia(0);
     media.video.still_backend = 'qwen-test';
     const starts: Started[] = [];
-    const renderStill = vi.fn(async () => ({
-      path: path.join(root, 'made-still.png'),
+    const generateLocal = vi.fn(async () => ({
+      bytes: Buffer.from('made-still bytes'),
+      mime: 'image/png',
       seed: 7,
       width: 928,
       height: 1664,
     }));
     const tool = toolFor(media, starts, undefined, undefined, {
       getConfig: () => stillCapableConfig(media),
-      renderStill,
+      generateLocal,
       sdServers: () => new Map([['qwen-test', fakeSdServer()]]),
     });
     await expect(
@@ -690,7 +692,7 @@ describe('generate_video: the engine default, the reserve flag and the size grid
         { conversationId: 'conversation-1' },
       ),
     ).rejects.toThrow(/2001 characters, over the 2000/);
-    expect(renderStill).not.toHaveBeenCalled();
+    expect(generateLocal).not.toHaveBeenCalled();
     expect(starts).toHaveLength(0);
     expect(await videoRunFolders()).toEqual([]);
   });
@@ -704,8 +706,9 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     const media = await configuredMedia(0);
     media.video.still_backend = 'qwen-test';
     const starts: Started[] = [];
-    const renderStill = vi.fn(async () => ({
-      path: path.join(root, 'made-still.png'),
+    const generateLocal = vi.fn(async () => ({
+      bytes: Buffer.from('made-still bytes'),
+      mime: 'image/png',
       seed: 7,
       width: 928,
       height: 1664,
@@ -756,7 +759,7 @@ describe('generate_video: the engine default, the reserve flag and the size grid
           },
         },
         getConfig: () => stillCapableConfig(media, { cuda_device: 2 }),
-        renderStill,
+        generateLocal,
         sdServers: () => new Map([['qwen-test', fakeSdServer()]]),
       },
     );
@@ -779,7 +782,7 @@ describe('generate_video: the engine default, the reserve flag and the size grid
       'Nothing was unloaded: no model this tool may unload overlaps GPU 2.',
     );
     expect(unloads, 'the chat model was not unloaded for a still that never rendered').toEqual([]);
-    expect(renderStill).not.toHaveBeenCalled();
+    expect(generateLocal).not.toHaveBeenCalled();
     expect(starts).toHaveLength(0);
     expect(await videoRunFolders()).toEqual([]);
   });
@@ -795,8 +798,9 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     const starts: Started[] = [];
     const unloads: string[] = [];
     const controller = new AbortController();
-    const renderStill = vi.fn(async () => ({
-      path: path.join(root, 'made-still.png'),
+    const generateLocal = vi.fn(async () => ({
+      bytes: Buffer.from('made-still bytes'),
+      mime: 'image/png',
       seed: 7,
       width: 928,
       height: 1664,
@@ -827,7 +831,7 @@ describe('generate_video: the engine default, the reserve flag and the size grid
           },
         },
         getConfig: () => stillCapableConfig(media, { cuda_device: 2 }),
-        renderStill,
+        generateLocal,
         sdServers: () => new Map([['qwen-test', fakeSdServer()]]),
         // The turn is cancelled while the reclaim wait runs: the abort lands
         // inside the settle, before its timer can fire.
@@ -854,7 +858,7 @@ describe('generate_video: the engine default, the reserve flag and the size grid
     ).toBe(true);
     expect((failure?.cause as Error | undefined)?.name).toBe('AbortError');
     expect(elapsedMs, 'the call did not wait out the 500 ms settle').toBeLessThan(250);
-    expect(renderStill).not.toHaveBeenCalled();
+    expect(generateLocal).not.toHaveBeenCalled();
     expect(starts).toHaveLength(0);
     expect(await videoRunFolders()).toEqual([]);
   });

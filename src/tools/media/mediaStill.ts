@@ -30,8 +30,6 @@ export interface MediaStillDeps {
    * re-read, and that refusal carries the freed-context tail too.
    */
   localDeps: LocalRenderDeps;
-  /** Injectable: the sd-server call itself, so a unit test needs no port or GPU. */
-  renderLocal?: typeof renderLocalVariation;
   signal?: AbortSignal;
 }
 
@@ -55,7 +53,7 @@ export async function renderMediaStill(
   req: MediaStillRequest,
   deps: MediaStillDeps,
 ): Promise<{ path: string; seed: number; width: number; height: number }> {
-  const variation = await (deps.renderLocal ?? renderLocalVariation)({
+  const variation = await renderLocalVariation({
     backend: deps.backend,
     server: deps.server,
     prompt: req.prompt,

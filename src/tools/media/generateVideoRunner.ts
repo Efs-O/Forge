@@ -189,7 +189,7 @@ export async function resolveVideoStill(
         },
       }),
   };
-  const still = await (deps.renderStill ?? renderMediaStill)(
+  const still = await renderMediaStill(
     {
       prompt: parsed.prompt,
       sizeName: stillSizeName(size),

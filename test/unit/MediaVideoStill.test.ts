@@ -23,7 +23,6 @@ import { MediaConfigSchema } from '../../src/config/mediaSchema';
 import { acquireMediaGpuLease } from '../../src/media/mediaGpuLease';
 import { makeGenerateVideoTool } from '../../src/tools/media/generateVideoTool';
 import type { MediaToolDeps } from '../../src/tools/media/mediaToolDeps';
-import { renderMediaStill } from '../../src/tools/media/mediaStill';
 import type { SdcppImageBackendConfig } from '../../src/config/types';
 import type { SdcppImageRequest } from '../../src/tools/imageGeneration/sdcppImageBackend';
 import { BackgroundExecutionManager } from '../../src/tools/BackgroundExecutionManager';
@@ -148,7 +147,7 @@ interface Started {
 function toolFor(
   media: ReturnType<typeof MediaConfigSchema.parse>,
   started: Started[],
-  stillCalls: { sizeName: string; outDir: string }[],
+  stillCalls: SdcppImageRequest[],
   acquireLease?: MediaToolDeps['acquireLease'],
   overrides: Partial<MediaToolDeps> = {},
 ): VideoStillTool {
@@ -207,11 +206,15 @@ function toolFor(
         temperatureC: 30,
       })),
     ffmpegTools: { ffmpeg: '/bin/ffmpeg', ffprobe: '/bin/ffprobe' },
-    renderStill: async (request) => {
-      stillCalls.push({ sizeName: request.sizeName, outDir: request.outDir });
-      const target = path.join(request.outDir, 'still.png');
-      await fs.writeFile(target, 'fake png bytes', 'utf8');
-      return { path: target, seed: request.seed, width: 1152, height: 896 };
+    generateLocal: async (request) => {
+      stillCalls.push(request);
+      return {
+        bytes: Buffer.from('fake png bytes'),
+        mime: 'image/png',
+        seed: request.seed?.() ?? 1,
+        width: 1152,
+        height: 896,
+      };
     },
     log: () => {},
     ...overrides,
@@ -238,21 +241,22 @@ describe('generate_video: the still comes from the configured image backend', ()
   it('renders the still into the run folder and hands the adapter that path', async () => {
     const media = await configuredMedia();
     const started: Started[] = [];
-    const stillCalls: { sizeName: string; outDir: string }[] = [];
+    const stillCalls: SdcppImageRequest[] = [];
     const tool = toolFor(media, started, stillCalls);
     const text = await tool.handler(
       { prompt: 'Slow lateral move over a neutral landscape.' },
       { conversationId: 'conversation-1' },
     );
     expect(stillCalls).toHaveLength(1);
-    expect(stillCalls[0].sizeName).toBe('landscape');
-    expect(stillCalls[0].outDir).toContain(path.join('media', 'video'));
+    expect(stillCalls[0]!.size).toBe('landscape');
     const job = JSON.parse(await fs.readFile(started[0].args[1], 'utf8')) as Record<
       string,
       unknown
     >;
     expect(job.engine).toBe('ltx25');
     const stillPath = (job.inputs as Record<string, string>).image_path;
+    // The still landed in this run's input folder — the render's outDir.
+    expect(stillPath).toContain(path.join('media', 'video'));
     expect(stillPath).toContain(path.join('input', 'still.png'));
     expect(text).toContain('made by image_generation.backends.sdcpp-local');
   });
@@ -264,7 +268,7 @@ describe('generate_video: the still comes from the configured image backend', ()
     // keep that line in the run folder, where the wake minutes later can read it.
     const media = await configuredMedia();
     const started: Started[] = [];
-    const stillCalls: { sizeName: string; outDir: string }[] = [];
+    const stillCalls: SdcppImageRequest[] = [];
     const tool = toolFor(media, started, stillCalls);
     const text = await tool.handler(
       {
@@ -297,7 +301,7 @@ describe('generate_video: the still comes from the configured image backend', ()
 
     const image = await fixture(path.join(root, 'given.png'));
     const started: Started[] = [];
-    const stillCalls: { sizeName: string; outDir: string }[] = [];
+    const stillCalls: SdcppImageRequest[] = [];
     const withImage = toolFor(media, started, stillCalls);
     await withImage.handler(
       { prompt: 'Animate the picture I attached.', image_path: image },
@@ -374,7 +378,7 @@ describe('generate_video: the still comes from the configured image backend', ()
       throw new Error('the GPU is already held by another render');
     };
     const started: Started[] = [];
-    const stillCalls: { sizeName: string; outDir: string }[] = [];
+    const stillCalls: SdcppImageRequest[] = [];
     const tool = toolFor(media, started, stillCalls, acquireLease);
     const failure = await tool
       .handler({ prompt: 'Slow lateral move over a neutral landscape.' }, { conversationId: 'c' })
@@ -404,7 +408,7 @@ describe('generate_video: the still comes from the configured image backend', ()
       throw new Error('the GPU is already held by another render');
     };
     const started: Started[] = [];
-    const stillCalls: { sizeName: string; outDir: string }[] = [];
+    const stillCalls: SdcppImageRequest[] = [];
     const tool = toolFor(media, started, stillCalls, acquireLease);
     await expect(
       tool.handler(
@@ -430,8 +434,6 @@ describe('generate_video: the still comes from the configured image backend', ()
     const unloads: string[] = [];
     const seen: SdcppImageRequest[] = [];
     const tool = toolFor(media, started, [], undefined, {
-      // The shipped still render, so `localDeps` reaches the txt2img call.
-      renderStill: renderMediaStill,
       lifecycle: {
         loadedModels: () => [
           { name: 'strata', gpus: [0, 1] },

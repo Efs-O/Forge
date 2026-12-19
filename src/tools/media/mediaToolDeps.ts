@@ -12,7 +12,6 @@ import type { GpuInfo } from '../../system/systemProbes';
 import type { BackgroundExecutionManager } from '../BackgroundExecutionManager';
 import { probeMediaDuration, type RunFfmpeg } from '../videoExtract';
 import type { FfmpegTools } from '../ffmpegLocate';
-import { renderMediaStill } from './mediaStill';
 import {
   freedContextFor,
   freeGpusForEngine,
@@ -50,7 +49,6 @@ export interface MediaToolDeps {
   idleWaitMs?: number;
   idlePollMs?: number;
   log?: (line: string) => void;
-  renderStill?: typeof renderMediaStill;
   /**
    * Injectable for tests: the sd-server txt2img call the still render rides, so
    * a unit test needs no port. Absent, the still render calls the shipped one
