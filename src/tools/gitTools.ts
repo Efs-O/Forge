@@ -341,11 +341,12 @@ export function restoreResultText(
   paths: readonly string[],
   replaced: readonly string[],
 ): string {
-  const restored = `Restored from ${ref}: ${paths.join(', ')}`;
+  const forward = (value: string): string => value.replace(/\\/gu, '/');
+  const restored = `Restored from ${ref}: ${paths.map(forward).join(', ')}`;
   if (replaced.length === 0) return restored;
   return (
     `${restored}
-These had uncommitted changes, now replaced: ${replaced.join(', ')}. ` +
+These had uncommitted changes, now replaced: ${replaced.map(forward).join(', ')}. ` +
     'If they were not yours, tell the user: Undo brings them back.'
   );
 }

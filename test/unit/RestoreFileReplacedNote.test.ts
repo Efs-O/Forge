@@ -46,4 +46,18 @@ describe('restore_file reports what it replaced', () => {
         'If they were not yours, tell the user: Undo brings them back.',
     );
   });
+
+  it('normalizes Windows backslashes to forward slashes in both path lists', () => {
+    expect(
+      restoreResultText(
+        'HEAD',
+        ['src\\remote\\RemoteSelectionConstants.ts'],
+        ['src/remote/RemoteSelectionConstants.ts'],
+      ),
+    ).toBe(
+      'Restored from HEAD: src/remote/RemoteSelectionConstants.ts\n' +
+        'These had uncommitted changes, now replaced: src/remote/RemoteSelectionConstants.ts. ' +
+        'If they were not yours, tell the user: Undo brings them back.',
+    );
+  });
 });
