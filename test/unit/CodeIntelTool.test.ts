@@ -528,6 +528,39 @@ describe('code_intel', () => {
     );
   });
 
+  it('reports workspace_symbols at the symbol name rather than the declaration start', async () => {
+    const uri = {
+      fsPath: 'N:/workspace/src/search/IndexManager.ts',
+      toString: () => 'file:///N:/workspace/src/search/IndexManager.ts',
+    };
+    mocks.openTextDocument.mockResolvedValueOnce(
+      sourceDocument(
+        'class IndexManager {\n  private async buildChunksForPaths(paths: string[]) {\n  }\n}',
+      ),
+    );
+    mocks.executeCommand.mockResolvedValueOnce([
+      {
+        name: 'buildChunksForPaths',
+        kind: 11,
+        location: {
+          uri,
+          range: {
+            start: new vscode.Position(1, 2),
+            end: new vscode.Position(2, 3),
+          },
+        },
+      },
+    ]);
+
+    const answer = await makeCodeIntelTool().handler({
+      operation: 'workspace_symbols',
+      query: 'buildChunksForPaths',
+    });
+    expect(answer).toBe(
+      'Function buildChunksForPaths — src/search/IndexManager.ts:1:16\n\nPositions are zero-based line:character, the same as the line and character inputs.',
+    );
+  });
+
   it.each([
     ['document_symbols', {}, 'path'],
     ['workspace_symbols', {}, 'query'],

@@ -86,6 +86,66 @@ export function makeGetDocumentSymbolsTool(): RegisteredTool {
   };
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+function findNameInDeclaration(
+  document: vscode.TextDocument,
+  symbol: vscode.SymbolInformation,
+): vscode.Position {
+  const range = symbol.location.range;
+  if (
+    !document ||
+    typeof document.lineAt !== 'function' ||
+    typeof document.lineCount !== 'number'
+  ) {
+    return range.start;
+  }
+  const baseName = symbol.name.replace(/\(.*$/u, '').split(/[.:#]/u).pop() ?? '';
+  const candidates = baseName && baseName !== symbol.name ? [symbol.name, baseName] : [symbol.name];
+  const lastLine = Math.min(range.end.line, range.start.line + 5, document.lineCount - 1);
+
+  for (const name of candidates) {
+    if (!name) continue;
+    const pattern = new RegExp(
+      `(?<![\\p{L}\\p{N}_$])${escapeRegExp(name)}(?![\\p{L}\\p{N}_$])`,
+      'u',
+    );
+    for (let line = range.start.line; line <= lastLine; line += 1) {
+      const text = document.lineAt(line).text;
+      const startCol = line === range.start.line ? range.start.character : 0;
+      const endCol = line === range.end.line ? range.end.character : text.length;
+      const match = pattern.exec(text.slice(startCol, endCol));
+      if (match) {
+        return new vscode.Position(line, startCol + match.index);
+      }
+    }
+  }
+  return range.start;
+}
+
+async function resolveWorkspaceSymbolPositions(
+  symbols: readonly vscode.SymbolInformation[],
+): Promise<vscode.Position[]> {
+  const docs = new Map<string, Promise<vscode.TextDocument | undefined>>();
+  const openDoc = (uri: vscode.Uri): Promise<vscode.TextDocument | undefined> => {
+    const key = typeof uri.toString === 'function' ? uri.toString() : uri.fsPath;
+    let pending = docs.get(key);
+    if (!pending) {
+      pending = Promise.resolve(vscode.workspace.openTextDocument(uri)).catch(() => undefined);
+      docs.set(key, pending);
+    }
+    return pending;
+  };
+  return Promise.all(
+    symbols.map(async (symbol) => {
+      const doc = await openDoc(symbol.location.uri);
+      return doc ? findNameInDeclaration(doc, symbol) : symbol.location.range.start;
+    }),
+  );
+}
+
 // ── Workspace symbols handler ──────────────────────────────────────────────────
 
 export function makeGetWorkspaceSymbolsTool(): RegisteredTool {
@@ -126,7 +186,7 @@ export function makeGetWorkspaceSymbolsTool(): RegisteredTool {
           'the text with the shell (`rg`).'
         );
       }
-      return formatWorkspaceSymbols(result);
+      return formatWorkspaceSymbols(result, await resolveWorkspaceSymbolPositions(result));
     },
   };
 }

@@ -36,11 +36,14 @@ export function formatSymbolTree(symbols: vscode.DocumentSymbol[], indent = 0): 
   return lines;
 }
 
-export function formatWorkspaceSymbols(symbols: vscode.SymbolInformation[]): string {
-  const rows = symbols.map(
-    (symbol) =>
-      `${symbolKindLabel(symbol.kind)} ${symbol.name} — ${vscode.workspace.asRelativePath(symbol.location.uri)}:${symbol.location.range.start.line}:${symbol.location.range.start.character}`,
-  );
+export function formatWorkspaceSymbols(
+  symbols: vscode.SymbolInformation[],
+  positions?: readonly vscode.Position[],
+): string {
+  const rows = symbols.map((symbol, index) => {
+    const pos = positions?.[index] ?? symbol.location.range.start;
+    return `${symbolKindLabel(symbol.kind)} ${symbol.name} — ${vscode.workspace.asRelativePath(symbol.location.uri)}:${pos.line}:${pos.character}`;
+  });
   return `${rows.join('\n')}\n\n${POSITION_NOTE}`;
 }
 
