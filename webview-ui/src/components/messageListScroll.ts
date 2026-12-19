@@ -4,6 +4,7 @@ import type { AppMessage } from '../messageOps';
 import { useTranscriptWindow } from '../useTranscriptWindow';
 import { webviewDiagnostics } from '../WebviewDiagnostics';
 import type { ActivityViewMode } from '../activityRows';
+import { useFollowGlide } from './followGlide';
 
 const WARM_ROW_THRESHOLD = 10;
 
@@ -41,11 +42,21 @@ export function useMessageListScrollState(options: {
 
   const activeRef = useRef(active);
   activeRef.current = active;
+  const streamingRef = useRef(streaming);
+  streamingRef.current = streaming;
   const { scrollToBottom, settleToBottom } = useScrollPositioning({
     containerRef,
     userScrolledUp,
     activeRef,
     cancelSettling,
+  });
+  const glideToBottom = useFollowGlide({
+    containerRef,
+    activeRef,
+    userScrolledUp,
+    cancelSettling,
+    streamingRef,
+    settleToBottom,
   });
   useScrollListeners({
     containerRef,
@@ -54,7 +65,9 @@ export function useMessageListScrollState(options: {
     newerCountRef,
     savedScrollTop,
     cancelSettling,
+    streamingRef,
     settleToBottom,
+    glideToBottom,
     holdWindow,
     followTail,
   });
@@ -62,7 +75,9 @@ export function useMessageListScrollState(options: {
     containerRef,
     activeRef,
     userScrolledUp,
+    streamingRef,
     settleToBottom,
+    glideToBottom,
   });
   useTranscriptFollowing({
     active,
@@ -156,7 +171,9 @@ function useScrollListeners(options: {
   newerCountRef: React.MutableRefObject<number>;
   savedScrollTop: React.MutableRefObject<number>;
   cancelSettling: React.MutableRefObject<(() => void) | undefined>;
+  streamingRef: React.MutableRefObject<boolean>;
   settleToBottom: () => void;
+  glideToBottom: () => void;
   holdWindow: () => void;
   followTail: () => void;
 }): void {
@@ -167,7 +184,9 @@ function useScrollListeners(options: {
     newerCountRef,
     savedScrollTop,
     cancelSettling,
+    streamingRef,
     settleToBottom,
+    glideToBottom,
     holdWindow,
     followTail,
   } = options;
@@ -193,10 +212,12 @@ function useScrollListeners(options: {
     cancelSettling,
     containerRef,
     followTail,
+    glideToBottom,
     holdWindow,
     newerCountRef,
     savedScrollTop,
     settleToBottom,
+    streamingRef,
     userScrolledUp,
   ]);
 }
@@ -256,7 +277,9 @@ function createScrollEventHandlers(
     else if (distFromBottom <= 1 && options.newerCountRef.current === 0) options.followTail();
   };
   const onLoad = () => {
-    if (options.activeRef.current && !options.userScrolledUp.current) options.settleToBottom();
+    if (!options.activeRef.current || options.userScrolledUp.current) return;
+    if (options.streamingRef.current) options.glideToBottom();
+    else options.settleToBottom();
   };
   const onWheel = (event: WheelEvent) => {
     if (
@@ -313,17 +336,27 @@ function useMutationScrollObserver(options: {
   containerRef: React.RefObject<HTMLDivElement | null>;
   activeRef: React.MutableRefObject<boolean>;
   userScrolledUp: React.MutableRefObject<boolean>;
+  streamingRef: React.MutableRefObject<boolean>;
   settleToBottom: () => void;
+  glideToBottom: () => void;
 }): void {
-  const { containerRef, activeRef, userScrolledUp, settleToBottom } = options;
+  const { containerRef, activeRef, userScrolledUp, streamingRef, settleToBottom, glideToBottom } =
+    options;
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof MutationObserver === 'undefined') return;
+    // Following during streaming glides to the new bottom - an instant jump
+    // here snaps the view one line per token. Every other follow (a settled
+    // transcript, a resize of one) stays instant.
+    const followBottom = () => {
+      if (streamingRef.current) glideToBottom();
+      else settleToBottom();
+    };
     const resizeRows =
       typeof ResizeObserver === 'undefined'
         ? undefined
         : new ResizeObserver(() => {
-            if (activeRef.current && !userScrolledUp.current) settleToBottom();
+            if (activeRef.current && !userScrolledUp.current) followBottom();
           });
     const observedRows = new Set<Element>();
     const syncRows = () => {
@@ -349,7 +382,7 @@ function useMutationScrollObserver(options: {
     const observer = new MutationObserver(() => {
       syncRows();
       if (!activeRef.current) return;
-      if (!userScrolledUp.current) settleToBottom();
+      if (!userScrolledUp.current) followBottom();
     });
     syncRows();
     observer.observe(el, { childList: true, subtree: true, characterData: true });
@@ -357,7 +390,7 @@ function useMutationScrollObserver(options: {
       observer.disconnect();
       resizeRows?.disconnect();
     };
-  }, [activeRef, containerRef, settleToBottom, userScrolledUp]);
+  }, [activeRef, containerRef, settleToBottom, userScrolledUp, streamingRef, glideToBottom]);
 }
 
 function useTranscriptFollowing(options: {
@@ -413,7 +446,10 @@ function useTranscriptFollowing(options: {
       return settleToBottom();
     }
     if (!active) return undefined;
-    if (!userScrolledUp.current) scrollToBottom(streaming ? 'auto' : 'smooth');
+    if (userScrolledUp.current) return undefined;
+    // While streaming, the mutation observer glides to the new bottom; a jump
+    // here would snap on every token, and a CSS 'smooth' would restart on each.
+    if (!streaming) scrollToBottom('smooth');
     return undefined;
   }, [
     active,

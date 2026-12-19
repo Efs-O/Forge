@@ -51,6 +51,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('transcript paging', () => {
@@ -77,7 +78,15 @@ describe('transcript paging', () => {
     expect(earlier()).toBeNull();
   });
 
-  it('preserves a prepended viewport, holds it during streaming, and bounds it again at the bottom', () => {
+  it('preserves a prepended viewport, holds it during streaming, and bounds it again at the bottom', async () => {
+    let nextId = 1;
+    const frames = new Map<number, FrameRequestCallback>();
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      const id = nextId++;
+      frames.set(id, callback);
+      return id;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
     const items = messages(250);
     render(items);
     const pane = container.querySelector<HTMLElement>('.messages-pane')!;
@@ -111,11 +120,22 @@ describe('transcript paging', () => {
     expect(rows()).toHaveLength(201);
     expect(top).toBe(readingTop);
     top = height() - 300;
-    act(() => {
+    await act(async () => {
       pane.dispatchEvent(new Event('scroll'));
     });
     expect(rows()).toHaveLength(100);
-    expect(top).toBe(height()); // jsdom doesn't clamp scrollTop; the browser does.
+    // The streaming follow glides to the bottom over frames, landing on the
+    // clamp a browser applies (scrollHeight - clientHeight) rather than the
+    // instant path's raw scrollHeight overshoot.
+    let frameTime = 0;
+    for (let i = 0; i < 80 && frames.size > 0; i++) {
+      frameTime += 17;
+      const callbacks = [...frames.values()];
+      frames.clear();
+      act(() => callbacks.forEach((callback) => callback(frameTime)));
+    }
+    expect(top).toBe(height() - 300);
+    expect(frames.size).toBe(0);
   });
 
   it('caps a held window, reports newer messages, and jumps to the latest tail on request', () => {
