@@ -467,4 +467,56 @@ describe('yandex engine', () => {
     expect(text).toContain('<https://historydraft.com/x?id=7>');
     expect(text).not.toContain('utm_');
   });
+
+  it('describes crawler reachability requirements on image_url', () => {
+    const { tool } = makeTool();
+    const props = tool.definition.function.parameters['properties'] as Record<
+      string,
+      { description?: string }
+    >;
+    const desc = props['image_url']?.description ?? '';
+    expect(desc).toMatch(/crawlers/i);
+    expect(desc).toMatch(/Wikimedia/i);
+    expect(desc).toContain('attachment_index');
+  });
+
+  it('adds the crawler-fetch hint on zero matches only for image_url, not attachments', async () => {
+    const emptyYandex = vi.fn(async () => ({ search_metadata: { status: 'Success' } }));
+    const emptyLens = vi.fn(async () => ({ search_metadata: { status: 'Success' } }));
+    const tool = makeImageSearchTool({
+      getConfig: () => ({ image_search: config() }) as ForgeConfig,
+      secrets: { get: async () => 'serp-key' } as unknown as vscode.SecretStorage,
+      resolveAttachment: (relativePath) => `/store/${relativePath}`,
+      upload: vi.fn(async () => 'https://litter.catbox.moe/abc.jpg'),
+      searchLens: emptyLens,
+      searchYandex: emptyYandex,
+      readFile: vi.fn(async () => JPEG),
+    });
+
+    const urlResult = String(
+      await tool.handler(
+        { image_url: 'https://upload.wikimedia.org/example.jpg' },
+        { beforeMutate: () => undefined },
+      ),
+    );
+    expect(urlResult).toContain('Yandex found no matches for this image.');
+    expect(urlResult).toContain(
+      'The engine may not have been able to fetch that URL (hosts such as Wikimedia block crawlers). Retry with the image saved locally and passed as a file.',
+    );
+
+    const lensUrlResult = String(
+      await tool.handler(
+        { engine: 'google_lens', image_url: 'https://upload.wikimedia.org/example.jpg' },
+        { beforeMutate: () => undefined },
+      ),
+    );
+    expect(lensUrlResult).toContain('Google Lens (all) found no matches for this image.');
+    expect(lensUrlResult).toContain('The engine may not have been able to fetch that URL');
+
+    const attachmentResult = String(
+      await tool.handler({}, { beforeMutate: () => undefined, conversationMessages: messages }),
+    );
+    expect(attachmentResult).toContain('Yandex found no matches for this image.');
+    expect(attachmentResult).not.toContain('may not have been able to fetch that URL');
+  });
 });

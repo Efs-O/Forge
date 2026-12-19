@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
-import { uploadTemporaryImage } from '../../src/tools/imageSearch/litterboxUpload';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  LITTERBOX_UPLOAD_TIMEOUT_MS,
+  uploadTemporaryImage,
+} from '../../src/tools/imageSearch/litterboxUpload';
+import { SERPAPI_TIMEOUT_MS, serpApiGet } from '../../src/tools/imageSearch/serpApi';
 import {
   formatLensResults,
   MAX_RESULT_CHARS,
@@ -198,5 +202,70 @@ describe('SerpApi HTTP client', () => {
         fetchImpl: bad,
       }),
     ).rejects.toThrow(/no file URL/);
+  });
+
+  it('uploadTemporaryImage refuses non-image bytes before calling fetch', async () => {
+    const fetchImpl = vi.fn(async () => new Response('https://litter.catbox.moe/q1w2e3.jpg'));
+    await expect(
+      uploadTemporaryImage({
+        bytes: new TextEncoder().encode('<!doctype html><html>'),
+        filename: 'fake.jpg',
+        mime: 'image/jpeg',
+        fetchImpl,
+      }),
+    ).rejects.toThrow(/Litterbox upload refused.*not a PNG, JPEG/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  describe('request timeouts', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('uploadTemporaryImage times out with a clear Litterbox error', async () => {
+      vi.useFakeTimers();
+      const hangingFetch = vi.fn(
+        (_url: string | URL | Request, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(init.signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+            });
+          }),
+      );
+      const pending = rejectionMessage(
+        uploadTemporaryImage({
+          bytes: JPEG,
+          filename: 'a.jpg',
+          mime: 'image/jpeg',
+          fetchImpl: hangingFetch,
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(LITTERBOX_UPLOAD_TIMEOUT_MS);
+      await expect(pending).resolves.toBe(
+        `Litterbox upload timed out after ${Math.round(LITTERBOX_UPLOAD_TIMEOUT_MS / 1000)} s.`,
+      );
+    });
+
+    it('serpApiGet times out with a clear SerpApi error', async () => {
+      vi.useFakeTimers();
+      const hangingFetch = vi.fn(
+        (_url: string | URL | Request, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(init.signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+            });
+          }),
+      );
+      const pending = rejectionMessage(
+        serpApiGet(
+          { engine: 'yandex_images', url: 'https://a/b.jpg' },
+          { fetchImpl: hangingFetch },
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(SERPAPI_TIMEOUT_MS);
+      await expect(pending).resolves.toBe(
+        `SerpApi request timed out after ${Math.round(SERPAPI_TIMEOUT_MS / 1000)} s.`,
+      );
+    });
   });
 });

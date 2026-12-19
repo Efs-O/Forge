@@ -7,6 +7,7 @@
 import { parseJsonValue } from '../../util/jsonInput';
 
 const SERPAPI_ENDPOINT = 'https://serpapi.com/search.json';
+export const SERPAPI_TIMEOUT_MS = 90_000;
 
 export type SerpApiResponse = Record<string, unknown>;
 
@@ -20,11 +21,29 @@ export async function serpApiGet(
   options: SerpApiRequestOptions = {},
 ): Promise<SerpApiResponse> {
   const query = new URLSearchParams(params);
-  const response = await (options.fetchImpl ?? fetch)(`${SERPAPI_ENDPOINT}?${query}`, {
-    headers: { Accept: 'application/json' },
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
-  const text = await response.text();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SERPAPI_TIMEOUT_MS);
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, controller.signal])
+    : controller.signal;
+  let response: Response;
+  let text: string;
+  try {
+    response = await (options.fetchImpl ?? fetch)(`${SERPAPI_ENDPOINT}?${query}`, {
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    text = await response.text();
+  } catch (err) {
+    if (controller.signal.aborted && !options.signal?.aborted) {
+      throw new Error(
+        `SerpApi request timed out after ${Math.round(SERPAPI_TIMEOUT_MS / 1000)} s.`,
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
   let data: unknown;
   try {
     data = parseJsonValue(text);

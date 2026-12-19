@@ -26,6 +26,9 @@ type ImageSearchEngine = (typeof IMAGE_SEARCH_ENGINES)[number];
 /** Litterbox keeps files 1 h; reuse an upload only well inside that. */
 const UPLOAD_REUSE_MS = 50 * 60 * 1000;
 
+const URL_NO_MATCHES_HINT =
+  'The engine may not have been able to fetch that URL (hosts such as Wikimedia block crawlers). Retry with the image saved locally and passed as a file.';
+
 export interface ImageSearchDeps {
   getConfig: () => ForgeConfig;
   secrets: vscode.SecretStorage | undefined;
@@ -78,7 +81,8 @@ export function makeImageSearchTool(deps: ImageSearchDeps): RegisteredTool {
             },
             image_url: {
               type: 'string',
-              description: 'Public http(s) image URL. Use instead of an attachment.',
+              description:
+                'Public http(s) image URL fetchable by crawlers (hosts like Wikimedia, CDNs, or signed URLs may block them; use attachment_index instead when possible so it uses temporary upload).',
             },
             engine: {
               type: 'string',
@@ -164,10 +168,11 @@ async function runImageSearch(
       { imageUrl, type, apiKey, signal },
       config,
     );
+    const resultText = withUrlNoMatchesHint(text, source.kind);
     const thumbnails = pickThumbnails(candidates, config.thumbnails);
-    if (!thumbnails.length) return text;
+    if (!thumbnails.length) return resultText;
     const footer = await saveAndDeliverThumbnails(deps, thumbnails, context, signal, now());
-    return `${text}\n\n${footer}`;
+    return `${resultText}\n\n${footer}`;
   } catch (err) {
     if (timeout.aborted && !context?.abortSignal?.aborted) {
       throw new Error(
@@ -177,6 +182,12 @@ async function runImageSearch(
     }
     throw err;
   }
+}
+
+function withUrlNoMatchesHint(text: string, kind: ImageSource['kind']): string {
+  return kind === 'url' && text.includes('found no matches for this image.')
+    ? `${text}\n${URL_NO_MATCHES_HINT}`
+    : text;
 }
 
 async function runEngine(
