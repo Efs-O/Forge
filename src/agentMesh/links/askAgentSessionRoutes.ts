@@ -24,6 +24,7 @@ import {
   type AgentLink,
 } from './chatAgentLinks';
 import { structuredAskResult, type AskAgentResult } from './askAgentResult';
+import { describeLinkedSessionLiveness, type LinkedSessionLiveness } from './linkedSessionLiveness';
 import { antigravityIdeLinkOf, runAntigravityIdeAsk } from './antigravityIdeAsk';
 import { forgetSession, recordSession } from './chatAgentSessions';
 import { waitForLive, type AskAgentRunResult } from './liveSessionDelivery';
@@ -157,6 +158,9 @@ async function attemptLinkedTransport(
   liveResult?: AskAgentRunResult | undefined;
   lead: string;
   absent: boolean;
+  /** The liveness line for a session that is not live now: computed once here so
+   *  the refusal and the resume lead report the same answer. */
+  liveness?: LinkedSessionLiveness | undefined;
 }> {
   const { context, options } = run;
   const agent = run.request.agent;
@@ -170,6 +174,10 @@ async function attemptLinkedTransport(
     }
   }
   const absent = !live && options.runtime.hasLocalTranscript?.(agent, linked) === false;
+  // The line the refusal and the resume report for a session that is not live
+  // now: only Claude has a store to check, and for every other agent the answer
+  // is `unknown` and costs nothing.
+  const liveness = live ? undefined : await describeLinkedSessionLiveness(agent, linked);
   let liveResult: AskAgentRunResult | undefined;
   if (live) {
     if (step.panel) {
@@ -208,7 +216,7 @@ async function attemptLinkedTransport(
       lead = `${step.label} panel could not be opened; resumed headlessly. `;
     }
   }
-  return { liveResult, lead, absent };
+  return { liveResult, lead, absent, liveness };
 }
 
 function withSessionIdNotice(
@@ -321,7 +329,7 @@ async function askLinkedSession(
   const linked = touch(context.conversation, agent);
   context.persistConversation();
   context.onSessionLinked?.(linked);
-  const { liveResult, lead, absent } = await attemptLinkedTransport(run, linked, step);
+  const { liveResult, lead, absent, liveness } = await attemptLinkedTransport(run, linked, step);
   if (liveResult && !liveResult.sessionGone)
     return {
       kind: 'answered',
@@ -342,7 +350,9 @@ async function askLinkedSession(
       run,
       linked,
       absent
-        ? `${step.label} session "${linked.title}" is not on this machine; started a new one. `
+        ? `${step.label} session "${linked.title}" is not on this machine; started a new one.${
+            liveness?.state === 'missing' ? ` ${liveness.line}.` : ''
+          } `
         : `${step.label} session "${linked.title}" no longer exists; started a new one. `,
       Boolean(liveResult?.sessionGone),
     );
@@ -353,7 +363,17 @@ async function askLinkedSession(
       linked: undefined,
     };
   }
-  return resumeLinkedSession(run, linked, { label: step.label, title: step.title, lead });
+  // A stale session resumes headlessly, and the notice the chat reads names why:
+  // the last write is stated, so no chat goes looking for it on disk.
+  const staleLead =
+    liveness?.state === 'stale'
+      ? `${step.label} session "${linked.title}" is ${liveness.line}. `
+      : '';
+  return resumeLinkedSession(run, linked, {
+    label: step.label,
+    title: step.title,
+    lead: `${staleLead}${lead}`,
+  });
 }
 
 /** True when a fresh session failed before it ever existed, so the link written

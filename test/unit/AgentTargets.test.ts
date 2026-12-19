@@ -40,7 +40,10 @@ vi.mock('../../src/agentMesh/state/antigravityDiscovery', () => ({
     discoverSessions = mocks.agy;
   },
 }));
-vi.mock('../../src/agentMesh/bus/claudePeer', () => ({ readClaudeSessions: mocks.claude }));
+vi.mock('../../src/agentMesh/bus/claudePeer', () => ({
+  readClaudeSessions: mocks.claude,
+  claudeSessionsDir: () => '.claude/sessions',
+}));
 vi.mock('../../src/agentMesh/bus/claudeSessionStore', () => ({
   listClaudeTranscriptsForCwd: mocks.claudeTranscripts,
   findClaudeTranscriptInStore: mocks.claudeFind,
@@ -794,6 +797,8 @@ describe('list_agent_targets listing', () => {
         session_id: '11111111-1111-4111-8111-111111111111',
         title: 'Linked Claude',
         state: 'resumable',
+        liveness:
+          'No transcript found under ~/.claude/projects — this machine never ran it; ask the owner to re-link; do not search the filesystem',
       },
     });
     expect(parsed.usage).toContain('session_id');

@@ -6,6 +6,7 @@ const storeMocks = vi.hoisted(() => ({
 }));
 vi.mock('../../src/agentMesh/bus/claudePeer', () => ({
   readClaudeSessions: storeMocks.readClaudeSessions,
+  claudeSessionsDir: () => '.claude/sessions',
 }));
 vi.mock('../../src/agentMesh/bus/claudeSessionStore', () => ({
   findClaudeTranscriptInStore: storeMocks.findClaudeTranscriptInStore,

@@ -59,7 +59,10 @@ export interface ClaudeSession {
   startedAt: number | undefined;
 }
 
-function claudeSessionsDir(home: string = os.homedir()): string {
+/** The registry folder for one home. Exported so a caller that checks a path
+ *  from a test home (or any injected home) reads the same folder this module
+ *  reads by default, instead of computing a second copy of the layout. */
+export function claudeSessionsDir(home: string = os.homedir()): string {
   return path.join(home, '.claude', 'sessions');
 }
 

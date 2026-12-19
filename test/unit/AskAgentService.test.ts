@@ -18,6 +18,25 @@ import type { ConversationRuntime } from '../../src/sidebar/conversation/session
 import type { CheckpointSession } from '../../src/checkpoint/CheckpointStack';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 
+// Hermetic Claude stores: every test answers liveness from these fakes, never
+// from this machine's ~/.claude. The defaults (no process, no transcript) are
+// what a session this machine never ran looks like.
+const storeMocks = vi.hoisted(() => ({
+  readClaudeSessions: vi.fn(),
+  findClaudeTranscriptInStore: vi.fn(),
+}));
+vi.mock('../../src/agentMesh/bus/claudePeer', () => ({
+  readClaudeSessions: storeMocks.readClaudeSessions,
+  claudeSessionsDir: () => '.claude/sessions',
+}));
+vi.mock('../../src/agentMesh/bus/claudeSessionStore', () => ({
+  findClaudeTranscriptInStore: storeMocks.findClaudeTranscriptInStore,
+  listClaudeTranscriptsForCwd: vi.fn(async () => []),
+  readClaudeTranscriptMeta: vi.fn(async (_filePath: string, sessionId: string) => ({
+    title: sessionId,
+  })),
+}));
+
 const id = '12d37c90-6da6-4c1c-853c-13487b137fca';
 const otherId = '0b1b2163-0d08-4982-aa6a-2123888404f4';
 const config = { agent_bus: { enabled: true } } as ForgeConfig;
@@ -85,7 +104,11 @@ function setup(
 }
 
 describe('ask_agent session resolution', () => {
-  beforeEach(() => rebuildIndex([]));
+  beforeEach(() => {
+    rebuildIndex([]);
+    storeMocks.readClaudeSessions.mockReset().mockReturnValue([]);
+    storeMocks.findClaudeTranscriptInStore.mockReset().mockResolvedValue(undefined);
+  });
 
   it.each(['claude', 'copilot'] as const)('uses an exact live %s link', async (agent) => {
     const state = setup({ isLive: vi.fn(async () => true) });
@@ -918,8 +941,13 @@ describe('ask_agent session resolution', () => {
     const run = vi.mocked(state.runtime.runHeadless).mock.calls[0]?.[0];
     expect(run).toMatchObject({ agent: 'claude', createSessionId: otherId });
     expect(run).not.toHaveProperty('sessionId');
+    // The refusal also carries the liveness line, so the chat never goes
+    // looking for the foreign id on disk after the ask has already replaced it.
     expect(result.notice).toBe(
-      `Claude session "Forge · Design chat" is not on this machine; started a new one. Session <${otherId}>.\n`,
+      `Claude session "Forge · Design chat" is not on this machine; started a new one. ` +
+        'No transcript found under ~/.claude/projects — this machine never ran it; ' +
+        'ask the owner to re-link; do not search the filesystem. ' +
+        `Session <${otherId}>.\n`,
     );
     expect(renderAskAgentResult(result)).toContain('is not on this machine; started a new one.');
     expect(result).toMatchObject({ status: 'completed', finalText: 'new reply', live: false });
@@ -928,6 +956,42 @@ describe('ask_agent session resolution', () => {
     expect(state.conv.agentLinks?.claude?.sessionId).toBe(otherId);
     expect(findBySession(foreign)).toBeUndefined();
     expect(findBySession(otherId)).toBe(id);
+  });
+
+  // A stale linked session still resumes headlessly, and the notice names why:
+  // the last write is stated, so no chat goes looking for it on disk. The
+  // transcript is two hours old against the one-hour threshold
+  // (LINKED_SESSION_STALE_MS), injected through the store fake — no sleep, and
+  // the age only drifts by the test's own run time, far from any boundary.
+  it('leads the headless resume of a stale linked session with the liveness line', async () => {
+    const state = setup({}, 'never');
+    state.conv.agentLinks = { claude: linked('claude', id) };
+    rebuildIndex([state.conv]);
+    storeMocks.findClaudeTranscriptInStore.mockResolvedValue({
+      sessionId: id,
+      title: 'Forge · Design chat',
+      updatedAtMs: Date.now() - 2 * 60 * 60_000,
+    });
+    const result = await state.handler(
+      { agent: 'claude', message: 'Review' },
+      {
+        conversation: state.conv,
+        checkpoint: state.checkpoint,
+        signal: new AbortController().signal,
+        workspaceRoot: 'C:/repo',
+        persistConversation: state.persistConversation,
+      },
+    );
+    // The ask consulted the store it was pointed at, and the resume it got
+    // leads with the stale line instead of a bare "resumed headlessly".
+    expect(storeMocks.findClaudeTranscriptInStore).toHaveBeenCalledWith(id, expect.any(String));
+    expect(result.notice).toBe(
+      'Claude session "Forge · Design chat" is stale: last written 2 h ago; ' +
+        'no process is registered for it; asking resumes it headlessly; ' +
+        'do not search the filesystem. ' +
+        `Session <${id}>.\n`,
+    );
+    expect(result).toMatchObject({ status: 'completed', finalText: 'reply', live: false });
   });
 
   it('a Claude transcript this machine does have keeps the panel and the resume', async () => {

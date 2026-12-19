@@ -44,10 +44,18 @@ const runtime: AskAgentRuntime = {
           settle: resolve,
           fail: reject,
         };
+        runs.push(run);
+        // The real runHeadless throws on an already-aborted signal before it
+        // spawns, so a cancel that lands while the liveness check reads the
+        // store still ends the run; matching that keeps this fake from hanging
+        // on a run nobody can settle.
+        if (request.signal.aborted) {
+          resolve({ status: 'failed', finalText: '', error: 'The operation was aborted.' });
+          return;
+        }
         request.signal.addEventListener('abort', () =>
           resolve({ status: 'cancelled', finalText: '' }),
         );
-        runs.push(run);
       }),
   ) as unknown as AskAgentRuntime['runHeadless'],
 };
@@ -69,6 +77,7 @@ const discoveryMocks = vi.hoisted(() => ({
 }));
 vi.mock('../../src/agentMesh/bus/claudePeer', () => ({
   readClaudeSessions: discoveryMocks.claude,
+  claudeSessionsDir: () => '.claude/sessions',
 }));
 vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
   resolveCliExecutable: discoveryMocks.cli,
@@ -247,7 +256,11 @@ describe('ask_agent background asks', () => {
     expect(checkpoints.beginTurn).toHaveBeenCalledWith(`agent-ask-${exchange}`, chatId);
     expect(deliver).not.toHaveBeenCalled();
 
-    runs[0]!.settle({ status: 'completed', finalText: 'Looks right.' });
+    // The liveness check reads the store before the resume, so the run is not
+    // pushed by the time `start` returns: wait for it, never for a fixed tick.
+    const signal = pendingAgentAsksFor(chatId)[0]!.controller.signal;
+    await waitForRun(signal);
+    runFor(signal).settle({ status: 'completed', finalText: 'Looks right.' });
     await flush();
     expect(deliver).toHaveBeenCalledTimes(1);
     expect(deliver.mock.calls[0]![1]).toBe(chatId);
@@ -357,7 +370,11 @@ describe('ask_agent background asks', () => {
     await asker.start(chatId, { agent: 'claude', message: 'two' });
     const signals = pendingAgentAsksFor(chatId).map((entry) => entry.controller.signal);
     asker.cancel(chatId);
-    await flush();
+    // A cancel can land while the liveness check reads the store: that run is
+    // then pushed with an already-aborted signal and settles itself, and the
+    // queued second one drains without ever reaching the runtime. Wait for the
+    // drain, never for a fixed tick.
+    await vi.waitFor(() => expect(pendingAgentAsksFor(chatId)).toEqual([]));
     expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
     expect(runs.filter((run) => run.signal === signals[0])).toHaveLength(1);
     expect(deliver).not.toHaveBeenCalled();
@@ -418,10 +435,18 @@ describe('ask_agent background asks', () => {
   it('delivers a failure, and a runtime that throws, as a reply that did not come', async () => {
     const { asker, deliver } = setup();
     await asker.start(chatId, { agent: 'claude', message: 'one' });
-    runs[0]!.settle({ status: 'timed_out', finalText: '', error: 'timed out after 10 min' });
+    const firstSignal = pendingAgentAsksFor(chatId)[0]!.controller.signal;
+    await waitForRun(firstSignal);
+    runFor(firstSignal).settle({
+      status: 'timed_out',
+      finalText: '',
+      error: 'timed out after 10 min',
+    });
     await flush();
     await asker.start(chatId, { agent: 'codex', message: 'two' });
-    runs[1]!.fail(new Error('spawn failed'));
+    const secondSignal = pendingAgentAsksFor(chatId)[0]!.controller.signal;
+    await waitForRun(secondSignal);
+    runFor(secondSignal).fail(new Error('spawn failed'));
     await flush();
     expect(deliver).toHaveBeenCalledTimes(2);
     expect(deliver.mock.calls[0]![0]).toMatch(/^\*\*Claude did not reply\*\*/u);
@@ -457,8 +482,10 @@ describe('ask_agent background asks', () => {
   it('drops the reply of a chat that is no longer open', async () => {
     const { asker, deliver, sidebar } = setup();
     await asker.start(chatId, { agent: 'claude', message: 'one' });
+    const signal = pendingAgentAsksFor(chatId)[0]!.controller.signal;
     sidebar.history = sidebar.conversations.splice(0);
-    runs[0]!.settle({ status: 'completed', finalText: 'late' });
+    await waitForRun(signal);
+    runFor(signal).settle({ status: 'completed', finalText: 'late' });
     await flush();
     expect(deliver).not.toHaveBeenCalled();
     expect(pendingAgentAsksFor(chatId)).toEqual([]);

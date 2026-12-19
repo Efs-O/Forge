@@ -208,6 +208,7 @@ overlaps with an existing owner, extend the owner instead.
 | Explicit session delivery (`session_id` and `existing_session` `target_id`) | `src/agentMesh/links/explicitSessionDelivery.ts` |
 | Linked-agent ask lifecycle and delivery policy | `src/agentMesh/links/askAgentService.ts` |
 | The four routes one linked-agent ask takes: live session, panel, headless resume, fresh session | `src/agentMesh/links/askAgentSessionRoutes.ts` |
+| Linked-session liveness: Claude registry + transcript store answer live/stale/missing before the chat asks (threshold `LINKED_SESSION_STALE_MS`) | `src/agentMesh/links/linkedSessionLiveness.ts` |
 | The ask_agent route that writes into a linked Antigravity IDE chat: which store to point `agy` at, one writer per chat, and never unlinking an IDE link | `src/agentMesh/links/antigravityIdeAsk.ts` |
 | Linked-agent ask request shape and its validation (subject/message limits) | `src/agentMesh/links/askAgentRequest.ts` |
 | Live linked-session transport contract, the panel-came-up wait, and delivery through a live session | `src/agentMesh/links/liveSessionDelivery.ts` |

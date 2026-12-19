@@ -9,6 +9,7 @@ import {
 } from '../agentMesh/links/agentTargets';
 import type { AgentKind, AgentLinks } from '../agentMesh/links/chatAgentLinks';
 import { listSessions } from '../agentMesh/links/chatAgentSessions';
+import { describeLinkedSessionLiveness } from '../agentMesh/links/linkedSessionLiveness';
 import { REMOTE_MEDIA_GROUP } from '../config/remoteMediaSchema';
 import type { ForgeConfig } from '../config/types';
 import { listEligibleDelegationTargets } from '../agentMesh/links/eligibility';
@@ -129,15 +130,21 @@ function describeListAgentTargets(
   };
 }
 
-function buildLinkedSummary(
+interface LinkedSessionSummary {
+  session_id: string;
+  title: string;
+  state: 'live' | 'idle' | 'resumable';
+  /** The one line that says whether the linked session is live now, and what to
+   *  do when it is not: the chat reads this before it asks, so it never goes
+   *  looking for the session on disk. */
+  liveness: string;
+}
+
+async function buildLinkedSummary(
   agentLinks: AgentLinks | undefined,
   listed: readonly AgentTarget[],
-): Partial<
-  Record<AgentKind, { session_id: string; title: string; state: 'live' | 'idle' | 'resumable' }>
-> {
-  const linked: Partial<
-    Record<AgentKind, { session_id: string; title: string; state: 'live' | 'idle' | 'resumable' }>
-  > = {};
+): Promise<Partial<Record<AgentKind, LinkedSessionSummary>>> {
+  const linked: Partial<Record<AgentKind, LinkedSessionSummary>> = {};
   if (!agentLinks) return linked;
   for (const link of Object.values(agentLinks)) {
     if (!link) continue;
@@ -145,10 +152,12 @@ function buildLinkedSummary(
       (t) =>
         t.kind === 'existing_session' && t.agent === link.kind && t.sessionId === link.sessionId,
     );
+    const liveness = await describeLinkedSessionLiveness(link.kind, link);
     linked[link.kind] = {
       session_id: link.sessionId,
       title: link.title,
       state: match?.state ?? 'resumable',
+      liveness: liveness.line,
     };
   }
   return linked;
@@ -228,7 +237,7 @@ async function runListAgentTargets(
   const listed = busOn ? agentTargetCatalog.publish(context.conversation.id, cwd, targets) : [];
   const models = handoffModelLines(config);
   const currentModel = currentModelLine(config);
-  const linked = buildLinkedSummary(context.conversation.agentLinks, listed);
+  const linked = await buildLinkedSummary(context.conversation.agentLinks, listed);
   // B's one-line answer: with nothing but this chat's model, the whole list
   // would be a sentence saying so, so it says only that.
   if (
@@ -279,7 +288,8 @@ export function makeListAgentTargetsTool(
           'The one list of everyone this chat can hand work to: its own model, the other ' +
           'configured models, the installed CLI agents, and paired machines. Start a model with ' +
           'message_chat action:new and model; ask a CLI target with ask_agent using target_id ' +
-          '(new_task) or session_id (existing_session). Never read config.yaml to find a name, and never guess one.',
+          '(new_task) or session_id (existing_session). Never read config.yaml to find a name, and never guess one. ' +
+          'Each linked row carries a liveness line: whether that linked session is live now, and what to do when it is not — do not search the disk for it.',
         parameters: {
           type: 'object',
           properties: {

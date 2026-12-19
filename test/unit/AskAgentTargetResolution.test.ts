@@ -32,7 +32,10 @@ vi.mock('../../src/agentMesh/state/antigravityDiscovery', () => ({
     discoverSessions = async () => [];
   },
 }));
-vi.mock('../../src/agentMesh/bus/claudePeer', () => ({ readClaudeSessions: mocks.claude }));
+vi.mock('../../src/agentMesh/bus/claudePeer', () => ({
+  readClaudeSessions: mocks.claude,
+  claudeSessionsDir: () => '.claude/sessions',
+}));
 vi.mock('../../src/agentMesh/bus/claudeSessionStore', () => ({
   listClaudeTranscriptsForCwd: async () => [],
   findClaudeTranscriptInStore: async () => undefined,

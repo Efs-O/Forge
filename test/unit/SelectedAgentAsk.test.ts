@@ -33,6 +33,7 @@ const discoveryMocks = vi.hoisted(() => ({
 }));
 vi.mock('../../src/agentMesh/bus/claudePeer', () => ({
   readClaudeSessions: discoveryMocks.claude,
+  claudeSessionsDir: () => '.claude/sessions',
 }));
 vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
   resolveCliExecutable: discoveryMocks.cli,
