@@ -55,7 +55,7 @@ function workFolderGitRefusal(args: Record<string, unknown>): string | undefined
   return undefined;
 }
 
-/** Combines branch creation and switching under `git-write`; `from` is accepted only for `create`. */
+/** Combines branch listing (`git-read`), creation, switching, and safe deletion (`git-write`); `from` is accepted only for `create`. */
 export function makeBranchTool(): RegisteredTool {
   return {
     definition: {
@@ -63,18 +63,24 @@ export function makeBranchTool(): RegisteredTool {
       function: {
         name: 'branch',
         description:
-          'Change which git branch the repository is on: `create` makes a new branch and ' +
-          'checks it out, `switch` checks out a branch that already exists.',
+          'Manage local git branches: `list` shows local branches (marking the current one), ' +
+          '`create` makes a new branch and checks it out, `switch` checks out a branch that ' +
+          'already exists, and `delete` removes a merged branch (`git branch -d` only).',
         parameters: {
           type: 'object',
           properties: {
             action: {
               type: 'string',
-              enum: ['create', 'switch'],
+              enum: ['list', 'create', 'switch', 'delete'],
               description:
-                'create makes the named branch (and checks it out); switch checks out a branch that already exists.',
+                'list shows local branches; create makes the named branch (and checks it out); ' +
+                'switch checks out an existing branch; delete removes a merged branch (-d only).',
             },
-            name: { type: 'string', description: 'The branch to create or check out.' },
+            name: {
+              type: 'string',
+              description:
+                'The branch to create, check out, or delete (required for create, switch, and delete).',
+            },
             from: {
               type: 'string',
               description:
@@ -82,11 +88,13 @@ export function makeBranchTool(): RegisteredTool {
             },
             cwd: cwdParameter,
           },
-          required: ['action', 'name'],
+          required: ['action'],
           additionalProperties: false,
         },
       },
     },
+    // Every action, `list` included, needs only `git-write`, as before `list` existed:
+    // a git-read base would block create/switch/delete under read:false/write:true.
     permission: 'git-write',
     refuseBeforeApproval: (args) => {
       const refusal = workFolderGitRefusal(args);
@@ -96,9 +104,25 @@ export function makeBranchTool(): RegisteredTool {
       const refusal = workFolderGitRefusal(args);
       if (refusal) throw new Error(refusal);
       const action = args['action'];
+      if (action !== 'list' && action !== 'create' && action !== 'switch' && action !== 'delete') {
+        throw new Error(
+          `branch: action must be list, create, switch, or delete (got ${JSON.stringify(action)}).`,
+        );
+      }
       const { repo } = await resolveGitRequest('branch', optionalStringArg(args, 'cwd', 'branch'));
-      const name = validateBranchName('branch', stringArg(args, 'name', 'branch'));
       const from = optionalStringArg(args, 'from', 'branch');
+      if (action === 'list') {
+        if (from !== undefined) {
+          throw new Error('branch: from is only valid with action "create".');
+        }
+        const raw = await runGit(repo, ['branch', '--no-color']);
+        const trimmed = raw.trimEnd();
+        return trimmed.length > 0 ? trimmed : 'No local branches.';
+      }
+      if (args['name'] === undefined) {
+        throw new Error(`branch: action '${action}' needs name`);
+      }
+      const name = validateBranchName('branch', stringArg(args, 'name', 'branch'));
       if (action === 'create') {
         if (from !== undefined) validateStartPoint(from);
         // `-b` makes <name> a branch by definition, and the trailing `--` with no
@@ -106,10 +130,10 @@ export function makeBranchTool(): RegisteredTool {
         await runGit(repo, ['checkout', '-b', name, ...(from ? [from] : []), '--']);
         return `Branch created: ${name}`;
       }
+      if (from !== undefined) {
+        throw new Error('branch: from is only valid with action "create".');
+      }
       if (action === 'switch') {
-        if (from !== undefined) {
-          throw new Error('branch: from is only valid with action "create".');
-        }
         // The trailing `--` with nothing after it forces <name> to be read as a
         // revision. Without it, `git checkout <name>` restores a *file* of that
         // name from the index if one exists — silently discarding the user's
@@ -117,9 +141,27 @@ export function makeBranchTool(): RegisteredTool {
         await runGit(repo, ['checkout', name, '--']);
         return `Switched to ${name}`;
       }
-      throw new Error(`branch: action must be create or switch (got ${JSON.stringify(action)}).`);
+      return deleteLocalBranch(repo, name);
     },
   };
+}
+
+async function deleteLocalBranch(repo: GitRepoHandle, name: string): Promise<string> {
+  try {
+    await runGit(repo, ['branch', '-d', name]);
+    return `Deleted branch: ${name}`;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/cannot delete branch .+ (?:checked out|used by worktree) at/iu.test(message)) {
+      throw new Error(
+        `branch: cannot delete branch "${name}" while it is checked out. Use action "switch" to move to another branch first.`,
+      );
+    }
+    if (/not fully merged/iu.test(message)) {
+      throw new Error(`${message.trimEnd()}\nMerge it first, or ask the owner.`);
+    }
+    throw error;
+  }
 }
 
 // ── stage ──────────────────────────────────────────────────────────────────────

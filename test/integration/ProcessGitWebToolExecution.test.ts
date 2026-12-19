@@ -50,6 +50,8 @@ function initializeNpmFixture(root: string): void {
 }
 import { makeGitReadTool } from '../../src/tools/gitReadTool';
 import { makeBranchTool, makeCommitTool, makeStageTool } from '../../src/tools/gitTools';
+import { resolveToolPermissions } from '../../src/tools/PermissionResolver';
+import { createTestToolRegistry } from '../support/testToolRegistry';
 import { makeWebSearchTool } from '../../src/tools/searchTool';
 import { removeTreeWhenFree } from '../support/removeTempTree';
 
@@ -343,6 +345,108 @@ describe('isolated process, Git, and web tool execution', () => {
     );
     await expect(makeGitReadTool().handler({ operation: 'log', max_entries: 0 })).rejects.toThrow(
       /max_entries must be an integer/u,
+    );
+  });
+
+  it('lists local branches without requiring name, and marks the current branch', async () => {
+    vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue(undefined as never);
+    execFileSync('git', ['init', '-b', 'main'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'Forge Test'], { cwd: root });
+    execFileSync('git', ['config', 'user.email', 'forge@test.invalid'], { cwd: root });
+    fs.writeFileSync(path.join(root, 'a.txt'), 'a\n', 'utf8');
+    execFileSync('git', ['add', 'a.txt'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: root });
+    execFileSync('git', ['branch', 'feature'], { cwd: root });
+
+    const listed = await makeBranchTool().handler({ action: 'list' });
+    expect(listed).toContain('* main');
+    expect(listed).toContain('feature');
+
+    const branchTool = makeBranchTool();
+    expect(branchTool.permission).toBe('git-write');
+    expect(branchTool.additionalPermissionsForArgs).toBeUndefined();
+  });
+
+  it('keeps stage, commit and every branch action under git-write only', () => {
+    const registry = createTestToolRegistry();
+    const stageTool = makeStageTool();
+    const commitTool = makeCommitTool();
+    const branchTool = makeBranchTool();
+
+    expect(stageTool.permission).toBe('git-write');
+    expect(stageTool.additionalPermissionsForArgs).toBeUndefined();
+    expect(commitTool.permission).toBe('git-write');
+    expect(commitTool.additionalPermissionsForArgs).toBeUndefined();
+
+    const writeOnly = resolveToolPermissions({
+      permissions: { git: { read: false, write: true } },
+    } as ForgeConfig);
+    expect(registry.isAllowed(stageTool, writeOnly)).toBe(true);
+    expect(() => registry.assertAllowed(stageTool, writeOnly, { paths: ['a.txt'] })).not.toThrow();
+    expect(registry.isAllowed(commitTool, writeOnly)).toBe(true);
+    expect(() => registry.assertAllowed(commitTool, writeOnly, { message: 'msg' })).not.toThrow();
+    // branch needs only git-write, as before the list action existed: read:false must not block it.
+    expect(registry.isAllowed(branchTool, writeOnly)).toBe(true);
+    expect(() => registry.assertAllowed(branchTool, writeOnly, { action: 'list' })).not.toThrow();
+    expect(() =>
+      registry.assertAllowed(branchTool, writeOnly, { action: 'create', name: 'feat' }),
+    ).not.toThrow();
+
+    const readOnly = resolveToolPermissions({
+      permissions: { git: { read: true, write: false } },
+    } as ForgeConfig);
+    expect(registry.isAllowed(stageTool, readOnly)).toBe(false);
+    expect(() => registry.assertAllowed(stageTool, readOnly, { paths: ['a.txt'] })).toThrow(
+      /not available in this conversation/,
+    );
+    expect(registry.isAllowed(commitTool, readOnly)).toBe(false);
+    expect(() => registry.assertAllowed(commitTool, readOnly, { message: 'msg' })).toThrow(
+      /not available in this conversation/,
+    );
+    expect(registry.isAllowed(branchTool, readOnly)).toBe(false);
+    expect(() =>
+      registry.assertAllowed(branchTool, readOnly, { action: 'create', name: 'feat' }),
+    ).toThrow(/not available in this conversation/);
+  });
+
+  it('requires name for create, switch, and delete', async () => {
+    vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue(undefined as never);
+    execFileSync('git', ['init', '-b', 'main'], { cwd: root });
+    const tool = makeBranchTool();
+
+    for (const action of ['create', 'switch', 'delete'] as const) {
+      await expect(tool.handler({ action })).rejects.toThrow(`action '${action}' needs name`);
+    }
+  });
+
+  it('deletes a merged branch with -d, refuses current branch, and refuses unmerged branch', async () => {
+    vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue(undefined as never);
+    execFileSync('git', ['init', '-b', 'main'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'Forge Test'], { cwd: root });
+    execFileSync('git', ['config', 'user.email', 'forge@test.invalid'], { cwd: root });
+    fs.writeFileSync(path.join(root, 'a.txt'), 'a\n', 'utf8');
+    execFileSync('git', ['add', 'a.txt'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: root });
+
+    const tool = makeBranchTool();
+    // Create and merge a branch -> delete succeeds
+    execFileSync('git', ['branch', 'merged-ok'], { cwd: root });
+    await expect(tool.handler({ action: 'delete', name: 'merged-ok' })).resolves.toBe(
+      'Deleted branch: merged-ok',
+    );
+
+    // Current branch -> refused, names switch
+    await expect(tool.handler({ action: 'delete', name: 'main' })).rejects.toThrow(/switch/iu);
+
+    // Unmerged branch -> refused with git's refusal plus merge/owner guidance
+    execFileSync('git', ['checkout', '-b', 'unmerged'], { cwd: root });
+    fs.writeFileSync(path.join(root, 'b.txt'), 'b\n', 'utf8');
+    execFileSync('git', ['add', 'b.txt'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'wip'], { cwd: root });
+    execFileSync('git', ['checkout', 'main'], { cwd: root });
+
+    await expect(tool.handler({ action: 'delete', name: 'unmerged' })).rejects.toThrow(
+      /not fully merged[\s\S]*Merge it first, or ask the owner/iu,
     );
   });
 
