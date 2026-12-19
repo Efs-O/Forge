@@ -31,11 +31,15 @@ vi.mock('../../src/util/WorkspacePaths', () => ({
   resolveRealWorkspacePath: async (file: string) => `N:/workspace/${file}`,
 }));
 
-vi.mock('../../src/tools/symbolSearch', () => ({
-  describePosition: mocks.describePosition,
-  primeSymbolAtPosition: mocks.primeSymbolAtPosition,
-  remainingSymbolFiles: mocks.remainingSymbolFiles,
-}));
+vi.mock('../../src/tools/symbolSearch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/tools/symbolSearch')>();
+  return {
+    isLanguageKeyword: actual.isLanguageKeyword,
+    describePosition: mocks.describePosition,
+    primeSymbolAtPosition: mocks.primeSymbolAtPosition,
+    remainingSymbolFiles: mocks.remainingSymbolFiles,
+  };
+});
 
 vi.mock('../../src/tools/workspaceEditApply', () => ({
   applyAndSaveWorkspaceEdit: mocks.applyAndSaveWorkspaceEdit,
@@ -124,23 +128,195 @@ describe('language-server readiness reporting', () => {
     expect(search).toHaveBeenCalledExactlyOnceWith('sumPricesR1');
   });
 
-  it('adds the exact note when references omit searched files, including an empty provider result', async () => {
+  it('omits the text-search note when references already has results, and caps it when empty', async () => {
     mocks.primeSymbolAtPosition.mockResolvedValue({
       name: 'sumPricesR1',
-      files: ['N:/workspace/scratch/a.ts', 'N:/workspace/scratch/z.ts'],
+      files: [
+        'N:/workspace/scratch/a.ts',
+        'N:/workspace/scratch/b.ts',
+        'N:/workspace/scratch/c.ts',
+        'N:/workspace/scratch/d.ts',
+        'N:/workspace/scratch/e.ts',
+        'N:/workspace/scratch/f.ts',
+        'N:/workspace/scratch/g.ts',
+      ],
     });
     mocks.executeCommand.mockResolvedValue([
       { uri: { fsPath: 'N:/workspace/scratch/a.ts' }, range: { start: { line: 1, character: 2 } } },
     ]);
-    const oneMissing = await makeFindReferencesTool().handler(baseArgs);
-    expect(oneMissing).toBe(
-      'scratch/a.ts:1:2\n\nPositions are zero-based line:character, the same as the line and character inputs.\n\nNote: a text search also finds `sumPricesR1` in 1 file(s) the language server did not report: scratch/z.ts. The language server may still be loading this project; ask again in a few seconds, or check those files with the shell (rg).',
+    await expect(makeFindReferencesTool().handler(baseArgs)).resolves.toBe(
+      'scratch/a.ts:1:2\n\nPositions are zero-based line:character, the same as the line and character inputs.',
     );
 
     mocks.executeCommand.mockResolvedValue(undefined);
     await expect(makeFindReferencesTool().handler(baseArgs)).resolves.toBe(
-      "No references found for `sumPricesR1` at src/math.ts line 0 character 12 (zero-based). That line reads: `export function sumPricesR1(items: number[]): number {`. If `sumPricesR1` is not the symbol you meant (for example a word in a comment or a string), point line and character at the symbol's name.\n\nNote: a text search also finds `sumPricesR1` in 2 file(s) the language server did not report: scratch/a.ts, scratch/z.ts. The language server may still be loading this project; ask again in a few seconds, or check those files with the shell (rg).",
+      'No references found for `sumPricesR1` at src/math.ts line 0 character 12 (zero-based). That line reads: `export function sumPricesR1(items: number[]): number {`. If `sumPricesR1` is not the symbol you meant (for example a word in a comment or a string), point line and character at the symbol\'s name.\n\nNote: a text search also finds `sumPricesR1` in 7 file(s) the language server did not report: scratch/a.ts, scratch/b.ts, scratch/c.ts, scratch/d.ts, scratch/e.ts, and 2 more. To list all matching files or narrow the scope, call `grep_search({ query: "\\\\bsumPricesR1\\\\b", output: "files", include: "**/*" })`.',
     );
+  });
+
+  it('resolves declaration modifier/keyword positions to the symbol name and refuses non-declaration keywords without text search', async () => {
+    const resolvedPos = new (await import('vscode')).Position(5, 16);
+    mocks.describePosition.mockResolvedValueOnce({
+      word: 'async',
+      lineText: '  private async buildChunksForPaths(paths: string[]) {',
+      label: 'src/IndexManager.ts line 5 character 10 (zero-based)',
+      lineCount: 20,
+    });
+    mocks.executeCommand
+      .mockResolvedValueOnce([
+        {
+          name: 'buildChunksForPaths',
+          range: { start: { line: 5, character: 2 }, end: { line: 10, character: 3 } },
+          selectionRange: { start: resolvedPos, end: { line: 5, character: 35 } },
+          children: [],
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          uri: { fsPath: 'N:/workspace/src/caller.ts' },
+          range: { start: { line: 3, character: 4 } },
+        },
+      ]);
+
+    const resolved = await makeFindReferencesTool().handler({
+      path: 'src/IndexManager.ts',
+      line: 5,
+      character: 10,
+    });
+    expect(resolved).toBe(
+      'src/caller.ts:3:4\n\nPositions are zero-based line:character, the same as the line and character inputs.',
+    );
+    expect(mocks.primeSymbolAtPosition).toHaveBeenCalledWith(expect.anything(), resolvedPos);
+
+    mocks.primeSymbolAtPosition.mockClear();
+    mocks.describePosition.mockResolvedValueOnce({
+      word: 'return',
+      lineText: '    return [];',
+      label: 'src/IndexManager.ts line 8 character 4 (zero-based)',
+      lineCount: 20,
+    });
+    mocks.executeCommand.mockResolvedValueOnce([]);
+    const refused = await makeFindReferencesTool().handler({
+      path: 'src/IndexManager.ts',
+      line: 8,
+      character: 4,
+    });
+    expect(refused).toContain("point line and character at the symbol's name");
+    expect(refused).not.toContain('a text search also finds');
+    expect(mocks.primeSymbolAtPosition).not.toHaveBeenCalled();
+  });
+
+  it('picks the outer class symbol rather than a one-line child field when cursor is on class', async () => {
+    const { Position } = await import('vscode');
+    const classPos = new Position(0, 6);
+    const fieldPos = new Position(0, 12);
+    mocks.describePosition.mockResolvedValueOnce({
+      word: 'class',
+      lineText: 'class Box { size = 1; }',
+      label: 'src/Box.ts line 0 character 0 (zero-based)',
+      lineCount: 1,
+    });
+    mocks.executeCommand
+      .mockResolvedValueOnce([
+        {
+          name: 'Box',
+          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 23 } },
+          selectionRange: { start: classPos, end: { line: 0, character: 9 } },
+          children: [
+            {
+              name: 'size',
+              range: { start: { line: 0, character: 12 }, end: { line: 0, character: 21 } },
+              selectionRange: { start: fieldPos, end: { line: 0, character: 16 } },
+              children: [],
+            },
+          ],
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          uri: { fsPath: 'N:/workspace/src/main.ts' },
+          range: { start: { line: 2, character: 10 } },
+        },
+      ]);
+
+    const answer = await makeFindReferencesTool().handler({
+      path: 'src/Box.ts',
+      line: 0,
+      character: 0,
+    });
+    expect(answer).toBe(
+      'src/main.ts:2:10\n\nPositions are zero-based line:character, the same as the line and character inputs.',
+    );
+    expect(mocks.primeSymbolAtPosition).toHaveBeenCalledWith(expect.anything(), classPos);
+  });
+
+  it('resolves a keyword inside one overload to that overload, not the enclosing class', async () => {
+    const { Position } = await import('vscode');
+    const firstOverload = new Position(2, 9);
+    const secondOverload = new Position(3, 9);
+    mocks.describePosition.mockResolvedValueOnce({
+      word: 'public',
+      lineText: '  public load(id: number): Item;',
+      label: 'src/Store.ts line 3 character 2 (zero-based)',
+      lineCount: 6,
+    });
+    const overload = (line: number, selection: InstanceType<typeof Position>) => ({
+      name: 'load',
+      range: { start: { line, character: 2 }, end: { line, character: 31 } },
+      selectionRange: { start: selection, end: { line, character: 13 } },
+      children: [],
+    });
+    mocks.executeCommand
+      .mockResolvedValueOnce([
+        {
+          name: 'Store',
+          range: { start: { line: 1, character: 0 }, end: { line: 5, character: 1 } },
+          selectionRange: { start: new Position(1, 6), end: { line: 1, character: 11 } },
+          children: [overload(2, firstOverload), overload(3, secondOverload)],
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          uri: { fsPath: 'N:/workspace/src/main.ts' },
+          range: { start: { line: 4, character: 8 } },
+        },
+      ]);
+
+    await makeFindReferencesTool().handler({ path: 'src/Store.ts', line: 3, character: 2 });
+    expect(mocks.primeSymbolAtPosition).toHaveBeenCalledWith(expect.anything(), secondOverload);
+  });
+
+  it('does not flood references on a parameter name when the language server returns results', async () => {
+    mocks.describePosition.mockResolvedValueOnce({
+      word: 'paths',
+      lineText: '  private async buildChunksForPaths(paths: string[]) {',
+      label: 'src/IndexManager.ts line 5 character 36 (zero-based)',
+      lineCount: 20,
+    });
+    mocks.primeSymbolAtPosition.mockResolvedValueOnce({
+      name: 'paths',
+      files: Array.from({ length: 543 }, (_, i) => `N:/workspace/src/f${i}.ts`),
+    });
+    mocks.executeCommand.mockResolvedValueOnce([
+      {
+        uri: { fsPath: 'N:/workspace/src/IndexManager.ts' },
+        range: { start: { line: 5, character: 36 } },
+      },
+      {
+        uri: { fsPath: 'N:/workspace/src/IndexManager.ts' },
+        range: { start: { line: 6, character: 12 } },
+      },
+    ]);
+
+    const answer = await makeFindReferencesTool().handler({
+      path: 'src/IndexManager.ts',
+      line: 5,
+      character: 36,
+    });
+    expect(answer).toBe(
+      'src/IndexManager.ts:5:36\nsrc/IndexManager.ts:6:12\n\nPositions are zero-based line:character, the same as the line and character inputs.',
+    );
+    expect(answer).not.toContain('a text search also finds');
   });
 
   it('returns the clean hover answer when the loading marker clears on retry', async () => {

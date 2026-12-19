@@ -13,7 +13,7 @@
 import * as vscode from 'vscode';
 import type { RegisteredTool } from './ToolRegistry';
 import { sleepOrThrow } from '../util/abortableSleep';
-import { describePosition, primeSymbolAtPosition } from './symbolSearch';
+import { describePosition, isLanguageKeyword, primeSymbolAtPosition } from './symbolSearch';
 import { formatLocationResults, noSymbolMessage } from './lspFormat';
 import { openForAnalysis } from './lspTools';
 import { numberArg, stringArg } from './toolArgs';
@@ -45,10 +45,87 @@ function pathKey(value: string): string {
   return value.replace(/\\/gu, '/').toLowerCase();
 }
 
+const MAX_TEXT_NOTE_FILES = 5;
+
 function referencesTextNote(name: string, missing: readonly string[]): string {
-  return missing.length
-    ? `\n\nNote: a text search also finds \`${name}\` in ${missing.length} file(s) the language server did not report: ${missing.join(', ')}. The language server may still be loading this project; ask again in a few seconds, or check those files with the shell (rg).`
-    : '';
+  if (!missing.length) return '';
+  const shown = missing.slice(0, MAX_TEXT_NOTE_FILES).join(', ');
+  const extra =
+    missing.length > MAX_TEXT_NOTE_FILES
+      ? `, and ${missing.length - MAX_TEXT_NOTE_FILES} more`
+      : '';
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const grepCall = `grep_search({ query: "\\\\b${escaped}\\\\b", output: "files", include: "**/*" })`;
+  return `\n\nNote: a text search also finds \`${name}\` in ${missing.length} file(s) the language server did not report: ${shown}${extra}. To list all matching files or narrow the scope, call \`${grepCall}\`.`;
+}
+
+function positionAtOrAfter(a: vscode.Position, b: vscode.Position): boolean {
+  return a.line > b.line || (a.line === b.line && a.character >= b.character);
+}
+
+function rangeContains(range: vscode.Range | undefined, position: vscode.Position): boolean {
+  if (!range) return false;
+  return positionAtOrAfter(position, range.start) && positionAtOrAfter(range.end, position);
+}
+
+function findContainingSymbol(
+  symbols: readonly vscode.DocumentSymbol[],
+  position: vscode.Position,
+): vscode.DocumentSymbol | undefined {
+  for (const symbol of symbols) {
+    if (symbol.children?.length) {
+      const child = findContainingSymbol(symbol.children, position);
+      if (child) return child;
+    }
+    if (rangeContains(symbol.range, position)) return symbol;
+  }
+  return undefined;
+}
+
+function findNearestSymbolOnLine(
+  symbols: readonly vscode.DocumentSymbol[],
+  position: vscode.Position,
+): vscode.DocumentSymbol | undefined {
+  let bestAfter: vscode.DocumentSymbol | undefined;
+  let bestAny: vscode.DocumentSymbol | undefined;
+  const consider = (symbol: vscode.DocumentSymbol): void => {
+    const start = symbol.selectionRange?.start ?? symbol.range?.start;
+    if (start?.line === position.line || symbol.range?.start.line === position.line) {
+      if (!bestAny) bestAny = symbol;
+      if (
+        start &&
+        start.line === position.line &&
+        start.character >= position.character &&
+        (!bestAfter || start.character < (bestAfter.selectionRange?.start.character ?? Infinity))
+      ) {
+        bestAfter = symbol;
+      }
+    }
+    if (symbol.children?.length) {
+      for (const child of symbol.children) consider(child);
+    }
+  };
+  for (const symbol of symbols) consider(symbol);
+  return bestAfter ?? bestAny;
+}
+
+function findSymbolAtPosition(
+  symbols: readonly vscode.DocumentSymbol[],
+  position: vscode.Position,
+): vscode.DocumentSymbol | undefined {
+  return findContainingSymbol(symbols, position) ?? findNearestSymbolOnLine(symbols, position);
+}
+
+async function resolveDeclarationPosition(
+  uri: vscode.Uri,
+  position: vscode.Position,
+): Promise<vscode.Position | undefined> {
+  const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[] | undefined>(
+    'vscode.executeDocumentSymbolProvider',
+    uri,
+  );
+  if (!symbols?.length) return undefined;
+  return findSymbolAtPosition(symbols, position)?.selectionRange.start;
 }
 
 const HOVER_LOADING_NOTE =
@@ -199,17 +276,24 @@ export function makeFindReferencesTool(): RegisteredTool {
       );
       const description = await describePosition(uri, position, displayPath);
       if (!description.word) return noSymbolMessage(description, position);
-      const primed = await primeSymbolAtPosition(uri, position);
+      let targetPosition = position;
+      if (isLanguageKeyword(description.word)) {
+        const resolved = await resolveDeclarationPosition(uri, position);
+        if (!resolved) return noProviderAnswer('references', description);
+        targetPosition = resolved;
+      }
+      const primed = await primeSymbolAtPosition(uri, targetPosition);
       const result = await vscode.commands.executeCommand<vscode.Location[] | undefined>(
         'vscode.executeReferenceProvider',
         uri,
-        position,
+        targetPosition,
       );
-      const answer = result?.length
-        ? formatLocationResults(result.slice(0, 50))
-        : noProviderAnswer('references', description);
+      if (result?.length) {
+        return formatLocationResults(result.slice(0, 50));
+      }
       return (
-        answer + referencesTextNote(primed.name ?? '', missingTextSearchFiles(result, primed.files))
+        noProviderAnswer('references', description) +
+        referencesTextNote(primed.name ?? '', missingTextSearchFiles(result, primed.files))
       );
     },
   };

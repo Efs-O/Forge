@@ -108,7 +108,6 @@ describe('language-server project priming', () => {
     [16, 'sumPricesR1'],
     [20, 'sumPricesR1'],
     [27, 'sumPricesR1'],
-    [3, 'export'],
   ])('selects %s as %s', async (character, expectedName) => {
     mocks.openTextDocument.mockResolvedValue(documentForLine(declaration));
     const search = vi.fn(async () => []);
@@ -120,6 +119,19 @@ describe('language-server project priming', () => {
       ),
     ).resolves.toEqual({ name: expectedName, files: [] });
     expect(search).toHaveBeenCalledExactlyOnceWith(expectedName);
+  });
+
+  it('skips text search for language keywords like export', async () => {
+    mocks.openTextDocument.mockResolvedValue(documentForLine(declaration));
+    const search = vi.fn(async () => []);
+    await expect(
+      primeSymbolAtPosition(
+        { fsPath: 'N:/workspace/use.ts' } as never,
+        { line: 0, character: 3 } as never,
+        search,
+      ),
+    ).resolves.toEqual({ files: [] });
+    expect(search).not.toHaveBeenCalled();
   });
 
   it('skips priming for whitespace at the end of the line', async () => {

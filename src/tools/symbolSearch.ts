@@ -18,6 +18,77 @@ export interface PositionDescription {
   lineCount: number;
 }
 
+const LANGUAGE_KEYWORDS = new Set([
+  'abstract',
+  'async',
+  'await',
+  'break',
+  'case',
+  'catch',
+  'class',
+  'const',
+  'continue',
+  'debugger',
+  'declare',
+  'def',
+  'delete',
+  'do',
+  'else',
+  'enum',
+  'export',
+  'extends',
+  'false',
+  'final',
+  'finally',
+  'fn',
+  'for',
+  'func',
+  'function',
+  'if',
+  'impl',
+  'implements',
+  'import',
+  'in',
+  'instanceof',
+  'interface',
+  'let',
+  'match',
+  'mut',
+  'namespace',
+  'new',
+  'null',
+  'override',
+  'package',
+  'private',
+  'protected',
+  'pub',
+  'public',
+  'readonly',
+  'return',
+  'sealed',
+  'static',
+  'struct',
+  'super',
+  'switch',
+  'this',
+  'throw',
+  'trait',
+  'true',
+  'try',
+  'typeof',
+  'undefined',
+  'var',
+  'virtual',
+  'void',
+  'while',
+  'with',
+  'yield',
+]);
+
+export function isLanguageKeyword(word: string): boolean {
+  return LANGUAGE_KEYWORDS.has(word);
+}
+
 /** Select the identifier TypeScript associates with a cursor position. */
 function wordRangeAtPosition(
   document: vscode.TextDocument,
@@ -119,7 +190,7 @@ export async function primeSymbolAtPosition(
   const wordRange = wordRangeAtPosition(document, position);
   if (!wordRange) return { files: [] };
   const name = document.getText(wordRange);
-  if (!name) return { files: [] };
+  if (!name || isLanguageKeyword(name)) return { files: [] };
   const files = await searchFiles(name);
   await Promise.all(
     files.map(async (file) => {
