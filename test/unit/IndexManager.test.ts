@@ -306,11 +306,15 @@ describe('IndexManager file freshness', () => {
       );
     });
     expect(embedDocuments).not.toHaveBeenCalled();
-    // The background run's last step is publishing the index. Wait for it: the
-    // test otherwise ends while the save worker is still starting, and its
-    // write lands after afterEach removed the folder, recreating .forge.
+    // The background run's last step is publishing the index. Wait for the
+    // rebuilt file (not just existsSync — the v5 seed already exists), so the
+    // save worker cannot land after afterEach removes the folder and recreate .forge.
     await vi.waitFor(
-      () => expect(existsSync(path.join(root, '.forge/embeddings.index.json'))).toBe(true),
+      async () => {
+        const raw = await fs.readFile(path.join(root, '.forge/embeddings.index.json'), 'utf8');
+        const parsed = JSON.parse(raw) as { version?: number };
+        expect(parsed.version).toBeGreaterThan(5);
+      },
       { timeout: 10_000 },
     );
   });
