@@ -5,6 +5,7 @@ import type { ForgeConfig } from '../config/types';
 import { spawnLlamaServer, killLlamaProcess } from './llamaProcess';
 import { waitForHealthy, probeHealthy, probeServedModel } from './HealthCheck';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { getLogger } from '../util/logger';
 
 /** EmbeddingGemma 300M's trained context window. Override via embeddings.n_ctx. */
 const DEFAULT_EMBEDDING_CTX = 2048;
@@ -144,6 +145,9 @@ export class EmbeddingBackend implements vscode.Disposable {
     this.currentSignature = signature;
     this.output ??= vscode.window.createOutputChannel('Forge - embeddings');
     this.output.appendLine(`[Forge] Adopted existing embedding server on port ${port}.`);
+    getLogger().info(
+      `[EmbeddingBackend] Adopted existing embedding server on ${baseUrl} (port ${port}).`,
+    );
     return true;
   }
 
@@ -188,6 +192,7 @@ export class EmbeddingBackend implements vscode.Disposable {
     // Record the launch configuration immediately so a hot reload during
     // startup can still cancel this process when its arguments change.
     this.currentSignature = signature;
+    getLogger().info(`[EmbeddingBackend] Starting embedding server on ${baseUrl} (port ${port}).`);
     this.proc = spawnLlamaServer(binary, args);
     const proc = this.proc;
     this.ownsProcess = true;
@@ -221,12 +226,21 @@ export class EmbeddingBackend implements vscode.Disposable {
     const result = await waitForHealthy({ baseUrl }, proc, this.startAbort.signal);
     if (!result.ok) {
       await this.stop();
-      throw new Error(`Embedding server failed to start: ${result.message}`);
+      if (
+        result.reason !== 'aborted' &&
+        (await this.tryAdoptHealthyServer(baseUrl, port, cfg.model_path, signature))
+      ) {
+        return;
+      }
+      const message = `Embedding server failed to start on ${baseUrl}: ${result.message}`;
+      getLogger().warn(`[EmbeddingBackend] ${message}`);
+      throw new Error(message);
     }
 
     this.ready = true;
     this.currentSignature = signature;
     this.lastExitMessage = null;
+    getLogger().info(`[EmbeddingBackend] Embedding server ready on ${baseUrl}.`);
     this.scheduleIdleStop();
   }
 

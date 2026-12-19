@@ -938,6 +938,7 @@ overlaps with an existing owner, extend the owner instead.
 | Concern                                  | Owner                            |
 | ---------------------------------------- | -------------------------------- |
 | Index build/update + query orchestration | `src/search/IndexManager.ts`     |
+| Single-flight background reindex join    | `src/search/backgroundReindex.ts` |
 | Off-main-thread index load/save          | `src/search/indexStorage.ts`     |
 | Worker scripts for index load/save       | `src/search/indexStorageWorkers.ts` |
 | Workspace file discovery + eligibility   | `src/search/workspaceFiles.ts`   |

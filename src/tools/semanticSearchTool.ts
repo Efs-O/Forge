@@ -50,10 +50,20 @@ export function makeSearchCodebaseTool(indexManager: IndexManager): RegisteredTo
         context?.abortSignal ? { signal: context.abortSignal } : undefined,
       );
       if (outcome.status === 'indexing') {
+        if (outcome.error) {
+          return (
+            `${outcome.reason} Background reindex failed: ${outcome.error} ` +
+            'Run /reindex or "Forge: Reindex Codebase Search Index" after resolving the issue, ' +
+            'or use grep_search or find_files for now.'
+          );
+        }
+        const progressNote = outcome.progress
+          ? ` (${outcome.progress.completedFiles}/${outcome.progress.totalFiles} files)`
+          : '';
         const indexStatus = outcome.startedBackground
           ? 'A background reindex has been started.'
           : outcome.autoIndexEnabled
-            ? 'A background reindex is already running.'
+            ? `A background reindex is already running${progressNote}.`
             : 'Run /reindex or "Forge: Reindex Codebase Search Index" to build the index.';
         return (
           `${outcome.reason} ${indexStatus} ` +

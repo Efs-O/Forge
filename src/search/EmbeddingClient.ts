@@ -13,6 +13,8 @@ import {
 import { z } from 'zod';
 import { readResponseJson } from '../util/jsonInput';
 
+const DEFAULT_EMBEDDING_REQUEST_TIMEOUT_MS = 60_000;
+
 /** OpenAI-compatible `POST /v1/embeddings`, narrowed to the fields read. */
 export const embeddingResponseSchema = z.object({
   data: z
@@ -122,6 +124,8 @@ export class EmbeddingClient {
 
   private async postOne(inputs: string[], signal?: AbortSignal): Promise<number[][]> {
     signal?.throwIfAborted();
+    const timeoutSignal = AbortSignal.timeout(DEFAULT_EMBEDDING_REQUEST_TIMEOUT_MS);
+    const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
     const response = await fetch(`${this.baseUrlProvider()}/v1/embeddings`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -129,7 +133,7 @@ export class EmbeddingClient {
         model: 'embedding',
         input: inputs,
       }),
-      ...(signal ? { signal } : {}),
+      signal: requestSignal,
     });
 
     if (!response.ok) {

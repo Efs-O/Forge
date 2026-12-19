@@ -568,4 +568,62 @@ describe('IndexManager file freshness', () => {
     await expect(index.search('anything')).rejects.toThrow(/disposed/i);
     await expect(index.searchWithStatus('anything')).rejects.toThrow(/disposed/i);
   });
+
+  it('surfaces background reindex failure in search_codebase instead of looping or reporting already running', async () => {
+    const config = { embeddings: { enabled: true, model_path: 'embed.gguf' } } as ForgeConfig;
+    const backend = {
+      start: vi
+        .fn()
+        .mockRejectedValue(
+          new Error('Embedding endpoint http://127.0.0.1:8099 serves "other.gguf"'),
+        ),
+      withActivity: <T>(operation: () => Promise<T>) => operation(),
+      baseUrl: () => 'http://127.0.0.1:8099',
+      applyForgeConfig: vi.fn(),
+      startApproval: () => undefined,
+    } as unknown as EmbeddingBackend;
+    const index = new IndexManager(config, backend);
+    createdManagers.push(index);
+    const tool = makeSearchCodebaseTool(index);
+
+    const first = await tool.handler({ query: 'find auth' });
+    expect(first).toContain('A background reindex has been started.');
+
+    await vi.waitFor(async () => {
+      const next = await tool.handler({ query: 'find auth' });
+      expect(next).toContain('Background reindex failed:');
+      expect(next).toContain('serves "other.gguf"');
+      expect(next).not.toContain('already running');
+      expect(next).not.toContain('has been started');
+    });
+  });
+
+  it('aborts a hung background backend.start after the bounded start timeout and surfaces the reason', async () => {
+    const config = { embeddings: { enabled: true, model_path: 'embed.gguf' } } as ForgeConfig;
+    const backend = {
+      start: vi.fn(
+        (signal?: AbortSignal) =>
+          new Promise<void>((_resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+          }),
+      ),
+      withActivity: <T>(operation: () => Promise<T>) => operation(),
+      baseUrl: () => 'http://127.0.0.1:8099',
+      applyForgeConfig: vi.fn(),
+      startApproval: () => undefined,
+    } as unknown as EmbeddingBackend;
+    const index = new IndexManager(config, backend, { backgroundStartTimeoutMs: 40 });
+    createdManagers.push(index);
+    const tool = makeSearchCodebaseTool(index);
+
+    const first = await tool.handler({ query: 'find auth' });
+    expect(first).toContain('A background reindex has been started.');
+
+    await vi.waitFor(async () => {
+      const next = await tool.handler({ query: 'find auth' });
+      expect(next).toContain('Background reindex failed:');
+      expect(next).toContain('timed out');
+      expect(next).not.toContain('already running');
+    });
+  });
 });

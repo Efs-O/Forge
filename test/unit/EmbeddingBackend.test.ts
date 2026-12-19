@@ -267,4 +267,36 @@ describe('EmbeddingBackend process lifecycle', () => {
     expect(spawnLlamaServer).toHaveBeenCalledTimes(1);
     await backend.stop();
   });
+
+  it('adopts a healthy server on the same port if spawn exits from a startup race', async () => {
+    probeHealthy.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    probeServedModel.mockResolvedValueOnce('/models/embeddinggemma-300m.gguf');
+    waitForHealthy.mockResolvedValueOnce({
+      ok: false,
+      reason: 'process_exit',
+      message: 'llama-server exited with code 1',
+    });
+
+    const backend = new EmbeddingBackend(makeConfig());
+    await backend.start();
+
+    expect(backend.isReady()).toBe(true);
+    expect(spawnLlamaServer).toHaveBeenCalledTimes(1);
+    await backend.stop();
+  });
+
+  it('surfaces the model conflict if a startup race loses to a server running another model', async () => {
+    probeHealthy.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    probeServedModel.mockResolvedValueOnce('/models/other-embed.gguf');
+    waitForHealthy.mockResolvedValueOnce({
+      ok: false,
+      reason: 'process_exit',
+      message: 'llama-server exited with code 1',
+    });
+
+    const backend = new EmbeddingBackend(makeConfig());
+    await expect(backend.start()).rejects.toThrow(/serves "\/models\/other-embed\.gguf"/);
+    expect(backend.isReady()).toBe(false);
+    await backend.stop();
+  });
 });

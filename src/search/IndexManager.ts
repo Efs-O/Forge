@@ -43,16 +43,18 @@ const EMBEDDING_BATCH_SIZE = 24;
 /** Maximum dirty files updated inline during search_codebase; beyond this, a
  *  background reindex runs so one search call never blocks on a whole-repo build. */
 const MAX_INCREMENTAL_DIRTY_FILES = 20;
+const DEFAULT_BACKGROUND_START_TIMEOUT_MS = 130_000;
+const DEFAULT_TOKENIZE_TIMEOUT_MS = 30_000;
 
-interface ReindexProgress {
-  completedFiles: number;
-  totalFiles: number;
-}
+import {
+  joinBackgroundReindex,
+  startBackendWithTimeout,
+  type ActiveBackgroundReindex,
+  type ReindexOptions,
+  type ReindexProgress,
+} from './backgroundReindex';
 
-export interface ReindexOptions {
-  signal?: AbortSignal;
-  onProgress?: (progress: ReindexProgress) => void;
-}
+export type { ReindexOptions };
 
 interface SearchOptions {
   signal?: AbortSignal;
@@ -65,34 +67,36 @@ export type SearchOutcome =
       reason: string;
       startedBackground: boolean;
       autoIndexEnabled: boolean;
+      error?: string;
+      progress?: ReindexProgress;
     };
-
-interface ActiveBackgroundReindex {
-  promise: Promise<SearchResultSummary>;
-  controller: AbortController;
-  progressListeners: Set<(progress: ReindexProgress) => void>;
-  waiters: Set<symbol>;
-}
 
 export class IndexManager {
   private readonly client: EmbeddingClient;
   private readonly tokenCounter: ServerTokenCounter;
+  private readonly backgroundStartTimeoutMs: number;
   private index: SearchIndexFile | null = null;
   private indexLoaded = false;
   private readonly dirtyPaths = new Set<string>();
   private pendingSave = false;
   private disposed = false;
   private activeBackground: ActiveBackgroundReindex | null = null;
+  private lastBackgroundError: string | null = null;
 
   constructor(
     private config: ForgeConfig,
     private readonly backend: EmbeddingBackend,
+    options?: { backgroundStartTimeoutMs?: number },
   ) {
+    this.backgroundStartTimeoutMs =
+      options?.backgroundStartTimeoutMs ?? DEFAULT_BACKGROUND_START_TIMEOUT_MS;
     // One counter, shared by the chunker (fit pass) and the request layer
     // (packing): the same texts are measured by both, so the sha1 cache absorbs
     // the repeat lookups. It measures via the server's own tokenizer, which is
     // what makes the fit pass exact rather than another estimate.
-    this.tokenCounter = new ServerTokenCounter(() => this.backend.baseUrl());
+    this.tokenCounter = new ServerTokenCounter(() => this.backend.baseUrl(), {
+      timeoutMs: DEFAULT_TOKENIZE_TIMEOUT_MS,
+    });
     this.client = new EmbeddingClient(
       () => this.backend.baseUrl(),
       () => this.promptStyle(),
@@ -105,6 +109,7 @@ export class IndexManager {
     this.config = next;
     this.backend.applyForgeConfig(next);
     this.indexLoaded = false;
+    this.lastBackgroundError = null;
   }
 
   startApproval(): { detail: string } | undefined {
@@ -144,21 +149,42 @@ export class IndexManager {
 
   startBackgroundReindex(): boolean {
     if (this.disposed || this.activeBackground) return false;
+    this.lastBackgroundError = null;
+    getLogger().info('search: background reindex started');
     const controller = new AbortController();
     const progressListeners = new Set<(progress: ReindexProgress) => void>();
     const waiters = new Set<symbol>();
+    const entry: ActiveBackgroundReindex = {
+      promise: Promise.resolve({ filesIndexed: 0, chunksIndexed: 0 }),
+      controller,
+      progressListeners,
+      waiters,
+      lastProgress: null,
+    };
     const promise = this.runReindex({
       signal: controller.signal,
+      startTimeoutMs: this.backgroundStartTimeoutMs,
       onProgress: (progress) => {
+        entry.lastProgress = progress;
         for (const listener of progressListeners) listener(progress);
       },
     });
-    const entry: ActiveBackgroundReindex = { promise, controller, progressListeners, waiters };
+    entry.promise = promise;
     this.activeBackground = entry;
     void promise
-      .catch((error) => {
-        getLogger().warn(`search: background reindex failed: ${describeError(error)}`);
-      })
+      .then(
+        (summary) => {
+          this.lastBackgroundError = null;
+          getLogger().info(
+            `search: background reindex finished (${summary.filesIndexed} files, ${summary.chunksIndexed} chunks)`,
+          );
+        },
+        (error) => {
+          const message = describeError(error);
+          this.lastBackgroundError = message;
+          getLogger().warn(`search: background reindex failed: ${message}`);
+        },
+      )
       .finally(() => {
         if (this.activeBackground === entry) this.activeBackground = null;
       });
@@ -183,66 +209,17 @@ export class IndexManager {
     this.ensureNotDisposed();
     options?.signal?.throwIfAborted();
     if (this.activeBackground) {
-      return this.joinBackgroundReindex(this.activeBackground, options);
+      return joinBackgroundReindex(this.activeBackground, options);
     }
+    this.lastBackgroundError = null;
     return this.runReindex(options);
-  }
-
-  private joinBackgroundReindex(
-    entry: ActiveBackgroundReindex,
-    options?: ReindexOptions,
-  ): Promise<SearchResultSummary> {
-    const signal = options?.signal;
-    const onProgress = options?.onProgress;
-    if (onProgress) entry.progressListeners.add(onProgress);
-    const waiter = Symbol('reindex-waiter');
-    entry.waiters.add(waiter);
-
-    return new Promise<SearchResultSummary>((resolve, reject) => {
-      let settled = false;
-      const cleanup = (): void => {
-        entry.waiters.delete(waiter);
-        if (onProgress) entry.progressListeners.delete(onProgress);
-        signal?.removeEventListener('abort', onAbort);
-      };
-      const onAbort = (): void => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        // Stop this caller's wait immediately; abort the shared background run only if no other caller is waiting on it.
-        if (entry.waiters.size === 0) {
-          entry.controller.abort(signal?.reason);
-        }
-        reject(
-          signal?.reason instanceof Error
-            ? signal.reason
-            : new DOMException('Aborted', 'AbortError'),
-        );
-      };
-      signal?.addEventListener('abort', onAbort, { once: true });
-
-      entry.promise.then(
-        (summary) => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          resolve(summary);
-        },
-        (error: unknown) => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          reject(error);
-        },
-      );
-    });
   }
 
   private async runReindex(options?: ReindexOptions): Promise<SearchResultSummary> {
     const signal = options?.signal;
     signal?.throwIfAborted();
     this.ensureEmbeddingsEnabled();
-    await this.backend.start(signal);
+    await startBackendWithTimeout(this.backend, signal, options?.startTimeoutMs);
     return this.backend.withActivity(async () => {
       // Every file is rebuilt, but one saved during the build may have been
       // read before the save: only the marks made before it starts are covered.
@@ -347,8 +324,26 @@ export class IndexManager {
 
   private deferToBackgroundReindex(reason: string): SearchOutcome {
     const autoIndexEnabled = this.config.embeddings?.auto_index_on_search !== false;
+    if (autoIndexEnabled && this.lastBackgroundError) {
+      return {
+        status: 'indexing',
+        reason,
+        startedBackground: false,
+        autoIndexEnabled,
+        error: this.lastBackgroundError,
+      };
+    }
     const startedBackground = autoIndexEnabled ? this.startBackgroundReindex() : false;
-    return { status: 'indexing', reason, startedBackground, autoIndexEnabled };
+    const progress = !startedBackground
+      ? (this.activeBackground?.lastProgress ?? undefined)
+      : undefined;
+    return {
+      status: 'indexing',
+      reason,
+      startedBackground,
+      autoIndexEnabled,
+      ...(progress ? { progress } : {}),
+    };
   }
 
   private async refreshDirtyPaths(signal?: AbortSignal): Promise<void> {
