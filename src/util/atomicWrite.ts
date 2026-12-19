@@ -469,8 +469,9 @@ export async function writeFileAtomic(
     try {
       await writeAndSyncAsync(temporary, content, options.mode);
       if (options.expected !== undefined) assertUnchanged(target, options.expected);
-      // Keep the synchronous rename call: on Windows it reports the transient
-      // EPERM/EBUSY/EACCES codes that Node's async rename can mask.
+      // Measured on Node 24 on Windows (2026-12-19): `fs.promises.rename` reports
+      // the same EPERM as `fs.renameSync`. Keep the sync rename here so no
+      // `await` yields between `assertUnchanged` and the rename.
       fs.renameSync(temporary, target);
       reportContended(target, Date.now() - startedAt, attempt);
       if (attempt > 0 && options.onDelayedSuccess) {
