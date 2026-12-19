@@ -408,7 +408,6 @@ function mirrorInboundBusActivity(
   if (!text) return;
   facade.emitHostActivity?.({
     conversationId,
-    ...(options?.sender ? { suppressProgress: true } : {}),
     text,
   });
 }

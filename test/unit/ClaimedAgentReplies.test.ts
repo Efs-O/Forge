@@ -146,7 +146,6 @@ describe('claimed agent-bus replies', () => {
     );
     expect(emitHostActivity).toHaveBeenCalledWith({
       conversationId: 'chat-1',
-      suppressProgress: true,
       text: 'Claude (Claude review) says: Review the patch.',
     });
   });

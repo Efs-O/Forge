@@ -66,9 +66,6 @@ export function subscribeHostToRemote(
         return;
       }
       void (async () => {
-        if (event.suppressProgress && event.conversationId !== undefined) {
-          controller.suppressAgentOriginProgress(event.conversationId);
-        }
         const before =
           event.conversationId === undefined
             ? undefined

@@ -15,8 +15,6 @@ export interface HostActivityEvent {
    * Turn and failure echoes defer to remote progress; `/mirror off` suppresses answers, not failures.
    */
   kind?: 'turn' | 'failure' | 'prompt';
-  /** This activity opens the agent-originated answer sequence; skip progress edits for that turn. */
-  suppressProgress?: boolean;
   /**
    * The turn's own speed line, carried beside the text rather than inside it.
    *

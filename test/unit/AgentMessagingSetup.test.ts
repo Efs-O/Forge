@@ -308,7 +308,6 @@ describe('agent bus conversation targeting', () => {
     });
     expect(emitHostActivity).toHaveBeenCalledWith({
       conversationId: 'visible',
-      suppressProgress: true,
       text: busMessageActivityText(prompt, sender),
     });
     expect(busMessageActivityText(prompt, sender)).toBe(

@@ -57,7 +57,6 @@ export class RemoteController {
   private readonly hostProgress: HostProgressOpener;
   private readonly pending = new RemotePendingPrompt();
   private readonly agentAsk = new RemoteAgentAsk();
-  private readonly agentOriginTurns = new Set<string>();
   /** Best-effort deletion of processed owner commands from Telegram. */
   private readonly commandCleanup: CommandCleanupScheduler;
   private readonly sendTransientMessage: (chatId: string, text: string) => Promise<void>;
@@ -153,10 +152,7 @@ export class RemoteController {
       channel,
       signal: this.abort.signal,
       progress: this.progress,
-      target: (conversationId) =>
-        this.agentOriginTurns.has(conversationId)
-          ? undefined
-          : this.fanout.mirrorTarget(conversationId),
+      target: (conversationId) => this.fanout.mirrorTarget(conversationId),
       canDeliver: (chatId) => this.auth.canDeliver(this.channel.name, chatId),
       enqueuePrompt: (chatId, text) => this.enqueuePromptOutbox(chatId, text),
       ...(options.onError ? { onError: options.onError } : {}),
@@ -177,10 +173,9 @@ export class RemoteController {
     this.approvals.start(this.progress);
     this.questions.start(this.progress);
     await this.channel.start(this.abort.signal);
-    this.progressSubscription = this.host.onAgentProgress?.((event) => {
-      this.hostProgress.handle(event);
-      if (event.kind === 'end') this.agentOriginTurns.delete(event.conversationId);
-    });
+    this.progressSubscription = this.host.onAgentProgress?.((event) =>
+      this.hostProgress.handle(event),
+    );
     for (const request of this.store.queued(undefined, this.channel.name)) {
       this.kickDrain(request.conversationId);
     }
@@ -236,7 +231,6 @@ export class RemoteController {
   }
   mirrorTurn: RemoteNotificationFanout['mirrorTurn'] = (...args) => this.fanout.mirrorTurn(...args);
   mirrorPrompt(conversationId: string, text: string): Promise<number> {
-    if (this.agentOriginTurns.has(conversationId)) return Promise.resolve(0);
     const chatId = this.fanout.mirrorTarget(conversationId);
     if (!chatId) return Promise.resolve(0);
     if (
@@ -247,9 +241,6 @@ export class RemoteController {
       this.hostProgress.stashPrompt(conversationId, chatId, text);
     }
     return Promise.resolve(1);
-  }
-  suppressAgentOriginProgress(conversationId: string): void {
-    this.agentOriginTurns.add(conversationId);
   }
   async reportTurnFailure(conversationId: string, text: string): Promise<number> {
     return this.fanout.failureNotice(conversationId, text);

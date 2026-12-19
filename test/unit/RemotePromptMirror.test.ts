@@ -11,6 +11,10 @@ import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import type { RemoteControllerOptions } from '../../src/remote/remoteControllerOptions';
 import type { AgentProgressEvent } from '../../src/sidebar/turn/AgentProgress';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
+import type { HostActivityEvent, HostActivityListener } from '../../src/sidebar/HostActivity';
+import { subscribeHostToRemote } from '../../src/remote/remoteHostSubscriptions';
+import { submitBusMessage } from '../../src/vscode/agentBusSubmission';
+import { forgeInboundPrompt } from '../../src/agentMesh/bus/busContent';
 
 const tempDirs: string[] = [];
 
@@ -179,8 +183,6 @@ describe('RemoteController.mirrorPrompt', () => {
       controller.setMirror('chat-1', false);
       await expect(controller.mirrorPrompt('c1', 'unmirrored')).resolves.toBe(0);
       controller.setMirror('chat-1', true);
-      controller.suppressAgentOriginProgress('c2');
-      await expect(controller.mirrorPrompt('c2', 'agent-origin')).resolves.toBe(0);
 
       await expect(
         controller.mirrorPrompt('c1', 'You (VS Code): inspect the change'),
@@ -196,6 +198,231 @@ describe('RemoteController.mirrorPrompt', () => {
         'Here is the answer.',
       ]);
     } finally {
+      await controller.stop();
+    }
+  });
+
+  it('mirrors working notice, intermediate commentary, and final reply for an agent-bus turn on a bound chat', async () => {
+    const state = await store();
+    await state.setBinding({
+      channel: 'fake',
+      chatId: 'chat-1',
+      workspaceId: 'workspace',
+      conversationId: 'c1',
+    });
+    const channel = new FakeRemoteChannel();
+    const secrets = new MemorySecrets();
+    secrets.values.set('forge.remote.fake.ownerId', 'owner');
+    const auth = new RemoteAuth(secrets as unknown as vscode.SecretStorage);
+    let progressListener: ((event: AgentProgressEvent) => void) | undefined;
+    let activityListener: HostActivityListener | undefined;
+    const host = {
+      createConversation: async () => ({
+        id: 'c1',
+        title: 'Remote',
+        activeModel: 'qwen4',
+        archived: false,
+      }),
+      restoreConversation: async () => undefined,
+      send: async (
+        conversationId: string,
+        _prompt: string,
+        _attachments?: unknown,
+        sendOptions?: { onStarted?: () => void },
+      ) => {
+        sendOptions?.onStarted?.();
+        progressEvent(progressListener, { conversationId, kind: 'start' });
+        progressEvent(progressListener, { conversationId, kind: 'phase', text: undefined });
+        progressEvent(progressListener, {
+          conversationId,
+          kind: 'commentary',
+          text: 'Checking the files first.',
+        });
+        await vi.waitFor(
+          () =>
+            expect(
+              channel.edits.some((edit) => edit.text.includes('Checking the files first.')),
+            ).toBe(true),
+          { timeout: 3_000 },
+        );
+        progressEvent(progressListener, { conversationId, kind: 'end', outcome: 'ok' });
+        activityListener?.({
+          conversationId,
+          kind: 'turn',
+          text: 'Final bus answer.',
+        });
+        return { kind: 'completed' as const, finalText: 'Final bus answer.' };
+      },
+      cancel: async () => undefined,
+      addApprovalSink: () => ({ dispose: () => undefined }),
+      addQuestionSink: () => ({ dispose: () => undefined }),
+      answerQuestion: () => false,
+      setClankerMode: () => undefined,
+      status: () => ({
+        activeConversationId: 'c1',
+        conversations: [{ id: 'c1', title: 'Remote', updatedAt: 1 }],
+        requestChains: [],
+        streamingConversationIds: [],
+      }),
+      recentExchanges: () => [],
+      contextBudget: () => undefined,
+      recordConversationNotice: () => false,
+      showConversationNotice: () => undefined,
+      setConversationModel: async () => undefined,
+      onAgentProgress: (next: (event: AgentProgressEvent) => void) => {
+        progressListener = next;
+        return { dispose: () => undefined };
+      },
+      onHostActivity: (next: HostActivityListener) => {
+        activityListener = next;
+        return { dispose: () => undefined };
+      },
+      emitHostActivity: (event: HostActivityEvent) => {
+        activityListener?.(event);
+      },
+    } as unknown as ForgeHostFacade;
+    const controller = new RemoteController(channel, state, auth, host, options());
+    const subscriptions = subscribeHostToRemote(host, controller, {
+      onCompaction: () => undefined,
+      onActivityError: () => undefined,
+      onBeforeConversationNotify: async () => undefined,
+    });
+    await controller.start();
+    try {
+      const sender = {
+        kind: 'claude' as const,
+        sessionId: '00000000-0000-4000-8000-000000000001',
+        title: 'Claude review',
+      };
+      const prompt = forgeInboundPrompt('claude', 'Inspect the mirror path.', sender);
+      const result = await submitBusMessage(host, prompt, {
+        from: 'claude',
+        sender,
+        targetConversationId: 'c1',
+      });
+      expect(result).toEqual({ kind: 'completed', finalText: 'Final bus answer.' });
+      expect(channel.progress).toEqual([{ chatId: 'chat-1', text: 'Forge: working…' }]);
+      await vi.waitFor(() =>
+        expect(channel.sent.some((item) => item.text === 'Final bus answer.')).toBe(true),
+      );
+      expect(channel.sent.filter((item) => item.text === 'Final bus answer.')).toHaveLength(1);
+    } finally {
+      subscriptions.dispose();
+      await controller.stop();
+    }
+  });
+
+  it('keeps live progress and intermediate commentary after changing the bound chat model before the first turn', async () => {
+    const state = await store();
+    await state.setBinding({
+      channel: 'fake',
+      chatId: 'chat-1',
+      workspaceId: 'workspace',
+      conversationId: 'c1',
+    });
+    const channel = new FakeRemoteChannel();
+    const secrets = new MemorySecrets();
+    secrets.values.set('forge.remote.fake.ownerId', 'owner');
+    const auth = new RemoteAuth(secrets as unknown as vscode.SecretStorage);
+    let progressListener: ((event: AgentProgressEvent) => void) | undefined;
+    let activityListener: HostActivityListener | undefined;
+    let activeModel = 'deepseek';
+    const host = {
+      createConversation: async () => ({
+        id: 'c1',
+        title: 'Remote',
+        activeModel,
+        archived: false,
+      }),
+      restoreConversation: async () => undefined,
+      setConversationModel: async (_conversationId: string, modelName: string | null) => {
+        activeModel = modelName ?? 'deepseek';
+      },
+      send: async (
+        conversationId: string,
+        _prompt: string,
+        _attachments?: unknown,
+        sendOptions?: { onStarted?: () => void },
+      ) => {
+        sendOptions?.onStarted?.();
+        progressEvent(progressListener, { conversationId, kind: 'start' });
+        progressEvent(progressListener, { conversationId, kind: 'phase', text: undefined });
+        progressEvent(progressListener, {
+          conversationId,
+          kind: 'commentary',
+          text: `Running on ${activeModel}.`,
+        });
+        await vi.waitFor(
+          () =>
+            expect(
+              channel.edits.some((edit) => edit.text.includes(`Running on ${activeModel}.`)),
+            ).toBe(true),
+          { timeout: 3_000 },
+        );
+        progressEvent(progressListener, { conversationId, kind: 'end', outcome: 'ok' });
+        activityListener?.({
+          conversationId,
+          kind: 'turn',
+          text: 'Model-switched final answer.',
+        });
+        return { kind: 'completed' as const, finalText: 'Model-switched final answer.' };
+      },
+      cancel: async () => undefined,
+      addApprovalSink: () => ({ dispose: () => undefined }),
+      addQuestionSink: () => ({ dispose: () => undefined }),
+      answerQuestion: () => false,
+      setClankerMode: () => undefined,
+      status: () => ({
+        activeConversationId: 'c1',
+        conversations: [{ id: 'c1', title: 'Remote', updatedAt: 1 }],
+        requestChains: [],
+        streamingConversationIds: [],
+      }),
+      recentExchanges: () => [],
+      contextBudget: () => undefined,
+      recordConversationNotice: () => false,
+      showConversationNotice: () => undefined,
+      onAgentProgress: (next: (event: AgentProgressEvent) => void) => {
+        progressListener = next;
+        return { dispose: () => undefined };
+      },
+      onHostActivity: (next: HostActivityListener) => {
+        activityListener = next;
+        return { dispose: () => undefined };
+      },
+      emitHostActivity: (event: HostActivityEvent) => {
+        activityListener?.(event);
+      },
+    } as unknown as ForgeHostFacade;
+    const controller = new RemoteController(channel, state, auth, host, options());
+    const subscriptions = subscribeHostToRemote(host, controller, {
+      onCompaction: () => undefined,
+      onActivityError: () => undefined,
+      onBeforeConversationNotify: async () => undefined,
+    });
+    await controller.start();
+    try {
+      await host.setConversationModel('c1', 'qwen4');
+      const sender = {
+        kind: 'claude' as const,
+        sessionId: '00000000-0000-4000-8000-000000000002',
+        title: 'Claude review',
+      };
+      const prompt = forgeInboundPrompt('claude', 'Check after model switch.', sender);
+      const result = await submitBusMessage(host, prompt, {
+        from: 'claude',
+        sender,
+        targetConversationId: 'c1',
+      });
+      expect(result).toEqual({ kind: 'completed', finalText: 'Model-switched final answer.' });
+      expect(channel.progress).toEqual([{ chatId: 'chat-1', text: 'Forge: working…' }]);
+      await vi.waitFor(() =>
+        expect(channel.sent.some((item) => item.text === 'Model-switched final answer.')).toBe(
+          true,
+        ),
+      );
+    } finally {
+      subscriptions.dispose();
       await controller.stop();
     }
   });

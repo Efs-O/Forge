@@ -86,7 +86,6 @@ export function createAgentBusMidTurnReplies(deps: {
         if (text) {
           facade.emitHostActivity?.({
             conversationId,
-            ...(options?.sender ? { suppressProgress: true } : {}),
             text,
           });
         }
