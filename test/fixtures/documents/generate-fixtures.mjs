@@ -102,11 +102,16 @@ function write(name, bytes) { fs.writeFileSync(new URL(name, output), bytes); }
 // col 387), and the pptx slides used `p:`/`a:` prefixes they never declared;
 // strict readers (office_dump.py, the new DocumentsFixturesXml.test.ts) refused
 // both. The lenient readers kept working, which is why the breakage survived.
+// R2 (2026-12-18): `xmlns:w="x"` was well-formed but not Word's namespace, so
+// office_patch.py (real URI) found no paragraphs in a file office_dump.py read
+// fine. The `w:` documents bind the real WordprocessingML URI; the other fake
+// prefixes stay — only these two parts are read by namespace today.
+const WORD_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const docx = {
-  'word/document.xml': '<w:document xmlns:w="x"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Quarterly Report</w:t></w:r></w:p><w:p><w:r><w:t>Revenue grew.</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Region</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Sales</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>North</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>12</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>',
+  'word/document.xml': `<w:document ${WORD_NS}><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Quarterly Report</w:t></w:r></w:p><w:p><w:r><w:t>Revenue grew.</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Region</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Sales</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>North</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>12</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`,
 };
 const orderedDocx = {
-  'word/document.xml': '<w:document xmlns:w="x"><w:body><w:p><w:r><w:t>Before the table</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>After the table</w:t></w:r></w:p></w:body></w:document>',
+  'word/document.xml': `<w:document ${WORD_NS}><w:body><w:p><w:r><w:t>Before the table</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>After the table</w:t></w:r></w:p></w:body></w:document>`,
 };
 const xlsx = {
   'xl/workbook.xml': '<workbook xmlns:r="x"><sheets><sheet name="Sales" sheetId="1" r:id="rId1"/><sheet name="Costs" sheetId="2" r:id="rId2"/><sheet name="Forecast" sheetId="3" r:id="rId3"/></sheets></workbook>',
