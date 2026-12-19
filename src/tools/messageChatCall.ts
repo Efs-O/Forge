@@ -40,6 +40,7 @@ import {
   type MessageChatWindow,
 } from './messageChatActions';
 import type { IBackendPool } from '../backend/poolTypes';
+import type { AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
 
 /** What the model sent, once `requestShapeSchema` has checked it. */
 export type MessageChatRequest = z.infer<typeof requestShapeSchema>;
@@ -60,6 +61,9 @@ export interface MessageChatUniverse {
   /** The last chat that wrote to this one over the bus: what an omitted `to`
    *  falls back to on the send/steer peer path. */
   latestPeerWriter?: { id: string; title: string } | undefined;
+  /** The external agent session that started or steered the current turn, when
+   *  any: an omitted `to` on `send` cannot reach an agent session via `message_chat`. */
+  turnAgentSender?: AgentSenderMetadata | undefined;
   /** The source turn's abort signal, so a stopped turn cancels a peer probe. */
   signal?: AbortSignal | undefined;
 }
@@ -166,6 +170,21 @@ export function parseMessageChatArguments(
   return { parsed: requestSchema(flags).parse(effectiveArgs), say, flags };
 }
 
+function latestTurnAgentSender(
+  messages:
+    | readonly { role: string; internal?: boolean; agentSender?: AgentSenderMetadata }[]
+    | undefined,
+): AgentSenderMetadata | undefined {
+  if (!messages) return undefined;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    // Forge's own notes (inbox, file-change reminder, elapsed time) are user rows
+    // too; skip them so one landing after the steer does not hide its sender.
+    if (message?.role === 'user' && message.internal !== true) return message.agentSender;
+  }
+  return undefined;
+}
+
 /** Either the refusal this call cannot get past, or the chats it may reach. */
 export type MessageChatUniverseResult = { refusal: string } | { universe: MessageChatUniverse };
 
@@ -221,7 +240,9 @@ export function resolveMessageChatUniverse(
       ),
     };
   }
-  const latestPeerWriter = hostFacade.getConversation?.(selfId)?.latestPeerWriter;
+  const conversation = hostFacade.getConversation?.(selfId);
+  const latestPeerWriter = conversation?.latestPeerWriter;
+  const turnAgentSender = latestTurnAgentSender(conversation?.messages);
   return {
     universe: {
       sidebar,
@@ -232,6 +253,7 @@ export function resolveMessageChatUniverse(
       selfId,
       sender,
       ...(latestPeerWriter ? { latestPeerWriter } : {}),
+      ...(turnAgentSender ? { turnAgentSender } : {}),
       ...(context?.abortSignal ? { signal: context.abortSignal } : {}),
     },
   };

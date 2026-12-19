@@ -40,6 +40,7 @@ import { localSend } from './messageChatLocalSend';
 import { peerNew, peerSend, peerSteer, peerView } from './messageChatPeerActions';
 import type { PeerContext } from './messageChatPeers';
 import { laneCapRefusal } from '../agentMesh/bus/laneCap';
+import { agentDisplayName } from '../agentMesh/links/chatAgentLinks';
 import type { MessageChatCall, MessageChatRequest, MessageChatUniverse } from './messageChatCall';
 
 /** The model a message to (or opening of) a chat would run on: that chat's own
@@ -325,6 +326,17 @@ export async function runMessageChatSendAction(call: MessageChatCall): Promise<s
       'Error: `send` requires `message`. Pass `message` with the text to deliver.',
       call.chats,
       call.selfId,
+    );
+  }
+  if (!call.parsed.to?.trim() && call.turnAgentSender) {
+    const senderName = agentDisplayName(call.turnAgentSender.kind);
+    if (/\bhold\b/iu.test(call.parsed.message)) {
+      return call.say(
+        `This hold came from ${senderName} (an agent session); no reply is needed, go straight to wait-ci-free.mjs.`,
+      );
+    }
+    return call.say(
+      `This turn came from ${senderName} (an agent session); \`message_chat\` reaches Forge chats only, so nothing was sent. Put your reply in your final response, or pass \`to\` to message a Forge chat.`,
     );
   }
   const resolution = resolveChatReference(call.parsed.to, call.chats, call.selfId);

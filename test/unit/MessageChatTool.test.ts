@@ -7,6 +7,7 @@ import type { ForgeConfig } from '../../src/config/types';
 import { unattendedConversations } from '../../src/chat/unattendedConversations';
 import { notifyConversationSettled } from '../../src/chat/workerChatWake';
 import {
+  testConversationRuntime,
   testConversationSummary,
   testHostStatus,
   testMessageChatHostFacade,
@@ -916,5 +917,142 @@ describe('message_chat and the per-model-server running-chat cap', () => {
     const { tool, sidebar } = capped(['sender']);
     await tool.handler({ action: 'new', message: 'Start here.' }, context());
     expect(sidebar.createConversation).toHaveBeenCalledOnce();
+  });
+});
+
+describe('message_chat omitted to when steered or started by an agent session', () => {
+  function makeAgentSteeredTool(
+    messages: ReturnType<typeof testConversationRuntime>['messages'],
+    status = hostStatus({ running: ['sender'] }),
+  ) {
+    const sidebar = makeSidebar(status);
+    const facade = sidebar.getHostFacade();
+    const conv = testConversationRuntime({ id: 'sender', title: 'Sender', messages });
+    const patchedFacade = { ...facade, getConversation: () => conv };
+    const patchedSidebar = { ...sidebar, getHostFacade: () => patchedFacade };
+    const tool = makeMessageChatTool({ getSidebar: () => patchedSidebar });
+    return { tool, sidebar };
+  }
+
+  it('answers a hold reply with no `to` with the agent-session note instead of failing', async () => {
+    const { tool, sidebar } = makeAgentSteeredTool([
+      {
+        role: 'user',
+        content: 'STOP what you are doing NOW.',
+        agentSender: {
+          kind: 'claude',
+          sessionId: '3aad0619-0324-4420-b7e8-83fc0033cfb6',
+          title: 'Claude',
+        },
+      },
+    ]);
+    const result = String(await tool.handler({ message: 'On hold' }, context()));
+    expect(result).toContain(
+      'This hold came from Claude (an agent session); no reply is needed, go straight to wait-ci-free.mjs.',
+    );
+    expect(result).not.toContain('Error:');
+    expect(result).not.toContain('pass `to`');
+    expect(sidebar.deliverChatMessage).not.toHaveBeenCalled();
+  });
+
+  it('skips an internal Forge note that lands after the agent steer', async () => {
+    const { tool, sidebar } = makeAgentSteeredTool([
+      {
+        role: 'user',
+        content: 'Hold for CI.',
+        agentSender: {
+          kind: 'claude',
+          sessionId: '3aad0619-0324-4420-b7e8-83fc0033cfb6',
+          title: 'Claude',
+        },
+      },
+      { role: 'user', content: '[Forge note] 5 minutes elapsed.', internal: true },
+    ]);
+    const result = String(await tool.handler({ message: 'On hold' }, context()));
+    expect(result).toContain(
+      'This hold came from Claude (an agent session); no reply is needed, go straight to wait-ci-free.mjs.',
+    );
+    expect(sidebar.deliverChatMessage).not.toHaveBeenCalled();
+  });
+
+  it('does not route an omitted-to hold reply to another running Forge chat', async () => {
+    const { tool, sidebar } = makeAgentSteeredTool(
+      [
+        {
+          role: 'user',
+          content: 'Hold for CI.',
+          agentSender: {
+            kind: 'codex',
+            sessionId: '3aad0619-0324-4420-b7e8-83fc0033cfb6',
+            title: 'Codex',
+          },
+        },
+      ],
+      hostStatus({ running: ['sender', 'running'] }),
+    );
+    const result = String(await tool.handler({ action: 'send', message: 'On hold' }, context()));
+    expect(result).toBe(
+      'This hold came from Codex (an agent session); no reply is needed, go straight to wait-ci-free.mjs.',
+    );
+    expect(sidebar.deliverChatMessage).not.toHaveBeenCalled();
+  });
+
+  it('explains non-hold omitted-to sends when the turn came from an agent session', async () => {
+    const { tool, sidebar } = makeAgentSteeredTool([
+      {
+        role: 'user',
+        content: 'Do the task.',
+        agentSender: {
+          kind: 'antigravity',
+          sessionId: '3aad0619-0324-4420-b7e8-83fc0033cfb6',
+          title: 'Antigravity',
+        },
+      },
+    ]);
+    const result = String(await tool.handler({ action: 'send', message: 'Finished.' }, context()));
+    expect(result).toContain('This turn came from Antigravity (an agent session)');
+    expect(result).toContain('message_chat` reaches Forge chats only');
+    expect(sidebar.deliverChatMessage).not.toHaveBeenCalled();
+  });
+
+  it('still delivers normally when `to` is explicitly passed', async () => {
+    const { tool, sidebar } = makeAgentSteeredTool([
+      {
+        role: 'user',
+        content: 'Hold for CI.',
+        agentSender: {
+          kind: 'claude',
+          sessionId: '3aad0619-0324-4420-b7e8-83fc0033cfb6',
+          title: 'Claude',
+        },
+      },
+    ]);
+    const result = String(
+      await tool.handler({ action: 'send', to: 'idle', message: 'Ping.' }, context()),
+    );
+    expect(result).toContain('Delivered to #3 "Release notes"');
+    expect(sidebar.deliverChatMessage).toHaveBeenCalledOnce();
+  });
+
+  it('resumes normal omitted-to resolution after a non-agent user message', async () => {
+    const { tool, sidebar } = makeAgentSteeredTool(
+      [
+        {
+          role: 'user',
+          content: 'Hold for CI.',
+          agentSender: {
+            kind: 'claude',
+            sessionId: '3aad0619-0324-4420-b7e8-83fc0033cfb6',
+            title: 'Claude',
+          },
+        },
+        { role: 'assistant', content: 'Waiting.' },
+        { role: 'user', content: 'Now ask the running worker.' },
+      ],
+      hostStatus({ running: ['sender', 'running'] }),
+    );
+    await tool.handler({ action: 'send', message: 'Status?' }, context());
+    expect(sidebar.deliverChatMessage).toHaveBeenCalledOnce();
+    expect(sidebar.deliverChatMessage.mock.calls[0]?.[1]).toBe('running');
   });
 });

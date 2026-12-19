@@ -41,8 +41,10 @@ over a minute. Only before a heavy gate:
    paths `load_skill` printed:
 
    > Per the standing rules: STOP what you are doing NOW. I am about to run CI (or
-   > a check that takes the CI lock). Reply "On hold" with message_chat first, then
-   > make `<ABSOLUTE PATH OF THIS SKILL>/scripts/wait-ci-free.mjs` your next tool
+   > a check that takes the CI lock). If a Forge chat held you, reply "On hold"
+   > with message_chat to the holding chat first (skip the reply if an agent
+   > session — Claude, Codex, or Antigravity — held you), then make
+   > `<ABSOLUTE PATH OF THIS SKILL>/scripts/wait-ci-free.mjs` your next tool
    > call (shell timeout 600000) and stay on hold inside it. When it prints
    > "go ahead", the lock is free: do not wait for my reply. Then re-run any call I
    > interrupted and continue your task.
@@ -69,7 +71,9 @@ over a minute. Only before a heavy gate:
 
 Forge tells you the call you were in was cancelled. Then:
 
-1. `message_chat` the steering chat: `On hold`.
+1. If a Forge chat steered you, `message_chat` the steering chat: `On hold`. If
+   an agent session (Claude, Codex, or Antigravity) steered you, skip the reply —
+   `message_chat` reaches Forge chats only.
 2. Your next tool call, shell timeout **600000** (never more: a larger timeout runs
    it in the background and you would not be holding):
 
