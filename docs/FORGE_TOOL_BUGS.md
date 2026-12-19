@@ -964,3 +964,11 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: a granted push should not raise a card however the command is compounded; the branch-key parser should not take tokens past the refspec
 - Workaround: run `git push origin main` as the whole command (no echo/log chain) so the key matches the grant exactly
 - Status: open (hypothesis: compound-command key pollution; the card's own key was not visible from inside)
+
+## `bash src/agentMesh/bus/forge.sh who` was refused as a "disk format" command
+- Seen: 2026-12-19, Forge 0.17.285, this chat (closing the validator Lows on link liveness)
+- Tool: `shell` — `cd "/n/vs code apps/Forge" && bash src/agentMesh/bus/forge.sh who 2>&1 | head -30`
+- Did: the policy refused with "disk format (deny list) — Use the operating system disk management UI after confirming the target." Nothing in the command is a disk or format target; the stated alternative (disk management UI) does not apply to listing Forge chats.
+- Should: the disk-format deny rule should require a real format target (a `format` verb or a drive/partition token), not match a script path or the word `who`.
+- Workaround: use `message_chat action: "list"` for the chat roster (it covers every window when the bus is on); CLI lanes are invisible to steering either way.
+- Status: open
