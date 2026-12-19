@@ -50,6 +50,12 @@ describe('find_files backed by ripgrep', () => {
     expect(String(out).split('\n')).toHaveLength(2);
   });
 
+  it('counts only paths passing the glob filter toward max_results', async () => {
+    const tool = makeFindFilesTool(stubRipgrep(['skip1.js', 'a.ts', 'skip2.js', 'b.ts', 'c.ts']));
+    const out = await tool.handler({ pattern: '**/*.ts', max_results: 2 }, undefined);
+    expect(String(out).split('\n')).toEqual(['a.ts', 'b.ts']);
+  });
+
   it('keeps search exclusions when the named path is a directory', async () => {
     const tool = makeFindFilesTool(stubRipgrep([], true));
     const out = await tool.handler({ pattern: 'src' }, undefined);

@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { workspace as mockWorkspace } from '../support/vscode';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { makeFindFilesTool } from '../../src/tools/dirTools';
 import { makeSearchCodeTool } from '../../src/tools/searchCodeTool';
 import { resolveRipgrep } from '../../src/tools/RipgrepResolver';
 import { resolveLiveAppRoot } from '../live/liveModelHarness';
@@ -35,13 +36,14 @@ describe.skipIf(realRg === undefined || !gitAvailable)(
       root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-search-real-'));
       execFileSync('git', ['init', '-q'], { cwd: root });
       mockWorkspace.workspaceFolders.splice(0, Infinity, { uri: vscode.Uri.file(root) });
-      fs.writeFileSync(path.join(root, '.gitignore'), 'ignored/\n');
+      fs.writeFileSync(path.join(root, '.gitignore'), 'ignored/\ntracked/ignored.txt\n');
       for (const [file, text] of [
         ['keep.ts', 'needle here'],
         ['node_modules/pkg/a.txt', 'needle'],
         ['dist/bundle.js', 'needle here'],
         ['.git/COMMIT_EDITMSG', 'needle here'],
         ['ignored/a.txt', 'needle'],
+        ['tracked/ignored.txt', 'needle'],
       ] as const) {
         const target = path.join(root, file);
         fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -76,14 +78,21 @@ describe.skipIf(realRg === undefined || !gitAvailable)(
         include_ignored: true,
       });
       expect(found).toContain('=== ignored/a.txt ===');
+      expect(found).toContain('=== tracked/ignored.txt ===');
       expect(found).toContain('> 1: needle');
       expect(found).not.toContain('node_modules');
     });
 
-    it('lets a broad positive glob reach a gitignored path without the flag', async () => {
-      // Ripgrep's positive glob overrides ignore files when it matches the
-      // ignored folder itself; the note says “can” so it remains accurate here.
-      const found = await tool().handler({ query: 'needle', include: '**/*' });
+    it('skips gitignored paths for unscoped **/* unless include_ignored is true', async () => {
+      const missed = await tool().handler({ query: 'needle', include: '**/*' });
+      expect(missed).not.toContain('ignored/a.txt');
+      expect(missed).not.toContain('node_modules');
+
+      const found = await tool().handler({
+        query: 'needle',
+        include: '**/*',
+        include_ignored: true,
+      });
       expect(found).toContain('=== ignored/a.txt ===');
       expect(found).not.toContain('node_modules');
     });
@@ -269,6 +278,51 @@ describe.skipIf(realRg === undefined || !gitAvailable)(
         expect(result).not.toContain('No matches found');
       } finally {
         fs.rmSync(base, { recursive: true, force: true });
+      }
+    });
+
+    it('find_files skips gitignored folders and files for globs unless include_ignored is true', async () => {
+      const findFilesRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-find-real-'));
+      try {
+        execFileSync('git', ['init', '-q'], { cwd: findFilesRoot });
+        mockWorkspace.workspaceFolders.splice(0, Infinity, {
+          uri: vscode.Uri.file(findFilesRoot),
+        });
+        fs.writeFileSync(path.join(findFilesRoot, '.gitignore'), 'build/\ntrk/x.txt\n');
+        for (const file of [
+          'top.txt',
+          'src/keep.txt',
+          'build/out.txt',
+          'trk/x.txt',
+          'trk/keep.txt',
+          'src/other.ts',
+        ]) {
+          const target = path.join(findFilesRoot, file);
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, 'content\n');
+        }
+
+        const findFiles = makeFindFilesTool(() => realRg!);
+
+        const defaultGlob = String(await findFiles.handler({ pattern: '**/*.txt' })).split('\n');
+        expect(defaultGlob).toEqual(['src/keep.txt', 'top.txt', 'trk/keep.txt']);
+
+        const withIgnored = String(
+          await findFiles.handler({ pattern: '**/*.txt', include_ignored: true }),
+        ).split('\n');
+        expect(withIgnored).toEqual([
+          'build/out.txt',
+          'src/keep.txt',
+          'top.txt',
+          'trk/keep.txt',
+          'trk/x.txt',
+        ]);
+
+        // A slash-free glob matches at any depth while still respecting .gitignore.
+        const slashFree = String(await findFiles.handler({ pattern: '*.txt' })).split('\n');
+        expect(slashFree).toEqual(['src/keep.txt', 'top.txt', 'trk/keep.txt']);
+      } finally {
+        await removeTreeWhenFree(findFilesRoot);
       }
     });
   },

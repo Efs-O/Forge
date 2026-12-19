@@ -92,7 +92,7 @@ describe('searchCodeRgArgs', () => {
     expect(argsFor()).not.toContain('--ignore-case');
   });
 
-  it('keeps the complete default glob argv free of --no-ignore-vcs', () => {
+  it('keeps the complete default glob argv free of --no-ignore-vcs and redundant --glob **/*', () => {
     expect(argsFor()).toEqual([
       '--json',
       '--line-number',
@@ -100,8 +100,6 @@ describe('searchCodeRgArgs', () => {
       '--context',
       '2',
       '--hidden',
-      '--glob',
-      '**/*',
       ...SEARCH_EXCLUDES.flatMap((glob) => ['--glob', glob]),
       '--regexp',
       'needle',
@@ -320,6 +318,12 @@ describe('rgScopeArgs', () => {
       'src/**/*.ts',
       ...SEARCH_EXCLUDES.flatMap((glob) => ['--glob', glob]),
     ]);
+  });
+
+  it('omits positive caller glob when includeIgnored is false so gitignore rules stay intact', () => {
+    const args = rgScopeArgs(resolveSearchCodeScope('**/*.txt', root), { includeIgnored: false });
+    expect(args).not.toContain('**/*.txt');
+    expect(args).toEqual(SEARCH_EXCLUDES.flatMap((glob) => ['--glob', glob]));
   });
 
   it('drops the exclusions only for a named FILE, which is the point of naming it', () => {

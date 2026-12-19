@@ -9,6 +9,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describeTrackedState } from './gitTrackedStatus';
+import { globToRegExp } from './secretPaths';
 
 /** The one definition of a glob include, shared by search and path handling. */
 export function isGlobInclude(include: string): boolean {
@@ -238,14 +239,27 @@ function containsRun(haystack: readonly string[], needle: readonly string[]): bo
  * for. A named *directory* keeps the exclusions, because a directory is where
  * the noise lives.
  */
-export function rgScopeArgs(scope: SearchCodeScope): string[] {
+export function rgScopeArgs(
+  scope: SearchCodeScope,
+  options: { includeIgnored?: boolean | undefined } = {},
+): string[] {
   const args: string[] = [];
   if (scope.explicitPath) args.push('--no-ignore-vcs');
-  // `scope.glob` is set exactly when the include was a pattern rather than a
-  // named path. A named path needs no glob: the path IS the search root, and
+  // `scope.glob` is set when the include was a pattern rather than a named
+  // path. A named path needs no glob: the path IS the search root, and
   // `--glob <that path>` is matched against the paths *below* the root, so it
-  // would filter out every one of them.
-  if (scope.glob) args.push('--glob', scope.glob);
+  // would filter out every one of them. An unscoped `**/*` (or `./**/*`) also
+  // needs no `--glob`. Ripgrep's `--glob` always overrides `.gitignore` rules,
+  // so when `includeIgnored` is false we omit positive `--glob` and filter
+  // matched paths afterwards via `compileScopeGlobFilter`.
+  if (
+    options.includeIgnored !== false &&
+    scope.glob &&
+    scope.glob !== '**/*' &&
+    scope.glob !== './**/*'
+  ) {
+    args.push('--glob', scope.glob);
+  }
   if (scope.applyExcludes) {
     // The exclusions that prune the search root itself are dropped rather than
     // applied — `exclusionsCoveringRoot` says which, and `searchCodeTool.ts`
@@ -253,6 +267,41 @@ export function rgScopeArgs(scope: SearchCodeScope): string[] {
     args.push(...exclusionsCoveringRoot(scope.rootDir).keep.flatMap((glob) => ['--glob', glob]));
   }
   return args;
+}
+
+function expandBraces(pattern: string): string[] {
+  const open = pattern.indexOf('{');
+  const close = open >= 0 ? pattern.indexOf('}', open) : -1;
+  if (open < 0 || close < 0) return [pattern];
+  const prefix = pattern.slice(0, open);
+  const suffix = pattern.slice(close + 1);
+  return pattern
+    .slice(open + 1, close)
+    .split(',')
+    .flatMap((part) => expandBraces(`${prefix}${part}${suffix}`));
+}
+
+/**
+ * Compile `scope.glob` into a path predicate used when ripgrep is run without
+ * `--glob` so `.gitignore` rules remain intact. Returns `undefined` when no
+ * post-filter is needed.
+ */
+export function compileScopeGlobFilter(
+  scope: SearchCodeScope,
+): ((filePath: string) => boolean) | undefined {
+  if (!scope.glob || scope.glob === '**/*' || scope.glob === './**/*') return undefined;
+  const negated = scope.glob.startsWith('!');
+  const raw = (negated ? scope.glob.slice(1) : scope.glob).replace(/^\.\//u, '');
+  const regexes = expandBraces(raw).map((pattern) => globToRegExp(pattern));
+  const rootPrefix = scope.rootDir.endsWith('/') ? scope.rootDir : `${scope.rootDir}/`;
+  return (filePath: string): boolean => {
+    let normalized = filePath.replace(/\\/gu, '/').replace(/^\.\//u, '');
+    if (normalized.startsWith(rootPrefix)) {
+      normalized = normalized.slice(rootPrefix.length);
+    }
+    const matched = regexes.some((re) => re.test(normalized));
+    return negated ? !matched : matched;
+  };
 }
 
 /** Build the shared scope for an existing named path (file or directory). */

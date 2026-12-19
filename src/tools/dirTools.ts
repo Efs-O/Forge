@@ -12,6 +12,7 @@ import { defaultWorkspaceRoot } from '../util/WorkspacePaths';
 import type { RegisteredTool } from './ToolRegistry';
 import { resolveRipgrep, type RipgrepResolution } from './RipgrepResolver';
 import {
+  compileScopeGlobFilter,
   gitignoredGlobNote,
   isGlobInclude,
   namedExistingPath,
@@ -88,10 +89,11 @@ async function listWorkspaceFiles(
         rootDir: path.resolve(root).replace(/\\/gu, '/'),
       };
   const { scope, gitignoredRoot } = await scopeGitignoredGlobPrefix(pattern, root, initialScope);
-  const scopeArgs = rgScopeArgs(scope);
+  const scopeArgs = rgScopeArgs(scope, { includeIgnored });
   const ignoreArgs =
     includeIgnored && !scopeArgs.includes('--no-ignore-vcs') ? ['--no-ignore-vcs'] : [];
   const args = ['--files', '--hidden', ...ignoreArgs, ...scopeArgs, scope.target];
+  const globFilter = includeIgnored ? undefined : compileScopeGlobFilter(scope);
 
   return new Promise<{ matches: string[]; gitignoredRoot?: string }>((resolve, reject) => {
     const found: string[] = [];
@@ -122,11 +124,13 @@ async function listWorkspaceFiles(
     const take = (line: string): void => {
       const trimmed = line.trim();
       if (!trimmed) return;
+      const normalized = trimmed.replace(/\\/g, '/').replace(/^\.\//, '');
+      if (globFilter && !globFilter(normalized)) return;
       if (found.length >= maxResults) {
         if (!child.killed) child.kill();
         return;
       }
-      found.push(trimmed.replace(/\\/g, '/').replace(/^\.\//, ''));
+      found.push(normalized);
     };
 
     child.stdout?.on('data', (chunk: Buffer) => {
