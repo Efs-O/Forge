@@ -24,7 +24,6 @@ import { backgroundRegistry } from './tools/backgroundRegistry';
 import { sweepShellOutput } from './tools/shellOutput';
 import { disposeDiagnosticsSource } from './tools/editDiagnosticsSource';
 import type { RemoteRuntime } from './remote/RemoteRuntime';
-import type { IndexManager } from './search/IndexManager';
 import { pruneRequestDumps, requestDumpsDirectory } from './sessions/requestDump';
 import { deactivateExternalModelLifecycle } from './vscode/backendPoolSetup';
 import { setupKeepUndo } from './vscode/keepUndoSetup';
@@ -41,8 +40,6 @@ let activeRemoteRuntime: RemoteRuntime | undefined;
 /** Kept for `deactivate()`, which closes the starter BEFORE `stopOnExit`. */
 // composition-root handle: activate() builds it, deactivate() disposes it.
 let activeTailnetServices: TailnetServicesWiring | undefined;
-// composition-root handle: activate() builds it, deactivate() disposes it.
-let activeIndexManager: IndexManager | undefined;
 
 async function prepareActivationEnvironment(context: vscode.ExtensionContext) {
   initLogger(context);
@@ -192,7 +189,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     getRemoteRuntime: () => activeRemoteRuntime,
   });
   activeTailnetServices = tailnetServices;
-  activeIndexManager = toolSetup.indexManager;
 
   // ── KeepUndo CodeLens + Diff Decorations ─────────────────────────────────
   const { diffDecorations, codeLensProvider } = setupKeepUndo(context, requireSidebarProvider);
@@ -257,8 +253,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 export async function deactivate(): Promise<void> {
   await backgroundExecutionManager.dispose();
-  await activeIndexManager?.dispose();
-  activeIndexManager = undefined;
   // Before `stopOnExit`: an in-flight ensure must not race the exit, and
   // releasing the leases here is what lets the last-window stop see them idle.
   const tailnetServices = activeTailnetServices;

@@ -180,6 +180,7 @@ export class IndexManager {
   }
 
   async reindex(options?: ReindexOptions): Promise<SearchResultSummary> {
+    this.ensureNotDisposed();
     options?.signal?.throwIfAborted();
     if (this.activeBackground) {
       return this.joinBackgroundReindex(this.activeBackground, options);
@@ -295,6 +296,7 @@ export class IndexManager {
     scopeGlob?: string,
     options?: SearchOptions,
   ): Promise<SearchOutcome> {
+    this.ensureNotDisposed();
     const signal = options?.signal;
     signal?.throwIfAborted();
     this.ensureEmbeddingsEnabled();
@@ -510,9 +512,14 @@ export class IndexManager {
   }
 
   private async saveIndex(signal?: AbortSignal): Promise<void> {
+    this.ensureNotDisposed();
     if (!this.index) return;
     await saveIndexOffMainThread(this.indexPath(), this.index, signal);
     this.pendingSave = false;
+  }
+
+  private ensureNotDisposed(): void {
+    if (this.disposed) throw new Error('Forge: IndexManager has been disposed.');
   }
 
   /**
@@ -530,14 +537,12 @@ export class IndexManager {
   }
 
   private ensureEmbeddingsEnabled(): void {
-    if (!this.config.embeddings?.enabled) {
+    if (!this.config.embeddings?.enabled)
       throw new Error(
         'Forge: embeddings are disabled. Enable the embeddings block in config.yaml first.',
       );
-    }
-    if (!this.config.embeddings.model_path) {
+    if (!this.config.embeddings.model_path)
       throw new Error('Forge: embeddings.model_path is required.');
-    }
   }
 
   private includeGlobs(): string[] {
@@ -552,8 +557,7 @@ export class IndexManager {
 
   private excludePattern(): string | undefined {
     const exclude = this.excludeGlobs();
-    if (exclude.length === 0) return undefined;
-    return `{${exclude.join(',')}}`;
+    return exclude.length === 0 ? undefined : `{${exclude.join(',')}}`;
   }
 
   private maxFileSizeKb(): number {

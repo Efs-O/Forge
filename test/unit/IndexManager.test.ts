@@ -503,12 +503,17 @@ describe('IndexManager file freshness', () => {
       files.push('bg-dispose.ts');
 
       expect(index.startBackgroundReindex()).toBe(true);
+      const backgroundRun = index.reindex();
       await vi.waitFor(() => expect(existsSync(path.join(root, 'save-worker-marker'))).toBe(true), {
         timeout: 10_000,
         interval: 5,
       });
 
       await index.dispose();
+      await expect(backgroundRun).rejects.toMatchObject({ name: 'AbortError' });
+      expect(existsSync(path.join(root, '.forge/embeddings.index.json'))).toBe(false);
+      const forgeEntries = await fs.readdir(path.join(root, '.forge'));
+      expect(forgeEntries.filter((name) => name.includes('.tmp-'))).toEqual([]);
       await fs.rm(root, { recursive: true, force: true });
 
       expect(existsSync(root)).toBe(false);
@@ -517,5 +522,15 @@ describe('IndexManager file freshness', () => {
       saveWorkerGate.markerPath = '';
       saveWorkerGate.replyDelayMs = 0;
     }
+  });
+
+  it('refuses reindex and search after dispose', async () => {
+    const index = manager();
+    await index.dispose();
+
+    expect(index.startBackgroundReindex()).toBe(false);
+    await expect(index.reindex()).rejects.toThrow(/disposed/i);
+    await expect(index.search('anything')).rejects.toThrow(/disposed/i);
+    await expect(index.searchWithStatus('anything')).rejects.toThrow(/disposed/i);
   });
 });

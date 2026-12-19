@@ -109,6 +109,13 @@ export function setupToolActivation(options: ToolActivationOptions): ToolActivat
   const embeddingBackend = new EmbeddingBackend(config);
   context.subscriptions.push(embeddingBackend);
   const indexManager = new IndexManager(config, embeddingBackend);
+  // dispose() aborts synchronously before it awaits, so the background worker
+  // is stopped even though VS Code does not await subscription disposables.
+  context.subscriptions.push({
+    dispose: () => {
+      void indexManager.dispose().catch(() => undefined);
+    },
+  });
   const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '';
   const workspaceId = workspaceRoot
     ? workspaceIdFor(workspaceRoot)
