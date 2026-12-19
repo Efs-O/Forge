@@ -33,6 +33,61 @@ export interface DiagnosticsReadyResult<T> {
 }
 
 const DIAGNOSTICS_WAIT_MS = 4_000;
+const CODE_ACTION_RESOLVE_COUNT = 100;
+
+function rangeContainsPosition(range: vscode.Range, position: vscode.Position): boolean {
+  if (position.line < range.start.line || position.line > range.end.line) return false;
+  if (position.line === range.start.line && position.character < range.start.character)
+    return false;
+  if (position.line === range.end.line && position.character > range.end.character) return false;
+  return true;
+}
+
+/**
+ * Build query ranges covering diagnostics on the target line (so VS Code passes
+ * them in `CodeActionContext.diagnostics` and returns quick fixes) plus the
+ * caller's cursor position when no diagnostic range already contains it.
+ */
+function codeActionQueryRanges(uri: vscode.Uri, position: vscode.Position): vscode.Range[] {
+  const ranges: vscode.Range[] = [];
+  const seen = new Set<string>();
+  let positionCovered = false;
+
+  for (const diagnostic of vscode.languages.getDiagnostics(uri)) {
+    const range = diagnostic?.range;
+    if (!range || typeof range.start?.line !== 'number' || typeof range.end?.line !== 'number') {
+      continue;
+    }
+    if (position.line < range.start.line || position.line > range.end.line) continue;
+    if (rangeContainsPosition(range, position)) positionCovered = true;
+    const key = `${range.start.line}:${range.start.character}-${range.end.line}:${range.end.character}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      ranges.push(range);
+    }
+  }
+
+  if (!positionCovered) {
+    ranges.push(new vscode.Range(position, position));
+  }
+  return ranges;
+}
+
+function deduplicateCodeActions(actions: vscode.CodeAction[]): vscode.CodeAction[] {
+  const byKey = new Map<string, number>();
+  const result: vscode.CodeAction[] = [];
+  for (const action of actions) {
+    const key = `${action.title}\0${action.kind?.value ?? ''}`;
+    const existingIndex = byKey.get(key);
+    if (existingIndex === undefined) {
+      byKey.set(key, result.length);
+      result.push(action);
+    } else if (result[existingIndex].edit === undefined && action.edit !== undefined) {
+      result[existingIndex] = action;
+    }
+  }
+  return result;
+}
 
 function isBookkeepingOnlyCommand(command: vscode.Command | undefined): boolean {
   if (!command) return true;
@@ -202,14 +257,22 @@ async function codeActions(
   const uri = resolveWorkspaceUri(path);
   const ready = await withDiagnosticsReady(uri, async (document) => {
     const position = new vscode.Position(line, character);
-    let actions: vscode.CodeAction[];
+    const queryRanges = codeActionQueryRanges(document.uri, position);
+    let collected: vscode.CodeAction[];
     try {
-      actions =
-        (await vscode.commands.executeCommand<vscode.CodeAction[] | undefined>(
-          'vscode.executeCodeActionProvider',
-          document.uri,
-          new vscode.Range(position, position),
-        )) ?? [];
+      const batches = await Promise.all(
+        queryRanges.map(
+          async (range) =>
+            (await vscode.commands.executeCommand<vscode.CodeAction[] | undefined>(
+              'vscode.executeCodeActionProvider',
+              document.uri,
+              range,
+              undefined,
+              CODE_ACTION_RESOLVE_COUNT,
+            )) ?? [],
+        ),
+      );
+      collected = batches.flat();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       throw new Error(
@@ -217,6 +280,7 @@ async function codeActions(
           'Check the position is on code (read_file the line), or use code_intel diagnostics to see what the language server reports for this file.',
       );
     }
+    const actions = deduplicateCodeActions(collected);
     await afterQuery?.(actions, document.uri);
     return actions;
   });

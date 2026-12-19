@@ -167,7 +167,54 @@ describe('language-service tools pass the opened document URI', () => {
       'vscode.executeCodeActionProvider',
       mocks.canonicalUri,
       new vscode.Range(new vscode.Position(0, 16), new vscode.Position(0, 16)),
+      undefined,
+      100,
     );
+  });
+
+  it('queries overlapping diagnostic ranges with a resolve count so quick fixes list as applies:true', async () => {
+    mocks.openTextDocument.mockResolvedValue({ uri: mocks.canonicalUri });
+    const diagnosticRange = new vscode.Range(
+      new vscode.Position(0, 10),
+      new vscode.Position(0, 15),
+    );
+    mocks.getDiagnostics.mockReturnValue([{ range: diagnosticRange, message: 'TS 2561' }]);
+    mocks.executeCommand.mockImplementation(
+      async (
+        _command: string,
+        _uri: unknown,
+        range: vscode.Range,
+        _kind?: unknown,
+        resolveCount?: number,
+      ) => {
+        const overlapsDiagnostic =
+          range.start.line === 0 && range.start.character <= 15 && range.end.character >= 10;
+        const refactor = { title: 'Move to file', kind: { value: 'refactor.move.file' } };
+        if (!overlapsDiagnostic) return [refactor];
+        return [
+          {
+            title: "Change spelling to 'alpha'",
+            kind: { value: 'quickfix' },
+            edit: resolveCount && resolveCount > 0 ? { changes: {} } : undefined,
+          },
+          refactor,
+        ];
+      },
+    );
+
+    const out = await makeCodeIntelTool().handler({
+      operation: 'code_actions',
+      path: 'src/file.ts',
+      line: 0,
+      character: 49,
+    });
+
+    expect(JSON.parse(out as string)).toEqual({
+      actions: [
+        { title: "Change spelling to 'alpha'", kind: 'quickfix', applies: true },
+        { title: 'Move to file', kind: 'refactor.move.file', applies: false },
+      ],
+    });
   });
 
   it('reports the complete actionable code action error', async () => {
