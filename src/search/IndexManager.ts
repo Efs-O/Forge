@@ -388,9 +388,13 @@ export class IndexManager {
             batch.map((seed) => seed.text),
             signal,
           );
+          const dims = embeddings[0]?.length ?? 0;
+          const packed = new Float32Array(batch.length * dims);
           batch.forEach((seed, index) => {
-            const embedding = embeddings[index];
-            if (!embedding) return;
+            const raw = embeddings[index];
+            if (!raw) return;
+            const target = packed.subarray(index * dims, (index + 1) * dims);
+            target.set(raw);
             chunks.push({
               id: seed.id,
               path: seed.path,
@@ -399,7 +403,7 @@ export class IndexManager {
               endLine: seed.endLine,
               hash: seed.hash,
               text: seed.text,
-              embedding,
+              embedding: target,
               ...(seed.symbolName ? { symbolName: seed.symbolName } : {}),
             });
           });

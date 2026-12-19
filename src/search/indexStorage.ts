@@ -1,14 +1,18 @@
-import { Worker } from 'node:worker_threads';
+import * as crypto from 'node:crypto';
+import * as fs from 'node:fs/promises';
+import { Worker, type TransferListItem } from 'node:worker_threads';
 import { z } from 'zod';
 import {
-  searchChunkSchema,
-  searchIndexFileSchema,
+  searchChunkMetaSchema,
+  searchIndexHeaderSchema,
   type SearchChunk,
+  type SearchChunkMeta,
   type SearchIndexFile,
 } from './types';
 import type { EmbeddingPromptStyle } from './embeddingPrompts';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
+import { LOAD_WORKER_SCRIPT, SAVE_WORKER_SCRIPT } from './indexStorageWorkers';
 
 export interface IndexCompatibility {
   version: number;
@@ -20,92 +24,45 @@ export interface IndexCompatibility {
   promptStyle: EmbeddingPromptStyle;
 }
 
+export interface LoadIndexOptions {
+  /** Test-only: override the byte threshold for switching to the streaming scanner. */
+  streamThresholdBytes?: number;
+  /** Test-only: override the streaming scanner's read buffer size in bytes. */
+  readBufferBytes?: number;
+  /** Test-only: observe the raw worker reply status. */
+  onWorkerStatus?: (status: string, message?: string) => void;
+}
 const VALIDATE_BATCH_SIZE = 1000;
-const searchIndexHeaderSchema = searchIndexFileSchema.omit({ chunks: true });
+const PACK_BATCH_SIZE = 5000;
 
 type WorkerLoadReply =
   | { ok: true; status: 'missing' | 'incompatible' }
-  | { ok: true; status: 'read_error' | 'parse_error'; message: string }
-  | { ok: true; status: 'loaded'; value: unknown }
+  | { ok: true; status: 'read_error' | 'parse_error' | 'invalid'; message: string }
+  | {
+      ok: true;
+      status: 'loaded';
+      header: unknown;
+      chunksMeta: unknown[];
+      vectorBuffer: ArrayBuffer;
+      dims: number;
+    }
   | { ok: false; message: string };
 
 type WorkerSaveReply = { ok: true } | { ok: false; message: string };
-
-const LOAD_WORKER_SCRIPT = `
-const { parentPort, workerData } = require('node:worker_threads');
-const fs = require('node:fs/promises');
-
-(async () => {
-  const { indexPath, expected } = workerData;
-  let raw;
-  try {
-    raw = await fs.readFile(indexPath, 'utf8');
-  } catch (err) {
-    if (err && err.code === 'ENOENT') {
-      parentPort.postMessage({ ok: true, status: 'missing' });
-      return;
-    }
-    parentPort.postMessage({ ok: true, status: 'read_error', message: err && err.message ? err.message : String(err) });
-    return;
-  }
-
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (err) {
-    parentPort.postMessage({ ok: true, status: 'parse_error', message: err && err.message ? err.message : String(err) });
-    return;
-  }
-
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    parentPort.postMessage({ ok: true, status: 'incompatible' });
-    return;
-  }
-
-  const compatible =
-    parsed.version === expected.version &&
-    parsed.workspaceRoot === expected.workspaceRoot &&
-    parsed.modelPath === expected.modelPath &&
-    JSON.stringify(parsed.includeGlobs) === JSON.stringify(expected.includeGlobs) &&
-    JSON.stringify(parsed.excludeGlobs) === JSON.stringify(expected.excludeGlobs) &&
-    parsed.maxFileSizeKb === expected.maxFileSizeKb &&
-    parsed.promptStyle === expected.promptStyle;
-
-  if (!compatible) {
-    parentPort.postMessage({ ok: true, status: 'incompatible' });
-    return;
-  }
-
-  parentPort.postMessage({ ok: true, status: 'loaded', value: parsed });
-})().catch((err) => {
-  parentPort.postMessage({ ok: false, message: err && err.message ? err.message : String(err) });
-});
-`;
-
-const SAVE_WORKER_SCRIPT = `
-const { parentPort, workerData } = require('node:worker_threads');
-const fs = require('node:fs/promises');
-const path = require('node:path');
-
-(async () => {
-  const { indexPath, index } = workerData;
-  const serialized = JSON.stringify(index, null, 2);
-  await fs.mkdir(path.dirname(indexPath), { recursive: true });
-  await fs.writeFile(indexPath, serialized, 'utf8');
-  parentPort.postMessage({ ok: true });
-})().catch((err) => {
-  parentPort.postMessage({ ok: false, message: err && err.message ? err.message : String(err) });
-});
-`;
 
 function runWorker<TReply>(
   script: string,
   workerData: unknown,
   signal?: AbortSignal,
+  transferList?: TransferListItem[],
 ): Promise<TReply> {
   signal?.throwIfAborted();
   return new Promise<TReply>((resolve, reject) => {
-    const worker = new Worker(script, { eval: true, workerData });
+    const worker = new Worker(script, {
+      eval: true,
+      workerData,
+      ...(transferList ? { transferList } : {}),
+    });
     let settled = false;
 
     const cleanup = (): void => {
@@ -116,8 +73,11 @@ function runWorker<TReply>(
       if (settled) return;
       settled = true;
       cleanup();
-      void worker.terminate().catch(() => {});
-      reject(signal?.reason instanceof Error ? signal.reason : new Error('Aborted'));
+      const reason = signal?.reason instanceof Error ? signal.reason : new Error('Aborted');
+      void worker
+        .terminate()
+        .catch(() => {})
+        .finally(() => reject(reason));
     };
 
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -146,12 +106,14 @@ function runWorker<TReply>(
 }
 
 async function validateIndexInBatches(
-  value: unknown,
+  header: unknown,
+  chunksMeta: unknown[],
+  vectorBuffer: ArrayBuffer,
+  dims: number,
   indexPath: string,
   signal?: AbortSignal,
 ): Promise<SearchIndexFile | null> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const headerResult = searchIndexHeaderSchema.safeParse(value);
+  const headerResult = searchIndexHeaderSchema.safeParse(header);
   if (!headerResult.success) {
     getLogger().warn(
       `search: index ${indexPath} is unreadable and will be rebuilt: ${headerResult.error.message}`,
@@ -159,27 +121,35 @@ async function validateIndexInBatches(
     return null;
   }
 
-  const rawChunks: unknown = Reflect.get(value, 'chunks');
-  if (!Array.isArray(rawChunks)) {
+  const expectedBytes = chunksMeta.length * dims * Float32Array.BYTES_PER_ELEMENT;
+  if (vectorBuffer.byteLength < expectedBytes) {
     getLogger().warn(
-      `search: index ${indexPath} is unreadable and will be rebuilt: missing chunks`,
+      `search: index ${indexPath} is unreadable and will be rebuilt: truncated vector buffer`,
     );
     return null;
   }
 
   const chunks: SearchChunk[] = [];
-  for (let offset = 0; offset < rawChunks.length; offset += VALIDATE_BATCH_SIZE) {
+  for (let offset = 0; offset < chunksMeta.length; offset += VALIDATE_BATCH_SIZE) {
     signal?.throwIfAborted();
-    const batch = rawChunks.slice(offset, offset + VALIDATE_BATCH_SIZE);
-    const parsed = z.array(searchChunkSchema).safeParse(batch);
+    const batch = chunksMeta.slice(offset, offset + VALIDATE_BATCH_SIZE);
+    const parsed = z.array(searchChunkMetaSchema).safeParse(batch);
     if (!parsed.success) {
       getLogger().warn(
         `search: index ${indexPath} is unreadable and will be rebuilt: ${parsed.error.message}`,
       );
       return null;
     }
-    chunks.push(...parsed.data);
-    if (offset + VALIDATE_BATCH_SIZE < rawChunks.length) {
+    for (let i = 0; i < parsed.data.length; i++) {
+      const meta = parsed.data[i];
+      if (!meta) continue;
+      const byteOffset = (offset + i) * dims * Float32Array.BYTES_PER_ELEMENT;
+      chunks.push({
+        ...meta,
+        embedding: new Float32Array(vectorBuffer, byteOffset, dims),
+      });
+    }
+    if (offset + VALIDATE_BATCH_SIZE < chunksMeta.length) {
       await new Promise<void>((resolve) => setImmediate(resolve));
     }
   }
@@ -188,26 +158,31 @@ async function validateIndexInBatches(
 }
 
 /**
- * Read and parse the search index in a worker thread so a 300+ MB JSON file
- * never blocks the extension host event loop, then validate chunks in yielded
- * batches.
+ * Read and parse the search index in a worker thread, pack all vectors into
+ * one Float32Array buffer, transfer that buffer back to the main thread, and
+ * validate chunk metadata in yielded batches.
  */
 export async function loadIndexOffMainThread(
   indexPath: string,
   expected: IndexCompatibility,
   signal?: AbortSignal,
+  options?: LoadIndexOptions,
 ): Promise<SearchIndexFile | null> {
   const reply = await runWorker<WorkerLoadReply>(
     LOAD_WORKER_SCRIPT,
-    { indexPath, expected },
+    {
+      indexPath,
+      expected,
+      streamThresholdBytes: options?.streamThresholdBytes,
+      readBufferBytes: options?.readBufferBytes,
+    },
     signal,
   );
   if (!reply.ok) {
     throw new Error(`search: index load worker failed: ${reply.message}`);
   }
-  if (reply.status === 'missing' || reply.status === 'incompatible') {
-    return null;
-  }
+  options?.onWorkerStatus?.(reply.status, 'message' in reply ? reply.message : undefined);
+  if (reply.status === 'missing' || reply.status === 'incompatible') return null;
   if (reply.status === 'read_error') {
     getLogger().warn(`search: reading index ${indexPath} failed: ${reply.message}`);
     return null;
@@ -218,23 +193,86 @@ export async function loadIndexOffMainThread(
     );
     return null;
   }
+  if (reply.status === 'invalid') {
+    getLogger().warn(
+      `search: index ${indexPath} is unreadable and will be rebuilt: ${reply.message}`,
+    );
+    return null;
+  }
   if (reply.status === 'loaded') {
-    return validateIndexInBatches(reply.value, indexPath, signal);
+    return validateIndexInBatches(
+      reply.header,
+      reply.chunksMeta,
+      reply.vectorBuffer,
+      reply.dims,
+      indexPath,
+      signal,
+    );
   }
   return null;
 }
 
 /**
- * Serialize and write the search index in a worker thread so JSON.stringify of
- * hundreds of megabytes never blocks the extension host event loop.
+ * Pack chunk vectors into a contiguous Float32Array buffer, transfer it to a
+ * worker thread alongside small chunk metadata, and serialize the JSON on the
+ * worker thread so the extension host event loop never blocks.
  */
 export async function saveIndexOffMainThread(
   indexPath: string,
   index: SearchIndexFile,
   signal?: AbortSignal,
 ): Promise<void> {
-  const reply = await runWorker<WorkerSaveReply>(SAVE_WORKER_SCRIPT, { indexPath, index }, signal);
-  if (!reply.ok) {
-    throw new Error(`search: saving index ${indexPath} failed: ${reply.message}`);
+  const { chunks, ...header } = index;
+  const chunkCount = chunks.length;
+  const dims = chunkCount > 0 ? (chunks[0]?.embedding.length ?? 0) : 0;
+  const packed = new Float32Array(chunkCount * dims);
+  const chunksMeta = new Array<SearchChunkMeta>(chunkCount);
+
+  for (let i = 0; i < chunkCount; i++) {
+    if (i > 0 && i % PACK_BATCH_SIZE === 0) {
+      signal?.throwIfAborted();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    const chunk = chunks[i];
+    if (!chunk) continue;
+    if (chunk.embedding.length !== dims) {
+      throw new Error(
+        `search: inconsistent embedding dimension at chunk ${i}: expected ${dims}, got ${chunk.embedding.length}`,
+      );
+    }
+    packed.set(chunk.embedding, i * dims);
+    chunksMeta[i] = {
+      id: chunk.id,
+      path: chunk.path,
+      languageId: chunk.languageId,
+      startLine: chunk.startLine,
+      endLine: chunk.endLine,
+      hash: chunk.hash,
+      text: chunk.text,
+      ...(chunk.symbolName !== undefined ? { symbolName: chunk.symbolName } : {}),
+    };
+  }
+
+  const tempPath = `${indexPath}.tmp-${process.pid}-${crypto.randomUUID()}`;
+  try {
+    const reply = await runWorker<WorkerSaveReply>(
+      SAVE_WORKER_SCRIPT,
+      {
+        indexPath,
+        tempPath,
+        header,
+        chunksMeta,
+        vectorBuffer: packed.buffer,
+        dims,
+      },
+      signal,
+      [packed.buffer],
+    );
+    if (!reply.ok) {
+      throw new Error(`search: saving index ${indexPath} failed: ${reply.message}`);
+    }
+  } catch (err) {
+    await fs.rm(tempPath, { force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
+    throw err;
   }
 }

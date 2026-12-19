@@ -31,7 +31,7 @@ function chunk(relPath: string): SearchChunk {
     endLine: 1,
     hash: relPath,
     text: relPath,
-    embedding: [1],
+    embedding: new Float32Array([1]),
   };
 }
 

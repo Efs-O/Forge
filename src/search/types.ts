@@ -5,8 +5,8 @@ import type { EmbeddingPromptStyle } from './embeddingPrompts';
  *  history comment; a file at any other version is rebuilt, not read. */
 export const SEARCH_INDEX_VERSION = 6;
 
-/** The chunk record, as `index.json` stores it. */
-export const searchChunkSchema = z.object({
+/** The chunk metadata record, without the embedding vector. */
+export const searchChunkMetaSchema = z.object({
   id: z.string(),
   path: z.string(),
   languageId: z.string(),
@@ -15,13 +15,17 @@ export const searchChunkSchema = z.object({
   hash: z.string(),
   text: z.string(),
   symbolName: z.string().optional(),
-  embedding: z.array(z.number()),
 });
 
-export type SearchChunk = z.infer<typeof searchChunkSchema>;
+export type SearchChunkMeta = z.infer<typeof searchChunkMetaSchema>;
 
-/** The whole index file, as `saveIndex` writes it, and the type its readers use. */
-export const searchIndexFileSchema = z.object({
+/** The chunk record in memory: metadata plus a Float32Array view into a packed buffer. */
+export interface SearchChunk extends SearchChunkMeta {
+  embedding: Float32Array;
+}
+
+/** The index header fields (everything except chunks). */
+export const searchIndexHeaderSchema = z.object({
   version: z.literal(SEARCH_INDEX_VERSION),
   workspaceRoot: z.string(),
   modelPath: z.string(),
@@ -36,10 +40,14 @@ export const searchIndexFileSchema = z.object({
   promptStyle: z.enum(['gemma', 'none']) satisfies z.ZodType<EmbeddingPromptStyle>,
   builtAt: z.number(),
   files: z.record(z.string(), z.object({ mtimeMs: z.number(), size: z.number() })),
-  chunks: z.array(searchChunkSchema),
 });
 
-export type SearchIndexFile = z.infer<typeof searchIndexFileSchema>;
+type SearchIndexHeader = z.infer<typeof searchIndexHeaderSchema>;
+
+/** The whole index in memory, and the logical shape of `embeddings.index.json`. */
+export interface SearchIndexFile extends SearchIndexHeader {
+  chunks: SearchChunk[];
+}
 
 export interface SearchHit {
   path: string;
