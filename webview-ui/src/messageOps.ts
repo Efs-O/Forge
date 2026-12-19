@@ -132,6 +132,14 @@ export interface AppMessage {
   /** Files the user's prompt carried, rendered under the bubble. */
   attachments?: MessageAttachment[];
   agentSender?: AgentSenderMetadata;
+  /**
+   * Display-only smoothing fields (see streamReveal.ts): the revealed prefix of
+   * `content` / `reasoning` while a turn streams. Set on render clones only -
+   * never in reducer state, persistence, copy, search or export, which read the
+   * full text these prefix.
+   */
+  revealedContent?: string | undefined;
+  revealedReasoning?: string | undefined;
 }
 
 export type PersistedRow =
@@ -336,6 +344,9 @@ export function splitThoughtAndAnswer(message: AppMessage): AppMessage[] {
     role: 'assistant',
     content: '',
     ...(message.createdAt !== undefined ? { createdAt: message.createdAt } : {}),
+    ...(message.revealedReasoning !== undefined
+      ? { revealedReasoning: message.revealedReasoning }
+      : {}),
     reasoning,
     ...(reasoningMs !== undefined ? { reasoningMs } : {}),
     ...(reasoningStartedAt !== undefined ? { reasoningStartedAt } : {}),

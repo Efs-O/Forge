@@ -1,6 +1,7 @@
 import React from 'react';
 import type { AppMessage } from '../App';
 import { rowKey, type ActivityViewMode } from '../activityRows';
+import { useRevealedMessages } from '../streamReveal';
 import { Message } from './Message';
 import { DiffGroup } from './DiffGroup';
 import { ThinkingGroup } from './ThinkingGroup';
@@ -127,6 +128,10 @@ export function MessageList({
   thinkingDisplay,
   pendingToolCalls = [],
 }: Props): React.ReactElement {
+  // Display-only smoothing: while a turn streams, the last assistant bubble
+  // renders the revealed prefix of its text (streamReveal.ts); the stored
+  // messages themselves never change.
+  const revealedMessages = useRevealedMessages(messages, conversationId);
   const {
     containerRef,
     userScrolledUp,
@@ -137,7 +142,13 @@ export function MessageList({
     loadEarlier,
     followTail,
     settleToBottom,
-  } = useMessageListScrollState({ messages, conversationId, activityView, active, streaming });
+  } = useMessageListScrollState({
+    messages: revealedMessages,
+    conversationId,
+    activityView,
+    active,
+    streaming,
+  });
   const isEmpty = rows.length === 0 && queuedPrompts.length === 0 && pendingToolCalls.length === 0;
   const groupedPending = activityView === 'grouped' && pendingToolCalls.length > 0;
   const pendingInLastGroup = groupedPending && rows.at(-1)?.kind === 'activityGroup';

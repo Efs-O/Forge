@@ -23,6 +23,7 @@ import { webviewDiagnostics } from './WebviewDiagnostics';
 import { useHostCommands } from './hostCommands';
 import { usePendingPrompts } from './usePendingPrompts';
 import { hostMessageToAction, hostUserPromptToAction } from './hostActions';
+import { dispatchWithReveal, useStreamRevealEnvironment } from './streamReveal';
 export type { QueuedPrompt } from './usePendingPrompts';
 
 type WorkspaceContextInfo = WorkspaceInfo & { screenshotsUri?: string };
@@ -216,7 +217,17 @@ function useJobsPanel(
 }
 
 function useAppSession() {
-  const [state, dispatch] = useReducer(reducer, initialState);
+  const [state, rawDispatch] = useReducer(reducer, initialState);
+  // Reveal smoothing (streamReveal.ts) runs before the reducer, so a batched
+  // render sees the full state and the moved queue together. The ref holds the
+  // pre-action state: conversation ids resolve and seeds read exactly what the
+  // reducer will see.
+  const revealStateRef = useRef(state);
+  revealStateRef.current = state;
+  const dispatch = useCallback(
+    (action: Action) => dispatchWithReveal(revealStateRef, rawDispatch, action),
+    [],
+  );
   const openConversationIds = useMemo(() => new Set(state.tabs.map((tab) => tab.id)), [state.tabs]);
   const dialogs = useAgentDialogs(state.activeConversationId);
   const nextPrompt = useNextSuggestion(state, dispatch);
@@ -480,6 +491,7 @@ function useAppController() {
 }
 
 export function App(): React.ReactElement {
+  useStreamRevealEnvironment();
   const props = useAppController();
   return <AppView {...props} />;
 }

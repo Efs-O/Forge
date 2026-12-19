@@ -197,6 +197,7 @@ function splitStreamingContent(content: string): { settled: string; live: string
 function MessageContent({
   role,
   content,
+  revealedContent,
   streaming,
   chatMessage,
   attachments,
@@ -204,6 +205,8 @@ function MessageContent({
 }: {
   role: AppMessage['role'];
   content: string;
+  /** Display-only revealed prefix of `content` while the turn streams. */
+  revealedContent?: string | undefined;
   streaming: boolean | undefined;
   chatMessage: ReturnType<typeof parseChatMessage> | undefined;
   attachments: AppMessage['attachments'];
@@ -219,7 +222,7 @@ function MessageContent({
         </div>
       ) : null}
       {role === 'assistant' && content ? (
-        <AssistantContent content={content} streaming={streaming} />
+        <AssistantContent content={revealedContent ?? content} streaming={streaming} />
       ) : role === 'user' ? (
         <>
           {chatMessage?.body ?? content}
@@ -277,6 +280,7 @@ function AssistantMessageActions({
 function MessageView({
   role,
   content,
+  revealedContent,
   createdAt,
   streaming,
   preformatted,
@@ -322,6 +326,7 @@ function MessageView({
       <MessageContent
         role={role}
         content={content}
+        revealedContent={revealedContent}
         streaming={streaming}
         chatMessage={chatMessage}
         attachments={attachments}

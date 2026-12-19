@@ -330,6 +330,10 @@ overlaps with an existing owner, extend the owner instead.
 | Escape rule for the docked agent dialogs        | `webview-ui/src/components/ConfirmationDialog.tsx` (question: `components/QuestionDialog.tsx`) |
 | Transcript row folding (diff / thinking runs)   | `webview-ui/src/components/MessageList.tsx`     |
 | Transcript scroll listeners, observers, and follow behavior | `webview-ui/src/components/messageListScroll.ts` |
+| Streaming follow glide: the per-frame travel to the new bottom while streaming | `webview-ui/src/components/followGlide.ts` |
+| Display-only reveal buffer: streamed text queues and shows a few characters per frame | `webview-ui/src/streamReveal.ts` |
+| Reveal buffer: burst pacing, backlog cap, flush triggers, stored text stays whole | `test/webview/StreamReveal.test.ts` |
+| Reveal buffer in the DOM: the display lags while the stored text stays whole | `test/webview/StreamReveal.dom.test.ts` |
 | Active transcript pane lifecycle               | `webview-ui/src/components/TranscriptPanes.tsx` |
 | Transcript paging, page folding, and prepend viewport anchor | `webview-ui/src/useTranscriptWindow.ts` |
 | Single-file diff rendering + stats              | `webview-ui/src/components/DiffBlock.tsx`       |

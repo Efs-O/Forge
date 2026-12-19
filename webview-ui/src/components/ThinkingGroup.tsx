@@ -15,7 +15,9 @@ function ThinkingBlock({
   displayMode: ThinkingDisplayMode;
   streaming: boolean;
 }): React.ReactElement {
-  const reasoning = step.reasoning ?? '';
+  // The revealed prefix while the turn streams (streamReveal.ts); the stored
+  // reasoning is what a collapsed or settled block shows.
+  const reasoning = step.revealedReasoning ?? step.reasoning ?? '';
   const storageId = `thinking:${step.id}`;
   const [choice, setChoice] = useFoldChoice(storageId);
   const live = streaming && step.reasoningStartedAt !== undefined && step.reasoningMs === undefined;
