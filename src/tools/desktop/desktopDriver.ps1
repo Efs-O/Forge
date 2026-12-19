@@ -1,4 +1,4 @@
-# desktopDriver.ps1 — long-lived Windows desktop input/capture driver (plan §4.5, §9).
+﻿# desktopDriver.ps1 — long-lived Windows desktop input/capture driver (plan §4.5, §9).
 #
 # Protocol: one JSON object per line on stdin; one JSON object per line on
 # stdout, echoing the request `id`. Per-monitor-DPI-aware (PER_MONITOR_AWARE_V2),
@@ -100,7 +100,7 @@ public static class Win32 {
     MOUSEEVENTF_MIDDLEDOWN = 0x0020, MOUSEEVENTF_MIDDLEUP = 0x0040,
     MOUSEEVENTF_ABSOLUTE = 0x8000, MOUSEEVENTF_VIRTUALDESK = 0x4000,
     MOUSEEVENTF_WHEEL = 0x0800;
-  public const uint KEYEVENTF_KEYUP = 0x0002, KEYEVENTF_UNICODE = 0x0004;
+  public const uint KEYEVENTF_EXTENDEDKEY = 0x0001, KEYEVENTF_KEYUP = 0x0002, KEYEVENTF_UNICODE = 0x0004;
   public const uint PW_RENDERFULLCONTENT = 2;
   public const uint SRCCOPY = 0x00CC0020;
   public const int SW_RESTORE = 9;
@@ -124,6 +124,7 @@ public static class Win32 {
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
   public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr l);
   [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] inputs, int cb);
+  [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint uCode, uint uMapType);
   // Build INPUTs here, not in PowerShell: PowerShell copies nested value
   // types, so `$inp.u.ki.wScan = ...` writes to a copy and SendInput got zeros.
   public static INPUT Key(ushort vk, ushort scan, uint flags) {
@@ -347,10 +348,13 @@ function New-UnicodeInput([char]$c, $up) {
   if ($up) { $flags = $flags -bor [Forge.Win32]::KEYEVENTF_KEYUP }
   return [Forge.Win32]::Key([uint16]0, [uint16]$c, [uint32]$flags)
 }
+$EXTENDED_VKS = @(0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5C, 0xA3, 0xA5)
 function New-VkInput($vk, $up) {
   $flags = 0
-  if ($up) { $flags = [Forge.Win32]::KEYEVENTF_KEYUP }
-  return [Forge.Win32]::Key([uint16]$vk, [uint16]0, [uint32]$flags)
+  if ($EXTENDED_VKS -contains [int]$vk) { $flags = $flags -bor [Forge.Win32]::KEYEVENTF_EXTENDEDKEY }
+  if ($up) { $flags = $flags -bor [Forge.Win32]::KEYEVENTF_KEYUP }
+  $scan = [uint16][Forge.Win32]::MapVirtualKey([uint32]$vk, 0)
+  return [Forge.Win32]::Key([uint16]$vk, $scan, [uint32]$flags)
 }
 function Send-Inputs($inputList) {
   $arr = New-Object Forge.INPUT[] $inputList.Count
@@ -711,12 +715,31 @@ function Invoke-Op($req) {
             if (-not $kf.ok) { return $kf }
             $focusClass = $kf.focusClass
             $end = [Math]::Min($s + $chunk, $text.Length)
-            $batch = New-Object System.Collections.ArrayList
+            # Send one character (down+up pair) per SendInput with a short
+            # settle delay: batching many KEYEVENTF_UNICODE events into one
+            # SendInput burst causes TSF/RichEditD2DPT to coalesce or drop
+            # queued VK_PACKET wScan values and lag behind the tool reply.
             for ($i = $s; $i -lt $end; $i++) {
-              [void]$batch.Add((New-UnicodeInput $text[$i] $false))
-              [void]$batch.Add((New-UnicodeInput $text[$i] $true))
+              try {
+                Send-Inputs @((New-UnicodeInput $text[$i] $false), (New-UnicodeInput $text[$i] $true))
+              } catch {
+                $origErr = $_.Exception.Message
+                if ($origErr -match 'sent 1 of 2') {
+                  $relErr = $null
+                  try {
+                    Send-Inputs @((New-UnicodeInput $text[$i] $true))
+                  } catch {
+                    $relErr = $_.Exception.Message
+                  }
+                  if ($relErr) {
+                    throw "$origErr (character down was sent and its up failed; release also failed: $relErr)"
+                  }
+                  throw "$origErr (character down was sent and its up failed; best-effort key-up succeeded)"
+                }
+                throw
+              }
+              if ($i -lt ($text.Length - 1)) { Start-Sleep -Milliseconds 4 }
             }
-            Send-Inputs $batch
           }
           return @{ ok = $true; focusClass = $focusClass } + $fg
         }
@@ -724,17 +747,44 @@ function Invoke-Op($req) {
           $keys = @($req.keys)
           $kf = Test-KeyboardFocus ([IntPtr]$exp.hwnd)
           if (-not $kf.ok) { return $kf }
-          $downs = New-Object System.Collections.ArrayList
+          $vks = New-Object System.Collections.ArrayList
           foreach ($k in $keys) {
             $key = "$k".ToLower()
             if (-not $VK.ContainsKey($key)) { return @{ ok = $false; reason = "unknown key '$k'" } }
-            [void]$downs.Add((New-VkInput $VK[$key] $false))
+            [void]$vks.Add($VK[$key])
           }
-          Send-Inputs $downs
-          Start-Sleep -Milliseconds 30
-          $ups = New-Object System.Collections.ArrayList
-          for ($i = $keys.Count - 1; $i -ge 0; $i--) { [void]$ups.Add((New-VkInput $VK[$($keys[$i]).ToLower()] $true)) }
-          Send-Inputs $ups
+          # Step key-downs and key-ups one by one so modifiers settle in the
+          # target thread's keyboard state before the chord key goes down/up.
+          # Track every key whose down was sent so any failure releases them in
+          # reverse order before replying { ok = $false }.
+          $downVks = New-Object System.Collections.ArrayList
+          try {
+            for ($i = 0; $i -lt $vks.Count; $i++) {
+              Send-Inputs @((New-VkInput $vks[$i] $false))
+              [void]$downVks.Add($vks[$i])
+              if ($i -lt ($vks.Count - 1)) { Start-Sleep -Milliseconds 10 }
+            }
+            Start-Sleep -Milliseconds 30
+            for ($i = $vks.Count - 1; $i -ge 0; $i--) {
+              Send-Inputs @((New-VkInput $vks[$i] $true))
+              [void]$downVks.RemoveAt($downVks.Count - 1)
+              if ($i -gt 0) { Start-Sleep -Milliseconds 10 }
+            }
+          } catch {
+            $origErr = $_.Exception.Message
+            $relErrors = New-Object System.Collections.ArrayList
+            for ($j = $downVks.Count - 1; $j -ge 0; $j--) {
+              try {
+                Send-Inputs @((New-VkInput $downVks[$j] $true))
+              } catch {
+                [void]$relErrors.Add("vk $($downVks[$j]): $($_.Exception.Message)")
+              }
+            }
+            if ($relErrors.Count -gt 0) {
+              throw "$origErr; also failed to release held keys: $($relErrors -join '; ')"
+            }
+            throw $origErr
+          }
           return @{ ok = $true; focusClass = $kf.focusClass } + $fg
         }
         default { return @{ ok = $false; reason = "unknown op '$($req.op)'" } }

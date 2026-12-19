@@ -2,6 +2,7 @@
  * Unit tests for the PowerShellDesktopDriver (B2/B3 gates) and the
  * desktop tool approval logic. No real mouse, no PowerShell process.
  */
+import { execFileSync } from 'node:child_process';
 import { describe, it, expect } from 'vitest';
 import { PowerShellDesktopDriver } from '../../src/tools/desktop/PowerShellDesktopDriver';
 import { isSystemChord } from '../../src/tools/desktop/DesktopDriver';
@@ -382,6 +383,33 @@ describe('PowerShellDesktopDriver capture approval binding', () => {
     await expect(driver.typeText('hi')).rejects.toThrow(/no approved target window/);
   });
 
+  it('sends approved target identity with typeText and press payloads', async () => {
+    const transport = new FakeTransport();
+    const driver = makeDriver(transport);
+    await driver.capture({ kind: 'window', title: 'Test Window' }, { allowNewApproval: true });
+
+    await driver.typeText('r9 desktop test line 2026-12-19');
+    await driver.press(['ctrl', 'a']);
+
+    const typeOp = transport.sent.find((m) => m['op'] === 'type');
+    expect(typeOp).toEqual({
+      op: 'type',
+      text: 'r9 desktop test line 2026-12-19',
+      expected_hwnd: '0x1234',
+      expected_pid: 9999,
+      expected_start_time: 1700000000000,
+    });
+
+    const pressOp = transport.sent.find((m) => m['op'] === 'press');
+    expect(pressOp).toEqual({
+      op: 'press',
+      keys: ['ctrl', 'a'],
+      expected_hwnd: '0x1234',
+      expected_pid: 9999,
+      expected_start_time: 1700000000000,
+    });
+  });
+
   it('allows re-capturing the already-approved window without a new approval', async () => {
     const transport = new FakeTransport();
     const driver = makeDriver(transport);
@@ -759,3 +787,172 @@ describe('desktopDriver.ps1 filters DWM-cloaked windows', () => {
     expect(body).toMatch(/IsCloaked\(\$h\) -and \(\$r\.width -le 0 -or \$r\.height -le 0\)/);
   });
 });
+
+describe('desktopDriver.ps1 keyboard input sequencing', () => {
+  it('declares KEYEVENTF_EXTENDEDKEY and MapVirtualKey in Win32', () => {
+    expect(driverScript).toContain('KEYEVENTF_EXTENDEDKEY = 0x0001');
+    expect(driverScript).toMatch(
+      /DllImport\("user32\.dll"\)\] public static extern uint MapVirtualKey\(uint uCode, uint uMapType\)/,
+    );
+  });
+
+  it('New-VkInput populates scan codes via MapVirtualKey and sets KEYEVENTF_EXTENDEDKEY', () => {
+    const body = driverScript.match(/function New-VkInput\(\$vk, \$up\) \{([\s\S]*?)\r?\n\}/)?.[1];
+    expect(body).toBeDefined();
+    expect(body).toContain('MapVirtualKey([uint32]$vk, 0)');
+    expect(body).toContain('KEYEVENTF_EXTENDEDKEY');
+  });
+
+  it('type handler sends one character down+up pair per Send-Inputs call with a settle delay', () => {
+    const typeBlock = driverScript.match(/'type' \{([\s\S]*?)\r?\n {8}\}\r?\n {8}'press'/)?.[1];
+    expect(typeBlock).toBeDefined();
+    expect(typeBlock).toContain(
+      'Send-Inputs @((New-UnicodeInput $text[$i] $false), (New-UnicodeInput $text[$i] $true))',
+    );
+    expect(typeBlock).toMatch(/Start-Sleep -Milliseconds \d+/);
+    expect(typeBlock).not.toContain('Send-Inputs $batch');
+  });
+
+  it('press handler validates all keys first and steps downs and ups individually', () => {
+    const pressBlock = driverScript.match(/'press' \{([\s\S]*?)\r?\n {8}\}\r?\n {8}default/)?.[1];
+    expect(pressBlock).toBeDefined();
+    const unknownCheck = pressBlock!.indexOf("unknown key '$k'");
+    const firstSend = pressBlock!.indexOf('Send-Inputs');
+    expect(unknownCheck).toBeGreaterThan(-1);
+    expect(firstSend).toBeGreaterThan(unknownCheck);
+    expect(pressBlock).toContain('Send-Inputs @((New-VkInput $vks[$i] $false))');
+    expect(pressBlock).toContain('Send-Inputs @((New-VkInput $vks[$i] $true))');
+    expect(pressBlock).toMatch(/Start-Sleep -Milliseconds \d+/);
+  });
+
+  it('press handler tracks sent key-downs and releases them in reverse order on failure', () => {
+    const pressBlock = driverScript.match(/'press' \{([\s\S]*?)\r?\n {8}\}\r?\n {8}default/)?.[1];
+    expect(pressBlock).toBeDefined();
+    expect(pressBlock).toContain('$downVks = New-Object System.Collections.ArrayList');
+    expect(pressBlock).toContain('[void]$downVks.Add($vks[$i])');
+    expect(pressBlock).toContain('[void]$downVks.RemoveAt($downVks.Count - 1)');
+    expect(pressBlock).toContain('for ($j = $downVks.Count - 1; $j -ge 0; $j--)');
+    expect(pressBlock).toContain('Send-Inputs @((New-VkInput $downVks[$j] $true))');
+    expect(pressBlock).toContain('also failed to release held keys');
+  });
+
+  it('type handler reports when a character down was sent and its up failed', () => {
+    const typeBlock = driverScript.match(/'type' \{([\s\S]*?)\r?\n {8}\}\r?\n {8}'press'/)?.[1];
+    expect(typeBlock).toBeDefined();
+    expect(typeBlock).toContain("if ($origErr -match 'sent 1 of 2')");
+    expect(typeBlock).toContain('Send-Inputs @((New-UnicodeInput $text[$i] $true))');
+    expect(typeBlock).toContain('character down was sent and its up failed');
+    expect(typeBlock).toContain('release also failed');
+  });
+});
+
+describe.skipIf(process.platform !== 'win32')(
+  'desktopDriver.ps1 release-on-failure behavioural check',
+  () => {
+    it('releases held modifiers in reverse order on mid-chord failure and surfaces release errors', () => {
+      const typeBlock = driverScript.match(/'type' \{([\s\S]*?)\r?\n {8}\}\r?\n {8}'press'/)?.[1];
+      const pressBlock = driverScript.match(/'press' \{([\s\S]*?)\r?\n {8}\}\r?\n {8}default/)?.[1];
+      expect(typeBlock).toBeDefined();
+      expect(pressBlock).toBeDefined();
+
+      const harness = `
+$VK = @{ ctrl = 0x11; shift = 0x10; a = 0x41 }
+$script:log = New-Object System.Collections.ArrayList
+$script:failAt = 0
+$script:failMsg = ''
+$script:alsoFailRelease = $false
+$script:callCount = 0
+function Test-Target($h, $p, $s, $t) { return @{ ok = $true } }
+function Test-KeyboardFocus($h) { return @{ ok = $true; focusClass = 'Edit' } }
+function New-VkInput($vk, $up) { return @{ kind = 'vk'; vk = $vk; up = $up } }
+function New-UnicodeInput($ch, $up) { return @{ kind = 'u'; ch = [string]$ch; up = $up } }
+function Send-Inputs($inputList) {
+  $script:callCount++
+  if ($script:failAt -gt 0 -and $script:callCount -eq $script:failAt) {
+    throw $script:failMsg
+  }
+  if ($script:alsoFailRelease -and $inputList[0].up -eq $true) {
+    throw "release blocked"
+  }
+  foreach ($inp in $inputList) {
+    [void]$script:log.Add("$($inp.kind):$($inp.vk)$($inp.ch):$($inp.up)")
+  }
+}
+function Invoke-TestOp($req) {
+  $exp = @{ hwnd = 1; pid = 1; start_time = '0' }
+  $fg = @{}
+  switch ($req.op) {
+    'type' {
+${typeBlock}
+    }
+    'press' {
+${pressBlock}
+    }
+    default { return @{ ok = $false; reason = 'unknown' } }
+  }
+}
+
+function Run-Case($name, $req, $failAt, $failMsg, $alsoFailRelease) {
+  $script:log.Clear()
+  $script:callCount = 0
+  $script:failAt = $failAt
+  $script:failMsg = $failMsg
+  $script:alsoFailRelease = $alsoFailRelease
+  $err = $null
+  try {
+    $null = Invoke-TestOp $req
+  } catch {
+    $err = $_.Exception.Message
+  }
+  return @{ name = $name; err = $err; log = @($script:log) }
+}
+
+$results = @(
+  (Run-Case 'press_mid_down_fail' @{ op = 'press'; keys = @('ctrl', 'shift', 'a') } 3 'SendInput blocked (sent 0 of 1)' $false),
+  (Run-Case 'press_release_fail' @{ op = 'press'; keys = @('ctrl', 'a') } 2 'SendInput blocked (sent 0 of 1)' $true),
+  (Run-Case 'type_partial_pair' @{ op = 'type'; text = 'x' } 1 'SendInput blocked (sent 1 of 2)' $false),
+  (Run-Case 'type_partial_pair_rel_fail' @{ op = 'type'; text = 'x' } 1 'SendInput blocked (sent 1 of 2)' $true)
+)
+$results | ConvertTo-Json -Compress -Depth 5
+`;
+
+      const encoded = Buffer.from(harness, 'utf16le').toString('base64');
+      const out = execFileSync(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+        { encoding: 'utf8', timeout: 15_000 },
+      );
+      const cases = JSON.parse(out.trim()) as Array<{
+        name: string;
+        err: string | null;
+        log: string[];
+      }>;
+      const byName = Object.fromEntries(cases.map((c) => [c.name, c]));
+
+      expect(byName['press_mid_down_fail']?.err).toBe('SendInput blocked (sent 0 of 1)');
+      expect(byName['press_mid_down_fail']?.log).toEqual([
+        `vk:${0x11}:False`,
+        `vk:${0x10}:False`,
+        `vk:${0x10}:True`,
+        `vk:${0x11}:True`,
+      ]);
+
+      expect(byName['press_release_fail']?.err).toContain('SendInput blocked (sent 0 of 1)');
+      expect(byName['press_release_fail']?.err).toContain('also failed to release held keys');
+      expect(byName['press_release_fail']?.err).toContain('release blocked');
+
+      expect(byName['type_partial_pair']?.err).toContain('SendInput blocked (sent 1 of 2)');
+      expect(byName['type_partial_pair']?.err).toContain(
+        'character down was sent and its up failed',
+      );
+      expect(byName['type_partial_pair']?.log).toEqual(['u:x:True']);
+
+      expect(byName['type_partial_pair_rel_fail']?.err).toContain(
+        'SendInput blocked (sent 1 of 2)',
+      );
+      expect(byName['type_partial_pair_rel_fail']?.err).toContain(
+        'release also failed: release blocked',
+      );
+    });
+  },
+);
