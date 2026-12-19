@@ -105,16 +105,18 @@ export class EmbeddingBackend implements vscode.Disposable {
     this.output.show(true);
   }
 
-  async start(): Promise<void> {
-    if (this.reconfigurePromise) await this.reconfigurePromise;
-    if (this.startPromise) return this.startPromise;
-    const promise = this.startInternal();
-    this.startPromise = promise;
-    try {
-      await promise;
-    } finally {
+  async start(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    if (this.reconfigurePromise) await raceWithAbort(this.reconfigurePromise, signal);
+    if (this.startPromise) return raceWithAbort(this.startPromise, signal);
+    const promise = this.startInternal().finally(() => {
       if (this.startPromise === promise) this.startPromise = null;
-    }
+    });
+    this.startPromise = promise;
+    // Keep the in-flight promise until startInternal settles so a subsequent start()
+    // chains on it instead of racing; swallow unobserved rejections if all callers abort.
+    void promise.catch(() => {});
+    return raceWithAbort(promise, signal);
   }
 
   private async tryAdoptHealthyServer(
@@ -279,6 +281,27 @@ export class EmbeddingBackend implements vscode.Disposable {
     this.output?.dispose();
     this.output = null;
   }
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  signal.throwIfAborted();
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      reject(signal.reason instanceof Error ? signal.reason : new Error('Aborted'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
 }
 
 function embeddingServerSignature(config: ForgeConfig): string | null {

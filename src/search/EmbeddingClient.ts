@@ -34,20 +34,24 @@ export class EmbeddingClient {
   ) {}
 
   /** Embed indexed content. Documents and queries take different prefixes. */
-  async embedDocuments(texts: string[]): Promise<number[][]> {
+  async embedDocuments(texts: string[], signal?: AbortSignal): Promise<number[][]> {
     const style = this.promptStyleProvider();
-    return this.post(texts.map((text) => formatDocument(text, style)));
+    return this.post(
+      texts.map((text) => formatDocument(text, style)),
+      signal,
+    );
   }
 
   /** Embed a search query. Must use the same style the index was built with. */
-  async embedQuery(text: string): Promise<number[]> {
+  async embedQuery(text: string, signal?: AbortSignal): Promise<number[]> {
     const style = this.promptStyleProvider();
-    const [embedding] = await this.post([formatQuery(text, style)]);
+    const [embedding] = await this.post([formatQuery(text, style)], signal);
     if (!embedding) throw new Error('Embedding response returned no vector.');
     return embedding;
   }
 
-  private async post(inputs: string[]): Promise<number[][]> {
+  private async post(inputs: string[], signal?: AbortSignal): Promise<number[][]> {
+    signal?.throwIfAborted();
     if (inputs.length === 0) return [];
 
     // llama.cpp's /v1/embeddings combines every string in the `input` array
@@ -62,19 +66,21 @@ export class EmbeddingClient {
     // (maxPossibleTokens), a provable upper bound. estimateTokens is no longer
     // used for packing — it undercounts dense content and was the root cause
     // of the recurring 500s.
-    const subBatches = await this.splitByTokenBudget(inputs, this.maxTokensProvider());
+    const subBatches = await this.splitByTokenBudget(inputs, this.maxTokensProvider(), signal);
     const results: number[][] = [];
     for (const sub of subBatches) {
-      const vectors = await this.postOne(sub);
+      signal?.throwIfAborted();
+      const vectors = await this.postOne(sub, signal);
       results.push(...vectors);
     }
     return results;
   }
 
   /** Exact token count of `text`, or the byte bound when no counter is set. */
-  private async countTokens(text: string): Promise<number> {
+  private async countTokens(text: string, signal?: AbortSignal): Promise<number> {
+    signal?.throwIfAborted();
     const counter = this.tokenCounterProvider();
-    if (counter) return counter.count(text);
+    if (counter) return counter.count(text, signal);
     return maxPossibleTokens(text);
   }
 
@@ -84,14 +90,18 @@ export class EmbeddingClient {
    * so it is a chunker bug / misconfigured window and fails fast with the
    * measured number rather than 500ing at the server.
    */
-  private async splitByTokenBudget(inputs: string[], maxTokens: number): Promise<string[][]> {
+  private async splitByTokenBudget(
+    inputs: string[],
+    maxTokens: number,
+    signal?: AbortSignal,
+  ): Promise<string[][]> {
     if (inputs.length === 0) return [];
     const subBatches: string[][] = [];
     let current: string[] = [];
     let currentCount = 0;
 
     for (const input of inputs) {
-      const count = await this.countTokens(input);
+      const count = await this.countTokens(input, signal);
       if (count > maxTokens) {
         throw new Error(
           `Embedding input exceeds the physical batch: ${count} tokens > ${maxTokens}. ` +
@@ -110,7 +120,8 @@ export class EmbeddingClient {
     return subBatches;
   }
 
-  private async postOne(inputs: string[]): Promise<number[][]> {
+  private async postOne(inputs: string[], signal?: AbortSignal): Promise<number[][]> {
+    signal?.throwIfAborted();
     const response = await fetch(`${this.baseUrlProvider()}/v1/embeddings`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -118,6 +129,7 @@ export class EmbeddingClient {
         model: 'embedding',
         input: inputs,
       }),
+      ...(signal ? { signal } : {}),
     });
 
     if (!response.ok) {
@@ -130,8 +142,8 @@ export class EmbeddingClient {
       if (response.status === 500 && detail.includes('is too large to process')) {
         if (inputs.length > 1) {
           const mid = Math.ceil(inputs.length / 2);
-          const left = await this.postOne(inputs.slice(0, mid));
-          const right = await this.postOne(inputs.slice(mid));
+          const left = await this.postOne(inputs.slice(0, mid), signal);
+          const right = await this.postOne(inputs.slice(mid), signal);
           return [...left, ...right];
         }
         const parsed = detail.match(/(\d+) tokens.*?batch size: (\d+)/);

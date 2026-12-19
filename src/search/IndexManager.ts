@@ -42,13 +42,18 @@ const MAX_INCREMENTAL_DIRTY_FILES = 20;
  *  `Promise.all` would open every handle at once. */
 const STAT_BATCH = 64;
 
-export interface ReindexProgress {
+interface ReindexProgress {
   completedFiles: number;
   totalFiles: number;
 }
 
 export interface ReindexOptions {
+  signal?: AbortSignal;
   onProgress?: (progress: ReindexProgress) => void;
+}
+
+interface SearchOptions {
+  signal?: AbortSignal;
 }
 
 export type SearchOutcome =
@@ -143,8 +148,10 @@ export class IndexManager {
 
   async reindex(options?: ReindexOptions): Promise<SearchResultSummary> {
     if (this.backgroundReindex) return this.backgroundReindex;
+    const signal = options?.signal;
+    signal?.throwIfAborted();
     this.ensureEmbeddingsEnabled();
-    await this.backend.start();
+    await this.backend.start(signal);
     return this.backend.withActivity(async () => {
       // Every file is rebuilt, but one saved during the build may have been
       // read before the save: only the marks made before it starts are covered.
@@ -152,9 +159,9 @@ export class IndexManager {
       let chunks: SearchChunk[];
       let files: SearchIndexFile['files'];
       try {
-        const paths = await this.findWorkspaceFiles();
-        files = await this.statFiles(paths);
-        chunks = await this.buildChunksForPaths(paths, options?.onProgress);
+        const paths = await this.findWorkspaceFiles(signal);
+        files = await this.statFiles(paths, signal);
+        chunks = await this.buildChunksForPaths(paths, ...(options ? [options] : []));
       } catch (error) {
         this.restoreDirtyPaths(covered);
         throw error;
@@ -182,39 +189,52 @@ export class IndexManager {
     });
   }
 
-  async search(query: string, topK = 5, scopeGlob?: string): Promise<SearchHit[]> {
-    const outcome = await this.searchWithStatus(query, topK, scopeGlob);
+  async search(
+    query: string,
+    topK = 5,
+    scopeGlob?: string,
+    options?: SearchOptions,
+  ): Promise<SearchHit[]> {
+    const outcome = await this.searchWithStatus(query, topK, scopeGlob, options);
     return outcome.status === 'ready' ? outcome.hits : [];
   }
 
-  async searchWithStatus(query: string, topK = 5, scopeGlob?: string): Promise<SearchOutcome> {
+  async searchWithStatus(
+    query: string,
+    topK = 5,
+    scopeGlob?: string,
+    options?: SearchOptions,
+  ): Promise<SearchOutcome> {
+    const signal = options?.signal;
+    signal?.throwIfAborted();
     this.ensureEmbeddingsEnabled();
     if (!this.indexLoaded) {
       this.index = await this.loadIndex();
       this.indexLoaded = true;
     }
+    signal?.throwIfAborted();
     if (!this.index) {
       return this.deferToBackgroundReindex('Semantic index is missing or outdated.');
     }
 
-    await this.refreshFileFreshness();
+    await this.refreshFileFreshness(signal);
     if (this.dirtyPaths.size > MAX_INCREMENTAL_DIRTY_FILES) {
       return this.deferToBackgroundReindex(
         `Semantic index is stale (${this.dirtyPaths.size} files changed).`,
       );
     }
 
-    await this.backend.start();
+    await this.backend.start(signal);
     return this.backend.withActivity(async () => {
       if (!this.index) return { status: 'ready', hits: [] };
 
       if (this.dirtyPaths.size > 0) {
-        await this.refreshDirtyPaths();
+        await this.refreshDirtyPaths(signal);
       }
       if (this.pendingSave) await this.saveIndex();
 
-      const queryEmbedding = await this.client.embedQuery(query);
-      const scopedPaths = scopeGlob ? await this.findScopedPaths(scopeGlob) : null;
+      const queryEmbedding = await this.client.embedQuery(query, signal);
+      const scopedPaths = scopeGlob ? await this.findScopedPaths(scopeGlob, signal) : null;
       const hits = this.index.chunks
         .filter((chunk) => scopedPaths === null || scopedPaths.has(chunk.path))
         .map((chunk) => ({
@@ -237,15 +257,17 @@ export class IndexManager {
     return { status: 'indexing', reason, startedBackground, autoIndexEnabled };
   }
 
-  private async refreshDirtyPaths(): Promise<void> {
+  private async refreshDirtyPaths(signal?: AbortSignal): Promise<void> {
     if (!this.index) return;
+    signal?.throwIfAborted();
     const dirty = this.takeDirtyPaths();
     if (dirty.length === 0) return;
 
     let replacements: SearchChunk[];
-    const fileMetadata = await this.statFiles(dirty);
+    let fileMetadata: SearchIndexFile['files'];
     try {
-      replacements = await this.buildChunksForPaths(dirty);
+      fileMetadata = await this.statFiles(dirty, signal);
+      replacements = await this.buildChunksForPaths(dirty, ...(signal ? [{ signal }] : []));
     } catch (error) {
       this.restoreDirtyPaths(dirty);
       throw error;
@@ -275,9 +297,9 @@ export class IndexManager {
     this.pendingSave = true;
   }
 
-  private async refreshFileFreshness(): Promise<void> {
+  private async refreshFileFreshness(signal?: AbortSignal): Promise<void> {
     if (!this.index) return;
-    const paths = await this.findWorkspaceFiles();
+    const paths = await this.findWorkspaceFiles(signal);
     const listed = new Set(paths);
     const files = this.index.files ?? {};
     const tracked = new Set([
@@ -289,7 +311,7 @@ export class IndexManager {
       if (!listed.has(relPath)) this.removePath(path.join(this.workspaceRoot(), relPath));
     }
 
-    const metadata = await this.statFiles(paths);
+    const metadata = await this.statFiles(paths, signal);
     for (const relPath of paths) {
       const current = metadata[relPath];
       if (!current) {
@@ -303,9 +325,13 @@ export class IndexManager {
     }
   }
 
-  private async statFiles(relativePaths: string[]): Promise<SearchIndexFile['files']> {
+  private async statFiles(
+    relativePaths: string[],
+    signal?: AbortSignal,
+  ): Promise<SearchIndexFile['files']> {
     const found: SearchIndexFile['files'] = {};
     for (let index = 0; index < relativePaths.length; index += STAT_BATCH) {
+      signal?.throwIfAborted();
       const wave = await Promise.all(
         relativePaths.slice(index, index + STAT_BATCH).map(async (relPath) => {
           try {
@@ -337,10 +363,13 @@ export class IndexManager {
 
   private async buildChunksForPaths(
     relativePaths: string[],
-    onProgress?: (progress: ReindexProgress) => void,
+    options?: ReindexOptions,
   ): Promise<SearchChunk[]> {
+    const signal = options?.signal;
+    const onProgress = options?.onProgress;
     const chunks: SearchChunk[] = [];
     for (let fileIndex = 0; fileIndex < relativePaths.length; fileIndex++) {
+      signal?.throwIfAborted();
       const relPath = relativePaths[fileIndex];
       if (!relPath) continue;
       const doc = await this.openEligibleDocument(relPath);
@@ -351,10 +380,15 @@ export class IndexManager {
           this.embeddingTokenBudget(),
           this.promptStyle(),
           this.tokenCounter,
+          ...(signal ? [signal] : []),
         );
         for (let offset = 0; offset < seeds.length; offset += EMBEDDING_BATCH_SIZE) {
+          signal?.throwIfAborted();
           const batch = seeds.slice(offset, offset + EMBEDDING_BATCH_SIZE);
-          const embeddings = await this.client.embedDocuments(batch.map((seed) => seed.text));
+          const embeddings = await this.client.embedDocuments(
+            batch.map((seed) => seed.text),
+            signal,
+          );
           batch.forEach((seed, index) => {
             const embedding = embeddings[index];
             if (!embedding) return;
@@ -405,10 +439,11 @@ export class IndexManager {
     }
   }
 
-  private async findWorkspaceFiles(): Promise<string[]> {
+  private async findWorkspaceFiles(signal?: AbortSignal): Promise<string[]> {
     const found = new Set<string>();
     const exclude = this.excludePattern();
     for (const include of this.includeGlobs()) {
+      signal?.throwIfAborted();
       const matches = await vscode.workspace.findFiles(include, exclude);
       for (const match of matches) {
         const relative = this.toWorkspaceRelative(match.fsPath);
@@ -418,7 +453,8 @@ export class IndexManager {
     return [...found].sort();
   }
 
-  private async findScopedPaths(scopeGlob: string): Promise<Set<string>> {
+  private async findScopedPaths(scopeGlob: string, signal?: AbortSignal): Promise<Set<string>> {
+    signal?.throwIfAborted();
     const found = await vscode.workspace.findFiles(scopeGlob, this.excludePattern());
     const scoped = new Set<string>();
     for (const match of found) {

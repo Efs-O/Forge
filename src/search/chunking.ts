@@ -35,8 +35,11 @@ export async function buildChunkSeeds(
   maxTokens: number = DEFAULT_EMBEDDING_WINDOW,
   promptStyle: EmbeddingPromptStyle = DEFAULT_PROMPT_STYLE,
   tokenCounter: TokenCounter | null = null,
+  signal?: AbortSignal,
 ): Promise<ChunkSeed[]> {
+  signal?.throwIfAborted();
   const symbolChunks = await buildSymbolChunks(document, relativePath);
+  signal?.throwIfAborted();
   const seeds = symbolChunks.length > 0 ? symbolChunks : buildLineChunks(document, relativePath);
   // A single seed can still exceed the physical batch on its own (a 120-line
   // symbol is ~3200 tokens > the 2048 window). Split any oversized seed into
@@ -46,7 +49,8 @@ export async function buildChunkSeeds(
   // the budget edge can still overflow once the prompt prefix is added.
   const out: ChunkSeed[] = [];
   for (const seed of seeds) {
-    out.push(...(await splitSeedToFit(seed, maxTokens, promptStyle, tokenCounter)));
+    signal?.throwIfAborted();
+    out.push(...(await splitSeedToFit(seed, maxTokens, promptStyle, tokenCounter, signal)));
   }
   return out;
 }
@@ -64,11 +68,13 @@ async function fits(
   maxTokens: number,
   style: EmbeddingPromptStyle,
   counter: TokenCounter | null,
+  signal?: AbortSignal,
 ): Promise<boolean> {
+  signal?.throwIfAborted();
   const formatted = formatDocument(text, style);
   if (maxPossibleTokens(formatted) <= maxTokens) return true; // provably fits, no call
   if (!counter) return false; // no counter: conservative byte bound
-  return (await counter.count(formatted)) <= maxTokens;
+  return (await counter.count(formatted, signal)) <= maxTokens;
 }
 
 /**
@@ -82,8 +88,9 @@ async function splitSeedToFit(
   maxTokens: number,
   style: EmbeddingPromptStyle,
   counter: TokenCounter | null,
+  signal?: AbortSignal,
 ): Promise<ChunkSeed[]> {
-  if (await fits(seed.text, maxTokens, style, counter)) return [seed];
+  if (await fits(seed.text, maxTokens, style, counter, signal)) return [seed];
 
   const lines = seed.text.split('\n');
   const subSeeds: ChunkSeed[] = [];
@@ -104,11 +111,11 @@ async function splitSeedToFit(
     // Verify-and-shrink: halve the line count until the exact counter (or byte
     // bound) says the candidate fits. O(log n) counter calls, not O(n).
     let subText = lines.slice(start, end).join('\n');
-    let subFits = await fits(subText, maxTokens, style, counter);
+    let subFits = await fits(subText, maxTokens, style, counter, signal);
     while (!subFits && end - start > 1) {
       end = start + Math.max(1, Math.floor((end - start) / 2));
       subText = lines.slice(start, end).join('\n');
-      subFits = await fits(subText, maxTokens, style, counter);
+      subFits = await fits(subText, maxTokens, style, counter, signal);
     }
     const subStartLine = seed.startLine + start;
     const subEndLine = seed.startLine + (end - 1);
@@ -118,7 +125,7 @@ async function splitSeedToFit(
     // it by character into pieces that fit. Each piece is independently
     // tokenized, so cutting at arbitrary character boundaries is safe.
     if (!subFits) {
-      for (const piece of await splitByCharsFit(subText, maxTokens, style, counter)) {
+      for (const piece of await splitByCharsFit(subText, maxTokens, style, counter, signal)) {
         subSeeds.push(
           toChunkSeed(seed.path, seed.languageId, subStartLine, subEndLine, piece, seed.symbolName),
         );
@@ -150,6 +157,7 @@ async function splitByCharsFit(
   maxTokens: number,
   style: EmbeddingPromptStyle,
   counter: TokenCounter | null,
+  signal?: AbortSignal,
 ): Promise<string[]> {
   const pieces: string[] = [];
   let start = 0;
@@ -157,14 +165,14 @@ async function splitByCharsFit(
   while (start < text.length) {
     let end = Math.min(text.length, start + hint);
     let candidate = text.slice(start, end);
-    let ok = await fits(candidate, maxTokens, style, counter);
+    let ok = await fits(candidate, maxTokens, style, counter, signal);
     // Verify-and-shrink: halve the piece until it fits. The size carries
     // forward (`hint`) so subsequent pieces start near the right size instead
     // of re-halving from the full run.
     while (!ok && end - start > 1) {
       end = start + Math.max(1, Math.floor((end - start) / 2));
       candidate = text.slice(start, end);
-      ok = await fits(candidate, maxTokens, style, counter);
+      ok = await fits(candidate, maxTokens, style, counter, signal);
     }
     if (!ok) {
       // A single character still does not fit: the window is smaller than the

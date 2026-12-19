@@ -48,5 +48,5 @@ export function maxPossibleTokens(text: string): number {
  * endpoint, which uses the same vocab as the embedding path.
  */
 export interface TokenCounter {
-  count(text: string): Promise<number>;
+  count(text: string, signal?: AbortSignal): Promise<number>;
 }

@@ -25,18 +25,26 @@ export class ServerTokenCounter implements TokenCounter {
     private readonly options: { timeoutMs?: number } = {},
   ) {}
 
-  async count(text: string): Promise<number> {
+  async count(text: string, signal?: AbortSignal): Promise<number> {
+    signal?.throwIfAborted();
     const key = createHash('sha1').update(text).digest('hex');
     const hit = this.cache.get(key);
     if (hit !== undefined) return hit;
+
+    const timeoutSignal =
+      this.options.timeoutMs !== undefined
+        ? AbortSignal.timeout(this.options.timeoutMs)
+        : undefined;
+    const requestSignal =
+      signal && timeoutSignal
+        ? AbortSignal.any([signal, timeoutSignal])
+        : (signal ?? timeoutSignal);
 
     const response = await fetch(`${this.baseUrlProvider()}/tokenize`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ content: text, add_special: true, parse_special: true }),
-      ...(this.options.timeoutMs !== undefined
-        ? { signal: AbortSignal.timeout(this.options.timeoutMs) }
-        : {}),
+      ...(requestSignal ? { signal: requestSignal } : {}),
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
@@ -72,9 +80,13 @@ export class CountTokensCounter implements TokenCounter {
     } = {},
   ) {}
 
-  async count(text: string): Promise<number> {
+  async count(text: string, signal?: AbortSignal): Promise<number> {
+    signal?.throwIfAborted();
     const endpoint = this.endpointProvider().replace(/\/+$/u, '');
     const apiKey = await this.options.apiKeyProvider?.();
+    signal?.throwIfAborted();
+    const timeoutSignal = AbortSignal.timeout(this.options.timeoutMs ?? 10_000);
+    const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
     const response = await fetch(`${endpoint}/v1/messages/count_tokens`, {
       method: 'POST',
       headers: {
@@ -85,7 +97,7 @@ export class CountTokensCounter implements TokenCounter {
         model: this.modelProvider(),
         messages: [{ role: 'user', content: text }],
       }),
-      signal: AbortSignal.timeout(this.options.timeoutMs ?? 10_000),
+      signal: requestSignal,
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => '');

@@ -36,14 +36,19 @@ export function makeSearchCodebaseTool(indexManager: IndexManager): RegisteredTo
      *  "Not set up in this window". */
     advertise: () => indexManager.isEnabled(),
     approval: () => indexManager.startApproval(),
-    handler: async (args) => {
+    handler: async (args, context) => {
       const query = args['query'];
       if (typeof query !== 'string' || query.trim().length === 0) {
         throw new Error('search_codebase: query must be a non-empty string.');
       }
       const topK = typeof args['top_k'] === 'number' ? args['top_k'] : 5;
       const scopeGlob = typeof args['scope_glob'] === 'string' ? args['scope_glob'] : undefined;
-      const outcome = await indexManager.searchWithStatus(query, topK, scopeGlob);
+      const outcome = await indexManager.searchWithStatus(
+        query,
+        topK,
+        scopeGlob,
+        context?.abortSignal ? { signal: context.abortSignal } : undefined,
+      );
       if (outcome.status === 'indexing') {
         const indexStatus = outcome.startedBackground
           ? 'A background reindex has been started.'

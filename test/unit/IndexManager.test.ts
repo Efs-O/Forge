@@ -260,7 +260,7 @@ describe('IndexManager file freshness', () => {
       autoIndexEnabled: true,
     });
     await vi.waitFor(() => {
-      expect(build).toHaveBeenCalledWith([], undefined);
+      expect(build).toHaveBeenCalledWith([]);
     });
     expect(embedDocuments).not.toHaveBeenCalled();
   });
@@ -293,5 +293,44 @@ describe('IndexManager file freshness', () => {
     expect(staleResult).toContain('find_files');
     expect(startBg).toHaveBeenCalledTimes(1);
     expect(embedDocuments).not.toHaveBeenCalled();
+  });
+
+  it('rejects reindex within a bounded time when AbortSignal fires', async () => {
+    const index = manager();
+    await fs.writeFile(path.join(root, 'slow.ts'), 'export const slow = true;');
+    files.push('slow.ts');
+    embedDocuments.mockImplementation((_texts: string[], signal?: AbortSignal) => {
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    });
+
+    const controller = new AbortController();
+    const pending = index.reindex({ signal: controller.signal });
+    controller.abort(new DOMException('Turn aborted', 'AbortError'));
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('forwards context.abortSignal from search_codebase and rejects when aborted', async () => {
+    const index = manager();
+    await index.reindex();
+    await fs.writeFile(path.join(root, 'dirty.ts'), 'export const dirty = true;');
+    files.push('dirty.ts');
+    embedDocuments.mockImplementation((_texts: string[], signal?: AbortSignal) => {
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    });
+
+    const controller = new AbortController();
+    const tool = makeSearchCodebaseTool(index);
+    const pending = tool.handler(
+      { query: 'dirty' },
+      { beforeMutate: () => {}, abortSignal: controller.signal },
+    );
+    controller.abort(new DOMException('Steered', 'AbortError'));
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

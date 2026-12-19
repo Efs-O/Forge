@@ -228,4 +228,43 @@ describe('EmbeddingBackend process lifecycle', () => {
     );
     await backend.stop();
   });
+
+  it('rejects start(signal) promptly when the caller aborts', async () => {
+    waitForHealthy.mockImplementationOnce(() => new Promise(() => {}));
+    const backend = new EmbeddingBackend(makeConfig());
+    const controller = new AbortController();
+    const pending = backend.start(controller.signal);
+
+    controller.abort(new DOMException('Cancelled', 'AbortError'));
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await backend.stop();
+  });
+
+  it('chains a subsequent start() onto an aborted-caller start without racing or leaking processes', async () => {
+    let resolveHealth!: (result: { ok: true } | { ok: false; message: string }) => void;
+    waitForHealthy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveHealth = resolve;
+        }),
+    );
+    const backend = new EmbeddingBackend(makeConfig());
+    const controller = new AbortController();
+    const first = backend.start(controller.signal);
+
+    await vi.waitFor(() => expect(spawnLlamaServer).toHaveBeenCalledTimes(1));
+    controller.abort(new DOMException('Cancelled', 'AbortError'));
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+
+    const second = backend.start();
+    expect(spawnLlamaServer).toHaveBeenCalledTimes(1);
+    expect(killLlamaProcess).not.toHaveBeenCalled();
+
+    resolveHealth({ ok: true });
+    await second;
+    expect(backend.isReady()).toBe(true);
+    expect(spawnLlamaServer).toHaveBeenCalledTimes(1);
+    await backend.stop();
+  });
 });
