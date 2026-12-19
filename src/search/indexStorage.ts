@@ -10,6 +10,7 @@ import {
   type SearchIndexFile,
 } from './types';
 import type { EmbeddingPromptStyle } from './embeddingPrompts';
+import { renameContended } from '../util/atomicWrite';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import { LOAD_WORKER_SCRIPT, SAVE_WORKER_SCRIPT } from './indexStorageWorkers';
@@ -278,8 +279,11 @@ export async function saveIndexOffMainThread(
     // The rename is the only step that publishes the file, and it runs here on
     // the main thread only when the reply arrived un-aborted: an abort during
     // the worker's write rejects in runWorker, so this point is never reached.
+    // A reader still holding the old index open makes Windows answer EPERM or
+    // EBUSY, so the shared contention retry runs the publish; the save's signal
+    // stops the retries when the run is cancelled.
     signal?.throwIfAborted();
-    await fs.rename(tempPath, indexPath);
+    await renameContended(tempPath, indexPath, { signal });
   } catch (err) {
     await fs.rm(tempPath, { force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
     throw err;

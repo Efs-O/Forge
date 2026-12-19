@@ -345,8 +345,15 @@ describe('media GPU lease protocol', () => {
         throw Object.assign(new Error('readers present'), { code: 'EPERM' });
       },
     });
-    await expect(window.transfer(11, 1100)).rejects.toThrow(/after 5 rename attempts/);
-    expect(attempts).toBe(5);
+    // The shared retry gives up only once the 2.5 s budget is spent, so the
+    // wait is bounded by the budget, not by an attempt count; the ladder's
+    // exact schedule is pinned in AtomicWriteAsync.test.ts on an injected clock.
+    const startedAt = Date.now();
+    await expect(window.transfer(11, 1100)).rejects.toThrow(
+      /Could not replace media GPU lease .* gave up/u,
+    );
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(2_500);
+    expect(attempts).toBeGreaterThan(5);
     expect(window.record).toMatchObject({ pid: 10, process_start_time: 1000 });
     expect(JSON.parse(await fs.readFile(leasePath, 'utf8'))).toMatchObject({ pid: 10 });
     expect(await fs.readdir(root)).toEqual(['lease.json']);

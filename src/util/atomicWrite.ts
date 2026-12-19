@@ -354,6 +354,61 @@ function waitForRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** Knobs for {@link renameContended}: cancellation, budget and test seams. */
+interface RenameContendedOptions {
+  /** Cancels a pending retry wait; the call rejects with an `AbortError`. */
+  signal?: AbortSignal | undefined;
+  /** Total retry window; the module default unless a caller opts into another. */
+  budgetMs?: number;
+  /** The rename to retry, injectable so a test needs no real contention. */
+  rename?: (from: string, to: string) => Promise<void>;
+  /** Injectable clock, so the retry math is testable without waiting. */
+  now?: () => number;
+  /** Injectable wait, so a test can run the ladder without sleeping. */
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Rename `temporary` over `target` without blocking the host: the async
+ * sibling of {@link renameContendedSync}, sharing its `CONTENDED` codes,
+ * backoff ladder and give-up error, so no caller writes a second loop.
+ * Measured on Node 24 on Windows (2026-12-19): `fs.promises.rename` reports
+ * the same EPERM as `fs.renameSync` for every holder shape tried, so the
+ * default rename is the async one and never blocks the extension host.
+ * `signal` stops the retries; `rename`, `now` and `sleep` are injectable so
+ * the loop is testable without holding a real file open across processes.
+ */
+export async function renameContended(
+  temporary: string,
+  target: string,
+  options: RenameContendedOptions = {},
+): Promise<void> {
+  const rename: (from: string, to: string) => Promise<void> = options.rename ?? fs.promises.rename;
+  const now = options.now ?? Date.now;
+  const sleep = options.sleep ?? ((ms: number) => waitForRetry(ms, options.signal));
+  const budgetMs = options.budgetMs ?? RENAME_BUDGET_MS;
+  const startedAt = now();
+  let attempt = 0;
+  for (;;) {
+    if (options.signal?.aborted) throw abortError();
+    try {
+      await rename(temporary, target);
+      reportContended(target, now() - startedAt, attempt);
+      return;
+    } catch (error) {
+      if ((error instanceof Error && error.name === 'AbortError') || options.signal?.aborted) {
+        throw abortError();
+      }
+      const delay = retryDelay(error, target, now() - startedAt, attempt, budgetMs);
+      if (delay === undefined) {
+        throw isContended(error) ? contentionGiveUpError(target, error, budgetMs) : error;
+      }
+      await sleep(delay);
+      attempt += 1;
+    }
+  }
+}
+
 /** Removes the temp file after a failed write, keeping the write's own error. */
 function discardTemporary(temporary: string): void {
   try {

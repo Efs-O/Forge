@@ -42,6 +42,7 @@ import {
   saveIndexOffMainThread,
   type IndexCompatibility,
 } from '../../src/search/indexStorage';
+import * as atomicWrite from '../../src/util/atomicWrite';
 import { cosineSimilarity } from '../../src/search/semanticMath';
 import { SEARCH_INDEX_VERSION, type SearchIndexFile } from '../../src/search/types';
 
@@ -148,6 +149,23 @@ describe('indexStorage off-main-thread load/save', () => {
     expect(loaded?.chunks[0]?.embedding.buffer).toBe(loaded?.chunks[1]?.embedding.buffer);
     expect(loaded?.files['file-0.ts']).toEqual({ mtimeMs: 1000, size: 24 });
     expect(ticks).toBeGreaterThan(0);
+  });
+
+  it('publishes through the shared contention retry, carrying the save signal', async () => {
+    const indexPath = path.join(root, '.forge', 'embeddings.index.json');
+    const controller = new AbortController();
+    const calls: Array<{ from: string; to: string; signal?: AbortSignal | undefined }> = [];
+    const realRenameContended = atomicWrite.renameContended;
+    vi.spyOn(atomicWrite, 'renameContended').mockImplementation(async (from, to, options) => {
+      calls.push({ from, to, signal: options?.signal });
+      await realRenameContended(from, to, options);
+    });
+    await saveIndexOffMainThread(indexPath, makeIndex(3), controller.signal);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.to).toBe(indexPath);
+    expect(calls[0]?.from.startsWith(indexPath + '.tmp-')).toBe(true);
+    expect(calls[0]?.signal).toBe(controller.signal);
+    expect((await fs.stat(indexPath)).isFile()).toBe(true);
   });
 
   it('matches number[] cosineSimilarity scoring after Float32Array round-trip', async () => {

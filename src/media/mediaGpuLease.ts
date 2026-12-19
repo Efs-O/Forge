@@ -6,6 +6,7 @@ import { lookupProcessIdentity, sameProcessStartTime } from '../backend/sdServer
 import { errorMessage } from '../util/describeError';
 import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import { errorCode } from '../util/errorCode';
+import { FileContendedError, renameContended } from '../util/atomicWrite';
 
 export interface MediaGpuLeaseRecord {
   pid: number;
@@ -272,8 +273,9 @@ async function createExclusive(
  * Replace an existing lease file with `record` atomically: the same complete
  * temp file `createExclusive` writes, then renamed over the lease. A reader —
  * the Python media taker, or another Forge window — may hold `lease.json` open,
- * which on Windows answers `EPERM`/`EBUSY`, so the rename is retried a few
- * times. A failure leaves the old record in place and no temp file behind.
+ * which on Windows answers `EPERM`/`EBUSY`, so the rename runs through the
+ * shared contention retry. A failure leaves the old record in place and no
+ * temp file behind.
  */
 async function replaceLease(
   leasePath: string,
@@ -294,9 +296,6 @@ async function replaceLease(
   }
 }
 
-const RENAME_ATTEMPTS = 5;
-const RENAME_BACKOFF_MS = 25;
-
 /** Writes the whole record and flushes it; the close must land before the rename. */
 async function writeLeaseTemp(tempPath: string, record: MediaGpuLeaseRecord): Promise<void> {
   const handle = await fs.open(tempPath, 'wx');
@@ -310,22 +309,15 @@ async function writeLeaseTemp(tempPath: string, record: MediaGpuLeaseRecord): Pr
   }
 }
 
+/** The shared async contention retry, wrapped so a give-up keeps this file's wording. */
 async function renameOver(from: string, to: string, deps: MediaGpuLeaseDeps): Promise<void> {
-  const renameImpl = deps.rename ?? fs.rename;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await renameImpl(from, to);
-      return;
-    } catch (error) {
-      if (errorCode(error) !== 'EPERM' && errorCode(error) !== 'EBUSY') throw error;
-      if (attempt >= RENAME_ATTEMPTS) {
-        throw new Error(
-          `Could not replace media GPU lease "${to}" after ${attempt} rename attempts: ` +
-            `${errorMessage(error)}. Another reader may still have the file open.`,
-        );
-      }
-      await new Promise<void>((resolve) => setTimeout(resolve, RENAME_BACKOFF_MS * attempt));
+  try {
+    await renameContended(from, to, { rename: deps.rename ?? fs.rename });
+  } catch (error) {
+    if (error instanceof FileContendedError) {
+      throw new Error(`Could not replace media GPU lease "${to}": ${errorMessage(error)}`);
     }
+    throw error;
   }
 }
 

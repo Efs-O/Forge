@@ -1284,6 +1284,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | The "keys are per computer" sentence on every missing-secret message | `src/util/secretHint.ts` |
 | The ports `fetch()` refuses before it contacts anything (WHATWG blocked list) | `src/util/fetchBlockedPorts.ts`; rebinders: `src/jobs/actions/llamacppInstall.ts` (`findFreePort`) and `test/support/listenLoopback.ts` |
 | Where a past-session lookup lives (raw logs, memento keys, the open body file) | `docs/WORKSPACE_FORENSICS.md`; `test/unit/SessionForensicsDocs.test.ts` keeps that doc and the starter `FORGE.md` text agreeing |
+| Windows contention retry for atomic writes and renames — the one loop every writer shares, sync and async | `src/util/atomicWrite.ts` |
 
 ## Paired agents and prompt metadata
 

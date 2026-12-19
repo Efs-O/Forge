@@ -7,7 +7,9 @@ import {
   RENAME_BUDGET_MS,
   agentWriteOptions,
   delayedWriteNote,
+  renameContended,
   renameContendedSync,
+  setRenameContentionListener,
   writeFileAtomic,
 } from '../../src/util/atomicWrite';
 import * as fileHolders from '../../src/util/windowsFileHolders';
@@ -328,5 +330,110 @@ describe('writeFileAtomic async contention', () => {
     expect(requireFailure(await rejection).message).toMatch(/operation not permitted/);
 
     expect(attemptTimes.slice(0, 6)).toEqual([0, 25, 75, 175, 375, 625]);
+  });
+});
+
+describe('renameContended async retry', () => {
+  it('resolves after two EPERM failures and reports the retries', async () => {
+    let now = 0;
+    let calls = 0;
+    const lines: string[] = [];
+    setRenameContentionListener((message) => {
+      lines.push(message);
+    });
+    try {
+      await renameContended('temporary', 'target', {
+        rename: async (): Promise<void> => {
+          calls += 1;
+          if (calls <= 2) throw errno('EPERM', 'rename: operation not permitted');
+        },
+        now: () => now,
+        sleep: async (ms: number) => {
+          now += ms;
+        },
+      });
+    } finally {
+      setRenameContentionListener(undefined);
+    }
+    expect(calls).toBe(3);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/blocked for 75 ms \(2 retries\) before it succeeded/u);
+  });
+
+  it('gives up with the contention error once the budget is spent', async () => {
+    const root = rootFolder();
+    const temporary = path.join(root, 'tmp');
+    const target = path.join(root, 'locked');
+    fs.writeFileSync(temporary, 'new content');
+    fs.writeFileSync(target, 'old content');
+    let now = 0;
+    let calls = 0;
+    const rejection = renameContended(temporary, target, {
+      rename: async (): Promise<void> => {
+        calls += 1;
+        throw errno('EPERM', 'rename: operation not permitted');
+      },
+      now: () => now,
+      sleep: async (ms: number) => {
+        now += ms;
+      },
+    }).catch((error: Error) => error);
+    const error = requireFailure(await rejection);
+    expect(error).toMatchObject({ name: 'FileContendedError', code: 'EPERM', path: target });
+    expect(error.message).toContain(`${RENAME_BUDGET_MS} ms`);
+    expect(error.message).toMatch(/gave up/);
+    // The 25-250 ms ladder spends the 2.5 s budget in exactly 14 attempts.
+    expect(calls).toBe(14);
+    expect(now).toBe(RENAME_BUDGET_MS);
+  });
+
+  it('rethrows a non-contended error at once', async () => {
+    const failure = errno('ENOENT', 'rename: no such file or directory');
+    let calls = 0;
+    const rejection = renameContended('temporary', 'target', {
+      rename: async (): Promise<void> => {
+        calls += 1;
+        throw failure;
+      },
+    }).catch((error: Error) => error);
+    expect(await rejection).toBe(failure);
+    expect(calls).toBe(1);
+  });
+
+  it('stops retrying when the signal aborts during a wait', async () => {
+    vi.useFakeTimers();
+    const root = rootFolder();
+    const temporary = path.join(root, 'tmp');
+    const target = path.join(root, 'kept');
+    fs.writeFileSync(temporary, 'new content');
+    fs.writeFileSync(target, 'old content');
+    const controller = new AbortController();
+    let calls = 0;
+    const rejection = renameContended(temporary, target, {
+      rename: async (): Promise<void> => {
+        calls += 1;
+        setTimeout(() => controller.abort(), 5);
+        throw errno('EBUSY', 'rename: resource busy');
+      },
+      signal: controller.signal,
+    }).catch((error: Error) => error);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(requireFailure(await rejection)).toMatchObject({ name: 'AbortError' });
+    expect(calls).toBe(1);
+    expect(fs.readFileSync(target, 'utf8')).toBe('old content');
+  });
+
+  it('rejects an already-aborted signal before the first rename', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    let calls = 0;
+    const rejection = renameContended('temporary', 'target', {
+      rename: async (): Promise<void> => {
+        calls += 1;
+      },
+      signal: controller.signal,
+    }).catch((error: Error) => error);
+    expect(requireFailure(await rejection)).toMatchObject({ name: 'AbortError' });
+    expect(calls).toBe(0);
   });
 });

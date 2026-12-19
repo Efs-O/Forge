@@ -165,7 +165,6 @@
   "src/tools/untrustedText.ts",
   "src/tools/writeTextGuard.ts",
   "src/util/FileLease.ts",
-  "src/util/atomicWrite.ts",
   "src/util/detachedPromise.ts",
   "src/util/powershellScratchDir.ts",
   "src/util/windowsJobKeeper.ts",
