@@ -108,10 +108,11 @@ function runProjectFormatter(
 ): Promise<string | undefined> {
   const cli = formatter.cli;
   if (!cli) return Promise.resolve(undefined);
+  const ignorePath = path.join(formatter.projectDir, '.prettierignore');
   return new Promise((resolve, reject) => {
     execFile(
       process.execPath,
-      [cli, '--write', filePath],
+      [cli, '--write', filePath, '--ignore-path', ignorePath],
       {
         cwd: formatter.projectDir,
         timeout: FORMATTER_TIMEOUT_MS,
@@ -138,6 +139,66 @@ function runProjectFormatter(
   });
 }
 
+function probeAbortError(displayPath: string, signal?: AbortSignal): Error {
+  const error = new Error(`format_file: cancelled while checking why ${displayPath} was unchanged`);
+  error.name = 'AbortError';
+  if (signal?.reason instanceof Error) error.cause = signal.reason;
+  return error;
+}
+
+/** Check Prettier's `--file-info` with `.prettierignore` so unchanged files report the actual cause. */
+function prettierUnchangedReason(
+  formatter: ProjectFormatter,
+  filePath: string,
+  displayPath: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const cli = formatter.cli;
+  if (!cli) return Promise.resolve('it is already formatted');
+  const ignorePath = path.join(formatter.projectDir, '.prettierignore');
+  if (!fs.existsSync(ignorePath)) return Promise.resolve('it is already formatted');
+  if (signal?.aborted) {
+    return Promise.reject(probeAbortError(displayPath, signal));
+  }
+  return new Promise((resolve, reject) => {
+    execFile(
+      process.execPath,
+      [cli, '--file-info', filePath, '--ignore-path', ignorePath],
+      {
+        cwd: formatter.projectDir,
+        timeout: FORMATTER_TIMEOUT_MS,
+        maxBuffer: 1024 * 1024,
+        ...(signal ? { signal } : {}),
+      },
+      (error, stdout, stderr) => {
+        if (error) {
+          if (signal?.aborted) {
+            reject(probeAbortError(displayPath, signal));
+            return;
+          }
+          const detail = (stderr || error.message).replace(/\s+/gu, ' ').trim().slice(0, 300);
+          resolve(
+            `could not check whether .prettierignore excludes it (${detail || 'unknown probe error'})`,
+          );
+          return;
+        }
+        try {
+          const parsed = parseJsonValue(stdout);
+          const ignored =
+            typeof parsed === 'object' &&
+            parsed !== null &&
+            'ignored' in parsed &&
+            parsed.ignored === true;
+          resolve(ignored ? '.prettierignore excludes it' : 'it is already formatted');
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err);
+          resolve(`could not check whether .prettierignore excludes it (${detail})`);
+        }
+      },
+    );
+  });
+}
+
 /** The last line of a text is not a line unless it ends with a newline — the same
  *  rule `DiffUtils.splitLines` keeps, so the two counts cannot disagree. */
 function countLines(text: string): number {
@@ -157,11 +218,11 @@ function describeChange(
   after: string,
   formatterLabel: string,
   note?: string,
+  unchangedReason = 'it is already formatted',
 ): string {
   if (before === after) {
     return withNote(
-      `No changes: ${formatterLabel} left ${filePath} as it is — it is already formatted, or an ` +
-        'ignore file excludes it.',
+      `No changes: ${formatterLabel} left ${filePath} as it is — ${unchangedReason}.`,
       note,
     );
   }
@@ -255,6 +316,10 @@ export function makeFormatFileTool(extraRoots: () => readonly string[] = () => [
         const failure = await runProjectFormatter(formatter, uri.fsPath, context?.abortSignal);
         if (failure === undefined) {
           const after = await fs.promises.readFile(uri.fsPath, 'utf8');
+          const unchangedReason =
+            before === after
+              ? await prettierUnchangedReason(formatter, uri.fsPath, filePath, context?.abortSignal)
+              : 'it is already formatted';
           return describeChange(
             filePath,
             before,
@@ -264,6 +329,7 @@ export function makeFormatFileTool(extraRoots: () => readonly string[] = () => [
               ? 'Note: the editor buffer gained unsaved changes while the formatter ran, and it is ' +
                   'not what the formatter read — check the editor before saving over the file on disk.'
               : undefined,
+            unchangedReason,
           );
         }
         if (doc.isDirty) {

@@ -344,6 +344,46 @@ describe('format_file prefers the formatter the project chose', () => {
     const out = await format('a.ts');
 
     expect(out).toContain("No changes: the project's own Prettier left a.ts as it is");
+    expect(out).toContain('it is already formatted');
+  });
+
+  it('formats a gitignored file when the caller names it explicitly', async () => {
+    const ignoredDir = path.join(root, '.forge', 'tmp');
+    fs.mkdirSync(ignoredDir, { recursive: true });
+    const ignoredFile = path.join(ignoredDir, 'messy.ts');
+    fs.writeFileSync(path.join(root, '.gitignore'), '.forge/\n', 'utf8');
+    fs.writeFileSync(ignoredFile, 'one\ntwo\n', 'utf8');
+    // Simulate Prettier 3: skip .gitignore-matched files unless --ignore-path
+    // overrides the default (.gitignore + .prettierignore).
+    installFormatter(
+      'const fs=require("fs"),path=require("path");' +
+        'const args=process.argv.slice(2);' +
+        'const i=args.indexOf("--ignore-path");' +
+        'const ignoreFiles=i>=0?[args[i+1]]:[path.join(process.cwd(),".gitignore"),path.join(process.cwd(),".prettierignore")];' +
+        'const target=args[args.indexOf("--write")+1];' +
+        'const ignored=ignoreFiles.some(f=>fs.existsSync(f)&&fs.readFileSync(f,"utf8").includes(".forge/"));' +
+        'if(!ignored)fs.writeFileSync(target,fs.readFileSync(target,"utf8").toUpperCase());',
+    );
+    ws.openTextDocument.mockResolvedValue(doc({ text: fs.readFileSync(ignoredFile, 'utf8') }));
+
+    const out = await format('.forge/tmp/messy.ts');
+
+    expect(out).toContain("Formatted with the project's own Prettier: .forge/tmp/messy.ts");
+    expect(fs.readFileSync(ignoredFile, 'utf8')).toBe('ONE\nTWO\n');
+  });
+
+  it('reports .prettierignore when .prettierignore excludes the file', async () => {
+    fs.writeFileSync(path.join(root, '.prettierignore'), 'a.ts\n', 'utf8');
+    installFormatter(
+      'const args=process.argv.slice(2);' +
+        'if(args.includes("--file-info")){process.stdout.write(JSON.stringify({ignored:true}));}',
+    );
+    ws.openTextDocument.mockResolvedValue(docForDisk());
+
+    const out = await format('a.ts');
+
+    expect(out).toContain("No changes: the project's own Prettier left a.ts as it is");
+    expect(out).toContain('.prettierignore excludes it');
   });
 
   it('says so when only bytes changed, which a line diff cannot see', async () => {
@@ -397,6 +437,40 @@ describe('format_file prefers the formatter the project chose', () => {
 
     await expect(running).rejects.toThrow(/gained unsaved editor changes while the formatter ran/u);
     expect(cmds.executeCommand).not.toHaveBeenCalled();
+  });
+
+  it('reports when the --file-info probe fails instead of saying already formatted', async () => {
+    fs.writeFileSync(path.join(root, '.prettierignore'), '*.ignored\n', 'utf8');
+    installFormatter(
+      'if (process.argv.includes("--file-info")) { console.error("probe exploded"); process.exit(2); }',
+    );
+    ws.openTextDocument.mockResolvedValue(docForDisk());
+
+    const result = await format('a.ts');
+    expect(result).toContain('could not check whether .prettierignore excludes it');
+    expect(result).toContain('probe exploded');
+    expect(result).not.toContain('already formatted');
+  });
+
+  it('propagates abort when cancelled during the --file-info probe', async () => {
+    fs.writeFileSync(path.join(root, '.prettierignore'), '*.ignored\n', 'utf8');
+    installFormatter(
+      'if (process.argv.includes("--file-info")) {' +
+        '  require("fs").writeFileSync(process.argv[3] + ".probing", "");' +
+        '  setTimeout(() => {}, 10000);' +
+        '}',
+    );
+    ws.openTextDocument.mockResolvedValue(docForDisk());
+    const controller = new AbortController();
+
+    const running = format('a.ts', { beforeMutate: () => {}, abortSignal: controller.signal });
+    await vi.waitFor(() => expect(fs.existsSync(`${target()}.probing`)).toBe(true));
+    controller.abort();
+
+    await expect(running).rejects.toMatchObject({
+      name: 'AbortError',
+      message: expect.stringMatching(/cancelled while checking/u),
+    });
   });
 });
 
