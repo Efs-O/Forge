@@ -938,6 +938,7 @@ overlaps with an existing owner, extend the owner instead.
 | Concern                                  | Owner                            |
 | ---------------------------------------- | -------------------------------- |
 | Index build/update + query orchestration | `src/search/IndexManager.ts`     |
+| Off-main-thread index load/save          | `src/search/indexStorage.ts`     |
 | Embedding HTTP client (/v1/embeddings)   | `src/search/EmbeddingClient.ts`  |
 | Exact token count (/tokenize)            | `src/search/TokenCounter.ts`     |
 | Embedding token budget + byte bound      | `src/search/embeddingBudget.ts`  |

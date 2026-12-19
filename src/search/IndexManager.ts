@@ -9,12 +9,11 @@ import { buildChunkSeeds } from './chunking';
 import { cosineSimilarity } from './semanticMath';
 import { DEFAULT_PROMPT_STYLE, type EmbeddingPromptStyle } from './embeddingPrompts';
 import { DEFAULT_EMBEDDING_WINDOW } from './embeddingBudget';
-import { SEARCH_INDEX_VERSION, searchIndexFileSchema } from './types';
+import { SEARCH_INDEX_VERSION } from './types';
 import type { SearchChunk, SearchHit, SearchIndexFile, SearchResultSummary } from './types';
-import { parseJson } from '../util/jsonInput';
+import { loadIndexOffMainThread, saveIndexOffMainThread } from './indexStorage';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
-import { errorCode } from '../util/errorCode';
 
 // Bump to 6: file metadata enables searches to detect edits made outside VS Code.
 // Bump to 5: the fit pass now measures the FORMATTED text with the server's
@@ -180,7 +179,7 @@ export class IndexManager {
       };
       this.indexLoaded = true;
       this.pendingSave = false;
-      await this.saveIndex();
+      await this.saveIndex(signal);
 
       return {
         filesIndexed: new Set(chunks.map((chunk) => chunk.path)).size,
@@ -209,7 +208,7 @@ export class IndexManager {
     signal?.throwIfAborted();
     this.ensureEmbeddingsEnabled();
     if (!this.indexLoaded) {
-      this.index = await this.loadIndex();
+      this.index = await this.loadIndex(signal);
       this.indexLoaded = true;
     }
     signal?.throwIfAborted();
@@ -231,7 +230,7 @@ export class IndexManager {
       if (this.dirtyPaths.size > 0) {
         await this.refreshDirtyPaths(signal);
       }
-      if (this.pendingSave) await this.saveIndex();
+      if (this.pendingSave) await this.saveIndex(signal);
 
       const queryEmbedding = await this.client.embedQuery(query, signal);
       const scopedPaths = scopeGlob ? await this.findScopedPaths(scopeGlob, signal) : null;
@@ -464,56 +463,26 @@ export class IndexManager {
     return scoped;
   }
 
-  private async loadIndex(): Promise<SearchIndexFile | null> {
-    let raw: string;
-    try {
-      raw = await fs.readFile(this.indexPath(), 'utf8');
-    } catch (error) {
-      // No index file yet is the normal first-run case; anything else means the
-      // file is there and unreadable, which is worth seeing before rebuilding.
-      if (errorCode(error) !== 'ENOENT')
-        getLogger().warn(
-          `search: reading index ${this.indexPath()} failed: ${describeError(error)}`,
-        );
-      return null;
-    }
-    const parsed = parseJson(raw);
-    if (!parsed.ok) {
-      getLogger().warn(
-        `search: index ${this.indexPath()} is not JSON and will be rebuilt: ${describeError(parsed.error)}`,
-      );
-      return null;
-    }
-    const checked = searchIndexFileSchema.safeParse(parsed.value);
-    if (!checked.success) {
-      getLogger().warn(
-        `search: index ${this.indexPath()} is unreadable and will be rebuilt: ${checked.error.message}`,
-      );
-      return null;
-    }
-    if (!this.isCompatibleIndex(checked.data)) return null;
-    return checked.data;
-  }
-
-  private async saveIndex(): Promise<void> {
-    if (!this.index) return;
-    await fs.mkdir(path.dirname(this.indexPath()), { recursive: true });
-    await fs.writeFile(this.indexPath(), JSON.stringify(this.index, null, 2), 'utf8');
-    this.pendingSave = false;
-  }
-
-  private isCompatibleIndex(index: SearchIndexFile): boolean {
-    return (
-      index.version === INDEX_VERSION &&
-      index.workspaceRoot === this.workspaceRoot() &&
-      index.modelPath === this.modelPath() &&
-      JSON.stringify(index.includeGlobs) === JSON.stringify(this.includeGlobs()) &&
-      JSON.stringify(index.excludeGlobs) === JSON.stringify(this.excludeGlobs()) &&
-      index.maxFileSizeKb === this.maxFileSizeKb() &&
-      // Vectors are only comparable within one prompt style. An index written
-      // before prompt_style existed has `undefined` here and correctly rebuilds.
-      index.promptStyle === this.promptStyle()
+  private async loadIndex(signal?: AbortSignal): Promise<SearchIndexFile | null> {
+    return loadIndexOffMainThread(
+      this.indexPath(),
+      {
+        version: INDEX_VERSION,
+        workspaceRoot: this.workspaceRoot(),
+        modelPath: this.modelPath(),
+        includeGlobs: this.includeGlobs(),
+        excludeGlobs: this.excludeGlobs(),
+        maxFileSizeKb: this.maxFileSizeKb(),
+        promptStyle: this.promptStyle(),
+      },
+      signal,
     );
+  }
+
+  private async saveIndex(signal?: AbortSignal): Promise<void> {
+    if (!this.index) return;
+    await saveIndexOffMainThread(this.indexPath(), this.index, signal);
+    this.pendingSave = false;
   }
 
   /**
