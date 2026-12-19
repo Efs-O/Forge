@@ -389,4 +389,16 @@ describe('jsonArgumentRepairNote', () => {
         'Note: reference_paths entry 1 held control characters decoded from JSON escapes; restored \\t.',
     );
   });
+
+  it('pins the "and N more" sentence for a capped entry list', () => {
+    const report = {
+      replacedKeys: [],
+      repairs: [],
+      total: 0,
+      restored: [{ key: 'reference_paths', entries: [1, 2, 3], moreEntries: 2, escapes: ['\\t'] }],
+    };
+    expect(jsonArgumentRepairNote(report)).toBe(
+      'Note: reference_paths entries 1, 2, 3 and 2 more held control characters decoded from JSON escapes; restored \\t.',
+    );
+  });
 });
