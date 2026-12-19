@@ -359,6 +359,7 @@ overlaps with an existing owner, extend the owner instead.
 | Forge chip cap + its `+N` overflow menu (chip, menu, keyboard, focus) | `webview-ui/src/components/ForgeChipOverflowMenu.tsx` |
 | Empty-tab backend state (mark + residency line) | `webview-ui/src/components/EmptyState.tsx`      |
 | Resumed-tab rule + marker wording               | `webview-ui/src/resumedTabs.ts`                 |
+| Resume-marker hook: freeze facts at hydration, clear when the chat streams | `webview-ui/src/useResumedTabs.ts` |
 | Staged attachment state + file validation       | `webview-ui/src/components/useAttachments.ts`   |
 | Attachment tiles, size budget, reject notices   | `webview-ui/src/components/AttachmentTray.tsx`  |
 | Message list ops + session-sync reconciliation  | `webview-ui/src/messageOps.ts`                  |

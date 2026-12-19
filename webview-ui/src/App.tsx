@@ -17,7 +17,7 @@ import type { WorkspaceInfo } from './components/Header';
 import { useNextSuggestion } from './components/useNextSuggestion';
 import { selectVisibleQuestion, useAgentDialogs } from './useAgentDialogs';
 import { EmptyState } from './components/EmptyState';
-import { resumedTabIds } from './resumedTabs';
+import { useResumedTabs } from './useResumedTabs';
 import { useComposerSend } from './composerSend';
 import { webviewDiagnostics } from './WebviewDiagnostics';
 import { useHostCommands } from './hostCommands';
@@ -119,25 +119,6 @@ function processHostMessage(msg: HostToWebview, options: HostMessageListenerOpti
     case 'newChat':
       break;
   }
-}
-
-function useResumedTabs(state: State) {
-  const [resumedIds, setResumedIds] = useState<ReadonlySet<string>>(() => new Set<string>());
-  const resumedCaptured = useRef(false);
-  const clearResumed = useCallback((convId: string) => {
-    setResumedIds((current) => {
-      if (!current.has(convId)) return current;
-      const next = new Set(current);
-      next.delete(convId);
-      return next;
-    });
-  }, []);
-  useEffect(() => {
-    if (resumedCaptured.current || !state.sessionHydrated) return;
-    resumedCaptured.current = true;
-    setResumedIds(resumedTabIds(state.tabs, Date.now()));
-  }, [state.sessionHydrated, state.tabs]);
-  return { resumedIds, clearResumed };
 }
 
 function useHistoryPanel(

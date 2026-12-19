@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppMessage } from '../../webview-ui/src/messageOps';
 import type { ActivityViewMode } from '../../webview-ui/src/activityRows';
+import type { ResumedTabFacts } from '../../webview-ui/src/resumedTabs';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as unknown as { acquireVsCodeApi: () => unknown }).acquireVsCodeApi = () => ({
@@ -297,7 +298,7 @@ describe('transcript paging', () => {
               messagesById: { a: messages(300), b: messages(400) },
             },
             queuedPrompts: [],
-            resumedIds: new Set<string>(),
+            resumedIds: new Map<string, ResumedTabFacts>(),
             emptyState: null,
             onCancelQueuedPrompt: () => undefined,
             onSendQueuedPromptNow: () => undefined,

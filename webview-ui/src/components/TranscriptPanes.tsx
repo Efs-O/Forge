@@ -2,7 +2,7 @@ import React from 'react';
 import type { State } from '../appState';
 import { MessageList } from './MessageList';
 import { relativeTime } from './HistoryList';
-import { resumedNoteFor } from '../resumedTabs';
+import { resumedNoteFor, type ResumedTabFacts } from '../resumedTabs';
 import type { QueuedPrompt } from '../App';
 
 interface Props {
@@ -10,7 +10,7 @@ interface Props {
   queuedPrompts: QueuedPrompt[];
   onCancelQueuedPrompt: (id: string) => void;
   onSendQueuedPromptNow: (id: string) => void;
-  resumedIds: ReadonlySet<string>;
+  resumedIds: ReadonlyMap<string, ResumedTabFacts>;
   /** Shown in whichever pane has nothing in it; identical for all of them. */
   emptyState: React.ReactNode;
 }

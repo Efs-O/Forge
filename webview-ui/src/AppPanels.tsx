@@ -253,7 +253,7 @@ interface AppViewProps {
   queuedPrompts: React.ComponentProps<typeof TranscriptPanes>['queuedPrompts'];
   cancelQueuedPrompt: React.ComponentProps<typeof TranscriptPanes>['onCancelQueuedPrompt'];
   sendQueuedPromptNow: React.ComponentProps<typeof TranscriptPanes>['onSendQueuedPromptNow'];
-  resumedIds: ReadonlySet<string>;
+  resumedIds: React.ComponentProps<typeof TranscriptPanes>['resumedIds'];
   emptyState: React.ReactElement;
   streaming: boolean;
   activeModelIsLocal: boolean;
