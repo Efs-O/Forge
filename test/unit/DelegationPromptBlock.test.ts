@@ -82,7 +82,11 @@ function registryWith(config: ForgeConfig): ToolRegistry {
   const registry = createTestToolRegistry();
   const workspaceState = { get: () => undefined, update: async () => undefined };
   const secrets = { get: async () => undefined };
-  const indexManager = { search: async () => [], isEnabled: () => true };
+  const indexManager = {
+    search: async () => [],
+    searchWithStatus: async () => ({ status: 'ready' as const, hits: [] }),
+    isEnabled: () => true,
+  };
   registerAllTools(registry, {
     exfilTaint: exfilTaintTestStore,
     lazyToolGroups: lazyToolGroupTestState,

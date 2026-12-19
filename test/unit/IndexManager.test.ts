@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import { setWorkspaceFolders } from '../support/workspaceFolders';
 import { IndexManager } from '../../src/search/IndexManager';
+import { makeSearchCodebaseTool } from '../../src/tools/semanticSearchTool';
 import { EmbeddingClient } from '../../src/search/EmbeddingClient';
 import type { EmbeddingBackend } from '../../src/backend/EmbeddingBackend';
 import type { ForgeConfig } from '../../src/config/types';
@@ -239,7 +240,7 @@ describe('IndexManager file freshness', () => {
     expect(embedDocuments).not.toHaveBeenCalled();
   });
 
-  it('rebuilds a version-5 index stored on disk', async () => {
+  it('starts a background rebuild for a version-5 index and returns immediately', async () => {
     const index = manager();
     await fs.mkdir(path.join(root, '.forge'), { recursive: true });
     await fs.writeFile(
@@ -250,9 +251,47 @@ describe('IndexManager file freshness', () => {
     load.mockRestore();
     const build = vi.spyOn(internals, 'buildChunksForPaths').mockResolvedValue([]);
 
-    await index.search('q');
+    const outcome = await index.searchWithStatus('q');
 
-    expect(build).toHaveBeenCalledWith([]);
+    expect(outcome).toEqual({
+      status: 'indexing',
+      reason: 'Semantic index is missing or outdated.',
+      startedBackground: true,
+      autoIndexEnabled: true,
+    });
+    await vi.waitFor(() => {
+      expect(build).toHaveBeenCalledWith([], undefined);
+    });
+    expect(embedDocuments).not.toHaveBeenCalled();
+  });
+
+  it('returns immediately with grep_search/find_files when index is missing or stale beyond incremental threshold', async () => {
+    const index = manager();
+    const tool = makeSearchCodebaseTool(index);
+    const startBg = vi.spyOn(index, 'startBackgroundReindex').mockReturnValue(true);
+
+    const missingResult = await tool.handler({ query: 'find auth' });
+
+    expect(missingResult).toContain('Semantic index is missing or outdated.');
+    expect(missingResult).toContain('background reindex has been started');
+    expect(missingResult).toContain('grep_search');
+    expect(missingResult).toContain('find_files');
+    expect(startBg).toHaveBeenCalledTimes(1);
+
+    startBg.mockClear();
+    await index.reindex();
+    for (let i = 0; i < 21; i++) {
+      const rel = `stale-${i}.ts`;
+      await fs.writeFile(path.join(root, rel), `export const x${i} = ${i};`);
+      files.push(rel);
+    }
+
+    const staleResult = await tool.handler({ query: 'find stale' });
+
+    expect(staleResult).toContain('Semantic index is stale (21 files changed).');
+    expect(staleResult).toContain('grep_search');
+    expect(staleResult).toContain('find_files');
+    expect(startBg).toHaveBeenCalledTimes(1);
     expect(embedDocuments).not.toHaveBeenCalled();
   });
 });

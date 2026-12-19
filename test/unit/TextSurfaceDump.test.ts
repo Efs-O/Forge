@@ -87,6 +87,7 @@ describe('phase 0 text surface dump', () => {
     const secrets = { get: async () => undefined } as unknown as vscode.SecretStorage;
     const indexManager = {
       search: async () => [],
+      searchWithStatus: async () => ({ status: 'ready' as const, hits: [] }),
       isEnabled: () => true,
     } as unknown as IndexManager;
     const config = maximalConfig();

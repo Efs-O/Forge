@@ -35,9 +35,30 @@ const DEFAULT_EXCLUDE_GLOBS = [
 ];
 const DEFAULT_MAX_FILE_SIZE_KB = 256;
 const EMBEDDING_BATCH_SIZE = 24;
+/** Maximum dirty files updated inline during search_codebase; beyond this, a
+ *  background reindex runs so one search call never blocks on a whole-repo build. */
+const MAX_INCREMENTAL_DIRTY_FILES = 20;
 /** How many files one `fs.stat` wave covers: a large workspace in one
  *  `Promise.all` would open every handle at once. */
 const STAT_BATCH = 64;
+
+export interface ReindexProgress {
+  completedFiles: number;
+  totalFiles: number;
+}
+
+export interface ReindexOptions {
+  onProgress?: (progress: ReindexProgress) => void;
+}
+
+export type SearchOutcome =
+  | { status: 'ready'; hits: SearchHit[] }
+  | {
+      status: 'indexing';
+      reason: string;
+      startedBackground: boolean;
+      autoIndexEnabled: boolean;
+    };
 
 export class IndexManager {
   private readonly client: EmbeddingClient;
@@ -46,6 +67,7 @@ export class IndexManager {
   private indexLoaded = false;
   private readonly dirtyPaths = new Set<string>();
   private pendingSave = false;
+  private backgroundReindex: Promise<SearchResultSummary> | null = null;
 
   constructor(
     private config: ForgeConfig,
@@ -105,7 +127,22 @@ export class IndexManager {
     if (this.index.chunks.length !== before) this.pendingSave = true;
   }
 
-  async reindex(): Promise<SearchResultSummary> {
+  startBackgroundReindex(): boolean {
+    if (this.backgroundReindex) return false;
+    const promise = this.reindex()
+      .catch((error) => {
+        getLogger().warn(`search: background reindex failed: ${describeError(error)}`);
+        return { filesIndexed: 0, chunksIndexed: 0 };
+      })
+      .finally(() => {
+        if (this.backgroundReindex === promise) this.backgroundReindex = null;
+      });
+    this.backgroundReindex = promise;
+    return true;
+  }
+
+  async reindex(options?: ReindexOptions): Promise<SearchResultSummary> {
+    if (this.backgroundReindex) return this.backgroundReindex;
     this.ensureEmbeddingsEnabled();
     await this.backend.start();
     return this.backend.withActivity(async () => {
@@ -117,7 +154,7 @@ export class IndexManager {
       try {
         const paths = await this.findWorkspaceFiles();
         files = await this.statFiles(paths);
-        chunks = await this.buildChunksForPaths(paths);
+        chunks = await this.buildChunksForPaths(paths, options?.onProgress);
       } catch (error) {
         this.restoreDirtyPaths(covered);
         throw error;
@@ -146,13 +183,31 @@ export class IndexManager {
   }
 
   async search(query: string, topK = 5, scopeGlob?: string): Promise<SearchHit[]> {
+    const outcome = await this.searchWithStatus(query, topK, scopeGlob);
+    return outcome.status === 'ready' ? outcome.hits : [];
+  }
+
+  async searchWithStatus(query: string, topK = 5, scopeGlob?: string): Promise<SearchOutcome> {
     this.ensureEmbeddingsEnabled();
+    if (!this.indexLoaded) {
+      this.index = await this.loadIndex();
+      this.indexLoaded = true;
+    }
+    if (!this.index) {
+      return this.deferToBackgroundReindex('Semantic index is missing or outdated.');
+    }
+
+    await this.refreshFileFreshness();
+    if (this.dirtyPaths.size > MAX_INCREMENTAL_DIRTY_FILES) {
+      return this.deferToBackgroundReindex(
+        `Semantic index is stale (${this.dirtyPaths.size} files changed).`,
+      );
+    }
+
     await this.backend.start();
     return this.backend.withActivity(async () => {
-      await this.ensureIndexReady();
-      if (!this.index) return [];
+      if (!this.index) return { status: 'ready', hits: [] };
 
-      await this.refreshFileFreshness();
       if (this.dirtyPaths.size > 0) {
         await this.refreshDirtyPaths();
       }
@@ -160,7 +215,7 @@ export class IndexManager {
 
       const queryEmbedding = await this.client.embedQuery(query);
       const scopedPaths = scopeGlob ? await this.findScopedPaths(scopeGlob) : null;
-      return this.index.chunks
+      const hits = this.index.chunks
         .filter((chunk) => scopedPaths === null || scopedPaths.has(chunk.path))
         .map((chunk) => ({
           path: chunk.path,
@@ -172,22 +227,14 @@ export class IndexManager {
         }))
         .sort((left, right) => right.score - left.score)
         .slice(0, topK);
+      return { status: 'ready', hits };
     });
   }
 
-  private async ensureIndexReady(): Promise<void> {
-    if (!this.indexLoaded) {
-      this.index = await this.loadIndex();
-      this.indexLoaded = true;
-    }
-
-    if (this.index) return;
-    if (this.config.embeddings?.auto_index_on_search === false) {
-      throw new Error(
-        'Forge: semantic index missing. Run /reindex or Forge: Reindex Codebase Search Index first.',
-      );
-    }
-    await this.reindex();
+  private deferToBackgroundReindex(reason: string): SearchOutcome {
+    const autoIndexEnabled = this.config.embeddings?.auto_index_on_search !== false;
+    const startedBackground = autoIndexEnabled ? this.startBackgroundReindex() : false;
+    return { status: 'indexing', reason, startedBackground, autoIndexEnabled };
   }
 
   private async refreshDirtyPaths(): Promise<void> {
@@ -288,37 +335,45 @@ export class IndexManager {
     for (const relPath of paths) this.dirtyPaths.add(relPath);
   }
 
-  private async buildChunksForPaths(relativePaths: string[]): Promise<SearchChunk[]> {
+  private async buildChunksForPaths(
+    relativePaths: string[],
+    onProgress?: (progress: ReindexProgress) => void,
+  ): Promise<SearchChunk[]> {
     const chunks: SearchChunk[] = [];
-    for (const relPath of relativePaths) {
+    for (let fileIndex = 0; fileIndex < relativePaths.length; fileIndex++) {
+      const relPath = relativePaths[fileIndex];
+      if (!relPath) continue;
       const doc = await this.openEligibleDocument(relPath);
-      if (!doc) continue;
-      const seeds = await buildChunkSeeds(
-        doc,
-        relPath,
-        this.embeddingTokenBudget(),
-        this.promptStyle(),
-        this.tokenCounter,
-      );
-      for (let offset = 0; offset < seeds.length; offset += EMBEDDING_BATCH_SIZE) {
-        const batch = seeds.slice(offset, offset + EMBEDDING_BATCH_SIZE);
-        const embeddings = await this.client.embedDocuments(batch.map((seed) => seed.text));
-        batch.forEach((seed, index) => {
-          const embedding = embeddings[index];
-          if (!embedding) return;
-          chunks.push({
-            id: seed.id,
-            path: seed.path,
-            languageId: seed.languageId,
-            startLine: seed.startLine,
-            endLine: seed.endLine,
-            hash: seed.hash,
-            text: seed.text,
-            embedding,
-            ...(seed.symbolName ? { symbolName: seed.symbolName } : {}),
+      if (doc) {
+        const seeds = await buildChunkSeeds(
+          doc,
+          relPath,
+          this.embeddingTokenBudget(),
+          this.promptStyle(),
+          this.tokenCounter,
+        );
+        for (let offset = 0; offset < seeds.length; offset += EMBEDDING_BATCH_SIZE) {
+          const batch = seeds.slice(offset, offset + EMBEDDING_BATCH_SIZE);
+          const embeddings = await this.client.embedDocuments(batch.map((seed) => seed.text));
+          batch.forEach((seed, index) => {
+            const embedding = embeddings[index];
+            if (!embedding) return;
+            chunks.push({
+              id: seed.id,
+              path: seed.path,
+              languageId: seed.languageId,
+              startLine: seed.startLine,
+              endLine: seed.endLine,
+              hash: seed.hash,
+              text: seed.text,
+              embedding,
+              ...(seed.symbolName ? { symbolName: seed.symbolName } : {}),
+            });
           });
-        });
+        }
       }
+      onProgress?.({ completedFiles: fileIndex + 1, totalFiles: relativePaths.length });
+      await new Promise<void>((resolve) => setImmediate(resolve));
     }
     return chunks;
   }

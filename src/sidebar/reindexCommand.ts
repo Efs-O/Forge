@@ -21,7 +21,23 @@ export async function reindexCodebase(
         title: 'Forge: rebuilding semantic code index...',
         cancellable: false,
       },
-      async () => indexManager.reindex(),
+      async (progress) => {
+        let reported = 0;
+        return indexManager.reindex({
+          onProgress: ({ completedFiles, totalFiles }) => {
+            if (totalFiles <= 0) return;
+            const target = Math.floor((completedFiles / totalFiles) * 100);
+            const increment = target - reported;
+            if (increment > 0) {
+              reported = target;
+              progress.report({
+                increment,
+                message: `${completedFiles}/${totalFiles} files`,
+              });
+            }
+          },
+        });
+      },
     );
     const message = `Forge: semantic index rebuilt (${summary.filesIndexed} files, ${summary.chunksIndexed} chunks).`;
     post({ type: 'token', text: `\n> ${message}\n` });

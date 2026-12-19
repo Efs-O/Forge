@@ -259,6 +259,7 @@ function registryFor(media: Record<string, unknown> | undefined): ToolRegistry {
   const secrets = { get: async () => undefined } as unknown as vscode.SecretStorage;
   const indexManager = {
     search: async () => [],
+    searchWithStatus: async () => ({ status: 'ready' as const, hits: [] }),
     isEnabled: () => true,
   } as unknown as IndexManager;
   registerAllTools(registry, {

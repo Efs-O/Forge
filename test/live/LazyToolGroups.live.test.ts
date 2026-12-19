@@ -128,6 +128,7 @@ async function buildRegistry(): Promise<void> {
     secrets: { get: async () => undefined } as unknown as vscode.SecretStorage,
     indexManager: {
       search: async () => [],
+      searchWithStatus: async () => ({ status: 'ready' as const, hits: [] }),
       isEnabled: () => true,
     } as unknown as IndexManager,
     questions: new UserQuestionService(),

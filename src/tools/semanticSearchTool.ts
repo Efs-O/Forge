@@ -43,7 +43,19 @@ export function makeSearchCodebaseTool(indexManager: IndexManager): RegisteredTo
       }
       const topK = typeof args['top_k'] === 'number' ? args['top_k'] : 5;
       const scopeGlob = typeof args['scope_glob'] === 'string' ? args['scope_glob'] : undefined;
-      const hits = await indexManager.search(query, topK, scopeGlob);
+      const outcome = await indexManager.searchWithStatus(query, topK, scopeGlob);
+      if (outcome.status === 'indexing') {
+        const indexStatus = outcome.startedBackground
+          ? 'A background reindex has been started.'
+          : outcome.autoIndexEnabled
+            ? 'A background reindex is already running.'
+            : 'Run /reindex or "Forge: Reindex Codebase Search Index" to build the index.';
+        return (
+          `${outcome.reason} ${indexStatus} ` +
+          'Use grep_search or find_files for now instead of waiting on semantic search.'
+        );
+      }
+      const hits = outcome.hits;
       if (hits.length === 0) {
         return `No semantic matches found for "${query}".`;
       }

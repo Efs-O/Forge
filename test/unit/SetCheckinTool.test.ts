@@ -126,6 +126,7 @@ describe('set_checkin registration follows the config block', () => {
       searchConfig: { provider: 'tavily', secret_key_name: 'audit-key' },
       indexManager: {
         search: async () => [],
+        searchWithStatus: async () => ({ status: 'ready' as const, hits: [] }),
         isEnabled: () => true,
       } as unknown as IndexManager,
       questions: new UserQuestionService(),

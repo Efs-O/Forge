@@ -75,16 +75,17 @@ describe('isolated editor, language, search, and memory tool execution', () => {
       makeFindFilesTool(resolveStub).handler({ pattern: '**/*.ts', max_results: 5 }),
     ).resolves.toBe('sample.ts');
 
-    const search = vi
-      .fn()
-      .mockResolvedValue([
+    const searchWithStatus = vi.fn().mockResolvedValue({
+      status: 'ready',
+      hits: [
         { path: 'sample.ts', startLine: 1, endLine: 1, score: 0.9, snippet: 'const sample = 1;' },
-      ]);
-    const tool = makeSearchCodebaseTool({ search } as unknown as IndexManager);
+      ],
+    });
+    const tool = makeSearchCodebaseTool({ searchWithStatus } as unknown as IndexManager);
     await expect(tool.handler({ query: 'sample constant', top_k: 1 })).resolves.toContain(
       'sample.ts',
     );
-    expect(search).toHaveBeenCalledWith('sample constant', 1, undefined);
+    expect(searchWithStatus).toHaveBeenCalledWith('sample constant', 1, undefined, undefined);
   });
 
   it('serializes diagnostics, symbols, hover, definitions, and references', async () => {

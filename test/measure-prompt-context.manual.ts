@@ -135,6 +135,7 @@ describe('prompt context measurement', () => {
     const secrets = { get: async () => undefined } as never;
     const indexManager = {
       search: async () => [],
+      searchWithStatus: async () => ({ status: 'ready' as const, hits: [] }),
       isEnabled: () => true,
     } as unknown as IndexManager;
     registerAllTools(registry, {
