@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
-import { existsSync } from 'fs';
+import { existsSync, readdirSync } from 'fs';
 import type * as workerThreads from 'node:worker_threads';
 import * as chunking from '../../src/search/chunking';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -516,6 +516,41 @@ describe('IndexManager file freshness', () => {
       expect(forgeEntries.filter((name) => name.includes('.tmp-'))).toEqual([]);
       await fs.rm(root, { recursive: true, force: true });
 
+      expect(existsSync(root)).toBe(false);
+      expect(existsSync(path.join(root, '.forge'))).toBe(false);
+    } finally {
+      saveWorkerGate.markerPath = '';
+      saveWorkerGate.replyDelayMs = 0;
+    }
+  });
+
+  it('awaits the background rebuild inside dispose without joining the run', async () => {
+    saveWorkerGate.markerPath = path.join(root, 'save-worker-marker');
+    saveWorkerGate.replyDelayMs = 200;
+    try {
+      const index = manager();
+      await fs.writeFile(
+        path.join(root, 'bg-dispose-no-join.ts'),
+        'export const bgDisposeNoJoin = true;',
+      );
+      files.push('bg-dispose-no-join.ts');
+
+      expect(index.startBackgroundReindex()).toBe(true);
+      await vi.waitFor(() => expect(existsSync(path.join(root, 'save-worker-marker'))).toBe(true), {
+        timeout: 10_000,
+        interval: 5,
+      });
+
+      await index.dispose();
+
+      // Synchronous checks immediately after dispose(): if dispose() only aborted
+      // without awaiting active.promise, the staging file cleanup has not settled yet.
+      expect(existsSync(path.join(root, '.forge/embeddings.index.json'))).toBe(false);
+      expect(
+        readdirSync(path.join(root, '.forge')).filter((name) => name.includes('.tmp-')),
+      ).toEqual([]);
+
+      await fs.rm(root, { recursive: true, force: true });
       expect(existsSync(root)).toBe(false);
       expect(existsSync(path.join(root, '.forge'))).toBe(false);
     } finally {
