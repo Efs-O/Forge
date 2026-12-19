@@ -98,6 +98,57 @@ describe('parseJsonArgumentText', () => {
   });
 });
 
+describe('a string with no raw control characters reads every backslash literally', () => {
+  // R6 (2026-12-19, .forge/tmp/mt-tester-report-5.md): `generate_image` took
+  // `reference_paths` as a JSON string with Windows separators. `\t` and `\r`
+  // decoded into a TAB and a CR, while `\.` and `\m` are not escapes at all, so
+  // the tool refused to read a path nobody wrote. A string that fails strict
+  // parsing on its backslashes alone is source text: every backslash stays.
+  it('keeps the exact R6 string as one path, exactly as typed', () => {
+    const parsed = parseJsonArgumentText(String.raw`["\.forge\tmp\mt\r5-d1.png"]`);
+    expect(parsed?.value).toEqual([String.raw`\.forge\tmp\mt\r5-d1.png`]);
+    // `\.` and `\m` are invalid escapes; `\t` and `\r` are control escapes the
+    // literal reading keeps — four slips, counted and reported as always.
+    expect(parsed?.total).toBe(4);
+    expect(parsed?.repairs[0]).toContain(
+      'a backslash with no valid escape was kept as a literal backslash at character',
+    );
+    expect(parsed?.repairs[1]).toContain(
+      'a control-character escape was kept as a literal backslash at character',
+    );
+  });
+
+  it('leaves a cleanly parsing string array exactly as it is, escapes decoded', () => {
+    // The literal reading only exists for text that failed strict parsing: here
+    // `\\` is one backslash and nothing else changes.
+    expect(parseJsonArgumentText('["a\\\\b.png"]')).toEqual({
+      value: ['a\\b.png'],
+      repairs: [],
+      total: 0,
+    });
+    expect(parseJsonArgumentText('["x.png"]')).toEqual({ value: ['x.png'], repairs: [], total: 0 });
+  });
+
+  it('keeps a correct \\n literal once the same string proves its backslashes are source text', () => {
+    // The one reading that changed: the `\q` slip proves the string is source
+    // text, so the `\n` beside it stops decoding into a line break. Text that
+    // carries raw control characters (the multi-line edit fixture above) keeps
+    // decoding its `\n` escapes exactly as before.
+    const parsed = parseJsonArgumentText('[{"old_string": "line1\\nline2\\q"}]');
+    expect((parsed?.value as Array<{ old_string: string }>)[0].old_string).toBe('line1\\nline2\\q');
+  });
+
+  it('keeps \\" and \\\\ JSON-readable even in the literal reading', () => {
+    // A literal `\"` would close the string early and break the parse; `\\`
+    // stays one backslash. Both keep their JSON reading because they are never
+    // ambiguous — only the control-character escapes stop decoding.
+    const parsed = parseJsonArgumentText('[{"old_string": "he said \\"hi\\" twice\\\\end\\q"}]');
+    expect((parsed?.value as Array<{ old_string: string }>)[0].old_string).toBe(
+      'he said "hi" twice\\end\\q',
+    );
+  });
+});
+
 describe('repairDeclaredJsonArguments', () => {
   const properties = {
     path: { type: 'string' },

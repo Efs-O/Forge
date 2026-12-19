@@ -93,25 +93,59 @@ interface RepairResult {
   total: number;
 }
 
+/** The walk's output, plus whether it escaped a raw control character. */
+interface StringEscapeWalk extends RepairResult {
+  sawRawControl: boolean;
+}
+
 /**
  * Rewrite the inside of JSON strings only; everything outside a string is
- * copied through, so the structure the caller checks is never touched.
+ * copied through, so the structure the caller checks is never touched. The
+ * reading depends on what the text itself carries:
  *
- * - A backslash not followed by one of `" \ / b f n r t u` becomes `\\` (a
- *   literal backslash). The next character is processed normally: a real line
- *   break after it is then escaped by the control-character rule, a single
- *   quote passes through, a regex escape like `\d` keeps its backslash.
- * - A raw control character inside a string → its escape. The decoded text is
- *   the same character either way; this is what lets the strict re-read pass.
- *
- * Valid JSON escapes are passed through unchanged.
+ * - **A text with raw control characters inside its strings** is real
+ *   multi-line source, and today's reading stands: a backslash not followed by
+ *   one of `" \ / b f n r t u` becomes `\\` (a literal backslash) and the next
+ *   character is processed normally — a real line break after it is then
+ *   escaped by the control-character rule, a single quote passes through, a
+ *   regex escape like `\d` keeps its backslash. A raw control character inside
+ *   a string becomes its escape: the decoded text is the same character either
+ *   way, and this is what lets the strict re-read pass. Valid JSON escapes are
+ *   passed through unchanged, so the model's correct `\n` in multi-line edit
+ *   text still decodes.
+ * - **A text without them** fails strict parsing on its backslashes alone, and
+ *   once one backslash is proven not to start a JSON escape the whole string is
+ *   source text: every backslash stays literal, including `\b \f \n \r \t`,
+ *   which stop decoding into control characters. `\"`, `\\`, `\/` and `\uXXXX`
+ *   keep their JSON reading — they are never ambiguous, and `\"` is what keeps
+ *   a quoted phrase inside the string. This is the Windows-path case (R6,
+ *   2026-12-19): `["\.forge\tmp\mt\r5-d1.png"]` was typed with separators, and
+ *   the item must arrive exactly as typed, not with a TAB and a CR inside it.
  */
 function repairJsonStringEscapes(text: string): RepairResult | undefined {
+  const asWritten = walkJsonStringEscapes(text, false);
+  if (asWritten.total === 0) return undefined;
+  if (asWritten.sawRawControl) {
+    return { text: asWritten.text, repairs: asWritten.repairs, total: asWritten.total };
+  }
+  const literal = walkJsonStringEscapes(text, true);
+  if (literal.total === 0) return undefined;
+  return { text: literal.text, repairs: literal.repairs, total: literal.total };
+}
+
+/**
+ * One pass of the rewrite. `literal` takes the control-character escapes out of
+ * the readable set, so `\n`, `\t` … are doubled like the invalid ones instead
+ * of decoding; everything else is identical in both modes.
+ */
+function walkJsonStringEscapes(text: string, literal: boolean): StringEscapeWalk {
   const out: string[] = [];
   const repairs: string[] = [];
   let total = 0;
   let inString = false;
+  let sawRawControl = false;
   let at = 0;
+  const readable = literal ? '"\\/u' : '"\\/bfnrtu';
   const note = (message: string, offset: number): void => {
     total += 1;
     if (repairs.length >= MAX_REPORTED_REPAIRS) return;
@@ -127,7 +161,7 @@ function repairJsonStringEscapes(text: string): RepairResult | undefined {
     }
     if (char === '\\') {
       const next = at + 1 < text.length ? text[at + 1] : '';
-      if (next !== '' && '"\\/bfnrtu'.includes(next)) {
+      if (next !== '' && readable.includes(next)) {
         out.push('\\', next);
         at += 2;
         continue;
@@ -136,7 +170,12 @@ function repairJsonStringEscapes(text: string): RepairResult | undefined {
       // end-of-text): the model meant a literal backslash. Double it so JSON
       // sees one; the next character is then processed normally.
       out.push('\\', '\\');
-      note('a backslash with no valid escape was kept as a literal backslash', at);
+      note(
+        literal && next !== '' && 'bfnrt'.includes(next)
+          ? 'a control-character escape was kept as a literal backslash'
+          : 'a backslash with no valid escape was kept as a literal backslash',
+        at,
+      );
       at += 1;
       continue;
     }
@@ -148,6 +187,7 @@ function repairJsonStringEscapes(text: string): RepairResult | undefined {
     }
     const code = char.codePointAt(0) ?? 0;
     if (code < 0x20) {
+      sawRawControl = true;
       const named = CONTROL_ESCAPES.get(char);
       out.push(named ?? `\\u${code.toString(16).padStart(4, '0')}`);
       note('a raw control character inside a string was escaped', at);
@@ -157,8 +197,7 @@ function repairJsonStringEscapes(text: string): RepairResult | undefined {
     out.push(char);
     at += 1;
   }
-  if (total === 0) return undefined;
-  return { text: out.join(''), repairs, total };
+  return { text: out.join(''), repairs, total, sawRawControl };
 }
 
 /**

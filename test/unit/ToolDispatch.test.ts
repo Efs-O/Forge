@@ -535,6 +535,47 @@ describe('ToolDispatch', () => {
     expect(messages[0]?.content).toContain('entries must be strings, not entry 1 (number)');
   });
 
+  it('hands the handler the path exactly as typed when a JSON-text array decodes control characters (R6)', async () => {
+    const handler = vi.fn().mockResolvedValue('collected');
+    toolRegistry.register({
+      definition: {
+        type: 'function',
+        function: {
+          name: 'collect_images',
+          description: 'Collect images',
+          parameters: {
+            type: 'object',
+            properties: { reference_paths: { type: 'array', items: { type: 'string' } } },
+            required: [],
+          },
+        },
+      },
+      permission: 'read',
+      handler,
+    });
+
+    // The model typed Windows separators into a JSON string: `\.` and `\m` are
+    // not escapes JSON can read, so the whole string is source text and every
+    // backslash stays literal — the item arrives as the path exactly as typed,
+    // not with a TAB and a CR decoded into it.
+    const messages: ChatMessage[] = [];
+    await dispatch.dispatch(
+      [
+        makeToolCall('collect_images', {
+          reference_paths: String.raw`["\.forge\tmp\mt\r5-d1.png"]`,
+        }),
+      ],
+      { ...roundContext(allowed), messages, convId: 'array-items-r6' },
+    );
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0]).toEqual({
+      reference_paths: [String.raw`\.forge\tmp\mt\r5-d1.png`],
+    });
+    // The repair is reported to the model and the session log as always.
+    expect(messages[0]?.content).toContain('reference_paths arrived as JSON text with 4 slips');
+  });
+
   it('does not let a bad argument change the tool protocol', async () => {
     // Audit R1: this used to count toward "this model cannot call tools". A
     // malformed argument reached the tool, so the protocol worked; only a
