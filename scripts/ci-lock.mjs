@@ -291,8 +291,60 @@ function recordChildPid(path, record, childPid) {
   }
 }
 
+/** Characters that make cmd.exe read one argument as several words or as its
+ *  own syntax: whitespace splits, and & | < > ^ are its operators. An
+ *  argument holding one of these, or a double quote, must be wrapped or the
+ *  shell re-splits it before the child ever sees it: `-t "keeps a file saved"`
+ *  ran the whole suite with "a", "file" and "saved" as file filters. */
+const WIN32_NEEDS_QUOTES = /[\s&|<>^"]/;
+/** The words /bin/sh passes through untouched, so the everyday call sites
+ *  (`npm run ci:steps`, bare test paths) stay byte-identical. */
+const POSIX_BARE_SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
+
+/** Quote one argv entry for the shell that `spawn(..., { shell: true })` runs,
+ *  so the child receives exactly this entry — spaces and quotes included. The
+ *  everyday words stay bare, and the joined command stays human-readable: the
+ *  lock file records the same string the shell ran.
+ *  @param {string} arg
+ *  @param {string} [platform] Anything but `win32` takes the `/bin/sh` rules.
+ *  @returns {string} */
+export function quoteArg(arg, platform = process.platform) {
+  if (platform !== 'win32') {
+    if (arg === '') return "''";
+    if (POSIX_BARE_SAFE.test(arg)) return arg;
+    // Single quotes protect everything but the quote itself: close it, write
+    // an escaped one, reopen — the `'\''` form.
+    return `'${arg.replace(/'/g, "'\\''")}'`;
+  }
+  if (arg === '') return '""';
+  if (!WIN32_NEEDS_QUOTES.test(arg)) return arg;
+  // The child parses the text cmd hands it with the Windows rules: a backslash
+  // run doubles only before a quote, and \" is one quote. Doubling every
+  // backslash would hand `N:\vs code apps` its slashes back doubled.
+  const escaped = arg.replace(/\\+(?=["]|$)/g, (m) => m + m).replace(/"/g, '\\"');
+  // cmd scans that text with its own quote state — it toggles on every quote
+  // character and knows nothing of backslashes — so an operator sitting
+  // outside that state would still split or redirect. `^` escapes there and
+  // is literal inside quotes, exactly where each one lands.
+  let inQuotes = true; // our own opening quote put cmd inside
+  let out = '';
+  for (const ch of escaped) {
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      out += ch;
+    } else if (!inQuotes && '&|<>^'.includes(ch)) {
+      out += `^${ch}`;
+    } else {
+      out += ch;
+    }
+  }
+  return `"${out}"`;
+}
+
 async function main(argv) {
-  const command = argv.join(' ');
+  // Every entry is one argument, quoted for the shell `shell: true` runs: an
+  // argument holding spaces arrives whole instead of being split again.
+  const command = argv.map((arg) => quoteArg(arg)).join(' ');
   if (!command) {
     console.error('usage: node scripts/ci-lock.mjs <command...>');
     process.exit(2);

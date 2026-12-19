@@ -8,6 +8,7 @@ import {
   lockPath,
   MAX_AGE_MS,
   parseDarwinStartMs,
+  quoteArg,
   readLock,
   release,
   skipReason,
@@ -224,6 +225,10 @@ describe('ci-lock', () => {
   // the run began, so it hashes the working tree there and hands the hash down.
   it('hands the child the working tree as FORGE_CI_START_TREE once it holds the lock', () => {
     const repo = mkdtempSync(join(tmpdir(), 'ci-lock-tree-'));
+    // A folder whose NAME holds spaces: the probe path then proves ci-lock's
+    // quoting end to end, and the probe arrives as its own argv entry, the way
+    // a real shell hands arguments over.
+    const spacedDir = mkdtempSync(join(tmpdir(), 'ci lock tree-'));
     const gitIn = (args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' });
     try {
       gitIn(['init', '-q', '-b', 'main']);
@@ -232,7 +237,7 @@ describe('ci-lock', () => {
       writeFileSync(join(repo, 'a.txt'), 'one\n');
       gitIn(['add', 'a.txt']);
       gitIn(['commit', '-q', '-m', 'chore: base']);
-      const probe = join(dir, 'print-start-tree.mjs');
+      const probe = join(spacedDir, 'print-start-tree.mjs');
       writeFileSync(
         probe,
         "process.stdout.write('START_TREE=' + (process.env.FORGE_CI_START_TREE || 'unset') + '\\n');\n",
@@ -243,7 +248,7 @@ describe('ci-lock', () => {
       delete env.GITHUB_ACTIONS;
       env.FORGE_CI_LOCK_PATH = path;
       const ciLock = join(__dirname, '..', '..', 'scripts', 'ci-lock.mjs');
-      const run = spawnSync(process.execPath, [ciLock, `node "${probe}"`], {
+      const run = spawnSync(process.execPath, [ciLock, 'node', probe], {
         cwd: repo,
         encoding: 'utf8',
         env,
@@ -255,6 +260,7 @@ describe('ci-lock', () => {
       expect(existsSync(path)).toBe(false);
     } finally {
       rmSync(repo, { recursive: true, force: true });
+      rmSync(spacedDir, { recursive: true, force: true });
     }
     // Five `git` spawns plus a node child, all synchronous. Measured over the
     // 5 s default in three full-suite runs on a loaded machine (the same runs
@@ -286,4 +292,62 @@ describe('parseDarwinStartMs (the macOS `ps -o lstart=` parse, BL-102)', () => {
     expect(parseDarwinStartMs('ps: unknown process id\n')).toBeUndefined();
     expect(parseDarwinStartMs('not a date at all')).toBeUndefined();
   });
+});
+
+describe('quoteArg — each argv entry survives the shell whole', () => {
+  // The defect this pins: `main` joined the entries and let the shell split
+  // them again, so `-t "keeps a file saved"` ran the whole suite with "a",
+  // "file" and "saved" as file filters. Each entry is now quoted for the shell
+  // `shell: true` runs, so the child receives exactly the entries it got.
+  it('keeps the everyday words bare on both platforms', () => {
+    for (const word of ['npm', 'run', 'ci:steps', 'vitest', 'test/unit/CiLock.test.ts']) {
+      expect(quoteArg(word, 'win32')).toBe(word);
+      expect(quoteArg(word, 'posix')).toBe(word);
+    }
+  });
+
+  it('wraps an argument that holds spaces so it arrives as one entry', () => {
+    expect(quoteArg('keeps a file saved', 'win32')).toBe('"keeps a file saved"');
+    expect(quoteArg('keeps a file saved', 'posix')).toBe("'keeps a file saved'");
+    expect(quoteArg('', 'win32')).toBe('""');
+    expect(quoteArg('', 'posix')).toBe("''");
+  });
+
+  it('quotes what each shell would otherwise act on', () => {
+    // cmd: whitespace splits and & | < > ^ are its operators. sh additionally
+    // globs and expands $, so those wait behind the quote there.
+    expect(quoteArg('a & b', 'win32')).toBe('"a & b"');
+    expect(quoteArg('a^b', 'win32')).toBe('"a^b"');
+    expect(quoteArg('a*b', 'win32')).toBe('a*b');
+    expect(quoteArg('a*b', 'posix')).toBe("'a*b'");
+    expect(quoteArg('a$b', 'posix')).toBe("'a$b'");
+    expect(quoteArg('a b', 'linux')).toBe("'a b'");
+  });
+
+  it('escapes what the child parser reads back, per platform', () => {
+    // win32: a backslash run doubles only before a quote, so a path with
+    // spaces keeps its single slashes; \" is one quote; and a cmd operator
+    // outside cmd's own quote state is caret-escaped so it cannot split.
+    expect(quoteArg('say "hi" now', 'win32')).toBe('"say \\"hi\\" now"');
+    expect(quoteArg('N:\\vs code apps\\a.ts', 'win32')).toBe('"N:\\vs code apps\\a.ts"');
+    // A lone backslash is nothing to cmd, so the word stays bare; one that
+    // rides along with a trigger doubles before the closing quote.
+    expect(quoteArg('a\\', 'win32')).toBe('a\\');
+    expect(quoteArg('a\\', 'posix')).toBe("'a\\'");
+    expect(quoteArg('a b\\', 'win32')).toBe('"a b\\\\"');
+    expect(quoteArg('a"b & c', 'win32')).toBe('"a\\"b ^& c"');
+    // posix: close the quote, write an escaped one, reopen.
+    expect(quoteArg("it's here", 'posix')).toBe("'it'\\''s here'");
+  });
+
+  it('hands an argument with spaces to the child as one argv entry, real shell', () => {
+    const script = 'console.log(JSON.stringify(process.argv.slice(1)))';
+    const command = ['node', '-e', script, 'an argument with spaces', 'say "quoted"']
+      .map((arg) => quoteArg(arg))
+      .join(' ');
+    const run = spawnSync(command, { shell: true, encoding: 'utf8' });
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout)).toEqual(['an argument with spaces', 'say "quoted"']);
+  }, 20_000);
 });
