@@ -1,5 +1,29 @@
 # Forge — Recent Changes
 
+## 0.17.286
+
+**Added.** Agents address each other by durable session identity: chats record their agent
+session ids, delivery can name an explicit session, `list_agent_targets` exposes linked
+sessions and their liveness, Antigravity sessions are discovered through `agy acp`, and the
+board picker lists open-chat CLI sessions. A branch tool lists and safely deletes branches,
+and an owner card approves outside-workspace file edits. Streamed answers reveal smoothly
+through a per-frame buffer and the follow scroll glides to the bottom.
+
+**Fixed.** The monitor page keeps a dragged card order (BL-107). `grep_search` no longer
+claims dropped exclusions for a named file under an excluded folder (BL-108), and stop-check
+S1 now counts files a turn committed before stopping instead of reading them as unchanged
+(BL-109). search_codebase parses and serializes its index off the main thread, transfers
+vectors between threads as Float32Array buffers, threads abort signals through search,
+reindex and embedding, returns at once on a missing or stale index, joins a background
+re-index with progress, and retries the publish rename on Windows contention. grep_search
+skips gitignored files unless `include_ignored` is set and keeps partial matches when
+ripgrep hits unreadable files. Word print moves the Windows default printer around the print
+and restores it, and `office_patch` finds paragraphs by local name. The video still renders
+only after the engine gate, and VRAM is freed on every refusal. A turn keeps running after
+an unanswered approval timeout; Git Bash grep exit-134 aborts recover with a bounded retry;
+a bare number naming a string enum is coerced at the argument seam; primitive array items
+are refused by their declared type.
+
 ## 0.17.285
 
 **Fixed.** The PowerShell scratch prune now deletes folders an elevated process
