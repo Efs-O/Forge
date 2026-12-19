@@ -455,8 +455,16 @@ describe('isolated grep_search process execution', () => {
   it('passes every exclusion for a relative wildcard include', async () => {
     const result = await tool().handler({ query: 'args fixture', include: '**/*.ts' });
     expect(result).toContain('!**/node_modules/**');
-    expect(result).toContain('--glob **/*.ts');
+    expect(result).not.toContain('--glob **/*.ts');
     expect(result).not.toContain('--no-ignore-vcs');
+
+    const withIgnored = await tool().handler({
+      query: 'args fixture',
+      include: '**/*.ts',
+      include_ignored: true,
+    });
+    expect(withIgnored).toContain('--glob **/*.ts');
+    expect(withIgnored).toContain('--no-ignore-vcs');
   });
 
   it('says what it skipped when the tool dropped an exclusion to reach the folder named', async () => {
@@ -581,5 +589,36 @@ describe('isolated grep_search process execution', () => {
     expect(hidden).not.toContain('API_KEY');
     expect(hasConversationReadSecret('search-hidden')).toBe(false);
     clearConversationSecretState();
+  });
+
+  it('keeps partial matches and lists skipped unreadable files on ripgrep exit 2', async () => {
+    const result = await tool().handler({ query: 'partial unreadable fixture' });
+    expect(result).toContain('=== first.ts ===');
+    expect(result).toContain('> 2: partial unreadable fixture');
+    expect(result).toContain(
+      '[Note: Skipped 1 unreadable file: `.forge/tmp/mic-spike/askpass/7078`.]',
+    );
+  });
+
+  it('caps the skipped unreadable files list at 5 and reports the remainder', async () => {
+    const result = await tool().handler({ query: 'many unreadable fixture' });
+    expect(result).toContain('=== first.ts ===');
+    expect(result).toContain(
+      '[Note: Skipped 7 unreadable files: `locked/file-1.bin`, `locked/file-2.bin`, `locked/file-3.bin`, `locked/file-4.bin`, `locked/file-5.bin`, and 2 more.]',
+    );
+  });
+
+  it('resolves with no matches and skipped note when ripgrep exits 2 with only per-file OS errors', async () => {
+    const result = await tool().handler({ query: 'only unreadable fixture' });
+    expect(result).toContain('No matches found for "only unreadable fixture"');
+    expect(result).toContain(
+      '[Note: Skipped 1 unreadable file: `.forge/tmp/mic-spike/askpass/7078`.]',
+    );
+  });
+
+  it('rejects with ripgrep message when ripgrep exits 2 with a multi-line regex parse error', async () => {
+    const result = await tool().handler({ query: 'regex parse error fixture' });
+    expect(result).toContain('error: unclosed group');
+    expect(result).toContain('Escape the special characters');
   });
 });

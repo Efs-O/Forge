@@ -17,6 +17,7 @@ import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { isJsonObject, parseJsonValue } from '../util/jsonInput';
 import {
+  compileScopeGlobFilter,
   exclusionsCoveringRoot,
   resolveSearchCodeScope,
   rgScopeArgs,
@@ -114,7 +115,7 @@ export interface SearchCodeOptions {
  */
 export function searchCodeRgArgs(options: SearchCodeOptions, scope: SearchCodeScope): string[] {
   const { query, literal, context, ignoreCase, output, includeIgnored } = options;
-  const scopeArgs = rgScopeArgs(scope);
+  const scopeArgs = rgScopeArgs(scope, { includeIgnored });
   return [
     '--json',
     ...(literal ? ['--fixed-strings'] : []),
@@ -165,6 +166,37 @@ export interface SearchCodeFound {
   skippedExcludes: string[];
   /** Literal ignored prefix that became the search root, if any. */
   gitignoredRoot?: string;
+  /** Unreadable paths reported on ripgrep stderr when partial matches were found. */
+  skippedUnreadable?: string[];
+}
+
+const PER_FILE_OS_ERROR_RE = /^(?:rg:\s*)?((?:[A-Za-z]:)?[^:\r\n]+?):\s+.+\(os error \d+\)$/u;
+
+/** Parse per-file OS errors from ripgrep stderr (e.g. `rg: <path>: Access is denied. (os error 5)`). */
+function parseSkippedUnreadableFiles(stderr: string): {
+  files: string[];
+  allPerFileOsErrors: boolean;
+} {
+  const seen = new Set<string>();
+  const files: string[] = [];
+  let nonEmptyLines = 0;
+  let allPerFileOsErrors = true;
+  for (const rawLine of stderr.split(/\r?\n/u)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    nonEmptyLines += 1;
+    const match = PER_FILE_OS_ERROR_RE.exec(line);
+    if (!match) {
+      allPerFileOsErrors = false;
+      continue;
+    }
+    const normalized = match[1].trim().replace(/\\/gu, '/').replace(/^\.\//u, '');
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized);
+      files.push(normalized);
+    }
+  }
+  return { files, allPerFileOsErrors: nonEmptyLines > 0 && allPerFileOsErrors };
 }
 
 interface CrawlAccumulator {
@@ -259,6 +291,20 @@ function flushRipgrepStdout(
   return remainder;
 }
 
+function shouldAcceptRipgrepClose(
+  terminatedEarly: boolean,
+  code: number | null,
+  matchCount: number,
+  stderr: string,
+): boolean {
+  if (terminatedEarly || code === 0 || code === 1) return true;
+  if (code !== 2) return false;
+  // Exit code 2 means ripgrep hit errors: keep partial results when any match was
+  // emitted, or resolve with zero matches + skipped note when every stderr line
+  // is a per-file OS error. Reject on regex parse errors, bad flags, etc.
+  return matchCount > 0 || parseSkippedUnreadableFiles(stderr).allPerFileOsErrors;
+}
+
 export async function searchWorkspaceText(
   options: SearchCodeOptions,
   resolution: RipgrepResolution,
@@ -305,26 +351,34 @@ export async function searchWorkspaceText(
       finish(new Error('grep_search: cancelled'));
     };
 
-    const finish = (result: SearchCodeFound | Error): void => {
+    const finish = (err?: Error): void => {
       if (settled) return;
       settled = true;
       signal?.removeEventListener('abort', onAbort);
-      if (result instanceof Error) reject(result);
-      else {
-        resolve({
-          matches: Array.from(state.matches.values()),
-          moreRemains: state.moreRemains,
-          rootDir: scope.rootDir,
-          workspaceRoot: folder,
-          skippedExcludes,
-          ...(gitignoredRoot ? { gitignoredRoot } : {}),
-        });
+      if (err) {
+        reject(err);
+        return;
       }
+      const { files: skippedUnreadable } = parseSkippedUnreadableFiles(stderr);
+      resolve({
+        matches: Array.from(state.matches.values()),
+        moreRemains: state.moreRemains,
+        rootDir: scope.rootDir,
+        workspaceRoot: folder,
+        skippedExcludes,
+        ...(gitignoredRoot ? { gitignoredRoot } : {}),
+        ...(skippedUnreadable.length > 0 ? { skippedUnreadable } : {}),
+      });
     };
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) onAbort();
 
+    const globFilter = options.includeIgnored ? undefined : compileScopeGlobFilter(scope);
     const handleEvent = (event: RipgrepEvent): void => {
+      if (globFilter && (isMatchEvent(event) || isContextEvent(event))) {
+        const eventPath = event.data.path?.text;
+        if (eventPath && !globFilter(eventPath)) return;
+      }
       if (appendRipgrepEvent(state, event) && !child.killed) {
         child.kill();
       }
@@ -351,14 +405,8 @@ export async function searchWorkspaceText(
       stdoutBuffer = flushRipgrepStdout(stdoutBuffer, handleEvent);
       flushRipgrepStdout(stdoutBuffer, handleEvent, true);
       if (settled) return;
-      if (state.terminatedEarly || code === 0 || code === 1) {
-        finish({
-          matches: Array.from(state.matches.values()),
-          moreRemains: state.moreRemains,
-          rootDir: scope.rootDir,
-          workspaceRoot: folder,
-          skippedExcludes,
-        });
+      if (shouldAcceptRipgrepClose(state.terminatedEarly, code, state.matches.size, stderr)) {
+        finish();
         return;
       }
       const detail = stderr.trim() || `ripgrep exited with code ${code}`;

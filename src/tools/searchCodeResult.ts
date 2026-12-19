@@ -132,10 +132,12 @@ export function searchCodeNoMatchResult(
   const scopeNote = path.isAbsolute(request.include)
     ? ' (absolute include paths are searched from their named path)'
     : ' (relative include globs are anchored at the workspace root)';
+  const unreadableNote = skippedUnreadableNote(found.skippedUnreadable);
   return (
     `No matches found for "${request.query}" in ${request.include} ` +
     `(${mode} search${scopeNote}).` +
-    skipNotes.filter(Boolean).join(' ')
+    skipNotes.filter(Boolean).join(' ') +
+    (unreadableNote ? `\n[Note: ${unreadableNote}]` : '')
   );
 }
 
@@ -200,6 +202,16 @@ function renderSearchCodeBody(
       : renderSearchCodeMatches(kept, lineLimit);
 }
 
+const MAX_SKIPPED_FILES_IN_NOTE = 5;
+
+export function skippedUnreadableNote(files: readonly string[] | undefined): string {
+  if (!files || files.length === 0) return '';
+  const shown = files.slice(0, MAX_SKIPPED_FILES_IN_NOTE).map((file) => `\`${file}\``);
+  const extra = files.length - shown.length;
+  const list = extra > 0 ? `${shown.join(', ')}, and ${extra} more` : shown.join(', ');
+  return `Skipped ${files.length} unreadable file${files.length === 1 ? '' : 's'}: ${list}.`;
+}
+
 /** The result text: the body, then the notes the caller needs to judge what it is
  *  holding, capped to the search result budget. */
 export function renderSearchCodeResult(input: {
@@ -209,14 +221,17 @@ export function renderSearchCodeResult(input: {
   hiddenNote: string;
   pagingNote: string;
   gitignoredRoot: string | undefined;
+  skippedUnreadable?: readonly string[] | undefined;
 }): string {
   const body = renderSearchCodeBody(input.kept, input.lineLimit, input.request.output);
+  const unreadableNote = skippedUnreadableNote(input.skippedUnreadable);
   return capResultText(
     [
       body,
       ...(input.request.contextNote ? [`[${input.request.contextNote}]`] : []),
       ...(input.pagingNote ? [`[${input.pagingNote}]`] : []),
       ...(input.hiddenNote ? [`[Note: ${input.hiddenNote}]`] : []),
+      ...(unreadableNote ? [`[Note: ${unreadableNote}]`] : []),
       ...(input.gitignoredRoot ? [gitignoredGlobNote(input.gitignoredRoot)] : []),
     ].join('\n'),
     MAX_SEARCH_RESULT_CHARS,

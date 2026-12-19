@@ -104,7 +104,7 @@ if (query === 'malformed fixture') {
   const scope = args.filter((a) => a === '--no-ignore-vcs' || a.startsWith('!'));
   const firstGlob = args.indexOf('--glob');
   if (firstGlob !== -1) scope.unshift(args[firstGlob], args[firstGlob + 1]);
-  await emit(`${event('argv.txt', 1, scope.join(' '))}\n`);
+  await emit(`${event('argv.ts', 1, scope.join(' '))}\n`);
 } else if (query === 'flag fixture') {
   // The other half of the same trick, for the flags item 1.1 added: `--context`
   // and `--ignore-case` are what the tool promised the model, and a fake that
@@ -114,7 +114,7 @@ if (query === 'malformed fixture') {
     ignoreCase ? '--ignore-case' : '--case-sensitive',
     fixedStrings ? '--fixed-strings' : '--regex',
   ];
-  await emit(`${event('flags.txt', 1, flags.join(' '))}\n`);
+  await emit(`${event('flags.ts', 1, flags.join(' '))}\n`);
 } else if (query === 'count fixture') {
   // Three files with 3, 2 and 1 matching lines, so a test can ask for two of
   // them and check that the counts it gets back are the real ones — the crawl
@@ -174,6 +174,28 @@ if (query === 'malformed fixture') {
       'TOKEN=secret',
     )}${end('.env')}`,
   );
+} else if (query === 'partial unreadable fixture') {
+  await emit(`${begin('first.ts')}${event('first.ts', 2, query)}${end('first.ts')}`);
+  process.stderr.write(
+    'rg: .\\.forge\\tmp\\mic-spike\\askpass\\7078: Access is denied. (os error 5)\n',
+  );
+  process.exit(2);
+} else if (query === 'many unreadable fixture') {
+  await emit(`${begin('first.ts')}${event('first.ts', 2, query)}${end('first.ts')}`);
+  for (let i = 1; i <= 7; i += 1) {
+    process.stderr.write(`rg: locked/file-${i}.bin: Access is denied. (os error 5)\n`);
+  }
+  process.exit(2);
+} else if (query === 'only unreadable fixture') {
+  process.stderr.write(
+    'rg: .\\.forge\\tmp\\mic-spike\\askpass\\7078: Access is denied. (os error 5)\n',
+  );
+  process.exit(2);
+} else if (query === 'regex parse error fixture') {
+  process.stderr.write(
+    'rg: regex parse error:\n    (?:foo\n    ^\nerror: unclosed group\n',
+  );
+  process.exit(2);
 } else if (target && path.isAbsolute(target)) {
   const resultPath = fs.statSync(target).isDirectory() ? path.join(target, 'match.py') : target;
   await emit(`${begin(resultPath)}${event(resultPath, 2, query)}${end(resultPath)}`);

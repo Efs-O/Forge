@@ -31,6 +31,7 @@ import {
   searchCodeNoMatchResult,
   searchCodePastEndNote,
   searchCodePagingNote,
+  skippedUnreadableNote,
   type SearchCodeSecretGate,
 } from './searchCodeResult';
 
@@ -94,10 +95,11 @@ export function makeSearchCodeTool(
         found.moreRemains,
         request,
       );
+      const unreadableNote = skippedUnreadableNote(found.skippedUnreadable);
       if (gate.kept.length === 0) {
         return (
           `No matches outside secret paths for "${request.query}" in ${request.include}.` +
-          `\n[${[gate.hiddenNote, pagingNote].filter(Boolean).join(' ')}]`
+          `\n[${[gate.hiddenNote, unreadableNote, pagingNote].filter(Boolean).join(' ')}]`
         );
       }
       return renderSearchCodeResult({
@@ -107,6 +109,7 @@ export function makeSearchCodeTool(
         hiddenNote: gate.hiddenNote,
         pagingNote,
         gitignoredRoot: found.gitignoredRoot,
+        skippedUnreadable: found.skippedUnreadable,
       });
     },
   };
