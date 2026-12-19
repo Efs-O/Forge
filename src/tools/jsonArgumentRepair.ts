@@ -39,7 +39,12 @@
  * model was still writing (`]}` or `], "path": "x"}`) — see `readCallTail`.
  *
  * Nothing here runs unless the value is a string that starts like the shape the
- * schema declares, and it changes nothing unless the repaired text parses.
+ * schema declares, and it changes nothing unless the repaired text parses. The
+ * one exception is the escape restore (`restoreStringArrayItemEscapes`): Strata's
+ * `coerce_value` (`frontend.py:1112`) decodes JSON text engine-side, so a declared
+ * string array can arrive as a real array whose items hold a TAB where `\t` was
+ * typed. It runs on real arrays and on repaired ones alike, gives the five control
+ * characters their escapes back, and reports through the same note.
  */
 
 import { isJsonObject, parseJson } from '../util/jsonInput';
@@ -293,6 +298,8 @@ export interface JsonArgumentRepairReport {
   replacedKeys: string[];
   repairs: string[];
   total: number;
+  /** Declared string-array arguments whose items were given back their JSON escapes. */
+  restored?: RestoredStringArray[];
 }
 
 export function repairDeclaredJsonArguments(
@@ -338,16 +345,131 @@ export function repairDeclaredJsonArguments(
   return { replacedKeys, repairs: allRepairs, total };
 }
 
+/** The most restored entry numbers one argument names in its note. */
+const MAX_REPORTED_ENTRIES = 3;
+
 /**
- * The one-line note the model reads when a repair replaced a value.
- * Returns undefined when nothing was replaced.
+ * One declared string-array argument whose items were given back their JSON
+ * escapes: the argument's name, the 1-based entry numbers restored (capped for
+ * reporting), how many were restored beyond that cap, and the distinct escapes
+ * restored in it.
+ */
+export interface RestoredStringArray {
+  key: string;
+  entries: number[];
+  moreEntries: number;
+  escapes: string[];
+}
+
+/** The shape the escape restore judges: `type: 'array'` with `items: { type: 'string' }`. */
+function isStringArraySchema(schema: unknown): boolean {
+  if (typeof schema !== 'object' || schema === null) return false;
+  if ((schema as { type?: unknown }).type !== 'array') return false;
+  const items = (schema as { items?: unknown }).items;
+  if (typeof items !== 'object' || items === null || Array.isArray(items)) return false;
+  return (items as { type?: unknown }).type === 'string';
+}
+
+/** Whether every control character below 0x20 in the item is one of the five escapes. */
+function itemIsRestorable(item: string): boolean {
+  for (const char of item) {
+    if ((char.codePointAt(0) ?? 0) < 0x20 && !CONTROL_ESCAPES.has(char)) return false;
+  }
+  return true;
+}
+
+/** The item with each control character replaced by its escape; undefined when there are none. */
+function escapeControlCharacters(item: string): { text: string; escapes: string[] } | undefined {
+  const out: string[] = [];
+  const escapes: string[] = [];
+  let changed = false;
+  for (const char of item) {
+    const named = CONTROL_ESCAPES.get(char);
+    if (named === undefined) {
+      out.push(char);
+      continue;
+    }
+    out.push(named);
+    if (!escapes.includes(named)) escapes.push(named);
+    changed = true;
+  }
+  return changed ? { text: out.join(''), escapes } : undefined;
+}
+
+/**
+ * Give the JSON escapes back to the items of a declared string array, in place.
+ *
+ * Strata's `coerce_value` (`frontend.py:1112`, outside this repo) decodes JSON
+ * text engine-side, so `["C:\\new\\test.png"]` reaches Forge as a real array
+ * holding `C:<LF>ew<TAB>est.png` — the string repair never sees it. Each of the
+ * five control characters can only have come from backslash plus that letter in
+ * these arrays: every declared string array in src is a path or key list
+ * (`generate_image` `reference_paths`, `stage` and `restore_file` `paths`,
+ * `desktop_press` `keys`), so the mapping back is exact. It runs on a real array
+ * and on one the text repair just produced alike; an item holding any other
+ * control character below 0x20 is left whole, so the tool's own refusal or
+ * handling still judges it. Object items, object arguments and plain strings are
+ * never candidates.
+ */
+export function restoreStringArrayItemEscapes(
+  properties: unknown,
+  present: Record<string, unknown>,
+): RestoredStringArray[] {
+  if (typeof properties !== 'object' || properties === null) return [];
+  const restored: RestoredStringArray[] = [];
+  for (const [key, schema] of Object.entries(properties)) {
+    if (!isStringArraySchema(schema)) continue;
+    const value = present[key];
+    if (!Array.isArray(value)) continue;
+    const entries: number[] = [];
+    let moreEntries = 0;
+    const escapes: string[] = [];
+    for (let at = 0; at < value.length; at++) {
+      const item = value[at];
+      if (typeof item !== 'string') continue;
+      if (!itemIsRestorable(item)) continue;
+      const escaped = escapeControlCharacters(item);
+      if (escaped === undefined) continue;
+      value[at] = escaped.text;
+      for (const escape of escaped.escapes) {
+        if (!escapes.includes(escape)) escapes.push(escape);
+      }
+      if (entries.length < MAX_REPORTED_ENTRIES) entries.push(at + 1);
+      else moreEntries += 1;
+    }
+    if (entries.length > 0 || moreEntries > 0) {
+      restored.push({ key, entries, moreEntries, escapes });
+    }
+  }
+  return restored;
+}
+
+/**
+ * The note the model reads when a repair replaced a value or an escape restore
+ * ran: one sentence each, joined. Returns undefined when nothing happened.
  */
 export function jsonArgumentRepairNote(report: JsonArgumentRepairReport): string | undefined {
-  if (report.replacedKeys.length === 0) return undefined;
-  const keys = report.replacedKeys.join(', ');
-  const count = report.total;
-  const phrases =
-    report.repairs.length > 0 ? report.repairs.join(', ') : 'the text was re-read as JSON';
-  // "slip", not "escape slip": the call-tail repair is a structural one.
-  return `Note: ${keys} arrived as JSON text with ${count} slip${count === 1 ? '' : 's'}; read as: ${phrases}`;
+  const sentences: string[] = [];
+  if (report.replacedKeys.length > 0) {
+    const keys = report.replacedKeys.join(', ');
+    const count = report.total;
+    const phrases =
+      report.repairs.length > 0 ? report.repairs.join(', ') : 'the text was re-read as JSON';
+    // "slip", not "escape slip": the call-tail repair is a structural one.
+    sentences.push(
+      `Note: ${keys} arrived as JSON text with ${count} slip${count === 1 ? '' : 's'}; read as: ${phrases}`,
+    );
+  }
+  for (const restored of report.restored ?? []) {
+    const listed =
+      restored.moreEntries > 0
+        ? `${restored.entries.join(', ')} and ${restored.moreEntries} more`
+        : restored.entries.join(', ');
+    const word = restored.entries.length === 1 && restored.moreEntries === 0 ? 'entry' : 'entries';
+    sentences.push(
+      `Note: ${restored.key} ${word} ${listed} held control characters decoded from JSON escapes; restored ${restored.escapes.join(', ')}.`,
+    );
+  }
+  if (sentences.length === 0) return undefined;
+  return sentences.join('\n');
 }

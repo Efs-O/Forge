@@ -14,7 +14,11 @@ import {
   retiredShapeRefusal,
   unknownArgumentRefusal,
 } from './argumentAliases';
-import { repairDeclaredJsonArguments, type JsonArgumentRepairReport } from './jsonArgumentRepair';
+import {
+  repairDeclaredJsonArguments,
+  restoreStringArrayItemEscapes,
+  type JsonArgumentRepairReport,
+} from './jsonArgumentRepair';
 /** The declarations live in `toolContract.ts`; re-exported from here so every
  *  consumer that has always imported them from the registry keeps working. */
 export {
@@ -295,6 +299,16 @@ export class ToolRegistry {
     // See `jsonArgumentRepair.ts` for the measurement and why the structural
     // slips are not repaired.
     this._lastJsonArgumentRepairs = repairDeclaredJsonArguments(parameters.properties, present);
+    // Strata's `coerce_value` (`frontend.py:1112`) decodes JSON text engine-side,
+    // so a declared string array can reach Forge as a real array whose items hold
+    // a TAB where the model typed `\t`. Give each such item its escape back — real
+    // array or repaired text alike — and report it with the call's result. Every
+    // declared string array in src is a path or key list, so none of the five
+    // characters arrives legitimately. See `restoreStringArrayItemEscapes`.
+    const restoredStringArrays = restoreStringArrayItemEscapes(parameters.properties, present);
+    if (restoredStringArrays.length > 0) {
+      this._lastJsonArgumentRepairs.restored = restoredStringArrays;
+    }
     const preApproval = tool.refuseBeforeApproval?.(present, context);
     if (preApproval) return preApproval;
     if (name === 'update_plan') {

@@ -576,6 +576,108 @@ describe('ToolDispatch', () => {
     expect(messages[0]?.content).toContain('reference_paths arrived as JSON text with 4 slips');
   });
 
+  it('gives a real array its escapes back at the seam and reports it (Strata coerce_value)', async () => {
+    const handler = vi.fn().mockResolvedValue('collected');
+    toolRegistry.register({
+      definition: {
+        type: 'function',
+        function: {
+          name: 'collect_images',
+          description: 'Collect images',
+          parameters: {
+            type: 'object',
+            properties: { reference_paths: { type: 'array', items: { type: 'string' } } },
+            required: [],
+          },
+        },
+      },
+      permission: 'read',
+      handler,
+    });
+
+    // Strata's coerce_value (frontend.py:1112) decodes JSON text engine-side, so
+    // Forge receives a real array whose item holds a LF and a TAB where `\n` and
+    // `\t` were typed. The string repair never sees it; the seam gives the item
+    // its escapes back, and the handler gets the path as typed.
+    const messages: ChatMessage[] = [];
+    await dispatch.dispatch(
+      [makeToolCall('collect_images', { reference_paths: ['C:\n' + 'ew\test.png'] })],
+      { ...roundContext(allowed), messages, convId: 'array-items-real-restore' },
+    );
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0]).toEqual({ reference_paths: ['C:\\new\\test.png'] });
+    // The restore is reported with the result — and never as "arrived as JSON text".
+    expect(messages[0]?.content).toContain('reference_paths entry 1 held control characters');
+    expect(messages[0]?.content).not.toContain('arrived as JSON text');
+  });
+
+  it('gives the string-form array its escapes back after a clean parse', async () => {
+    const handler = vi.fn().mockResolvedValue('collected');
+    toolRegistry.register({
+      definition: {
+        type: 'function',
+        function: {
+          name: 'collect_images',
+          description: 'Collect images',
+          parameters: {
+            type: 'object',
+            properties: { reference_paths: { type: 'array', items: { type: 'string' } } },
+            required: [],
+          },
+        },
+      },
+      permission: 'read',
+      handler,
+    });
+
+    // The text parses cleanly — `\n` and `\t` decode into a LF and a TAB — so the
+    // literal reading never fires; the seam still gives the item its escapes back,
+    // and both sentences ride the one note.
+    const messages: ChatMessage[] = [];
+    await dispatch.dispatch(
+      [makeToolCall('collect_images', { reference_paths: '["C:\\new\\test.png"]' })],
+      { ...roundContext(allowed), messages, convId: 'array-items-string-restore' },
+    );
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0]).toEqual({ reference_paths: ['C:\\new\\test.png'] });
+    expect(messages[0]?.content).toContain('reference_paths arrived as JSON text');
+    expect(messages[0]?.content).toContain('held control characters decoded from JSON escapes');
+  });
+
+  it('leaves an object-items array with a line break inside alone', async () => {
+    const handler = vi.fn().mockResolvedValue('applied');
+    toolRegistry.register({
+      definition: {
+        type: 'function',
+        function: {
+          name: 'apply_ops',
+          description: 'Apply operations',
+          parameters: {
+            type: 'object',
+            properties: { operations: { type: 'array', items: { type: 'object' } } },
+            required: [],
+          },
+        },
+      },
+      permission: 'read',
+      handler,
+    });
+
+    // Object items are never escape candidates: the LF inside the text stays an LF.
+    const messages: ChatMessage[] = [];
+    await dispatch.dispatch([makeToolCall('apply_ops', { operations: [{ text: 'a\nb' }] })], {
+      ...roundContext(allowed),
+      messages,
+      convId: 'array-items-object-keep',
+    });
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0]).toEqual({ operations: [{ text: 'a\nb' }] });
+    expect(messages[0]?.content).not.toContain('held control characters');
+  });
+
   it('does not let a bad argument change the tool protocol', async () => {
     // Audit R1: this used to count toward "this model cannot call tools". A
     // malformed argument reached the tool, so the protocol worked; only a

@@ -14,6 +14,7 @@ import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';
 import {
   parseJsonArgumentText,
   repairDeclaredJsonArguments,
+  restoreStringArrayItemEscapes,
   jsonArgumentRepairNote,
 } from '../../src/tools/jsonArgumentRepair';
 
@@ -295,6 +296,59 @@ describe('the verbatim broken array text, read and left alone', () => {
   });
 });
 
+describe('restoreStringArrayItemEscapes', () => {
+  // Strata's coerce_value (frontend.py:1112, outside this repo) decodes JSON text
+  // engine-side, so ["C:\\new\\test.png"] arrives as a real array holding a LF and
+  // a TAB where the model typed \n and \t. Each of the five control characters can
+  // only have come from backslash plus that letter in these arrays — every declared
+  // string array in src is a path or key list — so the mapping back is exact.
+  const properties = {
+    reference_paths: { type: 'array', items: { type: 'string' } },
+    operations: { type: 'array', items: { type: 'object' } },
+    path: { type: 'string' },
+  };
+
+  it('gives a real array its escapes back, in place, with the record', () => {
+    const args: Record<string, unknown> = {
+      reference_paths: ['C:\n' + 'ew\test.png', 'clean.png'],
+    };
+    const restored = restoreStringArrayItemEscapes(properties, args);
+    expect(args['reference_paths']).toEqual(['C:\\new\\test.png', 'clean.png']);
+    expect(restored).toEqual([
+      { key: 'reference_paths', entries: [1], moreEntries: 0, escapes: ['\\n', '\\t'] },
+    ]);
+  });
+
+  it('leaves an item holding a control character outside the five whole', () => {
+    const args: Record<string, unknown> = { reference_paths: ['a\u0001b\tc'] };
+    expect(restoreStringArrayItemEscapes(properties, args)).toEqual([]);
+    expect(args['reference_paths']).toEqual(['a\u0001b\tc']);
+  });
+
+  it('never touches object items, plain strings, or non-string items', () => {
+    const args: Record<string, unknown> = {
+      operations: [{ note: 'a\nb' }],
+      path: 'x\ny',
+      reference_paths: [1, true],
+    };
+    expect(restoreStringArrayItemEscapes(properties, args)).toEqual([]);
+    expect(args['operations']).toEqual([{ note: 'a\nb' }]);
+    expect(args['path']).toBe('x\ny');
+    expect(args['reference_paths']).toEqual([1, true]);
+  });
+
+  it('caps the reported entries and counts the rest', () => {
+    const args: Record<string, unknown> = {
+      reference_paths: ['\ta', '\tb', '\tc', '\td', '\te'],
+    };
+    const restored = restoreStringArrayItemEscapes(properties, args);
+    expect(args['reference_paths']).toEqual(['\\ta', '\\tb', '\\tc', '\\td', '\\te']);
+    expect(restored).toEqual([
+      { key: 'reference_paths', entries: [1, 2, 3], moreEntries: 2, escapes: ['\\t'] },
+    ]);
+  });
+});
+
 describe('jsonArgumentRepairNote', () => {
   it('names the key, the slip count and the repair phrases', () => {
     const report = {
@@ -309,5 +363,30 @@ describe('jsonArgumentRepairNote', () => {
 
   it('returns undefined when nothing was replaced', () => {
     expect(jsonArgumentRepairNote({ replacedKeys: [], repairs: [], total: 0 })).toBeUndefined();
+  });
+
+  it('names the restored entries and escapes in their own sentence', () => {
+    const report = {
+      replacedKeys: [],
+      repairs: [],
+      total: 0,
+      restored: [{ key: 'reference_paths', entries: [1], moreEntries: 0, escapes: ['\\t', '\\n'] }],
+    };
+    expect(jsonArgumentRepairNote(report)).toBe(
+      'Note: reference_paths entry 1 held control characters decoded from JSON escapes; restored \\t, \\n.',
+    );
+  });
+
+  it('keeps both sentences when a repaired array also had items restored', () => {
+    const report = {
+      replacedKeys: ['reference_paths'],
+      repairs: [],
+      total: 0,
+      restored: [{ key: 'reference_paths', entries: [1], moreEntries: 0, escapes: ['\\t'] }],
+    };
+    expect(jsonArgumentRepairNote(report)).toBe(
+      'Note: reference_paths arrived as JSON text with 0 slips; read as: the text was re-read as JSON\n' +
+        'Note: reference_paths entry 1 held control characters decoded from JSON escapes; restored \\t.',
+    );
   });
 });
