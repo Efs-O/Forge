@@ -201,6 +201,13 @@ function nestedCommandBlocks(input: {
   ];
 }
 
+/** A here-doc body entry carries `commentsInert`; no other nested block does. A type
+ *  predicate reads it back without a cast, which eslint's no-unsafe-type-assertion
+ *  refuses when narrowing a union down to one of its members. */
+function carriesCommentsInert(entry: object): entry is { commentsInert: boolean } {
+  return 'commentsInert' in entry;
+}
+
 /**
  * The fold over every hidden block: the strongest classification any of them
  * earned, and the network and elevation flags that travel up with it.
@@ -245,8 +252,8 @@ function foldNestedCommands(input: {
       : input.scriptPaths;
     // A here-doc body bash expands and feeds to a program keeps `#` as data (B11).
     const commentsInert =
-      typeof nestedCommand !== 'string' && 'commentsInert' in nestedCommand
-        ? (nestedCommand as { commentsInert: boolean }).commentsInert
+      typeof nestedCommand !== 'string' && carriesCommentsInert(nestedCommand)
+        ? nestedCommand.commentsInert
         : false;
     const nested = classifyShellCommandAtDepth(
       nestedText,
