@@ -350,4 +350,34 @@ describe('quoteArg — each argv entry survives the shell whole', () => {
     expect(run.status).toBe(0);
     expect(JSON.parse(run.stdout)).toEqual(['an argument with spaces', 'say "quoted"']);
   }, 20_000);
+
+  it('refuses win32 arguments with % or newlines before taking any lock', () => {
+    for (const bad of ['%PATH%', '100%', 'line1\nline2', 'line1\rline2']) {
+      expect(() => quoteArg(bad, 'win32')).toThrow(
+        /cmd expands %VAR% \/ splits at newlines; pass it through an env var or a file instead/,
+      );
+      expect(() => quoteArg(bad, 'win32')).toThrow(JSON.stringify(bad));
+    }
+    // posix handles both safely via bare word (%) or single-quoting (\n, \r).
+    expect(quoteArg('100%', 'posix')).toBe('100%');
+    expect(quoteArg('a\nb', 'posix')).toBe("'a\nb'");
+
+    if (process.platform === 'win32') {
+      const ciLock = join(__dirname, '..', '..', 'scripts', 'ci-lock.mjs');
+      const env = { ...process.env, FORGE_CI_LOCK_PATH: path } as Record<
+        string,
+        string | undefined
+      >;
+      delete env.FORGE_CI_LOCK_HELD;
+      delete env.GITHUB_ACTIONS;
+      const run = spawnSync(process.execPath, [ciLock, 'node', '-e', '100%'], {
+        encoding: 'utf8',
+        env,
+      });
+      expect(run.status).toBe(2);
+      expect(run.stderr).toContain('"100%"');
+      expect(run.stderr).toContain('cmd expands %VAR% / splits at newlines');
+      expect(existsSync(path)).toBe(false);
+    }
+  });
 });

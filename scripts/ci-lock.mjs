@@ -297,6 +297,9 @@ function recordChildPid(path, record, childPid) {
  *  shell re-splits it before the child ever sees it: `-t "keeps a file saved"`
  *  ran the whole suite with "a", "file" and "saved" as file filters. */
 const WIN32_NEEDS_QUOTES = /[\s&|<>^"]/;
+/** Characters cmd.exe acts on even inside double quotes: %VAR% expansion and
+ *  line splitting at CR/LF. Quoting cannot protect them. */
+const WIN32_UNQUOTABLE = /[%\r\n]/;
 /** The words /bin/sh passes through untouched, so the everyday call sites
  *  (`npm run ci:steps`, bare test paths) stay byte-identical. */
 const POSIX_BARE_SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
@@ -315,6 +318,12 @@ export function quoteArg(arg, platform = process.platform) {
     // Single quotes protect everything but the quote itself: close it, write
     // an escaped one, reopen — the `'\''` form.
     return `'${arg.replace(/'/g, "'\\''")}'`;
+  }
+  if (WIN32_UNQUOTABLE.test(arg)) {
+    throw new Error(
+      `ci-lock: cannot pass argument ${JSON.stringify(arg)} on win32: ` +
+        'cmd expands %VAR% / splits at newlines; pass it through an env var or a file instead',
+    );
   }
   if (arg === '') return '""';
   if (!WIN32_NEEDS_QUOTES.test(arg)) return arg;
@@ -344,7 +353,13 @@ export function quoteArg(arg, platform = process.platform) {
 async function main(argv) {
   // Every entry is one argument, quoted for the shell `shell: true` runs: an
   // argument holding spaces arrives whole instead of being split again.
-  const command = argv.map((arg) => quoteArg(arg)).join(' ');
+  let command;
+  try {
+    command = argv.map((arg) => quoteArg(arg)).join(' ');
+  } catch (err) {
+    console.error(err.message);
+    process.exit(2);
+  }
   if (!command) {
     console.error('usage: node scripts/ci-lock.mjs <command...>');
     process.exit(2);
