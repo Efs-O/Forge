@@ -82,11 +82,17 @@ def parse_part(xml):
             raise strict
 
 
+def local_name(tag):
+    """The local name of an ElementTree tag: the part after the `}` of its
+    `{namespace}` prefix, and the whole tag when it carries no namespace."""
+    return tag.rsplit("}", 1)[-1]
+
+
 def iter_local(root, local):
     """Every element whose local name is `local` — declared namespace, default
     namespace or no namespace at all all answer the same way."""
     for node in root.iter():
-        if node.tag.rsplit("}", 1)[-1] == local:
+        if local_name(node.tag) == local:
             yield node
 
 
@@ -94,7 +100,7 @@ def texts_of(node):
     """The text under one element, in document order, with `br` as a newline."""
     parts = []
     for child in node.iter():
-        name = child.tag.rsplit("}", 1)[-1]
+        name = local_name(child.tag)
         if name == "t":
             parts.append(child.text or "")
         elif name == "br":

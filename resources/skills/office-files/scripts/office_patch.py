@@ -11,7 +11,9 @@ Refuses while Word holds the document open (a ~$name.docx lock file sits next to
 and refuses a word/document.xml that is not well-formed XML: the dumper may read such
 a file leniently, but writing XML that was parsed with namespaces stripped, or rebuilt
 from a regex scan, produces a .docx Word cannot open. Both scripts share the dumper's
-detector (office_dump.parse_part), so they never disagree about the same bytes.
+detector (office_dump.parse_part) and its local-name reads (office_dump.iter_local),
+so they never disagree about the same bytes or the same paragraphs — a document whose
+`w:` prefix is bound to another URI dumps and patches alike.
 Always re-read the result with office_dump.py.
 """
 
@@ -28,11 +30,10 @@ import zipfile
 import tempfile
 from xml.etree import ElementTree as ET
 
-from office_dump import parse_part
+# parse_part stays first: PlatformSupportDocs pins this import's head.
+from office_dump import parse_part, iter_local, local_name
 
 sys.stdout.reconfigure(encoding="utf-8")
-
-W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 NOT_WELL_FORMED = (
     "word/document.xml is not well-formed XML (%s); the patcher writes only "
@@ -55,14 +56,17 @@ XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 def paragraph_runs(p):
     """The w:t of THIS paragraph only, in document order. A paragraph can hold a
     text box, whose nested w:p owns its own text: iterating recursively used to
-    pull those runs in, which merged the two texts and emptied the box."""
+    pull those runs in, which merged the two texts and emptied the box. Names are
+    read by local name — the dumper's read — so a document whose `w:` prefix is
+    bound to another URI patches the same way."""
     runs = []
 
     def walk(el):
         for child in el:
-            if child.tag == W + "p":
+            name = local_name(child.tag)
+            if name == "p":
                 continue  # a nested paragraph owns its own text
-            if child.tag == W + "t":
+            if name == "t":
                 runs.append(child)
             walk(child)
 
@@ -71,10 +75,14 @@ def paragraph_runs(p):
 
 
 def patch_paragraphs(root, pairs):
-    """Return (changed_paragraphs, changed_chars) after applying pairs everywhere."""
+    """Return (changed_paragraphs, changed_chars, word_paragraphs) after applying
+    pairs everywhere. Paragraphs are the dumper's local-name read, and every write
+    stays on the element's own namespace."""
     changed = 0
     chars = 0
-    for p in root.iter(W + "p"):
+    paragraphs = 0
+    for p in iter_local(root, "p"):
+        paragraphs += 1
         runs = paragraph_runs(p)
         if not runs:
             continue
@@ -92,7 +100,7 @@ def patch_paragraphs(root, pairs):
             runs[0].set(XML_SPACE, "preserve")
         for extra in runs[1:]:
             extra.text = ""
-    return changed, chars
+    return changed, chars, paragraphs
 
 
 def restore_root_tag(new_xml, raw):
@@ -160,10 +168,15 @@ def main():
     if note:
         print(NOT_WELL_FORMED % note)
         return 1
-    changed, chars = patch_paragraphs(root, pairs)
+    changed, chars, paragraphs = patch_paragraphs(root, pairs)
     print("paragraphs changed: %d  (net %d characters)" % (changed, chars))
     if changed == 0:
-        print("nothing matched — the text may be spelled with look-alike letters; run office_dump.py")
+        # Name what was actually found: a document with no Word paragraphs at all
+        # is not a look-alike problem, and blaming the letters misnames the cause.
+        if paragraphs == 0:
+            print("nothing matched — the document has no Word paragraphs")
+        else:
+            print("nothing matched — the text may be spelled with look-alike letters; run office_dump.py")
         return 1
     if dry:
         print("--dry: file untouched")

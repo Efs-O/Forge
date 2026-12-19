@@ -45,6 +45,19 @@ function runPatch(docx: string, ...args: string[]): ScriptResult {
   }) as ScriptResult;
 }
 
+const dumpScript = fileURLToPath(
+  new URL('../../resources/skills/office-files/scripts/office_dump.py', import.meta.url),
+);
+
+function runDump(docx: string): string {
+  const result = spawnSync(python as string, [dumpScript, docx], {
+    encoding: 'utf8',
+    maxBuffer: 8 << 20,
+  }) as ScriptResult;
+  expect(result.status, result.stderr).toBe(0);
+  return result.stdout;
+}
+
 /** Pack one XML part into a real .docx, the way OfficeDumpSkill.test.ts does. */
 function packDocx(tempDir: string, name: string, xml: string): string {
   const docx = join(tempDir, name);
@@ -164,6 +177,108 @@ describe.skipIf(!python)('the office-files patcher refuses a lenient parse (F-20
       expect(result.stdout).toContain('written:');
       expect(documentXmlOf(docx)).toContain('Revenue grew fast');
       expect(documentXmlOf(docx)).toContain('xmlns:w=');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+/**
+ * R2 (2026-12-18, mt-tester run 5): the patcher walked `root.iter` on Word's real
+ * namespace URI while the dumper read by local name, so a document whose `w:`
+ * prefix is bound to another URI — like the fixtures before their namespace fix —
+ * dumped fine and patched nothing: `paragraphs changed: 0`, exit 1, blaming
+ * look-alike letters on a document that had paragraphs all along. Both scripts
+ * now read paragraphs and runs by local name; every write stays on the element's
+ * own namespace.
+ */
+describe.skipIf(!python)('the office-files patcher finds paragraphs by local name', () => {
+  it('patches the shipped sample.docx and leaves the source fixture alone', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'forge-office-patch-'));
+    try {
+      const source = join(fixtureDir, 'sample.docx');
+      const before = readFileSync(source);
+      const docx = join(dir, 'sample.docx');
+      copyFileSync(source, docx);
+      const result = runPatch(docx, '--replace', 'Revenue grew.', 'Revenue grew (patched r5).');
+      expect({ status: result.status, stderr: result.stderr }, result.stdout).toMatchObject({
+        status: 0,
+        stderr: '',
+      });
+      expect(result.stdout).toContain('paragraphs changed: 1');
+      expect(result.stdout).toContain('written:');
+      const dump = runDump(docx);
+      expect(dump).toContain('Revenue grew (patched r5).');
+      // The patch rewrote one paragraph only: the rest of the document survived.
+      expect(dump).toContain('Quarterly Report');
+      expect(dump).toContain('North');
+      // The patch ran on the copy; the shipped fixture's bytes are untouched.
+      expect(readFileSync(source)).toEqual(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('patches a document whose w: prefix is bound to another namespace', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'forge-office-patch-'));
+    try {
+      const docx = packDocx(
+        dir,
+        'custom-ns.docx',
+        '<w:document xmlns:w="http://example.com/other-word-ns">' +
+          '<w:body><w:p><w:r><w:t>Revenue grew.</w:t></w:r></w:p></w:body></w:document>',
+      );
+      const result = runPatch(docx, '--replace', 'Revenue grew.', 'Revenue grew (patched).');
+      expect({ status: result.status, stderr: result.stderr }, result.stdout).toMatchObject({
+        status: 0,
+        stderr: '',
+      });
+      expect(result.stdout).toContain('paragraphs changed: 1');
+      const xml = documentXmlOf(docx);
+      expect(xml).toContain('Revenue grew (patched)');
+      // The write kept the element's own namespace and its declared prefix.
+      expect(xml).toContain('xmlns:w="http://example.com/other-word-ns"');
+      expect(xml).not.toContain('ns0:');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('names the empty document when nothing matched because there are no Word paragraphs', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'forge-office-patch-'));
+    try {
+      const docx = packDocx(
+        dir,
+        'no-paragraphs.docx',
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+          '<w:body><w:tbl><w:tr><w:tc/></w:tr></w:tbl></w:body></w:document>',
+      );
+      const before = readFileSync(docx);
+      const result = runPatch(docx, '--replace', 'Revenue', 'Revenue!');
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('paragraphs changed: 0');
+      expect(result.stdout).toContain('no Word paragraphs');
+      expect(result.stdout).not.toContain('look-alike');
+      expect(readFileSync(docx)).toEqual(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the look-alike hint when the document has paragraphs but none matched', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'forge-office-patch-'));
+    try {
+      const docx = packDocx(
+        dir,
+        'no-match.docx',
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+          '<w:body><w:p><w:r><w:t>Meeting notes</w:t></w:r></w:p></w:body></w:document>',
+      );
+      const result = runPatch(docx, '--replace', 'Quarterly', 'Quarterly!');
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('paragraphs changed: 0');
+      expect(result.stdout).toContain('look-alike');
+      expect(result.stdout).not.toContain('no Word paragraphs');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
