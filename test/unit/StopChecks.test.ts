@@ -1,4 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ToolCall } from '../../src/llm/types';
 
 const { streamModelChatCompletion } = vi.hoisted(() => ({
@@ -89,6 +93,13 @@ describe('s1Failures — a gate ran if code changed', () => {
     const failures = s1Failures(DECLARATION, evidenceWith(['test/unit/x.test.ts'], []));
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain('no test gate ran');
+  });
+
+  it('counts only in-root paths in the S1 file count', () => {
+    const evidence = evidenceWith(['src/a.ts', '.forge/tmp/scratch.md', 'docs/note.md'], []);
+    const failures = s1Failures(DECLARATION, evidence);
+    expect(failures).toHaveLength(2);
+    expect(failures[0]).toContain('S1: 1 file(s) changed');
   });
 
   it('passes when both gates ran', () => {
@@ -386,31 +397,154 @@ describe('applyStopChecks — the seam itself', () => {
     };
   }
 
-  it('is inert without a declaration', () => {
+  it('is inert without a declaration', async () => {
     const wiring = { evidence: evidenceWith(['src/a.ts'], []) };
-    expect(applyStopChecks(input({ wiring })).action).toBe('none');
+    expect((await applyStopChecks(input({ wiring }))).action).toBe('none');
   });
 
-  it('skips a cancelled turn and an empty turn', () => {
+  it('skips a cancelled turn and an empty turn', async () => {
     const controller = new AbortController();
     controller.abort();
     const wiring = { evidence: evidenceWith(['src/a.ts'], []), declaration: DECLARATION };
-    expect(applyStopChecks(input({ wiring, signal: controller.signal })).action).toBe('none');
-    expect(applyStopChecks(input({ wiring: undefined })).action).toBe('none');
+    expect((await applyStopChecks(input({ wiring, signal: controller.signal }))).action).toBe(
+      'none',
+    );
+    expect((await applyStopChecks(input({ wiring: undefined }))).action).toBe('none');
   });
 
-  it('continues with an internal mid-turn reason when S1 fails', () => {
+  it('continues with an internal mid-turn reason when S1 fails', async () => {
     const wiring = {
       evidence: evidenceWith(['src/a.ts'], []),
       declaration: DECLARATION,
     };
     const params = input({ wiring });
-    const result = applyStopChecks(params);
+    const result = await applyStopChecks(params);
     expect(result.action).toBe('continue');
     const message = params.messages.at(-1);
     expect(message).toMatchObject({ role: 'user', internal: true, midTurn: true });
     expect(String(message?.content)).toContain(STOP_CHECK_MARKER);
     expect(params.completeAnswer).toHaveBeenCalledWith('done', '');
+  });
+});
+
+describe('applyStopChecks — net-change filtering via git status', () => {
+  const tempDirs: string[] = [];
+
+  function makeTempRepo(): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-s1-git-'));
+    tempDirs.push(dir);
+    execFileSync('git', ['init'], { cwd: dir, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], {
+      cwd: dir,
+      stdio: 'ignore',
+    });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir, stdio: 'ignore' });
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.gitignore'), '.forge/tmp/\n');
+    fs.writeFileSync(path.join(dir, 'src/a.ts'), 'export const a = 1;\n');
+    fs.writeFileSync(path.join(dir, 'src/b.ts'), 'export const b = 1;\n');
+    execFileSync('git', ['add', '.gitignore', 'src/a.ts', 'src/b.ts'], {
+      cwd: dir,
+      stdio: 'ignore',
+    });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: dir, stdio: 'ignore' });
+    return dir;
+  }
+
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  function seamInput(
+    workspaceRoot: string,
+    mutatedPaths: string[],
+    readChangedPaths?: Parameters<typeof applyStopChecks>[0]['readChangedPaths'],
+  ) {
+    return {
+      wiring: {
+        evidence: evidenceWith(mutatedPaths, []),
+        declaration: DECLARATION,
+        workspaceRoot,
+      } satisfies StopChecksWiring,
+      messages: [{ role: 'user', content: 'go' }] as ChatMessage[],
+      signal: new AbortController().signal,
+      finishReason: 'stop',
+      assistantContent: 'done',
+      assistantReasoning: '',
+      completeAnswer: vi.fn(),
+      readChangedPaths,
+    };
+  }
+
+  it('skips S1 when a mutated src file was restored to HEAD', async () => {
+    const repo = makeTempRepo();
+    const result = await applyStopChecks(seamInput(repo, [path.join(repo, 'src/a.ts')]));
+    expect(result.action).toBe('none');
+  });
+
+  it('skips S1 when only gitignored scratch files were written', async () => {
+    const repo = makeTempRepo();
+    fs.mkdirSync(path.join(repo, '.forge/tmp'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.forge/tmp/note.md'), 'scratch\n');
+    const result = await applyStopChecks(seamInput(repo, ['.forge/tmp/note.md']));
+    expect(result.action).toBe('none');
+  });
+
+  it('counts only the surviving in-root change when scratch and restored files were also touched', async () => {
+    const repo = makeTempRepo();
+    fs.mkdirSync(path.join(repo, '.forge/tmp'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.forge/tmp/note.md'), 'scratch\n');
+    fs.writeFileSync(path.join(repo, 'src/a.ts'), 'export const a = 2;\n');
+    const params = seamInput(repo, [
+      '.forge/tmp/note.md',
+      path.join(repo, 'src/a.ts'),
+      path.join(repo, 'src/b.ts'),
+    ]);
+    const result = await applyStopChecks(params);
+    expect(result.action).toBe('continue');
+    const message = String(params.messages.at(-1)?.content ?? '');
+    expect(message).toContain('S1: 1 file(s) changed');
+  });
+
+  it('keeps all touched paths when git is unavailable or the folder is not a repo', async () => {
+    const nonRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-s1-norepo-'));
+    tempDirs.push(nonRepo);
+    const params = seamInput(nonRepo, ['src/a.ts']);
+    const result = await applyStopChecks(params);
+    expect(result.action).toBe('continue');
+    expect(String(params.messages.at(-1)?.content ?? '')).toContain('S1: 1 file(s) changed');
+
+    const rejected = seamInput(nonRepo, ['src/a.ts', 'src/b.ts'], async () => {
+      throw new Error('git not found');
+    });
+    expect((await applyStopChecks(rejected)).action).toBe('continue');
+    expect(String(rejected.messages.at(-1)?.content ?? '')).toContain('S1: 2 file(s) changed');
+  });
+
+  it('matches changed and restored files when workspaceRoot is a subfolder of the git repo', async () => {
+    const repo = makeTempRepo();
+    const pkgRoot = path.join(repo, 'pkg');
+    fs.mkdirSync(path.join(pkgRoot, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(pkgRoot, 'src/a.ts'), 'export const a = 1;\n');
+    fs.writeFileSync(path.join(pkgRoot, 'src/b.ts'), 'export const b = 1;\n');
+    execFileSync('git', ['add', 'pkg/src/a.ts', 'pkg/src/b.ts'], { cwd: repo });
+    execFileSync('git', ['commit', '-m', 'add pkg', '--quiet'], { cwd: repo });
+
+    // Restored / unchanged file in subfolder -> S1 does not fire.
+    const clean = await applyStopChecks(seamInput(pkgRoot, [path.join(pkgRoot, 'src/b.ts')]));
+    expect(clean.action).toBe('none');
+
+    // Real change in subfolder -> S1 fires with 1 file(s).
+    fs.writeFileSync(path.join(pkgRoot, 'src/a.ts'), 'export const a = 2;\n');
+    const dirtyParams = seamInput(pkgRoot, [
+      path.join(pkgRoot, 'src/a.ts'),
+      path.join(pkgRoot, 'src/b.ts'),
+    ]);
+    const dirty = await applyStopChecks(dirtyParams);
+    expect(dirty.action).toBe('continue');
+    expect(String(dirtyParams.messages.at(-1)?.content ?? '')).toContain('S1: 1 file(s) changed');
   });
 });
 
@@ -561,41 +695,47 @@ describe('runToolCallingLoop stop-check seam', () => {
     controller.abort();
     const evidence = evidenceWith(['src/a.ts'], []);
     expect(
-      applyStopChecks({
-        wiring: { evidence, declaration: DECLARATION },
-        messages: [],
-        signal: controller.signal,
-        finishReason: 'stop',
-        assistantContent: 'x',
-        assistantReasoning: '',
-        completeAnswer: () => undefined,
-      }).action,
+      (
+        await applyStopChecks({
+          wiring: { evidence, declaration: DECLARATION },
+          messages: [],
+          signal: controller.signal,
+          finishReason: 'stop',
+          assistantContent: 'x',
+          assistantReasoning: '',
+          completeAnswer: () => undefined,
+        })
+      ).action,
     ).toBe('none');
 
     // No change, no command: the evidence is empty.
     expect(
-      applyStopChecks({
-        wiring: { evidence: new TurnEvidence(), declaration: DECLARATION },
-        messages: [],
-        signal: new AbortController().signal,
-        finishReason: 'stop',
-        assistantContent: 'x',
-        assistantReasoning: '',
-        completeAnswer: () => undefined,
-      }).action,
+      (
+        await applyStopChecks({
+          wiring: { evidence: new TurnEvidence(), declaration: DECLARATION },
+          messages: [],
+          signal: new AbortController().signal,
+          finishReason: 'stop',
+          assistantContent: 'x',
+          assistantReasoning: '',
+          completeAnswer: () => undefined,
+        })
+      ).action,
     ).toBe('none');
 
     // Undeclared workspace: inert even with changes.
     expect(
-      applyStopChecks({
-        wiring: { evidence },
-        messages: [],
-        signal: new AbortController().signal,
-        finishReason: 'stop',
-        assistantContent: 'x',
-        assistantReasoning: '',
-        completeAnswer: () => undefined,
-      }).action,
+      (
+        await applyStopChecks({
+          wiring: { evidence },
+          messages: [],
+          signal: new AbortController().signal,
+          finishReason: 'stop',
+          assistantContent: 'x',
+          assistantReasoning: '',
+          completeAnswer: () => undefined,
+        })
+      ).action,
     ).toBe('none');
   });
 });

@@ -20,13 +20,28 @@
  * it and let a third block through. One total cap for the run, value 2; the
  * third attempt publishes with a dated note naming what still fails.
  */
+import { execFile } from 'node:child_process';
+import * as path from 'node:path';
+import { promisify } from 'node:util';
 import type { ChatMessage } from '../llm/types';
 import {
   commandRanGateWithVisibleExit,
   commandRunsGate,
   gateMissCause,
 } from '../tools/shellProgramPosition';
+import { errorMessage } from '../util/describeError';
+import { getLogger } from '../util/logger';
 import type { TurnEvidence } from './turnEvidence';
+
+const execFileAsync = promisify(execFile);
+const GIT_STATUS_TIMEOUT_MS = 10_000;
+const GIT_STATUS_MAX_BUFFER = 16 * 1024 * 1024;
+
+type ChangedPathReader = (
+  workspaceRoot: string,
+  relativePaths: readonly string[],
+  signal: AbortSignal,
+) => Promise<ReadonlySet<string>>;
 
 /** The workspace's declaration of its gate commands (`gate_commands` config).
  *  Each gate takes one command or a list of them, because a workspace may let
@@ -95,13 +110,15 @@ export interface StopCheckInput {
   onToken?: ((text: string, createdAt?: number) => void) | undefined;
   /** Injectable for a deterministic dated note in tests. */
   today?: (() => string) | undefined;
+  /** Injectable git-status reader for tests; defaults to `git status` in `workspaceRoot`. */
+  readChangedPaths?: ChangedPathReader | undefined;
 }
 
 /** Runs both checks at the loop seam. `continue` pushes the reason message and
  *  asks the model again; `none` publishes the answer as it stands. */
-export function applyStopChecks(
+export async function applyStopChecks(
   input: StopCheckInput,
-): { action: 'continue' } | { action: 'none' } {
+): Promise<{ action: 'continue' } | { action: 'none' }> {
   const { wiring } = input;
   // Undeclared workspace: both checks are inert (plan Q2).
   if (!wiring || !wiring.declaration) return { action: 'none' };
@@ -112,8 +129,16 @@ export function applyStopChecks(
   // Nothing mutated and no command ran: there is no work to gate.
   if (evidence.empty) return { action: 'none' };
 
+  const survivingPaths = await narrowMutatedPaths(
+    evidence.mutatedPaths,
+    wiring.workspaceRoot,
+    input.signal,
+    input.readChangedPaths,
+  );
+  if (input.signal.aborted) return { action: 'none' };
+
   const failures = [
-    ...s1Failures(wiring.declaration, evidence, wiring.workspaceRoot),
+    ...s1Failures(wiring.declaration, evidence, wiring.workspaceRoot, survivingPaths),
     ...s2Failures(input.assistantContent),
   ];
   if (failures.length === 0) return { action: 'none' };
@@ -164,14 +189,17 @@ export function s1Failures(
   declaration: GateDeclaration,
   evidence: TurnEvidence,
   workspaceRoot?: string,
+  survivingPaths?: readonly string[],
 ): string[] {
   const sourceRoots = declaration.source_roots ?? DEFAULT_SOURCE_ROOTS;
   const testRoots = declaration.test_roots ?? DEFAULT_TEST_ROOTS;
-  const paths = [...evidence.mutatedPaths];
-  const under = (path: string, roots: readonly string[]): boolean =>
-    underRoot(path, roots, workspaceRoot);
-  const inDeclaredRoots = paths.some((path) => under(path, sourceRoots) || under(path, testRoots));
-  if (!inDeclaredRoots) return [];
+  const paths = survivingPaths ?? [...evidence.mutatedPaths];
+  const under = (filePath: string, roots: readonly string[]): boolean =>
+    underRoot(filePath, roots, workspaceRoot);
+  const inRootPaths = paths.filter(
+    (filePath) => under(filePath, sourceRoots) || under(filePath, testRoots),
+  );
+  if (inRootPaths.length === 0) return [];
   const failures: string[] = [];
   // The gate must have RUN and PASSED, and the evidence must carry the gate's
   // own status. Program position, not a substring (`shellProgramPosition.ts`):
@@ -213,10 +241,12 @@ export function s1Failures(
   const testGates = asList(declaration.tests);
   if (!ranGate(testGates)) {
     failures.push(
-      `S1: ${paths.length} file(s) changed but no test gate ran — a passing command (${testGates.join(', ')}) must run before the answer.${gateHint(testGates)}`,
+      `S1: ${inRootPaths.length} file(s) changed but no test gate ran — a passing command (${testGates.join(', ')}) must run before the answer.${gateHint(testGates)}`,
     );
   }
-  const sourceChanged = paths.some((path) => under(path, sourceRoots) && !under(path, testRoots));
+  const sourceChanged = inRootPaths.some(
+    (filePath) => under(filePath, sourceRoots) && !under(filePath, testRoots),
+  );
   if (sourceChanged) {
     const typeGates = asList(declaration.typecheck);
     if (!ranGate(typeGates)) {
@@ -309,4 +339,124 @@ export function countStopCheckBlocks(messages: readonly ChatMessage[]): number {
     else if (message.internal !== true) return blocks;
   }
   return blocks;
+}
+
+/**
+ * Narrow `mutatedPaths` to the paths whose net change survives in git. A
+ * gitignored scratch file or a file restored to HEAD is omitted by `git status`,
+ * so S1 does not fire on a turn that left no code change. When git is
+ * unavailable or `workspaceRoot` is not a git repo, logs a warning and keeps
+ * all touched paths so today's behaviour holds.
+ */
+async function narrowMutatedPaths(
+  mutatedPaths: ReadonlySet<string>,
+  workspaceRoot: string | undefined,
+  signal: AbortSignal,
+  readChangedPaths: ChangedPathReader = readGitChangedPaths,
+): Promise<readonly string[]> {
+  const allPaths = [...mutatedPaths];
+  if (!workspaceRoot || allPaths.length === 0) return allPaths;
+
+  const root = workspaceRoot.replace(/[/\\]+$/, '');
+  const inWorkspace: Array<{ original: string; relative: string }> = [];
+  const outsideWorkspace: string[] = [];
+
+  for (const touched of allPaths) {
+    const resolved = path.isAbsolute(touched) ? touched : path.resolve(root, touched);
+    const rel = path.relative(root, resolved);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+      outsideWorkspace.push(touched);
+    } else {
+      inWorkspace.push({ original: touched, relative: rel.replace(/\\/g, '/') });
+    }
+  }
+
+  if (inWorkspace.length === 0) return allPaths;
+
+  let changed: ReadonlySet<string>;
+  try {
+    changed = await readChangedPaths(
+      root,
+      inWorkspace.map((entry) => entry.relative),
+      signal,
+    );
+  } catch (err) {
+    if (signal.aborted) return allPaths;
+    getLogger().warn(
+      `stopChecks: git status failed in "${root}", keeping all touched paths: ${errorMessage(err)}`,
+    );
+    return allPaths;
+  }
+
+  const normalizedChanged =
+    process.platform === 'win32'
+      ? new Set([...changed].map((entry) => entry.toLowerCase()))
+      : changed;
+  const surviving = inWorkspace
+    .filter((entry) => {
+      const key = process.platform === 'win32' ? entry.relative.toLowerCase() : entry.relative;
+      return normalizedChanged.has(key);
+    })
+    .map((entry) => entry.original);
+  return [...surviving, ...outsideWorkspace];
+}
+
+async function readGitChangedPaths(
+  workspaceRoot: string,
+  relativePaths: readonly string[],
+  signal: AbortSignal,
+): Promise<ReadonlySet<string>> {
+  const execOpts = {
+    cwd: workspaceRoot,
+    shell: false,
+    windowsHide: true,
+    encoding: 'utf8' as const,
+    maxBuffer: GIT_STATUS_MAX_BUFFER,
+    timeout: GIT_STATUS_TIMEOUT_MS,
+    signal,
+  };
+  const { stdout } = await execFileAsync(
+    'git',
+    ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...relativePaths],
+    execOpts,
+  );
+  const paths = parsePorcelainZPaths(stdout);
+  if (paths.size === 0) return paths;
+  // `git status --porcelain` prints paths relative to the repository root, while
+  // `narrowMutatedPaths` compares against `workspaceRoot`-relative paths. Strip
+  // `--show-prefix` so subfolder workspaces match in the same frame.
+  const { stdout: prefixOut } = await execFileAsync(
+    'git',
+    ['rev-parse', '--show-prefix'],
+    execOpts,
+  );
+  const prefix = prefixOut.trim();
+  if (!prefix) return paths;
+  const normalizedPrefix = process.platform === 'win32' ? prefix.toLowerCase() : prefix;
+  const inWorkspace = new Set<string>();
+  for (const entry of paths) {
+    const comparable = process.platform === 'win32' ? entry.toLowerCase() : entry;
+    if (comparable.startsWith(normalizedPrefix)) {
+      inWorkspace.add(entry.slice(prefix.length));
+    }
+  }
+  return inWorkspace;
+}
+
+function parsePorcelainZPaths(output: string): Set<string> {
+  const paths = new Set<string>();
+  const records = output.split('\0');
+  for (let index = 0; index < records.length; index++) {
+    const record = records[index];
+    if (!record || record.length < 4) continue;
+    const x = record[0] ?? ' ';
+    const y = record[1] ?? ' ';
+    if (record[2] !== ' ') continue;
+    paths.add(record.slice(3));
+    if (x === 'R' || x === 'C' || y === 'R' || y === 'C') {
+      const originalPath = records[++index];
+      if (originalPath) paths.add(originalPath);
+    }
+  }
+  return paths;
 }

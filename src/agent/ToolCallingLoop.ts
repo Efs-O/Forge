@@ -503,7 +503,7 @@ export async function runToolCallingLoop(
     // the answer is published. Inert unless the workspace declares its gates;
     // a block pushes an internal mid-turn reason message and asks again, and
     // the budget is read off the transcript, so it cannot be reset mid-turn.
-    const stopCheck = applyStopChecks({
+    const stopCheck = await applyStopChecks({
       wiring: options.stopChecks,
       messages: options.messages,
       signal: options.signal,
