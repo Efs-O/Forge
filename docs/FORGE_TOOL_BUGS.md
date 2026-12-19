@@ -956,3 +956,11 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: (1) a dormant/resumable state in the list, so a finished-but-alive session is not indistinguishable from a dead one; (2) `ask_agent` to accept a raw session id for resume — a known UUID was unusable by every tool; (3) Antigravity discovery to behave like Codex's (its sessions appear to never register); (4) task sessions to keep their task title when linked to a chat, and the listing to show UUIDs so the owner can match against the UI in one step; (5) a no-target ask to say in advance whether it resumes or spawns
 - Workaround: keep the session UUID from the ack; re-list before every send (target ids expire in ~10 min); match by UUID, not title; treat "gone" as point-in-time, not permanent
 - Status: open — owner fixing in Forge code (feedback delivered 2026-12-18)
+
+## A granted `git push origin main` raised an approval card and timed out inside a compound command
+- Seen: 2026-12-19, Forge 0.17.285, this chat (Lane A run-5 finish)
+- Tool: `shell` — `echo ...; git push origin main 2>&1; echo ...; git log ...` (compound command)
+- Did: the policy grants `net:prog:git-push` and `gitpush:branch:origin/main` for this workspace, yet the call raised an approval card that nobody answered within 5 min, so the push never ran. Precedent for compound-command key pollution: policy.yaml line 115 holds `gitpush:branch:origin/.forge\lane-r-push-2.log` — a log path recorded as a branch name
+- Should: a granted push should not raise a card however the command is compounded; the branch-key parser should not take tokens past the refspec
+- Workaround: run `git push origin main` as the whole command (no echo/log chain) so the key matches the grant exactly
+- Status: open (hypothesis: compound-command key pollution; the card's own key was not visible from inside)
