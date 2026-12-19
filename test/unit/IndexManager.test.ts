@@ -260,7 +260,10 @@ describe('IndexManager file freshness', () => {
       autoIndexEnabled: true,
     });
     await vi.waitFor(() => {
-      expect(build).toHaveBeenCalledWith([]);
+      expect(build).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
     });
     expect(embedDocuments).not.toHaveBeenCalled();
   });
@@ -332,5 +335,69 @@ describe('IndexManager file freshness', () => {
     controller.abort(new DOMException('Steered', 'AbortError'));
 
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('forwards progress, supports abort, and surfaces errors when reindex joins a background run', async () => {
+    const index = manager();
+    await fs.writeFile(path.join(root, 'a.ts'), 'export const a = 1;');
+    await fs.writeFile(path.join(root, 'b.ts'), 'export const b = 2;');
+    files.push('a.ts', 'b.ts');
+
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let callCount = 0;
+    embedDocuments.mockImplementation(async (texts: string[]) => {
+      callCount += 1;
+      if (callCount === 1) await firstGate;
+      return texts.map(() => [1, 0]);
+    });
+
+    expect(index.startBackgroundReindex()).toBe(true);
+    const seenProgress: Array<{ completedFiles: number; totalFiles: number }> = [];
+    const joining = index.reindex({ onProgress: (p) => seenProgress.push(p) });
+
+    releaseFirst();
+    const summary = await joining;
+    expect(summary).toEqual({ filesIndexed: 2, chunksIndexed: 2 });
+    expect(seenProgress.length).toBeGreaterThan(0);
+    expect(seenProgress.at(-1)).toEqual({ completedFiles: 2, totalFiles: 2 });
+
+    // Error surfacing: a failing background reindex rejects the joining caller instead of returning 0/0.
+    embedDocuments.mockRejectedValueOnce(new Error('embedding server crashed'));
+    expect(index.startBackgroundReindex()).toBe(true);
+    await expect(index.reindex()).rejects.toThrow(/embedding server crashed/);
+
+    // Abort: cancelling one of two joining callers stops only that caller; cancelling the last aborts the shared run.
+    embedDocuments.mockClear();
+    let sharedAborted = false;
+    embedDocuments.mockImplementation((_texts: string[], signal?: AbortSignal) => {
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener(
+          'abort',
+          () => {
+            sharedAborted = true;
+            reject(signal.reason);
+          },
+          { once: true },
+        );
+      });
+    });
+
+    expect(index.startBackgroundReindex()).toBe(true);
+    const c1 = new AbortController();
+    const c2 = new AbortController();
+    const j1 = index.reindex({ signal: c1.signal });
+    const j2 = index.reindex({ signal: c2.signal });
+    await vi.waitFor(() => expect(embedDocuments).toHaveBeenCalled());
+
+    c1.abort(new DOMException('Caller 1 cancelled', 'AbortError'));
+    await expect(j1).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sharedAborted).toBe(false);
+
+    c2.abort(new DOMException('Caller 2 cancelled', 'AbortError'));
+    await expect(j2).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(sharedAborted).toBe(true));
   });
 });

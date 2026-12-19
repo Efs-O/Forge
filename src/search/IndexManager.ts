@@ -1,4 +1,3 @@
-import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
@@ -12,6 +11,13 @@ import { DEFAULT_EMBEDDING_WINDOW } from './embeddingBudget';
 import { SEARCH_INDEX_VERSION } from './types';
 import type { SearchChunk, SearchHit, SearchIndexFile, SearchResultSummary } from './types';
 import { loadIndexOffMainThread, saveIndexOffMainThread } from './indexStorage';
+import {
+  findScopedPaths,
+  findWorkspaceFiles,
+  openEligibleDocument,
+  statWorkspaceFiles,
+  toWorkspaceRelative,
+} from './workspaceFiles';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 
@@ -37,9 +43,6 @@ const EMBEDDING_BATCH_SIZE = 24;
 /** Maximum dirty files updated inline during search_codebase; beyond this, a
  *  background reindex runs so one search call never blocks on a whole-repo build. */
 const MAX_INCREMENTAL_DIRTY_FILES = 20;
-/** How many files one `fs.stat` wave covers: a large workspace in one
- *  `Promise.all` would open every handle at once. */
-const STAT_BATCH = 64;
 
 interface ReindexProgress {
   completedFiles: number;
@@ -64,6 +67,13 @@ export type SearchOutcome =
       autoIndexEnabled: boolean;
     };
 
+interface ActiveBackgroundReindex {
+  promise: Promise<SearchResultSummary>;
+  controller: AbortController;
+  progressListeners: Set<(progress: ReindexProgress) => void>;
+  waiters: Set<symbol>;
+}
+
 export class IndexManager {
   private readonly client: EmbeddingClient;
   private readonly tokenCounter: ServerTokenCounter;
@@ -71,7 +81,7 @@ export class IndexManager {
   private indexLoaded = false;
   private readonly dirtyPaths = new Set<string>();
   private pendingSave = false;
-  private backgroundReindex: Promise<SearchResultSummary> | null = null;
+  private activeBackground: ActiveBackgroundReindex | null = null;
 
   constructor(
     private config: ForgeConfig,
@@ -132,21 +142,87 @@ export class IndexManager {
   }
 
   startBackgroundReindex(): boolean {
-    if (this.backgroundReindex) return false;
-    const promise = this.reindex()
+    if (this.activeBackground) return false;
+    const controller = new AbortController();
+    const progressListeners = new Set<(progress: ReindexProgress) => void>();
+    const waiters = new Set<symbol>();
+    const promise = this.runReindex({
+      signal: controller.signal,
+      onProgress: (progress) => {
+        for (const listener of progressListeners) listener(progress);
+      },
+    });
+    const entry: ActiveBackgroundReindex = { promise, controller, progressListeners, waiters };
+    this.activeBackground = entry;
+    void promise
       .catch((error) => {
         getLogger().warn(`search: background reindex failed: ${describeError(error)}`);
-        return { filesIndexed: 0, chunksIndexed: 0 };
       })
       .finally(() => {
-        if (this.backgroundReindex === promise) this.backgroundReindex = null;
+        if (this.activeBackground === entry) this.activeBackground = null;
       });
-    this.backgroundReindex = promise;
     return true;
   }
 
   async reindex(options?: ReindexOptions): Promise<SearchResultSummary> {
-    if (this.backgroundReindex) return this.backgroundReindex;
+    options?.signal?.throwIfAborted();
+    if (this.activeBackground) {
+      return this.joinBackgroundReindex(this.activeBackground, options);
+    }
+    return this.runReindex(options);
+  }
+
+  private joinBackgroundReindex(
+    entry: ActiveBackgroundReindex,
+    options?: ReindexOptions,
+  ): Promise<SearchResultSummary> {
+    const signal = options?.signal;
+    const onProgress = options?.onProgress;
+    if (onProgress) entry.progressListeners.add(onProgress);
+    const waiter = Symbol('reindex-waiter');
+    entry.waiters.add(waiter);
+
+    return new Promise<SearchResultSummary>((resolve, reject) => {
+      let settled = false;
+      const cleanup = (): void => {
+        entry.waiters.delete(waiter);
+        if (onProgress) entry.progressListeners.delete(onProgress);
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const onAbort = (): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        // Stop this caller's wait immediately; abort the shared background run only if no other caller is waiting on it.
+        if (entry.waiters.size === 0) {
+          entry.controller.abort(signal?.reason);
+        }
+        reject(
+          signal?.reason instanceof Error
+            ? signal.reason
+            : new DOMException('Aborted', 'AbortError'),
+        );
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+
+      entry.promise.then(
+        (summary) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve(summary);
+        },
+        (error: unknown) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(error);
+        },
+      );
+    });
+  }
+
+  private async runReindex(options?: ReindexOptions): Promise<SearchResultSummary> {
     const signal = options?.signal;
     signal?.throwIfAborted();
     this.ensureEmbeddingsEnabled();
@@ -328,24 +404,7 @@ export class IndexManager {
     relativePaths: string[],
     signal?: AbortSignal,
   ): Promise<SearchIndexFile['files']> {
-    const found: SearchIndexFile['files'] = {};
-    for (let index = 0; index < relativePaths.length; index += STAT_BATCH) {
-      signal?.throwIfAborted();
-      const wave = await Promise.all(
-        relativePaths.slice(index, index + STAT_BATCH).map(async (relPath) => {
-          try {
-            const stat = await fs.stat(path.join(this.workspaceRoot(), relPath));
-            return [relPath, { mtimeMs: stat.mtimeMs, size: stat.size }] as const;
-          } catch {
-            return null;
-          }
-        }),
-      );
-      for (const entry of wave) {
-        if (entry) found[entry[0]] = entry[1];
-      }
-    }
-    return found;
+    return statWorkspaceFiles(this.workspaceRoot(), relativePaths, signal);
   }
 
   /** Empties the set BEFORE the embedding await, so a file saved during it is
@@ -416,55 +475,20 @@ export class IndexManager {
   }
 
   private async openEligibleDocument(relativePath: string): Promise<vscode.TextDocument | null> {
-    const uri = vscode.Uri.file(path.join(this.workspaceRoot(), relativePath));
-    try {
-      const stat = await fs.stat(uri.fsPath);
-      if (stat.size > this.maxFileSizeKb() * 1024) return null;
-      if (await this.hasBinaryPrefix(uri.fsPath, stat.size)) return null;
-      return await vscode.workspace.openTextDocument(uri);
-    } catch {
-      return null;
-    }
-  }
-
-  private async hasBinaryPrefix(filePath: string, size: number): Promise<boolean> {
-    const handle = await fs.open(filePath, 'r');
-    try {
-      const prefix = Buffer.alloc(Math.min(size, 8_000));
-      if (prefix.length === 0) return false;
-      const { bytesRead } = await handle.read(prefix, 0, prefix.length, 0);
-      // Lab 23B PDFs reached the index as raw text. Git's binary heuristic treats
-      // NUL as binary; this checks only the first 8000 bytes. UTF-16 has NULs and
-      // is skipped too, while valid UTF-8 (including Greek and emoji) is kept.
-      return prefix.subarray(0, bytesRead).includes(0);
-    } finally {
-      await handle.close();
-    }
+    return openEligibleDocument(this.workspaceRoot(), relativePath, this.maxFileSizeKb());
   }
 
   private async findWorkspaceFiles(signal?: AbortSignal): Promise<string[]> {
-    const found = new Set<string>();
-    const exclude = this.excludePattern();
-    for (const include of this.includeGlobs()) {
-      signal?.throwIfAborted();
-      const matches = await vscode.workspace.findFiles(include, exclude);
-      for (const match of matches) {
-        const relative = this.toWorkspaceRelative(match.fsPath);
-        if (relative) found.add(relative);
-      }
-    }
-    return [...found].sort();
+    return findWorkspaceFiles(
+      this.workspaceRoot(),
+      this.includeGlobs(),
+      this.excludePattern(),
+      signal,
+    );
   }
 
   private async findScopedPaths(scopeGlob: string, signal?: AbortSignal): Promise<Set<string>> {
-    signal?.throwIfAborted();
-    const found = await vscode.workspace.findFiles(scopeGlob, this.excludePattern());
-    const scoped = new Set<string>();
-    for (const match of found) {
-      const relative = this.toWorkspaceRelative(match.fsPath);
-      if (relative) scoped.add(relative);
-    }
-    return scoped;
+    return findScopedPaths(this.workspaceRoot(), scopeGlob, this.excludePattern(), signal);
   }
 
   private async loadIndex(signal?: AbortSignal): Promise<SearchIndexFile | null> {
@@ -549,9 +573,6 @@ export class IndexManager {
   }
 
   private toWorkspaceRelative(fsPath: string): string | null {
-    const root = this.workspaceRoot();
-    const relative = path.relative(root, fsPath);
-    if (!relative || relative.startsWith('..')) return null;
-    return relative.replace(/\\/g, '/');
+    return toWorkspaceRelative(this.workspaceRoot(), fsPath);
   }
 }
