@@ -275,6 +275,10 @@ async function loadLargeJsonStream(indexPath, expected, readBufferBytes) {
 });
 `;
 
+// Writes the temp file only. Publishing is the main thread's rename in
+// saveIndexOffMainThread, reached only when the run was not aborted, so a
+// cancelled save never touches the index file. Temp-file cleanup on failure
+// is also the main thread's (its catch removes the temp path).
 export const SAVE_WORKER_SCRIPT = `
 const { parentPort, workerData } = require('node:worker_threads');
 const fs = require('node:fs/promises');
@@ -284,7 +288,6 @@ const path = require('node:path');
   const { indexPath, tempPath, header, chunksMeta, vectorBuffer, dims } = workerData;
   await fs.mkdir(path.dirname(indexPath), { recursive: true });
   let handle = null;
-  let renamed = false;
   try {
     handle = await fs.open(tempPath, 'w');
     const headerJson = JSON.stringify(header);
@@ -308,11 +311,8 @@ const path = require('node:path');
     await handle.write(buf, undefined, 'utf8');
     await handle.close();
     handle = null;
-    await fs.rename(tempPath, indexPath);
-    renamed = true;
   } finally {
     if (handle) await handle.close().catch(() => {});
-    if (!renamed) await fs.rm(tempPath, { force: true }).catch(() => {});
   }
   parentPort.postMessage({ ok: true });
 })().catch((err) => {

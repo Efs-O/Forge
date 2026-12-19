@@ -215,13 +215,17 @@ export async function loadIndexOffMainThread(
 /**
  * Pack chunk vectors into a contiguous Float32Array buffer, transfer it to a
  * worker thread alongside small chunk metadata, and serialize the JSON on the
- * worker thread so the extension host event loop never blocks.
+ * worker thread so the extension host event loop never blocks. The worker only
+ * writes a temp file; this thread publishes it with a rename, behind a final
+ * abort check — an aborted save rejects before the rename runs, so a cancelled
+ * run never overwrites the index file on disk.
  */
 export async function saveIndexOffMainThread(
   indexPath: string,
   index: SearchIndexFile,
   signal?: AbortSignal,
 ): Promise<void> {
+  signal?.throwIfAborted();
   const { chunks, ...header } = index;
   const chunkCount = chunks.length;
   const dims = chunkCount > 0 ? (chunks[0]?.embedding.length ?? 0) : 0;
@@ -271,6 +275,11 @@ export async function saveIndexOffMainThread(
     if (!reply.ok) {
       throw new Error(`search: saving index ${indexPath} failed: ${reply.message}`);
     }
+    // The rename is the only step that publishes the file, and it runs here on
+    // the main thread only when the reply arrived un-aborted: an abort during
+    // the worker's write rejects in runWorker, so this point is never reached.
+    signal?.throwIfAborted();
+    await fs.rename(tempPath, indexPath);
   } catch (err) {
     await fs.rm(tempPath, { force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
     throw err;

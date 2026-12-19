@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -118,7 +119,9 @@ describe('indexStorage off-main-thread load/save', () => {
   let root: string;
 
   beforeEach(async () => {
-    root = await fs.mkdtemp(path.join(process.cwd(), 'index-storage-'));
+    // os.tmpdir() (the per-file temp folder under the temp guard), never
+    // process.cwd(): a leaked folder must not reach the VSIX allow-list.
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'index-storage-'));
   });
 
   afterEach(async () => {

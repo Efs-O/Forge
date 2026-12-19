@@ -1,5 +1,8 @@
 import * as path from 'path';
+import * as os from 'os';
 import * as fs from 'fs/promises';
+import { existsSync } from 'fs';
+import type * as workerThreads from 'node:worker_threads';
 import * as chunking from '../../src/search/chunking';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
@@ -12,6 +15,40 @@ import type { ForgeConfig } from '../../src/config/types';
 import type { SearchChunk, SearchIndexFile } from '../../src/search/types';
 
 const ROOT = path.resolve('/ws');
+
+/**
+ * Gate for the abort-during-save test. While `replyDelayMs` is set, every
+ * worker's reply is held: the wrapper first writes `markerPath` (once the
+ * worker's own write work is done — before the reply in every case), then
+ * sleeps, then posts. The test aborts inside that window, so the main thread
+ * is still waiting on the reply when the abort lands.
+ */
+const saveWorkerGate = vi.hoisted(() => ({ markerPath: '', replyDelayMs: 0 }));
+
+vi.mock('node:worker_threads', async (importOriginal) => {
+  const actual = await importOriginal<typeof workerThreads>();
+  const OriginalWorker = actual.Worker;
+  class GatedWorker extends OriginalWorker {
+    constructor(filename: string | URL, options?: workerThreads.WorkerOptions) {
+      if (saveWorkerGate.replyDelayMs > 0 && options?.eval && typeof filename === 'string') {
+        const prelude = `
+          const __gatePort = require('node:worker_threads').parentPort;
+          const __gateFs = require('node:fs/promises');
+          const __origPost = __gatePort.postMessage.bind(__gatePort);
+          __gatePort.postMessage = async (msg, transfer) => {
+            await __gateFs.writeFile(${JSON.stringify(saveWorkerGate.markerPath)}, 'done');
+            await new Promise((resolve) => setTimeout(resolve, ${saveWorkerGate.replyDelayMs}));
+            __origPost(msg, transfer);
+          };
+        `;
+        super(`${prelude}\n${filename}`, options);
+        return;
+      }
+      super(filename, options);
+    }
+  }
+  return { ...actual, Worker: GatedWorker };
+});
 
 /** The private seams these tests drive: the embedding build, and index I/O. */
 interface Internals {
@@ -108,7 +145,10 @@ describe('IndexManager file freshness', () => {
   let embedDocuments: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
-    root = await fs.mkdtemp(path.join(process.cwd(), 'index-manager-'));
+    // os.tmpdir() (the per-file temp folder under the temp guard), never
+    // process.cwd(): a save that lands after afterEach must not leave a folder
+    // in the repo root for the VSIX allow-list to refuse.
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'index-manager-'));
     files = [];
     setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     vi.spyOn(internals, 'findWorkspaceFiles').mockImplementation(async () => [...files]);
@@ -266,6 +306,13 @@ describe('IndexManager file freshness', () => {
       );
     });
     expect(embedDocuments).not.toHaveBeenCalled();
+    // The background run's last step is publishing the index. Wait for it: the
+    // test otherwise ends while the save worker is still starting, and its
+    // write lands after afterEach removed the folder, recreating .forge.
+    await vi.waitFor(
+      () => expect(existsSync(path.join(root, '.forge/embeddings.index.json'))).toBe(true),
+      { timeout: 10_000 },
+    );
   });
 
   it('returns immediately with grep_search/find_files when index is missing or stale beyond incremental threshold', async () => {
@@ -313,6 +360,37 @@ describe('IndexManager file freshness', () => {
     controller.abort(new DOMException('Turn aborted', 'AbortError'));
 
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('writes no index file when the reindex is aborted during its save', async () => {
+    // The gate holds the save worker's reply: the marker is written once the
+    // worker's write work is done, and the abort lands inside the hold window.
+    // Before the fix the worker renamed the file itself, so the index was
+    // already published when the abort rejected; the fix publishes on the main
+    // thread only, behind a final abort check.
+    saveWorkerGate.markerPath = path.join(root, 'save-worker-marker');
+    saveWorkerGate.replyDelayMs = 200;
+    try {
+      const index = manager();
+      await fs.writeFile(path.join(root, 'abort-save.ts'), 'export const abortSave = true;');
+      files.push('abort-save.ts');
+
+      const controller = new AbortController();
+      const pending = index.reindex({ signal: controller.signal });
+      await vi.waitFor(() => expect(existsSync(path.join(root, 'save-worker-marker'))).toBe(true), {
+        timeout: 10_000,
+        interval: 5,
+      });
+      controller.abort(new DOMException('Turn aborted', 'AbortError'));
+
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      expect(existsSync(path.join(root, '.forge/embeddings.index.json'))).toBe(false);
+      const forgeEntries = await fs.readdir(path.join(root, '.forge'));
+      expect(forgeEntries.filter((name) => name.includes('.tmp-'))).toEqual([]);
+    } finally {
+      saveWorkerGate.markerPath = '';
+      saveWorkerGate.replyDelayMs = 0;
+    }
   });
 
   it('forwards context.abortSignal from search_codebase and rejects when aborted', async () => {
