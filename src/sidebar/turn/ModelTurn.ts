@@ -34,6 +34,7 @@ import type { RequestOfferedListener } from '../../sessions/requestFingerprint';
 import type { RequestCapture } from '../../sessions/requestStats';
 import { isMutatingTool, type QuestionWaitRunner } from '../../tools/toolContract';
 import { TurnEvidence } from '../../agent/turnEvidence';
+import { readTurnStartHead } from '../../agent/stopChecks';
 import { preflightModelTurn } from './turnModelPreflight';
 import { buildTurnToolSurface } from './turnToolSurface';
 import { createTurnToolDispatcher } from './turnToolDispatch';
@@ -193,6 +194,10 @@ export async function runModelTurn(
     facts.config.llama_server,
     facts.provider,
   );
+  // BL-109: the HEAD before this turn's commits, so a path it committed still
+  // reads as changed in the stop checks. Only when the checks can act on it.
+  const turnStartHead =
+    turnRoot && facts.config.gate_commands ? await readTurnStartHead(turnRoot) : undefined;
   const result = await trackTurnCompletion(ctx.lifecycle, conv.id, () =>
     runToolCallingLoop({
       nextSuggestion,
@@ -228,6 +233,7 @@ export async function runModelTurn(
         // So a declared root like `src` means this workspace's `src`, not any
         // folder on the disk that happens to be called `src`.
         ...(turnRoot ? { workspaceRoot: turnRoot } : {}),
+        ...(turnStartHead ? { turnStartHead } : {}),
       },
       isMutatingTool: (name) => isMutatingTool(ctx.toolRegistry.get(name)),
       onMessagesChanged: () => ctx.onTranscriptChanged?.(conv),

@@ -41,6 +41,9 @@ type ChangedPathReader = (
   workspaceRoot: string,
   relativePaths: readonly string[],
   signal: AbortSignal,
+  /** The HEAD sha at turn start, when the loop captured one: a path this turn
+   *  committed is clean in `git status` but did change code (BL-109). */
+  turnStartHead?: string | undefined,
 ) => Promise<ReadonlySet<string>>;
 
 /** The workspace's declaration of its gate commands (`gate_commands` config).
@@ -73,6 +76,11 @@ export interface StopChecksWiring {
    *  not any folder called `src` anywhere on the disk. Without it an absolute
    *  path can only be matched by segment, which is the looser reading. */
   workspaceRoot?: string | undefined;
+  /** The HEAD sha at turn start, captured when the wiring was built (BL-109).
+   *  Without it a path the turn committed reads as unchanged and S1 stays
+   *  silent. Absent, or stale after a mid-turn rebase, the checks degrade to
+   *  the `git status` reading alone. */
+  turnStartHead?: string | undefined;
 }
 
 /** Prefix of every block message, and what the budget counter walks for. */
@@ -134,6 +142,7 @@ export async function applyStopChecks(
     wiring.workspaceRoot,
     input.signal,
     input.readChangedPaths,
+    wiring.turnStartHead,
   );
   if (input.signal.aborted) return { action: 'none' };
 
@@ -353,6 +362,7 @@ async function narrowMutatedPaths(
   workspaceRoot: string | undefined,
   signal: AbortSignal,
   readChangedPaths: ChangedPathReader = readGitChangedPaths,
+  turnStartHead?: string | undefined,
 ): Promise<readonly string[]> {
   const allPaths = [...mutatedPaths];
   if (!workspaceRoot || allPaths.length === 0) return allPaths;
@@ -379,11 +389,12 @@ async function narrowMutatedPaths(
       root,
       inWorkspace.map((entry) => entry.relative),
       signal,
+      turnStartHead,
     );
   } catch (err) {
     if (signal.aborted) return allPaths;
     getLogger().warn(
-      `stopChecks: git status failed in "${root}", keeping all touched paths: ${errorMessage(err)}`,
+      `stopChecks: git change read failed in "${root}", keeping all touched paths: ${errorMessage(err)}`,
     );
     return allPaths;
   }
@@ -401,10 +412,25 @@ async function narrowMutatedPaths(
   return [...surviving, ...outsideWorkspace];
 }
 
+/** The HEAD sha at turn start, undefined without a repo or HEAD (BL-109). */
+export async function readTurnStartHead(workspaceRoot: string): Promise<string | undefined> {
+  try {
+    const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], {
+      cwd: workspaceRoot,
+      timeout: GIT_STATUS_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    return stdout.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function readGitChangedPaths(
   workspaceRoot: string,
   relativePaths: readonly string[],
   signal: AbortSignal,
+  turnStartHead?: string | undefined,
 ): Promise<ReadonlySet<string>> {
   const execOpts = {
     cwd: workspaceRoot,
@@ -421,6 +447,18 @@ async function readGitChangedPaths(
     execOpts,
   );
   const paths = parsePorcelainZPaths(stdout);
+  if (turnStartHead) {
+    // BL-109: a path edited and committed in the same turn is clean in status
+    // but did change code; a stale capture fails here and the caller keeps all.
+    const { stdout: committed } = await execFileAsync(
+      'git',
+      ['diff', '--name-only', '-z', '--no-relative', turnStartHead, '--', ...relativePaths],
+      execOpts,
+    );
+    for (const entry of committed.split('\0')) {
+      if (entry) paths.add(entry);
+    }
+  }
   if (paths.size === 0) return paths;
   // `git status --porcelain` prints paths relative to the repository root, while
   // `narrowMutatedPaths` compares against `workspaceRoot`-relative paths. Strip

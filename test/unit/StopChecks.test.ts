@@ -461,12 +461,14 @@ describe('applyStopChecks — net-change filtering via git status', () => {
     workspaceRoot: string,
     mutatedPaths: string[],
     readChangedPaths?: Parameters<typeof applyStopChecks>[0]['readChangedPaths'],
+    turnStartHead?: string,
   ) {
     return {
       wiring: {
         evidence: evidenceWith(mutatedPaths, []),
         declaration: DECLARATION,
         workspaceRoot,
+        ...(turnStartHead ? { turnStartHead } : {}),
       } satisfies StopChecksWiring,
       messages: [{ role: 'user', content: 'go' }] as ChatMessage[],
       signal: new AbortController().signal,
@@ -506,6 +508,47 @@ describe('applyStopChecks — net-change filtering via git status', () => {
     expect(result.action).toBe('continue');
     const message = String(params.messages.at(-1)?.content ?? '');
     expect(message).toContain('S1: 1 file(s) changed');
+  });
+
+  it('fires S1 when the turn committed its own edit before stopping', async () => {
+    const repo = makeTempRepo();
+    const turnStartHead = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: repo,
+      encoding: 'utf8',
+    }).trim();
+    fs.writeFileSync(path.join(repo, 'src/a.ts'), 'export const a = 2;\n');
+    execFileSync('git', ['add', 'src/a.ts'], { cwd: repo, stdio: 'ignore' });
+    execFileSync('git', ['commit', '-m', 'turn edit', '--quiet'], { cwd: repo, stdio: 'ignore' });
+    // The edit is committed, so `git status` is clean for it; only the
+    // turn-start HEAD says the turn changed code (BL-109).
+    const params = seamInput(repo, [path.join(repo, 'src/a.ts')], undefined, turnStartHead);
+    const result = await applyStopChecks(params);
+    expect(result.action).toBe('continue');
+    expect(String(params.messages.at(-1)?.content ?? '')).toContain('S1: 1 file(s) changed');
+  });
+
+  it('still skips S1 when the turn restored the file to its start content', async () => {
+    const repo = makeTempRepo();
+    const turnStartHead = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: repo,
+      encoding: 'utf8',
+    }).trim();
+    fs.writeFileSync(path.join(repo, 'src/a.ts'), 'export const a = 2;\n');
+    fs.writeFileSync(path.join(repo, 'src/a.ts'), 'export const a = 1;\n');
+    const params = seamInput(repo, [path.join(repo, 'src/a.ts')], undefined, turnStartHead);
+    expect((await applyStopChecks(params)).action).toBe('none');
+  });
+
+  it('keeps all touched paths when the turn-start HEAD is gone (rebuilt history)', async () => {
+    const repo = makeTempRepo();
+    const params = seamInput(
+      repo,
+      [path.join(repo, 'src/a.ts')],
+      undefined,
+      '0123456789012345678901234567890123456789',
+    );
+    expect((await applyStopChecks(params)).action).toBe('continue');
+    expect(String(params.messages.at(-1)?.content ?? '')).toContain('S1: 1 file(s) changed');
   });
 
   it('keeps all touched paths when git is unavailable or the folder is not a repo', async () => {
