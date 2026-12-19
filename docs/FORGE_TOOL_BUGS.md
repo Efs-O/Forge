@@ -972,3 +972,10 @@ Entry shape (copy it, fill it, newest entry last):
 - Should: the disk-format deny rule should require a real format target (a `format` verb or a drive/partition token), not match a script path or the word `who`.
 - Workaround: use `message_chat action: "list"` for the chat roster (it covers every window when the bus is on); CLI lanes are invisible to steering either way.
 - Status: fixed in fd75cfa3 — the nested-block scan now skips a `#` comment as data (`src/tools/shellNestedBlocks.ts`): an apostrophe in forge.sh's own comments no longer opens a quote nothing closes, so the JS inside the single-quoted `RESOLVE_CHAT_ADDRESS_JS='…'` assignment stays data and its `(format)` call group no longer reaches command position; the rule still matches `format` and `diskpart` in command position, unchanged; verified 2026-12-19
+## A search_codebase approval gate never surfaced, and the lane turn parked on it indefinitely
+- Seen: 2026-12-19, Forge 0.17.285, student lane chat 7c1ffc47 (tool round 8, part 2 — code_intel)
+- Tool: `search_codebase` (code_intel group) — approval gate, kind "auto"
+- Did: the call at 15:38:39 raised the gate "Semantic code search will start EmbeddingGemma alongside the active model. It may consume significant additional VRAM and could cause an out-of-memory failure. If approved, Forge will unload it after 120 seconds of inactivity" — but no approval card appeared in the chat UI (the owner confirmed none, 15+ minutes later), Clanker was on in the chat (inherited) and did not auto-answer, and no EmbeddingGemma process ever started. The session log recorded nothing after 15:38:44: the turn sat on a tool call whose approval was unreachable from both sides.
+- Should: a model-load gate should surface a card in the calling chat, or be auto-answered under Clanker, or time out and return an error the lane can record; all three currently fail silently.
+- Workaround: steer the lane to record the check as BLOCKED and move on; do not retry the tool — a retry re-triggers the same dead gate and parks the turn again.
+- Status: open
