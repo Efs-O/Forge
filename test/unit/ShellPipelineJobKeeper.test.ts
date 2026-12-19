@@ -1,7 +1,8 @@
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import { workspace as mockWorkspace } from '../support/vscode';
 import { runShellInForeground } from '../../src/tools/execHelpers';
@@ -31,9 +32,17 @@ import { removeTreeWhenFree } from '../support/removeTempTree';
  * (one pattern is fine, `sed -e … -e …` and `wc -l -c` are fine), and it prints
  * its own `Done … / Aborted …` job-control lines when it does.
  *
+ * Measured again 2026-12-18 on GitHub's windows-latest runner (CI run
+ * 50396229424): that Git Bash build runs the same pipeline clean — exit 0
+ * with the full listing in both arms. The abort belongs to the local build,
+ * not to every Git Bash, so pinning 134 would certify only this machine.
+ *
  * So the assertion here is the one that matters: the exit code Forge answers
- * with is the code the command produced on its own. If Forge ever adds an
- * abort of its own, the arms diverge and this fails.
+ * with is the code the command produced on its own. A bare `spawn` of the
+ * same command runs first as that baseline (no Forge code in the process at
+ * all): 134 where the build aborts, 0 where it does not — either way both
+ * arms must answer the baseline, and a Forge-side abort would move an arm
+ * off it.
  *
  * Windows only: the job object is Windows-only, and Git Bash is the shell the
  * report used.
@@ -47,6 +56,11 @@ const PIPE_COMMAND = 'ls test/unit | grep -i -e ssrf -e webfetch -e fetch';
 /** The same listing through a one-pattern grep, which Git Bash runs cleanly. */
 const SINGLE_PATTERN = 'ls test/unit | grep -i fetch';
 const roots: string[] = [];
+/** What this Git Bash build answers for the raw pipeline with no Forge code in
+ *  the process at all — the baseline both arms are measured against. Set in
+ *  `beforeAll`: 134 on a build that aborts the multi-pattern grep, 0 on one
+ *  that runs it clean. */
+let rawExit: number | null = null;
 
 async function runThroughForeground(
   command: string,
@@ -112,23 +126,43 @@ afterAll(async () => {
 });
 
 maybe('a Git Bash pipeline: the job object is not what changes its exit code', () => {
-  it('the raw two-pattern pipeline exits 134 with the keeper on and off', async () => {
+  // The baseline: the same command through a plain spawn, with the same
+  // environment the arms get (runShellInForeground adds these three keys to
+  // the empty options env), so the only difference left is the job object.
+  beforeAll(() => {
+    const probe = spawnSync(TEST_BASH!, ['--noprofile', '--norc', '-c', PIPE_COMMAND], {
+      cwd: process.cwd(),
+      env: { GIT_TERMINAL_PROMPT: '0', NO_COLOR: '1', FORCE_COLOR: '0' },
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    rawExit = probe.status;
+  }, 30_000);
+
+  it('the raw two-pattern pipeline exits the same with the keeper on and off as the bare run answers', async () => {
     const on = await runThroughForeground(PIPE_COMMAND, true);
     const off = await runThroughForeground(PIPE_COMMAND, false);
     const measured =
-      `keeper ON exit ${String(on.code)} | keeper OFF exit ${String(off.code)} | ` +
+      `bare ${String(rawExit)} | keeper ON ${String(on.code)} | keeper OFF ${String(off.code)} | ` +
       `stderr ${JSON.stringify(off.text.slice(0, 200))}`;
-    expect(on.code, `${measured}\nkeeper ON: ${on.text}`).toBe(134);
-    expect(off.code, `${measured}\nkeeper OFF: ${off.text}`).toBe(134);
+    expect(on.code, `${measured}\nkeeper ON: ${on.text}`).toBe(rawExit);
+    expect(off.code, `${measured}\nkeeper OFF: ${off.text}`).toBe(rawExit);
   }, 90_000);
 
-  it('the shell tool recovers the abort with the merged-grep retry: exit 0 and the listing', async () => {
+  it('the shell tool answers exit 0 and the listing — the merged-grep retry recovers where this build aborts', async () => {
     const throughTool = await runThroughShellTool(PIPE_COMMAND);
+    const measured =
+      `bare ${String(rawExit)} | retry exercised: ` +
+      (rawExit === 134
+        ? 'yes — the tool saw the abort and re-ran with merged patterns'
+        : 'no — this build runs the raw pipeline clean, so there is nothing to recover');
     expect(
       throughTool.code,
-      `shell tool exit ${String(throughTool.code)}: ${throughTool.text}`,
+      `${measured} | shell tool exit ${String(throughTool.code)}: ${throughTool.text}`,
     ).toBe(0);
     expect(throughTool.text).toContain('WebFetchSsrf.test.ts');
+    // Where the build aborts, the retry consumed the SIGABRT hint; where it
+    // does not, the tool must not invent one.
     expect(throughTool.text).not.toContain('exit 134 is SIGABRT');
   }, 90_000);
 
