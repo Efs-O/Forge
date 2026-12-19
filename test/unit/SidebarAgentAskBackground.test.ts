@@ -79,6 +79,13 @@ vi.mock('../../src/agentMesh/bus/claudePeer', () => ({
   readClaudeSessions: discoveryMocks.claude,
   claudeSessionsDir: () => '.claude/sessions',
 }));
+// The liveness check before every ask reads the transcript store. Left real, it
+// scans this machine's ~/.claude/projects, which under full-CI load outlasts the
+// waits below; the store answers "no transcript" at once instead.
+vi.mock('../../src/agentMesh/bus/claudeSessionStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/agentMesh/bus/claudeSessionStore')>()),
+  findClaudeTranscriptInStore: vi.fn(async () => undefined),
+}));
 vi.mock('../../src/cliAgents/resolveCliExecutable', () => ({
   resolveCliExecutable: discoveryMocks.cli,
 }));
