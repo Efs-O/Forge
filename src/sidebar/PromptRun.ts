@@ -324,8 +324,7 @@ function validatePromptRoundResult(
   const canContinueWithTools =
     round.toolCalls.length > 0 && Boolean(options.contactTools && options.dispatchContactTool);
   if (options.requireComplete === true && !canContinueWithTools && round.finishReason !== 'stop') {
-    const strip =
-      options.alwaysStripThinking === true || shouldStripThinking(selectedModel, config);
+    const strip = markerMatchThinking(round, options, selectedModel, config);
     throw new PromptIncompleteError(
       round.finishReason,
       options.partialOnIncomplete === true
@@ -384,14 +383,29 @@ function shouldFinishPromptRun(
 }
 
 function sanitizePromptOutput(
-  content: string,
+  round: PromptRoundResult,
   selectedModel: ModelConfig,
   config: ForgeConfig,
   options: PromptRunOptions,
 ): string {
-  const strip = options.alwaysStripThinking === true || shouldStripThinking(selectedModel, config);
+  const strip = markerMatchThinking(round, options, selectedModel, config);
   // Tools here are native only, so no ```json block in the answer is a call.
-  return sanitizeText(content, strip, new Set());
+  return sanitizeText(round.content, strip, new Set());
+}
+
+/** Whether to marker-match thinking out of the accumulated answer. Once the
+ * engine sent reasoning_content the round is already split, and marker matching
+ * would re-split it: a quoted tag in the answer would flip the channel. */
+function markerMatchThinking(
+  round: PromptRoundResult,
+  options: PromptRunOptions,
+  selectedModel: ModelConfig,
+  config: ForgeConfig,
+): boolean {
+  return (
+    (options.alwaysStripThinking === true || shouldStripThinking(selectedModel, config)) &&
+    round.reasoningChars === 0
+  );
 }
 
 function linkAbortSignal(signal: AbortSignal | undefined, ctrl: AbortController): () => void {
@@ -446,7 +460,7 @@ export async function runPromptToMarkdown(
         !options.dispatchContactTool ||
         shouldFinishPromptRun(round, options, toolRound, maxToolRounds)
       ) {
-        return sanitizePromptOutput(round.content, selectedModel, config, options);
+        return sanitizePromptOutput(round, selectedModel, config, options);
       }
       messages = [
         ...messages,

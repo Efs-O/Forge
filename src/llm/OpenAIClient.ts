@@ -257,17 +257,12 @@ function emitChoiceDelta(
   session: OpenAIStreamSession,
 ): boolean {
   const delta = choice.delta;
-  const content = typeof delta?.content === 'string' ? delta.content : '';
-  if (content.length > 0) {
-    session.watchdog?.delta('content');
-    session.clientClock.firstToken();
-    session.textChars += content.length;
-    session.handlers.onToken(content);
-  }
-  // Content and reasoning are separate channels, so a single delta can
-  // carry both; the old `if / else if` dropped the reasoning half of the
-  // pair. The two reasoning spellings are alternatives, never both, so
-  // one provider's text is never counted or emitted twice.
+  // Content and reasoning are separate channels, so a single delta can carry
+  // both. Reasoning is emitted first: a consumer that strips think markers over
+  // the answer must know the engine already split before it sees the content,
+  // or it re-splits text the server separated and a quoted tag in the answer
+  // flips the channel. The two reasoning spellings are alternatives, never both,
+  // so one provider's text is never counted or emitted twice.
   const reasoning =
     typeof delta?.reasoning_content === 'string' && delta.reasoning_content.length > 0
       ? delta.reasoning_content
@@ -280,6 +275,13 @@ function emitChoiceDelta(
     session.reasoningChars += reasoning.length;
     if (session.handlers.onReasoning) session.handlers.onReasoning(reasoning);
     else session.handlers.onToken(reasoning);
+  }
+  const content = typeof delta?.content === 'string' ? delta.content : '';
+  if (content.length > 0) {
+    session.watchdog?.delta('content');
+    session.clientClock.firstToken();
+    session.textChars += content.length;
+    session.handlers.onToken(content);
   }
 
   // Accumulate streamed tool_call fragments by index.

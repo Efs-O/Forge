@@ -60,6 +60,9 @@ interface RoundStreamState {
   rawReasoning: string;
   streamedAssistant: StreamedAssistantTurn;
   thinking: ThinkingChannelStripper | null;
+  // True once the round's stream has carried reasoning_content: the engine
+  // already split, so the answer's content must not be marker-matched again.
+  engineSplit: boolean;
   structured: StructuredOutputStripper;
   html: HtmlDocumentBoilerplateStripper;
   suggestionStripper: NextSuggestionStripper;
@@ -102,6 +105,7 @@ function createRoundStreamState(
     rawReasoning,
     streamedAssistant,
     thinking,
+    engineSplit: false,
     structured,
     html,
     suggestionStripper,
@@ -111,10 +115,14 @@ function createRoundStreamState(
       state.rawAssistant += token;
       const withoutMarkers = structured.push(token);
       const withoutHtml = html.push(withoutMarkers);
-      const visible = thinking ? thinking.push(withoutHtml) : withoutHtml;
+      const visible = thinking && !state.engineSplit ? thinking.push(withoutHtml) : withoutHtml;
       emitVisible(suggestionStripper.push(visible));
     },
     reasoningHandler: (token: string): void => {
+      // The engine split thinking into its own channel; marker matching over the
+      // answer would re-split it, and a quoted tag in the answer would flip the
+      // channel. Stop matching once reasoning_content has been seen.
+      state.engineSplit = true;
       if (options.stripThinkingChannels) return;
       state.rawReasoning += token;
       streamedAssistant.appendReasoning(token);
@@ -132,6 +140,7 @@ function createRoundStreamState(
       state.rawAssistant = rawAssistant;
       state.rawReasoning = rawReasoning;
       state.thinking = thinking;
+      state.engineSplit = false;
       state.structured = structured;
       state.html = html;
       state.suggestionStripper = suggestionStripper;
@@ -139,7 +148,7 @@ function createRoundStreamState(
     flushTrailing: (): void => {
       const trailingTool = structured.flush();
       const trailingHtml = html.push(trailingTool) + html.flush();
-      const trailing = thinking ? thinking.push(trailingHtml) : trailingHtml;
+      const trailing = thinking && !state.engineSplit ? thinking.push(trailingHtml) : trailingHtml;
       emitVisible(suggestionStripper.push(trailing));
       finishSuggestion();
     },
@@ -268,7 +277,9 @@ function parseRoundOutput(
   // Only a shape the round accepts, naming a real tool, is a call; anything
   // else stays in the answer as the text the user asked for.
   const toolNames = new Set([...toolDefinitions, ...textDefs].map((d) => d.function.name));
-  const strip = options.stripThinkingChannels ?? false;
+  // The engine already split this round (reasoning_content seen): do not marker
+  // -match the answer again; a quoted tag in it would flip the channel.
+  const strip = (options.stripThinkingChannels ?? false) && !state.engineSplit;
   const sanitized = sanitizeText(state.rawAssistant, strip, toolNames, state.forms);
   const extracted = extractNextSuggestion(sanitized);
   const assistantContent = extracted.text;

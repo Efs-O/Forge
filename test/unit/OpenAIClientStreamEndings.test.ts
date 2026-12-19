@@ -183,4 +183,25 @@ describe('content and reasoning are separate channels', () => {
     expect(h.onReasoning).toHaveBeenCalledWith('deep');
     expect(h.onToken).not.toHaveBeenCalled();
   });
+
+  it('emits reasoning before content when one delta carries both', async () => {
+    const order: string[] = [];
+    const h = {
+      onToken: vi.fn((token: string) => void order.push(`token:${token}`)),
+      onReasoning: vi.fn((token: string) => void order.push(`reasoning:${token}`)),
+      onDone: vi.fn(),
+      onError: vi.fn(),
+      onToolCalls: vi.fn(),
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        sseResponse([chunk({ content: 'a', reasoning_content: 'r' }), 'data: [DONE]']),
+      ),
+    );
+    await streamChatCompletion('http://x', request, h);
+    // Reasoning first: a consumer that strips think markers must know the engine
+    // already split before it sees the content, or it re-splits the answer.
+    expect(order).toEqual(['reasoning:r', 'token:a']);
+  });
 });

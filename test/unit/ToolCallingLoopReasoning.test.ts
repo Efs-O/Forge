@@ -523,4 +523,132 @@ describe('ToolCallingLoop reasoning retention', () => {
       }),
     );
   });
+
+  it('does not marker-match the answer when the engine already split reasoning', async () => {
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        h.onReasoning('the thinking');
+        h.onToken('the tag <think> is quoted in the answer');
+        h.onDone('stop');
+      },
+    );
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    await runToolCallingLoop({ ...runOptions(messages), stripThinkingChannels: true } as never);
+
+    const assistant = messages.filter((m) => m.role === 'assistant')[0]!;
+    // The engine sent reasoning_content, so the answer passes through whole:
+    // marker matching would flip on the quoted open tag and eat the rest.
+    expect(assistant.content).toBe('the tag <think> is quoted in the answer');
+  });
+});
+
+describe('engineSplit lifecycle (validator probes)', () => {
+  beforeEach(() => {
+    streamModelChatCompletion.mockReset();
+  });
+
+  it('B1 documents the live-display gap: pre-reasoning tokens are marker-matched', async () => {
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        h.onToken('Hello ');
+        h.onToken('<think>quoted ');
+        h.onReasoning('r');
+        h.onToken('world');
+        h.onDone('stop');
+      },
+    );
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+    await runToolCallingLoop({
+      ...runOptions(messages),
+      stripThinkingChannels: true,
+      onToken: (t: string) => void live.push(t),
+    } as never);
+    const assistant = messages.filter((m) => m.role === 'assistant')[0]!;
+    // The persisted message keeps the whole raw text (strip=false once the engine
+    // split). The live view can gap: tokens before the first reasoning token were
+    // marker-matched, and the open tag there flipped the channel. Left as is:
+    // closing it needs gap tracking through the router/structured/html/suggestion
+    // chain, or a re-emit that duplicates already-live text.
+    expect(assistant.content).toBe('Hello <think>quoted world');
+    expect(live.join('')).toBe('Hello world');
+  });
+
+  it('B3: an engine without reasoning_content keeps marker splitting', async () => {
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        h.onToken('Visible<think>hidden</think> tail');
+        h.onDone('stop');
+      },
+    );
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+    await runToolCallingLoop({
+      ...runOptions(messages),
+      stripThinkingChannels: true,
+      onToken: (t: string) => void live.push(t),
+    } as never);
+    const assistant = messages.filter((m) => m.role === 'assistant')[0]!;
+    expect(live.join('')).toBe('Visible tail');
+    expect(assistant.content).toBe('Visible tail');
+  });
+
+  it('B4: resetForFallback clears engineSplit and the stripper for the fallback round', async () => {
+    let attempt = 0;
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        attempt += 1;
+        if (attempt === 1) {
+          h.onReasoning('thinking');
+          h.onToken('pre-fallback ');
+          throw new Error('HTTP 500: Failed to parse tool call arguments as JSON');
+        }
+        h.onToken('<think>quoted `</think>` tag\n</think>answer');
+        h.onDone('stop');
+      },
+    );
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    await runToolCallingLoop({ ...runOptions(messages), stripThinkingChannels: true } as never);
+    const assistant = messages.filter((m) => m.role === 'assistant')[0]!;
+    // If engineSplit were not reset, strip would stay false and the final content
+    // would be the whole raw fallback text instead of 'answer'.
+    expect(attempt).toBe(2);
+    expect(assistant.content).toBe('answer');
+  });
+
+  it('B5: engine split keeps a genuine inline think block literal', async () => {
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        h.onReasoning('r');
+        h.onToken('before <think>inner</think> after');
+        h.onDone('stop');
+      },
+    );
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    await runToolCallingLoop({ ...runOptions(messages), stripThinkingChannels: true } as never);
+    const assistant = messages.filter((m) => m.role === 'assistant')[0]!;
+    expect(assistant.content).toBe('before <think>inner</think> after');
+  });
+
+  it('B6: a new round gets a fresh router: a stray backtick does not poison the next round', async () => {
+    let round = 0;
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        round += 1;
+        if (round === 1) {
+          h.onToken('use a ` stray backtick here');
+          h.onToolCalls([CALL]);
+          h.onDone('tool_calls');
+        } else {
+          h.onToken('<think>clean thinking</think>answer');
+          h.onDone('stop');
+        }
+      },
+    );
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    await runToolCallingLoop({ ...runOptions(messages), stripThinkingChannels: true } as never);
+    const assistants = messages.filter((m) => m.role === 'assistant');
+    const last = assistants[assistants.length - 1]!;
+    expect(last.content).toBe('answer');
+  });
 });

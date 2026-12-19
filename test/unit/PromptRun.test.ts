@@ -522,4 +522,38 @@ describe('runPromptToMarkdown options', () => {
     expect(out).not.toContain('weighing it up');
     expect(out).toContain('Goal: ship it');
   });
+
+  it('does not marker-match the answer once the engine sent reasoning_content', async () => {
+    streamModelChatCompletion.mockImplementation(
+      (_u: string, _request: ChatCompletionRequest, _m: unknown, handlers: FakeStreamHandlers) => {
+        handlers.onReasoning('weighing it up');
+        handlers.onToken('the tag <think> is quoted in the answer');
+        handlers.onDone();
+      },
+    );
+
+    const out = await runPromptToMarkdown(ctx(), 'summarize', 'c1', { alwaysStripThinking: true });
+
+    // The engine split the round: marker matching would flip on the quoted open
+    // tag and eat the rest of the answer.
+    expect(out).toBe('the tag <think> is quoted in the answer');
+  });
+
+  it('does not marker-match the cut-off text once reasoning_content was seen', async () => {
+    streamModelChatCompletion.mockImplementation(
+      (_u: string, _request: ChatCompletionRequest, _m: unknown, handlers: FakeStreamHandlers) => {
+        handlers.onReasoning('planning');
+        handlers.onToken('partial with a <think> quoted tag');
+        handlers.onDone('length');
+      },
+    );
+
+    const err = await runPromptToMarkdown(ctx(), 'summarize', 'c1', {
+      requireComplete: true,
+      partialOnIncomplete: true,
+      alwaysStripThinking: true,
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PromptIncompleteError);
+    expect((err as PromptIncompleteError).partialContent).toBe('partial with a <think> quoted tag');
+  });
 });
