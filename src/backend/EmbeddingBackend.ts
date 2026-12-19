@@ -3,7 +3,12 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import { spawnLlamaServer, killLlamaProcess } from './llamaProcess';
-import { waitForHealthy, probeHealthy, probeServedModel } from './HealthCheck';
+import {
+  waitForHealthy,
+  probeHealthy,
+  probeServedModel,
+  type HealthCheckResult,
+} from './HealthCheck';
 import { logDetachedRejection } from '../util/detachedPromise';
 import { getLogger } from '../util/logger';
 
@@ -23,6 +28,7 @@ export class EmbeddingBackend implements vscode.Disposable {
   private ownsProcess = false;
   private startAbort: AbortController | null = null;
   private startPromise: Promise<void> | null = null;
+  private stopPromise: Promise<void> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private activeUses = 0;
   private output: vscode.OutputChannel | null = null;
@@ -109,7 +115,13 @@ export class EmbeddingBackend implements vscode.Disposable {
   async start(signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     if (this.reconfigurePromise) await raceWithAbort(this.reconfigurePromise, signal);
-    if (this.startPromise) return raceWithAbort(this.startPromise, signal);
+    if (this.stopPromise) await raceWithAbort(this.stopPromise, signal);
+    if (this.startPromise) {
+      const existing = this.startPromise;
+      return raceWithAbort(existing, signal, () => {
+        if (isTimeoutAbort(signal)) this.abortTimedOutStart(existing);
+      });
+    }
     const promise = this.startInternal().finally(() => {
       if (this.startPromise === promise) this.startPromise = null;
     });
@@ -117,7 +129,14 @@ export class EmbeddingBackend implements vscode.Disposable {
     // Keep the in-flight promise until startInternal settles so a subsequent start()
     // chains on it instead of racing; swallow unobserved rejections if all callers abort.
     void promise.catch(() => {});
-    return raceWithAbort(promise, signal);
+    return raceWithAbort(promise, signal, () => {
+      if (isTimeoutAbort(signal)) this.abortTimedOutStart(promise);
+    });
+  }
+
+  private abortTimedOutStart(expectedPromise: Promise<void>): void {
+    if (this.startPromise === expectedPromise) this.startPromise = null;
+    logDetachedRejection(this.stop(), 'backend: stop timed-out embedding start');
   }
 
   private async tryAdoptHealthyServer(
@@ -223,7 +242,10 @@ export class EmbeddingBackend implements vscode.Disposable {
     proc.stdout?.on('data', (chunk: Buffer) => this.output?.append(chunk.toString()));
     proc.stderr?.on('data', (chunk: Buffer) => this.output?.append(chunk.toString()));
 
-    const result = await waitForHealthy({ baseUrl }, proc, this.startAbort.signal);
+    const result = await waitForHealthyOrAbort(
+      waitForHealthy({ baseUrl }, proc, this.startAbort.signal),
+      this.startAbort.signal,
+    );
     if (!result.ok) {
       await this.stop();
       if (
@@ -245,6 +267,15 @@ export class EmbeddingBackend implements vscode.Disposable {
   }
 
   async stop(): Promise<void> {
+    if (this.stopPromise) return this.stopPromise;
+    const stopping = this.stopInternal().finally(() => {
+      if (this.stopPromise === stopping) this.stopPromise = null;
+    });
+    this.stopPromise = stopping;
+    return stopping;
+  }
+
+  private async stopInternal(): Promise<void> {
     this.clearIdleTimer();
     this.ready = false;
     this.currentSignature = null;
@@ -297,11 +328,21 @@ export class EmbeddingBackend implements vscode.Disposable {
   }
 }
 
-function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+function isTimeoutAbort(signal?: AbortSignal): boolean {
+  const reason: unknown = signal?.reason;
+  return reason instanceof Error && reason.name === 'TimeoutError';
+}
+
+function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal,
+  onAbortCallback?: () => void,
+): Promise<T> {
   if (!signal) return promise;
   signal.throwIfAborted();
   return new Promise<T>((resolve, reject) => {
     const onAbort = (): void => {
+      onAbortCallback?.();
       reject(signal.reason instanceof Error ? signal.reason : new Error('Aborted'));
     };
     signal.addEventListener('abort', onAbort, { once: true });
@@ -309,6 +350,31 @@ function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T>
       (value) => {
         signal.removeEventListener('abort', onAbort);
         resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+function waitForHealthyOrAbort(
+  healthPromise: Promise<HealthCheckResult>,
+  signal: AbortSignal,
+): Promise<HealthCheckResult> {
+  if (signal.aborted) {
+    return Promise.resolve({ ok: false, reason: 'aborted', message: 'Aborted' });
+  }
+  return new Promise<HealthCheckResult>((resolve, reject) => {
+    const onAbort = (): void => {
+      resolve({ ok: false, reason: 'aborted', message: 'Aborted' });
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    healthPromise.then(
+      (result) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(result);
       },
       (error) => {
         signal.removeEventListener('abort', onAbort);

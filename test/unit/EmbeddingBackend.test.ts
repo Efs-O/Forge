@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChildProcess } from 'node:child_process';
 import {
   composeEmbeddingServerArgs,
@@ -42,12 +42,16 @@ function fakeProcess(): ChildProcess {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   spawnLlamaServer.mockImplementation(() => fakeProcess());
   killLlamaProcess.mockResolvedValue(undefined);
   waitForHealthy.mockResolvedValue({ ok: true });
   probeHealthy.mockResolvedValue(false);
   probeServedModel.mockResolvedValue(null);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 function makeConfig(overrides: Partial<ForgeConfig> = {}): ForgeConfig {
@@ -297,6 +301,35 @@ describe('EmbeddingBackend process lifecycle', () => {
     const backend = new EmbeddingBackend(makeConfig());
     await expect(backend.start()).rejects.toThrow(/serves "\/models\/other-embed\.gguf"/);
     expect(backend.isReady()).toBe(false);
+    await backend.stop();
+  });
+
+  it('aborts and kills a hung start when the start timeout fires so a later start spawns fresh', async () => {
+    vi.useFakeTimers();
+    waitForHealthy.mockImplementationOnce(() => new Promise(() => {}));
+
+    const backend = new EmbeddingBackend(makeConfig());
+    const timeoutController = new AbortController();
+    setTimeout(
+      () =>
+        timeoutController.abort(
+          new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+        ),
+      130_000,
+    );
+    const pending = backend.start(timeoutController.signal);
+    const rejection = expect(pending).rejects.toMatchObject({ name: 'TimeoutError' });
+
+    await vi.waitFor(() => expect(spawnLlamaServer).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(130_000);
+
+    await rejection;
+    expect(killLlamaProcess).toHaveBeenCalledTimes(1);
+    expect(backend.isReady()).toBe(false);
+
+    await backend.start();
+    expect(spawnLlamaServer).toHaveBeenCalledTimes(2);
+    expect(backend.isReady()).toBe(true);
     await backend.stop();
   });
 });
