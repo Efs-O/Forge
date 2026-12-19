@@ -23,6 +23,7 @@ interface CodeActionsResult {
   actions: vscode.CodeAction[];
   diagnosticsWaitTimedOut: boolean;
   diagnosticsStillEmpty: boolean;
+  tabCloseNote?: string;
 }
 
 export interface DiagnosticsReadyResult<T> {
@@ -30,6 +31,7 @@ export interface DiagnosticsReadyResult<T> {
   diagnosticsWaitTimedOut: boolean;
   diagnosticsStillEmpty: boolean;
   diagnosticsFreshnessWaitTimedOut: boolean;
+  tabCloseNote?: string;
 }
 
 const DIAGNOSTICS_WAIT_MS = 4_000;
@@ -188,6 +190,21 @@ function waitForInitialDiagnostics(
   };
 }
 
+async function closeTemporaryTab(
+  tabGroups: vscode.TabGroups,
+  uri: vscode.Uri,
+): Promise<string | undefined> {
+  const currentTab = findOpenTextTab(tabGroups, uri);
+  if (!currentTab) return undefined;
+  try {
+    await tabGroups.close(currentTab, true);
+    return undefined;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return `Note: could not close temporary editor tab (${message}).`;
+  }
+}
+
 /** Load a document and make TypeScript diagnostics/quick fixes eligible by opening a tab. */
 export async function withDiagnosticsReady<T>(
   uri: vscode.Uri,
@@ -215,35 +232,43 @@ export async function withDiagnosticsReady<T>(
     };
   }
 
-  let openedTab: vscode.Tab | undefined;
-  if (!findOpenTextTab(tabGroups, uri)) {
+  const hadOpenTab = Boolean(findOpenTextTab(tabGroups, uri));
+  if (!hadOpenTab) {
     await window.showTextDocument(document, {
       preview: false,
       preserveFocus: true,
       viewColumn: vscode.ViewColumn.Active,
     });
-    openedTab = findOpenTextTab(tabGroups, uri);
   }
 
   let diagnosticsWaitTimedOut = false;
   let diagnosticsFreshnessWaitTimedOut = false;
+  let result!: T;
+  let diagnosticsStillEmpty = false;
+  let tabCloseNote: string | undefined;
+  let succeeded = false;
   try {
     const wait = waitForInitialDiagnostics(uri, options.waitForFreshDiagnostics);
     const timedOut = await wait.promise;
     if (wait.isFreshnessWait) diagnosticsFreshnessWaitTimedOut = timedOut;
     else diagnosticsWaitTimedOut = timedOut;
-    const result = await run(document);
-    const diagnosticsStillEmpty =
+    result = await run(document);
+    diagnosticsStillEmpty =
       diagnosticsWaitTimedOut && vscode.languages.getDiagnostics(uri).length === 0;
-    return {
-      result,
-      diagnosticsWaitTimedOut,
-      diagnosticsStillEmpty,
-      diagnosticsFreshnessWaitTimedOut,
-    };
+    succeeded = true;
   } finally {
-    if (openedTab && !document.isDirty) await tabGroups.close(openedTab, true);
+    if (!hadOpenTab && !document.isDirty) {
+      const closeNote = await closeTemporaryTab(tabGroups, uri);
+      if (succeeded) tabCloseNote = closeNote;
+    }
   }
+  return {
+    result,
+    diagnosticsWaitTimedOut,
+    diagnosticsStillEmpty,
+    diagnosticsFreshnessWaitTimedOut,
+    ...(tabCloseNote ? { tabCloseNote } : {}),
+  };
 }
 
 async function codeActions(
@@ -288,6 +313,7 @@ async function codeActions(
     actions: ready.result,
     diagnosticsWaitTimedOut: ready.diagnosticsWaitTimedOut,
     diagnosticsStillEmpty: ready.diagnosticsStillEmpty,
+    ...(ready.tabCloseNote ? { tabCloseNote: ready.tabCloseNote } : {}),
   };
 }
 
@@ -304,13 +330,15 @@ export async function getCodeActions(args: Record<string, unknown>): Promise<str
     ...(action.disabled ? { disabled: action.disabled.reason } : {}),
     applies: codeActionApplies(action),
   }));
+  const notes = [
+    result.diagnosticsWaitTimedOut && result.diagnosticsStillEmpty
+      ? 'No problems are reported for this file even after Forge opened it in an editor tab and waited 4 s, so quick fixes (such as adding a missing import) may be missing. Ask again in a few seconds, or make the change with edit_file.'
+      : undefined,
+    result.tabCloseNote,
+  ].filter((note): note is string => note !== undefined);
   return JSON.stringify({
     actions: listed,
-    ...(result.diagnosticsWaitTimedOut && result.diagnosticsStillEmpty
-      ? {
-          note: 'No problems are reported for this file even after Forge opened it in an editor tab and waited 4 s, so quick fixes (such as adding a missing import) may be missing. Ask again in a few seconds, or make the change with edit_file.',
-        }
-      : {}),
+    ...(notes.length > 0 ? { note: notes.join(' ') } : {}),
   });
 }
 
@@ -355,7 +383,7 @@ export function makeApplyCodeActionTool(
       const filePath = await resolveRealWorkspacePath(requestedPath, undefined, {
         extraRoots: extraRoots(),
       });
-      await codeActions(
+      const result = await codeActions(
         filePath,
         line,
         character,
@@ -393,7 +421,8 @@ export function makeApplyCodeActionTool(
           await applyAndSaveWorkspaceEdit('apply_code_action', action.edit, extraRoots(), context);
         },
       );
-      return `Applied code action: ${stringArg(args, 'title', 'apply_code_action')}`;
+      const summary = `Applied code action: ${stringArg(args, 'title', 'apply_code_action')}`;
+      return result.tabCloseNote ? `${summary}\n${result.tabCloseNote}` : summary;
     },
   };
 }

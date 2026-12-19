@@ -217,6 +217,26 @@ describe('language-service tools pass the opened document URI', () => {
     });
   });
 
+  it('looks up the live tab before closing and reports tab-close failure as a note instead of throwing', async () => {
+    mocks.tabs.splice(0);
+    mocks.openTextDocument.mockResolvedValue({ uri: mocks.canonicalUri });
+    mocks.getDiagnostics.mockReturnValue([{ message: 'existing problem' }]);
+    mocks.executeCommand.mockResolvedValue([{ title: 'Fix typo' }]);
+    mocks.closeTab.mockRejectedValueOnce(new Error('Invalid tab not found!'));
+
+    const out = await makeCodeIntelTool().handler({
+      operation: 'code_actions',
+      path: 'src/file.ts',
+      line: 0,
+      character: 16,
+    });
+
+    expect(JSON.parse(out as string)).toEqual({
+      actions: [{ title: 'Fix typo', applies: false }],
+      note: 'Note: could not close temporary editor tab (Invalid tab not found!).',
+    });
+  });
+
   it('reports the complete actionable code action error', async () => {
     mocks.openTextDocument.mockResolvedValue({ uri: mocks.canonicalUri });
     mocks.executeCommand.mockRejectedValue(new Error('Illegal argument'));
