@@ -320,10 +320,10 @@ export async function searchWorkspaceText(
     folder,
     resolveSearchCodeScope(include, folder),
   );
-  // Asked once here and again in `rgScopeArgs`, both from the same pure
-  // function, so the args ripgrep received and the note the caller is given
-  // cannot disagree about which rules were dropped.
-  const skippedExcludes = exclusionsCoveringRoot(scope.rootDir).dropped;
+  // `rgScopeArgs` applies the exclusions only when `applyExcludes` — a named
+  // file skips them entirely — so the note can only claim dropped rules when
+  // any were applied (BL-108).
+  const skippedExcludes = scope.applyExcludes ? exclusionsCoveringRoot(scope.rootDir).dropped : [];
   // The page is the files after `offset`, so the crawl has to reach
   // `offset + maxResults` of them before it can stop.
   const pageLimit = offset + maxResults;

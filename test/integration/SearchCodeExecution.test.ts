@@ -484,6 +484,18 @@ describe('isolated grep_search process execution', () => {
     }
   });
 
+  it('does not claim dropped exclusions for a named file under an excluded folder', async () => {
+    fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'dist', 'bundle.js'), 'export const b = 1;\n');
+    // `case fixture` answers nothing without --ignore-case, so this is the
+    // zero match the note would have to explain. The include names one file in
+    // full, so SEARCH_EXCLUDES never applied to it and nothing was dropped
+    // (BL-108).
+    const result = await tool().handler({ query: 'case fixture', include: 'dist/bundle.js' });
+    expect(result).toContain('No matches found');
+    expect(result).not.toContain('DROPPED');
+  });
+
   it('says so when the include names a path that is not there, rather than a bare miss', async () => {
     const result = await tool().handler({ query: 'case fixture', include: 'nope/missing.ts' });
     expect(result).toContain('names one path exactly');
