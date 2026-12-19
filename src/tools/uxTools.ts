@@ -422,7 +422,7 @@ async function runOpenUrl(deps: OpenUrlDeps, args: Record<string, unknown>): Pro
   }
   if (!/^[a-z]:[\\/]/i.test(url) && /^[a-z][a-z0-9+.-]*:/i.test(url)) {
     throw new Error(
-      'open_url_in_browser: URL must start with http:// or https://, or be a workspace file path.',
+      'open_url_in_browser: URL must start with http:// or https://, or pass the workspace file path directly (not a file:// URL).',
     );
   }
   const root = defaultWorkspaceRoot();
@@ -462,14 +462,14 @@ export function makeOpenUrlTool(deps: OpenUrlDeps = {}): RegisteredTool {
       function: {
         name: 'open_url_in_browser',
         description:
-          'Open an HTTP(S) URL or a workspace HTML, PDF, or Markdown file in the default browser. Markdown is rendered into a temporary styled preview page.',
+          'Open an http(s) URL or a workspace HTML, PDF, or Markdown file path (not a file:// URL) in the default browser. Markdown is rendered into a temporary styled preview page.',
         parameters: {
           type: 'object',
           properties: {
             url: {
               type: 'string',
               description:
-                'HTTP(S) URL or workspace-relative/absolute .html, .pdf, .md, or .markdown path.',
+                'An http(s) URL or workspace-relative/absolute .html, .pdf, .md, or .markdown file path (not a file:// URL).',
             },
           },
           required: ['url'],

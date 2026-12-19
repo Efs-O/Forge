@@ -172,4 +172,16 @@ describe('open_url_in_browser workspace files', () => {
       /outside the workspace/,
     );
   });
+
+  it('refuses file:// URLs with the workspace-path alternative and documents accepted inputs', async () => {
+    const tool = makeOpenUrlTool();
+    expect(tool.definition.function.description).toContain('not a file:// URL');
+    const urlProp = (
+      tool.definition.function.parameters.properties as Record<string, { description: string }>
+    )['url'];
+    expect(urlProp?.description).toContain('not a file:// URL');
+    await expect(tool.handler({ url: 'file:///N:/workspace/page.html' })).rejects.toThrow(
+      /pass the workspace file path directly/u,
+    );
+  });
 });
