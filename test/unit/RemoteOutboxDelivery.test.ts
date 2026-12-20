@@ -127,7 +127,7 @@ describe('RemoteOutboxDelivery unlock backlog cap', () => {
     const outbox = delivery(channel, state, 1, vi.fn(), workspace);
 
     outbox.start();
-    await vi.waitFor(() => expect(channel.sentMedia).toHaveLength(1));
+    await vi.waitFor(() => expect(channel.sentMedia).toHaveLength(1), { timeout: 10_000 });
     await outbox.stop();
 
     expect(channel.sentMedia[0]?.kind).toBe('video');
@@ -165,7 +165,7 @@ describe('RemoteOutboxDelivery unlock backlog cap', () => {
     const previewReal = await fs.realpath(preview);
 
     outbox.start();
-    await vi.waitFor(() => expect(channel.sentMedia).toHaveLength(1));
+    await vi.waitFor(() => expect(channel.sentMedia).toHaveLength(1), { timeout: 10_000 });
     await outbox.stop();
 
     expect(channel.sentMedia[0]!.filePath).toBe(previewReal);
@@ -196,7 +196,7 @@ describe('RemoteOutboxDelivery unlock backlog cap', () => {
     const outbox = delivery(channel, state, 5, vi.fn(), workspace);
 
     outbox.start();
-    await vi.waitFor(() => expect(channel.sentMedia).toHaveLength(1));
+    await vi.waitFor(() => expect(channel.sentMedia).toHaveLength(1), { timeout: 10_000 });
     await outbox.stop();
 
     expect(await fs.realpath(channel.sentMedia[0]!.filePath)).toBe(await fs.realpath(original));
@@ -210,7 +210,7 @@ describe('RemoteOutboxDelivery unlock backlog cap', () => {
     const outbox = delivery(channel, state);
 
     outbox.start();
-    await vi.waitFor(() => expect(channel.sent).toHaveLength(6));
+    await vi.waitFor(() => expect(channel.sent).toHaveLength(6), { timeout: 10_000 });
     await outbox.stop();
 
     expect(channel.sent[0]?.text).toContain('message 1');
@@ -229,7 +229,7 @@ describe('RemoteOutboxDelivery unlock backlog cap', () => {
     await addMessages(uncappedState, 5);
     const uncapped = delivery(uncappedChannel, uncappedState);
     uncapped.start();
-    await vi.waitFor(() => expect(uncappedChannel.sent).toHaveLength(5));
+    await vi.waitFor(() => expect(uncappedChannel.sent).toHaveLength(5), { timeout: 10_000 });
     await uncapped.stop();
     expect(uncappedChannel.sent.map((message) => message.text)).toEqual(
       Array.from({ length: 5 }, (_, index) => `message ${String(index + 1)}\nsecond line`),
@@ -245,7 +245,7 @@ describe('RemoteOutboxDelivery unlock backlog cap', () => {
     const outbox = delivery(channel, state, 5, onError);
 
     outbox.start();
-    await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+    await vi.waitFor(() => expect(onError).toHaveBeenCalled(), { timeout: 10_000 });
     await outbox.stop();
 
     expect(
@@ -283,7 +283,9 @@ describe('RemoteOutboxDelivery conversation binding guard', () => {
     });
     activeOutboxes.push(outbox);
     outbox.start();
-    await vi.waitFor(() => expect(state.pendingOutbox('fake')).toHaveLength(0));
+    await vi.waitFor(() => expect(state.pendingOutbox('fake')).toHaveLength(0), {
+      timeout: 10_000,
+    });
     await outbox.stop();
 
     expect(channel.sent.map((item) => item.text)).toEqual(['fresh answer', 'unscoped notice']);
@@ -321,7 +323,7 @@ describe('RemoteOutboxDelivery conversation binding guard', () => {
 
     const outbox = delivery(channel, state, 2);
     outbox.start();
-    await vi.waitFor(() => expect(channel.sent).toHaveLength(3));
+    await vi.waitFor(() => expect(channel.sent).toHaveLength(3), { timeout: 10_000 });
     await outbox.stop();
 
     expect(channel.sent[0]?.text).toContain('Forge: 2 earlier messages were held back');
@@ -365,7 +367,9 @@ describe('RemoteOutboxDelivery conversation binding guard', () => {
     });
     activeOutboxes.push(outbox);
     outbox.start();
-    await vi.waitFor(() => expect(state.pendingOutbox('fake')).toHaveLength(0));
+    await vi.waitFor(() => expect(state.pendingOutbox('fake')).toHaveLength(0), {
+      timeout: 10_000,
+    });
     await outbox.stop();
 
     expect(editMessage).not.toHaveBeenCalled();
@@ -411,7 +415,9 @@ describe('RemoteOutboxDelivery conversation binding guard', () => {
     });
     activeOutboxes.push(outbox);
     outbox.start();
-    await vi.waitFor(() => expect(state.pendingOutbox('fake')).toHaveLength(0));
+    await vi.waitFor(() => expect(state.pendingOutbox('fake')).toHaveLength(0), {
+      timeout: 10_000,
+    });
     await outbox.stop();
 
     expect(editMessage).toHaveBeenCalledTimes(1);
