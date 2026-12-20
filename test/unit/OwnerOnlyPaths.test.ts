@@ -350,7 +350,7 @@ describe('which write targets are owner-only', () => {
     ).toBeUndefined();
   });
 
-  it('does not treat a script being executed as a write target', () => {
+  it('refuses shell/interpreter invocations naming protected Forge paths and keeps direct script/skills allowed', () => {
     for (const [command, shell] of [
       ['pwsh -NoProfile -File ~/.forge/scripts/w.ps1', 'pwsh'],
       ['pwsh -f ~/.forge/scripts/w.ps1', 'pwsh'],
@@ -360,6 +360,12 @@ describe('which write targets are owner-only', () => {
       ['bash -- ~/.forge/agent-bus/forge.sh who', 'bash'],
       [`bash ${HOME}/.forge/agent-bus/forge.sh who`, 'bash'],
       ['bash -c "~/.forge/agent-bus/forge.sh who"', 'bash'],
+    ] as const) {
+      expect(classifyShellCommand(command, shell, check).classification, command).toBe('refused');
+    }
+    for (const [command, shell] of [
+      ['pwsh -NoProfile -File ~/.forge/skills/w.ps1', 'pwsh'],
+      ['bash ~/.forge/skills/run.sh who', 'bash'],
       ['~/.forge/scripts/w.ps1', 'pwsh'],
       ['& ~/.forge/scripts/w.ps1', 'pwsh'],
     ] as const) {

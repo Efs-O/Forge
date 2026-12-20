@@ -79,10 +79,6 @@ export interface OwnerOnlyHit {
   root: string;
   /** Script whose later argument hit an owner-only path, if any. */
   scriptToken?: string;
-  /** Program whose inline `-c`/`-e` code argument named this path, when the hit
-   *  came from code rather than a path token; its refusal says "inline code"
-   *  beside the program name, because the code string is what tripped the guard. */
-  inlineProgram?: string;
 }
 
 /** What one window refuses writes onto. */
@@ -169,9 +165,57 @@ export function ownerOnlySetFor(options: OwnerOnlySetOptions): OwnerOnlySet {
  * Not exported: `ownerOnlyWriteTargetFor` below is the one question the guards
  * ask, and nothing outside this file needs the raw prefix test.
  */
+function globSegmentToRegex(pattern: string): RegExp {
+  let regex = '^';
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i] ?? '';
+    if (ch === '*') {
+      regex += '.*';
+    } else if (ch === '?') {
+      regex += '.';
+    } else if (ch === '[') {
+      const close = pattern.indexOf(']', i + 1);
+      if (close > i + 1) {
+        const inner = pattern.slice(i + 1, close);
+        regex += `[${inner.startsWith('!') ? `^${inner.slice(1)}` : inner}]`;
+        i = close;
+      } else {
+        regex += '\\[';
+      }
+    } else {
+      regex += ch.replace(/[.+^${}()|\\]/gu, '\\$&');
+    }
+  }
+  return new RegExp(`${regex}$`, 'u');
+}
+
 function matchOwnerOnlyRoot(candidate: string, roots: readonly string[]): string | undefined {
   for (const root of roots) {
     if (candidate === root || candidate.startsWith(`${root}/`)) return root;
+  }
+  if (!/[*?[]/u.test(candidate)) return undefined;
+  const candidateSegments = candidate.split('/');
+  for (const root of roots) {
+    const rootSegments = root.split('/');
+    if (candidateSegments.includes('**')) {
+      const starStar = candidateSegments.indexOf('**');
+      if (
+        starStar <= rootSegments.length &&
+        candidateSegments
+          .slice(0, starStar)
+          .every((seg, idx) => globSegmentToRegex(seg).test(rootSegments[idx] ?? ''))
+      ) {
+        return root;
+      }
+    }
+    if (candidateSegments.length < rootSegments.length) continue;
+    if (
+      rootSegments.every((rootSeg, idx) =>
+        globSegmentToRegex(candidateSegments[idx] ?? '').test(rootSeg),
+      )
+    ) {
+      return root;
+    }
   }
   return undefined;
 }

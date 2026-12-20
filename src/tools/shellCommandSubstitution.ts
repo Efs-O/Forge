@@ -58,17 +58,36 @@ export function substitutedPipelineTokens(tokens: readonly string[]): string[][]
   return stages.length > 0 ? stages : undefined;
 }
 
-/** A `for` loop's body markers, which the tokeniser leaves as their own
- *  statements (`do F=$(ls dir` … `done`). `do` hands its remainder back for
- *  judging; `done` does nothing. */
+const LOOP_HEADER = /^for\s+[A-Za-z_][A-Za-z0-9_]*\s+in\b/u;
+const CONTROL_PREFIX = new Set(['do', 'if', 'elif', 'then', 'while', 'until']);
+const CONTROL_END = new Set(['done', 'fi', 'else', 'break', 'continue']);
+
+/** A `for` loop or `if`/`then` block's header and body markers, which the
+ *  tokeniser leaves as their own statements (`do F=$(ls dir` … `done`). */
 export function loopMarkerStatement(
   tokens: readonly string[],
   judge: (tokens: readonly string[]) => boolean,
 ): boolean | undefined {
-  if (tokens.length === 1 && tokens[0] === 'done') return true;
-  if (tokens[0] !== 'do') return undefined;
-  const body = tokens.slice(1);
-  return body.length === 0 || judge(body);
+  if (tokens.length === 1 && CONTROL_END.has(tokens[0] ?? '')) return true;
+  if (CONTROL_PREFIX.has(tokens[0] ?? '')) {
+    const body = tokens.slice(1);
+    return body.length === 0 || judge(body);
+  }
+  if (tokens[0] === 'for' && LOOP_HEADER.test(tokens.join(' '))) {
+    const inIndex = tokens.indexOf('in');
+    const items = tokens.slice(inIndex + 1);
+    if (items.length === 0) return true;
+    const joined = items.join(' ');
+    if (!joined.includes('$(') && !joined.includes('`') && !joined.includes('(')) {
+      return true;
+    }
+    if (items[0]?.startsWith('$(')) {
+      const stages = substitutedPipelineTokens([`_=${items[0]}`, ...items.slice(1)]);
+      if (stages) return stages.every((stage) => stage.length === 0 || judge(stage));
+    }
+    return undefined;
+  }
+  return undefined;
 }
 
 /** The index just past the quote that starts at `start`, or -1 when it is never

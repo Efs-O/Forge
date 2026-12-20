@@ -19,14 +19,16 @@
  */
 import * as os from 'os';
 import { directoryChangeFolder, isDirectoryChange, isReadOnly } from './shellReadOnlyRules';
+import { expandUserTokens } from './secretPaths';
 import { ownerOnlyInstruction, type OwnerOnlyHit, type OwnerOnlySet } from './ownerPaths';
 import {
+  commandMentionsCdpath,
   effectiveDirectoryFor,
   ownerOnlyStatementTargetFor,
   type OwnerOnlyRedirect,
 } from './ownerPathsShell';
 import type { ShellTokenRule } from './DenyList';
-import type { ShellKind } from './shellCommandTokens';
+import { baseProgram, skipCommandWrappers, type ShellKind } from './shellCommandTokens';
 
 /** The set this window's guard judges with, or `undefined` when nothing supplies
  *  the roots — the state an unwired window gets, where the guard is inert and
@@ -58,7 +60,8 @@ export function ownerOnlySetForGuard(guard: {
  */
 function cdCannotFollowReason(tokens: readonly string[]): string {
   const dir = directoryChangeFolder(tokens) ?? '';
-  if (/[$`()]/u.test(dir)) return 'the folder is built at run time';
+  const expanded = expandUserTokens(dir, 'HOME');
+  if (/[$`()%*?[\]]/u.test(expanded)) return 'the folder is built at run time';
   if (tokens.length > 2 && !tokens[1]?.startsWith('-')) return 'it names more than one folder';
   return 'it names no folder this check can resolve';
 }
@@ -66,6 +69,8 @@ function cdCannotFollowReason(tokens: readonly string[]): string {
 export interface OwnerOnlyShellRuleInput {
   /** The statements as the classifier walks them, in order. */
   statements: readonly (readonly string[])[];
+  /** Separators between statements (`pipe`, `and`, `other`). */
+  separators?: readonly ('pipe' | 'and' | 'other')[];
   shell: ShellKind;
   /** The folder the command's relative paths resolve against — the shell tool's `cwd`. */
   cwd?: string;
@@ -77,6 +82,8 @@ export interface OwnerOnlyShellRuleInput {
   set: OwnerOnlySet;
   /** A `>` that lands inside an owner-only root, judged by `ownerPaths.ts`'s `firstOwnerOnlyRedirect`. */
   redirectHit?: OwnerOnlyRedirect;
+  /** Statement indices that carry a `>`/`>>` redirection. */
+  redirectStatements?: ReadonlySet<number>;
 }
 
 /**
@@ -113,7 +120,6 @@ export interface OwnerOnlyShellRuleInput {
  *  is inside a root from the start: the command IS changing that path, so
  *  "refuses to change" is what happened, and the refusal says it. */
 function ownerRuleFor(hit: OwnerOnlyHit): ShellTokenRule {
-  if (hit.inlineProgram !== undefined) return inlineCodeRuleFor(hit);
   return hit.scriptToken
     ? {
         match: () => true,
@@ -131,27 +137,6 @@ function ownerRuleFor(hit: OwnerOnlyHit): ShellTokenRule {
         class: 'refused',
         gateKind: 'ownerGate',
       };
-}
-
-/** Inline interpreter code (`python -c`, `node -e`) whose literal names a path
- *  inside Forge's own files. The same fail-closed fact as the script-argument
- *  rule, with its own words: the agent needs to see that the `-c` string is what
- *  tripped the guard, and the sanctioned routes named beside it. */
-function inlineCodeRuleFor(hit: OwnerOnlyHit): ShellTokenRule {
-  return {
-    match: () => true,
-    description: `cannot tell whether this inline \`${hit.inlineProgram ?? ''}\` code changes Forge's own files (${hit.supplied})`,
-    alternative:
-      "Inline code is judged like a script argument: a path inside Forge's own files " +
-      'found in the `-c`/`-e` code is treated as a change, because a token check cannot ' +
-      'see what the code does with it. Change the file with `edit_file` (the owner ' +
-      'approves the card), read it with `read_file` or the shell (`rg`), or give the code ' +
-      'a copy first: `cp <path> <a folder in the workspace>` and pass the copy (a copy ' +
-      'source is not a change). ' +
-      ownerOnlyInstruction(hit),
-    class: 'refused',
-    gateKind: 'ownerGate',
-  };
 }
 
 /** A `>` that only lands inside Forge's own files because a `cd` earlier in
@@ -248,15 +233,70 @@ function cdUnfollowableWriteRuleFor(statement: readonly string[]): ShellTokenRul
   };
 }
 
+function hasUnfollowableCdTarget(statement: readonly string[], home: string): boolean {
+  const folder = directoryChangeFolder(statement);
+  if (folder === undefined) return false;
+  return /\$\{|[*?[\]]/u.test(expandUserTokens(folder, home));
+}
+
+function xargsPipeSourceHit(
+  statements: readonly (readonly string[])[],
+  index: number,
+  separators: readonly ('pipe' | 'and' | 'other')[] | undefined,
+  set: OwnerOnlySet,
+  cwd: string | undefined,
+): OwnerOnlyHit | 'unfollowable' | undefined {
+  const statement = statements[index] ?? [];
+  const cmdIndex = skipCommandWrappers(statement);
+  const hasXargs = statement
+    .slice(0, Math.min(cmdIndex + 1, statement.length))
+    .some((token) => baseProgram(token) === 'xargs');
+  if (!hasXargs) return undefined;
+  if (!separators || !separators.includes('pipe') || index === 0) return undefined;
+  const aligned = separators.length === statements.length - 1;
+  for (let prev = index - 1; prev >= 0; prev -= 1) {
+    if (aligned && separators[prev] !== 'pipe') break;
+    const direct = ownerOnlyStatementTargetFor(statements[prev], set, cwd);
+    if (direct) return direct;
+    const moved = movedStatementHit(statements, prev, set, cwd);
+    if (moved) return moved;
+    if (!aligned) break;
+  }
+  return undefined;
+}
+
 export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRule | undefined {
-  const { statements, shell, cwd, cdReadonly, set, redirectHit, substitutionSeen } = input;
+  const {
+    statements,
+    separators,
+    shell,
+    cwd,
+    cdReadonly,
+    set,
+    redirectHit,
+    redirectStatements,
+    substitutionSeen,
+  } = input;
   if (redirectHit) {
     return redirectHit.viaCd
       ? cdRedirectRuleFor(redirectHit.hit, redirectHit.target)
       : ownerRuleFor(redirectHit.hit);
   }
+  const cdpathSeen = commandMentionsCdpath(statements);
   for (let index = 0; index < statements.length; index += 1) {
     const statement = statements[index];
+    if (
+      isDirectoryChange(statement) &&
+      (cdpathSeen || hasUnfollowableCdTarget(statement, set.home))
+    ) {
+      const laterWrite = statements.find(
+        (other, otherIndex) =>
+          otherIndex > index &&
+          (!isReadOnly(other, shell, false, substitutionSeen) ||
+            redirectStatements?.has(otherIndex)),
+      );
+      if (laterWrite) return cdUnfollowableWriteRuleFor(laterWrite);
+    }
     if (isReadOnly(statement, shell, cdReadonly, substitutionSeen)) continue;
     const hit = ownerOnlyStatementTargetFor(statement, set, cwd);
     if (!hit) {
@@ -266,6 +306,9 @@ export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRu
       const moved = movedStatementHit(statements, index, set, cwd);
       if (moved === 'unfollowable') return cdUnfollowableWriteRuleFor(statement);
       if (moved) return cdMovedRuleFor(moved, statement);
+      const piped = xargsPipeSourceHit(statements, index, separators, set, cwd);
+      if (piped === 'unfollowable') return cdUnfollowableWriteRuleFor(statement);
+      if (piped) return ownerRuleFor(piped);
       continue;
     }
     if (isDirectoryChange(statement)) {

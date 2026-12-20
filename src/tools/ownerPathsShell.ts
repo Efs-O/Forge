@@ -15,9 +15,11 @@
  * Importers: `shellPolicy.ts` (the redirect question) and `shellOwnerRule.ts`
  * (the statement and folder questions).
  */
+import { baseProgram, unwrapCommandWrappers } from './shellCommandTokens';
 import { directoryChangeFolder, isDirectoryChange } from './shellReadOnlyRules';
 import { nonWriteArguments } from './shellWritePositions';
 import { expandUserTokens, normalizePathForMatch, tokenPathCandidate } from './secretPaths';
+import { isOpenForgeWriteTarget } from './ownerPathsOpen';
 import {
   ownerOnlyWriteTargetFor,
   resolveArgumentTarget,
@@ -37,55 +39,183 @@ import type { RedirectTarget } from './shellCommandParse';
  * `nonWriteArguments` skips copy sources because those are read, and reports an
  * interpreter's inline code position so the code itself is judged below.
  */
+function colonFlagOwnerHit(
+  token: string,
+  set: OwnerOnlySet,
+  base?: string,
+): OwnerOnlyHit | undefined {
+  const colon = token.indexOf(':');
+  if (colon === -1) return undefined;
+  const value = token.slice(colon + 1).replace(/^["']+|["']+$/gu, '');
+  if (!(/[\\/]/u.test(value) || /^(?:~|\$HOME|\$env:|[A-Za-z]:)/u.test(value))) return undefined;
+  const forced = tokenPathCandidate(value);
+  if (!forced || forced.includes('=')) return undefined;
+  const carried = ownerOnlyWriteTargetFor(forced, set, base);
+  return carried ? { ...carried, supplied: value } : undefined;
+}
+
+const INTERPRETER_OR_SHELL_PROGRAMS = new Set([
+  'py',
+  'node',
+  'deno',
+  'bun',
+  'perl',
+  'ruby',
+  'php',
+  'bash',
+  'sh',
+  'zsh',
+  'dash',
+  'pwsh',
+  'powershell',
+  'cmd',
+  'osascript',
+  'awk',
+  'gawk',
+  'mawk',
+  'nawk',
+]);
+
+function isInterpreterOrShell(program: string): boolean {
+  return program.startsWith('python') || INTERPRETER_OR_SHELL_PROGRAMS.has(program);
+}
+
+function stripOuterQuotes(token: string): string {
+  if (token.length < 2) return token;
+  const first = token[0];
+  const last = token[token.length - 1];
+  if ((first === '"' || first === "'" || first === '`') && last === first) {
+    return token.slice(1, -1);
+  }
+  return token;
+}
+
+function interpreterTokenHit(
+  token: string,
+  set: OwnerOnlySet,
+  base?: string,
+): OwnerOnlyHit | undefined {
+  const unquoted = stripOuterQuotes(token);
+  const candidate = tokenPathCandidate(unquoted);
+  if (candidate && !candidate.includes('=')) {
+    const direct = ownerOnlyWriteTargetFor(candidate, set, base);
+    if (direct) return direct;
+  }
+  if (/^-\p{L}/u.test(unquoted)) {
+    const carried = colonFlagOwnerHit(unquoted, set, base);
+    if (carried) return carried;
+  }
+  return ownerOnlyInlineCodeHit(unquoted, set, base);
+}
+
+function scanTokensWithInterpreter(
+  tokens: readonly string[],
+  start: number,
+  set: OwnerOnlySet,
+  base?: string,
+  decorate?: (hit: OwnerOnlyHit, index: number) => OwnerOnlyHit,
+): OwnerOnlyHit | undefined {
+  for (let index = start; index < tokens.length; index += 1) {
+    const hit = interpreterTokenHit(tokens[index] ?? '', set, base);
+    if (hit) return decorate ? decorate(hit, index) : hit;
+  }
+  return undefined;
+}
+
+function wrapperPrefixHit(
+  unwrapped: ReturnType<typeof unwrapCommandWrappers>,
+  set: OwnerOnlySet,
+  base?: string,
+): { hit?: OwnerOnlyHit; effectiveBase: string | undefined; unfollowableChdir: boolean } {
+  for (const outputValue of unwrapped.outputValues) {
+    const candidate = tokenPathCandidate(outputValue);
+    if (!candidate) continue;
+    const hit = ownerOnlyWriteTargetFor(candidate, set, base);
+    if (hit) return { hit, effectiveBase: base, unfollowableChdir: false };
+  }
+  let effectiveBase = base;
+  let unfollowableChdir = false;
+  for (const chdirValue of unwrapped.chdirValues) {
+    const candidate = tokenPathCandidate(chdirValue);
+    if (!candidate) {
+      unfollowableChdir = true;
+      continue;
+    }
+    const directHit = ownerOnlyWriteTargetFor(candidate, set, effectiveBase);
+    if (directHit) return { hit: directHit, effectiveBase, unfollowableChdir: false };
+    const expanded = expandUserTokens(candidate, set.home);
+    if (!expanded || /[$`()%*?[\]]/u.test(expanded)) {
+      unfollowableChdir = true;
+      continue;
+    }
+    const resolved = resolveArgumentTarget(expanded, set, effectiveBase);
+    if (resolved) effectiveBase = resolved;
+    else unfollowableChdir = true;
+  }
+  return { effectiveBase, unfollowableChdir };
+}
+
+function scanCommandTokens(
+  tokens: readonly string[],
+  cmdIndex: number,
+  set: OwnerOnlySet,
+  effectiveBase: string | undefined,
+): OwnerOnlyHit | undefined {
+  const cmdTokens = cmdIndex === 0 ? tokens : tokens.slice(cmdIndex);
+  const positions = nonWriteArguments(cmdTokens);
+  const scriptAt =
+    positions.scriptIndex !== undefined ? cmdIndex + positions.scriptIndex : undefined;
+  const decorate = (hit: OwnerOnlyHit, index: number): OwnerOnlyHit =>
+    scriptAt !== undefined && index > scriptAt ? { ...hit, scriptToken: tokens[scriptAt] } : hit;
+  if (isInterpreterOrShell(baseProgram(tokens[cmdIndex] ?? ''))) {
+    return scanTokensWithInterpreter(tokens, cmdIndex + 1, set, effectiveBase, decorate);
+  }
+  for (const [offset, token] of cmdTokens.entries()) {
+    const index = cmdIndex + offset;
+    const forced = positions.forcedTargets.get(offset);
+    if (forced !== undefined) {
+      const hit = ownerOnlyWriteTargetFor(forced, set, effectiveBase);
+      if (hit) return decorate({ ...hit, supplied: forced }, index);
+      continue;
+    }
+    if (offset === 0 || positions.skip.has(offset)) continue;
+    if (/^-\p{L}/u.test(token)) {
+      const carried = colonFlagOwnerHit(token, set, effectiveBase);
+      if (carried) return decorate(carried, index);
+      continue;
+    }
+    const candidate = tokenPathCandidate(token);
+    if (!candidate || candidate.includes('=')) continue;
+    const hit = ownerOnlyWriteTargetFor(candidate, set, effectiveBase);
+    if (hit) return decorate(hit, index);
+  }
+  return undefined;
+}
+
 export function ownerOnlyStatementTargetFor(
   tokens: readonly string[],
   set: OwnerOnlySet,
   base?: string,
 ): OwnerOnlyHit | undefined {
-  const positions = nonWriteArguments(tokens);
-  const decorate = (hit: OwnerOnlyHit, index: number): OwnerOnlyHit =>
-    positions.scriptIndex !== undefined && index > positions.scriptIndex
-      ? { ...hit, scriptToken: tokens[positions.scriptIndex] }
-      : hit;
-  for (const [index, token] of tokens.entries()) {
-    // Inline `--target-directory=X` / `-Destination:X` carries the destination;
-    // judge that extracted value before the NAME=value skip below.
-    const forced = positions.forcedTargets.get(index);
-    if (forced !== undefined) {
-      const hit = ownerOnlyWriteTargetFor(forced, set, base);
-      if (hit) return decorate({ ...hit, supplied: forced }, index);
-      continue;
-    }
-    // An interpreter's `-c`/`-e` argument: the code itself can write Forge's
-    // own files, so path candidates are extracted from it instead of the token
-    // being dropped (2026-12-16 plan, Lane B).
-    const code = positions.inlineCode.get(index);
-    if (code !== undefined) {
-      const hit = ownerOnlyInlineCodeHit(code, set, base, tokens[0] ?? '');
-      if (hit) return decorate(hit, index);
-      continue;
-    }
-    if (index === 0 || positions.skip.has(index)) continue;
-    // A bare PowerShell flag is not a destination, but a flag
-    // can carry one (`Set-Content -Path:<file>`). Only path-shaped colon values
-    // are judged here; `-Encoding:utf8` and `-Force:$true` are not paths.
-    if (/^-\p{L}/u.test(token)) {
-      const colon = token.indexOf(':');
-      if (colon === -1) continue;
-      const value = token.slice(colon + 1).replace(/^["']+|["']+$/gu, '');
-      if (!(/[\\/]/u.test(value) || /^(?:~|\$HOME|\$env:|[A-Za-z]:)/u.test(value))) continue;
-      const forced = tokenPathCandidate(value);
-      if (!forced || forced.includes('=')) continue;
-      const carried = ownerOnlyWriteTargetFor(forced, set, base);
-      if (carried) return decorate({ ...carried, supplied: value }, index);
-      continue;
-    }
-    const candidate = tokenPathCandidate(token);
-    if (!candidate || candidate.includes('=')) continue;
-    const hit = ownerOnlyWriteTargetFor(candidate, set, base);
-    if (hit) return decorate(hit, index);
+  const unwrapped = unwrapCommandWrappers(tokens);
+  const prefix = wrapperPrefixHit(unwrapped, set, base);
+  if (prefix.hit) return prefix.hit;
+  const effectiveBase = prefix.effectiveBase;
+  const { cmdIndex } = unwrapped;
+  if (
+    unwrapped.unknownOption ||
+    unwrapped.splitString ||
+    prefix.unfollowableChdir ||
+    cmdIndex >= tokens.length
+  ) {
+    // Fail closed when a wrapper option is unknown, unfollowable, uses
+    // env -S/--split-string, or the wrapped command cannot be found.
+    const start = unwrapped.unknownOption || unwrapped.splitString ? 1 : 0;
+    const failClosedHit = scanTokensWithInterpreter(tokens, start, set, effectiveBase);
+    if (failClosedHit) return failClosedHit;
+    if (unwrapped.splitString || cmdIndex >= tokens.length) return undefined;
   }
-  return undefined;
+  return scanCommandTokens(tokens, cmdIndex, set, effectiveBase);
 }
 
 /** Punctuation inline code hangs a path on: the unquoted remainder of a code
@@ -120,12 +250,12 @@ interface CodeSpan {
  * a folder spelled as pieces has no single piece that is a path. Whole candidates
  * only, never a substring of a longer name.
  */
-function scanInlineCode(code: string): { candidates: string[]; runs: string[][] } {
+function collectQuotedSpans(code: string): CodeSpan[] {
   const spans: CodeSpan[] = [];
   let index = 0;
   while (index < code.length) {
     const char = code[index] ?? '';
-    if (char !== '"' && char !== "'") {
+    if (char !== '"' && char !== "'" && char !== '`') {
       index += 1;
       continue;
     }
@@ -142,7 +272,24 @@ function scanInlineCode(code: string): { candidates: string[]; runs: string[][] 
     spans.push({ start: index, end: close + 1, text: code.slice(index + 1, close) });
     index = close + 1;
   }
+  return spans;
+}
+
+function scanInlineCode(code: string, depth = 0): { candidates: string[]; runs: string[][] } {
+  const spans = collectQuotedSpans(code);
   const candidates = spans.map((span) => span.text).filter((text) => text.length > 0);
+  if (depth < 3) {
+    for (const span of spans) {
+      const unescaped = span.text.replace(/\\(['"`\\])/gu, '$1');
+      if (/['"`]/u.test(unescaped)) {
+        candidates.push(...scanInlineCode(unescaped, depth + 1).candidates);
+      } else if (CODE_TOKEN_SPLIT.test(unescaped)) {
+        candidates.push(
+          ...unescaped.split(CODE_TOKEN_SPLIT).filter(Boolean).map(stripStringPrefix),
+        );
+      }
+    }
+  }
   let masked = '';
   let cursor = 0;
   for (const span of spans) {
@@ -201,14 +348,13 @@ function componentHit(
   supplied: string,
   set: OwnerOnlySet,
   base: string | undefined,
-  program: string,
 ): OwnerOnlyHit | undefined {
   const target = resolveArgumentTarget(supplied, set, base);
-  if (!target) return undefined;
+  if (!target || isOpenForgeWriteTarget(target, set)) return undefined;
   const segments = target.split('/');
   const at = segments.lastIndexOf(FORGE_SEGMENT);
   if (at === -1) return undefined;
-  return { supplied, target, root: segments.slice(0, at + 1).join('/'), inlineProgram: program };
+  return { supplied, target, root: segments.slice(0, at + 1).join('/') };
 }
 
 /**
@@ -224,14 +370,16 @@ function ownerOnlyInlineCodeHit(
   code: string,
   set: OwnerOnlySet,
   base: string | undefined,
-  program: string,
 ): OwnerOnlyHit | undefined {
+  // Paths built at runtime (string concatenation, chr(), hex/unicode escapes,
+  // path.join/File.join/[...].join) are out of scope on purpose; approval cards
+  // and per-turn checkpoints are the backstop.
   const { candidates, runs } = scanInlineCode(code);
   for (const candidate of candidates) {
     const path = tokenPathCandidate(candidate);
     if (!path || path.includes('=')) continue;
     const hit = ownerOnlyWriteTargetFor(path, set, base);
-    if (hit) return { ...hit, supplied: path, inlineProgram: program };
+    if (hit) return { ...hit, supplied: path };
   }
   // The run pass fails closed: `Path('.forge') / 'tmp/x.txt'` and
   // `Path.home() / '.forge' / 'policy.yaml'` join to the same shape of text, and
@@ -243,17 +391,22 @@ function ownerOnlyInlineCodeHit(
       .filter(Boolean)
       .join('/');
     if (!joined || !namesForgeComponent(joined)) continue;
-    const hit = componentHit(joined, set, base, program);
+    const hit = componentHit(joined, set, base);
     if (hit) return hit;
   }
   for (const candidate of candidates) {
     const path = tokenPathCandidate(candidate);
     if (!path || path.includes('=')) continue;
     if (isWorkspaceRelativePath(path) || !namesForgeComponent(path)) continue;
-    const hit = componentHit(path, set, base, program);
+    const hit = componentHit(path, set, base);
     if (hit) return hit;
   }
   return undefined;
+}
+
+/** Does the command mention `CDPATH` as a whole token or assignment anywhere? */
+export function commandMentionsCdpath(statements: readonly (readonly string[])[]): boolean {
+  return statements.some((statement) => statement.some((token) => /^CDPATH(?:=|$)/iu.test(token)));
 }
 
 /**
@@ -274,16 +427,18 @@ export function effectiveDirectoryFor(
   base?: string,
 ): string | undefined {
   let current = base ?? set.workspaceRoot;
+  const cdpathSeen = commandMentionsCdpath(statements);
   for (let position = 0; position < index; position += 1) {
     const tokens = statements[position];
     if (!isDirectoryChange(tokens)) continue;
+    if (cdpathSeen) return undefined;
     // `$HOME`, `%USERPROFILE%` and `~` are the home folder whatever the shell
     // does with them, so they are followed; any other variable is not.
     const folder = directoryChangeFolder(tokens);
     // The same things `shellReadOnlyRules.ts` refuses to follow; its helper
     // decides what counts as one folder for both plain and switched forms.
     const dir = expandUserTokens(folder ?? '', set.home);
-    if (folder === undefined || !dir || /[$`()%]/u.test(dir)) return undefined;
+    if (folder === undefined || !dir || /[$`()%*?[\]]/u.test(dir)) return undefined;
     const moved = resolveArgumentTarget(dir, set, current);
     if (!moved) return undefined;
     current = moved;

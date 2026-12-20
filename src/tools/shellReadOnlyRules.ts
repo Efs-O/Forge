@@ -5,8 +5,14 @@
  * line (deny list, here-documents, nested shells, the secret gate), while this
  * answers one question about one already-split statement.
  */
-import { baseProgram, splitGitGlobals, type ShellKind } from './shellCommandTokens';
+import {
+  baseProgram,
+  skipCommandWrappers,
+  splitGitGlobals,
+  type ShellKind,
+} from './shellCommandTokens';
 import { judgedBashStatement } from './shellCommandSubstitution';
+import { expandUserTokens } from './secretPaths';
 
 const READ_ONLY_UNIX = new Set([
   'ls',
@@ -275,20 +281,24 @@ export function commandIsAllReadOnly(
  *  refused for a different reason than a write needs different words: the agent
  *  has to see that the `cd` was not the problem, the write after it was. */
 export function isDirectoryChange(tokens: readonly string[]): boolean {
-  return DIRECTORY_CHANGES.has(baseProgram(tokens[0] ?? ''));
+  const cmdIndex = skipCommandWrappers(tokens);
+  return DIRECTORY_CHANGES.has(baseProgram(tokens[cmdIndex] ?? ''));
 }
 
 /** The one folder a directory change names: `cd <dir>`, or PowerShell's
  *  `Set-Location -LiteralPath <dir>` / `-Path <dir>` (and their aliases `-LP`,
  *  `-PSPath`). Undefined for anything else (no folder, a switch it does not
- *  know, or more than one argument), which callers treat as "cannot follow". */
+ *  know, `CDPATH=...` prefix, or more than one argument), which callers treat as "cannot follow". */
 export function directoryChangeFolder(tokens: readonly string[]): string | undefined {
-  if (tokens.length === 2 && !tokens[1].startsWith('-')) return tokens[1];
+  const cmdIndex = skipCommandWrappers(tokens);
+  if (tokens.slice(0, cmdIndex).some((entry) => /^CDPATH=/iu.test(entry))) return undefined;
+  const command = tokens.slice(cmdIndex);
+  if (command.length === 2 && !command[1].startsWith('-')) return command[1];
   if (
-    tokens.length === 3 &&
-    ['-literalpath', '-path', '-lp', '-pspath'].includes(tokens[1].toLowerCase())
+    command.length === 3 &&
+    ['-literalpath', '-path', '-lp', '-pspath'].includes(command[1].toLowerCase())
   )
-    return tokens[2];
+    return command[2];
   return undefined;
 }
 
@@ -347,13 +357,20 @@ function isGitReadOnly(tokens: readonly string[]): boolean {
   return false;
 }
 
+const BASH_DECLARATION_BUILTINS = new Set(['export', 'readonly', 'declare', 'local', 'typeset']);
+
 function isBashPrefixReadOnly(
   tokens: readonly string[],
   shell: ShellKind,
   cdReadonly: boolean,
   substitutionSeen: boolean,
 ): boolean | undefined {
-  const assignments = tokens[0] === 'export' ? tokens.slice(1) : tokens;
+  let start = 0;
+  if (BASH_DECLARATION_BUILTINS.has(tokens[0] ?? '')) {
+    start = 1;
+    while (start < tokens.length && (tokens[start] ?? '').startsWith('-')) start += 1;
+  }
+  const assignments = tokens.slice(start);
   if (
     assignments.length > 0 &&
     assignments.every((token) => /^[A-Za-z_][A-Za-z0-9_]*=/u.test(token))
@@ -397,6 +414,14 @@ function isPwshPrefixReadOnly(
  *  from `shellPolicy.ts`, which is the only place that still has the raw
  *  command. It defaults to true — the fail-closed side: a caller that cannot
  *  answer keeps the substitution pass, which can only refuse more, never fewer. */
+function isCdReadOnly(tokens: readonly string[], cdReadonly: boolean): boolean {
+  // A folder form the helper cannot follow, or a computed one, is not free.
+  // `$HOME` and `%USERPROFILE%` are the home folder, not runtime variables.
+  const folder = directoryChangeFolder(tokens);
+  const expanded = folder !== undefined ? expandUserTokens(folder, 'HOME') : undefined;
+  return cdReadonly && expanded !== undefined && !/[$`()%]/u.test(expanded);
+}
+
 export function isReadOnly(
   tokens: readonly string[],
   shell: ShellKind,
@@ -411,10 +436,8 @@ export function isReadOnly(
   if (prefixResult !== undefined) return prefixResult;
 
   const program = baseProgram(tokens[0] ?? '');
-  if (DIRECTORY_CHANGES.has(program)) {
-    // A folder form the helper cannot follow, or a computed one, is not free.
-    const folder = directoryChangeFolder(tokens);
-    return cdReadonly && folder !== undefined && !/[$`()]/u.test(folder);
+  if (DIRECTORY_CHANGES.has(program) || (shell === 'bash' && isDirectoryChange(tokens))) {
+    return isCdReadOnly(tokens, cdReadonly);
   }
   const args = tokens.slice(1).map((token) => token.toLowerCase());
   if (READ_ONLY_BOTH.has(program)) {
@@ -548,7 +571,15 @@ function unixArgsReadOnly(program: string, args: string[], raw: string[]): boole
       );
     }
     case 'awk':
-      // `system()`, pipes and `print > file` run or write; comparisons like `$3 > 9` stay read-only.
+      // `-i inplace`, `-l`, `-f`, `-E` (not `-F`), `system()`, pipes and `print > file` run or write;
+      // comparisons like `$3 > 9` stay read-only.
+      if (
+        raw.some(
+          (arg) => /^-[ilfE]/u.test(arg) || /^--(?:include|load|file|exec)(?:=|$)/iu.test(arg),
+        )
+      ) {
+        return false;
+      }
       return !raw.some((arg) => /system\s*\(|\||\bprintf?\b[^;}]*>|getline/u.test(arg));
     case 'rg':
       return !args.some((arg) => arg.startsWith('--pre'));

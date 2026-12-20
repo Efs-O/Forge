@@ -18,6 +18,8 @@ const PREFIXES = new Set([
   'sudo',
   'doas',
   'command',
+  'builtin',
+  'exec',
   'env',
   'gsudo',
   'time',
@@ -25,8 +27,11 @@ const PREFIXES = new Set([
   'nice',
   'stdbuf',
   'timeout',
+  'xargs',
   'watch',
   'strace',
+  'ltrace',
+  'busybox',
 ]);
 const GIT_VALUE_OPTIONS = new Set([
   '-C',
@@ -104,57 +109,117 @@ export function gitCommandTokens(tokens: readonly string[]): readonly string[] {
   return splitGitGlobals(tokens).command;
 }
 
-/** Options that carry their own value, per wrapper: `sudo -u root rm` has to
- *  reach `rm`, and `-u` must not be read as the program. `env -S` hands the rest
- *  of the line to a shell as one string, so the scan stops there. */
-const WRAPPER_VALUE_OPTIONS = new Map<string, ReadonlySet<string>>([
+interface WrapperSpec {
+  readonly valueOptions: ReadonlySet<string>;
+  readonly switchOptions: ReadonlySet<string>;
+  readonly outputOptions?: ReadonlySet<string>;
+  readonly chdirOptions?: ReadonlySet<string>;
+  readonly splitStringOptions?: ReadonlySet<string>;
+  readonly allowNumericFlag?: boolean;
+}
+
+const words = (text: string): ReadonlySet<string> => new Set(text ? text.split(' ') : []);
+
+function wrapperSpec(
+  values: string,
+  switches: string,
+  extra?: { output?: string; chdir?: string; splitString?: string; allowNumericFlag?: boolean },
+): WrapperSpec {
+  return {
+    valueOptions: words(values),
+    switchOptions: words(switches),
+    ...(extra?.output ? { outputOptions: words(extra.output) } : {}),
+    ...(extra?.chdir ? { chdirOptions: words(extra.chdir) } : {}),
+    ...(extra?.splitString ? { splitStringOptions: words(extra.splitString) } : {}),
+    ...(extra?.allowNumericFlag ? { allowNumericFlag: true } : {}),
+  };
+}
+
+/** Options per wrapper: value options, known 0-arg switches, and special
+ *  output/chdir/split-string options. Unknown options set `unknownOption` so
+ *  callers can fail closed when a protected path appears anywhere in the
+ *  statement. */
+const WRAPPER_SPECS = new Map<string, WrapperSpec>([
   [
     'sudo',
-    new Set([
-      '-u',
-      '-g',
-      '-c',
-      '-d',
-      '-h',
-      '-p',
-      '-r',
-      '-t',
-      '--user',
-      '--group',
-      '--other-user',
-      '--close-from',
-      '--chdir',
-      '--host',
-      '--prompt',
-      '--role',
-      '--type',
-      '--command-timeout',
-    ]),
+    wrapperSpec(
+      '-u -g -c -C -D -h -p -r -R -t -T -U -a --user --group --other-user --close-from --chdir --chroot --host --prompt --role --type --command-timeout --auth-type',
+      '-A -b -E -e -H -i -K -k -l -n -P -S -s -v -V --askpass --background --preserve-env --edit --set-home --login --remove-timestamp --reset-timestamp --list --non-interactive --preserve-groups --stdin --shell --validate --version --help',
+      { chdir: '-D --chdir -R --chroot' },
+    ),
   ],
-  ['doas', new Set(['-u', '-c'])],
-  ['env', new Set(['-u', '-c', '-s', '--unset', '--chdir', '--split-string'])],
-  ['gsudo', new Set(['-u', '--user', '-g', '--group', '-c', '--chdir'])],
-  ['time', new Set(['-f', '--format', '-o', '--output'])],
-  ['nice', new Set(['-n', '--adjustment', '-c', '--class', '-p', '--priority', '--policy'])],
-  ['stdbuf', new Set(['-i', '--input', '-o', '--output', '-e', '--error'])],
-  ['timeout', new Set(['-k', '--kill-after', '-s', '--signal'])],
-  ['watch', new Set(['-n', '--interval'])],
+  ['doas', wrapperSpec('-u -c', '-L -n -s')],
+  ['command', wrapperSpec('', '-p -v -V')],
+  ['builtin', wrapperSpec('', '')],
+  ['exec', wrapperSpec('-a', '-c -l')],
+  [
+    'env',
+    wrapperSpec(
+      '-u -C -S --unset --chdir --split-string --block-signal --default-signal --ignore-signal --argv0',
+      '-i -0 -v --ignore-environment --null --debug --help --version',
+      { chdir: '-C --chdir', splitString: '-S --split-string' },
+    ),
+  ],
+  [
+    'gsudo',
+    wrapperSpec(
+      '-u -g -c -C -w --user --group --chdir --workdir --integrity --loglevel',
+      '-n -d -k --new --direct --copy --wait --system --ti --reset-timestamp',
+      { chdir: '-C --chdir -w --workdir' },
+    ),
+  ],
+  [
+    'time',
+    wrapperSpec('-f --format -o --output', '-p -a -v -q --portability --append --verbose --quiet', {
+      output: '-o --output',
+    }),
+  ],
+  ['nohup', wrapperSpec('', '--help --version')],
+  [
+    'nice',
+    wrapperSpec('-n --adjustment -c --class -p --priority --policy', '--help --version', {
+      allowNumericFlag: true,
+    }),
+  ],
+  ['stdbuf', wrapperSpec('-i --input -o --output -e --error', '--help --version')],
+  [
+    'timeout',
+    wrapperSpec(
+      '-k --kill-after -s --signal',
+      '--preserve-status --foreground -v --verbose --help --version',
+    ),
+  ],
+  [
+    'xargs',
+    wrapperSpec(
+      '-a --arg-file -d --delimiter -e -E --eof -i -I --replace -l -L --max-lines -n --max-args -P --max-procs -s --max-chars --process-slot-var',
+      '-0 --null -o --open-tty -p --interactive -r --no-run-if-empty -t --verbose -x --exit --show-limits --help --version',
+    ),
+  ],
+  [
+    'watch',
+    wrapperSpec(
+      '-n --interval',
+      '-b --beep -c --color -d --differences -e --errexit -g --chgexit -p --precise -t --no-title -x --exec -q --no-wrap -w --no-rerun',
+    ),
+  ],
   [
     'strace',
-    new Set([
-      '-o',
-      '--output',
-      '-p',
-      '--pid',
-      '-e',
-      '--expr',
-      '-s',
-      '--string-limit',
-      '--path',
-      '-u',
-      '--user',
-    ]),
+    wrapperSpec(
+      '-o --output -p --pid -e --expr -s --string-limit --path -u --user -P -E --env -S --sort-by -O -I',
+      '-f -ff -F -c -C -d -i -k -q -r -t -tt -ttt -T -v -w -x -xx -y -yy -z -Z -A',
+      { output: '-o --output' },
+    ),
   ],
+  [
+    'ltrace',
+    wrapperSpec(
+      '-o --output -p --pid -e -s -u -A -F -l --library -x',
+      '-f -c -C -d -i -r -S -t -tt -ttt -T -V -w',
+      { output: '-o --output' },
+    ),
+  ],
+  ['busybox', wrapperSpec('', '')],
 ]);
 
 /** Wrappers that take an operand of their own before the command they wrap.
@@ -162,48 +227,164 @@ const WRAPPER_VALUE_OPTIONS = new Map<string, ReadonlySet<string>>([
  *  operand would be read as the program. */
 const WRAPPER_OPERANDS = new Set(['timeout']);
 
-/** The index of the real program, after the wrapper words in `PREFIXES`, their
- *  options and any `NAME=value` assignments in front of them. */
-function skipCommandWrappers(tokens: readonly string[]): number {
-  let index = 0;
+export interface UnwrappedWrappers {
+  readonly cmdIndex: number;
+  readonly outputValues: readonly string[];
+  readonly chdirValues: readonly string[];
+  readonly splitString: boolean;
+  readonly unknownOption: boolean;
+}
+
+interface WrapperScanAcc {
+  outputValues: string[];
+  chdirValues: string[];
+  splitString: boolean;
+  unknownOption: boolean;
+}
+
+function recordOptionValue(
+  spec: WrapperSpec | undefined,
+  flag: string,
+  value: string | undefined,
+  acc: WrapperScanAcc,
+): void {
+  if (value !== undefined) {
+    if (spec?.outputOptions?.has(flag)) acc.outputValues.push(value);
+    if (spec?.chdirOptions?.has(flag)) acc.chdirValues.push(value);
+  }
+  if (spec?.splitStringOptions?.has(flag)) acc.splitString = true;
+}
+
+function isKnownShortCluster(spec: WrapperSpec | undefined, token: string): boolean {
+  if (!spec || token.length <= 2) return false;
+  return [...token.slice(1)].every((ch) => spec.switchOptions.has(`-${ch}`));
+}
+
+function stepLongWrapperOption(
+  tokens: readonly string[],
+  index: number,
+  spec: WrapperSpec | undefined,
+  acc: WrapperScanAcc,
+): { nextIndex: number; stop: boolean } {
+  const token = tokens[index] ?? '';
+  const eq = token.indexOf('=');
+  const flag = (eq >= 0 ? token.slice(0, eq) : token).toLowerCase();
+  const isSplit = Boolean(spec?.splitStringOptions?.has(flag));
+  if (eq >= 0) {
+    if (spec?.valueOptions.has(flag)) recordOptionValue(spec, flag, token.slice(eq + 1), acc);
+    else acc.unknownOption = true;
+    return { nextIndex: index + 1, stop: isSplit };
+  }
+  if (spec?.valueOptions.has(flag)) {
+    recordOptionValue(spec, flag, tokens[index + 1], acc);
+    return { nextIndex: Math.min(index + 2, tokens.length), stop: isSplit };
+  }
+  if (!spec?.switchOptions.has(flag)) acc.unknownOption = true;
+  return { nextIndex: index + 1, stop: false };
+}
+
+function stepShortWrapperOption(
+  tokens: readonly string[],
+  index: number,
+  spec: WrapperSpec | undefined,
+  acc: WrapperScanAcc,
+): { nextIndex: number; stop: boolean } {
+  const token = tokens[index] ?? '';
+  if (spec?.allowNumericFlag && /^-\d+$/u.test(token)) {
+    return { nextIndex: index + 1, stop: false };
+  }
+  if (spec?.valueOptions.has(token)) {
+    recordOptionValue(spec, token, tokens[index + 1], acc);
+    return {
+      nextIndex: Math.min(index + 2, tokens.length),
+      stop: Boolean(spec?.splitStringOptions?.has(token)),
+    };
+  }
+  const shortFlag = token.slice(0, 2);
+  if (token.length > 2 && spec?.valueOptions.has(shortFlag)) {
+    recordOptionValue(spec, shortFlag, token.slice(2), acc);
+    return { nextIndex: index + 1, stop: Boolean(spec?.splitStringOptions?.has(shortFlag)) };
+  }
+  if (!spec?.switchOptions.has(token) && !isKnownShortCluster(spec, token)) {
+    acc.unknownOption = true;
+  }
+  return { nextIndex: index + 1, stop: false };
+}
+
+function stepWrapperOption(
+  tokens: readonly string[],
+  index: number,
+  spec: WrapperSpec | undefined,
+  acc: WrapperScanAcc,
+): { nextIndex: number; stop: boolean } {
+  const token = tokens[index] ?? '';
+  return token.startsWith('--')
+    ? stepLongWrapperOption(tokens, index, spec, acc)
+    : stepShortWrapperOption(tokens, index, spec, acc);
+}
+
+function skipWrapperOptions(
+  tokens: readonly string[],
+  start: number,
+  wrapper: string,
+  acc: WrapperScanAcc,
+): number {
+  let index = start;
+  let operands = WRAPPER_OPERANDS.has(wrapper) ? 1 : 0;
+  const spec = WRAPPER_SPECS.get(wrapper);
   while (index < tokens.length) {
-    const wrapper = baseProgram(tokens[index] ?? '');
-    if (!PREFIXES.has(wrapper)) break;
-    index += 1;
-    let operands = WRAPPER_OPERANDS.has(wrapper) ? 1 : 0;
-    while (index < tokens.length) {
-      const token = tokens[index] ?? '';
-      if (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(token)) {
+    const token = tokens[index] ?? '';
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(token)) {
+      index += 1;
+      continue;
+    }
+    if (token === '--') {
+      index += 1;
+      if (operands > 0 && index < tokens.length) index += 1;
+      break;
+    }
+    if (!token.startsWith('-') || token === '-') {
+      if (operands > 0) {
+        operands -= 1;
         index += 1;
         continue;
       }
-      if (token === '--') {
-        index += 1;
-        // `timeout -- 30 rm`: the separator ends the options, not the duration the
-        // wrapper still needs.
-        if (operands > 0 && index < tokens.length) {
-          operands -= 1;
-          index += 1;
-        }
-        break;
-      }
-      if (!token.startsWith('-') || token === '-') {
-        if (operands > 0) {
-          operands -= 1;
-          index += 1;
-          continue;
-        }
-        break;
-      }
-      const option = token.toLowerCase();
-      if (WRAPPER_VALUE_OPTIONS.get(wrapper)?.has(option)) index += 1;
-      index += 1;
-      // env -S consumes the rest as one shell command string.
-      if (wrapper === 'env' && (option === '-s' || option === '--split-string')) break;
+      break;
     }
+    const step = stepWrapperOption(tokens, index, spec, acc);
+    index = step.nextIndex;
+    if (step.stop) break;
+  }
+  return index;
+}
+
+/** Unwrap leading wrapper commands, returning the wrapped command index and
+ *  any output, chdir, split-string, or unknown options encountered. */
+export function unwrapCommandWrappers(tokens: readonly string[]): UnwrappedWrappers {
+  let index = 0;
+  const acc: WrapperScanAcc = {
+    outputValues: [],
+    chdirValues: [],
+    splitString: false,
+    unknownOption: false,
+  };
+  while (index < tokens.length) {
+    while (index < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/u.test(tokens[index] ?? '')) {
+      index += 1;
+    }
+    const wrapper = baseProgram(tokens[index] ?? '');
+    if (!PREFIXES.has(wrapper)) break;
+    index = skipWrapperOptions(tokens, index + 1, wrapper, acc);
+    if (acc.splitString) break;
   }
   if (tokens[index] === '&') index += 1;
-  return index;
+  return { cmdIndex: index, ...acc };
+}
+
+/** The index of the real program, after the wrapper words in `PREFIXES`, their
+ *  options and any `NAME=value` assignments in front of them. */
+export function skipCommandWrappers(tokens: readonly string[]): number {
+  return unwrapCommandWrappers(tokens).cmdIndex;
 }
 
 /**

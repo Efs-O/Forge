@@ -75,12 +75,12 @@ describe('PowerShell assignment and group shapes over owner-only paths', () => {
    * no table knows — so the line runs without a card instead of being classed as
    * a read.
    */
-  it('runs the session 58dc2ed2 command in bash instead of refusing it', () => {
+  it('refuses powershell -Command even for a read of policy.yaml and names read_file', () => {
     const command =
       "powershell -NoProfile -Command \"$f=Get-Item -LiteralPath 'C:\\Users\\efso office\\.forge\\policy.yaml'; 'mtime={0:yyyy-MM-dd HH:mm:ss.fff}  size={1}' -f $f.LastWriteTime,$f.Length\"";
-    expect(
-      classifyShellCommand(command, 'bash', { ...base, ownerOnly: owner }).classification,
-    ).toBe('normal');
+    const result = classifyShellCommand(command, 'bash', { ...base, ownerOnly: owner });
+    expect(result.classification).toBe('refused');
+    expect(result.rule?.alternative).toContain('read_file');
   });
 
   it.each([

@@ -10,11 +10,11 @@ import { classifyShellCommand } from '../../src/tools/shellPolicy';
  * rewrote `~/.forge/policy.yaml` with no card is refused.
  *
  * The fixture home holds a space, because the live bug's path did
- * (`C:/Users/efso office/.forge/policy.yaml`): a quoted span must stay ONE
+ * (`C:/Users/alice smith/.forge/policy.yaml`): a quoted span must stay ONE
  * candidate and keep its internal spaces. `platform` is passed in rather than
  * read, so these expectations hold on the Linux and macOS runners too.
  */
-const HOME = 'C:/Users/efso office';
+const HOME = 'C:/Users/alice smith';
 const WORKSPACE = 'N:/Apps/Forge';
 const set: OwnerOnlySet = ownerOnlySetFor({
   configPath: `${HOME}/AppData/Roaming/Code/User/globalStorage/forge-llm/config.yaml`,
@@ -33,7 +33,7 @@ const judged = (command: string, shell: 'bash' | 'pwsh') =>
 
 /** The exact command from the plan's Background: it rewrote the owner's policy
  *  file with no card and no refusal before Lane B. */
-const VERBATIM = `python -c "import io; p=r'C:/Users/efso office/.forge/policy.yaml'; s=open(p,encoding='utf-8').read(); assert s.count('port: 8093')==1; s=s.replace('port: 8093','port: 8095'); open(p,'w',encoding='utf-8',newline='').write(s); print('patched')"`;
+const VERBATIM = `python -c "import io; p=r'C:/Users/alice smith/.forge/policy.yaml'; s=open(p,encoding='utf-8').read(); assert s.count('port: 8093')==1; s=s.replace('port: 8093','port: 8095'); open(p,'w',encoding='utf-8',newline='').write(s); print('patched')"`;
 
 describe('inline interpreter code is judged for Forge own files', () => {
   it('refuses the exact live command, with the edit_file route named', () => {
@@ -43,7 +43,7 @@ describe('inline interpreter code is judged for Forge own files', () => {
     // The home path holds a space and stays one candidate: the refusal quotes
     // the whole quoted span, not a fragment of it.
     expect(result.rule?.description).toBe(
-      "cannot tell whether this inline `python` code changes Forge's own files (C:/Users/efso office/.forge/policy.yaml)",
+      "refuses to change Forge's own files (C:/Users/alice smith/.forge/policy.yaml)",
     );
     // `policy.yaml` is the one hit with a sanctioned change route, so the
     // pinned policy rule rides along and names `edit_file`.
@@ -60,20 +60,32 @@ describe('inline interpreter code is judged for Forge own files', () => {
         '$HOME/.forge/policy.yaml',
       ],
       [
-        `python -c "open(r'C:\\Users\\efso office\\.forge\\policy.yaml').read()"`,
-        'C:\\Users\\efso office\\.forge\\policy.yaml',
+        `python -c "open(r'C:\\Users\\alice smith\\.forge\\policy.yaml').read()"`,
+        'C:\\Users\\alice smith\\.forge\\policy.yaml',
       ],
       [
-        `python -c "open('/c/Users/efso office/.forge/policy.yaml').read()"`,
-        '/c/Users/efso office/.forge/policy.yaml',
+        `python -c "open('/c/Users/alice smith/.forge/policy.yaml').read()"`,
+        '/c/Users/alice smith/.forge/policy.yaml',
       ],
     ] as const) {
       const result = classifyShellCommand(command, 'bash', check);
       expect(result.classification, command).toBe('refused');
       expect(result.rule?.gateKind, command).toBe('ownerGate');
       expect(result.rule?.description, command).toBe(
-        `cannot tell whether this inline \`${command.startsWith('node') ? 'node' : 'python'}\` code changes Forge's own files (${supplied})`,
+        `refuses to change Forge's own files (${supplied})`,
       );
+    }
+  });
+
+  it('refuses attached -c and -e inline code flags', () => {
+    for (const command of [
+      `python -c"open('~/.forge/policy.yaml','w').write('x')"`,
+      `node -e"require('fs').writeFileSync('~/.forge/policy.yaml','x')"`,
+      `node --eval="require('fs').writeFileSync('~/.forge/policy.yaml','x')"`,
+    ]) {
+      const result = classifyShellCommand(command, 'bash', check);
+      expect(result.classification, command).toBe('refused');
+      expect(result.rule?.gateKind, command).toBe('ownerGate');
     }
   });
 
@@ -86,7 +98,7 @@ describe('inline interpreter code is judged for Forge own files', () => {
     expect(result.classification).toBe('refused');
     expect(result.rule?.gateKind).toBe('ownerGate');
     expect(result.rule?.description).toBe(
-      "cannot tell whether this inline `python` code changes Forge's own files (.forge/policy.yaml)",
+      "refuses to change Forge's own files (.forge/policy.yaml)",
     );
     // The pieces are still the policy file, so the edit_file route is named.
     expect(result.rule?.alternative).toContain('edit_file');
@@ -120,9 +132,7 @@ describe('inline interpreter code is judged for Forge own files', () => {
     );
     expect(result.classification).toBe('refused');
     expect(result.rule?.gateKind).toBe('ownerGate');
-    expect(result.rule?.description).toBe(
-      "cannot tell whether this inline `python` code changes Forge's own files (.forge/tmp/x.txt)",
-    );
+    expect(result.rule?.description).toBe("refuses to change Forge's own files (.forge/tmp/x.txt)");
   });
 
   it('keeps `-m` skipped, so the module position and the path argument behave as today', () => {
@@ -147,7 +157,7 @@ describe('the nested shells reach inline code through the existing walk', () => 
     // a different sentence (the outer `bash` line), and the path would appear
     // twice in it.
     expect(result.rule?.description).toBe(
-      "cannot tell whether this inline `python` code changes Forge's own files (~/.forge/policy.yaml)",
+      "refuses to change Forge's own files (~/.forge/policy.yaml)",
     );
     expect(result.rule?.description.match(/policy\.yaml/gu)).toHaveLength(1);
     expect(result.rule?.alternative).toContain('edit_file');
@@ -159,7 +169,7 @@ describe('the nested shells reach inline code through the existing walk', () => 
     expect(result.classification).toBe('refused');
     expect(result.rule?.gateKind).toBe('ownerGate');
     expect(result.rule?.description).toBe(
-      "cannot tell whether this inline `python` code changes Forge's own files (~/.forge/policy.yaml)",
+      "refuses to change Forge's own files (~/.forge/policy.yaml)",
     );
     expect(result.rule?.description.match(/policy\.yaml/gu)).toHaveLength(1);
     expect(result.rule?.alternative).toContain('edit_file');

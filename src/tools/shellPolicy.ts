@@ -12,7 +12,7 @@ import {
   isPurePwshExpression,
   maskBashAssignmentSubstitutions,
 } from './shellCommandStrings';
-import { firstOwnerOnlyRedirect } from './ownerPathsShell';
+import { commandMentionsCdpath, firstOwnerOnlyRedirect } from './ownerPathsShell';
 import { ownerOnlySetForGuard } from './shellOwnerRule';
 import { commandStartsElevation, scriptNestedCommands } from './shellScriptFiles';
 import { nestedShellCommands } from './shellNestedBlocks';
@@ -124,13 +124,15 @@ function openShellCommand(
     shell,
   );
   const assignmentOnly = shell === 'bash' && isBashAssignmentOnly(command);
-  const sourceStatements =
-    shell === 'bash' ? expandLiteralBashAssignments(parsed.statements) : parsed.statements;
+  const expanded =
+    shell === 'bash'
+      ? expandLiteralBashAssignments(parsed.statements, parsed.redirects)
+      : { statements: parsed.statements, redirects: parsed.redirects };
   return {
-    parsed,
+    parsed: { ...parsed, redirects: expanded.redirects },
     assignmentOnly,
-    sourceStatements,
-    statements: executableStatements(sourceStatements),
+    sourceStatements: expanded.statements,
+    statements: executableStatements(expanded.statements),
   };
 }
 
@@ -289,6 +291,19 @@ function foldNestedCommands(input: {
   return { strongest, networkSeen, networkThroughNestedShell, elevationSeen };
 }
 
+function isCommandCdReadOnly(
+  statements: ParsedStatements,
+  shell: ShellKind,
+  substitutionSeen: boolean,
+  redirectHit: ReturnType<typeof firstOwnerOnlyRedirect>,
+): boolean {
+  return (
+    !commandMentionsCdpath(statements) &&
+    commandIsAllReadOnly(statements, shell, substitutionSeen) &&
+    redirectHit === undefined
+  );
+}
+
 function classifyShellCommandAtDepth(
   command: string,
   shell: ShellKind,
@@ -346,8 +361,7 @@ function classifyShellCommandAtDepth(
   // `)` has anything to close (BL-073). `scriptDepth` is not the fact: it counts
   // script FILES (`bash foo.sh`), not the inside of a `$( … )`.
   const substitutionSeen = commandOpensSubstitution(command);
-  const cdReadonly =
-    commandIsAllReadOnly(statements, shell, substitutionSeen) && redirectHit === undefined;
+  const cdReadonly = isCommandCdReadOnly(statements, shell, substitutionSeen, redirectHit);
   const scan = scanStatements({
     statements,
     shell,
@@ -374,6 +388,7 @@ function classifyShellCommandAtDepth(
     redirectCount: parsed.redirects.length,
     heredocCount: heredocs.bodies.length,
     statements,
+    separators: parsed.separators,
     assignmentOnly,
     shell,
     check,
@@ -381,6 +396,7 @@ function classifyShellCommandAtDepth(
     cdReadonly,
     substitutionSeen,
     redirectHit,
+    redirectStatements: new Set(parsed.redirects.map((redirect) => redirect.statementIndex)),
     cardSecretRead: secretReads.cardSecretRead,
   });
   strongest = rewrites.strongest;

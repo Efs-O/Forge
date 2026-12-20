@@ -223,6 +223,7 @@ export function applyPolicyRewrites(input: {
   redirectCount: number;
   heredocCount: number;
   statements: ParsedStatements;
+  separators?: readonly ('pipe' | 'and' | 'other')[];
   assignmentOnly: boolean;
   shell: ShellKind;
   check: ShellSecretCheck;
@@ -232,6 +233,7 @@ export function applyPolicyRewrites(input: {
    *  judge a statement whose `)` may be a substitution close (BL-073). */
   substitutionSeen: boolean;
   redirectHit: ReturnType<typeof firstOwnerOnlyRedirect>;
+  redirectStatements?: ReadonlySet<number>;
   cardSecretRead: ReturnType<typeof secretReadInStatements>;
 }): { strongest: ShellClassification; secretApprovalFile: string | undefined } {
   let { strongest } = input;
@@ -244,12 +246,14 @@ export function applyPolicyRewrites(input: {
   const ownerRule = input.ownerSet
     ? ownerOnlyShellRule({
         statements: input.assignmentOnly ? [] : input.statements,
+        ...(input.separators ? { separators: input.separators } : {}),
         shell: input.shell,
         ...(input.check.cwd ? { cwd: input.check.cwd } : {}),
         cdReadonly: input.cdReadonly,
         substitutionSeen: input.substitutionSeen,
         set: input.ownerSet,
         ...(input.redirectHit ? { redirectHit: input.redirectHit } : {}),
+        ...(input.redirectStatements ? { redirectStatements: input.redirectStatements } : {}),
       })
     : undefined;
   if (ownerRule && precedence('refused') > precedence(strongest.classification))

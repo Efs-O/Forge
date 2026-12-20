@@ -91,10 +91,16 @@ export function secretPathAllowListFor(config: ForgeConfig | undefined, home: st
 /** A token is leading only when the next character is a separator or the end. */
 const LEADING_USER_TOKENS: readonly RegExp[] = [
   /^~(?=[\\/]|$)/u,
+  /^\$\{env:USERPROFILE\}(?=[\\/])/iu,
+  /^\$\{env:HOME\}(?=[\\/])/iu,
   /^\$env:USERPROFILE(?=[\\/])/iu,
   /^\$env:HOME(?=[\\/])/iu,
+  /^\$\{USERPROFILE\}(?=[\\/])/iu,
+  /^\$USERPROFILE(?=[\\/])/iu,
+  /^\$\{HOME\}(?=[\\/])/u,
   /^\$HOME(?=[\\/])/u,
   /^%USERPROFILE%(?=[\\/])/iu,
+  /^%HOME%(?=[\\/])/iu,
 ];
 
 /**
@@ -122,10 +128,16 @@ export function expandUserTokens(value: string, home = os.homedir()): string {
       /(?:^|[\\/])~(?=[\\/]|$)/gu,
       (match) => (match.startsWith('/') || match.startsWith('\\') ? match[0] : '') + homeNoSlash,
     )
+    .replace(/\$\{env:USERPROFILE\}/giu, homeNoSlash)
+    .replace(/\$\{env:HOME\}/giu, homeNoSlash)
     .replace(/\$env:USERPROFILE\b/giu, homeNoSlash)
     .replace(/\$env:HOME\b/giu, homeNoSlash)
+    .replace(/\$\{USERPROFILE(?:[^A-Za-z0-9_}][^}]*)?\}/giu, homeNoSlash)
+    .replace(/\$USERPROFILE\b/giu, homeNoSlash)
+    .replace(/\$\{HOME(?:[^A-Za-z0-9_}][^}]*)?\}/gu, homeNoSlash)
     .replace(/\$HOME\b/gu, homeNoSlash)
-    .replace(/%USERPROFILE%/giu, homeNoSlash);
+    .replace(/%USERPROFILE%/giu, homeNoSlash)
+    .replace(/%HOME%/giu, homeNoSlash);
 }
 
 /** Forward slashes, no trailing slash, and case-folded only where the OS is. */

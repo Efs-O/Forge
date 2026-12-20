@@ -123,31 +123,61 @@ export function maskBashAssignmentSubstitutions(command: string): string {
   return result;
 }
 
-/** Expand only literal bash assignments for later statements on this command
- *  line. Runtime values remain opaque so the guards do not guess what the shell
+function expandKnownBashVariables(token: string, variables: ReadonlyMap<string, string>): string {
+  return token.replace(
+    /\$([A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})/gu,
+    (raw, named: string) => {
+      const name = named.startsWith('{') ? named.slice(1, -1) : named;
+      return variables.get(name) ?? raw;
+    },
+  );
+}
+
+const KNOWN_HOME_VAR_PATTERN =
+  /\$(?:\{(?:HOME|USERPROFILE)(?:[^A-Za-z0-9_}][^}]*)?\}|(?:HOME|USERPROFILE)\b)/giu;
+
+const BASH_ASSIGNMENT_BUILTINS = new Set(['export', 'readonly', 'declare', 'local', 'typeset']);
+
+/** Expand literal bash assignments (including `$HOME`/`$USERPROFILE`-anchored
+ *  paths) for later statements and redirect targets on this command line.
+ *  Runtime values remain opaque so the guards do not guess what the shell
  *  will compute. */
-export function expandLiteralBashAssignments(source: readonly (readonly string[])[]): string[][] {
+export function expandLiteralBashAssignments<R extends { target: string; statementIndex: number }>(
+  source: readonly (readonly string[])[],
+  redirects: readonly R[] = [],
+): { statements: string[][]; redirects: R[] } {
   const variables = new Map<string, string>();
-  return source.map((original) => {
+  const expandedRedirects: R[] = redirects.map((redirect) => ({ ...redirect }));
+  const statements = source.map((original, index) => {
     const statement = [...original];
-    const assignmentIndex = statement[0] === 'export' ? 1 : 0;
-    const assignment = statement[assignmentIndex] ?? '';
-    const match = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/su.exec(assignment);
-    if (match && statement.length === assignmentIndex + 1) {
-      const [, name = '', value = ''] = match;
-      if (!/[$`]/u.test(value)) variables.set(name, value);
+    let start = 0;
+    if (BASH_ASSIGNMENT_BUILTINS.has(statement[0] ?? '')) {
+      start = 1;
+      while (start < statement.length && (statement[start] ?? '').startsWith('-')) start += 1;
+    }
+    const assigned = statement.slice(start);
+    if (
+      assigned.length > 0 &&
+      assigned.every((token) => /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/su.test(token))
+    ) {
+      for (const token of assigned) {
+        const match = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/su.exec(token);
+        if (!match) continue;
+        const [, name = '', rawValue = ''] = match;
+        const value = expandKnownBashVariables(rawValue, variables);
+        const withoutKnownHome = value.replace(KNOWN_HOME_VAR_PATTERN, '');
+        if (!/[$`]/u.test(withoutKnownHome)) variables.set(name, value);
+      }
       return statement;
     }
-    return statement.map((token) =>
-      token.replace(
-        /\$([A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})/gu,
-        (raw, named: string) => {
-          const name = named.startsWith('{') ? named.slice(1, -1) : named;
-          return variables.get(name) ?? raw;
-        },
-      ),
-    );
+    for (const redirect of expandedRedirects) {
+      if (redirect.statementIndex === index) {
+        redirect.target = expandKnownBashVariables(redirect.target, variables);
+      }
+    }
+    return statement.map((token) => expandKnownBashVariables(token, variables));
   });
+  return { statements, redirects: expandedRedirects };
 }
 
 /** A PowerShell block that is only an expression over `$` variables. */
@@ -176,8 +206,13 @@ export function executableStatements(statements: readonly (readonly string[])[])
     if (statement.at(-1) === '}') statement.pop();
     const first = (statement[0] ?? '').toLowerCase();
     if (!statement.length || ['done', 'fi', 'esac'].includes(first)) return [];
-    // `for x in ...`, `select x in ...`, and `case x in` are syntax headers.
-    if (['for', 'select'].includes(first)) return [];
+    // `for x in ...`, `select x in ...`, and `case x in` are syntax headers;
+    // keep `for`/`select` when they carry a substitution or process substitution
+    // so the owner-file and read-only checks still judge it.
+    if (['for', 'select'].includes(first)) {
+      if (statement.some((token) => /\$\(|`|\(/u.test(token))) return [statement];
+      return [];
+    }
     if (first === 'case') {
       const arm = statement.findIndex((token) => /^[^()]+\)$/u.test(token));
       if (arm < 0) return [];
@@ -232,12 +267,22 @@ function extractPosixShellCommand(
       continue;
     }
     if (!/^[-+]/u.test(option) || option === '-') break;
-    if (option === '-c' || (/^-[^-]+$/u.test(option) && option.slice(1).includes('c'))) {
+    if (option === '-c' || (/^-[a-zA-Z]+$/u.test(option) && option.slice(1).includes('c'))) {
       const value = statement[arg + 1];
-      return value ? { command: value, shell: 'bash' } : undefined;
+      if (value) return { command: value, shell: 'bash' };
     }
+    const attached = /^-[a-zA-Z]*c([\s\S]+)$/u.exec(option);
+    if (attached) return { command: attached[1], shell: 'bash' };
   }
   return undefined;
+}
+
+function attachedPwshCommand(rawOption: string): string | undefined {
+  const match =
+    /^(?:--?|\/)(?:commandwithargs|cwa|command|comman|comma|comm|com|co|c)[:=]([\s\S]+)$/iu.exec(
+      rawOption,
+    );
+  return match?.[1];
 }
 
 function extractPwshCommand(
@@ -246,7 +291,8 @@ function extractPwshCommand(
   program: string,
 ): NestedShellCommand | undefined {
   for (let arg = index + 1; arg < statement.length; arg += 1) {
-    const option = (statement[arg] ?? '').toLowerCase();
+    const rawOption = statement[arg] ?? '';
+    const option = rawOption.toLowerCase();
     if (isPwshCommandOption(option)) {
       const value = statement[arg + 1];
       return value ? { command: value, shell: 'pwsh' } : undefined;
@@ -257,6 +303,8 @@ function extractPwshCommand(
       arg += 1;
       continue;
     }
+    const attached = attachedPwshCommand(rawOption);
+    if (attached) return { command: attached, shell: 'pwsh' };
     // Windows PowerShell reads its first bare argument as -Command; pwsh
     // 7 reads it as -File, which runs a script rather than a command string.
     if (!option.startsWith('-')) {
@@ -344,6 +392,40 @@ function nestedCommandAt(
   return undefined;
 }
 
+const ENV_VALUE_OPTIONS = new Set([
+  '-u',
+  '-C',
+  '--unset',
+  '--chdir',
+  '--block-signal',
+  '--default-signal',
+  '--ignore-signal',
+  '--argv0',
+]);
+
+function extractEnvSplitString(
+  statement: readonly string[],
+  index: number,
+): NestedShellCommand | undefined {
+  for (let arg = index + 1; arg < statement.length; arg += 1) {
+    const token = statement[arg] ?? '';
+    if (token === '--') break;
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(token)) continue;
+    if (token === '-S' || token === '--split-string') {
+      const value = statement[arg + 1];
+      return value ? { command: value, shell: 'bash' } : undefined;
+    }
+    const attached = /^(?:--split-string=|-S)([\s\S]+)$/u.exec(token);
+    if (attached) return { command: attached[1], shell: 'bash' };
+    if (ENV_VALUE_OPTIONS.has(token)) {
+      arg += 1;
+      continue;
+    }
+    if (!token.startsWith('-') || token === '-') break;
+  }
+  return undefined;
+}
+
 /** Find shell command strings passed as argv values; interpreter source is deliberately excluded. */
 export function extractCommandStrings(
   statements: readonly (readonly string[])[],
@@ -352,11 +434,10 @@ export function extractCommandStrings(
   for (const statement of statements) {
     for (let index = 0; index < statement.length; index += 1) {
       const program = baseProgram(statement[index] ?? '');
-      const envOption = statement[index + 1]?.toLowerCase();
-      if (program === 'env' && (envOption === '-s' || envOption === '--split-string')) {
-        const value = statement[index + 2];
-        if (value) found.push({ command: value, shell: 'bash' });
-        break;
+      if (program === 'env') {
+        const nestedEnv = extractEnvSplitString(statement, index);
+        if (nestedEnv) found.push(nestedEnv);
+        if (nestedEnv) break;
       }
       if (program === 'eval' && inCommandPosition(statement, index)) {
         const nested = extractEvalCommand(statement, index);
