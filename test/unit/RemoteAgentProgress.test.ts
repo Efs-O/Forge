@@ -541,16 +541,60 @@ describe('RemoteAgentProgress', () => {
     await vi.waitFor(() => expect(enqueueIfLocked).toHaveBeenCalledTimes(1));
     expect(enqueueIfLocked).toHaveBeenCalledWith('chat-a', 'locked prompt');
 
+    // While bound and unlocked, verify the harness really emits edits at editIntervalMs: 0.
+    locked = false;
+    progress.handle({ conversationId: 'c1', kind: 'status', text: 'live step' });
+    await vi.waitFor(() => expect(channel.edits.length).toBeGreaterThan(0));
+    const editsBefore = channel.edits.length;
+
     // Rebound away from c1 (even while unlocked): no edit, no send, no enqueueIfLocked.
     bound = false;
-    locked = false;
     progress.handle({ conversationId: 'c1', kind: 'status', text: 'stale step' });
     progress.handle({ conversationId: 'c1', kind: 'notice', severity: 'warning', text: 'stale!' });
     expect(progress.mirrorPrompt('c1', 'stale prompt', enqueueIfLocked)).toBe(true);
-    await vi.waitFor(() => expect(channel.edits).toHaveLength(0));
+    await progress.dispose();
+
+    expect(channel.edits).toHaveLength(editsBefore);
+    expect(channel.sent).toEqual([]);
+    expect(enqueueIfLocked).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops outbound send and enqueueIfLocked if the binding changes during async canDeliver', async () => {
+    const channel = new FakeRemoteChannel('telegram');
+    let bound = true;
+    let resolveAuth!: (allowed: boolean) => void;
+    let authStarted!: () => void;
+    const authStartedPromise = new Promise<void>((resolve) => {
+      authStarted = resolve;
+    });
+    const authGate = new Promise<boolean>((resolve) => {
+      resolveAuth = resolve;
+    });
+    const enqueueIfLocked = vi.fn(async () => undefined);
+    const progress = new RemoteAgentProgress(
+      {
+        channel,
+        signal: new AbortController().signal,
+        canDeliver: () => {
+          authStarted();
+          return authGate;
+        },
+        maxMessageChars: 3_900,
+        editIntervalMs: 0,
+        clockIntervalMs: CLOCK_INTERVAL_MS,
+      },
+      (chatId, conversationId) => bound && chatId === 'chat-a' && conversationId === 'c1',
+    );
+    progress.begin('c1', 'chat-a', 'm1', 'host');
+
+    expect(progress.mirrorPrompt('c1', 'in-flight prompt', enqueueIfLocked)).toBe(true);
+    await authStartedPromise;
+    bound = false;
+    resolveAuth(false);
     await progress.dispose();
 
     expect(channel.sent).toEqual([]);
-    expect(enqueueIfLocked).toHaveBeenCalledTimes(1);
+    expect(channel.edits).toEqual([]);
+    expect(enqueueIfLocked).not.toHaveBeenCalled();
   });
 });

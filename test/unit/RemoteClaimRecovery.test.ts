@@ -119,6 +119,13 @@ describe('remote claim ownership and recovery', () => {
     const f = fixture();
     const store = new RemoteRequestStore(f.file);
     await store.load();
+    await store.setBinding({
+      channel: 'telegram',
+      chatId: 'chat',
+      workspaceId: 'work',
+      conversationId: 'conv',
+      announcedConversationId: 'conv',
+    });
     await store.enqueue(request('one', 1));
     await store.enqueue(request('two', 2));
     const order: string[] = [];

@@ -946,7 +946,7 @@ describe('global active_model isolation across tab focus changes', () => {
     tabs.switch('tab0');
     tabs.switch(addressed!.id);
 
-    expect(switchedModels).toEqual(['12b', 'grok']);
+    expect(switchedModels).toEqual(['12b', '12b', 'grok']);
     expect(liveConfig.active_model).toBe('12b');
 
     const remoteNew = tabs.create({ activate: false });

@@ -462,7 +462,9 @@ export class RemoteAgentProgress {
         if ((state.closed && !options?.prompt) || this.signal.aborted) return;
         if (this.active.get(conversationId) !== state) return;
         if (!this.isBound(state.chatId, conversationId)) return;
-        if (!(await this.safeCanDeliver(state.chatId))) {
+        const canDeliver = await this.safeCanDeliver(state.chatId);
+        if (!this.isBound(state.chatId, conversationId)) return;
+        if (!canDeliver) {
           await options?.enqueueIfLocked?.(state.chatId, text);
           return;
         }
