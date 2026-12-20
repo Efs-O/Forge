@@ -184,7 +184,13 @@ describe('wait tool', () => {
   it('reports the wall clock so an interval can be timed against it', () => {
     expect(tool.definition.function.description).toContain('local wall-clock time');
     expect(tool.definition.function.description).toContain(
-      `an hour is four calls of ${MAX_WAIT_SECONDS}s`,
+      `a long wait is one call of up to ${MAX_WAIT_SECONDS}s, not a chain`,
+    );
+  });
+
+  it('says plainly to use wait for a clock time or a fixed delay with nothing running', () => {
+    expect(tool.definition.function.description).toContain(
+      'wait for a clock time or a fixed delay when nothing is running',
     );
   });
 });

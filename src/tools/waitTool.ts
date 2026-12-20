@@ -3,7 +3,8 @@ import { localTimeOfDay } from '../util/localClock';
 import { numberArg } from './toolArgs';
 
 /**
- * Longest single pause, in seconds.
+ * Longest single pause, in seconds (60000 = ~16.7 hours, enough for an
+ * overnight or next-day check in one call).
  *
  * Deliberately NOT `execution` action "watch"'s 60s ceiling: that one is a polling
  * interval on a wait that returns early the moment the process exits, so it
@@ -13,7 +14,7 @@ import { numberArg } from './toolArgs';
  * is for work. A runaway is bounded by max_tool_rounds anyway, and /stop
  * cancels a wait in flight, so the ceiling only needs to stop an absurd value.
  */
-export const MAX_WAIT_SECONDS = 900;
+export const MAX_WAIT_SECONDS = 60000;
 
 /**
  * A plain timed pause.
@@ -37,12 +38,13 @@ export function makeWaitTool(): RegisteredTool {
         name: 'wait',
         description:
           'Pause before your next step, built in (no shell needed): to space work ' +
-          'out, back off a rate limit, or let a server or watcher you just started ' +
-          `catch up. Maximum ${MAX_WAIT_SECONDS} seconds per call; prefer one wait of ` +
+          'out, back off a rate limit, wait for a clock time or a fixed delay when ' +
+          'nothing is running, or let a server or watcher you just started catch up. ' +
+          `Maximum ${MAX_WAIT_SECONDS} seconds per call; prefer one wait of ` +
           'the length you need over several short ones. To wait for a background ' +
           'command, use `execution` action "watch" instead. Each return reports the local ' +
           'wall-clock time: time an interval against that clock, not by counting ' +
-          `waits -- an hour is four calls of ${MAX_WAIT_SECONDS}s, not one. ` +
+          `waits -- a long wait is one call of up to ${MAX_WAIT_SECONDS}s, not a chain. ` +
           'A background command says when it ends on its own; do not park a wait on one. ' +
           'Ends early when a new message arrives.',
         parameters: {

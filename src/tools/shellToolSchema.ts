@@ -51,7 +51,9 @@ export const shellToolDefinition: ToolDefinition = {
         },
         run_in_background: {
           type: 'boolean',
-          description: 'Start in the background and return an execution_id.',
+          description:
+            'Start in the background and return an execution_id. Only for a real command, ' +
+            'not a plain pause: for a pause or a wait until a clock time use wait.',
         },
         notify_on_exit: { type: 'boolean', description: NOTIFY_ON_EXIT_DESCRIPTION },
       },
@@ -81,7 +83,9 @@ export function shellToolAdvertisedDefinition(windows: boolean, shell: ShellKind
     },
     run_in_background: {
       type: 'boolean',
-      description: 'Start in the background and return an execution_id.',
+      description:
+        'Start in the background and return an execution_id. Only for a real command, ' +
+        'not a plain pause: for a pause or a wait until a clock time use wait.',
     },
     notify_on_exit: { type: 'boolean', description: NOTIFY_ON_EXIT_DESCRIPTION },
   };
