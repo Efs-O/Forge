@@ -631,6 +631,9 @@ describe('engineSplit lifecycle (validator probes)', () => {
           h.onToken('` leaked </th');
           throw new Error('HTTP 500: Failed to parse tool call arguments as JSON');
         }
+        // Emit reasoning on attempt 2 so engineSplit becomes true; a stale
+        // active quoteSplit from attempt 1 would intercept attempt 2's content.
+        h.onReasoning('ok');
         h.onToken('`code` answer');
         h.onDone('stop');
       },
@@ -645,6 +648,8 @@ describe('engineSplit lifecycle (validator probes)', () => {
     expect(attempt).toBe(2);
     expect(live.join('')).toBe('`code` answer');
     expect(assistant.content).toBe('`code` answer');
+    expect(assistant.reasoning).not.toContain('</th');
+    expect(assistant.reasoning).not.toContain('thinking `');
   });
 
   it('B5: engine split keeps a genuine inline think block literal', async () => {
