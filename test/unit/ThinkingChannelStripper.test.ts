@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  QuoteParityTracker,
+  ThinkRouter,
   ThinkingChannelStripper,
+  decideQuoteSplit,
+  stripCarry,
   stripThinkingFromFullText,
 } from '../../src/llm/ThinkingChannelStripper';
 
@@ -182,5 +186,99 @@ describe('contraction apostrophes and per-line parity reset', () => {
 
   it('still treats a double-quoted close marker as text when another close marker follows on the line', () => {
     expect(stripThinkingFromFullText(`${OPEN}"${CLOSE} mid ${CLOSE} end`)).toBe(' end');
+  });
+});
+
+describe('QuoteParityTracker and decideQuoteSplit', () => {
+  it('tracks inline code, double quote, and single quote parity across chunks', () => {
+    const tracker = new QuoteParityTracker();
+    tracker.scan('the template writes `');
+    expect(tracker.hasOpenEnclosure).toBe(true);
+    expect(tracker.snapshot().inCode).toBe(true);
+    tracker.scan('</think>`');
+    expect(tracker.hasOpenEnclosure).toBe(false);
+
+    tracker.scan('say "hello');
+    expect(tracker.snapshot().inDouble).toBe(true);
+    tracker.scan('\nnext line');
+    expect(tracker.hasOpenEnclosure).toBe(false);
+
+    tracker.scan("don'");
+    tracker.scan('t break');
+    expect(tracker.snapshot().inSingle).toBe(false);
+
+    tracker.scan("open 'single");
+    expect(tracker.snapshot().inSingle).toBe(true);
+    tracker.reset();
+    expect(tracker.hasOpenEnclosure).toBe(false);
+  });
+
+  it('triggers on the incident quote-split shapes and releases honest continuations', () => {
+    const openCode = new QuoteParityTracker();
+    openCode.scan('writing `');
+    expect(decideQuoteSplit('` more', openCode.snapshot())).toBe('trigger');
+    expect(decideQuoteSplit('answer`? still thinking', openCode.snapshot())).toBe('trigger');
+    expect(decideQuoteSplit('hello', openCode.snapshot())).toBe('undecided');
+    expect(decideQuoteSplit('hello world\nsecond line', openCode.snapshot())).toBe('release');
+    expect(decideQuoteSplit('a'.repeat(64), openCode.snapshot())).toBe('release');
+
+    const openSingle = new QuoteParityTracker();
+    openSingle.scan("note '");
+    expect(decideQuoteSplit('` code after open single', openSingle.snapshot())).toBe('trigger');
+    expect(decideQuoteSplit("' closed single", openSingle.snapshot())).toBe('trigger');
+
+    const openDouble = new QuoteParityTracker();
+    openDouble.scan('say "');
+    expect(decideQuoteSplit('word" still thinking', openDouble.snapshot())).toBe('trigger');
+
+    const none = new QuoteParityTracker();
+    none.scan('normal reasoning.');
+    expect(decideQuoteSplit('`code` answer', none.snapshot())).toBe('release');
+
+    const closed = new QuoteParityTracker();
+    closed.scan('used `foo`');
+    expect(decideQuoteSplit('`answer`', closed.snapshot())).toBe('release');
+  });
+
+  it('waits on an ambiguous trailing apostrophe before deciding contraction vs closing quote', () => {
+    const openSingle = new QuoteParityTracker();
+    openSingle.scan("open '");
+    expect(decideQuoteSplit("don'", openSingle.snapshot())).toBe('undecided');
+    expect(decideQuoteSplit("don't worry\n", openSingle.snapshot())).toBe('release');
+    expect(decideQuoteSplit("don' done", openSingle.snapshot())).toBe('trigger');
+  });
+
+  it('seeds ThinkRouter in thinking state, handles carry, and flushes held markers', () => {
+    const tracker = new QuoteParityTracker();
+    tracker.scan('explaining `');
+    const router = new ThinkRouter({ thinking: true, parity: tracker.snapshot() });
+    let carry = '';
+    const out: Array<[string, boolean]> = [];
+    for (const chunk of ['` and `</think>` then </th', 'ink>Answer<']) {
+      const [processed, nextCarry] = stripCarry(chunk, carry);
+      carry = nextCarry;
+      out.push(...router.push(processed));
+    }
+    if (carry) out.push(...router.push(carry));
+    out.push(...router.flush());
+
+    const thinking = out
+      .filter(([, isThinking]) => isThinking)
+      .map(([s]) => s)
+      .join('');
+    const visible = out
+      .filter(([, isThinking]) => !isThinking)
+      .map(([s]) => s)
+      .join('');
+    expect(thinking).toBe('` and `</think>` then ');
+    expect(visible).toBe('Answer<');
+
+    // Held marker at EOF stays in thinking state and is drained by flush().
+    const heldTracker = new QuoteParityTracker();
+    heldTracker.scan('x"');
+    const heldRouter = new ThinkRouter({ thinking: true, parity: heldTracker.snapshot() });
+    expect(heldRouter.push('</think>')).toEqual([]);
+    expect(heldRouter.flush()).toEqual([['</think>', true]]);
+    expect(heldRouter.flush()).toEqual([]);
   });
 });

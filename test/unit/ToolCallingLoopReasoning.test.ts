@@ -15,6 +15,11 @@ const { streamModelChatCompletion } = vi.hoisted(() => ({
 vi.mock('../../src/llm/ChatClient', () => ({ streamModelChatCompletion }));
 
 import { runToolCallingLoop } from '../../src/agent/ToolCallingLoop';
+import {
+  OUTPUT_BUDGET_EXHAUSTED_NOTICE,
+  REASONING_ONLY_STOP_NOTICE,
+  REASONING_STOP_RETRY_NUDGE,
+} from '../../src/agent/truncationRecovery';
 
 interface Handlers {
   onToken: (t: string) => void;
@@ -650,5 +655,263 @@ describe('engineSplit lifecycle (validator probes)', () => {
     const assistants = messages.filter((m) => m.role === 'assistant');
     const last = assistants[assistants.length - 1]!;
     expect(last.content).toBe('answer');
+  });
+});
+
+describe('quote-split reasoning guard (A1–A5)', () => {
+  beforeEach(() => {
+    streamModelChatCompletion.mockReset();
+  });
+
+  it('quote split: leaked continuation stays out of the answer', async () => {
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+    const reasoningLive: string[] = [];
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        h.onReasoning('the template writes `');
+        h.onToken('` which closes the tag and leaks more thinking');
+        h.onToken('</think>');
+        h.onToken('Real answer.');
+        h.onDone('stop');
+      },
+    );
+
+    await runToolCallingLoop({
+      ...runOptions(messages),
+      onToken: (t: string) => void live.push(t),
+      onReasoning: (t: string) => void reasoningLive.push(t),
+    } as never);
+
+    const assistant = messages.filter((m) => m.role === 'assistant')[0]!;
+    expect(live.join('')).toBe('Real answer.');
+    expect(assistant.content).toBe('Real answer.');
+    expect(reasoningLive.join('')).toBe(
+      'the template writes `` which closes the tag and leaks more thinking',
+    );
+    expect(assistant.reasoning).toBe(
+      'the template writes `` which closes the tag and leaks more thinking',
+    );
+  });
+
+  it.each([
+    [
+      'open inline code closing later in first line (row 565)',
+      'explaining `',
+      'answer`? still thinking',
+    ],
+    ['open double quote closing on first line', 'say "', 'tag" still thinking'],
+    ['open single quote closing at first char (row 606)', "quote '", "' still thinking"],
+    ['open single quote followed by backtick (row 107)', "quote '", '` still thinking'],
+  ])('A1 triggers on %s', async (_label, reasoning, leaked) => {
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        h.onReasoning(reasoning);
+        h.onToken(leaked);
+        h.onToken('</think>OK');
+        h.onDone('stop');
+      },
+    );
+
+    await runToolCallingLoop({
+      ...runOptions(messages),
+      onToken: (t: string) => void live.push(t),
+    } as never);
+
+    const assistant = messages.filter((m) => m.role === 'assistant')[0]!;
+    expect(live.join('')).toBe('OK');
+    expect(assistant.content).toBe('OK');
+    expect(assistant.reasoning).toBe(reasoning + leaked);
+  });
+
+  it('A2: quoted markers inside leaked text stay thinking; split real marker ends it; trailing visible char flushes', async () => {
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        h.onReasoning('see `');
+        h.onToken('` and `</think>` still thinking </th');
+        h.onToken('ink>Answer<');
+        h.onDone('stop');
+      },
+    );
+
+    await runToolCallingLoop({
+      ...runOptions(messages),
+      onToken: (t: string) => void live.push(t),
+    } as never);
+
+    const assistant = messages.filter((m) => m.role === 'assistant')[0]!;
+    expect(live.join('')).toBe('Answer<');
+    expect(assistant.content).toBe('Answer<');
+    expect(assistant.reasoning).toBe('see `` and `</think>` still thinking ');
+  });
+
+  it('A3: mis-split round with no real marker and a tool call dispatches the tool with empty content', async () => {
+    let round = 0;
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        round += 1;
+        if (round === 1) {
+          h.onReasoning('check `');
+          h.onToken('` leaked reasoning before tool call');
+          h.onToolCalls([CALL]);
+          h.onDone('tool_calls');
+        } else {
+          h.onToken('Done.');
+          h.onDone('stop');
+        }
+      },
+    );
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+
+    await runToolCallingLoop({
+      ...runOptions(messages),
+      onToken: (t: string) => void live.push(t),
+    } as never);
+
+    const assistants = messages.filter((m) => m.role === 'assistant');
+    expect(assistants).toHaveLength(2);
+    expect(assistants[0]!.content).toBeNull();
+    expect(assistants[0]!.tool_calls).toHaveLength(1);
+    expect(assistants[0]!.reasoning).toBe('check `` leaked reasoning before tool call');
+    expect(live.join('')).toBe('Done.');
+  });
+
+  it.each([
+    ['no open enclosure', 'plain reasoning', '`code` answer'],
+    ['reasoning ending at a newline', 'stray `\n', '`code` answer'],
+    ['closed code span', 'used `foo`', '`code` answer'],
+    ['open enclosure never closes on first line', 'stray `', 'honest answer\nsecond line'],
+  ])('A4: no false trigger for %s', async (_label, reasoning, content) => {
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        h.onReasoning(reasoning);
+        h.onToken(content);
+        h.onDone('stop');
+      },
+    );
+
+    await runToolCallingLoop({
+      ...runOptions(messages),
+      onToken: (t: string) => void live.push(t),
+    } as never);
+
+    const assistant = messages.filter((m) => m.role === 'assistant')[0]!;
+    expect(live.join('')).toBe(content);
+    expect(assistant.content).toBe(content);
+  });
+
+  it('A4: undecided head buffer is released visible when the stream ends', async () => {
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        h.onReasoning('stray `');
+        h.onToken('short reply');
+        h.onDone('stop');
+      },
+    );
+
+    await runToolCallingLoop({
+      ...runOptions(messages),
+      onToken: (t: string) => void live.push(t),
+    } as never);
+
+    const assistant = messages.filter((m) => m.role === 'assistant')[0]!;
+    expect(live.join('')).toBe('short reply');
+    expect(assistant.content).toBe('short reply');
+  });
+
+  it('A4/A5: with stripThinkingChannels true, a quote-split round hides leaked text and runs no retry nudge', async () => {
+    let calls = 0;
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        calls += 1;
+        h.onReasoning('template `');
+        h.onToken('` leaked text with no real end');
+        h.onDone('stop');
+      },
+    );
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+
+    const result = await runToolCallingLoop({
+      ...runOptions(messages),
+      stripThinkingChannels: true,
+      onToken: (t: string) => void live.push(t),
+    } as never);
+
+    expect(calls).toBe(1);
+    expect(live.join('')).toBe('');
+    expect(result.finalText).toBe('');
+    expect(result.stoppedWhileReasoning).toBeUndefined();
+    expect(messages.some((m) => m.internal === true)).toBe(false);
+    expect(messages.some((m) => m.content === REASONING_ONLY_STOP_NOTICE)).toBe(false);
+  });
+
+  it('A5: quote-split stop with no real close retries once with nudge, then records REASONING_ONLY_STOP_NOTICE', async () => {
+    let calls = 0;
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        calls += 1;
+        h.onReasoning('loop `');
+        h.onToken('` leaked thinking without close');
+        h.onDone('stop');
+      },
+    );
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+
+    const result = await runToolCallingLoop({
+      ...runOptions(messages),
+      onToken: (t: string) => void live.push(t),
+    } as never);
+
+    expect(calls).toBe(2);
+    expect(live.join('')).toBe('');
+    expect(result.finalText).toBe('');
+    expect(result.stoppedWhileReasoning).toBe(true);
+    const nudges = messages.filter(
+      (m) =>
+        m.role === 'user' &&
+        m.internal === true &&
+        typeof m.content === 'string' &&
+        m.content.startsWith(REASONING_STOP_RETRY_NUDGE),
+    );
+    expect(nudges).toHaveLength(1);
+    const notices = messages.filter(
+      (m) => m.role === 'assistant' && m.content === REASONING_ONLY_STOP_NOTICE,
+    );
+    expect(notices).toHaveLength(1);
+  });
+
+  it('A5: quote-split finish_reason length follows the output budget exhausted notice path', async () => {
+    let calls = 0;
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        calls += 1;
+        h.onReasoning('cut `');
+        h.onToken('` leaked until length');
+        h.onDone('length');
+      },
+    );
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+
+    const result = await runToolCallingLoop({
+      ...runOptions(messages),
+      onToken: (t: string) => void live.push(t),
+    } as never);
+
+    expect(calls).toBe(1);
+    expect(live.join('')).toBe('');
+    expect(result.stoppedWhileReasoning).toBe(false);
+    expect(messages.some((m) => m.content === OUTPUT_BUDGET_EXHAUSTED_NOTICE)).toBe(true);
   });
 });

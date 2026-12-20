@@ -1,6 +1,6 @@
 import { HtmlDocumentBoilerplateStripper } from '../llm/HtmlDocumentBoilerplateStripper';
 import { extractNextSuggestion, NextSuggestionStripper } from '../llm/NextSuggestionStripper';
-import { ThinkingChannelStripper } from '../llm/ThinkingChannelStripper';
+import { QuoteSplitGuard, ThinkingChannelStripper } from '../llm/ThinkingChannelStripper';
 import type { ChatCompletionRequest, ToolCall } from '../llm/types';
 import { StructuredOutputStripper } from '../tools/StructuredOutputParser';
 import { extractTextCalls } from '../tools/textCallDefinitions';
@@ -90,6 +90,7 @@ function createRoundStreamState(
   // there it reached the chat and Telegram as literal text (session 5cd6ee7d).
   // Only an eligible turn keeps the suggestion itself.
   let suggestionStripper = new NextSuggestionStripper();
+  const quoteSplit = new QuoteSplitGuard();
 
   const emitVisible = (text: string): void => {
     if (!text) return;
@@ -98,6 +99,26 @@ function createRoundStreamState(
   };
   const finishSuggestion = (): void => {
     emitVisible(suggestionStripper.finish().text);
+  };
+  const pushVisibleContent = (text: string): void => {
+    if (!text) return;
+    state.rawAssistant += text;
+    const withoutMarkers = structured.push(text);
+    const withoutHtml = html.push(withoutMarkers);
+    const visible = thinking && !state.engineSplit ? thinking.push(withoutHtml) : withoutHtml;
+    emitVisible(suggestionStripper.push(visible));
+  };
+  const quoteCallbacks = {
+    onReasoning: (text: string): void => {
+      if (!text || options.stripThinkingChannels) return;
+      state.rawReasoning += text;
+      streamedAssistant.appendReasoning(text);
+      options.onReasoning?.(text, streamedAssistant.createdAt);
+    },
+    onVisible: pushVisibleContent,
+    onDetected: (): void => {
+      getLogger().info('quote-split reasoning detected; routing continuation through think router');
+    },
   };
   const state: RoundStreamState = {
     forms,
@@ -112,21 +133,17 @@ function createRoundStreamState(
     emitVisible,
     finishSuggestion,
     tokenHandler: (token: string): void => {
-      state.rawAssistant += token;
-      const withoutMarkers = structured.push(token);
-      const withoutHtml = html.push(withoutMarkers);
-      const visible = thinking && !state.engineSplit ? thinking.push(withoutHtml) : withoutHtml;
-      emitVisible(suggestionStripper.push(visible));
+      if (state.engineSplit && quoteSplit.pushContent(token, quoteCallbacks)) return;
+      pushVisibleContent(token);
     },
     reasoningHandler: (token: string): void => {
       // The engine split thinking into its own channel; marker matching over the
       // answer would re-split it, and a quoted tag in the answer would flip the
       // channel. Stop matching once reasoning_content has been seen.
       state.engineSplit = true;
+      quoteSplit.scanReasoning(token);
       if (options.stripThinkingChannels) return;
-      state.rawReasoning += token;
-      streamedAssistant.appendReasoning(token);
-      options.onReasoning?.(token, streamedAssistant.createdAt);
+      quoteCallbacks.onReasoning(token);
     },
     resetForFallback: (): void => {
       forms = textToolCallForms(options.model, false);
@@ -136,6 +153,7 @@ function createRoundStreamState(
       structured = new StructuredOutputStripper(forms);
       html = new HtmlDocumentBoilerplateStripper();
       suggestionStripper = new NextSuggestionStripper();
+      quoteSplit.reset();
       state.forms = forms;
       state.rawAssistant = rawAssistant;
       state.rawReasoning = rawReasoning;
@@ -146,6 +164,7 @@ function createRoundStreamState(
       state.suggestionStripper = suggestionStripper;
     },
     flushTrailing: (): void => {
+      quoteSplit.flush(quoteCallbacks);
       const trailingTool = structured.flush();
       const trailingHtml = html.push(trailingTool) + html.flush();
       const trailing = thinking && !state.engineSplit ? thinking.push(trailingHtml) : trailingHtml;
