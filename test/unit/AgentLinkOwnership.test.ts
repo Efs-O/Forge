@@ -301,6 +301,7 @@ describe('chat agent link ownership', () => {
       },
       persistSidebar: async () => true,
       agentLoop: { stopStreamingIfNeeded: vi.fn(), disposeConversation: vi.fn() },
+      events: {},
       post: vi.fn(),
     } as unknown as ConversationTabsDeps);
 
