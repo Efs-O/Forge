@@ -54,7 +54,7 @@ const platform = process.platform;
 // Built at collection time, not in `beforeEach`: the negative table below hands
 // commands to `it.each`, and those strings exist before any hook has run.
 // Not under `os.tmpdir()`: on this machine that answers the 8.3 short form
-// (`C:\Users\EFSOOF~1\…`), and a `~` anywhere but the start of a path is exactly
+// (`C:\Users\ALICES~1\…`), and a `~` anywhere but the start of a path is exactly
 // what the deny-list resolver refuses to read as a literal path — so every
 // scratch delete there would be refused for a reason this file is not about.
 const ws = fs.mkdtempSync(path.join(workspaceTempDir(process.cwd()), 'forge-tempdelete-ws-'));

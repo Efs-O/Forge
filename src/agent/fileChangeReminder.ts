@@ -49,7 +49,7 @@ function reminderEnabled(getEnabled: () => boolean): boolean {
  *  Windows must not read as a change the model did not make. Real-pathed through
  *  the nearest existing ancestor (`realPath.ts`) rather than the file itself, so
  *  a path that has just been DELETED still lands on the key it was stored under
- *  — and a 8.3 spelling like `C:/Users/EFSOOF~1/...` lands on the long one. */
+ *  — and a 8.3 spelling like `C:/Users/ALICES~1/...` lands on the long one. */
 function trackKey(absolutePath: string): string {
   let real = absolutePath;
   try {

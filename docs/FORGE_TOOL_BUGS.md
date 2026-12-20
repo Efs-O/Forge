@@ -127,7 +127,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Seen: 2026-11-16, Forge 0.17.17x, chat "Basalt Windows multi-GPU watch" (scheduled job, 2026-11-15 run)
 - Tool: `remember` key `basalt-watch-2026-11-13` (written 2026-11-15), then `recall` of the same key on 2026-11-16
 - Did: the write returned `Remembered.`; the next day's `recall` returned `(not found)`, and
-  `list_directory C:/Users/efso office/.forge/memories/Forge-5f7df423` lists
+  `list_directory C:/Users/alice smith/.forge/memories/Forge-5f7df423` lists
   `basalt-watch-2026-11-14.md` and `basalt-watch-2026-11-15.md` but no `-2026-11-13.md`
 - Should: keep what it accepted, or report that the write did not persist — a silent loss makes
   the previous day's "already reported" state unusable for dedupe
@@ -238,7 +238,7 @@ Entry shape (copy it, fill it, newest entry last):
 
 - Seen: 2026-11-22, Forge 0.17.211, chat 6de9dc67-b750-424a-8a52-26678e98d6dc
 - Tool: `manage_jobs` action `resume`, job `strata-update`
-- Did: `Error: EPERM: operation not permitted, rename 'C:\Users\efso office\.forge\jobs\state\.strata-update.json.forge-<uuid>.tmp' -> 'C:\Users\efso office\.forge\jobs\state\strata-update.json' — rename onto ... was retried for 2500 ms and gave up; held by 30544 Visual Studio Code.` The job stayed paused, so `run_now` on it would have been a no-op.
+- Did: `Error: EPERM: operation not permitted, rename 'C:\Users\alice smith\.forge\jobs\state\.strata-update.json.forge-<uuid>.tmp' -> 'C:\Users\alice smith\.forge\jobs\state\strata-update.json' — rename onto ... was retried for 2500 ms and gave up; held by 30544 Visual Studio Code.` The job stayed paused, so `run_now` on it would have been a no-op.
 - Should: retry longer than the 2500 ms it already spent (an editor/watcher holding a file releases in seconds), or report `resume deferred: state file held by <pid>, retry` instead of an Error, so the caller does not read it as a failed operation
 - Workaround: `wait` 8 s and resend the identical `resume`; it applied on the second try
 - Status: fixed in bc0abd31 — `pause`, `resume` and a resume by `update` now answer
@@ -250,7 +250,7 @@ Entry shape (copy it, fill it, newest entry last):
 
 - Seen: 2026-11-25, Forge 0.17.216, chat 740d9587-89e6-49fa-b5f6-d40e32d608bb
 - Tool: `shell`, running `powershell.exe -File .forge/tmp/b8-holders.ps1`
-- Did: `refuses to change Forge's own files (C:\Users\efso office\.forge\jobs\state) (deny list)`. The script only enumerated open handles on those files (Restart Manager `RmGetList`) and wrote nothing there; the guard matched a path inside the script's own text rather than a write in the command line.
+- Did: `refuses to change Forge's own files (C:\Users\alice smith\.forge\jobs\state) (deny list)`. The script only enumerated open handles on those files (Restart Manager `RmGetList`) and wrote nothing there; the guard matched a path inside the script's own text rather than a write in the command line.
 - Should: allow a command whose only access to a `~/.forge` path is a read, or name the write it inferred so the caller can answer for it.
 - Workaround: the rule says tell the user, so the live holder question was answered from the code plus `~/.forge/sessions` logs instead of a live handle scan.
 - Status: not reproduced 2026-12-10 on 0.17.260 (phase 0 live repro, Qwen4 3060 chat e2b43fe1): a pwsh `Get-ChildItem -LiteralPath "$HOME/.forge/jobs/state"` ran, exit 0. The `[System.IO.File]::OpenRead` form was not run. Watched in the next session scan
@@ -320,7 +320,7 @@ Entry shape (copy it, fill it, newest entry last):
 ## `shell` refuses read-only PowerShell `$f=Get-Item …` and `(Get-Item …).Prop` on `~/.forge/`
 
 - Seen: 2026-12-04, Forge 0.17.243, chat 58dc2ed2
-- Tool: `shell`, `powershell -NoProfile -Command "$f=Get-Item -LiteralPath 'C:\Users\efso office\.forge\policy.yaml'; ...LastWriteTime..."` (row 668), and a first call that wrapped the same PowerShell around `stat -c '%y' "$HOME/.forge/policy.yaml"` (row 660).
+- Tool: `shell`, `powershell -NoProfile -Command "$f=Get-Item -LiteralPath 'C:\Users\alice smith\.forge\policy.yaml'; ...LastWriteTime..."` (row 668), and a first call that wrapped the same PowerShell around `stat -c '%y' "$HOME/.forge/policy.yaml"` (row 660).
 - Did: both refused with `refuses to change Forge's own files ... (deny list)`. `stat` was never refused on its own: it only appears inside the call that also ran the PowerShell part (row 660), and the PowerShell-only retry (row 668) was refused too. Neither command writes; they only read a timestamp, which is exactly what the guard's own message says is allowed ("Reading them with `read_file`, or with the shell (`rg`), is allowed").
 - Cause: two shapes in `isReadOnly` (`src/tools/shellReadOnlyRules.ts`). (1) `$f=Get-Item …` reaches the classifier as ONE token — the tokenizer splits on whitespace, so there is no `=` token to find — and the PowerShell assignment branch matched only `$name` followed by a separate `=`, so the program became `$f=get-item`, which is not in the read-only table. (2) `(Get-Item …).LastWriteTime` keeps its parentheses glued to their neighbours (`(Get-Item`, `…policy.yaml).LastWriteTime`), so the program became `(get-item` and the path token carried a trailing `)…`, which the guard read as a write to the policy file.
 - Should: allow read-only stat/LastWriteTime reads, or say so in the refusal. The practical loss: the owner asked whether a file's displayed mtime was a timezone bug, and only Git Bash's `ls` rendering was reachable — Windows' own `LastWriteTime` could not be read to cross-check it, so the answer stayed unverified.
@@ -855,7 +855,7 @@ Entry shape (copy it, fill it, newest entry last):
 - Status: fixed 2026-12-15 — the mutation seam in `ed0db670`; the slide, grace and backstop
   (`src/agent/elapsedTimeNote.ts`, `src/tools/setCheckinTool.ts`) in the commit carrying this entry.
 
-- 2026-12-16 (this chat, v0.17.278 lane): a `python -c` write to `C:/Users/efso office/.forge/policy.yaml` should have been refused as a Forge-own-file write but ran; the shell guard only inspects direct write commands, not writes wrapped inside a script body. File verified intact afterwards (439 lines, LF preserved).
+- 2026-12-16 (this chat, v0.17.278 lane): a `python -c` write to `C:/Users/alice smith/.forge/policy.yaml` should have been refused as a Forge-own-file write but ran; the shell guard only inspects direct write commands, not writes wrapped inside a script body. File verified intact afterwards (439 lines, LF preserved).
 
 ## `web_fetch` cut an emoji in half and bricked the chat's history
 
@@ -873,7 +873,7 @@ Entry shape (copy it, fill it, newest entry last):
 ## Inline `python -c` code bypassed the owner-only guard
 
 - Seen: 2026-12-16, Forge 0.17.282, chat 639bc642-ada9-4b8f-a951-a334955e77cc
-- Tool: `shell` with `python -c "import io; p=r'C:/Users/efso office/.forge/policy.yaml'; …"`
+- Tool: `shell` with `python -c "import io; p=r'C:/Users/alice smith/.forge/policy.yaml'; …"`
 - Did: the command ran with no card and no refusal, and rewrote `~/.forge/policy.yaml` — the
   argument after `-c` was skipped as code, so nothing inside it was judged
 - Should: extract path candidates from an interpreter's inline code (quoted spans atomically,

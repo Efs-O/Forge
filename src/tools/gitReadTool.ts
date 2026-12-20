@@ -277,7 +277,7 @@ const UNNAMED_CONTENTS_DETAIL = 'This prints a file’s contents and git cannot 
  *  the owner allowed. Inside the workspace, ask about the path as an agent would
  *  type it; outside it, keep the absolute path, which no relative exception can
  *  name. Both sides go through `canonicalPath` first: the workspace root can
- *  reach a tool as its 8.3 short form (`C:\Users\EFSOOF~1\…`) while git answers
+ *  reach a tool as its 8.3 short form (`C:\Users\ALICES~1\…`) while git answers
  *  the long one, and a raw comparison reads the same file as outside the
  *  workspace. */
 function allowListSpelling(filePath: string): string {

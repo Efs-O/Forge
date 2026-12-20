@@ -66,7 +66,7 @@ export function isPolicyEditTarget(target: string, set: OwnerOnlySet): boolean {
   // The text answer first: the supplied spelling may BE the policy file.
   if (normalizedTarget === policy) return fs.existsSync(policy);
   // Then the disk answer: `resolveWorkspacePath` realpaths a path before it
-  // reaches containment, and an 8.3 short name (`C:/Users/EFSOOF~1/...`) against
+  // reaches containment, and an 8.3 short name (`C:/Users/ALICES~1/...`) against
   // the long form (`C:/Users/<name>/...`) fails a bare string compare — the
   // same file, two spellings. Realpath BOTH sides so the containment check and
   // the wall agree on which file the call names.

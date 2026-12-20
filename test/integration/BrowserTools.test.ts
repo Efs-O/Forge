@@ -69,7 +69,7 @@ describe('browser tools: inspect, index identity, coordinate bounds (Phase 1)', 
     // The capture has to land in this run's temp screenshot root, not in the
     // owner's `~/.forge/screenshots` under an id that is not a chat (BL-011).
     // `Saved to <path>.` is the last sentence of the result text, and the path
-    // can contain spaces (a user folder named "efso office" here), so take the
+    // can contain spaces (a user folder named "alice smith" here), so take the
     // rest of the text rather than matching to a punctuation character.
     const savedPath = (shot1.text.split('Saved to ')[1] ?? '').replace(/\.+$/u, '');
     expect(comparable(savedPath).startsWith(`${comparable(h.screenshotRoot)}/`)).toBe(true);

@@ -701,22 +701,22 @@ describe('validateRuleKey', () => {
   });
 
   it('refuses a folder that CONTAINS a protected folder, not only one inside it', () => {
-    // The shape this machine actually has: the profile is `C:/Users/efso office`,
+    // The shape this machine actually has: the profile is `C:/Users/alice smith`,
     // the workspace sits one level below `N:/vs code apps`, and `.forge` is inside
     // the profile. Naming the folder ABOVE either one deletes the guards along with
     // the work, so neither may be a rule — while a folder strictly inside either
     // stays a rule a chat may hold.
     const real: ApprovalKeyContext = {
       platform: 'win32',
-      home: 'C:/Users/efso office',
+      home: 'C:/Users/alice smith',
       workspaceRoot: 'N:/vs code apps/Forge',
-      ownerOnly: ['C:/Users/efso office/.forge'],
+      ownerOnly: ['C:/Users/alice smith/.forge'],
       extraFileRoots: [],
     };
-    expect(validateRuleKey('rdelete:C:/Users', real)).toContain('C:/Users/efso office');
+    expect(validateRuleKey('rdelete:C:/Users', real)).toContain('C:/Users/alice smith');
     expect(validateRuleKey('rdelete:N:/vs code apps', real)).toContain('N:/vs code apps/Forge');
-    expect(validateRuleKey('rdelete:C:/Users/efso office/.cargo', real)).toBeUndefined();
-    expect(validateRuleKey('rdelete:C:/Users/efso office/Documents/build', real)).toBeUndefined();
+    expect(validateRuleKey('rdelete:C:/Users/alice smith/.cargo', real)).toBeUndefined();
+    expect(validateRuleKey('rdelete:C:/Users/alice smith/Documents/build', real)).toBeUndefined();
     expect(validateRuleKey('rdelete:N:/vs code apps/Forge/build', real)).toBeUndefined();
     expect(
       ruleCovers(

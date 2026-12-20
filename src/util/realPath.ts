@@ -28,7 +28,7 @@ function walkNearestExistingAncestor(resolved: string): { real: string; tail: st
  * Real-path the nearest existing ancestor and re-append the missing tail, so a
  * target that does not exist yet — or has just been deleted — lands on the same
  * spelling the file system uses for it. On Windows `realpathSync.native` also
- * expands 8.3 short names (`EFSOOF~1`) and follows junctions and symlinks, so
+ * expands 8.3 short names (`ALICES~1`) and follows junctions and symlinks, so
  * the owner-only guard compares real paths as well as text. (see 249415a4)
  *
  * A path on a mapped network drive comes back as given, without touching the

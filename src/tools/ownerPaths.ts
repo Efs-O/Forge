@@ -271,7 +271,7 @@ export function ownerOnlyWriteTargetFor(
 
 /**
  * The same root question asked of the file system rather than the text: both
- * sides are real-pathed, so an 8.3 short name (`C:/Users/EFSOOF~1/.forge`), a
+ * sides are real-pathed, so an 8.3 short name (`C:/Users/ALICES~1/.forge`), a
  * junction or a symlink into `~/.forge/` meets the root it really names. Only
  * when the set describes this machine — a fixture set with a made-up home is
  * judged on its text, as before.

@@ -74,7 +74,7 @@ describe('a write judged by what the disk says the path is', () => {
 
   it('refuses a write that names ~/.forge by its 8.3 short name', () => {
     // os.tmpdir() is a short-name path on a Windows profile whose name has a
-    // space (`C:/Users/EFSOOF~1/...`); elsewhere there is no short form to test.
+    // space (`C:/Users/ALICES~1/...`); elsewhere there is no short form to test.
     const short = os.tmpdir();
     const long = fs.realpathSync.native(short);
     if (process.platform !== 'win32' || short.toLowerCase() === long.toLowerCase()) return;

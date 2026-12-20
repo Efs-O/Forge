@@ -24,18 +24,18 @@ import { resolveRipgrep } from '../../src/tools/RipgrepResolver';
 import { resolveLiveAppRoot } from '../live/liveModelHarness';
 
 const shell = {
-  home: 'C:/Users/efso office',
+  home: 'C:/Users/alice smith',
   platform: 'win32' as const,
   cwd: 'N:/vs code apps/Forge',
 };
-const ownerOnly = ['c:/users/efso office/.forge'];
+const ownerOnly = ['c:/users/alice smith/.forge'];
 const allowedBash = [
-  'ls -t "C:/Users/efso office/.forge/sessions" | head -3; f=$(ls -t "C:/Users/efso office/.forge/sessions"/*.jsonl | head -1); echo "FILE: $f"; tail -c 1200 "$f"',
-  'f=$(ls -t "C:/Users/efso office/.forge/sessions"/*.jsonl | head -1); tail -c 1200 "$f"',
-  'n=$(wc -l < "C:/Users/efso office/.forge/sessions/x.jsonl")',
-  'f=`ls "C:/Users/efso office/.forge/sessions"`',
+  'ls -t "C:/Users/alice smith/.forge/sessions" | head -3; f=$(ls -t "C:/Users/alice smith/.forge/sessions"/*.jsonl | head -1); echo "FILE: $f"; tail -c 1200 "$f"',
+  'f=$(ls -t "C:/Users/alice smith/.forge/sessions"/*.jsonl | head -1); tail -c 1200 "$f"',
+  'n=$(wc -l < "C:/Users/alice smith/.forge/sessions/x.jsonl")',
+  'f=`ls "C:/Users/alice smith/.forge/sessions"`',
   'x=1; y=abc',
-  'tail -n 40 "C:/Users/efso office/.forge/sessions/x.jsonl" | grep -c tool_calls',
+  'tail -n 40 "C:/Users/alice smith/.forge/sessions/x.jsonl" | grep -c tool_calls',
 ];
 
 let previousWorkspace = workspace.workspaceFolders;
@@ -86,9 +86,9 @@ describe('teacher preflight', () => {
 
   it('allows the supervising chat PowerShell session-log reads', () => {
     const commands = [
-      'Get-ChildItem "C:/Users/efso office/.forge/sessions" -Filter *.jsonl | Sort-Object LastWriteTime -Descending | Select-Object -First 1',
-      'Get-Content -Tail 40 "C:/Users/efso office/.forge/sessions/x.jsonl"',
-      '$f = Get-ChildItem "C:/Users/efso office/.forge/sessions" -Filter *.jsonl | Sort-Object LastWriteTime -Descending | Select-Object -First 1',
+      'Get-ChildItem "C:/Users/alice smith/.forge/sessions" -Filter *.jsonl | Sort-Object LastWriteTime -Descending | Select-Object -First 1',
+      'Get-Content -Tail 40 "C:/Users/alice smith/.forge/sessions/x.jsonl"',
+      '$f = Get-ChildItem "C:/Users/alice smith/.forge/sessions" -Filter *.jsonl | Sort-Object LastWriteTime -Descending | Select-Object -First 1',
     ];
     for (const command of commands) {
       expect(classifyShellCommand(command, 'pwsh', shell).classification).toBe('read_only');

@@ -618,7 +618,7 @@ describe('the window a `new` is aimed at', () => {
     expect(folderName('N:\\repo\\b')).toBe('b');
     expect(folderName('N:/repo-b')).toBe('repo-b');
     expect(folderName('N:/repo-b/')).toBe('repo-b');
-    expect(folderName('/home/efso/repo-a')).toBe('repo-a');
+    expect(folderName('/home/alice/repo-a')).toBe('repo-a');
   });
 
   it('says which switch would let this window name a window at all', async () => {
