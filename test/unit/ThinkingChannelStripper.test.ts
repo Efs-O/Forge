@@ -220,6 +220,7 @@ describe('QuoteParityTracker and decideQuoteSplit', () => {
     expect(decideQuoteSplit('answer`? still thinking', openCode.snapshot())).toBe('trigger');
     expect(decideQuoteSplit('hello', openCode.snapshot())).toBe('undecided');
     expect(decideQuoteSplit('hello world\nsecond line', openCode.snapshot())).toBe('release');
+    expect(decideQuoteSplit('a'.repeat(63), openCode.snapshot())).toBe('undecided');
     expect(decideQuoteSplit('a'.repeat(64), openCode.snapshot())).toBe('release');
 
     const openSingle = new QuoteParityTracker();

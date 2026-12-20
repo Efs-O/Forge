@@ -321,10 +321,6 @@ export class QuoteSplitGuard {
   private router: ThinkRouter | null = null;
   private active = false;
 
-  get isQuoteSplit(): boolean {
-    return this.active;
-  }
-
   scanReasoning(token: string): void {
     this.parity.scan(token);
   }

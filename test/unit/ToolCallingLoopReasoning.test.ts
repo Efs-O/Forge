@@ -621,6 +621,32 @@ describe('engineSplit lifecycle (validator probes)', () => {
     expect(assistant.content).toBe('answer');
   });
 
+  it('B4b: resetForFallback clears active quote-split guard state and partial close carry', async () => {
+    let attempt = 0;
+    streamModelChatCompletion.mockImplementation(
+      async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
+        attempt += 1;
+        if (attempt === 1) {
+          h.onReasoning('thinking `');
+          h.onToken('` leaked </th');
+          throw new Error('HTTP 500: Failed to parse tool call arguments as JSON');
+        }
+        h.onToken('`code` answer');
+        h.onDone('stop');
+      },
+    );
+    const messages: ChatMessage[] = [{ role: 'user', content: 'go' }];
+    const live: string[] = [];
+    await runToolCallingLoop({
+      ...runOptions(messages),
+      onToken: (t: string) => void live.push(t),
+    } as never);
+    const assistant = messages.filter((m) => m.role === 'assistant')[0]!;
+    expect(attempt).toBe(2);
+    expect(live.join('')).toBe('`code` answer');
+    expect(assistant.content).toBe('`code` answer');
+  });
+
   it('B5: engine split keeps a genuine inline think block literal', async () => {
     streamModelChatCompletion.mockImplementation(
       async (_url: string, _req: unknown, _model: unknown, h: Handlers) => {
@@ -853,6 +879,7 @@ describe('quote-split reasoning guard (A1–A5)', () => {
     expect(result.stoppedWhileReasoning).toBeUndefined();
     expect(messages.some((m) => m.internal === true)).toBe(false);
     expect(messages.some((m) => m.content === REASONING_ONLY_STOP_NOTICE)).toBe(false);
+    expect(messages.filter((m) => m.role === 'assistant')).toHaveLength(0);
   });
 
   it('A5: quote-split stop with no real close retries once with nudge, then records REASONING_ONLY_STOP_NOTICE', async () => {
