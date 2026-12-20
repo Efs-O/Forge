@@ -8,7 +8,10 @@ export function appendHostNotification(
   channel: RemoteOutboxRecord['channel'],
   chatId: string,
   text: string,
-  options?: Pick<RemoteOutboxRecord, 'ephemeral' | 'speedLine' | 'media' | 'telegramReply'> & {
+  options?: Pick<
+    RemoteOutboxRecord,
+    'ephemeral' | 'speedLine' | 'media' | 'telegramReply' | 'conversationId'
+  > & {
     requestId?: string;
   },
 ): string {
@@ -18,6 +21,7 @@ export function appendHostNotification(
     requestId: options?.requestId ?? `host-${randomUUID()}`,
     channel,
     chatId,
+    ...(options?.conversationId !== undefined ? { conversationId: options.conversationId } : {}),
     text,
     state: 'pending',
     attempts: 0,

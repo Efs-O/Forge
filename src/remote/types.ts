@@ -123,6 +123,8 @@ export interface RemoteOutboxRecord {
   requestId: string;
   channel: RemoteInboundEvent['channel'];
   chatId: string;
+  /** Conversation that produced this item; absent on unscoped/legacy records. */
+  conversationId?: string | undefined;
   text: string;
   state: OutboxState;
   attempts: number;

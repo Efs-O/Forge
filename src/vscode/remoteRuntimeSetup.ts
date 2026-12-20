@@ -445,6 +445,14 @@ export async function setupRemoteRuntime(
 
   sidebarProvider.remoteEvictionQuery = (conversationId) =>
     remoteRuntime.blocksConversationEviction(conversationId);
+  context.subscriptions.push(
+    sidebarProvider.onActiveConversationChanged((conversationId) => {
+      logDetachedRejection(
+        remoteRuntime.followActiveConversation(conversationId),
+        'vscode: follow active conversation',
+      );
+    }),
+  );
   // The sessions panel's phone badge reads the same binding list the eviction
   // gate does, only for the channel instead of for "is this chat pinned". No
   // new state: the binding is created when the first inbound prompt makes the

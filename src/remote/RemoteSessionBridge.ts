@@ -81,7 +81,7 @@ export async function remoteSessionAction(input: {
         ? `${from} asks: ${text}\n\nReply to this message with your answer ` +
             `(or send /answer ${questionId} <your answer>).`
         : `${from}: ${text}`,
-      { requestId: exchangeId },
+      { requestId: exchangeId, conversationId: current.conversationId },
     );
     if (questionId) {
       draft.sessionQuestions.push({

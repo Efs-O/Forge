@@ -253,3 +253,172 @@ describe('RemoteOutboxDelivery unlock backlog cap', () => {
     ).toBe(true);
   });
 });
+
+describe('RemoteOutboxDelivery conversation binding guard', () => {
+  it('delivers matching and unscoped items while abandoning mismatched and missing bindings', async () => {
+    const state = await store();
+    const channel = new FakeRemoteChannel();
+    const speak = vi.fn<(chatId: string, text: string) => Promise<boolean>>(async () => true);
+    await state.setBinding({
+      channel: 'fake',
+      chatId: 'chat-1',
+      workspaceId: 'ws',
+      conversationId: 'conv-new',
+    });
+    await state.notifyOutbox('fake', 'chat-1', 'stale answer', { conversationId: 'conv-old' });
+    await state.notifyOutbox('fake', 'chat-1', 'fresh answer', { conversationId: 'conv-new' });
+    await state.notifyOutbox('fake', 'chat-1', 'unscoped notice');
+    await state.notifyOutbox('fake', 'chat-missing', 'orphan answer', {
+      conversationId: 'conv-old',
+    });
+
+    const outbox = new RemoteOutboxDelivery({
+      channel,
+      store: state,
+      maxMessageChars: 2_000,
+      signal: new AbortController().signal,
+      retryDelayMs: 10_000,
+      canDeliver: async () => true,
+      speak,
+    });
+    activeOutboxes.push(outbox);
+    outbox.start();
+    await vi.waitFor(() => expect(state.pendingOutbox('fake')).toHaveLength(0));
+    await outbox.stop();
+
+    expect(channel.sent.map((item) => item.text)).toEqual(['fresh answer', 'unscoped notice']);
+    const states = state.contactRead((snapshot) =>
+      snapshot.outbox.map((item) => ({ text: item.text, state: item.state })),
+    );
+    expect(states).toEqual([
+      { text: 'stale answer', state: 'abandoned' },
+      { text: 'fresh answer', state: 'delivered' },
+      { text: 'unscoped notice', state: 'delivered' },
+      { text: 'orphan answer', state: 'abandoned' },
+    ]);
+    expect(speak.mock.calls.map((call) => call[1])).toEqual(['fresh answer', 'unscoped notice']);
+  });
+
+  it('abandons stale items before coalescing a backlog over maxBacklog', async () => {
+    const state = await store();
+    const channel = new FakeRemoteChannel();
+    await state.setBinding({
+      channel: 'fake',
+      chatId: 'chat-1',
+      workspaceId: 'ws',
+      conversationId: 'conv-new',
+    });
+    for (let i = 1; i <= 5; i += 1) {
+      await state.notifyOutbox('fake', 'chat-1', `stale ${String(i)}`, {
+        conversationId: 'conv-old',
+      });
+    }
+    for (let i = 1; i <= 4; i += 1) {
+      await state.notifyOutbox('fake', 'chat-1', `fresh ${String(i)}`, {
+        conversationId: 'conv-new',
+      });
+    }
+
+    const outbox = delivery(channel, state, 2);
+    outbox.start();
+    await vi.waitFor(() => expect(channel.sent).toHaveLength(3));
+    await outbox.stop();
+
+    expect(channel.sent[0]?.text).toContain('Forge: 2 earlier messages were held back');
+    expect(channel.sent[0]?.text).toContain('fresh 1');
+    expect(channel.sent[0]?.text).toContain('fresh 2');
+    expect(channel.sent[0]?.text).not.toContain('stale');
+    expect(channel.sent.slice(1).map((item) => item.text)).toEqual(['fresh 3', 'fresh 4']);
+    const records = state.contactRead((snapshot) => snapshot.outbox);
+    expect(records.slice(0, 5).every((item) => item.state === 'abandoned')).toBe(true);
+    expect(records.slice(5, 7).every((item) => item.state === 'coalesced')).toBe(true);
+    expect(records.slice(7).every((item) => item.state === 'delivered')).toBe(true);
+  });
+
+  it('abandons a telegramReply item without editing, sending, or speaking when unbound', async () => {
+    const state = await store();
+    const editMessage = vi.fn(async () => undefined);
+    const sendProgress = vi.fn(async () => 'msg-new');
+    const speak = vi.fn<(chatId: string, text: string) => Promise<boolean>>(async () => true);
+    const channel = new FakeRemoteChannel();
+    channel.editMessage = editMessage;
+    channel.sendProgress = sendProgress;
+    await state.setBinding({
+      channel: 'fake',
+      chatId: 'chat-1',
+      workspaceId: 'ws',
+      conversationId: 'conv-new',
+    });
+    await state.notifyOutbox('fake', 'chat-1', 'old reply', {
+      conversationId: 'conv-old',
+      telegramReply: [{ text: 'part 1', messageId: 'msg-1' }, { text: 'part 2' }],
+    });
+
+    const outbox = new RemoteOutboxDelivery({
+      channel,
+      store: state,
+      maxMessageChars: 2_000,
+      signal: new AbortController().signal,
+      retryDelayMs: 10_000,
+      canDeliver: async () => true,
+      speak,
+    });
+    activeOutboxes.push(outbox);
+    outbox.start();
+    await vi.waitFor(() => expect(state.pendingOutbox('fake')).toHaveLength(0));
+    await outbox.stop();
+
+    expect(editMessage).not.toHaveBeenCalled();
+    expect(sendProgress).not.toHaveBeenCalled();
+    expect(speak).not.toHaveBeenCalled();
+    expect(state.contactRead((snapshot) => snapshot.outbox[0]?.state)).toBe('abandoned');
+  });
+
+  it('abandons remaining telegramReply parts if the binding changes mid-send', async () => {
+    const state = await store();
+    const editMessage = vi.fn(async () => {
+      await state.setBinding({
+        channel: 'fake',
+        chatId: 'chat-1',
+        workspaceId: 'ws',
+        conversationId: 'conv-new',
+      });
+    });
+    const sendProgress = vi.fn(async () => 'msg-2');
+    const speak = vi.fn<(chatId: string, text: string) => Promise<boolean>>(async () => true);
+    const channel = new FakeRemoteChannel();
+    channel.editMessage = editMessage;
+    channel.sendProgress = sendProgress;
+    await state.setBinding({
+      channel: 'fake',
+      chatId: 'chat-1',
+      workspaceId: 'ws',
+      conversationId: 'conv-old',
+    });
+    await state.notifyOutbox('fake', 'chat-1', 'multi-part reply', {
+      conversationId: 'conv-old',
+      telegramReply: [{ text: 'part 1', messageId: 'msg-1' }, { text: 'part 2' }],
+    });
+
+    const outbox = new RemoteOutboxDelivery({
+      channel,
+      store: state,
+      maxMessageChars: 2_000,
+      signal: new AbortController().signal,
+      retryDelayMs: 10_000,
+      canDeliver: async () => true,
+      speak,
+    });
+    activeOutboxes.push(outbox);
+    outbox.start();
+    await vi.waitFor(() => expect(state.pendingOutbox('fake')).toHaveLength(0));
+    await outbox.stop();
+
+    expect(editMessage).toHaveBeenCalledTimes(1);
+    expect(sendProgress).not.toHaveBeenCalled();
+    expect(speak).not.toHaveBeenCalled();
+    expect(state.contactRead((snapshot) => snapshot.outbox.map((item) => item.state))).toEqual([
+      'abandoned',
+    ]);
+  });
+});

@@ -21,6 +21,7 @@ const log = getLogger();
 
 const MAX_ATTEMPTS = 10;
 type CanDeliver = (chatId: string) => boolean | Promise<boolean>;
+type SendItemResult = { kind: 'abandoned' } | { kind: 'sent'; ids: string[] | void };
 
 export function createRemoteOutboxDelivery(input: {
   channel: RemoteChannel;
@@ -228,22 +229,52 @@ export class RemoteOutboxDelivery {
     for (const [chatId, items] of groups) {
       if (this.stopped) return;
       if (!(await this.canDeliver(chatId))) continue;
-      const deliverable = await this.coalesceChatBacklog(chatId, items);
+      // Abandon stale conversation-scoped items before coalescing so a backlog
+      // summary never carries text from a conversation the chat has left.
+      const fresh: typeof items = [];
+      for (const item of items) {
+        if (this.stopped) return;
+        if (this.stillBound(item)) {
+          fresh.push(item);
+        } else {
+          await this.store.markOutbox(item.id, 'abandoned');
+        }
+      }
+      if (fresh.length === 0) continue;
+      const deliverable = await this.coalesceChatBacklog(chatId, fresh);
       for (const item of deliverable) {
         if (this.stopped) return;
         if (!(await this.canDeliver(chatId))) continue;
+        if (!this.stillBound(item)) {
+          await this.store.markOutbox(item.id, 'abandoned');
+          continue;
+        }
         if (!(await this.deliverItem(item))) return;
       }
     }
   }
 
+  private stillBound(item: ReturnType<RemoteRequestStore['pendingOutbox']>[number]): boolean {
+    if (item.conversationId === undefined) return true;
+    return this.store.binding(item.channel, item.chatId)?.conversationId === item.conversationId;
+  }
+
   private async deliverItem(
     item: ReturnType<RemoteRequestStore['pendingOutbox']>[number],
   ): Promise<boolean> {
+    if (!this.stillBound(item)) {
+      await this.store.markOutbox(item.id, 'abandoned');
+      return true;
+    }
     await this.store.markOutbox(item.id, 'sending');
     let sentIds: string[] | void;
     try {
-      sentIds = await this.sendItem(item);
+      const result = await this.sendItem(item);
+      if (result.kind === 'abandoned') {
+        await this.store.markOutbox(item.id, 'abandoned');
+        return true;
+      }
+      sentIds = result.ids;
       await this.store.markOutbox(item.id, 'delivered');
       // Never inside the try that owns delivery state: `speak` swallows its
       // own errors, but the ordering has to make that impossible to get wrong
@@ -283,32 +314,40 @@ export class RemoteOutboxDelivery {
     return true;
   }
 
+  private async sendTelegramReply(
+    item: ReturnType<RemoteRequestStore['pendingOutbox']>[number],
+    parts: NonNullable<RemoteOutboxRecord['telegramReply']>,
+  ): Promise<SendItemResult> {
+    const { editMessage, sendProgress } = this.channel;
+    if (!editMessage || !sendProgress) throw new Error('Telegram reply editing is unavailable.');
+    const ids: string[] = [];
+    for (const [index, part] of parts.entries()) {
+      if (!this.stillBound(item)) return { kind: 'abandoned' };
+      const options = { signal: this.signal, stopButton: false };
+      let id = part.messageId;
+      if (id) {
+        await editMessage.call(this.channel, item.chatId, id, part.text, options);
+      } else {
+        id = await sendProgress.call(this.channel, item.chatId, part.text, options);
+        if (!id) throw new Error('Telegram did not return a reply message id.');
+        await this.store.recordTelegramReplyPart(item.id, index, id);
+      }
+      ids.push(id);
+    }
+    return { kind: 'sent', ids };
+  }
+
   private async sendItem(
     item: ReturnType<RemoteRequestStore['pendingOutbox']>[number],
-  ): Promise<string[] | void> {
-    if (item.telegramReply) {
-      const { editMessage, sendProgress } = this.channel;
-      if (!editMessage || !sendProgress) throw new Error('Telegram reply editing is unavailable.');
-      const ids: string[] = [];
-      for (const [index, part] of item.telegramReply.entries()) {
-        const options = { signal: this.signal, stopButton: false };
-        let id = part.messageId;
-        if (id) {
-          await editMessage.call(this.channel, item.chatId, id, part.text, options);
-        } else {
-          id = await sendProgress.call(this.channel, item.chatId, part.text, options);
-          if (!id) throw new Error('Telegram did not return a reply message id.');
-          await this.store.recordTelegramReplyPart(item.id, index, id);
-        }
-        ids.push(id);
-      }
-      return ids;
-    }
+  ): Promise<SendItemResult> {
+    if (item.telegramReply) return this.sendTelegramReply(item, item.telegramReply);
     if (!item.media) {
-      return this.channel.send(item.chatId, item.text.slice(0, this.maxMessageChars), {
+      if (!this.stillBound(item)) return { kind: 'abandoned' };
+      const ids = await this.channel.send(item.chatId, item.text.slice(0, this.maxMessageChars), {
         signal: this.signal,
         ...(item.speedLine ? { speedLine: item.speedLine } : {}),
       });
+      return { kind: 'sent', ids };
     }
     const original = await validateWorkspaceFileForDelivery(
       item.media.workspacePath,
@@ -326,12 +365,14 @@ export class RemoteOutboxDelivery {
         preview = true;
       }
     }
+    if (!this.stillBound(item)) return { kind: 'abandoned' };
     if (!chosen) {
       const detail = !original.ok ? ` (${fileDeliveryRefusal(original)})` : '';
       const note = `Forge: the media file could not be attached${detail}. Full file: ${item.media.workspacePath}`;
-      return this.channel.send(item.chatId, note.slice(0, this.maxMessageChars), {
+      const ids = await this.channel.send(item.chatId, note.slice(0, this.maxMessageChars), {
         signal: this.signal,
       });
+      return { kind: 'sent', ids };
     }
     const caption = preview
       ? `${item.text}\nPreview; full file: ${item.media.workspacePath}`
@@ -339,16 +380,18 @@ export class RemoteOutboxDelivery {
     const native = item.media.kind === 'video' ? this.channel.sendVideo : this.channel.sendAudio;
     const send = native ?? this.channel.sendDocument;
     if (!send) {
-      return this.channel.send(
+      const ids = await this.channel.send(
         item.chatId,
         `Forge: this transport cannot send ${item.media.kind} files. Full file: ${item.media.workspacePath}`,
         { signal: this.signal },
       );
+      return { kind: 'sent', ids };
     }
     await send.call(this.channel, item.chatId, chosen.absolutePath, caption, this.signal);
     // Only now: a throw above keeps the preview for the retry, and the render
     // that went out is the one the owner still has on disk.
     await this.deleteTelegramPreview(item.media.previewPath);
+    return { kind: 'sent', ids: undefined };
   }
 
   /**

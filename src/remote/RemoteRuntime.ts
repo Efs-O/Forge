@@ -139,6 +139,16 @@ export class RemoteRuntime {
     return this.store.bindingsForConversation(id)[0]?.channel;
   }
 
+  /** Re-point this workspace's active remote bindings to the sidebar's active chat. */
+  async followActiveConversation(conversationId: string): Promise<void> {
+    if (this.disposed || this.options.hostedElsewhere) return;
+    await Promise.all(
+      [...this.manager.values()].map((entry) =>
+        entry.controller.followActiveConversation(conversationId),
+      ),
+    );
+  }
+
   /** Serializes operations that touch the active transport map. */
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
     const operation = this.lifecycleTail.then(task);

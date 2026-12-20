@@ -20,6 +20,7 @@ import { RemoteAgentProgress, CLOCK_INTERVAL_MS } from '../../src/remote/RemoteA
 import { startRemoteSessionRecovery } from '../../src/remote/RemoteSessionRecovery';
 import { handleAgentRemoteSessionRoute } from '../../src/backend/agentRemoteSessionRoute';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
+import { withConversationIdentity } from '../../src/remote/RemoteReplyIdentity';
 import type { RemoteInboundEvent, RemoteRequestRecord } from '../../src/remote/types';
 
 const dirs: string[] = [];
@@ -207,6 +208,12 @@ describe('Telegram session reply route', () => {
   it('answers a question by a reply to the message it was delivered as', async () => {
     const { store } = await fixture();
     const id = '8e395649-705e-47f9-b499-03a36e908f52';
+    await store.setBinding({
+      channel: 'fake',
+      chatId: 'chat-a',
+      workspaceId: 'w',
+      conversationId: 'c1',
+    });
     await store.enqueue(request(id));
     const auth = { canDeliver: async () => true } as never;
     const asked = await remoteSessionAction({
@@ -274,6 +281,12 @@ describe('Telegram session reply route', () => {
     async (target) => {
       const { store } = await fixture();
       const id = '8e395649-705e-47f9-b499-03a36e908f51';
+      await store.setBinding({
+        channel: 'fake',
+        chatId: 'chat-a',
+        workspaceId: 'w',
+        conversationId: 'c1',
+      });
       await store.enqueue({ ...request(id), sessionTarget: target, state: 'queued' });
       const channel = new FakeRemoteChannel();
       const label = target[0]!.toUpperCase() + target.slice(1);
@@ -377,5 +390,30 @@ describe('Telegram session reply route', () => {
       ),
     ).rejects.toThrow('exchange_id');
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('trims long conversation titles in the identity label to 48 chars plus ellipsis and keeps short titles unchanged', async () => {
+    const { store } = await fixture();
+    await store.setBinding({
+      channel: 'fake',
+      chatId: 'chat-a',
+      workspaceId: 'w',
+      conversationId: '74a123456d52',
+    });
+    const req = { ...request('req-label'), conversationId: '74a123456d52' };
+    const longTitle = 'A'.repeat(160);
+    const longHost = {
+      status: () => ({ conversations: [{ id: '74a123456d52', title: longTitle }] }),
+    } as never;
+    expect(withConversationIdentity(store, longHost, req, 'Done.')).toBe(
+      `Chat: ${'A'.repeat(48)}… · ID: 74a…d52\n\nDone.`,
+    );
+
+    const shortHost = {
+      status: () => ({ conversations: [{ id: '74a123456d52', title: 'Short chat title' }] }),
+    } as never;
+    expect(withConversationIdentity(store, shortHost, req, 'Done.')).toBe(
+      'Chat: Short chat title · ID: 74a…d52\n\nDone.',
+    );
   });
 });

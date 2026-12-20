@@ -8,6 +8,15 @@ import type { RemoteRequestStore } from './RemoteRequestStore';
  */
 const LABEL = 'Chat: ';
 const ID_SEPARATOR = ' · ID: ';
+/** Maximum characters kept from a conversation title before appending an ellipsis. */
+const MAX_IDENTITY_TITLE_CHARS = 48;
+
+/** Trim long prompt-derived titles so a label never masquerades as another chat's name. */
+export function trimConversationTitle(title: string): string {
+  return title.length > MAX_IDENTITY_TITLE_CHARS
+    ? `${title.slice(0, MAX_IDENTITY_TITLE_CHARS)}…`
+    : title;
+}
 
 /** Compose the one-time remote-chat label before the final outbox mutation. */
 export function withConversationIdentity(
@@ -23,10 +32,10 @@ export function withConversationIdentity(
     .status()
     .conversations.find((candidate) => candidate.id === request.conversationId);
   if (!conversation) return finalText;
-  return `${LABEL}${conversation.title}${ID_SEPARATOR}${shortId(conversation.id)}\n\n${finalText}`;
+  return `${LABEL}${trimConversationTitle(conversation.title)}${ID_SEPARATOR}${shortId(conversation.id)}\n\n${finalText}`;
 }
 
-function shortId(id: string): string {
+export function shortId(id: string): string {
   return id.length > 7 ? `${id.slice(0, 3)}…${id.slice(-3)}` : id;
 }
 

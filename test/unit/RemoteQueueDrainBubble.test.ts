@@ -79,6 +79,13 @@ async function drainWith(
   captureAsk?: (request: { agent: string; message: string; origin?: unknown }) => void,
 ): Promise<DrainRig> {
   const state = await store();
+  await state.setBinding({
+    channel: 'telegram',
+    chatId: 'chat-1',
+    workspaceId: 'ws',
+    conversationId: 'c1',
+    announcedConversationId: 'c1',
+  });
   await state.enqueue(request(sessionTarget ? { sessionTarget } : {}));
 
   const channel = new FakeRemoteChannel('telegram');
@@ -209,6 +216,12 @@ describe('queue drain status bubble', () => {
       relativePath: 'conversation/request/voice.ogg',
       bytes: 20,
     };
+    await state.setBinding({
+      channel: 'telegram',
+      chatId: 'chat-1',
+      workspaceId: 'ws',
+      conversationId: 'c1',
+    });
     await state.enqueue(
       request({
         text: 'Use .forge/remote-inbox/conversation/request/voice.ogg as source_audio_path.',
@@ -468,5 +481,168 @@ describe('queue drain status bubble', () => {
     expect(state.pendingOutbox('telegram')).toEqual([
       expect.objectContaining({ text: expect.stringContaining('Here is the answer.') }),
     ]);
+  });
+
+  it('leaves a queued request queued when its chat is no longer bound to the conversation', async () => {
+    const state = await store();
+    await state.setBinding({
+      channel: 'telegram',
+      chatId: 'chat-1',
+      workspaceId: 'ws',
+      conversationId: 'other',
+    });
+    await state.enqueue(request());
+    const channel = new FakeRemoteChannel('telegram');
+    const send = vi.fn();
+    const signal = new AbortController().signal;
+    const progress = new RemoteAgentProgress({
+      channel,
+      signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 0,
+    });
+    const outbox = new RemoteOutboxDelivery({
+      channel,
+      store: state,
+      maxMessageChars: 3_900,
+      signal,
+    });
+    await drainRemoteQueue('c1', {
+      signal,
+      channel,
+      store: state,
+      auth: { canDeliver: async () => true },
+      host: {
+        send,
+        cancel: async () => undefined,
+        status: () => ({
+          activeConversationId: 'c1',
+          conversations: [{ id: 'c1', title: 'Remote', activeModel: 'local', archived: false }],
+          requestChains: [],
+          streamingConversationIds: [],
+        }),
+      },
+      progress,
+      outbox,
+      activeConversations: new Set<string>(),
+      attachmentStore: () => undefined,
+      isBusy: () => false,
+    } as unknown as RemoteQueueDrainDeps);
+
+    expect(send).not.toHaveBeenCalled();
+    expect(state.getRequest('r1')?.state).toBe('queued');
+    expect(channel.sent).toEqual([]);
+  });
+
+  it('requeues a request if its binding moves during claim and abandons the answer of a running turn', async () => {
+    const state = await store();
+    await state.setBinding({
+      channel: 'telegram',
+      chatId: 'chat-1',
+      workspaceId: 'ws',
+      conversationId: 'c1',
+    });
+    await state.enqueue(request());
+    const channel = new FakeRemoteChannel('telegram');
+    const send = vi.fn();
+    const signal = new AbortController().signal;
+    const origClaim = state.claimNext.bind(state);
+    vi.spyOn(state, 'claimNext').mockImplementationOnce(async (conversationId, ch) => {
+      const claimed = await origClaim(conversationId, ch);
+      await state.setBinding({
+        channel: 'telegram',
+        chatId: 'chat-1',
+        workspaceId: 'ws',
+        conversationId: 'other',
+      });
+      return claimed;
+    });
+    const progress = new RemoteAgentProgress({
+      channel,
+      signal,
+      canDeliver: () => true,
+      maxMessageChars: 3_900,
+      editIntervalMs: 0,
+    });
+    const outbox = new RemoteOutboxDelivery({
+      channel,
+      store: state,
+      maxMessageChars: 3_900,
+      signal,
+    });
+    await drainRemoteQueue('c1', {
+      signal,
+      channel,
+      store: state,
+      auth: { canDeliver: async () => true },
+      host: {
+        send,
+        cancel: async () => undefined,
+        status: () => ({
+          activeConversationId: 'c1',
+          conversations: [{ id: 'c1', title: 'Remote', activeModel: 'local', archived: false }],
+          requestChains: [],
+          streamingConversationIds: [],
+        }),
+      },
+      progress,
+      outbox,
+      activeConversations: new Set<string>(),
+      attachmentStore: () => undefined,
+      isBusy: () => false,
+    } as unknown as RemoteQueueDrainDeps);
+
+    expect(send).not.toHaveBeenCalled();
+    expect(state.getRequest('r1')?.state).toBe('queued');
+
+    // Now test a turn already running when the binding moves: it finishes,
+    // and outbox delivery abandons its answer.
+    await state.setBinding({
+      channel: 'telegram',
+      chatId: 'chat-1',
+      workspaceId: 'ws',
+      conversationId: 'c1',
+    });
+    const hostSend = vi.fn(async () => {
+      await state.setBinding({
+        channel: 'telegram',
+        chatId: 'chat-1',
+        workspaceId: 'ws',
+        conversationId: 'other',
+      });
+      return { kind: 'completed' as const, finalText: 'Late answer.' };
+    });
+    await drainRemoteQueue('c1', {
+      signal,
+      channel,
+      store: state,
+      auth: { canDeliver: async () => true },
+      host: {
+        send: hostSend,
+        cancel: async () => undefined,
+        status: () => ({
+          activeConversationId: 'c1',
+          conversations: [{ id: 'c1', title: 'Remote', activeModel: 'local', archived: false }],
+          requestChains: [],
+          streamingConversationIds: [],
+        }),
+      },
+      progress,
+      outbox,
+      activeConversations: new Set<string>(),
+      attachmentStore: () => undefined,
+      isBusy: () => false,
+    } as unknown as RemoteQueueDrainDeps);
+
+    expect(hostSend).toHaveBeenCalledTimes(1);
+    expect(state.getRequest('r1')?.state).toBe('completed');
+    const outboxItem = state.contactRead((snap) => snap.outbox[0]);
+    expect(outboxItem?.conversationId).toBe('c1');
+    outbox.start();
+    await vi.waitFor(() => expect(state.pendingOutbox('telegram')).toHaveLength(0));
+    await outbox.stop();
+    expect(state.contactRead((snap) => snap.outbox[0]?.state)).toBe('abandoned');
+    expect(channel.sent).toEqual([]);
   });
 });

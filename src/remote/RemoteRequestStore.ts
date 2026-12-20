@@ -168,7 +168,10 @@ export class RemoteRequestStore {
     channel: RemoteOutboxRecord['channel'],
     chatId: string,
     text: string,
-    options?: Pick<RemoteOutboxRecord, 'ephemeral' | 'speedLine' | 'media' | 'telegramReply'>,
+    options?: Pick<
+      RemoteOutboxRecord,
+      'ephemeral' | 'speedLine' | 'media' | 'telegramReply' | 'conversationId'
+    >,
   ): Promise<void> {
     await this.mutate((draft) => appendHostNotification(draft, channel, chatId, text, options));
   }

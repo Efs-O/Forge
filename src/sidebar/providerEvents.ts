@@ -20,5 +20,5 @@ export interface SidebarProviderEvents {
   onTurnFailed?: (conversationId: string | undefined, message: string) => void;
   onBackendReady?: (modelName: string | null) => void;
   onBackendStopped?: (modelName: string | null) => void;
-  onConversationSwitched?: (modelName: string | null) => void;
+  onConversationSwitched?: (modelName: string | null, conversationId?: string) => void;
 }

@@ -102,7 +102,10 @@ export class RemoteAgentProgress {
   private readonly clockIntervalMs: number;
   private readonly contextBudget?: RemoteAgentProgressDeps['contextBudget'];
 
-  constructor(deps: RemoteAgentProgressDeps) {
+  constructor(
+    deps: RemoteAgentProgressDeps,
+    private readonly isBound: (chatId: string, conversationId: string) => boolean = () => true,
+  ) {
     this.channel = deps.channel;
     this.signal = deps.signal;
     this.canDeliver = deps.canDeliver;
@@ -144,7 +147,7 @@ export class RemoteAgentProgress {
         channel: this.channel,
         chatId,
         signal: this.signal,
-        canDeliver: () => this.safeCanDeliver(chatId),
+        canDeliver: () => this.safeCanDeliver(chatId, conversationId),
         maxChars: () => this.maxMessageChars,
         footer: (maximum) => {
           const context = this.contextBudget?.(conversationId);
@@ -319,7 +322,7 @@ export class RemoteAgentProgress {
       .then(async () => {
         if (state.closed || this.signal.aborted) return;
         if (this.active.get(conversationId) !== state) return;
-        if (!(await this.safeCanDeliver(state.chatId))) return;
+        if (!(await this.safeCanDeliver(state.chatId, conversationId))) return;
         await state.bubble?.flushNow();
         await sendPhoto(state.chatId, filePath, caption, this.signal);
         state.bubble?.strand();
@@ -458,6 +461,7 @@ export class RemoteAgentProgress {
       .then(async () => {
         if ((state.closed && !options?.prompt) || this.signal.aborted) return;
         if (this.active.get(conversationId) !== state) return;
+        if (!this.isBound(state.chatId, conversationId)) return;
         if (!(await this.safeCanDeliver(state.chatId))) {
           await options?.enqueueIfLocked?.(state.chatId, text);
           return;
@@ -475,7 +479,7 @@ export class RemoteAgentProgress {
       })
       .catch(async (err) => {
         this.report(err);
-        if (!options?.prompt) return;
+        if (!options?.prompt || !this.isBound(state.chatId, conversationId)) return;
         try {
           await options.enqueueIfLocked?.(state.chatId, text);
         } catch (fallbackError) {
@@ -505,7 +509,8 @@ export class RemoteAgentProgress {
     );
   }
 
-  private async safeCanDeliver(chatId: string): Promise<boolean> {
+  private async safeCanDeliver(chatId: string, conversationId?: string): Promise<boolean> {
+    if (conversationId !== undefined && !this.isBound(chatId, conversationId)) return false;
     try {
       return await this.canDeliver(chatId);
     } catch (err) {

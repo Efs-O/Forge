@@ -24,6 +24,7 @@ import { RemoteQuestionBridge } from './RemoteQuestionBridge';
 import type { RemoteBridgeDeps } from './remoteBridgeDeps';
 import { CommandCleanupScheduler } from './CommandCleanupScheduler';
 import { RemoteAgentProgress, CLOCK_INTERVAL_MS } from './RemoteAgentProgress';
+import { RemoteBindingFollower } from './RemoteBindingFollower';
 import { HostProgressOpener } from './remoteHostProgress';
 import { RemoteNotificationFanout } from './RemoteNotificationFanout';
 import type { RemotePromptAdmissionDeps } from './RemotePromptAdmission';
@@ -53,6 +54,7 @@ export class RemoteController {
   private readonly approvals: RemoteApprovalBridge;
   private readonly questions: RemoteQuestionBridge;
   private readonly progress: RemoteAgentProgress;
+  private readonly bindingFollower: RemoteBindingFollower;
   /** Live draft previews shared by progress and Stop. */
   private readonly hostProgress: HostProgressOpener;
   private readonly pending = new RemotePendingPrompt();
@@ -127,17 +129,32 @@ export class RemoteController {
     };
     this.approvals = new RemoteApprovalBridge(bridgeDeps);
     this.questions = new RemoteQuestionBridge(bridgeDeps);
-    this.progress = new RemoteAgentProgress({
-      channel,
+    this.progress = new RemoteAgentProgress(
+      {
+        channel,
+        signal: this.abort.signal,
+        canDeliver: (chatId) => this.auth.canDeliver(this.channel.name, chatId),
+        maxMessageChars: Math.min(options.maxMessageChars, 3_900),
+        editIntervalMs: 1_000,
+        onError: options.onError,
+        armAfter: (chatId, messageIds, delaySeconds) =>
+          this.commandCleanup.armAfter(chatId, messageIds, delaySeconds),
+        clockIntervalMs: CLOCK_INTERVAL_MS,
+        contextBudget: (id) => this.host.contextBudget(id),
+      },
+      (chatId, conversationId) =>
+        this.store.binding(this.channel.name, chatId)?.conversationId === conversationId,
+    );
+    this.bindingFollower = new RemoteBindingFollower({
+      store,
+      channelName: channel.name,
+      workspaceId: options.workspaceId,
+      conversationTitle: (conversationId) =>
+        this.host.status().conversations.find((candidate) => candidate.id === conversationId)
+          ?.title,
+      kick: () => this.outbox.kick(),
       signal: this.abort.signal,
-      canDeliver: (chatId) => this.auth.canDeliver(this.channel.name, chatId),
-      maxMessageChars: Math.min(options.maxMessageChars, 3_900),
-      editIntervalMs: 1_000,
       onError: options.onError,
-      armAfter: (chatId, messageIds, delaySeconds) =>
-        this.commandCleanup.armAfter(chatId, messageIds, delaySeconds),
-      clockIntervalMs: CLOCK_INTERVAL_MS,
-      contextBudget: (id) => this.host.contextBudget(id),
     });
     this.fanout = new RemoteNotificationFanout({
       store,
@@ -154,7 +171,8 @@ export class RemoteController {
       progress: this.progress,
       target: (conversationId) => this.fanout.mirrorTarget(conversationId),
       canDeliver: (chatId) => this.auth.canDeliver(this.channel.name, chatId),
-      enqueuePrompt: (chatId, text) => this.enqueuePromptOutbox(chatId, text),
+      enqueuePrompt: (chatId, text, conversationId) =>
+        this.enqueuePromptOutbox(chatId, text, conversationId),
       ...(options.onError ? { onError: options.onError } : {}),
     });
   }
@@ -196,6 +214,7 @@ export class RemoteController {
   }
   async stop(reason = 'transport shutdown'): Promise<void> {
     this.accepting = false;
+    this.bindingFollower.dispose();
     this.commandCleanup.dispose();
     this.abort.abort();
     this.agentAsk.dispose();
@@ -229,13 +248,16 @@ export class RemoteController {
   async broadcastHostNotification(text: string, ephemeral?: boolean): Promise<number> {
     return this.fanout.toWorkspace(text, ephemeral);
   }
+  followActiveConversation(conversationId: string): Promise<void> {
+    return this.bindingFollower.follow(conversationId);
+  }
   mirrorTurn: RemoteNotificationFanout['mirrorTurn'] = (...args) => this.fanout.mirrorTurn(...args);
   mirrorPrompt(conversationId: string, text: string): Promise<number> {
     const chatId = this.fanout.mirrorTarget(conversationId);
     if (!chatId) return Promise.resolve(0);
     if (
       !this.progress.mirrorPrompt(conversationId, text, (target, prompt) =>
-        this.enqueuePromptOutbox(target, prompt),
+        this.enqueuePromptOutbox(target, prompt, conversationId),
       )
     ) {
       this.hostProgress.stashPrompt(conversationId, chatId, text);
@@ -357,8 +379,17 @@ export class RemoteController {
       },
     );
   }
-  private async enqueuePromptOutbox(chatId: string, text: string): Promise<void> {
-    await this.store.notifyOutbox(this.channel.name, chatId, text);
+  private async enqueuePromptOutbox(
+    chatId: string,
+    text: string,
+    conversationId?: string,
+  ): Promise<void> {
+    await this.store.notifyOutbox(
+      this.channel.name,
+      chatId,
+      text,
+      conversationId !== undefined ? { conversationId } : undefined,
+    );
     this.outbox.kick();
   }
   private isBusy(conversationId: string): boolean {

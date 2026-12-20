@@ -40,6 +40,7 @@ export function finishRequestInDraft(
     requestId: request.id,
     channel: request.channel,
     chatId: request.chatId,
+    conversationId: request.conversationId,
     text: payload.notification,
     state: 'pending',
     attempts: 0,

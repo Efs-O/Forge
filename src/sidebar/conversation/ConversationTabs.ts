@@ -93,11 +93,36 @@ export interface ConversationTabsDeps {
   liveMemoryKeys?: () => readonly string[];
 }
 
+type ActiveConversationListener = (conversationId: string) => void;
+
+/** Lightweight subscriber relay for active-conversation changes; avoids adding to any `*Deps` bag. */
+export class ConversationSwitchRelay {
+  private readonly listeners = new Set<ActiveConversationListener>();
+
+  subscribe(listener: ActiveConversationListener): { dispose(): void } {
+    this.listeners.add(listener);
+    return {
+      dispose: () => {
+        this.listeners.delete(listener);
+      },
+    };
+  }
+
+  emit(conversationId: string): void {
+    for (const listener of this.listeners) listener(conversationId);
+  }
+}
+
 export class ConversationTabs {
   private readonly release: TabModelRelease;
+  private readonly switchRelay = new ConversationSwitchRelay();
 
   constructor(private readonly deps: ConversationTabsDeps) {
     this.release = new TabModelRelease(deps);
+  }
+
+  onActiveConversationChanged(listener: ActiveConversationListener): { dispose(): void } {
+    return this.switchRelay.subscribe(listener);
   }
 
   /** The active conversation, healing the session if the id went stale. */
@@ -154,6 +179,7 @@ export class ConversationTabs {
     } else {
       this.deps.failureTracker.reset(result.newId);
       this.deps.refreshUi();
+      if (result.newId !== leavingId) this.emitConversationSwitched(result.sidebar);
     }
     log.debug('[ConversationTabs] new conversation tab');
     return created;
@@ -223,7 +249,9 @@ export class ConversationTabs {
     const active = sidebar.conversations.find((c) => c.id === sidebar.activeConversationId);
     this.deps.events.onConversationSwitched?.(
       conversationModelName(this.deps.getConfig(), active) ?? null,
+      sidebar.activeConversationId,
     );
+    if (sidebar.activeConversationId) this.switchRelay.emit(sidebar.activeConversationId);
   }
 
   async close(id: string): Promise<void> {

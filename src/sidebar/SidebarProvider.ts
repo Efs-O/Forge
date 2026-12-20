@@ -330,6 +330,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
    *  model from here, so the palette and `/logs` answer about the same chat. */
   activeConversation = (): ConversationRuntime => this.tabs.active();
 
+  onActiveConversationChanged(listener: (conversationId: string) => void): { dispose(): void } {
+    return this.tabs.onActiveConversationChanged(listener);
+  }
+
   readonly persistBridgeConversation = bridgeConversationWriter(
     (id) => this.persistSession(id),
     () => this.postSessionSync(),

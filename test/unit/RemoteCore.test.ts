@@ -155,6 +155,12 @@ describe('RemoteRequestStore', () => {
 
   it('delivers a steer-priority record already queued before the removal', async () => {
     const state = await store();
+    await state.setBinding({
+      channel: 'fake',
+      chatId: 'chat',
+      workspaceId: 'workspace',
+      conversationId: 'c1',
+    });
     // A record saved before Phase 4 still carries priority: 'steer'. It is
     // admitted AFTER the normal one, so running first proves the priority.
     await state.enqueue(

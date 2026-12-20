@@ -55,7 +55,7 @@ export class RemoteNotificationFanout {
     media?: RemoteMediaOutboxPayload,
   ): Promise<number> {
     if (media) return this.toConversationMedia(conversationId, text, media);
-    return this.send(this.chatsOn(conversationId), text);
+    return this.send(this.chatsOn(conversationId), text, { conversationId });
   }
 
   /** Durable file delivery; the same outbox owns its ordering, retries and acknowledgement. */
@@ -68,7 +68,10 @@ export class RemoteNotificationFanout {
     const chats = this.chatsOn(conversationId);
     if (chats.length === 0) return 0;
     for (const chatId of chats) {
-      await this.deps.store.notifyOutbox(this.deps.channelName, chatId, text, { media });
+      await this.deps.store.notifyOutbox(this.deps.channelName, chatId, text, {
+        media,
+        conversationId,
+      });
     }
     this.deps.kick();
     return chats.length;
@@ -125,16 +128,26 @@ export class RemoteNotificationFanout {
           ? outbox.prepareTelegramReply(text, speedLine, await live.targets)
           : undefined;
       if (!telegramReply || chatId === undefined) {
-        const count = await this.send(chatIds, text, speedLine ? { speedLine } : undefined);
+        const count = await this.send(chatIds, text, {
+          ...(speedLine ? { speedLine } : {}),
+          conversationId,
+        });
         if (live && chatId !== undefined) await outbox?.flush(chatId);
         return count;
       }
       await this.deps.store.notifyOutbox(this.deps.channelName, chatId, text, {
         speedLine,
         telegramReply,
+        conversationId,
       });
       ids = new Set(telegramReply.flatMap((part) => part.messageId ?? []));
-      return 1 + (await this.send(chatIds.slice(1), text, speedLine ? { speedLine } : undefined));
+      return (
+        1 +
+        (await this.send(chatIds.slice(1), text, {
+          ...(speedLine ? { speedLine } : {}),
+          conversationId,
+        }))
+      );
     } finally {
       if (live) await live.finish(ids);
       if (ids) this.deps.kick();
@@ -144,7 +157,7 @@ export class RemoteNotificationFanout {
   /** Notify bound chats of failures when no live progress channel already reports them. */
   async failureNotice(conversationId: string, text: string): Promise<number> {
     if (this.deps.ownsProgress(conversationId)) return 0;
-    return this.send(this.chatsOn(conversationId), text);
+    return this.send(this.chatsOn(conversationId), text, { conversationId });
   }
 
   /** Select one chat for progress mirroring using the same mute rule as final answers. */
@@ -173,7 +186,7 @@ export class RemoteNotificationFanout {
   private async send(
     chatIds: string[],
     text: string,
-    options?: { ephemeral?: boolean; speedLine?: string },
+    options?: { ephemeral?: boolean; speedLine?: string; conversationId?: string },
   ): Promise<number> {
     if (chatIds.length === 0) return 0;
     for (const chatId of chatIds) {

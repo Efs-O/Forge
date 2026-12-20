@@ -688,6 +688,12 @@ describe('remote durable boundaries', () => {
       state: 'queued',
       updatedAt: Date.now(),
     });
+    await store.setBinding({
+      channel: 'fake',
+      chatId: 'chat',
+      workspaceId: 'ws',
+      conversationId: 'c1',
+    });
     await store.finish('request', 'completed', { notification: 'answer' });
     const channel = new FakeRemoteChannel();
     vi.spyOn(channel, 'send').mockRejectedValue(new Error('offline'));
@@ -721,6 +727,12 @@ describe('remote durable boundaries', () => {
       receivedAt: 1,
       state: 'queued',
       updatedAt: 1,
+    });
+    await store.setBinding({
+      channel: 'fake',
+      chatId: 'chat',
+      workspaceId: 'ws',
+      conversationId: 'c1',
     });
     await store.finish('locked-request', 'completed', { notification: 'answer' });
     const channel = new FakeRemoteChannel();

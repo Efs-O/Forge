@@ -29,7 +29,7 @@ export interface HostProgressOpenerDeps {
    */
   target: (conversationId: string) => string | undefined;
   canDeliver: (chatId: string) => Promise<boolean>;
-  enqueuePrompt?: (chatId: string, text: string) => Promise<void>;
+  enqueuePrompt?: (chatId: string, text: string, conversationId?: string) => Promise<void>;
   onError?: (message: string) => void;
 }
 
@@ -193,7 +193,7 @@ export class HostProgressOpener {
     for (let index = 0; index < pending.length; index += 1) {
       const prompt = pending[index];
       try {
-        await this.deps.enqueuePrompt?.(prompt.chatId, prompt.text);
+        await this.deps.enqueuePrompt?.(prompt.chatId, prompt.text, conversationId);
       } catch (err) {
         this.prompts.set(conversationId, pending.slice(index));
         this.deps.onError?.(
@@ -221,7 +221,8 @@ export class HostProgressOpener {
         !this.deps.progress.mirrorPrompt(
           conversationId,
           prompt.text,
-          (chatId, text) => this.deps.enqueuePrompt?.(chatId, text) ?? Promise.resolve(),
+          (chatId, text) =>
+            this.deps.enqueuePrompt?.(chatId, text, conversationId) ?? Promise.resolve(),
         )
       ) {
         unsent.push(prompt);

@@ -57,6 +57,7 @@ export async function drainRemoteQueue(
     const first = deps.store.queued(conversationId, deps.channel.name)[0];
     if (!first) return;
     if (!(await deps.auth.canDeliver(first.channel, first.chatId))) return;
+    if (!isRequestBound(deps.store, first)) return;
     const next = await deps.store.claimNext(conversationId, deps.channel.name);
     if (!next) {
       if (deps.store.queued(conversationId, deps.channel.name).length === 0) return;
@@ -64,7 +65,11 @@ export async function drainRemoteQueue(
       continue;
     }
     await deps.channel.retireQueuedReceipt?.(next.id);
-    if (deps.signal.aborted || !(await deps.auth.canDeliver(next.channel, next.chatId))) {
+    if (
+      deps.signal.aborted ||
+      !(await deps.auth.canDeliver(next.channel, next.chatId)) ||
+      !isRequestBound(deps.store, next)
+    ) {
       await persistResult(() => deps.store.requeue(next.id));
       return;
     }
@@ -117,6 +122,7 @@ async function runLinkedAgentRequest(
         });
       },
       () => {
+        if (!isRequestBound(deps.store, next)) return;
         acceptanceNotice = deps.channel
           .send(next.chatId, `✓ ${name} received it`, { signal: deps.signal })
           .catch((error: unknown) => {
@@ -133,7 +139,7 @@ async function runLinkedAgentRequest(
     await linkedSessionWrite;
     await acceptanceNotice;
     const answerText = result.status === 'completed' ? result.finalText.trim() : '';
-    if (!answerText) {
+    if (!answerText && isRequestBound(deps.store, next)) {
       await deps.channel.send(
         next.chatId,
         `✗ ${result.error ?? 'The linked session returned no answer.'}`.slice(0, 3_500),
@@ -153,7 +159,9 @@ async function runLinkedAgentRequest(
   } catch (err) {
     if (deps.signal.aborted) return 'stop';
     const error = err instanceof Error ? err.message : String(err);
-    await deps.channel.send(next.chatId, `✗ ${error.slice(0, 3_500)}`, { signal: deps.signal });
+    if (isRequestBound(deps.store, next)) {
+      await deps.channel.send(next.chatId, `✗ ${error.slice(0, 3_500)}`, { signal: deps.signal });
+    }
     const persisted = await persistResult(() =>
       deps.store.finish(next.id, 'failed', {
         error,
@@ -358,4 +366,11 @@ function progressTerminalText(outcome: ProgressOutcome, delivered: boolean): str
 
 function formatBudget(budget: { used: number; max: number } | undefined): string {
   return budget && budget.max > 0 ? `${budget.used}/${budget.max}` : 'unavailable';
+}
+
+function isRequestBound(
+  store: RemoteRequestStore,
+  request: { channel: string; chatId: string; conversationId: string },
+): boolean {
+  return store.binding(request.channel, request.chatId)?.conversationId === request.conversationId;
 }

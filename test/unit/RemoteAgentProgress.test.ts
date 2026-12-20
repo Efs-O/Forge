@@ -516,4 +516,41 @@ describe('RemoteAgentProgress', () => {
     expect(vi.getTimerCount()).toBe(0);
     await noEditProgress.dispose();
   });
+
+  it('suppresses edits, sends, and enqueueIfLocked once the chat is no longer bound to the conversation', async () => {
+    const channel = new FakeRemoteChannel('telegram');
+    let bound = true;
+    let locked = false;
+    const enqueueIfLocked = vi.fn(async () => undefined);
+    const progress = new RemoteAgentProgress(
+      {
+        channel,
+        signal: new AbortController().signal,
+        canDeliver: () => !locked,
+        maxMessageChars: 3_900,
+        editIntervalMs: 0,
+        clockIntervalMs: CLOCK_INTERVAL_MS,
+      },
+      (chatId, conversationId) => bound && chatId === 'chat-a' && conversationId === 'c1',
+    );
+    progress.begin('c1', 'chat-a', 'm1', 'host');
+
+    // Bound and locked: enqueueIfLocked fallback still runs.
+    locked = true;
+    expect(progress.mirrorPrompt('c1', 'locked prompt', enqueueIfLocked)).toBe(true);
+    await vi.waitFor(() => expect(enqueueIfLocked).toHaveBeenCalledTimes(1));
+    expect(enqueueIfLocked).toHaveBeenCalledWith('chat-a', 'locked prompt');
+
+    // Rebound away from c1 (even while unlocked): no edit, no send, no enqueueIfLocked.
+    bound = false;
+    locked = false;
+    progress.handle({ conversationId: 'c1', kind: 'status', text: 'stale step' });
+    progress.handle({ conversationId: 'c1', kind: 'notice', severity: 'warning', text: 'stale!' });
+    expect(progress.mirrorPrompt('c1', 'stale prompt', enqueueIfLocked)).toBe(true);
+    await vi.waitFor(() => expect(channel.edits).toHaveLength(0));
+    await progress.dispose();
+
+    expect(channel.sent).toEqual([]);
+    expect(enqueueIfLocked).toHaveBeenCalledTimes(1);
+  });
 });

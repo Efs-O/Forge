@@ -61,6 +61,8 @@ export const OutboxSchema = z.object({
   requestId: z.string(),
   channel: ChannelSchema,
   chatId: z.string(),
+  /** Optional: legacy and unscoped workspace notices omit this field. */
+  conversationId: z.string().optional(),
   text: z.string(),
   state: OutboxStateSchema,
   attempts: z.number().int().nonnegative(),
