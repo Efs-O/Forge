@@ -72,9 +72,12 @@ describe('RemoteBindingFollower', () => {
     expect(store.pendingOutbox('telegram')).toHaveLength(0);
 
     await vi.advanceTimersByTimeAsync(FOLLOW_NOTICE_DEBOUNCE_MS);
-    await vi.waitFor(() => expect(store.pendingOutbox('telegram')).toHaveLength(2));
+    // kick() runs only after every notifyOutbox write has resolved, so waiting on it
+    // waits for the whole flush (the outbox can show both items a few ticks earlier).
+    await vi.waitFor(() => expect(kick).toHaveBeenCalledTimes(1), { timeout: 10_000 });
 
     const outbox = store.pendingOutbox('telegram');
+    expect(outbox).toHaveLength(2);
     expect(outbox.map((item) => item.chatId).sort()).toEqual(['chat-1', 'chat-2']);
     for (const item of outbox) {
       expect(item.conversationId).toBe('conv-target-999');
@@ -169,9 +172,11 @@ describe('RemoteBindingFollower', () => {
     expect(store.pendingOutbox('telegram')).toHaveLength(0);
 
     await vi.advanceTimersByTimeAsync(1);
-    await vi.waitFor(() => expect(store.pendingOutbox('telegram')).toHaveLength(1));
+    await vi.waitFor(() => expect(kick).toHaveBeenCalledTimes(1), { timeout: 10_000 });
 
-    const [notice] = store.pendingOutbox('telegram');
+    const outbox = store.pendingOutbox('telegram');
+    expect(outbox).toHaveLength(1);
+    const [notice] = outbox;
     expect(notice?.conversationId).toBe('conv-end');
     expect(notice?.text).toBe('Forge: switched to Final Chat (con…end).');
     expect(kick).toHaveBeenCalledTimes(1);
