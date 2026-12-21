@@ -128,9 +128,15 @@ body {
 .messages-pane {
   flex: 1;
   overflow-y: auto;
+  /* Bottom room of 1.5 message lines (1.55 = `.msg` line-height). The follow
+     glide (followGlide.ts) trails the newest line by up to about one line while
+     streaming, so this keeps that line above the status row instead of half cut
+     off. Padding on the flex scroll container counts in scrollHeight, so the
+     glide's target includes it. */
+  --stream-tail-space: calc(1.5 * 1.55em);
   /* Keep transcript content close to the panel edge without making wide panes
      feel crowded. clamp() preserves a useful gutter at sidebar widths. */
-  padding: 10px clamp(12px, 2vw, 28px) 12px;
+  padding: 10px clamp(12px, 2vw, 28px) var(--stream-tail-space);
   display: flex;
   flex-direction: column;
   align-items: stretch;
