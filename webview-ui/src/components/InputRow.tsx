@@ -5,6 +5,7 @@ import type { VoiceConversationState } from '../appState';
 import { vscode } from '../vscode';
 import { webviewDiagnostics } from '../WebviewDiagnostics';
 import { type VoiceGestureMode } from './MicButton';
+import type { TokenBudgetProps } from './TokenBudget';
 import { useAttachments } from './useAttachments';
 import { useConversationDrafts } from './useConversationDrafts';
 import { handleSlashMenuKey } from './slashMenuKeys';
@@ -40,6 +41,8 @@ interface Props {
   voiceMode?: VoiceGestureMode;
   /** This conversation's dictation state, from `voiceState` messages. */
   voiceState?: VoiceConversationState | undefined;
+  /** The context budget for the lane; undefined renders no bar. */
+  budget?: TokenBudgetProps | undefined;
 }
 
 /** A drag of selected text or a VS Code editor tab must not arm the drop target. */
@@ -468,6 +471,7 @@ export function InputRow(props: Props): React.ReactElement {
       voiceEnabled={props.voiceEnabled ?? false}
       voiceMode={props.voiceMode ?? 'hold'}
       voiceState={props.voiceState}
+      budget={props.budget}
       onStartVoice={startVoice}
       onStopVoice={stopVoice}
       fileInputRef={fileInputRef}

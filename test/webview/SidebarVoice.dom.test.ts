@@ -98,6 +98,7 @@ function VoiceHarness(props: HarnessProps): React.ReactElement {
     voiceEnabled: state.voiceEnabled,
     voiceMode: state.voiceMode,
     voiceState: state.voiceStateById.get(props.activeConversationId),
+    budget: { tokenUsed: 129_000, tokenMax: 262_144 },
   });
 }
 
@@ -182,6 +183,18 @@ describe('mic button visibility (AC7)', () => {
         .querySelector('.voice-cluster')!
         .compareDocumentPosition(laneEnd.querySelector('#btn-send')!),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('sits the context budget in the lane before the mic cluster when tokenMax > 0', () => {
+    renderHarness();
+    enableVoice('hold');
+    const laneEnd = container.querySelector('.lane-end')!;
+    const budget = laneEnd.querySelector<HTMLElement>('#token-budget');
+    expect(budget).not.toBeNull();
+    expect(laneEnd.firstElementChild).toBe(budget);
+    expect(budget!.compareDocumentPosition(laneEnd.querySelector('.voice-cluster')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 });
 

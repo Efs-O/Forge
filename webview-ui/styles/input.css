@@ -113,6 +113,32 @@
 }
 .lane-end {
   justify-content: flex-end;
+  /* The lane's width comes from the grid track, not its content, so it can be
+     a size container: the budget bar gives up its label, then itself, on a
+     narrow lane (rules below). The mic and send keep their size; the budget
+     is the first thing to go. */
+  container-type: inline-size;
+}
+
+/* ── Context budget in the lane (TokenBudget.tsx) ───────────────────────── */
+
+/*
+ * First child of .lane-end, between the model name and the mic. The track is
+ * shorter here than the top bar's old 80px so a long model name still fits.
+ */
+#prompt-lane #token-budget-bar-track {
+  width: 56px;
+}
+
+@container (max-width: 190px) {
+  #prompt-lane #token-budget-label {
+    display: none;
+  }
+}
+@container (max-width: 130px) {
+  #prompt-lane #token-budget {
+    display: none;
+  }
 }
 
 /* Inside the box the model is a quiet label until hovered: a bordered dropdown

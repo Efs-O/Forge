@@ -1,37 +1,69 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { AgentLinks } from '../../src/agentMesh/links/chatAgentLinks';
-import type { SessionHistoryMeta, SessionTabMeta } from '../../src/sidebar/messageBridge';
+import type { AgentKind, AgentLink, AgentLinks } from '../../src/agentMesh/links/chatAgentLinks';
+import type {
+  ModelEntry,
+  SessionHistoryMeta,
+  SessionTabMeta,
+} from '../../src/sidebar/messageBridge';
 import { Header } from '../../webview-ui/src/components/Header';
-import { ChatHeader } from '../../webview-ui/src/components/ChatHeader';
+import { ChatHeader, ChatHeaderControls } from '../../webview-ui/src/components/ChatHeader';
 import { HistoryList } from '../../webview-ui/src/components/HistoryList';
+import { InputRow } from '../../webview-ui/src/components/InputRow';
+
+type LinkCase = 'default' | 'many' | 'one';
 
 declare global {
   interface Window {
     setSessionLayoutTheme(theme: 'dark' | 'light'): void;
+    /** Swaps the top bar's link set for the wrap tests: the pair, many, or one chip. */
+    setSessionLayoutLinks(value: LinkCase): void;
     sessionLayoutActions: string[];
   }
 }
 
-const links: AgentLinks = {
-  codex: {
-    kind: 'codex',
-    sessionId: '22222222-2222-4222-8222-222222222222',
+function agentLink(kind: AgentKind, sessionId: string, title: string): AgentLink {
+  return {
+    kind,
+    sessionId,
     cwd: 'C:/repo',
-    title: 'Codex layout review',
+    title,
     linkedAt: 1,
     lastUsedAt: 1,
     origin: 'forge-created',
-  },
-  claude: {
-    kind: 'claude',
-    sessionId: '11111111-1111-4111-8111-111111111111',
-    cwd: 'C:/repo',
-    title: 'Claude layout review',
-    linkedAt: 1,
-    lastUsedAt: 1,
-    origin: 'forge-created',
-  },
+  };
+}
+
+const defaultLinks: AgentLinks = {
+  codex: agentLink('codex', '22222222-2222-4222-8222-222222222222', 'Codex layout review'),
+  claude: agentLink('claude', '11111111-1111-4111-8111-111111111111', 'Claude layout review'),
+};
+
+// The many-links case: four agent links plus seven Forge chats (six chips and
+// the +1 overflow), enough to force the strip onto a wrapped second row.
+const manyLinks: AgentLinks = {
+  ...defaultLinks,
+  copilot: agentLink('copilot', '33333333-3333-4333-8333-333333333333', 'Copilot layout review'),
+  antigravity: agentLink(
+    'antigravity',
+    '44444444-4444-4444-8444-444444444444',
+    'Antigravity layout review',
+  ),
+};
+
+// One chip stays on row 1 above 360px; at 360px and below the strip still
+// takes the full-width second row. Codex only, so the later Unlink click finds it.
+const oneLinks: AgentLinks = { codex: defaultLinks.codex };
+
+const manyChats: { id: string; title: string }[] = Array.from({ length: 7 }, (_unused, index) => ({
+  id: `chat-${index}`,
+  title: `Chat number ${index + 1}`,
+}));
+
+// A model name long enough to squeeze the lane's side columns at narrow widths.
+const LONG_MODEL: ModelEntry = {
+  name: 'strata-qwen4-ista-iq3xxs-multi-longest-name',
+  provider: 'local',
 };
 
 const openItems: SessionTabMeta[] = [
@@ -64,10 +96,15 @@ const archived: SessionHistoryMeta[] = openItems.map((item) => ({
   origin_agent: item.origin_agent,
 }));
 
+const noop = (): void => {
+  // InputRow's fire-and-forget callbacks: the layout tests never invoke them.
+};
+
 function Fixture(): React.ReactElement {
   const [expanded, setExpanded] = useState(true);
   const [title, setTitle] = useState('A long active session title for responsive layout');
   const [open, setOpen] = useState(openItems);
+  const [linkCase, setLinkCase] = useState<LinkCase>('default');
   window.sessionLayoutActions ??= [];
   const record = (action: string): void => {
     window.sessionLayoutActions.push(action);
@@ -75,11 +112,11 @@ function Fixture(): React.ReactElement {
   window.setSessionLayoutTheme = (theme) => {
     document.body.className = theme === 'light' ? 'vscode-light' : 'vscode-dark';
   };
+  window.setSessionLayoutLinks = (value) => setLinkCase(value);
+  const links = linkCase === 'many' ? manyLinks : linkCase === 'one' ? oneLinks : defaultLinks;
   return (
     <div id="forge-root">
       <Header
-        tokenUsed={100}
-        tokenMax={32_000}
         workspace={{
           name: 'Forge',
           path: 'C:/repo',
@@ -101,20 +138,22 @@ function Fixture(): React.ReactElement {
                 '</svg>',
             ),
         }}
+        controls={
+          <ChatHeaderControls
+            historyExpanded={expanded}
+            agentLinks={links}
+            messagedChats={linkCase === 'many' ? manyChats : []}
+            onUnlinkAgent={(kind) => record(`unlink:${kind}`)}
+            onNew={() => {
+              record('new');
+              setTitle('Untitled chat');
+            }}
+            onToggleHistory={() => setExpanded((value) => !value)}
+          />
+        }
       />
       <aside id="chats-panel" aria-label="Forge sessions">
-        <ChatHeader
-          title={title}
-          historyExpanded={expanded}
-          agentLinks={links}
-          onUnlinkAgent={(kind) => record(`unlink:${kind}`)}
-          onRename={setTitle}
-          onNew={() => {
-            record('new');
-            setTitle('Untitled chat');
-          }}
-          onToggleHistory={() => setExpanded((value) => !value)}
-        />
+        <ChatHeader title={title} onRename={setTitle} />
         <HistoryList
           items={[]}
           archived={archived}
@@ -154,6 +193,29 @@ function Fixture(): React.ReactElement {
         />
       </aside>
       <div id="transcript-slot" />
+      <InputRow
+        onSend={() => record('send')}
+        onCancel={noop}
+        streaming={false}
+        backendReady
+        prefillText={null}
+        onPrefillConsumed={noop}
+        clankerMode={false}
+        onRunSlashCommand={noop}
+        slashCommands={[]}
+        models={[LONG_MODEL]}
+        activeModel={LONG_MODEL.name}
+        onModelChange={noop}
+        modelPickerDisabled={false}
+        remote={{ transports: [], paired: false }}
+        activeConversationId="open-codex"
+        retentionReady
+        openConversationIds={new Set(['open-codex'])}
+        onDraftBearingConversationIds={noop}
+        nextSuggestion={undefined}
+        onNextSuggestionCleared={noop}
+        budget={{ tokenUsed: 129_000, tokenMax: 262_144 }}
+      />
     </div>
   );
 }

@@ -179,7 +179,6 @@
   "webview-ui/src/WebviewDiagnostics.ts",
   "webview-ui/src/WebviewErrorBoundary.tsx",
   "webview-ui/src/components/CheckpointBar.tsx",
-  "webview-ui/src/components/Header.tsx",
   "webview-ui/src/components/HistoryJobRow.tsx",
   "webview-ui/src/components/ImageLightbox.tsx",
   "webview-ui/src/components/Message.tsx",

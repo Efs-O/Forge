@@ -1,5 +1,4 @@
 import React from 'react';
-import { formatTokens } from '../../../src/util/formatTokens';
 
 export interface WorkspaceInfo {
   name: string;
@@ -11,27 +10,9 @@ export interface WorkspaceInfo {
 }
 
 interface Props {
-  tokenUsed: number;
-  tokenMax: number;
-  compactAt?: number | undefined;
   workspace?: WorkspaceInfo | undefined;
-}
-
-function budgetColor(used: number, max: number): string {
-  if (max === 0) return 'var(--forge-green)';
-  const pct = used / max;
-  if (pct >= 0.9) return 'var(--vscode-errorForeground, #f48771)';
-  if (pct >= 0.7) return 'var(--vscode-editorWarning-foreground, #cca700)';
-  return 'var(--forge-green)';
-}
-
-function budgetTitle(tokenUsed: number, tokenMax: number, compactAt: number | undefined): string {
-  return compactAt === undefined
-    ? `${tokenUsed.toLocaleString()} / ${tokenMax.toLocaleString()} tokens used`
-    : `${tokenUsed.toLocaleString()} / ${tokenMax.toLocaleString()} tokens in the last request. ` +
-        `Auto-compact runs when the next request is forecast at ≥ ${Math.round(compactAt * tokenMax).toLocaleString()} ` +
-        `(${Math.round(compactAt * 100)}%) — that forecast includes the newest reply and tool results, ` +
-        'so it can fire while this bar reads lower.';
+  /** The chat controls (links strip, history, new chat), rendered last in the bar. */
+  controls?: React.ReactNode;
 }
 
 function WorkspaceRoot({
@@ -70,51 +51,16 @@ function WorkspaceRoot({
   );
 }
 
-function TokenBudget({
-  tokenUsed,
-  tokenMax,
-  compactAt,
-}: {
-  tokenUsed: number;
-  tokenMax: number;
-  compactAt: number | undefined;
-}): React.ReactElement {
-  const fillPct = Math.min(100, (tokenUsed / tokenMax) * 100);
-  return (
-    <div id="token-budget" title={budgetTitle(tokenUsed, tokenMax, compactAt)}>
-      <div id="token-budget-bar-track">
-        <div
-          id="token-budget-bar-fill"
-          style={{ width: `${fillPct}%`, background: budgetColor(tokenUsed, tokenMax) }}
-        />
-        {compactAt !== undefined && (
-          <div id="token-budget-compact-at" style={{ left: `${compactAt * 100}%` }} />
-        )}
-      </div>
-      <span id="token-budget-label">
-        {formatTokens(tokenUsed)} / {formatTokens(tokenMax)}
-      </span>
-    </div>
-  );
-}
-
 /**
- * Ambient conversation status: where you are, and how full the context is.
+ * Top bar: the Forge brand, the workspace root, and the slot where the chat
+ * controls land (ChatHeaderControls: links strip, history, new chat).
  *
- * One row, not two. The workspace root and the budget were stacked, and the
- * budget's track spanned the panel to represent a number that is 0 for the first
- * minutes of a session - at rest it read as a stalled progress bar. Side by side
- * with a fixed-width track, the number is the element and the bar is the
- * qualifier, which is the right way round.
- *
- * The model selector lives in the composer, where the choice is made, and the
- * typing dots on the streaming line above the prompt - two indicators firing off
- * one `streaming` flag was redundant, and this row collapsing and re-expanding
- * around them shifted the transcript on every turn.
+ * The context budget used to sit here beside the root; it moved to the
+ * composer's lane (TokenBudget.tsx), next to the model it qualifies. The bar
+ * wraps: two or more chips take a full-width second row so the history and
+ * new buttons never move (chat-header.css).
  */
-export function Header({ tokenUsed, tokenMax, compactAt, workspace }: Props): React.ReactElement {
-  const showBudget = tokenMax > 0;
-
+export function Header({ workspace, controls }: Props): React.ReactElement {
   return (
     <div id="forge-header">
       <div id="forge-brand" aria-label="Forge">
@@ -131,9 +77,7 @@ export function Header({ tokenUsed, tokenMax, compactAt, workspace }: Props): Re
         <span id="forge-wordmark">Forge</span>
       </div>
       <WorkspaceRoot workspace={workspace} />
-      {showBudget && (
-        <TokenBudget tokenUsed={tokenUsed} tokenMax={tokenMax} compactAt={compactAt} />
-      )}
+      {controls}
     </div>
   );
 }

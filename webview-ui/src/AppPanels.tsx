@@ -10,7 +10,8 @@ import {
   reportDraftBearingConversationIds,
   setConversationKeepOpen,
 } from './sessionRetentionMessages';
-import { ChatHeader } from './components/ChatHeader';
+import { ChatHeader, ChatHeaderControls } from './components/ChatHeader';
+import type { TokenBudgetProps } from './components/TokenBudget';
 import { HistoryList } from './components/HistoryList';
 import { ConfirmationDialog } from './components/ConfirmationDialog';
 import { QuestionDialog } from './components/QuestionDialog';
@@ -35,10 +36,6 @@ interface SessionPanelProps {
   onResetApprovals: NonNullable<React.ComponentProps<typeof HistoryList>['onResetApprovals']>;
   onClose: NonNullable<React.ComponentProps<typeof HistoryList>['onClose']>;
   onSwitchOpen: NonNullable<React.ComponentProps<typeof HistoryList>['onSwitchOpen']>;
-  onUnlinkAgent: NonNullable<React.ComponentProps<typeof ChatHeader>['onUnlinkAgent']>;
-  onOpenChat: NonNullable<React.ComponentProps<typeof ChatHeader>['onOpenChat']>;
-  onNew: NonNullable<React.ComponentProps<typeof ChatHeader>['onNew']>;
-  onToggleHistory: () => void;
   onOpenJob: (id: string) => void;
 }
 
@@ -57,10 +54,6 @@ function SessionPanel({
   onResetApprovals,
   onClose,
   onSwitchOpen,
-  onUnlinkAgent,
-  onOpenChat,
-  onNew,
-  onToggleHistory,
   onOpenJob,
 }: SessionPanelProps): React.ReactElement {
   const activeTab = state.tabs.find((tab) => tab.id === state.activeConversationId);
@@ -77,13 +70,6 @@ function SessionPanel({
             key={state.activeConversationId}
             title={activeTab?.title ?? 'Chat'}
             workFolder={activeTab?.workFolder}
-            historyExpanded={historyExpanded}
-            agentLinks={activeTab?.agentLinks}
-            messagedChats={activeTab?.messagedChats}
-            onUnlinkAgent={onUnlinkAgent}
-            onOpenChat={onOpenChat}
-            onNew={onNew}
-            onToggleHistory={onToggleHistory}
             onRename={
               state.activeConversationId
                 ? (title) => onRename(state.activeConversationId, title)
@@ -133,6 +119,8 @@ interface ComposerDockProps {
   handleRunSlashCommand: React.ComponentProps<typeof InputRow>['onRunSlashCommand'];
   handlePrefillConsumed: React.ComponentProps<typeof InputRow>['onPrefillConsumed'];
   handleModelChange: React.ComponentProps<typeof InputRow>['onModelChange'];
+  /** The context budget for the composer's lane; undefined renders no bar. */
+  budget?: TokenBudgetProps | undefined;
 }
 
 function ComposerDock({
@@ -150,6 +138,7 @@ function ComposerDock({
   handleRunSlashCommand,
   handlePrefillConsumed,
   handleModelChange,
+  budget,
 }: ComposerDockProps): React.ReactElement {
   return (
     <>
@@ -187,6 +176,7 @@ function ComposerDock({
             voiceEnabled={state.voiceEnabled}
             voiceMode={state.voiceMode}
             voiceState={state.voiceStateById.get(state.activeConversationId)}
+            budget={budget}
             {...nextPrompt}
           />
         </div>
@@ -247,8 +237,8 @@ interface AppViewProps {
   handleResetApprovals: NonNullable<React.ComponentProps<typeof HistoryList>['onResetApprovals']>;
   handleCloseTab: NonNullable<React.ComponentProps<typeof HistoryList>['onClose']>;
   handleSwitchFromPanel: NonNullable<React.ComponentProps<typeof HistoryList>['onSwitchOpen']>;
-  handleUnlinkAgent: NonNullable<React.ComponentProps<typeof ChatHeader>['onUnlinkAgent']>;
-  handleNewConversation: NonNullable<React.ComponentProps<typeof ChatHeader>['onNew']>;
+  handleUnlinkAgent: React.ComponentProps<typeof ChatHeaderControls>['onUnlinkAgent'];
+  handleNewConversation: React.ComponentProps<typeof ChatHeaderControls>['onNew'];
   handleOpenJob: (id: string) => void;
   queuedPrompts: React.ComponentProps<typeof TranscriptPanes>['queuedPrompts'];
   cancelQueuedPrompt: React.ComponentProps<typeof TranscriptPanes>['onCancelQueuedPrompt'];
@@ -273,6 +263,9 @@ interface AppViewProps {
 
 export function AppView(props: AppViewProps): React.ReactElement {
   const { state } = props;
+  // The top-bar controls belong to the active tab, the same lookup SessionPanel
+  // does for the title row. Nothing before the session is hydrated.
+  const activeTab = state.tabs.find((tab) => tab.id === state.activeConversationId);
   return (
     <WorkspaceUrisProvider
       rootUri={props.workspace?.rootUri}
@@ -280,10 +273,20 @@ export function AppView(props: AppViewProps): React.ReactElement {
     >
       <div id="forge-root">
         <Header
-          tokenUsed={props.tokenUsed}
-          tokenMax={props.tokenMax}
-          compactAt={props.compactAt}
           workspace={props.workspace}
+          controls={
+            state.sessionHydrated ? (
+              <ChatHeaderControls
+                historyExpanded={props.historyExpanded}
+                onToggleHistory={() => props.setHistoryExpanded((expanded) => !expanded)}
+                onNew={props.handleNewConversation}
+                agentLinks={activeTab?.agentLinks}
+                onUnlinkAgent={props.handleUnlinkAgent}
+                messagedChats={activeTab?.messagedChats}
+                onOpenChat={props.handleSwitchFromPanel}
+              />
+            ) : undefined
+          }
         />
         <SessionPanel
           state={state}
@@ -300,10 +303,6 @@ export function AppView(props: AppViewProps): React.ReactElement {
           onResetApprovals={props.handleResetApprovals}
           onClose={props.handleCloseTab}
           onSwitchOpen={props.handleSwitchFromPanel}
-          onUnlinkAgent={props.handleUnlinkAgent}
-          onOpenChat={props.handleSwitchFromPanel}
-          onNew={props.handleNewConversation}
-          onToggleHistory={() => props.setHistoryExpanded((expanded) => !expanded)}
           onOpenJob={props.handleOpenJob}
         />
         <TranscriptPanes
@@ -329,6 +328,11 @@ export function AppView(props: AppViewProps): React.ReactElement {
           handleRunSlashCommand={props.handleRunSlashCommand}
           handlePrefillConsumed={props.handlePrefillConsumed}
           handleModelChange={props.handleModelChange}
+          budget={{
+            tokenUsed: props.tokenUsed,
+            tokenMax: props.tokenMax,
+            compactAt: props.compactAt,
+          }}
         />
       </div>
     </WorkspaceUrisProvider>

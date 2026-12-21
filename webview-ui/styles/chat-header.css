@@ -259,11 +259,28 @@ button#chat-header-title:hover {
   outline: 1px solid var(--forge-accent);
 }
 
+/*
+ * Many chips in the top bar: the strip becomes a full-width, right-aligned
+ * second row of #forge-header and the history/new buttons stay at the right
+ * end of row 1. `order` and `flex-basis` only act on a direct flex child of
+ * `#forge-header`, which is why ChatHeaderControls renders the strip and the
+ * toolbar as two siblings in a fragment with no wrapper: both stay direct
+ * flex children, so the rules reach them (see ChatHeader.tsx).
+ */
+#forge-header #agent-links-strip:has(> :nth-child(2)) {
+  order: 1;
+  flex-basis: 100%;
+  max-width: none;
+  margin-right: 0;
+  justify-content: flex-end;
+}
+
 @media (max-width: 360px) {
-  #agent-links-strip {
+  #forge-header #agent-links-strip {
     max-width: 100%;
     flex-basis: 100%;
-    justify-content: flex-start;
+    justify-content: flex-end;
+    /* After #chats-toolbar-actions: without it the toolbar falls to row 3. */
     order: 3;
     margin-right: 0;
   }

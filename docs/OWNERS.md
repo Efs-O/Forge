@@ -360,7 +360,9 @@ overlaps with an existing owner, extend the owner instead.
 | Panel size contract (bounds, clamp) and its `globalState` half | `src/sidebar/historyPanelSize.ts`; stored and read back: `src/sidebar/historyPanelSizeStore.ts` |
 | Sessions panel row shapes, host + webview contract | `src/sidebar/conversation/sessionMetaMessages.ts` (mirrored through `src/sidebar/messageBridge.ts`) |
 | Panel resize by pointer, arrow keys and reset (hook) | `webview-ui/src/useResizablePanel.ts` |
-| Single-chat header (title, history, new chat)   | `webview-ui/src/components/ChatHeader.tsx`      |
+| Top bar: brand, workspace root, slot for chat controls | `webview-ui/src/components/Header.tsx` |
+| Chat title row + exported top-bar controls (links strip, history, new chat) | `webview-ui/src/components/ChatHeader.tsx` |
+| Context budget bar: fill, compaction tick, title text | `webview-ui/src/components/TokenBudget.tsx` |
 | Forge chip cap + its `+N` overflow menu (chip, menu, keyboard, focus) | `webview-ui/src/components/ForgeChipOverflowMenu.tsx` |
 | Empty-tab backend state (mark + residency line) | `webview-ui/src/components/EmptyState.tsx`      |
 | Resumed-tab rule + marker wording               | `webview-ui/src/resumedTabs.ts`                 |

@@ -4,6 +4,7 @@ import type { ModelEntry } from '../../../src/sidebar/messageBridge';
 import type { VoiceConversationState } from '../appState';
 import { MicButton, type VoiceGestureMode } from './MicButton';
 import { ModelSelector } from './ModelSelector';
+import { TokenBudget, type TokenBudgetProps } from './TokenBudget';
 import { ATTACHMENT_ACCEPT } from '../../../src/chat/attachmentLimits';
 import { AttachmentTray } from './AttachmentTray';
 import type { AttachmentsApi } from './useAttachments';
@@ -67,6 +68,8 @@ interface PromptLaneProps {
   voiceEnabled: boolean;
   voiceMode: VoiceGestureMode;
   voiceState?: VoiceConversationState | undefined;
+  /** The context budget; undefined renders no bar. First in the lane's end. */
+  budget?: TokenBudgetProps | undefined;
   onStartVoice: () => void;
   onStopVoice: () => void;
 }
@@ -88,6 +91,7 @@ function PromptLane({
   voiceEnabled,
   voiceMode,
   voiceState,
+  budget,
   onStartVoice,
   onStopVoice,
 }: PromptLaneProps): React.ReactElement {
@@ -127,6 +131,7 @@ function PromptLane({
         disabled={modelPickerDisabled}
       />
       <div className="lane-end">
+        {budget && <TokenBudget {...budget} />}
         {voiceEnabled && (
           <MicButton
             mode={voiceMode}
@@ -202,6 +207,7 @@ interface InputRowViewProps {
   voiceEnabled: boolean;
   voiceMode: VoiceGestureMode;
   voiceState?: VoiceConversationState | undefined;
+  budget?: TokenBudgetProps | undefined;
   onStartVoice: () => void;
   onStopVoice: () => void;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -268,6 +274,7 @@ export function InputRowView(props: InputRowViewProps): React.ReactElement {
             voiceEnabled={props.voiceEnabled}
             voiceMode={props.voiceMode}
             voiceState={props.voiceState}
+            budget={props.budget}
             onStartVoice={props.onStartVoice}
             onStopVoice={props.onStopVoice}
           />

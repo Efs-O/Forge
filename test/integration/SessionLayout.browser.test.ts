@@ -12,6 +12,12 @@ function missingEdge(error: unknown): boolean {
   );
 }
 
+// The viewport where #prompt-lane .lane-end measures 157.8px (probe-measured):
+// inside the 130-190px window where the container rules hide the budget label
+// but keep the bar. The test below re-measures the lane and pins the range, so
+// a layout shift that moves it out of the window fails loudly.
+const MID_LANE_VIEWPORT_WIDTH = 640;
+
 describe('session layout rendering in Edge', () => {
   it('keeps the compact header, aligned rows and theme-token contrast at narrow and wide widths', async (ctx) => {
     const cache = path.join(ROOT, 'node_modules/.cache');
@@ -46,9 +52,15 @@ describe('session layout rendering in Edge', () => {
         jsxImportSource: 'react',
       });
       const styles = await Promise.all(
-        ['base.css', 'layout.css', 'chat-header.css', 'sessions-panel.css', 'history-rows.css'].map(
-          (name) => readFile(path.join(ROOT, 'webview-ui/styles', name), 'utf8'),
-        ),
+        [
+          'base.css',
+          'layout.css',
+          'chat-header.css',
+          'sessions-panel.css',
+          'history-rows.css',
+          'input.css',
+          'model-selector.css',
+        ].map((name) => readFile(path.join(ROOT, 'webview-ui/styles', name), 'utf8')),
       );
       const page = await session.context.newPage();
       page.setDefaultTimeout(5000);
@@ -92,6 +104,15 @@ describe('session layout rendering in Edge', () => {
           document.querySelectorAll<HTMLElement>('#history-open-list .history-item-title'),
         );
         const groups = Array.from(document.querySelectorAll<HTMLElement>('.agent-link-group'));
+        const budget = document.querySelector<HTMLElement>('#token-budget');
+        const budgetDisplayed = budget !== null && getComputedStyle(budget).display !== 'none';
+        const budgetLabel = document.querySelector<HTMLElement>('#token-budget-label');
+        const budgetLabelDisplayed =
+          budgetLabel !== null && getComputedStyle(budgetLabel).display !== 'none';
+        const modelBox = document
+          .querySelector<HTMLElement>('#prompt-lane .ms-root')!
+          .getBoundingClientRect();
+        const budgetBox = budget?.getBoundingClientRect();
         return {
           icon: box('#forge-mark'),
           wordmarkSize: getComputedStyle(document.querySelector('#forge-wordmark')!).fontSize,
@@ -104,7 +125,33 @@ describe('session layout rendering in Edge', () => {
             return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
           }),
           toolbar: box('#chats-toolbar-actions'),
-          title: box('#chat-header-title'),
+          brand: box('#forge-brand'),
+          headerBackground: getComputedStyle(document.querySelector('#forge-header')!)
+            .backgroundColor,
+          send: box('#btn-send'),
+          viewportWidth: document.documentElement.clientWidth,
+          budgetDisplayed,
+          budgetLabelDisplayed,
+          budgetOverlapsModel:
+            budgetDisplayed && budgetBox !== undefined
+              ? budgetBox.left < modelBox.right &&
+                budgetBox.right > modelBox.left &&
+                budgetBox.top < modelBox.bottom &&
+                budgetBox.bottom > modelBox.top
+              : false,
+          // Criterion 1 and 2, scoped: the controls sit in the top bar and the
+          // chat title row carries neither; the budget sits in the lane, first,
+          // and not in the top bar.
+          stripInHeader: document.querySelector('#forge-header #agent-links-strip') !== null,
+          toolbarInHeader: document.querySelector('#forge-header #chats-toolbar-actions') !== null,
+          chatHeaderCarriesNeither:
+            document.querySelectorAll(
+              '#chat-header #agent-links-strip, #chat-header #chats-toolbar-actions',
+            ).length === 0,
+          budgetInHeader: document.querySelector('#forge-header #token-budget') !== null,
+          budgetFirstInLane:
+            document.querySelector<HTMLElement>('#prompt-lane .lane-end')!.firstElementChild?.id ===
+            'token-budget',
         };
       });
       expect(wide.icon.width).toBe(24);
@@ -116,16 +163,54 @@ describe('session layout rendering in Edge', () => {
       expect(wide.titleLefts[0]).toBe(wide.titleLefts[1]);
       expect(wide.groupBoxes).toHaveLength(2);
       expect(wide.groupBoxes[0]!.right).toBeLessThanOrEqual(wide.groupBoxes[1]!.left);
-      expect(
-        wide.groupBoxes.every(
-          (group) => group.left >= wide.title.right || group.top >= wide.title.bottom,
-        ),
-      ).toBe(true);
+      // The top bar is black, and the groups and toolbar now share it: no group
+      // overlaps the toolbar or the brand beside it on row 1.
+      expect(wide.headerBackground).toBe('rgb(0, 0, 0)');
       expect(
         wide.groupBoxes.every(
           (group) => group.right <= wide.toolbar.left || group.top >= wide.toolbar.bottom,
         ),
       ).toBe(true);
+      expect(
+        wide.groupBoxes.every(
+          (group) => group.left >= wide.brand.right || group.top >= wide.brand.bottom,
+        ),
+      ).toBe(true);
+      // The composer at 900px: send inside the viewport on both edges, the
+      // budget displayed with its label and clear of the model selector.
+      expect(wide.send.left).toBeGreaterThanOrEqual(0);
+      expect(wide.send.right).toBeLessThanOrEqual(wide.viewportWidth);
+      expect(wide.budgetDisplayed).toBe(true);
+      expect(wide.budgetLabelDisplayed).toBe(true);
+      expect(wide.budgetOverlapsModel).toBe(false);
+      expect(wide.stripInHeader).toBe(true);
+      expect(wide.toolbarInHeader).toBe(true);
+      expect(wide.chatHeaderCarriesNeither).toBe(true);
+      expect(wide.budgetInHeader).toBe(false);
+      expect(wide.budgetFirstInLane).toBe(true);
+
+      // The 190px label rule, pinned on both sides: at a viewport where the
+      // lane measures 130-190px the label is hidden and the bar stays; at 900px
+      // (above) the label is displayed. The measured lane width must land in
+      // 131-189, so a layout shift that moves it out of the window fails loudly.
+      await page.setViewportSize({ width: MID_LANE_VIEWPORT_WIDTH, height: 800 });
+      const mid = await page.evaluate(() => {
+        const lane = document.querySelector<HTMLElement>('#prompt-lane .lane-end')!;
+        const label = document.querySelector<HTMLElement>('#token-budget-label');
+        const budget = document.querySelector<HTMLElement>('#token-budget');
+        const shown = (element: HTMLElement | null): boolean =>
+          element !== null && getComputedStyle(element).display !== 'none';
+        return {
+          laneWidth: lane.getBoundingClientRect().width,
+          labelShown: shown(label),
+          budgetShown: shown(budget),
+        };
+      });
+      expect(mid.laneWidth).toBeGreaterThanOrEqual(131);
+      expect(mid.laneWidth).toBeLessThanOrEqual(189);
+      expect(mid.labelShown).toBe(false);
+      expect(mid.budgetShown).toBe(true);
+
       await page.locator('#history-tab-archived').click();
       const archivedTitleLefts = await page
         .locator('#history-list .history-item-title')
@@ -141,6 +226,7 @@ describe('session layout rendering in Edge', () => {
           width,
           { timeout: 2000 },
         );
+        // The history panel keeps its own geometry at every width.
         const narrow = await page.evaluate(() => ({
           viewportWidth: document.documentElement.clientWidth,
           scrollWidth: document.documentElement.scrollWidth,
@@ -149,35 +235,116 @@ describe('session layout rendering in Edge', () => {
           titleLefts: Array.from(
             document.querySelectorAll<HTMLElement>('#history-open-list .history-item-title'),
           ).map((title) => title.getBoundingClientRect().left),
-          title: document
-            .querySelector<HTMLElement>('#chat-header-title')!
-            .getBoundingClientRect()
-            .toJSON(),
-          groups: Array.from(document.querySelectorAll<HTMLElement>('.agent-link-group')).map(
-            (group) => group.getBoundingClientRect().toJSON(),
-          ),
-          toolbar: document
-            .querySelector<HTMLElement>('#chats-toolbar-actions')!
-            .getBoundingClientRect()
-            .toJSON(),
         }));
         expect(narrow.viewportWidth).toBe(width);
         expect(narrow.scrollWidth).toBeLessThanOrEqual(width);
         expect(narrow.panelWidth).toBeLessThanOrEqual(width);
         expect(narrow.titleLefts[0]).toBe(narrow.titleLefts[1]);
-        for (const group of narrow.groups) {
-          const separated =
-            group.right <= narrow.title.left ||
-            group.left >= narrow.title.right ||
-            group.bottom <= narrow.title.top ||
-            group.top >= narrow.title.bottom;
+
+        // Many links (4 agent links + 7 Forge chats): the strip takes a
+        // full-width, right-aligned second row; brand and toolbar stay on row 1.
+        await page.evaluate(() => window.setSessionLayoutLinks('many'));
+        const many = await page.evaluate(() => {
+          const box = (selector: string) => {
+            const rect = document.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
+            return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+          };
+          const groups = Array.from(document.querySelectorAll<HTMLElement>('.agent-link-group'));
+          return {
+            scrollWidth: document.documentElement.scrollWidth,
+            groupBoxes: groups.map((group) => {
+              const rect = group.getBoundingClientRect();
+              return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+            }),
+            brand: box('#forge-brand'),
+            toolbar: box('#chats-toolbar-actions'),
+            strip: box('#agent-links-strip'),
+            header: box('#forge-header'),
+          };
+        });
+        expect(many.scrollWidth).toBeLessThanOrEqual(width);
+        // 4 agent groups + 6 Forge chips + the +1 overflow chip.
+        expect(many.groupBoxes).toHaveLength(11);
+        for (const group of many.groupBoxes) {
           const clearOfToolbar =
-            group.right <= narrow.toolbar.left ||
-            group.left >= narrow.toolbar.right ||
-            group.bottom <= narrow.toolbar.top ||
-            group.top >= narrow.toolbar.bottom;
-          expect(separated && clearOfToolbar).toBe(true);
+            group.right <= many.toolbar.left ||
+            group.left >= many.toolbar.right ||
+            group.bottom <= many.toolbar.top ||
+            group.top >= many.toolbar.bottom;
+          expect(clearOfToolbar).toBe(true);
+          // Second row: every chip's top is at or below the toolbar's bottom.
+          expect(group.top).toBeGreaterThanOrEqual(many.toolbar.bottom);
         }
+        const sameRow =
+          many.brand.bottom > many.toolbar.top && many.toolbar.bottom > many.brand.top;
+        expect(sameRow).toBe(true);
+        // Heights differ (24px brand, 32px buttons), so the tops differ by a few px.
+        expect(Math.abs(many.brand.top - many.toolbar.top)).toBeLessThanOrEqual(8);
+        expect(many.header.right - many.strip.right).toBeLessThanOrEqual(12);
+
+        // One link: above 360px the chip shares row 1 left of the toolbar; at
+        // 360px and below the strip still takes the full-width second row, with
+        // the lone chip right-aligned within 12px of the header's right edge.
+        await page.evaluate(() => window.setSessionLayoutLinks('one'));
+        const one = await page.evaluate(() => {
+          const box = (selector: string) => {
+            const rect = document.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
+            return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+          };
+          const groups = Array.from(document.querySelectorAll<HTMLElement>('.agent-link-group'));
+          return {
+            scrollWidth: document.documentElement.scrollWidth,
+            groupBoxes: groups.map((group) => {
+              const rect = group.getBoundingClientRect();
+              return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+            }),
+            brand: box('#forge-brand'),
+            toolbar: box('#chats-toolbar-actions'),
+            strip: box('#agent-links-strip'),
+            header: box('#forge-header'),
+          };
+        });
+        expect(one.scrollWidth).toBeLessThanOrEqual(width);
+        expect(one.groupBoxes).toHaveLength(1);
+        const chip = one.groupBoxes[0]!;
+        const chipSharesRow = chip.bottom > one.toolbar.top && one.toolbar.bottom > chip.top;
+        if (width === 420) {
+          expect(chipSharesRow).toBe(true);
+          expect(chip.right).toBeLessThanOrEqual(one.toolbar.left);
+        } else {
+          expect(chip.top).toBeGreaterThanOrEqual(one.toolbar.bottom);
+          const brandAndToolbar =
+            one.brand.bottom > one.toolbar.top && one.toolbar.bottom > one.brand.top;
+          expect(brandAndToolbar).toBe(true);
+          // The strip keeps its own row and the lone chip sits at its right
+          // end, within 12px of the header's right edge.
+          expect(one.header.right - one.strip.right).toBeLessThanOrEqual(12);
+          expect(one.header.right - chip.right).toBeLessThanOrEqual(12);
+        }
+
+        // Composer: send inside the viewport; a displayed budget never overlaps
+        // the model selector (the container rules hide it on these narrow lanes).
+        const composer = await page.evaluate(() => {
+          const send = document.querySelector<HTMLElement>('#btn-send')!.getBoundingClientRect();
+          const budget = document.querySelector<HTMLElement>('#token-budget');
+          const displayed = budget !== null && getComputedStyle(budget).display !== 'none';
+          const budgetBox = budget?.getBoundingClientRect();
+          const model = document
+            .querySelector<HTMLElement>('#prompt-lane .ms-root')!
+            .getBoundingClientRect();
+          return {
+            sendInside: send.left >= 0 && send.right <= document.documentElement.clientWidth,
+            overlapsModel:
+              displayed && budgetBox !== undefined
+                ? budgetBox.left < model.right &&
+                  budgetBox.right > model.left &&
+                  budgetBox.top < model.bottom &&
+                  budgetBox.bottom > model.top
+                : false,
+          };
+        });
+        expect(composer.sendInside).toBe(true);
+        expect(composer.overlapsModel).toBe(false);
       }
 
       for (const theme of ['dark', 'light'] as const) {

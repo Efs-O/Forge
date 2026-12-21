@@ -18,7 +18,12 @@ body {
 
 /* ── Header ─────────────────────────────────────────────────────────────── */
 
-/* One row for the real packaged icon, wordmark, workspace root, and budget. */
+/*
+ * Brand, workspace root, and the chat controls (links strip, history, new).
+ * Black bar, and it wraps: two or more chips take a full-width second row so
+ * the buttons never move (chat-header.css). The context budget left this row
+ * for the composer's lane (TokenBudget.tsx).
+ */
 #forge-header {
   display: flex;
   align-items: center;
@@ -27,6 +32,8 @@ body {
   padding: 4px 10px;
   border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, #333);
   flex-shrink: 0;
+  background: #000;
+  flex-wrap: wrap;
 }
 
 #forge-brand {

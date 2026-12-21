@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ChatHeader } = await import('../../webview-ui/src/components/ChatHeader');
+const { ChatHeader, ChatHeaderControls } =
+  await import('../../webview-ui/src/components/ChatHeader');
 const { Header } = await import('../../webview-ui/src/components/Header');
+const { TokenBudget } = await import('../../webview-ui/src/components/TokenBudget');
 import type { AgentLinks } from '../../src/agentMesh/links/chatAgentLinks';
 const React = await import('react');
 
@@ -25,22 +27,30 @@ afterEach(() => {
   container.remove();
 });
 
-function render(
-  onRename?: (title: string) => void,
-  agentLinks?: AgentLinks,
-  workFolder?: string,
-): void {
+function render(onRename?: (title: string) => void, workFolder?: string): void {
   act(() => {
     root.render(
       React.createElement(ChatHeader, {
         title: 'hello man',
+        workFolder,
+        onRename,
+      }),
+    );
+  });
+}
+
+/** The top-bar controls (links strip + toolbar) as AppView passes them to Header. */
+function renderControls(
+  props: Partial<React.ComponentProps<typeof ChatHeaderControls>> = {},
+): void {
+  act(() => {
+    root.render(
+      React.createElement(ChatHeaderControls, {
         historyExpanded: false,
         onNew: vi.fn(),
         onToggleHistory: vi.fn(),
         onUnlinkAgent: vi.fn(),
-        agentLinks,
-        workFolder,
-        onRename,
+        ...props,
       }),
     );
   });
@@ -72,22 +82,12 @@ function edit(value: string, key: string): void {
 
 describe('ChatHeader title rename', () => {
   it('shows the worktree basename with its full path tooltip and omits the badge without a folder', () => {
-    render(undefined, undefined, 'C:/repo/worktrees/agent-c');
+    render(undefined, 'C:/repo/worktrees/agent-c');
     expect(container.querySelector('#work-folder-badge')?.textContent).toBe('agent-c');
     expect(container.querySelector('#work-folder-badge')?.getAttribute('title')).toBe(
       'C:/repo/worktrees/agent-c',
     );
-    act(() =>
-      root.render(
-        React.createElement(ChatHeader, {
-          title: 'hello man',
-          historyExpanded: false,
-          onNew: vi.fn(),
-          onToggleHistory: vi.fn(),
-          onUnlinkAgent: vi.fn(),
-        }),
-      ),
-    );
+    act(() => root.render(React.createElement(ChatHeader, { title: 'hello man' })));
     expect(container.querySelector('#work-folder-badge')).toBeNull();
   });
   it('renames the chat when the clicked title is edited and Enter pressed', () => {
@@ -118,14 +118,16 @@ describe('ChatHeader title rename', () => {
   });
 
   it('has no Link button in the toolbar and hides the link strip until a session exists', () => {
-    render(undefined);
+    renderControls();
     expect(container.querySelector('#agent-link-toolbar-btn')).toBeNull();
     expect(container.querySelector('#agent-links-strip')).toBeNull();
   });
 
   it('shows compact linked state and a direct Unlink action without a duplicated title strip', () => {
-    render(undefined, {
-      claude: link('claude', '11111111-1111-4111-8111-111111111111', 'Forge · hello man'),
+    renderControls({
+      agentLinks: {
+        claude: link('claude', '11111111-1111-4111-8111-111111111111', 'Forge · hello man'),
+      },
     });
     const group = container.querySelector<HTMLElement>('.agent-link-group')!;
     expect(group.textContent).toContain('Claude');
@@ -141,20 +143,12 @@ describe('ChatHeader title rename', () => {
 
   it('keeps linked agent groups side by side and unlinks only the selected kind', () => {
     const onUnlink = vi.fn();
-    act(() => {
-      root.render(
-        React.createElement(ChatHeader, {
-          title: 'hello man',
-          historyExpanded: false,
-          onNew: vi.fn(),
-          onToggleHistory: vi.fn(),
-          onUnlinkAgent: onUnlink,
-          agentLinks: {
-            codex: link('codex', '22222222-2222-4222-8222-222222222222', 'Codex task'),
-            claude: link('claude', '11111111-1111-4111-8111-111111111111', 'Claude task'),
-          },
-        }),
-      );
+    renderControls({
+      onUnlinkAgent: onUnlink,
+      agentLinks: {
+        codex: link('codex', '22222222-2222-4222-8222-222222222222', 'Codex task'),
+        claude: link('claude', '11111111-1111-4111-8111-111111111111', 'Claude task'),
+      },
     });
     const groups = Array.from(container.querySelectorAll('.agent-link-group'));
     expect(groups).toHaveLength(2);
@@ -167,8 +161,6 @@ describe('ChatHeader title rename', () => {
     act(() =>
       root.render(
         React.createElement(Header, {
-          tokenUsed: 1,
-          tokenMax: 32,
           workspace: {
             name: 'Forge',
             path: 'C:/repo',
@@ -203,8 +195,7 @@ describe('ChatHeader messaged-chat chip', () => {
   ): void {
     act(() => {
       root.render(
-        React.createElement(ChatHeader, {
-          title: 'hello man',
+        React.createElement(ChatHeaderControls, {
           historyExpanded: false,
           onNew: vi.fn(),
           onToggleHistory: vi.fn(),
@@ -354,11 +345,11 @@ describe('ChatHeader messaged-chat chip', () => {
   });
 });
 
-describe('Header compaction forecast hint', () => {
+describe('TokenBudget compaction forecast hint', () => {
   it('shows the threshold tick and explains the next-request forecast in the title', () => {
     act(() =>
       root.render(
-        React.createElement(Header, { tokenUsed: 12_000, tokenMax: 32_768, compactAt: 0.85 }),
+        React.createElement(TokenBudget, { tokenUsed: 12_000, tokenMax: 32_768, compactAt: 0.85 }),
       ),
     );
 
@@ -372,10 +363,17 @@ describe('Header compaction forecast hint', () => {
         `(85%) — that forecast includes the newest reply and tool results, so it can fire while this bar reads lower.`,
     );
 
-    act(() => root.render(React.createElement(Header, { tokenUsed: 12_000, tokenMax: 32_768 })));
+    act(() =>
+      root.render(React.createElement(TokenBudget, { tokenUsed: 12_000, tokenMax: 32_768 })),
+    );
     expect(container.querySelector('#token-budget-compact-at')).toBeNull();
     expect(container.querySelector<HTMLElement>('#token-budget')?.title).toBe(
       `${(12_000).toLocaleString()} / ${(32_768).toLocaleString()} tokens used`,
     );
+  });
+
+  it('renders nothing at tokenMax 0', () => {
+    act(() => root.render(React.createElement(TokenBudget, { tokenUsed: 500, tokenMax: 0 })));
+    expect(container.querySelector('#token-budget')).toBeNull();
   });
 });

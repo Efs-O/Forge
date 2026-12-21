@@ -18,11 +18,14 @@ const MAX_FORGE_CHIPS = 6;
 interface Props {
   title: string;
   workFolder?: string | undefined;
+  /** Absent when there is no conversation to rename; the title is then plain text. */
+  onRename?: ((title: string) => void) | undefined;
+}
+
+interface ControlsProps {
   historyExpanded: boolean;
   onNew: () => void;
   onToggleHistory: () => void;
-  /** Absent when there is no conversation to rename; the title is then plain text. */
-  onRename?: ((title: string) => void) | undefined;
   agentLinks?: AgentLinks | undefined;
   onUnlinkAgent: (kind: AgentKind) => void;
   /**
@@ -99,7 +102,7 @@ function AgentLinksStrip({
   links: AgentLink[];
   chats: { id: string; title: string }[];
   onUnlinkAgent: (kind: AgentKind) => void;
-  onOpenChat: Props['onOpenChat'];
+  onOpenChat: ControlsProps['onOpenChat'];
 }): React.ReactElement | null {
   if (links.length === 0 && chats.length === 0) return null;
   const visible = chats.slice(0, MAX_FORGE_CHIPS);
@@ -147,7 +150,7 @@ function ChatHeaderActions({
   historyExpanded,
   onToggleHistory,
   onNew,
-}: Pick<Props, 'historyExpanded' | 'onToggleHistory' | 'onNew'>): React.ReactElement {
+}: Pick<ControlsProps, 'historyExpanded' | 'onToggleHistory' | 'onNew'>): React.ReactElement {
   return (
     <div id="chats-toolbar-actions">
       <button
@@ -167,18 +170,7 @@ function ChatHeaderActions({
   );
 }
 
-export function ChatHeader({
-  title,
-  workFolder,
-  historyExpanded,
-  onNew,
-  onToggleHistory,
-  onRename,
-  agentLinks,
-  onUnlinkAgent,
-  messagedChats,
-  onOpenChat,
-}: Props): React.ReactElement {
+export function ChatHeader({ title, workFolder, onRename }: Props): React.ReactElement {
   const [editing, setEditing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -193,38 +185,57 @@ export function ChatHeader({
     setEditing(false);
   }, [onRename, title]);
 
+  return (
+    <header id="chat-header" aria-label="Current conversation">
+      <ChatHeaderTitle
+        title={title}
+        editing={editing}
+        inputRef={inputRef}
+        onRename={onRename}
+        onCommit={commit}
+        onEdit={() => setEditing(true)}
+        onCancel={() => setEditing(false)}
+      />
+      {workFolder && (
+        <span id="work-folder-badge" title={workFolder}>
+          {workFolder.split(/[\\/]/u).filter(Boolean).at(-1)}
+        </span>
+      )}
+    </header>
+  );
+}
+
+/**
+ * The top bar's controls: the links strip and the toolbar actions as two
+ * siblings in a fragment, no wrapper element. Both stay direct flex children
+ * of `#forge-header`, so the wrap rules there (`order`, `flex-basis`) can move
+ * the strip to a second row without touching the buttons (layout.css,
+ * chat-header.css). Sits in `Header`'s `controls` slot.
+ */
+export function ChatHeaderControls({
+  historyExpanded,
+  onNew,
+  onToggleHistory,
+  agentLinks,
+  onUnlinkAgent,
+  messagedChats,
+  onOpenChat,
+}: ControlsProps): React.ReactElement {
   const links = Object.values(agentLinks ?? {}).filter((item) => item !== undefined);
   const chats = messagedChats ?? [];
-
   return (
     <>
-      <header id="chat-header" aria-label="Current conversation">
-        <ChatHeaderTitle
-          title={title}
-          editing={editing}
-          inputRef={inputRef}
-          onRename={onRename}
-          onCommit={commit}
-          onEdit={() => setEditing(true)}
-          onCancel={() => setEditing(false)}
-        />
-        {workFolder && (
-          <span id="work-folder-badge" title={workFolder}>
-            {workFolder.split(/[\\/]/u).filter(Boolean).at(-1)}
-          </span>
-        )}
-        <AgentLinksStrip
-          links={links}
-          chats={chats}
-          onUnlinkAgent={onUnlinkAgent}
-          onOpenChat={onOpenChat}
-        />
-        <ChatHeaderActions
-          historyExpanded={historyExpanded}
-          onToggleHistory={onToggleHistory}
-          onNew={onNew}
-        />
-      </header>
+      <AgentLinksStrip
+        links={links}
+        chats={chats}
+        onUnlinkAgent={onUnlinkAgent}
+        onOpenChat={onOpenChat}
+      />
+      <ChatHeaderActions
+        historyExpanded={historyExpanded}
+        onToggleHistory={onToggleHistory}
+        onNew={onNew}
+      />
     </>
   );
 }
