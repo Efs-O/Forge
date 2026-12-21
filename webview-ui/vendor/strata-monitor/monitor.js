@@ -957,13 +957,14 @@ function renderStats(eng, hw, st, h, requests, totals, forge, ups, totalsReset, 
     if (upsNum("input.voltage") != null) details.push(`in ${fmt(upsNum("input.voltage"))} V`);
     if (upsNum("output.voltage") != null) details.push(`out ${fmt(upsNum("output.voltage"))} V`);
     if (upsNum("battery.charge") != null) details.push(`battery ${fmt(upsNum("battery.charge"))}%`);
-    if (upsNum("battery.runtime") != null) details.push(`runtime ${upsDuration(upsNum("battery.runtime"))}`);
+    if (upsNum("battery.runtime") != null) details.push(`${upsState.tokens.includes("OB") ? "left" : "backup"} ${upsDuration(upsNum("battery.runtime"))}`);
     upsSub = [upsState.label !== upsState.word ? upsState.label : "", details.join(" · ")].filter(Boolean).join(" · ");
   }
   const upsTitle = ups ? [
     [upsVars["device.mfr"], upsVars["device.model"], upsVars["ups.serial"]]
       .map((s) => String(s || "").trim()).filter(Boolean).join(" "),
     `status ${upsVars["ups.status"] || "–"}`,
+    upsNum("battery.runtime") != null ? "backup: the UPS's estimate at the current load, so it changes with load" : "",
     upsVars["battery.voltage"] ? `battery ${upsVars["battery.voltage"]} V` : "",
     upsVars["ups.test.result"] ? `self-test ${upsVars["ups.test.result"]}` : "",
     [upsVars["driver.name"], upsVars["driver.version"]].filter(Boolean).join(" "),

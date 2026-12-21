@@ -18,6 +18,10 @@ to TypeScript or React, so upstream fixes can be read across line by line.
 `fonts/OFL.txt` covers the fonts; `LICENSE` covers the code and CSS. Both ship next to
 the files they apply to.
 
+Taken from upstream since that commit, without a `// Forge:` marker because they are
+not Forge changes: the UPS card's `backup` / `left` runtime wording and its tooltip
+line (Strata `2acd4ef61`, 2026-12-21).
+
 ## Every change from the original
 
 `monitor.js` — the code is verbatim except for these, each also marked `// Forge:` at

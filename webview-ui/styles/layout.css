@@ -183,6 +183,23 @@ body.vscode-high-contrast-light #forge-chat-card {
   /* Keep transcript content close to the panel edge without making wide panes
      feel crowded. clamp() preserves a useful gutter at sidebar widths. */
   padding: 10px clamp(12px, 2vw, 28px) var(--stream-tail-space);
+  /* The edge above the status row fades out instead of slicing a line in
+     half: text scrolling past it dissolves (the trailing glide line too).
+     High contrast keeps a hard edge (below). */
+  /* Two layers: the fade over the text, and a solid strip on the right so the
+     scrollbar (up to 14px) keeps its full length. */
+  -webkit-mask-image:
+    linear-gradient(to bottom, #000 calc(100% - 28px), transparent),
+    linear-gradient(#000, #000);
+  mask-image:
+    linear-gradient(to bottom, #000 calc(100% - 28px), transparent),
+    linear-gradient(#000, #000);
+  -webkit-mask-size: calc(100% - 14px) 100%, 14px 100%;
+  mask-size: calc(100% - 14px) 100%, 14px 100%;
+  -webkit-mask-position: left top, right top;
+  mask-position: left top, right top;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -338,4 +355,12 @@ body.vscode-high-contrast-light #forge-chat-card {
 
 #workspace-root-stale {
   flex-shrink: 0;
+}
+
+/* The empty state is centred in the pane; in a short pane it would sit in the band. */
+.messages-pane:has(#empty-state),
+body.vscode-high-contrast .messages-pane,
+body.vscode-high-contrast-light .messages-pane {
+  -webkit-mask-image: none;
+  mask-image: none;
 }
