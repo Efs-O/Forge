@@ -233,10 +233,18 @@ function cdUnfollowableWriteRuleFor(statement: readonly string[]): ShellTokenRul
   };
 }
 
-function hasUnfollowableCdTarget(statement: readonly string[], home: string): boolean {
+/** Does this `cd` name a folder the guard cannot follow — a variable it does
+ *  not expand (`$X`, `${X}`, `$( ...)`, a backtick substitution), or a glob?
+ *  The character set is the one `effectiveDirectoryFor` and
+ *  `cdCannotFollowReason` judge with, so all three agree on what unresolvable
+ *  means. BL-110: `$X` and `${X}` are the same to bash, and a bare child of a
+ *  directory root (`policy.yaml` inside `~/.forge`) is a write the write-side
+ *  tail check cannot see, so every unfollowable spelling refuses the line
+ *  broadly, the way CDPATH does. */
+function hasUnfollowableCdTarget(statement: readonly string[], set: OwnerOnlySet): boolean {
   const folder = directoryChangeFolder(statement);
   if (folder === undefined) return false;
-  return /\$\{|[*?[\]]/u.test(expandUserTokens(folder, home));
+  return /[$`()%*?[\]]/u.test(expandUserTokens(folder, set.home));
 }
 
 function xargsPipeSourceHit(
@@ -285,10 +293,14 @@ export function ownerOnlyShellRule(input: OwnerOnlyShellRuleInput): ShellTokenRu
   const cdpathSeen = commandMentionsCdpath(statements);
   for (let index = 0; index < statements.length; index += 1) {
     const statement = statements[index];
-    if (
-      isDirectoryChange(statement) &&
-      (cdpathSeen || hasUnfollowableCdTarget(statement, set.home))
-    ) {
+    // CDPATH decides where every `cd` lands, so nothing in the line can be
+    // followed and any later write is refused here. A `cd` whose folder this
+    // check cannot follow gets the same broad refusal: the landing folder is
+    // unknown, and a bare child of a directory root (`policy.yaml` inside
+    // `~/.forge`) is a write the write-side tail check cannot see either.
+    // Every unfollowable spelling — `$X`, `${X}`, `$( ...)`, a glob — refuses
+    // alike (BL-110).
+    if (isDirectoryChange(statement) && (cdpathSeen || hasUnfollowableCdTarget(statement, set))) {
       const laterWrite = statements.find(
         (other, otherIndex) =>
           otherIndex > index &&

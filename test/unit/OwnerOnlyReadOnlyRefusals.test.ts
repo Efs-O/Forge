@@ -806,6 +806,7 @@ describe('owner-file guard refuses all 18 round-3 bypasses and structural cases'
       'pwsh' as const,
     ],
     ['Glob ? in cd + redirect', 'cd ~/.forg? && echo x > policy.yaml', 'bash' as const],
+    ['Bare $ in cd + redirect', 'cd $X && echo x > policy.yaml', 'bash' as const],
   ])('refuses round-4 extra case (%s)', (_label, command, shell) => {
     const res = classifyShellCommand(command, shell, check);
     expect(res.classification, command).toBe('refused');

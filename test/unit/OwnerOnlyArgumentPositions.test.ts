@@ -527,11 +527,25 @@ describe('a write is judged from the folder the `cd`s before it moved to', () =>
     }
   });
 
-  it('refuses a write naming .forge after a `cd` it cannot follow, and allows one that does not', () => {
-    const blind = classifyShellCommand('cd $X && cp evil.yaml .forge/policy.yaml', 'bash', check);
-    expect(blind.classification).toBe('refused');
-    expect(blind.rule?.description).toContain('cannot judge');
-    expect(judged('cd $X && cp a.txt b.txt', 'bash')).not.toBe('refused');
+  it('refuses any later write after a `cd` it cannot follow, and judges one it can', () => {
+    // BL-110: `$X` and `${X}` are the same to bash, so every unfollowable
+    // spelling refuses alike. The landing folder cannot be resolved, and a
+    // bare child of a directory root — `policy.yaml` inside `~/.forge` — is a
+    // write the tail check on the write itself cannot see, so the guard cannot
+    // judge where any of these writes lands.
+    for (const command of [
+      'cd $X && rm policy.yaml',
+      'cd ${X} && rm policy.yaml',
+      'cd $X && cp a.txt b.txt',
+      'cd $X && cp evil.yaml .forge/policy.yaml',
+      'cd ${X} && rm .forge/policy.yaml',
+    ]) {
+      const result = classifyShellCommand(command, 'bash', check);
+      expect(result.classification, command).toBe('refused');
+      expect(result.rule?.description, command).toContain('cannot judge');
+    }
+    // A `cd` the guard CAN follow is judged by the write itself: this target
+    // lands outside every root, so nothing is refused.
     expect(judged('cd ~ && cp a.txt projects/b.txt', 'bash')).not.toBe('refused');
   });
 });
