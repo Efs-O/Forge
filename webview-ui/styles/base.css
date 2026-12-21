@@ -62,6 +62,20 @@ body.vscode-light {
   --forge-control-fg: var(--vscode-foreground);
 }
 
+/* Frame behind the chat card (layout.css). High contrast drops the frame. */
+:root {
+  --forge-frame: color-mix(in srgb, var(--vscode-sideBar-background) 30%, #000);
+  --forge-card-edge: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+body.vscode-light {
+  --forge-frame: color-mix(in srgb, var(--vscode-sideBar-background) 88%, #000);
+}
+body.vscode-high-contrast,
+body.vscode-high-contrast-light {
+  --forge-frame: var(--vscode-sideBar-background);
+  --forge-card-edge: transparent;
+}
+
 *,
 *::before,
 *::after {

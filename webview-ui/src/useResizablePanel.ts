@@ -112,18 +112,44 @@ function usePanelSizeSignals(
   }, []);
 }
 
-function useMeasuredPanelTop(
+/** Where the panel starts, and the width of the box it floats in. */
+interface PanelBox {
+  top: number;
+  width: number;
+}
+
+/**
+ * The panel's own room: its top, and the width of its containing block
+ * (`#chats-panel`, which the chat card insets from the viewport). Measured
+ * before paint, and again whenever that block changes size.
+ */
+function useMeasuredPanelBox(
   panelRef: RefObject<HTMLElement | null>,
   expanded: boolean,
-  setPanelTop: Dispatch<SetStateAction<number>>,
+  viewport: PanelRoom,
+  setPanelBox: Dispatch<SetStateAction<PanelBox>>,
 ): void {
   useLayoutEffect(() => {
     if (!expanded) return;
-    setPanelTop((current) => {
-      const top = panelRef.current?.offsetTop ?? 0;
-      return top === current ? current : top;
-    });
-  }, [expanded, panelRef]);
+    const panel = panelRef.current;
+    // Absolutely positioned, so offsetParent is the containing block. No parent
+    // (the panel is hidden) means nothing to measure: keep the last value.
+    const container = panel?.offsetParent;
+    if (!panel || !(container instanceof HTMLElement)) return;
+    const measure = (): void => {
+      const next = { top: panel.offsetTop, width: container.clientWidth };
+      setPanelBox((current) =>
+        current.top === next.top && current.width === next.width ? current : next,
+      );
+    };
+    measure();
+    // The block can change width without a window resize (the card's inset
+    // moves at the narrow breakpoint), so watch the block itself too.
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [expanded, panelRef, viewport]);
 }
 
 function finishPanelDrag(
@@ -235,7 +261,7 @@ export function useResizablePanel(
   const [chosen, setChosen] = useState<HistoryPanelSize | null | undefined>(undefined);
   const [savedByHost, setSavedByHost] = useState<HistoryPanelSize | undefined>(undefined);
   const [viewport, setViewport] = useState(measureViewport);
-  const [panelTop, setPanelTop] = useState(0);
+  const [panelBox, setPanelBox] = useState<PanelBox>({ top: 0, width: 0 });
   const chosenRef = useRef<HistoryPanelSize | null | undefined>(undefined);
   const draggingRef = useRef(false);
   const dragStartRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -245,22 +271,24 @@ export function useResizablePanel(
   // The saved size arrives through sessionSync, while a viewport change re-clamps it.
   usePanelSizeSignals(setSavedByHost, setViewport, chosenRef, draggingRef);
   // Measured before paint, so the panel never shows one frame at the wrong size.
-  useMeasuredPanelTop(panelRef, expanded, setPanelTop);
+  useMeasuredPanelBox(panelRef, expanded, viewport, setPanelBox);
 
   const room = useMemo(
     () => ({
-      width: viewport.width,
+      // The width the panel has: its containing block, not the viewport. The
+      // chat card insets the header, so a viewport-wide panel overflows it.
+      width: panelBox.width || viewport.width,
       // 90% of the viewport, and never past the space between where the panel
       // actually starts and the bottom of the window.
       height: Math.max(
         PANEL_MIN_HEIGHT,
         Math.min(
           Math.floor(viewport.height * VIEWPORT_HEIGHT_FRACTION),
-          viewport.height - panelTop - VIEWPORT_EDGE_GAP_PX,
+          viewport.height - panelBox.top - VIEWPORT_EDGE_GAP_PX,
         ),
       ),
     }),
-    [viewport, panelTop],
+    [viewport, panelBox],
   );
 
   const size = expanded

@@ -10,6 +10,7 @@ import { Header } from '../../webview-ui/src/components/Header';
 import { ChatHeader, ChatHeaderControls } from '../../webview-ui/src/components/ChatHeader';
 import { HistoryList } from '../../webview-ui/src/components/HistoryList';
 import { InputRow } from '../../webview-ui/src/components/InputRow';
+import { SLASH_COMMANDS } from '../../webview-ui/src/slashCommands';
 
 type LinkCase = 'default' | 'many' | 'one';
 
@@ -152,70 +153,74 @@ function Fixture(): React.ReactElement {
           />
         }
       />
-      <aside id="chats-panel" aria-label="Forge sessions">
-        <ChatHeader title={title} onRename={setTitle} />
-        <HistoryList
-          items={[]}
-          archived={archived}
-          openItems={open}
-          activeId="open-codex"
-          jobs={[
-            {
-              id: 'job-check',
-              name: 'Engine update',
-              enabled: true,
-              schedule: 'daily at 08:00',
-              description: 'Engine update job',
-              lastOutcomeLabel: 'ok',
-              consecutiveFailures: 0,
-              lastRun: null,
-              runningConversationId: null,
-            },
-          ]}
-          onOpenJob={(id) => record(`job:${id}`)}
-          expanded={expanded}
-          onDismiss={() => setExpanded(false)}
-          onResetApprovals={(id) => record(`reset-approvals:${id}`)}
-          onRestore={(id) => record(`restore:${id}`)}
-          onDelete={(id) => record(`delete:${id}`)}
-          onRename={(id, value) => record(`rename:${id}:${value}`)}
-          onClose={(id) => {
-            record(`close:${id}`);
-            setOpen((items) => items.filter((item) => item.id !== id));
-          }}
-          onSetKeepOpen={(id, keep) => {
-            record(`pin:${id}:${keep}`);
-            setOpen((items) =>
-              items.map((item) => (item.id === id ? { ...item, keep_open: keep } : item)),
-            );
-          }}
-          onSwitchOpen={(id) => record(`switch:${id}`)}
-        />
-      </aside>
-      <div id="transcript-slot" />
-      <InputRow
-        onSend={() => record('send')}
-        onCancel={noop}
-        streaming={false}
-        backendReady
-        prefillText={null}
-        onPrefillConsumed={noop}
-        clankerMode={false}
-        onRunSlashCommand={noop}
-        slashCommands={[]}
-        models={[LONG_MODEL]}
-        activeModel={LONG_MODEL.name}
-        onModelChange={noop}
-        modelPickerDisabled={false}
-        remote={{ transports: [], paired: false }}
-        activeConversationId="open-codex"
-        retentionReady
-        openConversationIds={new Set(['open-codex'])}
-        onDraftBearingConversationIds={noop}
-        nextSuggestion={undefined}
-        onNextSuggestionCleared={noop}
-        budget={{ tokenUsed: 129_000, tokenMax: 262_144 }}
-      />
+      <div id="forge-chat-card">
+        <aside id="chats-panel" aria-label="Forge sessions">
+          <ChatHeader title={title} onRename={setTitle} />
+          <HistoryList
+            items={[]}
+            archived={archived}
+            openItems={open}
+            activeId="open-codex"
+            jobs={[
+              {
+                id: 'job-check',
+                name: 'Engine update',
+                enabled: true,
+                schedule: 'daily at 08:00',
+                description: 'Engine update job',
+                lastOutcomeLabel: 'ok',
+                consecutiveFailures: 0,
+                lastRun: null,
+                runningConversationId: null,
+              },
+            ]}
+            onOpenJob={(id) => record(`job:${id}`)}
+            expanded={expanded}
+            onDismiss={() => setExpanded(false)}
+            onResetApprovals={(id) => record(`reset-approvals:${id}`)}
+            onRestore={(id) => record(`restore:${id}`)}
+            onDelete={(id) => record(`delete:${id}`)}
+            onRename={(id, value) => record(`rename:${id}:${value}`)}
+            onClose={(id) => {
+              record(`close:${id}`);
+              setOpen((items) => items.filter((item) => item.id !== id));
+            }}
+            onSetKeepOpen={(id, keep) => {
+              record(`pin:${id}:${keep}`);
+              setOpen((items) =>
+                items.map((item) => (item.id === id ? { ...item, keep_open: keep } : item)),
+              );
+            }}
+            onSwitchOpen={(id) => record(`switch:${id}`)}
+          />
+        </aside>
+        <div id="transcript-slot" style={{ flex: 1 }} />
+        <div id="composer-area">
+          <InputRow
+            onSend={() => record('send')}
+            onCancel={noop}
+            streaming={false}
+            backendReady
+            prefillText={null}
+            onPrefillConsumed={noop}
+            clankerMode={false}
+            onRunSlashCommand={noop}
+            slashCommands={SLASH_COMMANDS}
+            models={[LONG_MODEL]}
+            activeModel={LONG_MODEL.name}
+            onModelChange={noop}
+            modelPickerDisabled={false}
+            remote={{ transports: [], paired: false }}
+            activeConversationId="open-codex"
+            retentionReady
+            openConversationIds={new Set(['open-codex'])}
+            onDraftBearingConversationIds={noop}
+            nextSuggestion={undefined}
+            onNextSuggestionCleared={noop}
+            budget={{ tokenUsed: 129_000, tokenMax: 262_144 }}
+          />
+        </div>
+      </div>
     </div>
   );
 }

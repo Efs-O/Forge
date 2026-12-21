@@ -300,6 +300,15 @@ describe('the clamp the webview applies before it uses a saved size', () => {
     });
   });
 
+  it('a container narrower than the viewport clamps the width to the container', () => {
+    // The chat card insets the panel's box, so the room is the box's width, not
+    // the 900 px viewport it sits in.
+    expect(clampPanelSize({ width: 480, height: 640 }, 406, 900)).toEqual({
+      width: 406,
+      height: 640,
+    });
+  });
+
   it('a sidebar narrower than the floor wins over the floor', () => {
     // A panel that overflows its own sidebar is the worse failure than one
     // below 260 px: the plan clamps to the sidebar's width, and there is no

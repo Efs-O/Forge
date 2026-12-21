@@ -7,8 +7,13 @@
   /* The side inset keeps the composer visibly narrower than the transcript
      above it, which runs the panel's full width. */
   padding: 6px 24px 10px;
-  border-top: 1px solid var(--vscode-sideBarSectionHeader-border, #333);
   flex-shrink: 0;
+}
+
+/* The rule above the composer is off on the frame; high contrast keeps it. */
+body.vscode-high-contrast #input-row,
+body.vscode-high-contrast-light #input-row {
+  border-top: 1px solid var(--vscode-sideBarSectionHeader-border, #333);
 }
 
 #input-row.dropping {
@@ -59,6 +64,10 @@
 }
 #prompt-shell:focus-within {
   border-color: var(--forge-accent);
+}
+/* Inside the rounded chat card the field's corners are tighter (8px). */
+#forge-chat-card #prompt-shell {
+  border-radius: 8px;
 }
 
 /*
@@ -462,7 +471,9 @@
   border: 1px solid var(--vscode-editorWidget-border, #454545);
   background: var(--vscode-editorWidget-background, #252526);
   border-radius: var(--forge-radius-md);
-  overflow: hidden;
+  /* A long list scrolls inside the menu; the send button stays on screen. */
+  max-height: min(50vh, 320px);
+  overflow-y: auto;
 }
 
 .slash-item {

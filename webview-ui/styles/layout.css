@@ -4,7 +4,7 @@ body {
   font-family: var(--forge-text-font);
   font-size: var(--forge-text-size);
   color: var(--vscode-foreground);
-  background: var(--vscode-sideBar-background);
+  background: var(--forge-frame);
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -16,13 +16,22 @@ body {
   height: 100vh;
 }
 
-/* ── Header ─────────────────────────────────────────────────────────────── */
+/* ── Frame, header and chat card ────────────────────────────────────────── */
+
+/*
+ * The frame is the webview background (--forge-frame, base.css). The header
+ * sits on it, transparent. Everything below the header is one rounded card
+ * (#forge-chat-card) that fills the rest of the height, so messages scroll
+ * inside it and the composer stays pinned at its bottom. High contrast has no
+ * frame and no card: the flat sidebar look, with a contrast border under the
+ * header.
+ */
 
 /*
  * Brand, workspace root, and the chat controls (links strip, history, new).
- * Black bar, and it wraps: two or more chips take a full-width second row so
- * the buttons never move (chat-header.css). The context budget left this row
- * for the composer's lane (TokenBudget.tsx).
+ * Transparent on the frame, and it wraps: two or more chips take a full-width
+ * second row so the buttons never move (chat-header.css). The context budget
+ * left this row for the composer's lane (TokenBudget.tsx).
  */
 #forge-header {
   display: flex;
@@ -30,10 +39,40 @@ body {
   gap: 8px;
   min-height: 34px;
   padding: 4px 10px;
-  border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, #333);
   flex-shrink: 0;
-  background: #000;
+  background: transparent;
   flex-wrap: wrap;
+}
+
+body.vscode-high-contrast #forge-header,
+body.vscode-high-contrast-light #forge-header {
+  background: var(--vscode-sideBar-background);
+  border-bottom: 1px solid var(--vscode-contrastBorder, #6fc3df);
+}
+
+#forge-chat-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin: 0 6px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--forge-card-edge);
+  background: var(--vscode-sideBar-background);
+}
+
+body.vscode-high-contrast #forge-chat-card,
+body.vscode-high-contrast-light #forge-chat-card {
+  margin: 0;
+  border-radius: 0;
+  border: none;
+}
+
+@media (max-width: 360px) {
+  #forge-chat-card {
+    margin: 0 4px 4px;
+    border-radius: 8px;
+  }
 }
 
 #forge-brand {

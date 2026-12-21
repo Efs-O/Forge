@@ -288,52 +288,54 @@ export function AppView(props: AppViewProps): React.ReactElement {
             ) : undefined
           }
         />
-        <SessionPanel
-          state={state}
-          queuedIds={props.queuedIds}
-          waitingIds={props.waitingIds}
-          historyExpanded={props.historyExpanded}
-          jobs={props.jobs}
-          jobsLoaded={props.jobsLoaded}
-          panelId={props.panelId}
-          collapseHistory={props.collapseHistory}
-          onRestore={props.handleRestoreFromPanel}
-          onDelete={props.handleDeleteConversation}
-          onRename={props.handleRenameConversation}
-          onResetApprovals={props.handleResetApprovals}
-          onClose={props.handleCloseTab}
-          onSwitchOpen={props.handleSwitchFromPanel}
-          onOpenJob={props.handleOpenJob}
-        />
-        <TranscriptPanes
-          state={state}
-          queuedPrompts={props.queuedPrompts}
-          onCancelQueuedPrompt={props.cancelQueuedPrompt}
-          onSendQueuedPromptNow={props.sendQueuedPromptNow}
-          resumedIds={props.resumedIds}
-          emptyState={props.emptyState}
-        />
-        <ComposerDock
-          state={state}
-          streaming={props.streaming}
-          activeModelIsLocal={props.activeModelIsLocal}
-          uiBusy={props.uiBusy}
-          openConversationIds={props.openConversationIds}
-          visibleQuestion={props.visibleQuestion}
-          dialogs={props.dialogs}
-          nextPrompt={props.nextPrompt}
-          prefillText={props.prefillText}
-          handleComposerSend={props.handleComposerSend}
-          handleCancel={props.handleCancel}
-          handleRunSlashCommand={props.handleRunSlashCommand}
-          handlePrefillConsumed={props.handlePrefillConsumed}
-          handleModelChange={props.handleModelChange}
-          budget={{
-            tokenUsed: props.tokenUsed,
-            tokenMax: props.tokenMax,
-            compactAt: props.compactAt,
-          }}
-        />
+        <div id="forge-chat-card">
+          <SessionPanel
+            state={state}
+            queuedIds={props.queuedIds}
+            waitingIds={props.waitingIds}
+            historyExpanded={props.historyExpanded}
+            jobs={props.jobs}
+            jobsLoaded={props.jobsLoaded}
+            panelId={props.panelId}
+            collapseHistory={props.collapseHistory}
+            onRestore={props.handleRestoreFromPanel}
+            onDelete={props.handleDeleteConversation}
+            onRename={props.handleRenameConversation}
+            onResetApprovals={props.handleResetApprovals}
+            onClose={props.handleCloseTab}
+            onSwitchOpen={props.handleSwitchFromPanel}
+            onOpenJob={props.handleOpenJob}
+          />
+          <TranscriptPanes
+            state={state}
+            queuedPrompts={props.queuedPrompts}
+            onCancelQueuedPrompt={props.cancelQueuedPrompt}
+            onSendQueuedPromptNow={props.sendQueuedPromptNow}
+            resumedIds={props.resumedIds}
+            emptyState={props.emptyState}
+          />
+          <ComposerDock
+            state={state}
+            streaming={props.streaming}
+            activeModelIsLocal={props.activeModelIsLocal}
+            uiBusy={props.uiBusy}
+            openConversationIds={props.openConversationIds}
+            visibleQuestion={props.visibleQuestion}
+            dialogs={props.dialogs}
+            nextPrompt={props.nextPrompt}
+            prefillText={props.prefillText}
+            handleComposerSend={props.handleComposerSend}
+            handleCancel={props.handleCancel}
+            handleRunSlashCommand={props.handleRunSlashCommand}
+            handlePrefillConsumed={props.handlePrefillConsumed}
+            handleModelChange={props.handleModelChange}
+            budget={{
+              tokenUsed: props.tokenUsed,
+              tokenMax: props.tokenMax,
+              compactAt: props.compactAt,
+            }}
+          />
+        </div>
       </div>
     </WorkspaceUrisProvider>
   );

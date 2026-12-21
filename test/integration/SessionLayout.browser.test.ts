@@ -149,6 +149,19 @@ describe('session layout rendering in Edge', () => {
               '#chat-header #agent-links-strip, #chat-header #chats-toolbar-actions',
             ).length === 0,
           budgetInHeader: document.querySelector('#forge-header #token-budget') !== null,
+          cardRadius: getComputedStyle(document.querySelector('#forge-chat-card')!).borderRadius,
+          cardHoldsPanelAndComposer: (() => {
+            const card = document.querySelector('#forge-chat-card');
+            return (
+              card !== null &&
+              card.querySelector('#chats-panel') !== null &&
+              card.querySelector('#composer-area') !== null
+            );
+          })(),
+          cardOverflow: getComputedStyle(document.querySelector('#forge-chat-card')!).overflow,
+          composerGapToCardBottom:
+            document.querySelector('#forge-chat-card')!.getBoundingClientRect().bottom -
+            document.querySelector('#composer-area')!.getBoundingClientRect().bottom,
           budgetFirstInLane:
             document.querySelector<HTMLElement>('#prompt-lane .lane-end')!.firstElementChild?.id ===
             'token-budget',
@@ -163,9 +176,17 @@ describe('session layout rendering in Edge', () => {
       expect(wide.titleLefts[0]).toBe(wide.titleLefts[1]);
       expect(wide.groupBoxes).toHaveLength(2);
       expect(wide.groupBoxes[0]!.right).toBeLessThanOrEqual(wide.groupBoxes[1]!.left);
-      // The top bar is black, and the groups and toolbar now share it: no group
-      // overlaps the toolbar or the brand beside it on row 1.
-      expect(wide.headerBackground).toBe('rgb(0, 0, 0)');
+      // The top bar is transparent on the frame, and the groups and toolbar share
+      // it: no group overlaps the toolbar or the brand beside it on row 1.
+      expect(wide.headerBackground).toBe('rgba(0, 0, 0, 0)');
+      // The rounded chat card holds the session panel and the composer.
+      expect(wide.cardRadius).not.toBe('0px');
+      expect(wide.cardHoldsPanelAndComposer).toBe(true);
+      // Nothing clips the card: the slash menu and history flyout overflow it.
+      expect(wide.cardOverflow).toBe('visible');
+      // The composer is pinned at the card's bottom (border plus input padding).
+      expect(wide.composerGapToCardBottom).toBeGreaterThanOrEqual(0);
+      expect(wide.composerGapToCardBottom).toBeLessThanOrEqual(12);
       expect(
         wide.groupBoxes.every(
           (group) => group.right <= wide.toolbar.left || group.top >= wide.toolbar.bottom,
@@ -235,8 +256,11 @@ describe('session layout rendering in Edge', () => {
           titleLefts: Array.from(
             document.querySelectorAll<HTMLElement>('#history-open-list .history-item-title'),
           ).map((title) => title.getBoundingClientRect().left),
+          cardRadius: getComputedStyle(document.querySelector('#forge-chat-card')!).borderRadius,
         }));
         expect(narrow.viewportWidth).toBe(width);
+        // The card's radius steps down at the 360px breakpoint.
+        expect(narrow.cardRadius).toBe(width <= 360 ? '8px' : '10px');
         expect(narrow.scrollWidth).toBeLessThanOrEqual(width);
         expect(narrow.panelWidth).toBeLessThanOrEqual(width);
         expect(narrow.titleLefts[0]).toBe(narrow.titleLefts[1]);
@@ -376,6 +400,32 @@ describe('session layout rendering in Edge', () => {
       expect(forced.tabs).toBe(3);
       expect(forced.closeVisibility).not.toBe('hidden');
 
+      await page.setViewportSize({ width: 900, height: 800 });
+      // The slash menu: capped and scrollable, so the send button stays on
+      // screen, and arrow keys bring the highlighted row into view.
+      await page.locator('#prompt').fill('/');
+      await page.locator('#slash-menu').waitFor();
+      const menuMaxHeight = await page
+        .locator('#slash-menu')
+        .evaluate((el) => getComputedStyle(el).maxHeight);
+      expect(menuMaxHeight).toBe('320px');
+      for (let step = 0; step < 20; step++) {
+        await page.locator('#prompt').press('ArrowDown');
+      }
+      const menuBox = await page.locator('#slash-menu').boundingBox();
+      const selectedBox = await page.locator('#slash-menu .slash-item.selected').boundingBox();
+      const sendBox = await page.locator('#btn-send').boundingBox();
+      expect(menuBox!.height).toBeLessThanOrEqual(320);
+      expect(selectedBox!.y).toBeGreaterThanOrEqual(menuBox!.y - 1);
+      expect(selectedBox!.y + selectedBox!.height).toBeLessThanOrEqual(
+        menuBox!.y + menuBox!.height + 1,
+      );
+      expect(sendBox!.y + sendBox!.height).toBeLessThanOrEqual(800);
+      expect(sendBox!.x + sendBox!.width).toBeLessThanOrEqual(900);
+      // Clear the text rather than Escape: Escape also dismisses the history flyout.
+      await page.locator('#prompt').fill('');
+      await page.locator('#slash-menu').waitFor({ state: 'detached' });
+
       await page.emulateMedia({ forcedColors: 'none' });
       await page.setViewportSize({ width: 1400, height: 800 });
       await page.evaluate(() => {
@@ -431,6 +481,13 @@ describe('session layout rendering in Edge', () => {
           'new',
         ]),
       );
+
+      // High contrast: no frame and no card, so the card has no radius.
+      await page.evaluate(() => document.body.classList.add('vscode-high-contrast'));
+      const highContrastRadius = await page.evaluate(
+        () => getComputedStyle(document.querySelector('#forge-chat-card')!).borderRadius,
+      );
+      expect(highContrastRadius).toBe('0px');
     } finally {
       await session.close();
       await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

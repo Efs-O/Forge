@@ -19,6 +19,21 @@
   background: var(--vscode-editorWidget-background, #252526);
 }
 
+/* Docked, the panel is the bottom of the rounded chat card: follow its curve
+   (1px inside the card's border). High contrast has no card radius. */
+#forge-chat-card .docked-dialog-panel {
+  border-radius: 0 0 9px 9px;
+}
+@media (max-width: 360px) {
+  #forge-chat-card .docked-dialog-panel {
+    border-radius: 0 0 7px 7px;
+  }
+}
+body.vscode-high-contrast #forge-chat-card .docked-dialog-panel,
+body.vscode-high-contrast-light #forge-chat-card .docked-dialog-panel {
+  border-radius: 0;
+}
+
 /* The question card owns its scroll area; confirmation keeps the panel rule above. */
 .docked-dialog-panel.question-docked-panel {
   display: flex;

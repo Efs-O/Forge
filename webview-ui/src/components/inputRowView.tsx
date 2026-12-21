@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { SlashCommand } from '../slashCommands';
 import type { ModelEntry } from '../../../src/sidebar/messageBridge';
 import type { VoiceConversationState } from '../appState';
@@ -22,8 +22,13 @@ function SlashMenu({
   runnable,
   runCommand,
 }: SlashMenuProps): React.ReactElement {
+  const menuRef = useRef<HTMLDivElement>(null);
+  // The menu scrolls, so arrow keys must bring the highlighted row into view.
+  useEffect(() => {
+    menuRef.current?.children[activeIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex]);
   return (
-    <div id="slash-menu" role="listbox" aria-label="Slash commands">
+    <div id="slash-menu" ref={menuRef} role="listbox" aria-label="Slash commands">
       {matches.map((command, index) => {
         const enabled = runnable(command);
         const description = enabled

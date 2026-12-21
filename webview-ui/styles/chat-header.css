@@ -6,6 +6,10 @@
   border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, #333);
   padding: 0 8px 4px;
   background: var(--vscode-sideBar-background);
+  /* The top of the rounded chat card: its own square background would
+     otherwise show past the card's curved corners. */
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
 }
 
 #chats-loading {
