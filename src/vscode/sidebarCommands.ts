@@ -20,7 +20,9 @@ export interface SidebarCommandDeps {
   getConfig: () => ForgeConfig;
   getConfigPath: () => string;
   getStats: () => ControlStats;
+  getFreshStats: () => ControlStats;
   getSecret: (name: string) => Promise<string | undefined>;
+  getActiveTurnModels?: (() => ReadonlyMap<string, string>) | undefined;
 }
 
 /** Report `run()`'s outcome to the user either way — a failed Keep/Undo that
@@ -47,7 +49,9 @@ export function registerSidebarCommands(
     pool: deps.pool,
     getConfig: deps.getConfig,
     getStats: deps.getStats,
+    getFreshStats: deps.getFreshStats,
     getSecret: deps.getSecret,
+    getActiveTurnModels: deps.getActiveTurnModels,
   });
 
   const agentBoardOptions = () => ({

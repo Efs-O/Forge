@@ -21,7 +21,11 @@ export interface MonitorPanelOptions {
   pool: IBackendPool;
   getConfig: () => ForgeConfig;
   getStats: () => ControlStats;
+  /** The stats read past the reply cache: a cloud entry's day base (see monitorPollers). */
+  getFreshStats: () => ControlStats;
   getSecret: (name: string) => Promise<string | undefined>;
+  /** Models with a chat turn running now, keyed by turn id (Follow active, cloud busy). */
+  getActiveTurnModels?: (() => ReadonlyMap<string, string>) | undefined;
 }
 
 export class MonitorPanel implements vscode.Disposable {
@@ -56,6 +60,10 @@ export class MonitorPanel implements vscode.Disposable {
     this.pollers = createMonitorPollers({
       ...options,
       getPickedModel: () => this.context.globalState.get<string>(PICKED_MODEL_KEY),
+      clearPickedModel: () => {
+        void this.context.globalState.update(PICKED_MODEL_KEY, undefined);
+      },
+      onModelsChanged: () => this.postModels(false),
       post: (metrics) => {
         this.post({ type: 'monitorMetrics', metrics });
         // Every reading also refreshes the header and picker (F4): only a changed

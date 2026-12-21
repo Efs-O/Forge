@@ -4,28 +4,8 @@ import { isJsonObject } from '../util/jsonInput';
 
 /** YAML migration helpers preserve comments and reject moves that strand anchors. */
 
-/** Loopback models need no `model_hosts` entry; use the shared host classifier. */
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', '0.0.0.0', 'localhost', '::1', '[::1]']);
-
-/** The host an `endpoint` names, lowercased and without IPv6 brackets, or undefined
- *  when the string is not a URL. An endpoint this cannot read is not a host the
- *  owner could have allowed, and `modelSchema.ts` refuses the shape elsewhere, so
- *  nothing is being let through here — only judged. */
-export function endpointHostOf(endpoint: unknown): string | undefined {
-  if (typeof endpoint !== 'string') return undefined;
-  try {
-    const host = new URL(endpoint).hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    return host.length > 0 ? host : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Is this host this machine? The 127.0.0.0/8 block whole, not only `127.0.0.1`. */
-export function isLoopbackHost(host: string): boolean {
-  const bare = host.replace(/^\[|\]$/g, '').toLowerCase();
-  return bare.length > 0 && (LOOPBACK_HOSTS.has(bare) || bare.startsWith('127.'));
-}
+import { endpointHostOf, isLoopbackHost } from './hostAddress';
+export { endpointHostOf, isLoopbackHost } from './hostAddress';
 export function findPair(map: YAML.YAMLMap, key: string): YAML.Pair<unknown, unknown> | undefined {
   for (const item of map.items) {
     if (YAML.isPair(item) && keyName(item.key) === key) return item;

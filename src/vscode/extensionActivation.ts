@@ -272,6 +272,7 @@ export function wireSidebarLifecycle(params: {
   sessionTimeBarRef: { current?: SessionTimeStatusBar };
   recoverPendingReplies: () => Promise<void>;
   sharedWhisperRunner: SharedWhisperRunnerService;
+  activeTurnModels: Map<string, string>;
 }): SidebarProvider {
   const { context, backendSetup, toolSetup } = params;
   // The window's one log-follower registry, from the backend setup: the slash
@@ -289,7 +290,7 @@ export function wireSidebarLifecycle(params: {
   } = toolSetup;
   const forgeLoader = createForgeInstructionsLoader();
   if (forgeLoader) context.subscriptions.push(forgeLoader);
-  const activeTurnModels = new Map<string, string>();
+  const { activeTurnModels } = params;
   const historyArchive = HistoryArchive.inStorageDir(context.storageUri?.fsPath, workspaceRoot);
   const sidebarProvider = new SidebarProvider({
     extensionUri: context.extensionUri,
@@ -371,6 +372,7 @@ export function wireRuntimeAndWatchers(params: {
   backendSetup: ReturnType<typeof setupBackendPool>;
   toolSetup: ReturnType<typeof setupToolActivation>;
   sessionTimeBarRef: { current?: SessionTimeStatusBar };
+  activeTurnModels: Map<string, string>;
 }): void {
   const { agentBridge, jobsSetup } = wireRuntimeServices({
     context: params.context,
@@ -397,6 +399,7 @@ export function wireRuntimeAndWatchers(params: {
     lazyRemoteRuntime: params.lazyRemoteRuntime,
     sdServers: params.toolSetup.sdServers,
     backendSetup: params.backendSetup,
+    activeTurnModels: params.activeTurnModels,
   });
 }
 
@@ -474,6 +477,7 @@ function registerConfigWatcherAndCommands(params: {
   lazyRemoteRuntime: ReturnType<typeof createLazyRemoteRuntime>;
   sdServers: ReturnType<typeof setupToolActivation>['sdServers'];
   backendSetup: ReturnType<typeof setupBackendPool>;
+  activeTurnModels: Map<string, string>;
 }): void {
   const {
     context,
@@ -490,6 +494,7 @@ function registerConfigWatcherAndCommands(params: {
     lazyRemoteRuntime,
     sdServers,
     backendSetup,
+    activeTurnModels,
   } = params;
   const log = getLogger();
   const initialConfig = getConfig();
@@ -537,6 +542,7 @@ function registerConfigWatcherAndCommands(params: {
     configPath: activeConfigPath,
     setConfig,
     controlServer: wiredControlServer.controlServer,
+    getActiveTurnModels: () => activeTurnModels,
   });
   registerExternalModelLifecycleLease(context, backendSetup);
 }

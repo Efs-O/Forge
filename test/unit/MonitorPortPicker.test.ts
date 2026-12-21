@@ -53,6 +53,7 @@ function pollersFor(
       modelBaseUrl: () => null,
     },
     getStats: () => ({}) as never,
+    getFreshStats: () => ({}) as never,
     getSecret: async () => undefined,
     probeGpus: async () => [] as never,
     fetchImpl,
@@ -152,6 +153,7 @@ describe('the Monitor model picker', () => {
         modelBaseUrl: (name: string) => (name === 'gemma-x' ? 'http://127.0.0.1:8080' : null),
       },
       getStats: () => ({}) as never,
+      getFreshStats: () => ({}) as never,
       getSecret: async () => undefined,
       probeGpus: async () => [] as never,
       fetchImpl: (async () =>
@@ -199,6 +201,7 @@ describe('the Monitor model picker', () => {
         modelBaseUrl: () => null,
       },
       getStats: () => ({}) as never,
+      getFreshStats: () => ({}) as never,
       getSecret: async () => undefined,
       probeGpus: async () => [] as never,
       fetchImpl: (async () =>
@@ -233,6 +236,7 @@ describe('the Monitor model picker', () => {
         hasActiveTurn: (name: string) => busy.has(name),
       },
       getStats: () => ({}) as never,
+      getFreshStats: () => ({}) as never,
       getSecret: async () => undefined,
       probeGpus: async () => [] as never,
       fetchImpl: (async () =>
@@ -276,6 +280,7 @@ describe('the Monitor model picker', () => {
         modelBaseUrl: () => null,
       },
       getStats: () => ({}) as never,
+      getFreshStats: () => ({}) as never,
       getSecret: async () => undefined,
       probeGpus: async () => [] as never,
       fetchImpl: (async () =>
@@ -336,6 +341,7 @@ describe('the Monitor model picker', () => {
         modelBaseUrl: (name: string) => (name === 'llama-a' ? 'http://127.0.0.1:8080' : null),
       },
       getStats: () => ({}) as never,
+      getFreshStats: () => ({}) as never,
       getSecret: async () => undefined,
       probeGpus,
       fetchImpl,
@@ -389,6 +395,7 @@ describe('the Monitor model picker', () => {
         modelBaseUrl: () => null,
       },
       getStats: () => ({}) as never,
+      getFreshStats: () => ({}) as never,
       getSecret: async () => undefined,
       probeGpus: async () => [] as never,
       fetchImpl,

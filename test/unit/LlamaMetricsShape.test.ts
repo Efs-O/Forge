@@ -161,6 +161,7 @@ describe('llamaMetricsShape: the request ring', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toEqual({
       id: 1,
+      model: 'test-model',
       time: 1795519920,
       finish: 'stop',
       duration_s: 4.5,
@@ -231,7 +232,13 @@ describe('llamaMetricsShape: the request ring', () => {
       stats: { outcome: 'ok', client: { total_ms: 12, chunks: 3 } },
     });
     const row = ring.rows()[0] as unknown as Record<string, unknown>;
-    expect(row).toEqual({ id: 1, time: 1795519920, finish: 'stop', duration_s: 0.012 });
+    expect(row).toEqual({
+      id: 1,
+      model: 'test-model',
+      time: 1795519920,
+      finish: 'stop',
+      duration_s: 0.012,
+    });
   });
 
   it('Clear drops the rows, restarts the totals and says so', () => {

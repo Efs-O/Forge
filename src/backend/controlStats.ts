@@ -4,7 +4,18 @@ import { z } from 'zod';
 import { isFailureResult } from '../tools/toolResultView';
 import { readSessionLogRows } from '../sessions/sessionLogRows';
 import type { ForgeConfig } from '../config/types';
-import { resolveRequestModel } from '../config/ConfigResolver';
+import {
+  expandAlias,
+  resolveModelName,
+  resolveRequestModel,
+  splitModelProfile,
+} from '../config/ConfigResolver';
+import {
+  addRequestStatsRow,
+  localDay,
+  mergeModelDayTotals,
+  type ModelDayTotals,
+} from '../sessions/requestStatsDayTotals';
 import { perSlotContext } from '../util/contextBudget';
 import { sessionsDirectory } from '../sidebar/conversation/SessionLogger';
 import { getLogger } from '../util/logger';
@@ -28,6 +39,14 @@ export const controlStatsSchema = z.object({
     output_tokens: z.number(),
     turn_errors: z.number(),
     turns_without_end: z.number(),
+    /** Today's ok requests and reported cost, per model (`request_stats` rows). Counts
+     *  differ from `requests` above on purpose: `requests` sums the `usage` rows'
+     *  request counter, failures included, while this counts only ok `request_stats`
+     *  rows, the rows that carry a cost. */
+    by_model: z.record(
+      z.string(),
+      z.object({ requests: z.number(), cost_usd: z.number().nullable() }),
+    ),
   }),
   last_request: z
     .object({
@@ -85,7 +104,20 @@ export function createForgeControlStatsBuilder(
         return null;
       }
     },
+    normaliseModel: (model) => normaliseDayModel(getConfig(), model),
   });
+}
+
+/** The name a day-total row is filed under: alias and @profile folded, then the config's
+ *  own name (so `Qwen` and `qwen-3.8-27b` land together). A name the config cannot resolve
+ *  (a removed model, or an ambiguous short name) keeps its folded form, never an error. */
+export function normaliseDayModel(config: ForgeConfig, model: string): string {
+  const base = splitModelProfile(expandAlias(config, model)).base;
+  try {
+    return splitModelProfile(resolveModelName(config, base)).base;
+  } catch {
+    return base;
+  }
 }
 
 interface FileCacheEntry {
@@ -101,14 +133,8 @@ export interface ControlStatsOptions {
   forgeVersion: string;
   /** Filesystem stat reader; injectable so a disappearing or denied candidate can be tested. */
   statSync?: (filePath: string) => fs.Stats;
-}
-
-function localDay(epochMs: number): string {
-  const date = new Date(epochMs);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  /** Folds an alias or `name@profile` into the model's base name for the per-model tally. */
+  normaliseModel?: (model: string) => string;
 }
 
 function finiteNumber(value: unknown): number {
@@ -208,6 +234,7 @@ interface RowCounts {
   counts: CountedRows;
   lastRequestAtMs: number;
   turnsMissing: number;
+  modelTotals: ModelDayTotals;
 }
 
 function recordInDayRow(
@@ -263,8 +290,10 @@ function countRows(
   rows: Array<Record<string, unknown>>,
   day: string | undefined,
   contextLimitFor: (model: string) => number | null,
+  normaliseModel: (model: string) => string,
 ): RowCounts {
   const counts = emptyCounts();
+  const modelTotals: ModelDayTotals = {};
   // Both turn counters come out of the one walk of the log.
   const walk = countTurns(rows, day);
   counts.turns = walk.turns;
@@ -282,6 +311,7 @@ function countRows(
       if (type === 'usage') previousUsage = usageTotals(row);
       continue;
     }
+    addRequestStatsRow(modelTotals, row, normaliseModel);
     const updated = recordInDayRow(
       row,
       timestampMs,
@@ -293,7 +323,7 @@ function countRows(
     previousUsage = updated.previousUsage;
     lastRequestAtMs = updated.lastRequestAtMs;
   }
-  return { counts, lastRequestAtMs, turnsMissing: walk.missing };
+  return { counts, lastRequestAtMs, turnsMissing: walk.missing, modelTotals };
 }
 
 function usageTotals(row: Record<string, unknown>): UsageTotals {
@@ -313,13 +343,29 @@ function usageDelta(previous: UsageTotals, current: UsageTotals): UsageTotals {
   };
 }
 
-/** Builds a counts-only summary; persisted row text is never copied to the reply. */
+/** Builds a counts-only summary; persisted row text is never copied to the reply.
+ *
+ * This file is past the 350-line soft threshold by choice: it has one concern, reading
+ * today's session logs into `ControlStats`, and the schema, file cache and row counting
+ * share its types. */
 export class ControlStatsBuilder {
   private readonly fileCache = new Map<string, FileCacheEntry>();
   private cachedReply: ControlStats | undefined;
   private cachedAtMs = 0;
+  private readonly normaliseModel: (model: string) => string;
 
-  constructor(private readonly options: ControlStatsOptions) {}
+  constructor(private readonly options: ControlStatsOptions) {
+    this.normaliseModel = options.normaliseModel ?? ((model) => splitModelProfile(model).base);
+  }
+
+  /** The same snapshot with the 3-second reply cache skipped. Each file is still read
+   *  through the file cache, which re-reads only a file whose size or mtime moved, so a
+   *  row written a moment ago is in the result. For a caller that must not see a stale
+   *  count (the Monitor's cloud day base), not for the page's own polls. */
+  buildFresh(): ControlStats {
+    this.cachedReply = undefined;
+    return this.build();
+  }
 
   build(): ControlStats {
     const nowMs = this.options.now();
@@ -353,6 +399,7 @@ export class ControlStatsBuilder {
         output_tokens: 0,
         turn_errors: 0,
         turns_without_end: 0,
+        by_model: {},
       },
       last_request: null,
       session: null,
@@ -380,7 +427,9 @@ export class ControlStatsBuilder {
         counts: counted,
         lastRequestAtMs: requestAtMs,
         turnsMissing,
-      } = countRows(rows, day, this.options.contextLimitFor);
+        modelTotals,
+      } = countRows(rows, day, this.options.contextLimitFor, this.normaliseModel);
+      mergeModelDayTotals(result.today.by_model, modelTotals);
       result.today.turns_without_end += turnsMissing;
       result.today.turns += counted.turns;
       result.today.requests += counted.requests;
@@ -415,7 +464,12 @@ export class ControlStatsBuilder {
     rows: Array<Record<string, unknown>>,
   ): NonNullable<ControlStats['session']> {
     const firstTimestamp = rows[0]?.['timestamp_ms'];
-    const { counts } = countRows(rows, undefined, this.options.contextLimitFor);
+    const { counts } = countRows(
+      rows,
+      undefined,
+      this.options.contextLimitFor,
+      this.normaliseModel,
+    );
     return {
       conversation_id: path.basename(filePath, '.jsonl'),
       ...counts,

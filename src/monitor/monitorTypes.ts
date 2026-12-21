@@ -1,4 +1,5 @@
 import type { GpuInfo } from '../system/systemProbes';
+import type { CloudBlock } from './cloudState';
 
 /** The GPU rows a reading carries beside the engine's own numbers. */
 export type GpuProbeResult = { gpus: GpuInfo[]; error?: string };
@@ -40,6 +41,9 @@ export interface MetricsDocument {
   time?: number;
   forge?: Record<string, unknown>;
   ups?: Record<string, unknown> | null;
+  /** Set for a cloud model's view (`cloudState.ts`): the cloud card's figures. Absent for
+   *  a local engine, which is how the page tells the two views apart. */
+  cloud?: CloudBlock | null;
   /** Set instead of metrics when there is nothing to show, so the page can say why. */
   error?: string;
   /** Set on the reading that follows a Clear whose reset the engine refused, so the page

@@ -177,6 +177,9 @@ export function createMetricsHistory(cap: number = HISTORY_LENGTH): MetricsHisto
 /** One row of the page's Recent requests table, in Strata's key names. */
 export interface MonitorRequestRow {
   id: number;
+  /** The model the request was made to (the config name), so a cloud model's view can
+   *  show only its own rows. */
+  model: string;
   /** Seconds since the epoch, as Strata's `time`. */
   time: number;
   /** One of Strata's table words: stop, length, cancel, disconnect, error, timeout. */
@@ -207,11 +210,13 @@ const FINISH_BY_OUTCOME: Record<RequestOutcome, string> = {
 
 export interface RequestRing {
   record(capture: RequestCapture): void;
-  /** Newest first, which is how Strata orders `requests` (its `requests[0]` is the last). */
-  rows(): MonitorRequestRow[];
-  kept(): number;
-  /** The `totals` block: sums over the kept rows, since this ring opened or was cleared. */
-  totals(): Record<string, unknown>;
+  /** Newest first, which is how Strata orders `requests` (its `requests[0]` is the last).
+   *  With a model name, only the rows made to that model. */
+  rows(model?: string): MonitorRequestRow[];
+  kept(model?: string): number;
+  /** The `totals` block: sums over the kept rows, since this ring opened or was cleared.
+   *  With a model name, the sums over that model's rows only. */
+  totals(model?: string): Record<string, unknown>;
   /** Forget the rows and start the totals again — the Monitor's Clear. */
   reset(): void;
   /** True once Clear has run, so the page can label the totals "since clear". */
@@ -242,6 +247,7 @@ export function createRequestRing(
       const measure = measureRequest(capture);
       rows.push({
         id: nextId++,
+        model: capture.model,
         time: measure.stats.timestamp_ms / 1000,
         finish: finishWord(measure.stats),
         ...tokenColumns(measure),
@@ -251,18 +257,19 @@ export function createRequestRing(
       });
       if (rows.length > cap) rows.splice(0, rows.length - cap);
     },
-    rows(): MonitorRequestRow[] {
-      const copy = [...rows];
+    rows(model?: string): MonitorRequestRow[] {
+      const copy = scopedRows(rows, model);
       copy.reverse();
       return copy;
     },
-    kept: () => rows.length,
-    totals(): Record<string, unknown> {
+    kept: (model?: string) => scopedRows(rows, model).length,
+    totals(model?: string): Record<string, unknown> {
+      const kept = scopedRows(rows, model);
       const sum = (value: (row: MonitorRequestRow) => number): number =>
-        rows.reduce((total, row) => total + (value(row) || 0), 0);
+        kept.reduce((total, row) => total + (value(row) || 0), 0);
       return {
         since: sinceSeconds,
-        requests: rows.length,
+        requests: kept.length,
         prompt_tokens: sum((row) => row.prompt_tokens ?? 0),
         reused: sum((row) => row.reused ?? 0),
         output_tokens: sum((row) => row.output_tokens ?? 0),
@@ -279,6 +286,11 @@ export function createRequestRing(
     },
     wasReset: () => cleared,
   };
+}
+
+/** The kept rows, or only those made to one model. */
+function scopedRows(rows: readonly MonitorRequestRow[], model?: string): MonitorRequestRow[] {
+  return model === undefined ? [...rows] : rows.filter((row) => row.model === model);
 }
 
 /** What one request measured. Several columns read the same number and the provider's
@@ -448,6 +460,8 @@ export interface LlamaMetricsInput {
   forge?: ControlStats | Record<string, unknown> | undefined;
   history?: MetricsHistory | undefined;
   requests?: RequestRing | undefined;
+  /** Show only this model's request rows and totals (a cloud model's view). */
+  requestModel?: string | undefined;
 }
 
 /**
@@ -482,9 +496,10 @@ export function buildLlamaMetrics(input: LlamaMetricsInput): MetricsDocument {
   }
 
   if (input.requests) {
-    metrics.requests = input.requests.rows();
-    metrics.requests_kept = input.requests.kept();
-    metrics.totals = input.requests.totals();
+    const model = input.requestModel;
+    metrics.requests = input.requests.rows(model);
+    metrics.requests_kept = input.requests.kept(model);
+    metrics.totals = input.requests.totals(model);
     metrics.monitor_totals_reset = input.requests.wasReset();
   }
 

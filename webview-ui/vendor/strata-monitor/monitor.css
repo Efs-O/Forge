@@ -136,6 +136,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .cc-bars[hidden] { display: none; }
 .cc-note { margin: 0; }
 .cc-note:empty { display: none; }
+/* Forge (cloud Monitor): the cloud card lays out like the conversation cache card. */
+.cloud-card { display: flex; flex-direction: column; gap: var(--st-s-3); min-width: 0; }
+.cloud-card[hidden] { display: none; }
 .facts { display: grid; grid-template-columns: minmax(140px, max-content) 1fr; gap: 10px var(--st-s-6); margin: 0; font-size: var(--st-fs-md); }
 .facts dt { color: var(--st-ink-muted); }
 .facts dd { margin: 0; color: var(--st-ink-soft); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px;

@@ -124,6 +124,7 @@ function setup(loaded = true) {
     pool,
     getConfig: () => config,
     getStats: () => ({ today: { turns: 7 } }) as never,
+    getFreshStats: () => ({ today: { turns: 7 } }) as never,
     getSecret: async () => undefined,
   };
   return { context, options, panel, signals, subscriptions, globalStore };

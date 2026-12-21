@@ -167,6 +167,12 @@ export class ControlServer implements vscode.Disposable {
     return this.stats.build();
   }
 
+  /** The same snapshot read past the reply cache: a caller that must see the rows written
+   *  a moment ago (the Monitor's cloud day base). See `ControlStatsBuilder.buildFresh`. */
+  buildFreshStats(): ControlStats {
+    return this.stats.buildFresh();
+  }
+
   applyForgeConfig(next: ForgeConfig): void {
     this.config = next;
     this.agentRoutes?.setEnabled(next.agent_bus?.enabled === true);

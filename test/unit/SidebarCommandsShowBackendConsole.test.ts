@@ -89,6 +89,7 @@ function wire(options: {
     getConfig: () => config,
     getConfigPath: () => 'config.yaml',
     getStats: () => ({}) as never,
+    getFreshStats: () => ({}) as never,
     getSecret: async () => undefined,
   });
   return {

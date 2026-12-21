@@ -58,6 +58,7 @@ function startPollers(
       modelBaseUrl: () => 'http://127.0.0.1:8080',
     },
     getStats: () => ({}) as never,
+    getFreshStats: () => ({}) as never,
     getSecret: async () => undefined,
     probeGpus: async () => {
       probes += 1;

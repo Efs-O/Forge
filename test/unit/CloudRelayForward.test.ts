@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTailnetListener } from '../../src/backend/TailnetListener';
 import { forwardCloudRequest } from '../../src/llm/CloudRelayForward';
+import { subscribeRequestCaptures } from '../../src/sessions/requestStats';
 import type { CloudRelayTargetResolver } from '../../src/llm/CloudRelayForward';
 import type { ModelConfig } from '../../src/config/types';
 import { findFreeLoopbackPort, listenLoopback } from '../support/listenLoopback';
@@ -219,5 +220,36 @@ describe('CloudRelayForward', () => {
         setTimeout(() => reject(new Error('upstream was not aborted')), 1000),
       ),
     ]);
+  });
+
+  // Monitor criterion 6: the desktop Monitor's capture bus must see nothing from a relayed
+  // request. The laptop's own log line is the only record, so no cloud entry is made here.
+  it('serves a relayed request with no request capture on the desktop', async () => {
+    const captures = vi.fn();
+    const unsubscribe = subscribeRequestCaptures(captures);
+    try {
+      upstream = http.createServer((req, res) => {
+        req.resume();
+        req.on('end', () => {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end('{"ok":true}');
+        });
+      });
+      const upstreamPort = await listen(upstream);
+      const relayPort = await startRelay(upstreamPort, secretInMemory());
+      const response = await fetch(`http://127.0.0.1:${relayPort}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'laptop-alias', messages: [] }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe('{"ok":true}');
+      await vi.waitFor(() =>
+        expect(log.info).toHaveBeenCalledWith(expect.stringContaining('[CloudRelay]')),
+      );
+      expect(captures).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
   });
 });

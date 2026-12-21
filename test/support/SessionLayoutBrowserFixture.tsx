@@ -16,7 +16,7 @@ type LinkCase = 'default' | 'many' | 'one';
 
 declare global {
   interface Window {
-    setSessionLayoutTheme(theme: 'dark' | 'light'): void;
+    setSessionLayoutTheme(theme: 'dark' | 'light' | 'high-contrast'): void;
     /** Swaps the top bar's link set for the wrap tests: the pair, many, or one chip. */
     setSessionLayoutLinks(value: LinkCase): void;
     sessionLayoutActions: string[];
@@ -111,7 +111,12 @@ function Fixture(): React.ReactElement {
     window.sessionLayoutActions.push(action);
   };
   window.setSessionLayoutTheme = (theme) => {
-    document.body.className = theme === 'light' ? 'vscode-light' : 'vscode-dark';
+    document.body.className =
+      theme === 'light'
+        ? 'vscode-light'
+        : theme === 'high-contrast'
+          ? 'vscode-high-contrast'
+          : 'vscode-dark';
   };
   window.setSessionLayoutLinks = (value) => setLinkCase(value);
   const links = linkCase === 'many' ? manyLinks : linkCase === 'one' ? oneLinks : defaultLinks;
@@ -194,7 +199,9 @@ function Fixture(): React.ReactElement {
             onSwitchOpen={(id) => record(`switch:${id}`)}
           />
         </aside>
-        <div id="transcript-slot" style={{ flex: 1 }} />
+        <div id="transcript-slot" style={{ flex: 1 }}>
+          <div className="messages-pane" id="messages-pane" />
+        </div>
         <div id="composer-area">
           <InputRow
             onSend={() => record('send')}

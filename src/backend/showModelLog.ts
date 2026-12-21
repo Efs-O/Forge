@@ -17,7 +17,7 @@
  * no vscode mock.
  */
 import type { ModelConfig } from '../config/types';
-import { isCloudProvider } from '../llm/CloudProviders';
+import { isCloudModel } from '../llm/ModelRouteClassifier';
 
 /** The follower registry, as this resolver needs it: reveal the output channel
  *  for that `server_log` path, and report whether a follower holds it. */
@@ -70,7 +70,7 @@ function noneReason(entry: ModelConfig | undefined, label: string): string {
   // `openai-compatible` is also how a managed engine (Strata) and a hand-started
   // llama-server are declared, so `isCloudProvider` alone would tell the user
   // their local Strata "is a cloud model".
-  if (isCloudProvider(entry.provider) && !entry.unload_path) {
+  if (isCloudModel(entry)) {
     return `Forge: ${label} is a cloud model, so there is no local server log to open.`;
   }
   if (entry.provider === 'openai-compatible') {

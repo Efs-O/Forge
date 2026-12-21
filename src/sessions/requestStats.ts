@@ -39,6 +39,12 @@ export interface RequestStatsRow {
   prompt_tokens?: number;
   completion_tokens?: number;
   cached_tokens?: number;
+  /** Reasoning tokens the provider billed inside `completion_tokens` (OpenRouter and
+   *  OpenAI report them under `completion_tokens_details`). Absent when not reported. */
+  reasoning_tokens?: number;
+  /** The provider's own cost for this request, in USD (OpenRouter's `usage.cost`).
+   *  Absent when the provider does not report one. */
+  cost_usd?: number;
   server?: {
     prompt_n?: number;
     prompt_ms?: number;
@@ -228,6 +234,10 @@ export function requestStatsRow(
   if (completion !== undefined) row.completion_tokens = completion;
   const cached = readCachedPromptTokens(input.usage);
   if (cached !== undefined) row.cached_tokens = cached;
+  const reasoning = finiteNumber(record(usage?.['completion_tokens_details']), 'reasoning_tokens');
+  if (reasoning !== undefined) row.reasoning_tokens = reasoning;
+  const cost = finiteNumber(usage, 'cost');
+  if (cost !== undefined) row.cost_usd = cost;
   const server = readServerTimings(input.timings);
   if (server !== undefined) row.server = server;
   const ollama = readOllamaDurations(input.ollamaDurations);

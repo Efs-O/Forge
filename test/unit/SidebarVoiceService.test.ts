@@ -717,6 +717,7 @@ describe('AC13: toggleDictation always toggles, in both modes', () => {
         getConfig: () => testConfig(),
         getConfigPath: () => 'config.yaml',
         getStats: () => ({}) as never,
+        getFreshStats: () => ({}) as never,
         getSecret: async () => undefined,
       },
     );

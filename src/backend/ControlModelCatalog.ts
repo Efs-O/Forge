@@ -6,7 +6,7 @@ import {
   mergeGroupsIntoModel,
 } from '../config/ConfigResolver';
 import { getProviderDisplayName, isCloudProvider } from '../llm/CloudProviders';
-import { isOllamaCloudModel } from '../llm/ModelRouteClassifier';
+import { isCloudModel } from '../llm/ModelRouteClassifier';
 import { isManagedExternalModel } from './ExternalModelServers';
 import type { IBackendPool } from './BackendPool';
 
@@ -117,12 +117,7 @@ function localAvailability(
  *  `remote_start` is another desktop's server; an Ollama `:cloud` name pulls
  *  from the Ollama cloud even though its provider says `ollama`. */
 function isLocalModel(model: ModelConfig): boolean {
-  return (
-    model.provider !== 'cli' &&
-    !model.remote_start &&
-    !isOllamaCloudModel(model) &&
-    !(isCloudProvider(model.provider) && !model.unload_path)
-  );
+  return model.provider !== 'cli' && !model.remote_start && !isCloudModel(model);
 }
 
 function entryFor(model: ModelConfig, state: CatalogState): ControlModelCatalogEntry {

@@ -5,6 +5,7 @@ import { resetStrataMetrics } from './strataStats';
 import { createMonitorReaders, isMonitorableModel } from './monitorReaders';
 import { subscribeRequestCaptures } from '../sessions/requestStats';
 import type { RequestCapture } from '../sessions/requestStats';
+import { localDay } from '../sessions/requestStatsDayTotals';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
 import type { GpuInfo } from '../system/systemProbes';
 import type {
@@ -15,6 +16,10 @@ import type {
 } from './monitorTypes';
 import { NOTHING_LOADED } from './monitorTypes';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { getProviderDisplayName } from '../llm/CloudProviders';
+import { isCloudModel } from '../llm/ModelRouteClassifier';
+import { emptyCloudBlock, type CloudBlock } from './cloudState';
+import { createCloudPicker, type CloudPicker } from './cloudPicker';
 
 /** How often the panel's reading is refreshed: Strata's own page asks once a second.
  *  A reading that outlives its tick cannot stack a second one on the same source —
@@ -27,6 +32,9 @@ export interface MonitorPollerOptions {
   getConfig: () => ForgeConfig;
   pool: IBackendPool;
   getStats: () => ControlStats;
+  /** The same stats read past the reply cache: a cloud entry's day base is read from it, so
+   *  an ok row written a moment ago is counted (see `ControlStatsBuilder.buildFresh`). */
+  getFreshStats: () => ControlStats;
   getSecret: (name: string) => Promise<string | undefined>;
   post: (metrics: MetricsDocument) => void;
   /** Overridable so a test never spawns `nvidia-smi` or opens a socket. */
@@ -35,6 +43,13 @@ export interface MonitorPollerOptions {
   /** The model the owner picked in the panel's picker (F4), or undefined for
    *  "Follow active". Read per shown(), so an unload falls back on the next poll. */
   getPickedModel?: (() => string | undefined) | undefined;
+  /** Conversation id → the model its live turn runs (`activeTurnModels`). A cloud model is
+   *  busy while a chat runs on it, and a chat count is read from here too. */
+  getActiveTurnModels?: (() => ReadonlyMap<string, string>) | undefined;
+  /** Forget the stored pick: it named a cloud model whose entry has expired. */
+  clearPickedModel?: (() => void) | undefined;
+  /** The picker's list changed (a cloud entry came or expired): the panel re-posts it. */
+  onModelsChanged?: (() => void) | undefined;
 }
 
 export interface MonitorPollers {
@@ -59,6 +74,10 @@ export interface MonitorPollers {
  *
  * The four readings themselves are `monitorReaders.ts`; this file owns when they run,
  * which document reaches the page, and the Clear button.
+ *
+ * Past the 350-line soft threshold by choice: the runner's poll loop, follow-active and
+ * the cloud-entry hooks all share `options` and `lastFollowedModel`; the cloud expiry clock
+ * already lives in `cloudPicker.ts`, and a further cut would thread the options through.
  */
 class MonitorPollerRunner implements MonitorPollers {
   private readonly timers = new Set<ReturnType<typeof setInterval>>();
@@ -74,13 +93,30 @@ class MonitorPollerRunner implements MonitorPollers {
    *  on their own clocks, so the panel needs it once per showing, not four times per tick. */
   private nothingLoadedPosted = false;
   private lastFollowedModel: string | undefined;
+  /** The cloud models' memory and its expiry clock: entries live for 15 minutes after their
+   *  last `ok` request. */
+  private readonly cloud: CloudPicker;
 
   constructor(private readonly options: MonitorPollerOptions) {
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.cloud = createCloudPicker({
+      now: () => Date.now(),
+      dayOf: localDay,
+      readDayBase: (model) => {
+        const total = this.options.getFreshStats().today.by_model?.[model];
+        return { requests: total?.requests ?? 0, cost_usd: total?.cost_usd ?? null };
+      },
+      isActive: () => this.active && !this.disposed,
+      onExpire: () => {
+        this.dropStalePick();
+        this.options.onModelsChanged?.();
+      },
+    });
     this.readers = createMonitorReaders({
       ...options,
       fetchImpl: this.fetchImpl,
       shown: (): ModelConfig | undefined => this.shown(),
+      cloudBlock: (model: ModelConfig): CloudBlock => this.cloudBlockFor(model),
     });
   }
 
@@ -94,23 +130,104 @@ class MonitorPollerRunner implements MonitorPollers {
       .filter((model) => isMonitorableModel(model) && this.options.pool.isLoaded(model.name));
   }
 
+  /** The config entry of a model by its name, with its group settings merged in. */
+  private configModel(name: string): ModelConfig | undefined {
+    const config = this.options.getConfig();
+    const found = config.models.find((model) => model.name === name);
+    return found ? mergeGroupsIntoModel(config, found) : undefined;
+  }
+
+  /** The cloud models with a live entry: an `ok` request in the last 15 minutes. */
+  private liveCloudModels(): ModelConfig[] {
+    const models: ModelConfig[] = [];
+    for (const name of this.cloud.liveModels()) {
+      const model = this.configModel(name);
+      if (model && isCloudModel(model)) models.push(model);
+    }
+    return models;
+  }
+
+  /** The names of the models that live chats are running right now. */
+  private activeTurnModelNames(): string[] {
+    return [...(this.options.getActiveTurnModels?.().values() ?? [])];
+  }
+
+  /** The cloud card's block for a shown cloud model: its figures and the chats on it. */
+  private cloudBlockFor(model: ModelConfig): CloudBlock {
+    const provider = getProviderDisplayName(model);
+    const chats = this.activeTurnModelNames().filter((name) => name === model.name).length;
+    return this.cloud.block(model.name, provider, chats) ?? emptyCloudBlock(provider, chats);
+  }
+
+  /** Forget a stored pick that names a cloud model with no live entry any more. A local
+   *  pick is kept: a local engine is only unloaded, and the owner may load it again. */
+  private dropStalePick(): void {
+    const picked = this.options.getPickedModel?.();
+    if (!picked) return;
+    const model = this.configModel(picked);
+    if (!model || !isCloudModel(model)) return;
+    if (this.cloud.liveModels().includes(picked)) return;
+    this.options.clearPickedModel?.();
+  }
+
+  /** One finished request: the table takes every one; a cloud model's entry takes an
+   *  `ok` one, and a cloud view on that model gets a fresh document at once. */
+  private onCapture(capture: RequestCapture): void {
+    this.readers.record(capture);
+    const model = this.configModel(capture.model);
+    if (!model || !isCloudModel(model) || !this.cloud.record(capture, model.name)) return;
+    this.options.onModelsChanged?.();
+    const shown = this.shown();
+    if (shown && shown.name === model.name && isCloudModel(shown)) {
+      this.options.post(this.readers.assemble(shown));
+    }
+  }
+
+  /** The entry the picker and the header show for one model. A cloud model is never
+   *  "not ready": it has no engine to be warming up. */
+  private entryOf(model: ModelConfig): MonitorModelEntry {
+    if (isCloudModel(model)) {
+      return {
+        name: model.name,
+        displayName: `${displayNameOf(model)} · ${getProviderDisplayName(model)}`,
+        port: null,
+        ready: true,
+      };
+    }
+    return {
+      name: model.name,
+      displayName: displayNameOf(model),
+      port:
+        portOfUrl(model.endpoint) ??
+        portOfUrl(this.options.pool.modelBaseUrl(model.name) ?? undefined),
+      ready: this.options.pool.isModelReady(model.name),
+    };
+  }
+
   /** The model the panel shows, or undefined when nothing loaded can be read.
    *  The owner's pick holds while its model is a loaded monitorable entry — ready or not —
-   *  and is ignored once that model is unloaded. */
+   *  or a cloud model with a live entry; it is ignored once that model is gone.
+   *  Follow active picks a busy model first (a cloud model is busy while a chat runs on
+   *  it), then the local fallback; a cloud model is never the idle fallback. */
   private shown(): ModelConfig | undefined {
     const config = this.options.getConfig();
     const monitorable = this.loadedMonitorableModels();
+    const cloudLive = this.liveCloudModels();
     const picked = this.options.getPickedModel?.();
     if (picked) {
-      const pickedModel = monitorable.find((model) => model.name === picked);
+      const pickedModel = [...monitorable, ...cloudLive].find((model) => model.name === picked);
       if (pickedModel) return pickedModel;
     }
-    const busy = monitorable.filter(
-      (model) =>
-        this.options.pool.hasActiveTurn?.(model.name) ??
-        this.options.pool.isBusy?.(model.name) ??
-        false,
-    );
+    const activeModels = new Set(this.activeTurnModelNames());
+    const busy = [
+      ...monitorable.filter(
+        (model) =>
+          this.options.pool.hasActiveTurn?.(model.name) ??
+          this.options.pool.isBusy?.(model.name) ??
+          false,
+      ),
+      ...cloudLive.filter((model) => activeModels.has(model.name)),
+    ];
     if (busy.length > 0) {
       const sticky = this.lastFollowedModel
         ? busy.find((model) => model.name === this.lastFollowedModel)
@@ -133,32 +250,18 @@ class MonitorPollerRunner implements MonitorPollers {
   }
 
   /** The picker's list, the effective pick and the shown model's header info (F4).
-   *  The stored pick is echoed only while its model is loaded, matching `shown()`. */
+   *  The stored pick is echoed only while its model is listed, matching `shown()`. */
   models(): MonitorModelsSnapshot {
+    this.dropStalePick();
     const loaded = this.loadedMonitorableModels();
-    const entries: MonitorModelEntry[] = loaded.map((model) => ({
-      name: model.name,
-      displayName: displayNameOf(model),
-      port:
-        portOfUrl(model.endpoint) ??
-        portOfUrl(this.options.pool.modelBaseUrl(model.name) ?? undefined),
-      ready: this.options.pool.isModelReady(model.name),
-    }));
+    const listed = [...loaded, ...this.liveCloudModels()];
+    const entries: MonitorModelEntry[] = listed.map((model) => this.entryOf(model));
     const picked = this.options.getPickedModel?.();
     const shown = this.shown();
-    const shownInfo: MonitorShownInfo | null = shown
-      ? {
-          name: shown.name,
-          displayName: displayNameOf(shown),
-          port:
-            portOfUrl(shown.endpoint) ??
-            portOfUrl(this.options.pool.modelBaseUrl(shown.name) ?? undefined),
-          ready: this.options.pool.isModelReady(shown.name),
-        }
-      : null;
+    const shownInfo: MonitorShownInfo | null = shown ? this.entryOf(shown) : null;
     return {
       models: entries,
-      picked: picked && loaded.some((model) => model.name === picked) ? picked : null,
+      picked: picked && listed.some((model) => model.name === picked) ? picked : null,
       shown: shownInfo,
     };
   }
@@ -170,9 +273,13 @@ class MonitorPollerRunner implements MonitorPollers {
     if (!this.active || this.disposed || this.controllers.has(key)) return;
     const controller = new AbortController();
     this.controllers.set(key, controller);
+    const modelAtStart = this.shown()?.name;
     try {
       const metrics = await read(controller.signal);
       if (!metrics || controller.signal.aborted || !this.active || this.disposed) return;
+      // The reading was taken for a model the page no longer shows (the pick moved while
+      // it was in flight): posting it would put the wrong model's numbers on screen.
+      if (this.shown()?.name !== modelAtStart) return;
       if (metrics === NOTHING_LOADED) {
         if (this.nothingLoadedPosted) return;
         this.nothingLoadedPosted = true;
@@ -217,9 +324,10 @@ class MonitorPollerRunner implements MonitorPollers {
     // outlives a hidden panel: the rows made while it was hidden are still there when
     // it comes back, and the ring's cap is what bounds it.
     this.unsubscribeCaptures ??= subscribeRequestCaptures((capture: RequestCapture) => {
-      this.readers.record(capture);
+      this.onCapture(capture);
     });
     this.capturing = true;
+    this.cloud.start();
     this.poll('engine', ENGINE_POLL_MS, (signal) => this.readers.engineReading(signal));
     this.poll('hardware', ENGINE_POLL_MS, (signal) => this.readers.hardwareReading(signal));
     this.poll('cpu', ENGINE_POLL_MS, (signal) => this.readers.cpuReading(signal));
@@ -228,6 +336,7 @@ class MonitorPollerRunner implements MonitorPollers {
 
   stop(): void {
     this.active = false;
+    this.cloud.stop();
     for (const timer of this.timers) clearInterval(timer);
     this.timers.clear();
     for (const controller of this.controllers.values()) controller.abort();
@@ -265,11 +374,18 @@ class MonitorPollerRunner implements MonitorPollers {
     this.unsubscribeCaptures = undefined;
     this.capturing = false;
     this.stop();
+    this.cloud.dispose();
   }
 
   clear(): void {
     const model = this.shown();
     if (!model) return;
+    if (isCloudModel(model)) {
+      // A cloud model keeps nothing of its own but the cloud entry: that alone starts again.
+      this.cloud.clear(model.name);
+      this.options.post(this.readers.assemble(model));
+      return;
+    }
     const endpoint = this.readers.strataEndpoint(model);
     if (endpoint) {
       // The totals the page shows are the server's, so the server has to start them

@@ -92,6 +92,7 @@ describe('control stats', () => {
     ]);
     const result = builder(env.dir).build();
     expect(result.today).toEqual({
+      by_model: {},
       turns: 2,
       requests: 2,
       compactions: 1,
@@ -360,6 +361,7 @@ describe('control stats', () => {
   it('returns zero counts for a missing sessions directory', () => {
     const result = builder(path.join(os.tmpdir(), `missing-${Date.now()}`)).build();
     expect(result.today).toEqual({
+      by_model: {},
       turns: 0,
       requests: 0,
       compactions: 0,

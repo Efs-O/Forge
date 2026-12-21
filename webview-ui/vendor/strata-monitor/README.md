@@ -110,8 +110,17 @@ its place in the file:
     the dragged card's slot, the host's schema rejected the whole `monitorLayout`
     message, the dragged order never reached `globalState`, and the stale host copy
     overwrote the page on every reopen.
+11. **The cloud view (Forge, 2026-12-21).** A reading with a `cloud` block (a cloud model
+    picked in the header) sets `cloudView`. `setCardHidden` then hides the llama-only
+    cards `speed`, `prefill-time`, `reuse`, `speculation` and `session` whatever the
+    data says, and `render(m)` hides `ctx-card` the same way (the user's own hide still
+    applies). `renderCloud(cloud)` fills the static `#cloud-card` in `monitor.html`: tok/s,
+    TTFT, prompt reuse, reasoning tokens, cost (last and today), requests today and chats
+    running, with `–` for every figure the host could not measure. The `cc-card` and the
+    machine cards (GPU, CPU, UPS) keep their own rules.
 
-`monitor.css` — the rules that made Strata's `.view--monitor` the scroll area are applied
+`monitor.css` — the `.cloud-card` rules (a `/* Forge: */` block after `.cc-note:empty`)
+lay the cloud card out like the conversation cache card. The rules that made Strata's `.view--monitor` the scroll area are applied
 to `.monitor`, because this panel has no tab strip; `.monitor-credit` is new. A compact
 block at the end overrides the type, spacing and radius tokens and the fixed pixel sizes
 to about 0.6 of Strata's (text no smaller than 8px). That block also overrides Strata's

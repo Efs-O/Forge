@@ -18,6 +18,7 @@ export interface CommandRegistrationOptions {
   getConfig: () => ForgeConfig;
   setConfig: (next: ForgeConfig) => void;
   controlServer: ControlServer;
+  getActiveTurnModels: () => ReadonlyMap<string, string>;
 }
 
 /** Register the contributed commands and file code actions after the sidebar exists. */
@@ -52,6 +53,8 @@ export function registerActivationCommands(
     getConfig: options.getConfig,
     getConfigPath: () => options.configPath,
     getStats: () => options.controlServer.buildStats(),
+    getFreshStats: () => options.controlServer.buildFreshStats(),
     getSecret: async (name) => await context.secrets.get(name),
+    getActiveTurnModels: options.getActiveTurnModels,
   });
 }

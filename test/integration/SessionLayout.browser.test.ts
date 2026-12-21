@@ -386,6 +386,16 @@ describe('session layout rendering in Edge', () => {
         expect(colors.wordmark).not.toBe('');
         await page.screenshot({ path: path.join(cache, `forge-session-layout-${theme}-320.png`) });
       }
+      // The transcript's bottom edge fades out in the default themes and keeps a
+      // hard edge in high contrast (layout.css: `.messages-pane` and its override).
+      const maskFor = async (theme: 'dark' | 'high-contrast'): Promise<string> => {
+        await page.evaluate((value) => window.setSessionLayoutTheme(value), theme);
+        return page.evaluate(
+          () => getComputedStyle(document.getElementById('messages-pane')!).maskImage,
+        );
+      };
+      expect(await maskFor('dark')).not.toBe('none');
+      expect(await maskFor('high-contrast')).toBe('none');
       await page.emulateMedia({ forcedColors: 'active' });
       await page.locator('.history-item-close').first().focus();
       await page.screenshot({ path: path.join(cache, 'forge-session-layout-320.png') });

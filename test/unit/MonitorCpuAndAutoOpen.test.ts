@@ -192,6 +192,7 @@ describe('the model-server-ready signal', () => {
       getConfig: () => config,
       getConfigPath: () => 'config.yaml',
       getStats: () => ({}) as never,
+      getFreshStats: () => ({}) as never,
       getSecret: async () => undefined,
     });
     return {

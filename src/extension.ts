@@ -136,8 +136,17 @@ async function activateRemoteAndRetention(params: {
   return lazyRemoteRuntime;
 }
 
+function requireSidebarProviderFrom(ref: { current?: SidebarProvider }): SidebarProvider {
+  const provider = ref.current;
+  if (!provider) throw new Error('Forge: the sidebar provider has not been created yet.');
+  return provider;
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const log = await prepareActivationEnvironment(context);
+  // Models with a turn running now: the sidebar's status feeds it, the Monitor reads it.
+  // Owned by this activation, so a deactivate does not leave it behind.
+  const activeTurnModels = new Map<string, string>();
 
   const storagePath = context.globalStorageUri.fsPath;
   const statusBar = new BackendStatusBar();
@@ -162,11 +171,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // Activation builds the provider below; every reader here runs after that, so
   // a missing provider is a wiring bug and names itself instead of throwing a
   // TypeError from the first method call.
-  const requireSidebarProvider = (): SidebarProvider => {
-    const provider = sidebarProviderRef.current;
-    if (!provider) throw new Error('Forge: the sidebar provider has not been created yet.');
-    return provider;
-  };
+  const requireSidebarProvider = () => requireSidebarProviderFrom(sidebarProviderRef);
   const exfilTaint = new ExfilTaintStore();
   const lazyToolGroups = new LazyToolGroupState();
   const {
@@ -200,6 +205,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const sharedWhisperRunner = new SharedWhisperRunnerService();
   const sessionTimeBarRef: { current?: SessionTimeStatusBar } = {};
   const sidebarProvider = wireSidebarLifecycle({
+    activeTurnModels,
     context,
     config,
     getConfig,
@@ -216,7 +222,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     sharedWhisperRunner,
   });
   sidebarProviderRef.current = sidebarProvider;
-
   const lazyRemoteRuntime = await activateRemoteAndRetention({
     context,
     config,
@@ -232,6 +237,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
 
   wireRuntimeAndWatchers({
+    activeTurnModels,
     context,
     getConfig,
     setConfig,

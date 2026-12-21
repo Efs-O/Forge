@@ -4,6 +4,7 @@ import type { IBackendPool } from '../backend/BackendPool';
 import type { ControlStats } from '../backend/controlStats';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
 import { isStrataEngine } from '../llm/strataLane';
+import { isCloudModel } from '../llm/ModelRouteClassifier';
 import { readStrataMetrics } from './strataStats';
 import { arrayMax } from '../util/arrayMax';
 import { readLlamaStats } from './llamaServerStats';
@@ -19,6 +20,7 @@ import {
   type RequestRing,
 } from './llamaMetricsShape';
 import type { RequestCapture } from '../sessions/requestStats';
+import type { CloudBlock } from './cloudState';
 import type {
   CpuStats,
   GpuProbeResult,
@@ -42,6 +44,8 @@ export interface MonitorReaderSources {
   fetchImpl: typeof fetch;
   /** The model the panel shows, or undefined when nothing loaded can be read. */
   shown: () => ModelConfig | undefined;
+  /** The `cloud` block for a cloud model: its figures, or empty ones when it has none. */
+  cloudBlock: (model: ModelConfig) => CloudBlock;
 }
 
 /** What the last reading of each source gave, kept between polls so one document can be
@@ -75,6 +79,8 @@ class MonitorSourceReaders {
   async engineReading(signal: AbortSignal): Promise<MetricsDocument | undefined> {
     const model = this.sources.shown();
     if (!model) return NOTHING_LOADED;
+    // A cloud model has no engine to ask: its numbers are the ones Forge recorded.
+    if (isCloudModel(model)) return this.assemble(model);
     if (isStrataEngine(model) && model.endpoint) {
       return this.strataReading(model, model.endpoint, signal);
     }
@@ -123,7 +129,7 @@ class MonitorSourceReaders {
   async hardwareReading(signal: AbortSignal): Promise<MetricsDocument | undefined> {
     const model = this.sources.shown();
     if (!model) return NOTHING_LOADED;
-    if (!isLlamaModel(model)) return undefined;
+    if (!isMachineModel(model)) return undefined;
     try {
       this.parts.gpu = { gpus: await (this.sources.probeGpus ?? probeGpus)(signal) };
     } catch (error: unknown) {
@@ -138,7 +144,7 @@ class MonitorSourceReaders {
     const model = this.sources.shown();
     const url = this.sources.getConfig().monitor?.cpu;
     if (!model) return NOTHING_LOADED;
-    if (!isLlamaModel(model) || !url) return undefined;
+    if (!isMachineModel(model) || !url) return undefined;
     if (Date.now() < this.cpuRetryAt) return undefined;
     try {
       this.parts.cpu = await readLhmCpuStats(url, signal);
@@ -161,7 +167,7 @@ class MonitorSourceReaders {
     const model = this.sources.shown();
     const spec = this.sources.getConfig().monitor?.ups;
     if (!model) return NOTHING_LOADED;
-    if (!isLlamaModel(model) || !spec) return undefined;
+    if (!isMachineModel(model) || !spec) return undefined;
     try {
       this.parts.ups = await readNutStats(spec, signal);
     } catch (error: unknown) {
@@ -178,22 +184,29 @@ class MonitorSourceReaders {
     this.requests.record(capture);
   }
 
-  /** The document assembled from whatever every source has answered so far. */
+  /** The document assembled from whatever every source has answered so far. A cloud
+   *  model gets the machine parts, its own request rows and the cloud card's block, and
+   *  never an engine's parts. Every reader goes through here, so a machine reading can
+   *  never post a cloud model's page without its `cloud` block. */
   assemble(model: ModelConfig): MetricsDocument {
-    return buildLlamaMetrics({
+    const cloud = isCloudModel(model);
+    const document = buildLlamaMetrics({
       model: model.name,
       contextLimit: model.num_ctx,
-      slots: this.parts.slots,
-      prometheus: this.parts.prometheus,
-      engineError: this.parts.engineError,
+      slots: cloud ? undefined : this.parts.slots,
+      prometheus: cloud ? undefined : this.parts.prometheus,
+      engineError: cloud ? undefined : this.parts.engineError,
       gpu: this.parts.gpu,
       cpu: this.parts.cpu,
       cpuPercent: this.cpuSampler.sample(),
       ups: this.parts.ups,
       forge: this.sources.getStats(),
-      history: this.history,
+      history: cloud ? undefined : this.history,
       requests: this.requests,
+      requestModel: cloud ? model.name : undefined,
     });
+    if (cloud) document.cloud = this.sources.cloudBlock(model);
+    return document;
   }
 
   /** The Strata endpoint whose totals a Clear has to reset, or undefined when the
@@ -259,6 +272,12 @@ export function createMonitorReaders(sources: MonitorReaderSources): MonitorSour
 
 export function isMonitorableModel(model: ModelConfig): boolean {
   return isStrataEngine(model) || isLlamaModel(model);
+}
+
+/** Models whose machine cards (GPU, CPU sensors, UPS) the Monitor reads: a llama.cpp
+ *  engine, or a cloud model, which runs on some other machine but shows this one's cards. */
+function isMachineModel(model: ModelConfig): boolean {
+  return isLlamaModel(model) || isCloudModel(model);
 }
 
 /** A Forge-spawned llama-server, or an external engine declared as `stats: llama`.

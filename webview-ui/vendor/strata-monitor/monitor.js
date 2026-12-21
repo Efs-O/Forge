@@ -261,9 +261,14 @@ document.addEventListener("keydown", (event) => {
   const label = card.querySelector(".st-metric__label, [id^='slt-']")?.textContent.trim() || card.dataset.cardKey;
   cardPositionLive.textContent = `Moved ${label} to position ${next + 1} of ${cards.length}`;
 });
+// Forge (cloud Monitor): a cloud model has no engine to read, so these cards stay hidden
+// while the page shows a cloud model (cloudView), whatever the data says.
+const CLOUD_HIDDEN_CARDS = ["speed", "prefill-time", "reuse", "speculation", "session"];
+let cloudView = false;   // Forge: set by render() from the reading's `cloud` block
 function setCardHidden(card, dataHidden) {
   card.dataset.metricDataHidden = String(Boolean(dataHidden));
-  card.hidden = Boolean(dataHidden) || userHiddenCards.has(card.dataset.cardKey || card.id);
+  const key = card.dataset.cardKey || card.id;
+  card.hidden = Boolean(dataHidden) || userHiddenCards.has(key) || (cloudView && CLOUD_HIDDEN_CARDS.includes(key));
 }
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-hide-card]");
@@ -634,9 +639,39 @@ function render(m) {
   // reading that shows a chat shows the same one.
   monitorLanes = Array.isArray(m.lanes) ? m.lanes : [];
   assignLaneLetters();
+  // Forge (cloud Monitor): the cloud block decides the view before the cards are filled,
+  // so the llama-only cards are hidden in the same pass that would otherwise show them.
+  cloudView = Boolean(m.cloud);
+  renderCloud(m.cloud);
   renderMonitor(live, hw, st, eng, h, last, m.requests || [],
     m.monitor_totals || m.totals, m.requests_kept, m.forge, m.ups, m.monitor_totals_reset, m.batch_drafts);
   renderConvCache(m.conversation_cache);
+  // Forge: the Context fill card is llama-only; the user's own hide still applies.
+  if (ctxCard) ctxCard.hidden = userHiddenCards.has("ctx-card") || cloudView;
+}
+
+// Forge (cloud Monitor): the cloud card shows what the host measured for one cloud model.
+// Tok/s includes network time, so it compares cloud models with each other, not with a
+// local engine. A figure the host could not measure shows a dash, never 0.
+function renderCloud(cloud) {
+  const card = $("cloud-card");
+  card.hidden = !cloud;
+  if (!cloud) return;
+  const dash = (value, format) => (value == null || !Number.isFinite(value) ? "–" : format(value));
+  const money = (value) => (value == null || !Number.isFinite(value) ? "–" : `$${value.toFixed(4)}`);
+  const pair = (figure, format) => `${dash(figure.last, format)} · avg ${dash(figure.avg10, format)}`;
+  $("cloud-provider").textContent = cloud.provider;
+  $("cloud-sum").textContent = `${fmt(cloud.requestsToday)} today · ${fmt(cloud.chatsRunning)} running`;
+  facts($("cloud-facts"), [
+    ["Tok/s (last · avg of 10)", pair(cloud.tokS, (v) => fmt(v)), null],
+    ["Time to first token (last · avg of 10)", pair(cloud.ttftMs, (v) => `${fmt(v)} ms`), null],
+    ["Prompt reuse (last · avg of 10)", pair(cloud.reusePct, (v) => `${fmt(v)}%`), null],
+    ["Reasoning tokens (last)", dash(cloud.reasoningTokens.last, (v) => fmt(v)), null],
+    ["Cost (last · today)", `${money(cloud.costUsd.last)} · ${money(cloud.costUsd.today)}`, null],
+    ["Requests today", fmt(cloud.requestsToday), null],
+    ["Chats running", fmt(cloud.chatsRunning), null],
+  ]);
+  $("cloud-note").textContent = "Tok/s includes network time: compare cloud models with each other, not with a local engine.";
 }
 
 window.addEventListener("message", (event) => {

@@ -688,3 +688,71 @@ describe('BL-107: a card drag saves its order to the host', () => {
     expect((card('temp') as HTMLElement).hidden).toBe(true);
   });
 });
+
+/** The same page fed the cloud view: the llama.cpp document plus a `cloud` block. */
+function cloudDocument(): MetricsDocument {
+  return {
+    ...llamaDocument(),
+    cloud: {
+      provider: 'OpenRouter',
+      tokS: { last: 42.5, avg10: 39 },
+      ttftMs: { last: 610, avg10: null },
+      reusePct: { last: null, avg10: null },
+      reasoningTokens: { last: null },
+      costUsd: { last: 0.0021, today: null },
+      requestsToday: 3,
+      chatsRunning: 1,
+    },
+  };
+}
+
+describe('the cloud view', () => {
+  it('hides the local engine cards and shows the cloud card with dashes for unreported figures', () => {
+    const page = loadPage();
+    page.run(cloudDocument());
+    for (const key of ['speed', 'prefill-time', 'reuse', 'speculation', 'session']) {
+      expect(card(key)?.hidden, `${key} card`).toBe(true);
+    }
+    expect(document.querySelector('.ctx-card')?.hasAttribute('hidden')).toBe(true);
+    const cloudCard = document.getElementById('cloud-card');
+    expect(cloudCard?.hidden).toBe(false);
+    expect(text('cloud-provider')).toBe('OpenRouter');
+    expect(text('cloud-sum')).toContain('3');
+    expect(text('cloud-facts')).toContain('43');
+    expect(text('cloud-facts')).toContain('610 ms');
+    // Nothing reported is a dash, never a zero.
+    expect(text('cloud-facts')).toContain('–');
+    // The machine cards keep their readings.
+    expect(card('gpu')?.hidden).toBe(false);
+    expect(card('cpu')?.hidden).toBe(false);
+    expect(card('ups')?.hidden).toBe(false);
+  });
+
+  it('shows the local engine cards again on a document with no cloud block', () => {
+    const page = loadPage();
+    page.run(cloudDocument());
+    page.run(llamaDocument());
+    expect(document.getElementById('cloud-card')?.hidden).toBe(true);
+    expect(card('speed')?.hidden).toBe(false);
+  });
+});
+
+describe('the UPS card wording', () => {
+  it('says backup for a UPS on line and left for one on battery, with the estimate on the card title', () => {
+    const page = loadPage();
+    page.run({
+      ...llamaDocument(),
+      ups: { 'ups.status': 'OL', 'battery.runtime': '1200' },
+    } as MetricsDocument);
+    expect(text('ss-ups')).toContain('backup');
+    expect(text('ss-ups')).not.toContain('left');
+    expect(card('ups')?.title).toContain("the UPS's estimate at the current load");
+
+    page.run({
+      ...llamaDocument(),
+      ups: { 'ups.status': 'OB DISCHARGING', 'battery.runtime': '600' },
+    } as MetricsDocument);
+    expect(text('ss-ups')).toContain('left');
+    expect(text('ss-ups')).not.toContain('backup');
+  });
+});

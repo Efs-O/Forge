@@ -302,6 +302,7 @@ overlaps with an existing owner, extend the owner instead.
 | Replay-aware session-log row reading                 | `src/sessions/sessionLogRows.ts`         |
 | Per-request prompt-head fingerprint (`request_prefix` rows: hashes and counts, no text) | `src/sessions/requestFingerprint.ts` |
 | Per-request server/client stats (`request_stats` rows: numbers only), and the live-reader bus they also reach (`subscribeRequestCaptures`) | `src/sessions/requestStats.ts` |
+| Per-model day totals of `request_stats` rows (`/stats` `today.by_model`: requests and cost, folded by base model) | `src/sessions/requestStatsDayTotals.ts` |
 | Recovering the session-log write cursor after a window reload | `src/sessions/sessionCursor.ts` |
 | Per-turn server timings summed into one speed line, and the rule that a turn with no server timings gets no line | `src/sessions/turnSpeedTotals.ts` |
 | Opt-in request-body dump writes, pruning and conversation deletion | `src/sessions/requestDump.ts` |
@@ -407,6 +408,8 @@ overlaps with an existing owner, extend the owner instead.
 | Monitor reading: the four sources and the document they assemble | `src/monitor/monitorReaders.ts`         |
 | llama.cpp slots and Prometheus metrics          | `src/monitor/llamaServerStats.ts`              |
 | The `GET /metrics`-shaped document built for a llama.cpp engine (rings for history and requests) | `src/monitor/llamaMetricsShape.ts` |
+| Cloud models in the Monitor: the 15-minute cloud entry, its request window and its day figures | `src/monitor/cloudState.ts` |
+| Cloud models in the Monitor picker: the 15-minute expiry clock over the cloud entries | `src/monitor/cloudPicker.ts` |
 | Strata `GET /metrics` pass-through              | `src/monitor/strataStats.ts`                   |
 | NUT UPS client                                  | `src/monitor/nutClient.ts`                     |
 | LibreHardwareMonitor CPU sensors                | `src/monitor/lhmCpuStats.ts`                   |
@@ -995,6 +998,7 @@ overlaps with an existing owner, extend the owner instead.
 | Closing the tool calls a reload left running | `src/sidebar/conversation/interruptedToolCalls.ts` |
 | `engines`/`model_hosts` schema (programs Forge runs, and the `gpus` a server occupies) | `src/config/engineSchema.ts` |
 | Policy migration YAML node utilities (vscode-free)      | `src/config/policyYamlNodes.ts`      |
+| Model endpoint host classes: loopback, private, host of an endpoint (pure, no `fs`) | `src/config/hostAddress.ts` |
 | `Forge: Move security settings to policy.yaml`          | `src/config/policyMigration.ts`      |
 | Policy-key write routing (which file holds the key)     | `src/config/ConfigWriter.ts`         |
 | Model references: which config fields name a model      | `src/config/modelReferences.ts`      |
