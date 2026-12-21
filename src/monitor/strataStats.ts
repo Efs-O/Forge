@@ -21,7 +21,8 @@ export const metricsDocumentSchema = z
     hardware_static: z.record(z.string(), z.unknown()).exactOptional(),
     history: z.record(z.string(), z.unknown()).exactOptional(),
     time: z.number().exactOptional(),
-    forge: z.record(z.string(), z.unknown()).exactOptional(),
+    // Strata sends null until its first Forge stats poll lands, and again once that reply is 60 s old.
+    forge: z.record(z.string(), z.unknown()).nullable().exactOptional(),
     ups: z.record(z.string(), z.unknown()).nullable().exactOptional(),
     error: z.string().exactOptional(),
     clear_error: z.string().exactOptional(),
@@ -55,7 +56,9 @@ export async function readStrataMetrics(
   if (!parsed.success) {
     return { error: '/metrics answered something other than a metrics document' };
   }
-  return parsed.data;
+  // A null `forge` is dropped, so the Monitor fills in Forge's own stats as for a missing one.
+  const { forge, ...rest } = parsed.data;
+  return forge ? { ...rest, forge } : rest;
 }
 
 /**

@@ -90,6 +90,23 @@ describe('Monitor readers', () => {
     });
   });
 
+  it('keeps a Strata document whose forge block is still null', async () => {
+    // Strata sends `"forge": null` until its first Forge stats poll lands (right after a
+    // restart) and again once that reply is 60 s old; the rest must still reach the page.
+    const document = { engine: { model: 'm' }, live: { state: 'idle' }, forge: null, ups: null };
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify(document), { status: 200 }),
+    ) as unknown as typeof fetch;
+    const result = await readStrataMetrics(
+      'http://127.0.0.1:8091/v1',
+      undefined,
+      new AbortController().signal,
+      fetchImpl,
+    );
+    expect(result).toEqual({ engine: { model: 'm' }, live: { state: 'idle' }, ups: null });
+    expect('forge' in result).toBe(false);
+  });
+
   it('returns the exact HTTP failure text for Strata', async () => {
     const fetchImpl = vi.fn(
       async () => new Response('', { status: 401 }),
