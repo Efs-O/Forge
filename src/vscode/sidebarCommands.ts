@@ -14,15 +14,23 @@ import { watchAgentBoardForNewThreads } from '../agentMesh/board/agentBoardAutoO
 import { makeAskAgentRuntime } from '../agentMesh/links/askAgentRuntime';
 import { windowWorkspaceRoot } from '../util/WorkspacePaths';
 
-export interface SidebarCommandDeps {
+/** SidebarCommandStats — the control-stats reads and the active-turn model
+ *  map that back the Monitor picker's per-model stats.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
+export interface SidebarCommandStatsDeps {
+  getStats: () => ControlStats;
+  getFreshStats: () => ControlStats;
+  getActiveTurnModels?: (() => ReadonlyMap<string, string>) | undefined;
+}
+
+export interface SidebarCommandDeps extends SidebarCommandStatsDeps {
   pool: IBackendPool;
   sidebar: SidebarProvider;
   getConfig: () => ForgeConfig;
   getConfigPath: () => string;
-  getStats: () => ControlStats;
-  getFreshStats: () => ControlStats;
   getSecret: (name: string) => Promise<string | undefined>;
-  getActiveTurnModels?: (() => ReadonlyMap<string, string>) | undefined;
 }
 
 /** Report `run()`'s outcome to the user either way — a failed Keep/Undo that
