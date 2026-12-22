@@ -72,6 +72,7 @@ const SIDEBAR_SAMPLES: { label: string; message: WebviewToHost }[] = [
   { label: 'switchModel', message: { type: 'switchModel', name: 'strata-unsloth-iq2xs' } },
   { label: 'switchModel to none', message: { type: 'switchModel', name: null } },
   { label: 'webviewReady', message: { type: 'webviewReady' } },
+  { label: 'openingReady', message: { type: 'openingReady' } },
   {
     label: 'webviewReady with screen',
     message: { type: 'webviewReady', screen: { width: 1536, height: 864 } },

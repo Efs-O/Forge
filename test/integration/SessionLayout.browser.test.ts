@@ -442,7 +442,8 @@ describe('session layout rendering in Edge', () => {
           archived: getComputedStyle(document.querySelector('.history-tab-count--archived')!).color,
         }));
         expect(colors.wordmark).not.toBe(colors.title);
-        expect(colors.mark).toBe('rgb(205, 145, 120)');
+        expect(colors.mark).toBe('rgb(148, 148, 148)');
+        expect(colors.wordmark).toBe(colors.mark);
         expect(colors.chats).not.toBe(colors.archived);
         expect(colors.wordmark).not.toBe('');
         await page.screenshot({ path: path.join(cache, `forge-session-layout-${theme}-320.png`) });

@@ -178,6 +178,8 @@ describe('ChatHeader title rename', () => {
     const css = readFileSync('webview-ui/styles/layout.css', 'utf8');
     expect(css).toContain('width: 24px;');
     expect(css).toContain('font-size: 16px;');
+    expect(css).toMatch(/#forge-wordmark \{[^}]*letter-spacing: 0\.12em;[^}]*\}/u);
+    expect(css).toMatch(/#forge-wordmark \{[^}]*text-transform: uppercase;[^}]*\}/u);
     expect(container.querySelector('#workspace-root-name')?.textContent).toBe('');
     const chatCss = readFileSync('webview-ui/styles/chat-header.css', 'utf8');
     expect(chatCss).toContain('min-height: 36px;');

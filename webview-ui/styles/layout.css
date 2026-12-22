@@ -88,7 +88,7 @@ body.vscode-high-contrast-light #forge-chat-card {
   display: block;
   width: 24px;
   height: 24px;
-  background-color: var(--vscode-charts-orange, #cd9178);
+  background-color: var(--forge-brand);
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
   -webkit-mask-position: center;
@@ -98,18 +98,14 @@ body.vscode-high-contrast-light #forge-chat-card {
 }
 
 #forge-wordmark {
-  color: var(--vscode-descriptionForeground);
+  color: var(--forge-brand);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
   font-size: 16px;
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
-  /* Flex centring centres the em box, descender room included, so the
-     lowercase body sat ~3px below the mark's centre. Lift it to split the
-     difference between cap height and x-height (optical centre). */
-  position: relative;
-  top: -2px;
 }
-
 
 /* ── Token budget bar ───────────────────────────────────────────────────── */
 
@@ -154,7 +150,9 @@ body.vscode-high-contrast-light #forge-chat-card {
 #token-budget-bar-fill {
   height: 100%;
   border-radius: 2px;
-  transition: width 0.3s ease, background 0.3s ease;
+  transition:
+    width 0.3s ease,
+    background 0.3s ease;
 }
 
 #token-budget-label {
@@ -189,15 +187,21 @@ body.vscode-high-contrast-light #forge-chat-card {
   /* Two layers: the fade over the text, and a solid strip on the right so the
      scrollbar (up to 14px) keeps its full length. */
   -webkit-mask-image:
-    linear-gradient(to bottom, #000 calc(100% - 28px), transparent),
-    linear-gradient(#000, #000);
+    linear-gradient(to bottom, #000 calc(100% - 28px), transparent), linear-gradient(#000, #000);
   mask-image:
-    linear-gradient(to bottom, #000 calc(100% - 28px), transparent),
-    linear-gradient(#000, #000);
-  -webkit-mask-size: calc(100% - 14px) 100%, 14px 100%;
-  mask-size: calc(100% - 14px) 100%, 14px 100%;
-  -webkit-mask-position: left top, right top;
-  mask-position: left top, right top;
+    linear-gradient(to bottom, #000 calc(100% - 28px), transparent), linear-gradient(#000, #000);
+  -webkit-mask-size:
+    calc(100% - 14px) 100%,
+    14px 100%;
+  mask-size:
+    calc(100% - 14px) 100%,
+    14px 100%;
+  -webkit-mask-position:
+    left top,
+    right top;
+  mask-position:
+    left top,
+    right top;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
   display: flex;

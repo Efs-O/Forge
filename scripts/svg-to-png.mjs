@@ -3,10 +3,10 @@ import path from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 
 async function main() {
-  const [inputArg, outputArg] = process.argv.slice(2);
+  const [inputArg, outputArg, widthArg] = process.argv.slice(2);
 
   if (!inputArg) {
-    console.error("Usage: node scripts/svg-to-png.mjs <input.svg> [output.png]");
+    console.error("Usage: node scripts/svg-to-png.mjs <input.svg> [output.png] [width]");
     process.exitCode = 1;
     return;
   }
@@ -22,8 +22,15 @@ async function main() {
     return;
   }
 
+  const width = widthArg === undefined ? undefined : Number(widthArg);
+  if (width !== undefined && !(Number.isInteger(width) && width > 0)) {
+    console.error(`Width must be a whole number of pixels: ${widthArg}`);
+    process.exitCode = 1;
+    return;
+  }
+
   const svg = await fs.readFile(inputPath);
-  const resvg = new Resvg(svg);
+  const resvg = new Resvg(svg, width ? { fitTo: { mode: "width", value: width } } : {});
   const pngData = resvg.render().asPng();
 
   await fs.mkdir(path.dirname(outputPath), { recursive: true });

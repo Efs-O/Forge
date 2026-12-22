@@ -33,6 +33,7 @@ export interface SidebarProviderAccess {
   postSessionSync: () => void;
   postTokenBudget: () => void;
   postWorkspaceInfo: () => void;
+  openingReady: () => void;
   persistSession: (changedId?: string) => Promise<boolean>;
   persistActiveId: () => void;
   baseOf: (id: string | null | undefined) => string | null;
@@ -239,6 +240,7 @@ export function wireProviderWebviewActions(
     undo: access.undo,
     keep: access.keep,
     reviewCheckpoint: access.reviewCheckpoint,
+    openingReady: access.openingReady,
     newConversation: () =>
       logDetachedRejection(access.newConversation(), 'sidebar: open a new chat'),
   });

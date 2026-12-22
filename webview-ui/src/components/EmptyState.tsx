@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ModelResidency } from '../../../src/sidebar/messageBridge';
+import { useForgeOpening } from '../useForgeOpening';
 
 interface Props {
   modelName: string | null;
@@ -7,6 +8,11 @@ interface Props {
   provider?: string | undefined;
   /** Per-slot context window. 0 = unknown, which renders no ctx line. */
   contextMax: number;
+}
+
+interface EmptyStateProps extends Props {
+  /** False while the session is still loading or the history panel covers the chat. */
+  onScreen: boolean;
 }
 
 export interface BackendDescription {
@@ -67,9 +73,9 @@ function formatContext(tokens: number): string {
   return String(tokens);
 }
 
-/** The Forge mark, from assets/icon.svg. Inlined the way TabStrip inlines its icons. */
-const ForgeMark = (): React.ReactElement => (
-  <svg id="empty-mark" viewBox="0 0 24 24" width="76" height="76" aria-hidden="true">
+/** The Forge chip, from assets/icon.svg. Inlined the way TabStrip inlines its icons. */
+const ChipShapes = (): React.ReactElement => (
+  <>
     <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
     <rect x="9" y="4" width="1.5" height="3" rx="0.5" fill="currentColor" />
     <rect x="13.5" y="4" width="1.5" height="3" rx="0.5" fill="currentColor" />
@@ -79,7 +85,29 @@ const ForgeMark = (): React.ReactElement => (
     <rect x="4" y="13.5" width="3" height="1.5" rx="0.5" fill="currentColor" />
     <rect x="17" y="9" width="3" height="1.5" rx="0.5" fill="currentColor" />
     <rect x="17" y="13.5" width="3" height="1.5" rx="0.5" fill="currentColor" />
+  </>
+);
+
+const ForgeMark = (): React.ReactElement => (
+  <svg id="empty-mark" viewBox="0 0 24 24" width="76" height="76" aria-hidden="true">
+    <ChipShapes />
   </svg>
+);
+
+/** The day's opening: the letters arrive one by one, then the chip takes the O's place. */
+const ForgeOpening = (): React.ReactElement => (
+  <div id="forge-opening" aria-hidden="true">
+    <span>F</span>
+    <span className="opening-o">
+      <span>O</span>
+      <svg viewBox="4 4 16 16">
+        <ChipShapes />
+      </svg>
+    </span>
+    <span>R</span>
+    <span>G</span>
+    <span>E</span>
+  </div>
 );
 
 const DOT_CLASS: Record<BackendDescription['tone'], string> = {
@@ -92,11 +120,15 @@ const DOT_CLASS: Record<BackendDescription['tone'], string> = {
  * What a tab with no messages shows: the mark, plus the backend facts a local
  * model has and a hosted endpoint does not.
  */
-export function EmptyState(props: Props): React.ReactElement {
+export function EmptyState({ onScreen, ...props }: EmptyStateProps): React.ReactElement {
   const { tone, primary, secondary } = describeBackend(props);
+  // Counted, and the key below: an empty chat left open overnight plays the
+  // next day's opening from its first letter. Another empty chat mounts afresh.
+  const plays = useForgeOpening(onScreen);
+  const opening = plays > 0;
   return (
-    <div id="empty-state" role="status">
-      <ForgeMark />
+    <div key={plays} id="empty-state" className={opening ? 'opening' : undefined} role="status">
+      {opening ? <ForgeOpening /> : <ForgeMark />}
       <div id="empty-status">
         <p className="empty-line empty-line--primary">
           <span className={DOT_CLASS[tone]} aria-hidden="true" />

@@ -156,5 +156,5 @@ inline in `icon()` upstream, so they are not needed here.
 `webview-ui/monitor.html` carries one thing this folder does not: a header row with the
 Forge chip mark and the word `Forge`, using the vendored `.st-header` and
 `.st-header__brand` rules so it matches Strata's wordmark in weight, size and font. It is
-not clickable and has no tabs. The chip's orange is the one constant `--forge-chip`
-(`#E8912D`) in that file's own `<style>` block, so the vendored CSS stays a pure copy.
+not clickable and has no tabs. The chip's grey is the one constant `--forge-chip`
+(`#949494`) in that file's own `<style>` block, so the vendored CSS stays a pure copy.

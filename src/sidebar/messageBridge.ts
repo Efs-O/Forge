@@ -303,6 +303,17 @@ interface WorkspaceInfoMsg {
   forgeIconUri?: string;
 }
 
+/** The day's opening (`forgeOpening.ts`): is an empty chat on screen, or play it now. */
+interface OpeningMsg {
+  type: 'opening';
+  step: 'ask' | 'play';
+}
+
+/** An empty chat is on screen, so the day's opening could play. */
+interface OpeningReadyMsg {
+  type: 'openingReady';
+}
+
 import type {
   JobsSnapshotMsg,
   JobOpenedMsg,
@@ -351,6 +362,7 @@ export type HostToWebview =
   | VoiceStateMsg
   | VoiceTranscriptMsg
   | WorkspaceInfoMsg
+  | OpeningMsg
   | JobsSnapshotMsg
   | JobOpenedMsg
   | SessionSearchResultMsg;
@@ -477,4 +489,5 @@ export type WebviewToHost =
   | JobsPanelClosedMsg
   | OpenJobMsg
   | HistoryPanelSizeMsg
+  | OpeningReadyMsg
   | SessionSearchQueryMsg;

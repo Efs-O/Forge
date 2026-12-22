@@ -143,7 +143,7 @@ describe('Monitor readers', () => {
     expect(html).toContain('<header class="st-header">');
     expect(html).toContain('<span class="st-header__brand">Forge</span>');
     // The chip is inlined so the CSP needs no image source, and one constant colours it.
-    expect(html).toContain('--forge-chip: #E8912D');
+    expect(html).toContain('--forge-chip: #949494');
     expect(html).toContain('class="forge-header__mark"');
     expect(html).toContain('fill="currentColor"');
     // No tabs, no links: the header is a wordmark, not a navigation strip.

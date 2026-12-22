@@ -357,7 +357,7 @@ function useAppActions(session: ReturnType<typeof useAppSession>) {
 }
 
 function useAppDisplayState(session: ReturnType<typeof useAppSession>) {
-  const { state, queuedPrompts, prefillText, tokenMax } = session;
+  const { state, queuedPrompts, prefillText, tokenMax, historyExpanded } = session;
   const messages = selectMessages(state);
   const streaming = selectStreaming(state);
   const generating = selectGenerating(state);
@@ -378,6 +378,7 @@ function useAppDisplayState(session: ReturnType<typeof useAppSession>) {
     vscode.postMessage({ type: 'queuedConversationIds', ids: [...queuedIds] });
   }, [queuedIds]);
 
+  const emptyOnScreen = state.activeConversationId !== '' && !historyExpanded;
   const emptyState = useMemo(
     () => (
       <EmptyState
@@ -385,9 +386,16 @@ function useAppDisplayState(session: ReturnType<typeof useAppSession>) {
         residency={activeModelEntry?.residency}
         provider={activeModelEntry?.provider}
         contextMax={tokenMax}
+        onScreen={emptyOnScreen}
       />
     ),
-    [state.activeModel, activeModelEntry?.residency, activeModelEntry?.provider, tokenMax],
+    [
+      state.activeModel,
+      activeModelEntry?.residency,
+      activeModelEntry?.provider,
+      tokenMax,
+      emptyOnScreen,
+    ],
   );
   useEffect(() => {
     webviewDiagnostics.recordState({

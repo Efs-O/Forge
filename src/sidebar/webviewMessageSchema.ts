@@ -144,6 +144,7 @@ export const webviewToHostSchema = z.union([
       id: z.string(),
       keepOpen: z.boolean(),
     }),
+    z.object({ type: z.literal('openingReady') }),
     z.object({ type: z.literal('undo') }),
     z.object({ type: z.literal('keep') }),
     z.object({ type: z.literal('reviewCheckpoint') }),

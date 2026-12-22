@@ -103,6 +103,8 @@ export interface WebviewActions {
   sessionSearchClosed: (panelId: number) => void;
   /** The panel was dragged, keyed or reset: remember the size, or forget it. */
   historyPanelSize: (size: HistoryPanelSize | null) => void;
+  /** An empty chat is on screen: play the day's opening if it is due. */
+  openingReady: () => void;
   /**
    * The screen size the webview reported on its mount: the browser tools size
    * the viewport from it and report it. Absent on older webviews, which the
@@ -182,6 +184,9 @@ function routeLifecycleAndPanelMessage(actions: WebviewActions, msg: WebviewToHo
       // One message per resize, not one per pointer move: the webview sends at
       // the end of a drag, on a grip key press, or on a reset.
       actions.historyPanelSize(msg.size);
+      return true;
+    case 'openingReady':
+      actions.openingReady();
       return true;
     default:
       return false;

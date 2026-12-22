@@ -18,6 +18,7 @@ overlaps with an existing owner, extend the owner instead.
 | Outbound webview payloads + status metrics           | `src/sidebar/sidebarPayloads.ts`         |
 | Transcript view setting parse + validation           | `src/sidebar/activityViewSetting.ts`     |
 | Active workspace root + folder-change watch          | `src/sidebar/workspaceInfo.ts`           |
+| Once-a-day FORGE opening: when it plays, the day it played | `src/sidebar/forgeOpening.ts`      |
 | Webview crash/diagnostic relay to host log           | `src/sidebar/webviewDiagnostics.ts`      |
 | Auto vs manual compaction resume policy              | `src/sidebar/compaction/compactionPolicy.ts`        |
 | Generation-event session timing                      | `src/sidebar/conversation/sessionTimerWiring.ts`      |
@@ -365,7 +366,8 @@ overlaps with an existing owner, extend the owner instead.
 | Chat title row + exported top-bar controls (links strip, history, new chat) | `webview-ui/src/components/ChatHeader.tsx` |
 | Context budget bar: fill, compaction tick, title text | `webview-ui/src/components/TokenBudget.tsx` |
 | Forge chip cap + its `+N` overflow menu (chip, menu, keyboard, focus) | `webview-ui/src/components/ForgeChipOverflowMenu.tsx` |
-| Empty-tab backend state (mark + residency line) | `webview-ui/src/components/EmptyState.tsx`      |
+| Empty-tab backend state (mark, day's opening, residency line) | `webview-ui/src/components/EmptyState.tsx`      |
+| Webview side of the day's opening: ask, count plays | `webview-ui/src/useForgeOpening.ts` |
 | Resumed-tab rule + marker wording               | `webview-ui/src/resumedTabs.ts`                 |
 | Resume-marker hook: freeze facts at hydration, clear when the chat streams | `webview-ui/src/useResumedTabs.ts` |
 | Staged attachment state + file validation       | `webview-ui/src/components/useAttachments.ts`   |

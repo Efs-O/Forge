@@ -75,6 +75,8 @@ export interface ProviderWebviewCapabilities {
   keep: () => Promise<void>;
   reviewCheckpoint: () => Promise<void>;
   newConversation: () => void;
+  /** The webview has an empty chat on screen (`forgeOpening.ts`). */
+  openingReady: () => void;
 }
 
 /** The webview's whole action set, built from the provider's capabilities. */
@@ -201,6 +203,7 @@ export function createProviderWebviewActions(caps: ProviderWebviewCapabilities):
     // `null` is a reset: the key is deleted, so the default size returns. The
     // store itself is `HistoryPanelSize.ts`'s, including its Zod bounds check.
     historyPanelSize: (size) => storeHistoryPanelSize(caps.globalState(), size),
+    openingReady: caps.openingReady,
     // Singleton order is safe: the tool factory creates the browser manager
     // before this provider is registered, so it exists by the first webviewReady.
     setBrowserScreen: (screen) => {

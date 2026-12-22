@@ -8,6 +8,8 @@
   --forge-space-2: 8px;
   --forge-space-3: 12px;
   --forge-space-4: 16px;
+  /* The Forge name and chip: one grey in every theme, never an accent colour. */
+  --forge-brand: #949494;
   /* One green hue for text, icons and borders; darker shades are only for
      fills that sit under white text. */
   --forge-green-deep: #1f2b23;

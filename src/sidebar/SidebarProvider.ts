@@ -53,6 +53,7 @@ import {
   buildSessionSyncMessage,
 } from './sidebarPayloads';
 import { workspaceInfoMessageForView } from './workspaceInfo';
+import { ForgeOpening } from './forgeOpening';
 import { readHistoryPanelSize } from './historyPanelSizeStore';
 import { buildWebviewHtml, webviewResourceRoots } from './WebviewBuilder';
 import type { IndexManager } from '../search/IndexManager';
@@ -150,6 +151,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private readonly promptRouter: SidebarPromptRouter;
   private readonly hostFacade: ForgeHostFacade;
   private readonly hiddenChatAlerts: HiddenChatAlerts;
+  private readonly opening: ForgeOpening;
   private readonly agentAsker: ReturnType<typeof createSidebarAgentAsk>;
   private readonly jobsBridge: JobsPanelBridge | undefined;
   /** Desktop dictation: one ffmpeg child per recording conversation (`voice/` folder). */
@@ -210,6 +212,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.promptRouter = runtime.promptRouter;
     const panels = wireProviderHostAndPanels(options, runtime, this.agentAsker, access);
     this.hiddenChatAlerts = panels.hiddenChatAlerts;
+    this.opening = new ForgeOpening({
+      state: options.globalState,
+      view: () => this.view,
+      activeChatIsEmpty: () => this.getActive().messages.length === 0,
+      post: (msg) => this.post(msg),
+    });
     this.hostFacade = panels.hostFacade;
     this.jobsBridge = panels.jobsBridge;
     this.sessionSearch = panels.sessionSearch;
@@ -247,6 +255,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       postSessionSync: () => this.postSessionSync(),
       postTokenBudget: () => this.postTokenBudget(),
       postWorkspaceInfo: () => this.postWorkspaceInfo(),
+      openingReady: () => this.opening.ready(),
       persistSession: (changedId) => this.persistSession(changedId),
       persistActiveId: () => this.persistActiveId(),
       baseOf: (id) => this.baseOf(id),
@@ -294,6 +303,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     webviewView.onDidChangeVisibility(() => {
       this.residency.sync(this.view?.visible ?? false);
       this.hiddenChatAlerts.seen();
+      this.opening.seen();
     });
     webviewView.onDidDispose(() => {
       if (this.view === webviewView) {
@@ -511,6 +521,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     // server is NOT disposed here — deactivate disposes it after every provider.
     this.voice.dispose();
     this.hiddenChatAlerts.dispose();
+    this.opening.dispose();
     this.residency.stop();
     this.tabs.disposeRetention();
     this.budget.dispose();
