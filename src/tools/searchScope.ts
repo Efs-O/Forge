@@ -38,7 +38,7 @@ export const SEARCH_EXCLUDES = [
   '!**/node_modules/**',
   '!**/dist/**',
   '!**/out/**',
-  '!**/.forge/embeddings.index.json',
+  '!**/.forge/embeddings.index.*',
   '!**/.forge/sessions/**',
   '!**/.forge/remote-inbox/**',
 ];
@@ -178,7 +178,7 @@ export async function scopeGitignoredGlobPrefix(
  * overrule what the caller asked for.
  *
  * Only an exclusion ending in `…/**` prunes a directory, so a file exclusion
- * like `!…embeddings.index.json` never covers a root and is always kept.
+ * like `!…embeddings.index.*` never covers a root and is always kept.
  */
 export function exclusionsCoveringRoot(
   rootDir: string,

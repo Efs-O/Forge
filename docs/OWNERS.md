@@ -946,8 +946,9 @@ overlaps with an existing owner, extend the owner instead.
 | ---------------------------------------- | -------------------------------- |
 | Index build/update + query orchestration | `src/search/IndexManager.ts`     |
 | Single-flight background reindex join    | `src/search/backgroundReindex.ts` |
-| Off-main-thread index load/save          | `src/search/indexStorage.ts`     |
-| Worker scripts for index load/save       | `src/search/indexStorageWorkers.ts` |
+| Off-main-thread binary index load/save   | `src/search/indexStorage.ts`     |
+| Worker scripts for binary index load/save | `src/search/indexStorageWorkers.ts` |
+| Superseded index file cleanup (legacy JSON, dead temp files) | `src/search/indexCleanup.ts` |
 | Workspace file discovery + eligibility   | `src/search/workspaceFiles.ts`   |
 | Embedding HTTP client (/v1/embeddings)   | `src/search/EmbeddingClient.ts`  |
 | Exact token count (/tokenize)            | `src/search/TokenCounter.ts`     |

@@ -13,6 +13,7 @@ import type { EmbeddingPromptStyle } from './embeddingPrompts';
 import { renameContended } from '../util/atomicWrite';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
+import { removeSupersededIndexFiles } from './indexCleanup';
 import { LOAD_WORKER_SCRIPT, SAVE_WORKER_SCRIPT } from './indexStorageWorkers';
 
 export interface IndexCompatibility {
@@ -26,10 +27,6 @@ export interface IndexCompatibility {
 }
 
 export interface LoadIndexOptions {
-  /** Test-only: override the byte threshold for switching to the streaming scanner. */
-  streamThresholdBytes?: number;
-  /** Test-only: override the streaming scanner's read buffer size in bytes. */
-  readBufferBytes?: number;
   /** Test-only: observe the raw worker reply status. */
   onWorkerStatus?: (status: string, message?: string) => void;
 }
@@ -38,7 +35,7 @@ const PACK_BATCH_SIZE = 5000;
 
 type WorkerLoadReply =
   | { ok: true; status: 'missing' | 'incompatible' }
-  | { ok: true; status: 'read_error' | 'parse_error' | 'invalid'; message: string }
+  | { ok: true; status: 'read_error' | 'corrupt'; message: string }
   | {
       ok: true;
       status: 'loaded';
@@ -117,7 +114,7 @@ async function validateIndexInBatches(
   const headerResult = searchIndexHeaderSchema.safeParse(header);
   if (!headerResult.success) {
     getLogger().warn(
-      `search: index ${indexPath} is unreadable and will be rebuilt: ${headerResult.error.message}`,
+      `search: index ${indexPath} is unreadable and was not loaded; the next reindex replaces it: ${headerResult.error.message}`,
     );
     return null;
   }
@@ -125,7 +122,7 @@ async function validateIndexInBatches(
   const expectedBytes = chunksMeta.length * dims * Float32Array.BYTES_PER_ELEMENT;
   if (vectorBuffer.byteLength < expectedBytes) {
     getLogger().warn(
-      `search: index ${indexPath} is unreadable and will be rebuilt: truncated vector buffer`,
+      `search: index ${indexPath} is unreadable and was not loaded; the next reindex replaces it: truncated vector buffer`,
     );
     return null;
   }
@@ -137,7 +134,7 @@ async function validateIndexInBatches(
     const parsed = z.array(searchChunkMetaSchema).safeParse(batch);
     if (!parsed.success) {
       getLogger().warn(
-        `search: index ${indexPath} is unreadable and will be rebuilt: ${parsed.error.message}`,
+        `search: index ${indexPath} is unreadable and was not loaded; the next reindex replaces it: ${parsed.error.message}`,
       );
       return null;
     }
@@ -159,9 +156,10 @@ async function validateIndexInBatches(
 }
 
 /**
- * Read and parse the search index in a worker thread, pack all vectors into
- * one Float32Array buffer, transfer that buffer back to the main thread, and
- * validate chunk metadata in yielded batches.
+ * Read the binary search index in a worker thread into one packed vector
+ * buffer, transfer that buffer back to the main thread, and validate chunk
+ * metadata in yielded batches. A damaged file returns null with a warning
+ * instead of throwing, so a rebuild can follow when the settings allow one.
  */
 export async function loadIndexOffMainThread(
   indexPath: string,
@@ -171,12 +169,7 @@ export async function loadIndexOffMainThread(
 ): Promise<SearchIndexFile | null> {
   const reply = await runWorker<WorkerLoadReply>(
     LOAD_WORKER_SCRIPT,
-    {
-      indexPath,
-      expected,
-      streamThresholdBytes: options?.streamThresholdBytes,
-      readBufferBytes: options?.readBufferBytes,
-    },
+    { indexPath, expected },
     signal,
   );
   if (!reply.ok) {
@@ -188,15 +181,9 @@ export async function loadIndexOffMainThread(
     getLogger().warn(`search: reading index ${indexPath} failed: ${reply.message}`);
     return null;
   }
-  if (reply.status === 'parse_error') {
+  if (reply.status === 'corrupt') {
     getLogger().warn(
-      `search: index ${indexPath} is not JSON and will be rebuilt: ${describeError(reply.message)}`,
-    );
-    return null;
-  }
-  if (reply.status === 'invalid') {
-    getLogger().warn(
-      `search: index ${indexPath} is unreadable and will be rebuilt: ${reply.message}`,
+      `search: index ${indexPath} is damaged and was not loaded; the next reindex replaces it: ${describeError(reply.message)}`,
     );
     return null;
   }
@@ -215,11 +202,12 @@ export async function loadIndexOffMainThread(
 
 /**
  * Pack chunk vectors into a contiguous Float32Array buffer, transfer it to a
- * worker thread alongside small chunk metadata, and serialize the JSON on the
- * worker thread so the extension host event loop never blocks. The worker only
- * writes a temp file; this thread publishes it with a rename, behind a final
- * abort check — an aborted save rejects before the rename runs, so a cancelled
- * run never overwrites the index file on disk.
+ * worker thread alongside small chunk metadata, and write the binary index on
+ * the worker thread so the extension host event loop never blocks. The worker
+ * only writes a temp file; this thread publishes it with a rename, behind a
+ * final abort check — an aborted save rejects before the rename runs, so a
+ * cancelled run never overwrites the index file on disk. Once the rename has
+ * published the file, superseded index files are removed.
  */
 export async function saveIndexOffMainThread(
   indexPath: string,
@@ -284,6 +272,10 @@ export async function saveIndexOffMainThread(
     // stops the retries when the run is cancelled.
     signal?.throwIfAborted();
     await renameContended(tempPath, indexPath, { signal });
+    // The index is published, so cleanup runs without the save's signal: the
+    // old JSON file and dead-pid temp files are removed, and a failed removal
+    // is logged by the cleanup itself and retried by the next save.
+    await removeSupersededIndexFiles(indexPath);
   } catch (err) {
     await fs.rm(tempPath, { force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
     throw err;

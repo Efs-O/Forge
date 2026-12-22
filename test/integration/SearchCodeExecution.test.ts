@@ -164,7 +164,7 @@ describe('isolated grep_search process execution', () => {
         '(ripgrep-regex search (relative include globs are anchored at the workspace root)).' +
         ' A glob can skip gitignored files; set include_ignored: true to search them. The tool also keeps ' +
         '`!**/.git/**`, `!**/node_modules/**`, `!**/dist/**`, `!**/out/**`, ' +
-        '`!**/.forge/embeddings.index.json`, `!**/.forge/sessions/**`, `!**/.forge/remote-inbox/**` ' +
+        '`!**/.forge/embeddings.index.*`, `!**/.forge/sessions/**`, `!**/.forge/remote-inbox/**` ' +
         'out of a crawl — name the file or folder in full in `include` to search inside one.',
     );
   });
@@ -180,7 +180,7 @@ describe('isolated grep_search process execution', () => {
         '(ripgrep-regex search (relative include globs are anchored at the workspace root)).' +
         ' Gitignored files were searched. The tool still keeps ' +
         '`!**/.git/**`, `!**/node_modules/**`, `!**/dist/**`, `!**/out/**`, ' +
-        '`!**/.forge/embeddings.index.json`, `!**/.forge/sessions/**`, `!**/.forge/remote-inbox/**` ' +
+        '`!**/.forge/embeddings.index.*`, `!**/.forge/sessions/**`, `!**/.forge/remote-inbox/**` ' +
         'out of a crawl — name the file or folder in full in `include` to search inside one.',
     );
   });

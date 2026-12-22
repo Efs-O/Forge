@@ -69,7 +69,7 @@ describe.skipIf(realRg === undefined || !gitAvailable)(
           '(ripgrep-regex search (relative include globs are anchored at the workspace root)).' +
           ' A glob can skip gitignored files; set include_ignored: true to search them. The tool also keeps ' +
           '`!**/.git/**`, `!**/node_modules/**`, `!**/dist/**`, `!**/out/**`, ' +
-          '`!**/.forge/embeddings.index.json`, `!**/.forge/sessions/**`, `!**/.forge/remote-inbox/**` ' +
+          '`!**/.forge/embeddings.index.*`, `!**/.forge/sessions/**`, `!**/.forge/remote-inbox/**` ' +
           'out of a crawl — name the file or folder in full in `include` to search inside one.',
       );
       const found = await tool().handler({
@@ -115,6 +115,41 @@ describe.skipIf(realRg === undefined || !gitAvailable)(
       const result = await tool().handler({ query: 'needle here', include: named });
       expect(result).toContain('bundle.js');
       expect(result).toContain('needle here');
+    });
+
+    // The index is now binary, but the old JSON name and the temp files of both
+    // names can still sit in `.forge`; the exclusion glob covers all of them, so
+    // none of them may spend the output budget while config.yaml keeps matching.
+    it('never returns index content under either name, while config.yaml still matches', async () => {
+      fs.mkdirSync(path.join(root, '.forge'), { recursive: true });
+      // Text content on purpose: a NUL-bearing file would be skipped by ripgrep's
+      // binary detection anyway, which would prove nothing about the glob.
+      fs.writeFileSync(
+        path.join(root, '.forge', 'embeddings.index.bin'),
+        'needle in the binary index\n',
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(root, '.forge', 'embeddings.index.json'),
+        '{"needle": true}\n',
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(
+          root,
+          '.forge',
+          'embeddings.index.bin.tmp-424242-123e4567-e12b-12d3-a456-426614174000',
+        ),
+        'needle in a dead temp file\n',
+        'utf8',
+      );
+      fs.writeFileSync(path.join(root, '.forge', 'config.yaml'), 'needle in the config\n', 'utf8');
+
+      const result = await tool().handler({ query: 'needle', include: '**/*' });
+      expect(result).toContain('.forge/config.yaml');
+      expect(result).not.toContain('embeddings.index.bin');
+      expect(result).not.toContain('embeddings.index.json');
+      expect(result).not.toContain('.tmp-');
     });
 
     it('omits noise directories for a relative wildcard include', async () => {

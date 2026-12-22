@@ -3,7 +3,18 @@ import type { EmbeddingPromptStyle } from './embeddingPrompts';
 
 /** The index format this build writes. Bump it together with `IndexManager`'s
  *  history comment; a file at any other version is rebuilt, not read. */
-export const SEARCH_INDEX_VERSION = 6;
+export const SEARCH_INDEX_VERSION = 7;
+
+/** The semantic index file this build writes: little-endian binary holding
+ *  raw float32 vectors, one JSON metadata line per chunk and a SHA-256 digest
+ *  of every byte before it. A `.json` holding binary would mislead every
+ *  reader, so the new format got its own name. */
+export const SEARCH_INDEX_FILE_NAME = 'embeddings.index.bin';
+
+/** The same index under version 6 and earlier: decimal-text JSON. The first
+ *  successful save of the new index removes a file at this name, and the temp
+ *  files of both names whose process has died (`src/search/indexCleanup.ts`). */
+export const LEGACY_SEARCH_INDEX_FILE_NAME = 'embeddings.index.json';
 
 /** The chunk metadata record, without the embedding vector. */
 export const searchChunkMetaSchema = z.object({
@@ -44,7 +55,7 @@ export const searchIndexHeaderSchema = z.object({
 
 type SearchIndexHeader = z.infer<typeof searchIndexHeaderSchema>;
 
-/** The whole index in memory, and the logical shape of `embeddings.index.json`. */
+/** The whole index in memory, and the logical shape of `embeddings.index.bin`. */
 export interface SearchIndexFile extends SearchIndexHeader {
   chunks: SearchChunk[];
 }

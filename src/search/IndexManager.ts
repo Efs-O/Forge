@@ -8,7 +8,7 @@ import { buildChunkSeeds } from './chunking';
 import { cosineSimilarity } from './semanticMath';
 import { DEFAULT_PROMPT_STYLE, type EmbeddingPromptStyle } from './embeddingPrompts';
 import { DEFAULT_EMBEDDING_WINDOW } from './embeddingBudget';
-import { SEARCH_INDEX_VERSION } from './types';
+import { SEARCH_INDEX_FILE_NAME, SEARCH_INDEX_VERSION } from './types';
 import type { SearchChunk, SearchHit, SearchIndexFile, SearchResultSummary } from './types';
 import { loadIndexOffMainThread, saveIndexOffMainThread } from './indexStorage';
 import {
@@ -21,6 +21,10 @@ import {
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 
+// Bump to 7: the index is stored as a little-endian binary file
+// (embeddings.index.bin): raw float32 vectors, one JSON metadata line per
+// chunk and a SHA-256 digest. A version-6 JSON index is rebuilt once in the
+// background and removed after the first successful save of the new file.
 // Bump to 6: file metadata enables searches to detect edits made outside VS Code.
 // Bump to 5: the fit pass now measures the FORMATTED text with the server's
 // EXACT tokenizer (via /tokenize), not a chars-per-token estimate. The estimate
@@ -564,7 +568,7 @@ export class IndexManager {
   }
 
   private indexPath(): string {
-    return path.join(this.workspaceRoot(), '.forge', 'embeddings.index.json');
+    return path.join(this.workspaceRoot(), '.forge', SEARCH_INDEX_FILE_NAME);
   }
 
   private workspaceRoot(): string {

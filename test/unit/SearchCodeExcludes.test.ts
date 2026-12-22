@@ -23,11 +23,11 @@ describe('grep_search excludes', () => {
     }
   });
 
-  // .forge/embeddings.index.json is a verbatim copy of every indexed chunk, so
+  // .forge/embeddings.index.bin is a verbatim copy of every indexed chunk, so
   // it matches nearly any query — and being a dot-directory it sorts first, so
   // it spent the whole output budget before a single real source file rendered.
   it('excludes the .forge index, which mirrors the sources it would shadow', () => {
-    expect(SEARCH_EXCLUDES).toContain('!**/.forge/embeddings.index.json');
+    expect(SEARCH_EXCLUDES).toContain('!**/.forge/embeddings.index.*');
   });
 
   // But NOT the whole directory. Excluding `.forge/**` also hid config.yaml,
@@ -404,7 +404,7 @@ describe('a search rooted inside one of the exclusions', () => {
       const covering = exclusionsCoveringRoot(forward(sessions));
       expect(covering.dropped).toEqual(['!**/.forge/sessions/**']);
       expect(covering.keep).toContain('!**/.git/**');
-      expect(covering.keep).toContain('!**/.forge/embeddings.index.json');
+      expect(covering.keep).toContain('!**/.forge/embeddings.index.*');
       // A search rooted at the workspace, or at the `.forge` folder itself, prunes
       // nothing: `sessions/` is below those roots, not part of their names, so
       // `.forge/config.yaml` is still searched while the logs under it are not.
@@ -416,17 +416,17 @@ describe('a search rooted inside one of the exclusions', () => {
   });
 
   it('does not read a file exclusion as a pruned directory', () => {
-    // `!**/.forge/embeddings.index.json` names one file. A directory root can be
+    // `!**/.forge/embeddings.index.*` names files, not directories. A directory root can be
     // inside a pruned DIRECTORY but never inside a pruned FILE, so this glob is
     // kept for every root — otherwise naming the index folder would switch the
     // duplicate-match guard off.
     const covering = exclusionsCoveringRoot(
       path
-        .join(root, '.forge', 'embeddings.index.json')
+        .join(root, '.forge', 'embeddings.index.bin')
         .replace(/\\/gu, '/')
         .replace(/\/[^/]*$/u, ''),
     );
     expect(covering.dropped).toEqual([]);
-    expect(covering.keep).toContain('!**/.forge/embeddings.index.json');
+    expect(covering.keep).toContain('!**/.forge/embeddings.index.*');
   });
 });

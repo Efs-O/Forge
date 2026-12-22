@@ -33,7 +33,9 @@ import {
  * `.forge/embeddings.index.json` sorts first (dot-directory) and, being a copy
  * of every indexed chunk, matches nearly any query — so a search for "pickup"
  * in a workspace with an index returned 50 lines of index JSON and nothing from
- * the actual sources. The tool looked broken while working.
+ * the actual sources. The tool looked broken while working. The index is now
+ * `embeddings.index.bin`; SEARCH_EXCLUDES names it — with the old JSON name and
+ * the temp files of both — so index content never reaches the crawl.
  */
 export const SNIPPETS_PER_FILE_LIMIT = 8;
 const log = getLogger();

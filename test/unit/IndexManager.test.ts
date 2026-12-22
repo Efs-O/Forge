@@ -12,7 +12,13 @@ import { makeSearchCodebaseTool } from '../../src/tools/semanticSearchTool';
 import { EmbeddingClient } from '../../src/search/EmbeddingClient';
 import type { EmbeddingBackend } from '../../src/backend/EmbeddingBackend';
 import type { ForgeConfig } from '../../src/config/types';
-import type { SearchChunk, SearchIndexFile } from '../../src/search/types';
+import { getLogger } from '../../src/util/logger';
+import {
+  LEGACY_SEARCH_INDEX_FILE_NAME,
+  SEARCH_INDEX_FILE_NAME,
+  type SearchChunk,
+  type SearchIndexFile,
+} from '../../src/search/types';
 
 const ROOT = path.resolve('/ws');
 
@@ -58,6 +64,22 @@ interface Internals {
   saveIndex(): Promise<void>;
 }
 const internals = IndexManager.prototype as unknown as Internals;
+
+/**
+ * The real loadIndex with the instance as `this`: the file freshness tests
+ * restore the prototype spy and read the saved file back through the real
+ * loader, with the same compatibility fields the manager saved under.
+ */
+function loadSavedIndex(index: IndexManager): Promise<SearchIndexFile | null> {
+  // The prototype spy may already be restored (the version-5 rebuild test
+  // restores it before the background search runs); mockRestore on a plain
+  // method throws, so only restore while it is still a mock.
+  if (vi.isMockFunction(internals.loadIndex)) {
+    vi.mocked(internals.loadIndex).mockRestore();
+  }
+  const loadIndex = internals.loadIndex as (this: IndexManager) => Promise<SearchIndexFile | null>;
+  return loadIndex.call(index);
+}
 
 function chunk(relPath: string): SearchChunk {
   return {
@@ -274,8 +296,8 @@ describe('IndexManager file freshness', () => {
     files = [];
 
     expect(await index.search('remove')).toEqual([]);
-    const saved = await fs.readFile(path.join(root, '.forge/embeddings.index.json'), 'utf8');
-    expect(JSON.parse(saved)).toMatchObject({ files: {}, chunks: [] });
+    const saved = await loadSavedIndex(index);
+    expect(saved).toMatchObject({ files: {}, chunks: [] });
   });
 
   it('does not embed unchanged files on a later search', async () => {
@@ -295,7 +317,7 @@ describe('IndexManager file freshness', () => {
     const index = manager();
     await fs.mkdir(path.join(root, '.forge'), { recursive: true });
     await fs.writeFile(
-      path.join(root, '.forge/embeddings.index.json'),
+      path.join(root, '.forge', LEGACY_SEARCH_INDEX_FILE_NAME),
       JSON.stringify({ version: 5 }),
     );
     const load = vi.mocked(internals.loadIndex);
@@ -322,9 +344,55 @@ describe('IndexManager file freshness', () => {
     // save worker cannot land after afterEach removes the folder and recreate .forge.
     await vi.waitFor(
       async () => {
-        const raw = await fs.readFile(path.join(root, '.forge/embeddings.index.json'), 'utf8');
-        const parsed = JSON.parse(raw) as { version?: number };
-        expect(parsed.version).toBeGreaterThan(5);
+        const saved = await loadSavedIndex(index);
+        expect(saved?.version).toBeGreaterThan(5);
+        // Cleanup runs right after the publish: the seed's JSON must be gone.
+        expect(existsSync(path.join(root, '.forge', LEGACY_SEARCH_INDEX_FILE_NAME))).toBe(false);
+      },
+      { timeout: 10_000 },
+    );
+  });
+
+  it('starts a background rebuild for a damaged binary index and returns immediately', async () => {
+    // One manager publishes a real index; a fresh one must see the damaged
+    // file, warn about it, and rebuild it in the background.
+    const seeder = manager();
+    await seeder.reindex();
+    const binPath = path.join(root, '.forge', SEARCH_INDEX_FILE_NAME);
+    expect(existsSync(binPath)).toBe(true);
+    const damaged = await fs.readFile(binPath);
+    damaged[damaged.length - 1] ^= 0xff;
+    await fs.writeFile(binPath, damaged);
+
+    const index = manager();
+    const load = vi.mocked(internals.loadIndex);
+    load.mockRestore();
+    const warning = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+    const build = vi.spyOn(internals, 'buildChunksForPaths').mockResolvedValue([]);
+
+    const outcome = await index.searchWithStatus('q');
+
+    expect(outcome).toEqual({
+      status: 'indexing',
+      reason: 'Semantic index is missing or outdated.',
+      startedBackground: true,
+      autoIndexEnabled: true,
+    });
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('damaged'));
+    await vi.waitFor(() => {
+      expect(build).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+    expect(embedDocuments).not.toHaveBeenCalled();
+    // The background run's last step is publishing the index. Wait for the
+    // rebuilt file to load, so the save worker cannot land after afterEach
+    // removes the folder and recreates .forge.
+    await vi.waitFor(
+      async () => {
+        const saved = await loadSavedIndex(index);
+        expect(saved).not.toBeNull();
       },
       { timeout: 10_000 },
     );
@@ -399,7 +467,7 @@ describe('IndexManager file freshness', () => {
       controller.abort(new DOMException('Turn aborted', 'AbortError'));
 
       await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-      expect(existsSync(path.join(root, '.forge/embeddings.index.json'))).toBe(false);
+      expect(existsSync(path.join(root, '.forge', SEARCH_INDEX_FILE_NAME))).toBe(false);
       const forgeEntries = await fs.readdir(path.join(root, '.forge'));
       expect(forgeEntries.filter((name) => name.includes('.tmp-'))).toEqual([]);
     } finally {
@@ -511,7 +579,7 @@ describe('IndexManager file freshness', () => {
 
       await index.dispose();
       await expect(backgroundRun).rejects.toMatchObject({ name: 'AbortError' });
-      expect(existsSync(path.join(root, '.forge/embeddings.index.json'))).toBe(false);
+      expect(existsSync(path.join(root, '.forge', SEARCH_INDEX_FILE_NAME))).toBe(false);
       const forgeEntries = await fs.readdir(path.join(root, '.forge'));
       expect(forgeEntries.filter((name) => name.includes('.tmp-'))).toEqual([]);
       await fs.rm(root, { recursive: true, force: true });
@@ -545,7 +613,7 @@ describe('IndexManager file freshness', () => {
 
       // Synchronous checks immediately after dispose(): if dispose() only aborted
       // without awaiting active.promise, the staging file cleanup has not settled yet.
-      expect(existsSync(path.join(root, '.forge/embeddings.index.json'))).toBe(false);
+      expect(existsSync(path.join(root, '.forge', SEARCH_INDEX_FILE_NAME))).toBe(false);
       expect(
         readdirSync(path.join(root, '.forge')).filter((name) => name.includes('.tmp-')),
       ).toEqual([]);
