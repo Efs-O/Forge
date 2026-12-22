@@ -34,6 +34,7 @@ vi.mock('vscode', async (importOriginal) => {
 });
 
 import { readLhmCpuStats, readLhmCpuTree } from '../../src/monitor/lhmCpuStats';
+import { buildStatusBarTurnEvents } from '../../src/sidebar/statusBarTurnEvents';
 import { registerSidebarCommands } from '../../src/vscode/sidebarCommands';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import type { ForgeConfig } from '../../src/config/types';
@@ -175,7 +176,8 @@ describe('the model-server-ready signal', () => {
    *  the fake records what the wiring installs and a test fires it the way a
    *  finished server start does. */
   const registerWith = (monitor?: { cpu?: string; auto_open?: boolean }) => {
-    const config = { models: [], monitor } as unknown as ForgeConfig;
+    const models = [{ name: 'codex-cli', provider: 'cli' }];
+    const config = { models, monitor } as unknown as ForgeConfig;
     const context = {
       extensionUri: { fsPath: 'extension' },
       subscriptions: [] as Array<{ dispose(): void }>,
@@ -207,6 +209,39 @@ describe('the model-server-ready signal', () => {
     expect(createOrShow).toHaveBeenCalledTimes(1);
     expect(createOrShow.mock.calls[0][2]).toEqual({ background: true });
     serverReady('maya-maya-s24');
+    expect(createOrShow).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens when a chat turn starts on a cloud model, which has no server to come up', () => {
+    const { serverReady } = registerWith();
+    const activeTurnModels = new Map<string, string>();
+    const listed: string[] = [];
+    createOrShow.mockImplementationOnce(() => listed.push(...activeTurnModels.values()));
+    const events = buildStatusBarTurnEvents({
+      statusBar: {
+        setGenerating: vi.fn(),
+        setReady: vi.fn(),
+        setStopped: vi.fn(),
+        setError: vi.fn(),
+      },
+      pool: { isAnyReady: () => false, announceModelInUse: serverReady },
+      userNotifications: { resetTurn: vi.fn() },
+      activeTurnModels,
+      followSessionTime: vi.fn(),
+      refreshSessionTime: vi.fn(),
+    });
+    events.onGenerationStarted?.('or-model', 'chat-1');
+    expect(createOrShow).toHaveBeenCalledTimes(1);
+    expect(createOrShow.mock.calls[0][2]).toEqual({ background: true });
+    // The panel lists a running cloud model by this map, so it is filled first.
+    expect(listed).toEqual(['or-model']);
+  });
+
+  it('does not spend its one opening on a CLI agent, which has no readings', () => {
+    const { serverReady } = registerWith();
+    serverReady('codex-cli');
+    expect(createOrShow).not.toHaveBeenCalled();
+    serverReady('or-model');
     expect(createOrShow).toHaveBeenCalledTimes(1);
   });
 

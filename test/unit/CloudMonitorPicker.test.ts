@@ -168,6 +168,30 @@ describe('cloud models in the Monitor picker', () => {
     }
   });
 
+  it('shows a cloud model while its first turn runs, before any request has finished', () => {
+    const h = harness({ confirmed: [] });
+    h.activeTurns.set('chat-1', 'or-model');
+    h.pollers.start();
+    try {
+      expect(h.pollers.models().shown?.name).toBe('or-model');
+      h.activeTurns.delete('chat-1');
+      expect(h.pollers.models().models).toEqual([]);
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
+  it('keeps a request that finished before the page was ready to start polling', () => {
+    const h = harness({ confirmed: [] });
+    try {
+      finishRequest('or-model', 'ok');
+      h.pollers.start();
+      expect(h.pollers.models().shown?.name).toBe('or-model');
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
   it('drops the entry 15 minutes after its last ok request and says so', () => {
     const h = harness();
     h.pollers.start();

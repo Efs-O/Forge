@@ -69,7 +69,7 @@ export class BackendPool implements IBackendPool {
   private readonly releasing = new Map<string, Promise<void>>();
   /** Active sidebar turns pin their model before any asynchronous acquire work. */
   private readonly turnPins = new Map<string, number>();
-  /** The one thing that wants to know a model server just came up (today the
+  /** The one thing that wants to know a model came up or began a turn (today the
    *  Monitor panel's auto-open). Owned here, not in a module: the pool is the
    *  producer, and a test that builds a pool gets its own. */
   private modelServerReadyListener: ((modelName: string) => void) | undefined;
@@ -296,7 +296,7 @@ export class BackendPool implements IBackendPool {
       isBusy: (model) => this.isBusy(model),
       isDelegationPinned: (model) => this.gate.isPinned(this.poolKey(model)),
       isOllamaModel: (model) => this.isOllamaModel(model),
-      onModelServerReady: (model) => this.notifyModelServerReady(model),
+      onModelServerReady: (model) => this.announceModelInUse(model),
     };
   }
 
@@ -314,11 +314,13 @@ export class BackendPool implements IBackendPool {
     this.modelServerReadyListener = listener;
   }
 
-  /** Never throws: both call sites sit on a start path — in `startSlot`'s
-   *  `.then` and inside `prepareExternalForRequest` — so a listener that failed
+  /** Called when a server comes up, and at every chat turn's start: a cloud, Ollama or
+   *  borrowed model has no server start of its own to announce.
+   *  Never throws: every call site sits on a start path (`startSlot`'s `.then`,
+   *  `prepareExternalForRequest`, the turn's own start), so a listener that failed
    *  (a webview that could not be created) would be handled as a model server
    *  that failed to start. */
-  private notifyModelServerReady(modelName: string): void {
+  announceModelInUse(modelName: string): void {
     const listener = this.modelServerReadyListener;
     if (!listener) return;
     try {
@@ -485,7 +487,7 @@ export class BackendPool implements IBackendPool {
       onAcquired: (model) => {
         this.lastAcquiredModel = model;
       },
-      onModelServerReady: (model) => this.notifyModelServerReady(model),
+      onModelServerReady: (model) => this.announceModelInUse(model),
     };
   }
 

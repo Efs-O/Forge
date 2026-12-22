@@ -86,7 +86,8 @@ export interface IBackendPool {
   /** Refresh confirmed residency for managed external servers, if configured. */
   refreshExternalResidency(): Promise<void>;
   /** Install (or clear, with `undefined`) the one listener that hears a model
-   *  server in this pool come up — today the Monitor panel's auto-open. One
+   *  server in this pool come up, or a chat turn start on any model (cloud and
+   *  Ollama included) — today the Monitor panel's auto-open. One
    *  listener per pool, like the module-level hook it replaces: a second
    *  registration would open a second panel. Absent on a pool that never
    *  announces a ready server, such as a test double. */

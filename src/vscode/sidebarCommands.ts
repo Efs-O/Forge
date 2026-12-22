@@ -145,11 +145,15 @@ export function registerSidebarCommands(
   );
 
   // The Monitor shows itself once per window, the first time this window brings
-  // a model server up — the owner should see the panel exactly when there is
-  // something to read on it. Closing it is an answer, so it never comes back.
+  // a model server up or starts a chat turn on any model, cloud included — the
+  // owner should see the panel exactly when there is something to read on it.
+  // A CLI agent (Codex, Claude) has no readings, so it does not count. Closing
+  // the panel is an answer, so it never comes back.
   let autoOpened = false;
-  deps.pool.setModelServerReadyListener?.(() => {
-    if (autoOpened || deps.getConfig().monitor?.auto_open === false) return;
+  deps.pool.setModelServerReadyListener?.((modelName) => {
+    const config = deps.getConfig();
+    if (autoOpened || config.monitor?.auto_open === false) return;
+    if (config.models.find((model) => model.name === modelName)?.provider === 'cli') return;
     autoOpened = true;
     MonitorPanel.createOrShow(context, monitorOptions(), { background: true });
   });

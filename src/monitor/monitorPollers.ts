@@ -121,6 +121,14 @@ class MonitorPollerRunner implements MonitorPollers {
       shown: (): ModelConfig | undefined => this.shown(),
       cloudBlock: (model: ModelConfig): CloudBlock => this.cloudBlockFor(model),
     });
+    // Forge's own finished requests feed the table and the totals. Subscribed from
+    // construction, not `start()`: a panel that opens with a turn must not miss a reply
+    // that ends before its page has loaded. It outlives a hidden panel too: the rows made
+    // while it was hidden are still there when it comes back, bounded by the ring's cap.
+    this.unsubscribeCaptures = subscribeRequestCaptures((capture: RequestCapture) => {
+      this.onCapture(capture);
+    });
+    this.capturing = true;
   }
 
   /** The loaded monitorable entries (Strata and llama.cpp): `shown()` and `models()`
@@ -142,10 +150,11 @@ class MonitorPollerRunner implements MonitorPollers {
     return found ? mergeGroupsIntoModel(config, found) : undefined;
   }
 
-  /** The cloud models with a live entry: an `ok` request in the last 15 minutes. */
+  /** The cloud models to list: an `ok` request in the last 15 minutes (newest first), then
+   *  those a chat is running right now, so a first turn shows before its reply is done. */
   private liveCloudModels(): ModelConfig[] {
     const models: ModelConfig[] = [];
-    for (const name of this.cloud.liveModels()) {
+    for (const name of new Set([...this.cloud.liveModels(), ...this.activeTurnModelNames()])) {
       const model = this.configModel(name);
       if (model && isCloudModel(model)) models.push(model);
     }
@@ -164,14 +173,14 @@ class MonitorPollerRunner implements MonitorPollers {
     return this.cloud.block(model.name, provider, chats) ?? emptyCloudBlock(provider, chats);
   }
 
-  /** Forget a stored pick that names a cloud model with no live entry any more. A local
+  /** Forget a stored pick that names a cloud model that is not listed any more. A local
    *  pick is kept: a local engine is only unloaded, and the owner may load it again. */
   private dropStalePick(): void {
     const picked = this.options.getPickedModel?.();
     if (!picked) return;
     const model = this.configModel(picked);
     if (!model || !isCloudModel(model)) return;
-    if (this.cloud.liveModels().includes(picked)) return;
+    if (this.liveCloudModels().some((live) => live.name === picked)) return;
     this.options.clearPickedModel?.();
   }
 
@@ -341,13 +350,6 @@ class MonitorPollerRunner implements MonitorPollers {
     // A page that is visible again has no document of its own, so the empty state has
     // to be able to reach it once more.
     this.nothingLoadedPosted = false;
-    // Forge's own finished requests feed the table and the totals. The subscription
-    // outlives a hidden panel: the rows made while it was hidden are still there when
-    // it comes back, and the ring's cap is what bounds it.
-    this.unsubscribeCaptures ??= subscribeRequestCaptures((capture: RequestCapture) => {
-      this.onCapture(capture);
-    });
-    this.capturing = true;
     this.cloud.start();
     this.poll('engine', ENGINE_POLL_MS, (signal) => this.readers.engineReading(signal));
     this.poll('hardware', ENGINE_POLL_MS, (signal) => this.readers.hardwareReading(signal));

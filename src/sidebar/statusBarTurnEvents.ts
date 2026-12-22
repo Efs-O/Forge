@@ -9,8 +9,8 @@ export interface StatusBarTurnEventDeps {
     setStopped: (modelName?: string | null) => void;
     setError: (message: string) => void;
   };
-  /** The model pool, for the ready/stopped decision. */
-  pool: { isAnyReady: () => boolean };
+  /** The model pool: the ready/stopped decision, and its model-in-use listener. */
+  pool: { isAnyReady: () => boolean; announceModelInUse: (modelName: string) => void };
   /** Per-chat notification budget, reset at turn start. */
   userNotifications: { resetTurn: (conversationId: string | undefined) => void };
   /** Models with a turn in flight, keyed by conversation. */
@@ -26,6 +26,8 @@ export function buildStatusBarTurnEvents(deps: StatusBarTurnEventDeps): SidebarP
     onGenerationStarted: (modelName, conversationId) => {
       if (modelName && conversationId) activeTurnModels.set(conversationId, modelName);
       statusBar.setGenerating(modelName);
+      // After `activeTurnModels` is set: the Monitor this opens lists a cloud model by it.
+      if (modelName && conversationId) pool.announceModelInUse(modelName);
       // Turn START, not end: a cancelled or thrown turn never reaches its end,
       // and a leaked counter would silently mute the agent from then on.
       // Unconditional, including the no-conversation key: a conversation-less
