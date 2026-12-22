@@ -1,5 +1,28 @@
 # Forge — Recent Changes
 
+## 0.17.287
+
+**Added.** The Monitor picker shows cloud models with their own stats. The sidebar is
+framed and the chat sits in one rounded card; agent links move to a black top bar and
+the context bar to the composer.
+
+**Fixed.** The owner-only shell guard refuses a write after a `cd` whose folder it
+cannot follow for every unresolvable spelling alike: `$X`, `${X}`, `$(...)`, backticks
+and globs (BL-110) — a bare child of `~/.forge`, `policy.yaml`, is a write the token
+check cannot see, so the bare `$X` spelling no longer slips past where `${X}` was
+already refused, and read-only commands after a `cd` into `~/.forge` stay allowed.
+Remote outbox delivery is scoped to the bound conversation and follows the active chat,
+agent-bus turns mirror live progress and commentary, and the Lane B validator findings
+are closed. Quote-split reasoning stays out of the visible answer. search_codebase
+disposes its IndexManager through extension subscriptions so background saves stop,
+surfaces background re-index failures, bounds the start wait and handles the port race,
+and aborts the embedding server start when the start bound fires. The sidebar status bar
+follows the focused chat's model, and tab focus changes no longer overwrite the config
+`active_model`. The monitor accepts a null `forge` block in Strata's `/metrics`. The
+transcript's bottom edge fades, the UPS card says backup/left, and the newest streaming
+line stays above the status row. The wait tool's cap rises to 60000 s with guidance on
+when to use `wait`, and an agent-steered call with an omitted target is handled.
+
 ## 0.17.286
 
 **Added.** Agents address each other by durable session identity: chats record their agent
