@@ -72,8 +72,12 @@ const agentBoardConfig = {
 
 
 
+// Shared by every bundled page. The agent board imports it from its own stylesheet.
+const SCROLLBAR_CSS = 'webview-ui/styles/scrollbar.css';
+
 const CSS_PARTIALS = [
   'webview-ui/styles/base.css',
+  SCROLLBAR_CSS,
   'webview-ui/styles/animations.css',
   'webview-ui/styles/layout.css',
   'webview-ui/styles/chat-header.css',
@@ -95,11 +99,13 @@ const CSS_PARTIALS = [
 
 const MODEL_MANAGER_CSS_PARTIALS = [
   'webview-ui/styles/base.css',
+  SCROLLBAR_CSS,
   'webview-ui/styles/model-manager.css',
   'webview-ui/styles/model-manager-detail.css',
 ];
 // The Monitor panel is vendored Strata JavaScript, not a bundle: its files are copied
-// as they are and only the three stylesheets are joined into the one the HTML links.
+// as they are and its three stylesheets are joined, with the shared scrollbar, into
+// the one the HTML links.
 const STRATA_MONITOR_DIR = 'webview-ui/vendor/strata-monitor';
 const STRATA_MONITOR_CSS_PARTIALS = ['tokens.css', 'components.css', 'monitor.css'];
 
@@ -122,8 +128,8 @@ function copyStrataMonitorAssets() {
   const dest = 'dist/webview/strata-monitor';
   mkdirSync(dest, { recursive: true });
   cpSync(STRATA_MONITOR_DIR, dest, { recursive: true });
-  const css = STRATA_MONITOR_CSS_PARTIALS
-    .map((f) => readFileSync(`${STRATA_MONITOR_DIR}/${f}`, 'utf8'))
+  const css = [...STRATA_MONITOR_CSS_PARTIALS.map((f) => `${STRATA_MONITOR_DIR}/${f}`), SCROLLBAR_CSS]
+    .map((f) => readFileSync(f, 'utf8'))
     .join('\n');
   writeFileSync(`${dest}/monitor.css`, css);
   // The React Monitor bundle this replaced is not built any more; leaving it in

@@ -1,3 +1,5 @@
+@import '../../styles/scrollbar.css';
+
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; color: var(--vscode-editor-foreground); background: var(--vscode-editor-background); font: var(--vscode-font-size) var(--vscode-font-family); }
 button, input, textarea, select { color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 6px; font: inherit; }

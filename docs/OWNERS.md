@@ -382,6 +382,7 @@ overlaps with an existing owner, extend the owner instead.
 | Empty-tab styles                                | `webview-ui/styles/empty-state.css`             |
 | Sessions panel styles                           | `webview-ui/styles/sessions-panel.css`          |
 | Chat header styles                              | `webview-ui/styles/chat-header.css`             |
+| Scrollbar look, on every bundled page           | `webview-ui/styles/scrollbar.css`               |
 | Residency dot colours (reused by the empty tab) | `webview-ui/styles/model-selector.css`          |
 
 ## Model Manager (F7/§2.3)
