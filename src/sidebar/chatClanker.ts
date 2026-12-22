@@ -46,12 +46,6 @@ export function clearChatClanker(conversation: ConversationRuntime): void {
   conversation.clanker = false;
 }
 
-/** The one notice an owner-opened chat shows when the owner's switch armed it. Not
- *  the `/clanker` text: this chat was not armed by hand, so the line has to say where
- *  the arming came from and how to undo it in this chat. */
-export const NEW_CHAT_CLANKER_NOTICE =
-  '\n> 💥 **Clanker Mode ON** — every new chat starts this way (policy.yaml approvals.clanker_new_chats). `/clanker` turns it off for this chat.\n';
-
 /** The owner's switch, read from the live config. It comes from `policy.yaml`, so it
  *  is read at open time: turning it on or off changes the chats opened afterwards, and
  *  never a chat already open (plan `CLANKER_NEW_CHATS_DEFAULT_PLAN.md`, decision 6). */
@@ -84,18 +78,17 @@ export function shouldArmNewChatClanker(request: NewChatClankerRequest): boolean
 }
 
 /** How the decision is carried out. `setClankerMode` is the queue's writer, so the
- *  record, the banner, the turn-context line and the approvals all agree; the notice
- *  goes to that chat alone. `ForgeHostFacade` satisfies this, which is why the new-chat
- *  button can hand it the facade and get its record saved by the same call. */
+ *  record, the banner, the turn-context line and the approvals all agree.
+ *  `ForgeHostFacade` satisfies this, which is why the new-chat button can hand it the
+ *  facade and get its record saved by the same call. */
 export interface NewChatClankerWriter {
   setClankerMode: (conversationId: string, on: boolean) => void;
-  showConversationNotice: (conversationId: string, message: string) => void;
 }
 
-/** Arm a freshly opened chat if the rule says so, and show its one notice. Returns
- *  whether it ended armed, so a `/clear` knows not to announce a momentary off the
- *  chat never settles for. A worker that inherited from its parent gets no notice: the
- *  switch did not open it, and the chat that opened it already says what it is.
+/** Arm a freshly opened chat if the rule says so. Returns whether it ended armed, so a
+ *  `/clear` knows not to announce a momentary off the chat never settles for. It posts
+ *  no line in the chat: any row there replaces the start screen, so every new chat
+ *  would open on that line instead of the Forge mark.
  *  A chat at the cap was never created, so there is nothing to arm. */
 export function armNewChatClanker(
   conversation: ConversationRuntime | undefined,
@@ -104,6 +97,5 @@ export function armNewChatClanker(
 ): boolean {
   if (!conversation || !shouldArmNewChatClanker(request)) return false;
   writer.setClankerMode(conversation.id, true);
-  if (!request.openedBy) writer.showConversationNotice(conversation.id, NEW_CHAT_CLANKER_NOTICE);
   return true;
 }

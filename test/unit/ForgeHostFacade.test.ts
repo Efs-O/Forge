@@ -8,7 +8,7 @@ import type { ConversationRuntime } from '../../src/sidebar/conversation/session
 import { MAX_CONVERSATIONS } from '../../src/sidebar/conversation/sessionTypes';
 import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import type { SidebarHostFacadeDeps } from '../../src/sidebar/hostFacadeDeps';
-import { chatClankerRecords, NEW_CHAT_CLANKER_NOTICE } from '../../src/sidebar/chatClanker';
+import { chatClankerRecords } from '../../src/sidebar/chatClanker';
 
 function conversation(id: string): ConversationRuntime {
   return {
@@ -348,9 +348,9 @@ describe('SidebarHostFacade', () => {
   // `docs/plans/CLANKER_NEW_CHATS_DEFAULT_PLAN.md`: `approvals.clanker_new_chats` in
   // `~/.forge/policy.yaml` opens every chat the OWNER opens — and only those. A chat
   // this seam opens with no `openedBy` came from the owner's side (Telegram, the bus's
-  // `say --new`, local setup), so it follows the switch and says so once; a chat with
+  // `say --new`, local setup), so it follows the switch; a chat with
   // an `openedBy` came from a tool and keeps its parent's rule untouched.
-  it('the owner switch arms a chat opened with no opener, and says so once', async () => {
+  it('the owner switch arms a chat opened with no opener, and posts no line in it', async () => {
     const state = clankerFacade([conversation('other')], true);
     state.posted.length = 0;
 
@@ -359,7 +359,6 @@ describe('SidebarHostFacade', () => {
     expect(state.facade.clankerMode(chat.id)).toBe(true);
     expect(state.posted).toEqual([
       { type: 'clankerChanged', enabled: true, conversationId: chat.id },
-      { type: 'notice', conversationId: chat.id, message: NEW_CHAT_CLANKER_NOTICE },
     ]);
     // The armed flag has to reach disk before this returns: nothing else saves a
     // chat that nobody has prompted yet.
@@ -394,7 +393,7 @@ describe('SidebarHostFacade', () => {
     expect(state.posted).toEqual([]);
   });
 
-  it('a worker of a Clanker parent still inherits with the switch on, and gets no notice', async () => {
+  it('a worker of a Clanker parent still inherits with the switch on', async () => {
     const opener = conversation('opener');
     const state = clankerFacade([opener], true);
     state.approval.setClankerMode(opener.id, true);
@@ -406,7 +405,6 @@ describe('SidebarHostFacade', () => {
     });
 
     expect(state.facade.clankerMode(worker.id)).toBe(true);
-    // The switch did not open this chat, so the switch's notice does not belong to it.
     expect(state.posted).toEqual([
       { type: 'clankerChanged', enabled: true, conversationId: worker.id },
     ]);

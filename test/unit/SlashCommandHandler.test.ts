@@ -4,11 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { SlashCommandHandler, type SlashCommandDeps } from '../../src/sidebar/SlashCommandHandler';
-import {
-  chatClankerOn,
-  chatClankerRecords,
-  NEW_CHAT_CLANKER_NOTICE,
-} from '../../src/sidebar/chatClanker';
+import { chatClankerOn, chatClankerRecords } from '../../src/sidebar/chatClanker';
 import { ToolApprovalService } from '../../src/sidebar/approval/ToolApprovalService';
 import type { HostActivityEvent } from '../../src/sidebar/HostActivity';
 import type { ForgeConfig } from '../../src/config/types';
@@ -972,11 +968,8 @@ describe('/clearChat delegates to the shared history clear path', () => {
     expect(posted.filter((message) => message.type === 'clankerChanged')).toEqual([
       { type: 'clankerChanged', enabled: true, conversationId: 'chat-rearm' },
     ]);
-    expect(posted.find((message) => message.type === 'notice')).toEqual({
-      type: 'notice',
-      conversationId: 'chat-rearm',
-      message: NEW_CHAT_CLANKER_NOTICE,
-    });
+    // No line in the chat: a cleared chat goes back to the start screen.
+    expect(posted.filter((message) => message.type === 'notice')).toEqual([]);
 
     // `/clanker` is the way out, and the switch must not put it back: only opening a
     // chat, or clearing it, re-arms.

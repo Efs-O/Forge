@@ -7,10 +7,10 @@
  *
  * The writer it hands over is the host facade, which is also what saves the flag, so
  * the two things this test can check without a VS Code window are exactly the two that
- * matter: whether the chat was armed, and whether it said so once.
+ * matter: whether the chat was armed, and that it posted no line, which would take the
+ * place of the start screen.
  */
 import { describe, expect, it } from 'vitest';
-import { NEW_CHAT_CLANKER_NOTICE } from '../../src/sidebar/chatClanker';
 import { SidebarProvider } from '../../src/sidebar/SidebarProvider';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 
@@ -49,16 +49,13 @@ async function open(provider: unknown): Promise<void> {
 }
 
 describe('the new-chat button follows the owner switch', () => {
-  it('opens armed and shows the notice once when the switch is on', async () => {
+  it('opens armed and posts no line in the chat when the switch is on', async () => {
     const { provider, calls, chats } = providerFake(true);
 
     await open(provider);
 
     expect(chats).toHaveLength(1);
-    expect(calls).toEqual([
-      ['mode', 'new-1', true],
-      ['notice', 'new-1', NEW_CHAT_CLANKER_NOTICE],
-    ]);
+    expect(calls).toEqual([['mode', 'new-1', true]]);
   });
 
   it('opens gated and writes nothing when the switch is off', async () => {

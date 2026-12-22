@@ -96,10 +96,7 @@ function buildConversationMethods(
             : {}),
           ...(options.clanker === false ? { clankerRefused: true } : {}),
         },
-        {
-          setClankerMode: (conversationId, on) => agentLoop.setClankerMode(conversationId, on),
-          showConversationNotice: deps.postConversationNotice,
-        },
+        { setClankerMode: (conversationId, on) => agentLoop.setClankerMode(conversationId, on) },
       );
       if (conversation && (options.openedBy || options.originChannel || armed)) {
         deps.persistSession();

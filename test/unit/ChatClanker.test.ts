@@ -13,7 +13,6 @@ import {
   chatClankerRecords,
   clearChatClanker,
   clankerNewChatsFor,
-  NEW_CHAT_CLANKER_NOTICE,
   shouldArmNewChatClanker,
   type NewChatClankerRequest,
 } from '../../src/sidebar/chatClanker';
@@ -281,39 +280,26 @@ describe('the one rule a new chat asks before it opens', () => {
     expect(shouldArmNewChatClanker(request)).toBe(true);
   });
 
-  it('arms through the queue writer and shows its one notice, to that chat only', () => {
+  it('arms through the queue writer, that chat only', () => {
     const calls: unknown[] = [];
     const armed = armNewChatClanker(
       conversation('new-chat'),
       { clankerNewChats: true },
       {
         setClankerMode: (conversationId, on) => calls.push(['mode', conversationId, on]),
-        showConversationNotice: (conversationId, message) =>
-          calls.push(['notice', conversationId, message]),
       },
     );
     expect(armed).toBe(true);
-    expect(calls).toEqual([
-      ['mode', 'new-chat', true],
-      ['notice', 'new-chat', NEW_CHAT_CLANKER_NOTICE],
-    ]);
+    expect(calls).toEqual([['mode', 'new-chat', true]]);
   });
 
-  it('the notice text, exactly as the plan words it', () => {
-    expect(NEW_CHAT_CLANKER_NOTICE).toBe(
-      '\n> 💥 **Clanker Mode ON** — every new chat starts this way (policy.yaml approvals.clanker_new_chats). `/clanker` turns it off for this chat.\n',
-    );
-  });
-
-  it('a worker that inherited its mode gets no notice', () => {
+  it('a worker of an armed parent is armed the same way', () => {
     const calls: unknown[] = [];
     const armed = armNewChatClanker(
       conversation('worker'),
       { clankerNewChats: false, openedBy: 'parent', parentArmed: true },
       {
         setClankerMode: (conversationId, on) => calls.push(['mode', conversationId, on]),
-        showConversationNotice: (conversationId, message) =>
-          calls.push(['notice', conversationId, message]),
       },
     );
     expect(armed).toBe(true);
@@ -327,8 +313,6 @@ describe('the one rule a new chat asks before it opens', () => {
       { clankerNewChats: true },
       {
         setClankerMode: (conversationId, on) => calls.push(['mode', conversationId, on]),
-        showConversationNotice: (conversationId, message) =>
-          calls.push(['notice', conversationId, message]),
       },
     );
     expect(armed).toBe(false);
@@ -342,8 +326,6 @@ describe('the one rule a new chat asks before it opens', () => {
       { clankerNewChats: false },
       {
         setClankerMode: (conversationId, on) => calls.push(['mode', conversationId, on]),
-        showConversationNotice: (conversationId, message) =>
-          calls.push(['notice', conversationId, message]),
       },
     );
     expect(armed).toBe(false);

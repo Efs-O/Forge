@@ -268,11 +268,7 @@ export class SlashCommandHandler {
     const rearmed = armNewChatClanker(
       deps.getActiveConv(),
       { clankerNewChats: clankerNewChatsFor(deps.getConfig()) },
-      {
-        setClankerMode: deps.setClankerMode,
-        showConversationNotice: (id, message) =>
-          deps.post({ type: 'notice', message, conversationId: id }),
-      },
+      { setClankerMode: deps.setClankerMode },
     );
     if (!rearmed) deps.post({ type: 'clankerChanged', enabled: false, conversationId });
     this.emitActivity({ text: 'Forge: chat cleared.', conversationId });
