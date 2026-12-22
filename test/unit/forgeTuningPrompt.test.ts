@@ -87,7 +87,7 @@ describe('builtin execute template', () => {
     ]) {
       expect(prompt).not.toContain(removed);
     }
-    expect(prompt).toContain("a coding assistant running in the user's VS Code");
+    expect(prompt).toContain("a coding assistant working in the user's workspace");
     expect(prompt).toContain(
       'Read a file before editing it, unless its current content is already in a recent tool result',
     );
