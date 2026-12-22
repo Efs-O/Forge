@@ -117,7 +117,6 @@ const STRATA_DOCUMENT: MetricsDocument = {
     prompt_tokens: 1000,
     reused: 800,
     output_tokens: 200,
-    decode_output_tokens: 200,
     prompt_ms: 400,
     decode_ms: 4700,
     drafts_offered: 40,
@@ -314,6 +313,17 @@ describe('the vendored Monitor page', () => {
     expect(
       document.querySelector('#req-body td[title="30 accepted / 40 offered"]')?.textContent,
     ).toBe(`${oneDecimal(75)}%`);
+  });
+
+  it('shows the decode run average from Strata totals, which carry no decode_output_tokens', () => {
+    // A Strata engine's totals name no decode output; every request there has engine decode time.
+    const page = loadPage();
+    page.run({ ...STRATA_DOCUMENT, live: { ...STRATA_DOCUMENT.live, state: 'idle' } });
+    // 200 tokens over 4.7 s.
+    const average = oneDecimal(200 / 4.7);
+    expect(text('req-totals')).toContain(`200 written at ${average} tok/s`);
+    expect(text('mv-speed')).toBe(`${average}t/s`);
+    expect(text('ms-speed')).toBe('Decode · run average');
   });
 
   it('labels batch drafts per run and shows the last run rate', () => {

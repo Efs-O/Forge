@@ -122,6 +122,10 @@ its place in the file:
     TTFT, prompt reuse, reasoning tokens, cost (last and today), requests today and chats
     running, with `–` for every figure the host could not measure. The `cc-card` keeps its
     own rules, and the CPU and UPS cards keep theirs.
+    The decode run average (the Speed card when idle, and "written at" in the totals line)
+    divides `decodeOutputTokens(t)` by `decode_ms`. That is the totals' `decode_output_tokens`
+    when Forge built them, so a cloud row's client-clock time does not inflate the figure.
+    It is `output_tokens` when a Strata engine sent them, because that field is absent there.
 
 `monitor.css` — the `.cloud-card` rules (a `/* Forge: */` block after `.cc-note:empty`)
 lay the cloud card out like the conversation cache card. The rules that made Strata's `.view--monitor` the scroll area are applied

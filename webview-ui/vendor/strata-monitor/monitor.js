@@ -786,13 +786,19 @@ function requestWord(n) {
   return n === 1 ? "request" : "requests";
 }
 
+// Forge (cloud Monitor): Forge's own totals (llama.cpp, cloud) name the output whose decode time is in
+// decode_ms. A Strata engine's totals carry no such field: there every request's output has engine decode time.
+function decodeOutputTokens(t) {
+  return "decode_output_tokens" in t ? t.decode_output_tokens : t.output_tokens;
+}
+
 function renderTotals(t) {
   if (!t || !t.requests) return "";
   const since = new Date(t.since * 1000).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"});
   const read = t.prompt_tokens - t.reused;
   const pSpeed = t.prompt_ms > 0 && read > 0 ? ` at ${fmt(read / (t.prompt_ms / 1000))} tok/s` : "";
   // Forge (cloud Monitor): the same run average as the Speed card, over the output whose decode time counts.
-  const decodeOutput = t.decode_output_tokens;
+  const decodeOutput = decodeOutputTokens(t);
   const oSpeed = t.decode_ms > 0 && decodeOutput > 0 ? ` at ${fmt(decodeOutput / (t.decode_ms / 1000), 1)} tok/s` : "";
   // Forge (cloud Monitor): the request count reads "1 request" for one.
   return `Since ${since}: ${fmt(t.requests)} ${requestWord(t.requests)} · ${fmt(read)} prompt tokens read${pSpeed} (${fmt(t.reused)} reused) · ` +
@@ -1164,7 +1170,7 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   // (token-weighted, the same figure the engine's DONE lines and Prometheus report). Live stays live.
   // Forge (cloud Monitor): the numerator is only the output whose decode time is in decode_ms, so a cloud
   // row's client-clock time does not inflate the average.
-  const avgDecodeTokens = totals ? totals.decode_output_tokens : 0;
+  const avgDecodeTokens = totals ? decodeOutputTokens(totals) : 0;
   const avgDecode = totals && totals.decode_ms > 0 && avgDecodeTokens > 0 ? avgDecodeTokens / (totals.decode_ms / 1000) : null;
   const readTokens = totals ? totals.prompt_tokens - (totals.reused || 0) : 0;
   const avgPrefill = totals && totals.prompt_ms > 0 && readTokens > 0 ? readTokens / (totals.prompt_ms / 1000) : null;
