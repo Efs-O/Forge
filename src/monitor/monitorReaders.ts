@@ -23,6 +23,7 @@ import {
 } from './llamaMetricsShape';
 import type { RequestCapture } from '../sessions/requestStats';
 import type { CloudBlock } from './cloudState';
+import type { LiveSpeed } from './liveOutput';
 import type {
   CpuStats,
   GpuProbeResult,
@@ -48,6 +49,8 @@ export interface MonitorReaderSources {
   shown: () => ModelConfig | undefined;
   /** The `cloud` block for a cloud model: its figures, or empty ones when it has none. */
   cloudBlock: (model: ModelConfig) => CloudBlock;
+  /** A cloud model's live speed from its streamed output, or undefined when none runs. */
+  liveOutput: (model: ModelConfig) => LiveSpeed | undefined;
 }
 
 /** What the last reading of each source gave, kept between polls so one document can be
@@ -73,6 +76,9 @@ interface ReadingParts {
 class MonitorSourceReaders {
   private readonly parts: ReadingParts = {};
   private readonly history: MetricsHistory = createMetricsHistory();
+  /** The cloud view's own speed graph: one sample per engine tick, of the shown cloud model. */
+  private readonly cloudHistory: MetricsHistory = createMetricsHistory();
+  private cloudHistoryModel: string | undefined;
   private readonly requests: RequestRing = createRequestRing();
   private readonly cpuSampler: CpuLoadSampler = createCpuLoadSampler();
   private cpuRetryAt = 0;
@@ -85,8 +91,12 @@ class MonitorSourceReaders {
   async engineReading(signal: AbortSignal): Promise<MetricsDocument | undefined> {
     const model = this.sources.shown();
     if (!model) return NOTHING_LOADED;
-    // A cloud model has no engine to ask: its numbers are the ones Forge recorded.
-    if (isCloudModel(model)) return this.assemble(model);
+    // A cloud model has no engine to ask: its numbers are the ones Forge recorded, and its
+    // live speed is the one its streamed output gives (one graph sample per tick).
+    if (isCloudModel(model)) {
+      this.sampleCloudHistory(model);
+      return this.assemble(model);
+    }
     if (isStrataEngine(model) && model.endpoint) {
       return this.strataReading(model, model.endpoint, signal);
     }
@@ -214,12 +224,35 @@ class MonitorSourceReaders {
       cpuPercent: this.parts.cpuPercent,
       ups: this.parts.ups,
       forge: this.sources.getStats(),
-      history: cloud ? undefined : this.history,
+      history: cloud ? this.cloudHistory : this.history,
       requests: this.requests,
       requestModel: cloud ? model.name : undefined,
     });
-    if (cloud) document.cloud = this.sources.cloudBlock(model);
+    if (cloud) {
+      document.cloud = this.sources.cloudBlock(model);
+      const speed = this.sources.liveOutput(model);
+      // Estimated: providers send usage only when a reply ends, so the page marks it "≈".
+      if (speed) {
+        document.live = {
+          state: 'generating',
+          tok_s: speed.tokPerSec,
+          generated: speed.generated,
+          running: speed.running,
+          estimated: true,
+        };
+      }
+    }
     return document;
+  }
+
+  /** One sample of the cloud speed graph per engine tick. The graph starts again when the
+   *  shown cloud model changes. */
+  private sampleCloudHistory(model: ModelConfig): void {
+    if (this.cloudHistoryModel !== model.name) {
+      this.cloudHistory.reset();
+      this.cloudHistoryModel = model.name;
+    }
+    this.cloudHistory.push({ tok_s: this.sources.liveOutput(model)?.tokPerSec ?? null });
   }
 
   /** The Strata endpoint whose totals a Clear has to reset, or undefined when the
@@ -244,6 +277,13 @@ class MonitorSourceReaders {
   resetTotals(): void {
     this.requests.reset();
     this.history.reset();
+    this.resetCloudHistory();
+  }
+
+  /** Start the cloud view's speed graph again. */
+  resetCloudHistory(): void {
+    this.cloudHistory.reset();
+    this.cloudHistoryModel = undefined;
   }
 
   /** Clear engine-specific reading parts so switching models never reuses stale engine data. */

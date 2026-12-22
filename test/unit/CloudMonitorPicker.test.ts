@@ -77,6 +77,18 @@ interface HarnessOptions {
   freshByModel?: Record<string, { requests: number; cost_usd: number | null }>;
   /** Models the pool reports as confirmed loaded (default: the local model). */
   confirmed?: string[];
+  /** The local engine answers `/slots` with one busy slot, so its document says generating. */
+  localSlotsBusy?: boolean;
+}
+
+const LOCAL_BASE = 'http://127.0.0.1:8080';
+
+/** The local engine's answers: a busy slot when asked, and no Prometheus counters. */
+function localEngineResponse(url: unknown, busy: boolean): Response {
+  if (String(url).endsWith('/slots') && busy) {
+    return new Response(JSON.stringify([{ id: 0, is_processing: true, n_past: 12 }]));
+  }
+  return new Response('{}');
 }
 
 interface Harness {
@@ -93,7 +105,9 @@ function harness(options: HarnessOptions = {}): Harness {
   let picked = options.picked;
   let clearedCount = 0;
   const posts: MetricsDocument[] = [];
-  const fetchImpl = vi.fn(async () => new Response('{}'));
+  const fetchImpl = vi.fn(async (url: unknown) =>
+    localEngineResponse(url, options.localSlotsBusy === true),
+  );
   const onModelsChanged = vi.fn();
   const activeTurns = new Map<string, string>();
   const busyLocal = options.busyLocal ?? new Set<string>();
@@ -106,7 +120,7 @@ function harness(options: HarnessOptions = {}): Harness {
   const pool = {
     isConfirmedLoaded: (name: string) => confirmed.includes(name),
     isModelReady: () => true,
-    modelBaseUrl: () => null,
+    modelBaseUrl: () => (options.localSlotsBusy ? LOCAL_BASE : null),
     refreshExternalResidency: async () => undefined,
     hasActiveTurn: (name: string) => busyLocal.has(name),
     isBusy: (name: string) => busyLocal.has(name),
@@ -544,6 +558,158 @@ describe('Follow active with a cloud model', () => {
       expect(h.pollers.models().shown?.name).toBe('or-model');
       h.activeTurns.delete('conv-1');
       expect(h.pollers.models().shown?.name).toBe('or-model-2');
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+});
+
+/**
+ * A request that is still streaming: the reporter a client holds while the reply comes in.
+ * `output` is what the stream sends; the request ends only when the test completes it.
+ */
+function openRequest(model: string) {
+  return createRequestStatsReporter({
+    body: JSON.stringify({ model }),
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model,
+    sentAtMs: Date.now(),
+    clientClock: createRequestClientClock(),
+    onCallbackError: () => undefined,
+  });
+}
+
+describe('Follow active while a model streams', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('moves to a streaming cloud model when the followed local model has gone silent', async () => {
+    const busyLocal = new Set(['local-x']);
+    const h = harness({ busyLocal });
+    h.pollers.start();
+    try {
+      const local = openRequest('local-x');
+      local.output(310);
+      expect(h.pollers.models().shown?.name).toBe('local-x');
+      await vi.advanceTimersByTimeAsync(11_000);
+      h.activeTurns.set('conv-1', 'or-model');
+      const cloud = openRequest('or-model');
+      cloud.output(310);
+      expect(h.pollers.models().shown?.name).toBe('or-model');
+      cloud.complete('stop');
+      local.complete('stop');
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
+  it('stays on the followed model while both stream', () => {
+    const busyLocal = new Set(['local-x']);
+    const h = harness({ busyLocal });
+    h.pollers.start();
+    try {
+      openRequest('local-x').output(310);
+      expect(h.pollers.models().shown?.name).toBe('local-x');
+      h.activeTurns.set('conv-1', 'or-model');
+      openRequest('or-model').output(310);
+      expect(h.pollers.models().shown?.name).toBe('local-x');
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
+  it('keeps a followed model that worked within 10 s, and switches once it has not', async () => {
+    const busyLocal = new Set(['local-x']);
+    const h = harness({ busyLocal });
+    h.pollers.start();
+    try {
+      const local = openRequest('local-x');
+      local.output(310);
+      expect(h.pollers.models().shown?.name).toBe('local-x');
+      h.activeTurns.set('conv-1', 'or-model');
+      const cloud = openRequest('or-model');
+      cloud.output(310);
+      await vi.advanceTimersByTimeAsync(5_000);
+      cloud.output(310);
+      expect(h.pollers.models().shown?.name).toBe('local-x');
+      await vi.advanceTimersByTimeAsync(6_000);
+      cloud.output(310);
+      expect(h.pollers.models().shown?.name).toBe('or-model');
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
+  it('a manual pick of the local model wins over a streaming cloud model', () => {
+    const busyLocal = new Set(['local-x']);
+    const h = harness({ busyLocal, picked: 'local-x' });
+    h.pollers.start();
+    try {
+      h.activeTurns.set('conv-1', 'or-model');
+      openRequest('or-model').output(310);
+      expect(h.pollers.models().shown?.name).toBe('local-x');
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
+  it('a followed local model that only its document calls generating is not replaced', async () => {
+    const busyLocal = new Set(['local-x']);
+    const h = harness({ busyLocal, localSlotsBusy: true });
+    h.pollers.start();
+    try {
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(h.posts.at(-1)?.live?.state).toBe('generating');
+      expect(h.pollers.models().shown?.name).toBe('local-x');
+      h.activeTurns.set('conv-1', 'or-model');
+      openRequest('or-model').output(310);
+      expect(h.pollers.models().shown?.name).toBe('local-x');
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+});
+
+describe('the cloud live speed', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows generating with a changing estimated speed while it streams, then no live state', async () => {
+    const h = harness({ picked: 'or-model', confirmed: [] });
+    h.activeTurns.set('conv-1', 'or-model');
+    h.pollers.start();
+    try {
+      const request = openRequest('or-model');
+      request.output(310);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const first = h.posts.at(-1)?.live;
+      expect(first?.state).toBe('generating');
+      expect(first?.estimated).toBe(true);
+      expect(typeof first?.tok_s).toBe('number');
+      request.output(930);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const second = h.posts.at(-1)?.live;
+      expect(second?.tok_s).not.toBe(first?.tok_s);
+      const graph = (): unknown[] => {
+        const series: unknown = h.posts.at(-1)?.history?.tok_s;
+        return Array.isArray(series) ? series : [];
+      };
+      expect(graph().length).toBeGreaterThan(1);
+      h.pollers.clear();
+      expect(graph()).toHaveLength(0);
+      request.complete('stop');
+      h.activeTurns.delete('conv-1');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(h.posts.at(-1)?.cloud).toBeTruthy();
+      expect(h.posts.at(-1)?.live).toBeUndefined();
     } finally {
       h.pollers.dispose();
     }

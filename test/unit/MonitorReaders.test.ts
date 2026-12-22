@@ -203,6 +203,7 @@ describe('Monitor readers: host CPU percent', () => {
       fetchImpl,
       shown: () => model,
       cloudBlock: () => ({}) as never,
+      liveOutput: () => undefined,
     });
     const signal = new AbortController().signal;
 
@@ -242,6 +243,7 @@ describe('Monitor readers: GPU probe failures in the log', () => {
         fetchImpl: fetch,
         shown: () => model,
         cloudBlock: () => ({}) as never,
+        liveOutput: () => undefined,
       });
       const signal = new AbortController().signal;
 

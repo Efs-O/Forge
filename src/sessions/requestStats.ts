@@ -87,6 +87,39 @@ export function subscribeRequestCaptures(sink: RequestStatsHandler): () => void 
   };
 }
 
+/** Text a request has just streamed, or its end. `request` is one identity per request. */
+export interface RequestOutputEvent {
+  request: symbol;
+  model: string;
+  chars: number;
+  done: boolean;
+}
+
+export type RequestOutputHandler = (event: RequestOutputEvent) => void;
+
+/** Live readers of streamed output (the Monitor's speed): they hear text as it arrives. */
+const outputSinks = new Set<RequestOutputHandler>();
+
+/** Subscribe to streamed output and request ends; the returned function unsubscribes. */
+export function subscribeRequestOutput(sink: RequestOutputHandler): () => void {
+  outputSinks.add(sink);
+  return () => {
+    outputSinks.delete(sink);
+  };
+}
+
+/** Never throws, and returns at once with no reader: this runs on every streamed delta. */
+function notifyRequestOutput(event: RequestOutputEvent): void {
+  if (outputSinks.size === 0) return;
+  for (const sink of outputSinks) {
+    try {
+      sink(event);
+    } catch (err) {
+      log.warn(`[requestStats] output reader failed: ${describeError(err)}`);
+    }
+  }
+}
+
 /** Never throws: a live reader that failed must not cost the session log its row. */
 function notifyRequestCaptures(capture: RequestCapture): void {
   if (captureSinks.size === 0) return;
@@ -106,6 +139,8 @@ export interface RequestStatsReporter {
   setUsage(usage: unknown): void;
   setTimings(timings: unknown): void;
   setOllamaDurations(durations: OllamaDurationsNs): void;
+  /** Characters the reply has just streamed (reasoning, content or tool arguments). */
+  output(chars: number): void;
 }
 
 export interface RequestClientClock {
@@ -288,9 +323,12 @@ export function createRequestStatsReporter(input: {
   let timings: unknown;
   let ollamaDurations: OllamaDurationsNs | undefined;
   let reported = false;
+  const request = Symbol('request');
   const emit = (error?: unknown): void => {
     if (reported) return;
     reported = true;
+    // Before the capture: a reader that builds on the capture already sees the request ended.
+    notifyRequestOutput({ request, model: input.model, chars: 0, done: true });
     const errorFinishReason = truncatedFinishReason(error);
     const terminal = finishReason ?? errorFinishReason;
     const capture: RequestCapture = {
@@ -331,6 +369,10 @@ export function createRequestStatsReporter(input: {
     },
     setOllamaDurations: (value) => {
       ollamaDurations = value;
+    },
+    output: (chars) => {
+      if (reported || chars <= 0) return;
+      notifyRequestOutput({ request, model: input.model, chars, done: false });
     },
   };
 }

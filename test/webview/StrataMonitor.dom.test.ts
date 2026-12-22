@@ -934,3 +934,21 @@ describe('the UPS card wording', () => {
     expect(text('ss-ups')).not.toContain('backup');
   });
 });
+
+describe('the cloud live speed', () => {
+  it('marks an estimated live speed "≈" under "Decode now", then shows the run average', () => {
+    const page = loadPage();
+    page.run({
+      ...cloudDocument(),
+      live: { state: 'generating', tok_s: 42.5, generated: 120, running: 1, estimated: true },
+    });
+    expect(text('mv-speed')).toMatch(/^≈ 42[.,]5t\/s$/);
+    expect(text('ms-speed')).toBe('Decode now');
+    expect(text('state-detail')).toContain('≈ ');
+    // No live block: the page shows the run average, as it does for every cloud reading.
+    page.run({ ...cloudDocument(), live: undefined });
+    expect(text('mv-speed')).not.toContain('≈');
+    expect(text('ms-speed')).not.toBe('Decode now');
+    expect(text('state-detail')).not.toContain('≈');
+  });
+});

@@ -1152,7 +1152,9 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
     label = live.phase ? live.phase[0].toUpperCase() + live.phase.slice(1) : "Generating";
     delete prog.dataset.tone;
     pct = live.max_tokens ? Math.min(100, (100 * live.generated) / live.max_tokens) : 0;
-    detail = `${fmt(live.generated)} tokens · ${fmt(live.tok_s, 1)} tok/s`;
+    // Forge (cloud Monitor): a cloud model's speed is estimated from its stream, so it reads "≈".
+    const approx = live.estimated && live.tok_s != null ? "≈ " : "";
+    detail = `${fmt(live.generated)} tokens · ${approx}${fmt(live.tok_s, 1)} tok/s`;
   } else if (live.state === "unloaded") {
     label = "Unloaded";
     delete prog.dataset.tone;
@@ -1175,7 +1177,9 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   const readTokens = totals ? totals.prompt_tokens - (totals.reused || 0) : 0;
   const avgPrefill = totals && totals.prompt_ms > 0 && readTokens > 0 ? readTokens / (totals.prompt_ms / 1000) : null;
   const speed = live.state === "generating" ? live.tok_s : avgDecode != null ? avgDecode : last ? last.decode_tok_s : null;
-  setMetric("speed", speed == null ? null : fmt(speed, 1), "t/s",
+  // Forge (cloud Monitor): the estimated live speed of a cloud model carries the same "≈".
+  const speedApprox = live.state === "generating" && live.estimated && speed != null ? "≈ " : "";
+  setMetric("speed", speed == null ? null : `${speedApprox}${fmt(speed, 1)}`, "t/s",
             live.state === "generating" ? "Decode now" : avgDecode != null ? "Decode · run average" : last ? "Decode last request" : "Decode");
   const prefill = live.state !== "idle" ? live.prefill_tok_s_mean
                 : avgPrefill != null ? avgPrefill : last && last.prompt_ms > 0 ? Math.max(0, last.prompt_tokens - (last.reused || 0)) / (last.prompt_ms / 1000) : null;

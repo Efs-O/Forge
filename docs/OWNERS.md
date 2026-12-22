@@ -302,7 +302,7 @@ overlaps with an existing owner, extend the owner instead.
 | The gate ledger: one `gate` row per card, timeout, guard refusal | `src/sidebar/gateEventLog.ts` |
 | Replay-aware session-log row reading                 | `src/sessions/sessionLogRows.ts`         |
 | Per-request prompt-head fingerprint (`request_prefix` rows: hashes and counts, no text) | `src/sessions/requestFingerprint.ts` |
-| Per-request server/client stats (`request_stats` rows: numbers only), and the live-reader bus they also reach (`subscribeRequestCaptures`) | `src/sessions/requestStats.ts` |
+| Per-request server/client stats (`request_stats` rows: numbers only), and the live-reader buses they also reach (`subscribeRequestCaptures` for finished requests, `subscribeRequestOutput` for streamed text and request ends) | `src/sessions/requestStats.ts` |
 | Per-model day totals of `request_stats` rows (`/stats` `today.by_model`: requests and cost, folded by base model) | `src/sessions/requestStatsDayTotals.ts` |
 | Recovering the session-log write cursor after a window reload | `src/sessions/sessionCursor.ts` |
 | Per-turn server timings summed into one speed line, and the rule that a turn with no server timings gets no line | `src/sessions/turnSpeedTotals.ts` |
@@ -413,6 +413,7 @@ overlaps with an existing owner, extend the owner instead.
 | The `GET /metrics`-shaped document built for a llama.cpp engine (rings for history and requests) | `src/monitor/llamaMetricsShape.ts` |
 | Cloud models in the Monitor: the 15-minute cloud entry, its request window and its day figures | `src/monitor/cloudState.ts` |
 | Cloud models in the Monitor picker: the 15-minute expiry clock over the cloud entries | `src/monitor/cloudPicker.ts` |
+| Monitor live speed from streamed output (estimated tokens per second, the Follow active hold's last-output times) | `src/monitor/liveOutput.ts` |
 | Strata `GET /metrics` pass-through              | `src/monitor/strataStats.ts`                   |
 | NUT UPS client                                  | `src/monitor/nutClient.ts`                     |
 | LibreHardwareMonitor CPU sensors                | `src/monitor/lhmCpuStats.ts`                   |

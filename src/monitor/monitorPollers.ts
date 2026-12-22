@@ -3,8 +3,9 @@ import type { IBackendPool } from '../backend/BackendPool';
 import type { ControlStats } from '../backend/controlStats';
 import { resetStrataMetrics } from './strataStats';
 import { createMonitorReaders, isMonitorableModel } from './monitorReaders';
-import { subscribeRequestCaptures } from '../sessions/requestStats';
+import { subscribeRequestCaptures, subscribeRequestOutput } from '../sessions/requestStats';
 import type { RequestCapture } from '../sessions/requestStats';
+import { createLiveOutput, type LiveOutput } from './liveOutput';
 import { localDay } from '../sessions/requestStatsDayTotals';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
 import type { GpuInfo } from '../system/systemProbes';
@@ -30,6 +31,9 @@ const SLOW_POLL_MS = 5000;
 /** The Monitor's own residency probe: the sidebar's cadence (`ResidencyPoller`). Not on the
  *  slow poll: a hand-started external engine must be confirmed while the panel is open. */
 const RESIDENCY_POLL_MS = 10_000;
+/** Follow active keeps a model that worked this recently: a short tool call between two
+ *  generations does not hand the page to the other busy model. */
+const FOLLOW_HOLD_MS = 10_000;
 
 export interface MonitorPollerOptions {
   getConfig: () => ForgeConfig;
@@ -96,6 +100,12 @@ class MonitorPollerRunner implements MonitorPollers {
    *  on their own clocks, so the panel needs it once per showing, not four times per tick. */
   private nothingLoadedPosted = false;
   private lastFollowedModel: string | undefined;
+  /** Streamed output of Forge's own requests: the live speed and the Follow active hold. */
+  private readonly liveOutput: LiveOutput = createLiveOutput(() => Date.now());
+  private unsubscribeOutput: (() => void) | undefined;
+  /** The shown model whose engine document last said it was working, and when. Only a
+   *  local model driven by another window reads this way: Forge sees no output for it. */
+  private engineWork: { model: string; at: number } | undefined;
   /** The cloud models' memory and its expiry clock: entries live for 15 minutes after their
    *  last `ok` request. */
   private readonly cloud: CloudPicker;
@@ -120,6 +130,7 @@ class MonitorPollerRunner implements MonitorPollers {
       fetchImpl: this.fetchImpl,
       shown: (): ModelConfig | undefined => this.shown(),
       cloudBlock: (model: ModelConfig): CloudBlock => this.cloudBlockFor(model),
+      liveOutput: (model: ModelConfig) => this.liveOutput.speed(model.name),
     });
     // Forge's own finished requests feed the table and the totals. Subscribed from
     // construction, not `start()`: a panel that opens with a turn must not miss a reply
@@ -128,6 +139,7 @@ class MonitorPollerRunner implements MonitorPollers {
     this.unsubscribeCaptures = subscribeRequestCaptures((capture: RequestCapture) => {
       this.onCapture(capture);
     });
+    this.unsubscribeOutput = subscribeRequestOutput((event) => this.liveOutput.record(event));
     this.capturing = true;
   }
 
@@ -222,7 +234,8 @@ class MonitorPollerRunner implements MonitorPollers {
    *  The owner's pick holds while its model is a loaded monitorable entry — ready or not —
    *  or a cloud model with a live entry; it is ignored once that model is gone.
    *  Follow active picks a busy model first (a cloud model is busy while a chat runs on
-   *  it), then the local fallback; a cloud model is never the idle fallback. */
+   *  it), preferring the ones that worked in the last FOLLOW_HOLD_MS (see `followedBusy`),
+   *  then the local fallback; a cloud model is never the idle fallback. */
   private shown(): ModelConfig | undefined {
     const config = this.options.getConfig();
     const monitorable = this.loadedMonitorableModels();
@@ -243,10 +256,7 @@ class MonitorPollerRunner implements MonitorPollers {
       ...cloudLive.filter((model) => activeModels.has(model.name)),
     ];
     if (busy.length > 0) {
-      const sticky = this.lastFollowedModel
-        ? busy.find((model) => model.name === this.lastFollowedModel)
-        : undefined;
-      const chosen = sticky ?? busy.find((model) => model.name === config.active_model) ?? busy[0];
+      const chosen = this.followedBusy(busy, config.active_model);
       this.lastFollowedModel = chosen.name;
       return chosen;
     }
@@ -268,6 +278,38 @@ class MonitorPollerRunner implements MonitorPollers {
     const fallback = shownModel(this.options, config);
     this.lastFollowedModel = fallback?.name;
     return fallback;
+  }
+
+  /** Follow active among busy models: the ones that worked in the last FOLLOW_HOLD_MS, or
+   *  every busy one when none did. Within that list the followed model stays (sticky),
+   *  then the configured active model, then the first. */
+  private followedBusy(busy: ModelConfig[], activeModel: string | null): ModelConfig {
+    const now = Date.now();
+    const producing = busy.filter((model) => {
+      const at = this.workedAt(model.name);
+      return at !== undefined && now - at <= FOLLOW_HOLD_MS;
+    });
+    const pool = producing.length > 0 ? producing : busy;
+    const sticky = this.lastFollowedModel
+      ? pool.find((model) => model.name === this.lastFollowedModel)
+      : undefined;
+    return sticky ?? pool.find((model) => model.name === activeModel) ?? pool[0];
+  }
+
+  /** When a model last worked: its latest streamed output, or its engine document saying so. */
+  private workedAt(model: string): number | undefined {
+    const times = [
+      this.liveOutput.lastOutputAt(model),
+      this.engineWork?.model === model ? this.engineWork.at : undefined,
+    ].filter((at): at is number => at !== undefined);
+    return times.length > 0 ? Math.max(...times) : undefined;
+  }
+
+  /** Remember the shown model's engine document when it reports generating or reading. */
+  private noteEngineWork(model: string, metrics: MetricsDocument): void {
+    if (metrics === NOTHING_LOADED) return;
+    const state = metrics.live?.state;
+    if (state === 'generating' || state === 'reading') this.engineWork = { model, at: Date.now() };
   }
 
   /** The picker's list, the effective pick and the shown model's header info (F4).
@@ -319,6 +361,7 @@ class MonitorPollerRunner implements MonitorPollers {
         // page keeps the second model's numbers forever.
         this.nothingLoadedPosted = false;
       }
+      if (modelAtStart) this.noteEngineWork(modelAtStart, metrics);
       this.options.post(metrics);
     } catch (error: unknown) {
       // Hiding the panel cancels the read in flight. That is not a failed engine, so it
@@ -424,6 +467,9 @@ class MonitorPollerRunner implements MonitorPollers {
     this.disposed = true;
     this.unsubscribeCaptures?.();
     this.unsubscribeCaptures = undefined;
+    this.unsubscribeOutput?.();
+    this.unsubscribeOutput = undefined;
+    this.liveOutput.reset();
     this.capturing = false;
     this.stop();
     this.cloud.dispose();
@@ -433,8 +479,9 @@ class MonitorPollerRunner implements MonitorPollers {
     const model = this.shown();
     if (!model) return;
     if (isCloudModel(model)) {
-      // A cloud model keeps nothing of its own but the cloud entry: that alone starts again.
+      // A cloud model keeps only its cloud entry and its speed graph: those start again.
       this.cloud.clear(model.name);
+      this.readers.resetCloudHistory();
       this.options.post(this.readers.assemble(model));
       return;
     }

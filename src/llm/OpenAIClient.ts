@@ -252,6 +252,11 @@ function handleSseErrorFrame(
   }
 }
 
+/** Characters of streamed tool-call arguments in one delta, for the Monitor's live speed. */
+function streamedArgumentChars(deltas: readonly ToolCallDelta[]): number {
+  return deltas.reduce((total, call) => total + (call.function?.arguments?.length ?? 0), 0);
+}
+
 function emitChoiceDelta(
   choice: NonNullable<StreamFrame['choices']>[number],
   session: OpenAIStreamSession,
@@ -273,6 +278,7 @@ function emitChoiceDelta(
     session.watchdog?.delta('reasoning');
     session.clientClock.firstToken();
     session.reasoningChars += reasoning.length;
+    session.reporter.output(reasoning.length);
     if (session.handlers.onReasoning) session.handlers.onReasoning(reasoning);
     else session.handlers.onToken(reasoning);
   }
@@ -281,6 +287,7 @@ function emitChoiceDelta(
     session.watchdog?.delta('content');
     session.clientClock.firstToken();
     session.textChars += content.length;
+    session.reporter.output(content.length);
     session.handlers.onToken(content);
   }
 
@@ -290,6 +297,7 @@ function emitChoiceDelta(
     if (StreamedToolCallAccumulator.carriesArguments(deltaToolCalls)) {
       session.watchdog?.delta('tool_args');
     }
+    session.reporter.output(streamedArgumentChars(deltaToolCalls));
     session.toolCalls.apply(deltaToolCalls);
   }
 

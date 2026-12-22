@@ -126,6 +126,11 @@ its place in the file:
     divides `decodeOutputTokens(t)` by `decode_ms`. That is the totals' `decode_output_tokens`
     when Forge built them, so a cloud row's client-clock time does not inflate the figure.
     It is `output_tokens` when a Strata engine sent them, because that field is absent there.
+    The live speed of a cloud model (Forge, 2026-12-22). Providers send usage only when a
+    reply ends, so `live` carries `estimated: true` while it streams: the Speed value and the
+    state line then read "≈" before the figure (`monitor.js`, the Speed card and the
+    `generating` state). The label stays "Decode now". The graph beside it is the cloud
+    view's own (`history.tok_s`, one sample per tick, from the shown cloud model only).
 
 `monitor.css` — the `.cloud-card` rules (a `/* Forge: */` block after `.cc-note:empty`)
 lay the cloud card out like the conversation cache card. The rules that made Strata's `.view--monitor` the scroll area are applied

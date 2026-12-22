@@ -27,6 +27,20 @@ export interface OllamaStreamChunk {
   total_duration?: number;
 }
 
+/** Characters one frame streams (reasoning, content and tool-call arguments), for the Monitor's
+ *  live speed. Ollama sends arguments as an object or a string: an object counts by its JSON text. */
+export function streamedChars(message: NonNullable<OllamaStreamChunk['message']>): number {
+  let chars =
+    (typeof message.thinking === 'string' ? message.thinking.length : 0) +
+    (typeof message.content === 'string' ? message.content.length : 0);
+  for (const call of message.tool_calls ?? []) {
+    const args = call.function?.arguments;
+    if (typeof args === 'string') chars += args.length;
+    else if (args) chars += JSON.stringify(args).length;
+  }
+  return chars;
+}
+
 export function safeResponseBody(body: string): string {
   return body
     .replace(/(authorization|api[_-]?key|token|secret)(["'\s:=]+)[^\s,"'}]+/gi, '$1$2[REDACTED]')

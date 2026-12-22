@@ -12,6 +12,7 @@ import { createRequestClientClock, createRequestStatsReporter } from '../session
 import {
   reportOllamaUsage,
   safeResponseBody,
+  streamedChars,
   type OllamaStreamChunk,
   type OllamaToolCallChunk,
 } from './ollamaResponse';
@@ -379,6 +380,8 @@ function emitOllamaMessageDelta(
   message: NonNullable<OllamaStreamChunk['message']>,
   session: OllamaStreamSession,
 ): void {
+  // Before any handler runs: the Monitor's live speed counts what the frame streamed.
+  session.reporter.output(streamedChars(message));
   if (typeof message.thinking === 'string' && message.thinking.length > 0) {
     session.watchdog?.delta('reasoning');
     session.clientClock.firstToken();
