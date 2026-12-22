@@ -356,7 +356,27 @@ describe('session layout rendering in Edge', () => {
           const model = document
             .querySelector<HTMLElement>('#prompt-lane .ms-root')!
             .getBoundingClientRect();
+          // Left to right, so any overlap shows between neighbours.
+          const lane = [
+            '#attach-btn',
+            '#remote-chip',
+            '#clanker-toggle',
+            '.ms-root',
+            '#mic-btn',
+            '#btn-send',
+          ];
+          const boxes = lane.map((selector) =>
+            document
+              .querySelector<HTMLElement>(`#prompt-lane ${selector}`)!
+              .getBoundingClientRect(),
+          );
           return {
+            laneOverlaps: lane.filter(
+              (_, index) => index > 0 && boxes[index]!.left < boxes[index - 1]!.right - 0.5,
+            ),
+            modelNameWidth: document
+              .querySelector<HTMLElement>('#prompt-lane .ms-trigger-name')!
+              .getBoundingClientRect().width,
             sendInside: send.left >= 0 && send.right <= document.documentElement.clientWidth,
             overlapsModel:
               displayed && budgetBox !== undefined
@@ -369,7 +389,48 @@ describe('session layout rendering in Edge', () => {
         });
         expect(composer.sendInside).toBe(true);
         expect(composer.overlapsModel).toBe(false);
+        expect(composer.laneOverlaps).toEqual([]);
+        expect(composer.modelNameWidth).toBeGreaterThan(20);
       }
+
+      // Recording puts a timer beside the mic; the test browser records nothing,
+      // so the timer goes in by hand. Every width from narrow to wide must keep
+      // the controls apart, budget bar included.
+      await page.evaluate(() => {
+        const timer = document.createElement('span');
+        timer.className = 'voice-timer';
+        timer.textContent = '12:34';
+        document.querySelector('#prompt-lane .voice-cluster')!.prepend(timer);
+      });
+      const recordingOverlaps: string[] = [];
+      for (let width = 300; width <= 900; width += 10) {
+        await page.setViewportSize({ width, height: 800 });
+        const hits = await page.evaluate(() => {
+          const shown = [
+            '#attach-btn',
+            '#remote-chip',
+            '#clanker-toggle',
+            '.ms-root',
+            '#token-budget',
+            '.voice-timer',
+            '#mic-btn',
+            '#btn-send',
+          ]
+            .map((selector) => ({
+              selector,
+              box: document
+                .querySelector<HTMLElement>(`#prompt-lane ${selector}`)!
+                .getBoundingClientRect(),
+            }))
+            .filter(({ box }) => box.width > 0);
+          return shown
+            .filter(({ box }, i) => i > 0 && box.left < shown[i - 1]!.box.right - 0.5)
+            .map(({ selector }) => selector);
+        });
+        recordingOverlaps.push(...hits.map((selector) => `${width}px ${selector}`));
+      }
+      expect(recordingOverlaps).toEqual([]);
+      await page.evaluate(() => document.querySelector('#prompt-lane .voice-timer')!.remove());
 
       for (const theme of ['dark', 'light'] as const) {
         await page.evaluate((value) => window.setSessionLayoutTheme(value), theme);

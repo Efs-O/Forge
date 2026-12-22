@@ -100,18 +100,25 @@ body.vscode-high-contrast-light #input-row {
 /*
  * Paperclip, remote chip and Clanker toggle on the left, the model in the
  * centre, the action button on the right. The two side columns are equal
- * fractions of what the model leaves, which is what keeps it on the centre
- * line. It is a row of its own under the text, divided from it by a rule -
- * laid over the textarea instead, a scrolled prompt ran behind the buttons.
+ * fractions of what the model leaves, which keeps it on the centre line while
+ * there is room. Each has a floor, so on a narrow panel the model name gives
+ * way instead of running over the controls: the left one its icons plus 20px of
+ * the Clanker word, the right one the mic, the gap and Send (64px). It is a row
+ * of its own under the text, divided from it by a rule - laid over the textarea instead, a scrolled
+ * prompt ran behind the buttons.
  */
 #prompt-lane {
   height: 32px;
   padding: 0 5px;
   border-top: 1px solid var(--forge-border);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(min-content, 1fr) auto minmax(64px, 1fr);
   align-items: center;
   gap: 6px;
+}
+/* Dictation puts a word beside the mic, so that side needs a wider floor. */
+#prompt-lane:has(.voice-timer, .voice-trx-text, .voice-error) {
+  grid-template-columns: minmax(min-content, 1fr) auto minmax(min(130px, 45%), 1fr);
 }
 .lane-start,
 .lane-end {
@@ -141,6 +148,17 @@ body.vscode-high-contrast-light #input-row {
 
 @container (max-width: 190px) {
   #prompt-lane #token-budget-label {
+    display: none;
+  }
+}
+/* A recording timer beside the mic takes about 40px, so both go sooner. */
+@container (max-width: 240px) {
+  #prompt-lane .lane-end:has(.voice-timer, .voice-trx-text, .voice-error) #token-budget-label {
+    display: none;
+  }
+}
+@container (max-width: 170px) {
+  #prompt-lane .lane-end:has(.voice-timer, .voice-trx-text, .voice-error) #token-budget {
     display: none;
   }
 }
@@ -225,10 +243,15 @@ body.vscode-high-contrast-light #input-row {
   }
 }
 
-/* On a narrow panel the chip keeps its dot and hands the word to the tooltip. */
-@media (max-width: 360px) {
+/* On a narrow panel the chip keeps its dot and hands the word to the tooltip,
+   and the model name trades its centring for the padding's width: a name this
+   long fills the button anyway. The chevron keeps its 14px on the right. */
+@media (max-width: 400px) {
   .remote-chip-label {
     display: none;
+  }
+  #prompt-lane .ms-trigger {
+    padding: 0 14px 0 4px;
   }
 }
 
@@ -390,6 +413,9 @@ body.vscode-high-contrast-light #input-row {
 .voice-trx-text {
   font-size: 11px;
   color: var(--vscode-descriptionForeground, #8a8a8a);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 /* The last `voiceState` error for this conversation, truncated with the full
@@ -431,8 +457,11 @@ body.vscode-high-contrast-light #input-row {
    so it can be switched on from here, quiet so it does not compete with the
    field - and the Clanker colour when on. */
 #clanker-toggle {
-  flex: 0 1 auto;
-  min-width: 0;
+  /* Zero width that grows to its text: the column's floor counts 20px for it. */
+  flex: 1 1 0;
+  width: 0;
+  min-width: 20px;
+  max-width: max-content;
   height: 18px;
   padding: 0 4px;
   border: none;

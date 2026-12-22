@@ -208,6 +208,7 @@ function Fixture(): React.ReactElement {
             onCancel={noop}
             streaming={false}
             backendReady
+            voiceEnabled
             prefillText={null}
             onPrefillConsumed={noop}
             clankerMode={false}
@@ -217,7 +218,7 @@ function Fixture(): React.ReactElement {
             activeModel={LONG_MODEL.name}
             onModelChange={noop}
             modelPickerDisabled={false}
-            remote={{ transports: [], paired: false }}
+            remote={{ transports: ['Telegram'], paired: true }}
             activeConversationId="open-codex"
             retentionReady
             openConversationIds={new Set(['open-codex'])}
