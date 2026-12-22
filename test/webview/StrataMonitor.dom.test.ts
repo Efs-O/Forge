@@ -117,6 +117,7 @@ const STRATA_DOCUMENT: MetricsDocument = {
     prompt_tokens: 1000,
     reused: 800,
     output_tokens: 200,
+    decode_output_tokens: 200,
     prompt_ms: 400,
     decode_ms: 4700,
     drafts_offered: 40,
@@ -560,6 +561,8 @@ describe('the vendored Monitor page', () => {
 describe('BL-107: a card drag saves its order to the host', () => {
   const ALL_KEYS = [
     'speed',
+    'first-token',
+    'cost',
     'prefill-time',
     'reuse',
     'speculation',
@@ -614,7 +617,7 @@ describe('BL-107: a card drag saves its order to the host', () => {
     );
   }
 
-  it('posts the dragged order with all seventeen keys and no null', () => {
+  it('posts the dragged order with all nineteen keys and no null', () => {
     stubDragApis();
     const page = loadPage();
     const grid = document.getElementById('metric-cards') as HTMLElement;
@@ -631,16 +634,16 @@ describe('BL-107: a card drag saves its order to the host', () => {
     // Release over the right half of Prefill time: the card lands after it.
     pointer('pointerup', 150, 25);
     expect(grid.querySelector('.metric-card-placeholder')).toBeNull();
-    const expected = ['prefill-time', 'speed', ...ALL_KEYS.slice(2)];
+    const expected = ['first-token', 'cost', 'prefill-time', 'speed', ...ALL_KEYS.slice(4)];
     expect(page.sent.at(-1)).toEqual({
       type: 'monitorLayout',
       layout: { cardOrder: expected, hiddenCards: null, gpu: null },
     });
     // The webview state carries the same order, so a reopen applies the drag, not the stale copy.
     const saved = (page.sent.at(-1) as { layout: { cardOrder: string[] } }).layout.cardOrder;
-    expect(saved.slice(0, 2)).toEqual(['prefill-time', 'speed']);
+    expect(saved.slice(0, 4)).toEqual(['first-token', 'cost', 'prefill-time', 'speed']);
     expect(saved).not.toContain(null);
-    expect(saved).toHaveLength(17);
+    expect(saved).toHaveLength(19);
   });
 
   it('a hide after a drag posts the dragged order too, and a GPU pick keeps it', () => {
@@ -655,7 +658,7 @@ describe('BL-107: a card drag saves its order to the host', () => {
     pointer('pointermove', 60, 25);
     pointer('pointermove', 150, 25);
     pointer('pointerup', 150, 25);
-    const dragged = ['prefill-time', 'speed', ...ALL_KEYS.slice(2)];
+    const dragged = ['first-token', 'cost', 'prefill-time', 'speed', ...ALL_KEYS.slice(4)];
     expect(page.sent.at(-1)).toEqual({
       type: 'monitorLayout',
       layout: { cardOrder: dragged, hiddenCards: null, gpu: null },
@@ -710,16 +713,31 @@ describe('the cloud view', () => {
   it('hides the local engine cards and shows the cloud card with dashes for unreported figures', () => {
     const page = loadPage();
     page.run(cloudDocument());
-    for (const key of ['speed', 'prefill-time', 'reuse', 'speculation', 'session']) {
+    // Speed and Prompt reuse stay in the cloud view; the local engine cards go.
+    for (const key of ['prefill-time', 'speculation', 'session']) {
       expect(card(key)?.hidden, `${key} card`).toBe(true);
     }
+    expect(card('speed')?.hidden).toBe(false);
+    expect(card('reuse')?.hidden).toBe(false);
+    const prefillParts = [...document.querySelectorAll('.speed-prefill')];
+    expect(prefillParts).toHaveLength(2);
+    for (const part of prefillParts) expect(part.hasAttribute('hidden')).toBe(true);
     expect(document.querySelector('.ctx-card')?.hasAttribute('hidden')).toBe(true);
     const cloudCard = document.getElementById('cloud-card');
     expect(cloudCard?.hidden).toBe(false);
     expect(text('cloud-provider')).toBe('OpenRouter');
     expect(text('cloud-sum')).toContain('3');
-    expect(text('cloud-facts')).toContain('43');
-    expect(text('cloud-facts')).toContain('610 ms');
+    // First token and Cost are cloud-only cards with the cloud block's figures.
+    expect(card('first-token')?.hidden).toBe(false);
+    // The page formats with the reader's locale, so the decimal mark is a dot or a comma.
+    expect(text('sv-first-token')).toMatch(/^0[.,]61/);
+    expect(text('ss-first-token')).toContain('avg –');
+    expect(card('cost')?.hidden).toBe(false);
+    expect(text('sv-cost')).toContain('$0.0021');
+    expect(text('ss-cost')).toContain('today –');
+    // The Cloud card keeps only its own facts; tok/s and first token moved to their cards.
+    expect(text('cloud-facts')).not.toContain('43');
+    expect(text('cloud-facts')).not.toContain('610 ms');
     // Nothing reported is a dash, never a zero.
     expect(text('cloud-facts')).toContain('–');
     // The machine cards keep their readings.
@@ -733,6 +751,121 @@ describe('the cloud view', () => {
     page.run(cloudDocument());
     page.run(llamaDocument());
     expect(document.getElementById('cloud-card')?.hidden).toBe(true);
+    expect(card('speed')?.hidden).toBe(false);
+  });
+
+  it('shows the ten cloud columns in order, with the cloud row values', () => {
+    const page = loadPage();
+    page.run(cloudDocument());
+    const header = [...document.querySelectorAll('#req-wrap thead th')].map(
+      (cell) => cell.textContent,
+    );
+    expect(header).toEqual([
+      'Time',
+      'Status',
+      'Prompt',
+      'Reused',
+      'Output',
+      'Tok/s',
+      'First token',
+      'Cache hit',
+      'Cost',
+      'Duration',
+    ]);
+    const cells = [...(document.querySelector('#req-body tr')?.querySelectorAll('td') ?? [])].map(
+      (cell) => cell.textContent,
+    );
+    expect(cells).toHaveLength(10);
+    // Output 200 over 4.0 s of decoding; first token 0.48 s; 800 of 1000 prompt tokens cached.
+    expect(cells[5]).toMatch(/^50[.,]0$/);
+    expect(cells[6]).toMatch(/^0[.,]48$/);
+    expect(cells[7]).toMatch(/^80[.,]0%$/);
+    // The fixture row has no cost, so the cell is a dash, never a zero.
+    expect(cells[8]).toBe('–');
+  });
+
+  it('lists only the Reasoning tokens, Requests today and Chats running in the Cloud card', () => {
+    const page = loadPage();
+    page.run(cloudDocument());
+    const facts = text('cloud-facts');
+    expect(facts).toContain('Reasoning tokens');
+    expect(facts).toContain('Requests today');
+    expect(facts).toContain('Chats running');
+    for (const moved of ['Tok/s', 'First token', 'Prompt reuse', 'Cost']) {
+      expect(facts, moved).not.toContain(moved);
+    }
+  });
+
+  it('hides the cloud-only cards and restores the local header when the view goes back to local', () => {
+    const page = loadPage();
+    page.run(llamaDocument());
+    const localHeader = [...document.querySelectorAll('#req-wrap thead th')].map(
+      (cell) => cell.textContent,
+    );
+    expect(card('first-token')?.hidden).toBe(true);
+    expect(card('cost')?.hidden).toBe(true);
+    expect(card('speed')?.hidden).toBe(false);
+    expect(localHeader).not.toContain('First token');
+
+    // Cloud, then local again, then cloud again: the header flips both ways.
+    page.run(cloudDocument());
+    expect(document.querySelectorAll('#req-wrap thead th')[6]?.textContent).toBe('First token');
+    page.run(llamaDocument());
+    expect(card('first-token')?.hidden).toBe(true);
+    expect(card('cost')?.hidden).toBe(true);
+    expect(
+      [...document.querySelectorAll('#req-wrap thead th')].map((cell) => cell.textContent),
+    ).toEqual(localHeader);
+    page.run(cloudDocument());
+    expect(document.querySelectorAll('#req-wrap thead th')).toHaveLength(10);
+    expect(document.querySelectorAll('#req-wrap thead th')[7]?.textContent).toBe('Cache hit');
+  });
+
+  it('restores a saved order with the cloud cards in place and drops an unknown key', () => {
+    const page = loadPage();
+    page.run(cloudDocument());
+    const defaults = [...document.querySelectorAll<HTMLElement>('#metric-cards .metric-card')].map(
+      (el) => el.dataset.cardKey,
+    );
+    const rest = defaults.filter((key) => key !== 'cost' && key !== 'first-token');
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'monitorLayout',
+          layout: {
+            cardOrder: ['cost', 'zzz', 'first-token', ...rest],
+            hiddenCards: null,
+            gpu: null,
+          },
+        },
+      }),
+    );
+    const order = [...document.querySelectorAll<HTMLElement>('#metric-cards .metric-card')].map(
+      (el) => el.dataset.cardKey,
+    );
+    expect(order.slice(0, 2)).toEqual(['cost', 'first-token']);
+    expect(order).not.toContain('zzz');
+    expect(order).toHaveLength(defaults.length);
+  });
+
+  it('Reset layout in the cloud view keeps the cloud hide and show rules', () => {
+    const page = loadPage();
+    page.run(cloudDocument());
+    (document.getElementById('reset-card-order') as HTMLElement).click();
+    for (const key of ['prefill-time', 'speculation', 'session']) {
+      expect(card(key)?.hidden, `${key} after reset`).toBe(true);
+    }
+    expect(card('first-token')?.hidden).toBe(false);
+    expect(card('cost')?.hidden).toBe(false);
+    expect(card('speed')?.hidden).toBe(false);
+  });
+
+  it('Reset layout in a local view keeps the cloud-only cards hidden', () => {
+    const page = loadPage();
+    page.run(llamaDocument());
+    (document.getElementById('reset-card-order') as HTMLElement).click();
+    expect(card('first-token')?.hidden).toBe(true);
+    expect(card('cost')?.hidden).toBe(true);
     expect(card('speed')?.hidden).toBe(false);
   });
 });

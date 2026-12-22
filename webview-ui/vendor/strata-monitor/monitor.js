@@ -58,6 +58,9 @@ const metricMarkup = Object.fromEntries(METRICS.map((m) => [m.key, `
   </div></div>`]));
 
 const STAT_CARDS = [
+  // Forge (cloud Monitor): the two cloud-only cards; hidden outside the cloud view (setCardHidden).
+  {key: "first-token", label: "First token", icon: "clock", spark: true},
+  {key: "cost", label: "Cost", icon: "bolt", spark: false},
   {key: "speculation", label: "Speculation", icon: "bolt", spark: true},
   {key: "reuse", label: "Prompt reuse", icon: "layers", spark: true},
   {key: "prefill-time", label: "Prefill time", icon: "clock", spark: true},
@@ -68,8 +71,9 @@ const STAT_CARDS = [
   {key: "forge", label: "Forge", icon: "forge", spark: false},
   {key: "ups", label: "UPS", icon: "bolt", spark: false},
 ];
+// Forge (cloud Monitor): first-token and cost start hidden here; the cloud view shows them (setCardHidden).
 const statMarkup = Object.fromEntries(STAT_CARDS.map((card) => [card.key, `
-  <div class="st-card metric-card stats-card" id="${card.key}" data-card-key="${card.key}"${["all-power", "cpu-temp", "forge", "ups"].includes(card.key) ? " hidden" : ""}>
+  <div class="st-card metric-card stats-card" id="${card.key}" data-card-key="${card.key}"${["all-power", "cpu-temp", "forge", "ups", "first-token", "cost"].includes(card.key) ? " hidden" : ""}>
     <button class="metric-card__hide st-btn st-btn--icon" data-hide-card="${card.key}" aria-label="Hide ${esc(card.label)}" title="Hide ${esc(card.label)}">${icon("close", "st-icon st-icon--sm")}</button>
     <div class="st-metric">
       <span class="st-metric__label" id="sl-${card.key}">
@@ -89,7 +93,8 @@ const statMarkup = Object.fromEntries(STAT_CARDS.map((card) => [card.key, `
   </div>`]));
 
 // One grid for every Monitor card, so a card can be dragged to any position; the rows come from wrapping.
-const METRIC_CARDS = ["speed", "prefill-time", "reuse", "speculation", "gpu", "vram", "vram-free", "temp",
+// Forge (cloud Monitor): first-token and cost sit right after Speed; they show only in the cloud view.
+const METRIC_CARDS = ["speed", "first-token", "cost", "prefill-time", "reuse", "speculation", "gpu", "vram", "vram-free", "temp",
   "power", "all-power", "pcie", "cpu-temp", "cpu", "disk", "session", "forge", "ups"];
 const metricGrid = $("metric-cards");
 metricGrid.innerHTML = METRIC_CARDS.map((key) => metricMarkup[key] || statMarkup[key]).join("");
@@ -157,7 +162,7 @@ $("reset-card-order").addEventListener("click", () => {
   for (const key of METRIC_CARDS) {
     const card = metricGrid.querySelector(`[data-card-key="${key}"]`);
     metricGrid.appendChild(card);
-    card.hidden = card.dataset.metricDataHidden === "true";
+    setCardHidden(card, card.dataset.metricDataHidden === "true");   // Forge (cloud Monitor): keeps the cloud rules
   }
   if (ctxCard) ctxCard.hidden = false;   // Forge (2026-12-17): Reset layout unhides Context fill too
   updateResetCardOrder();
@@ -263,12 +268,17 @@ document.addEventListener("keydown", (event) => {
 });
 // Forge (cloud Monitor): a cloud model has no engine to read, so these cards stay hidden
 // while the page shows a cloud model (cloudView), whatever the data says.
-const CLOUD_HIDDEN_CARDS = ["speed", "prefill-time", "reuse", "speculation", "session"];
+// Forge (cloud Monitor): Speed and Prompt reuse show in the cloud view (a cloud model's own rows give
+// them their figures); the engine-only cards stay hidden there.
+const CLOUD_HIDDEN_CARDS = ["prefill-time", "speculation", "session"];
+// Forge (cloud Monitor): the two cloud-only cards show only in the cloud view.
+const CLOUD_ONLY_CARDS = ["first-token", "cost"];
 let cloudView = false;   // Forge: set by render() from the reading's `cloud` block
 function setCardHidden(card, dataHidden) {
   card.dataset.metricDataHidden = String(Boolean(dataHidden));
   const key = card.dataset.cardKey || card.id;
-  card.hidden = Boolean(dataHidden) || userHiddenCards.has(key) || (cloudView && CLOUD_HIDDEN_CARDS.includes(key));
+  card.hidden = Boolean(dataHidden) || userHiddenCards.has(key) || (cloudView && CLOUD_HIDDEN_CARDS.includes(key))
+    || (!cloudView && CLOUD_ONLY_CARDS.includes(key));   // Forge (cloud Monitor)
 }
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-hide-card]");
@@ -429,7 +439,7 @@ function applyLayout(layout) {
     if (!el) continue;
     // A card the data has not decided yet keeps its markup's own hidden state.
     if (userHiddenCards.has(key)) el.hidden = true;
-    else if (el.dataset.metricDataHidden !== undefined) el.hidden = el.dataset.metricDataHidden === "true";
+    else if (el.dataset.metricDataHidden !== undefined) setCardHidden(el, el.dataset.metricDataHidden === "true");   // Forge (cloud Monitor)
   }
   // Forge (2026-12-17): the Context fill card follows the same hidden set, but is
   // never part of #metric-cards or the card order.
@@ -643,8 +653,10 @@ function render(m) {
   // so the llama-only cards are hidden in the same pass that would otherwise show them.
   cloudView = Boolean(m.cloud);
   renderCloud(m.cloud);
+  renderTableHead();   // Forge (cloud Monitor): the table's header follows the view
   renderMonitor(live, hw, st, eng, h, last, m.requests || [],
     m.monitor_totals || m.totals, m.requests_kept, m.forge, m.ups, m.monitor_totals_reset, m.batch_drafts);
+  renderCloudCards(m.cloud, m.requests || []);   // Forge (cloud Monitor)
   renderConvCache(m.conversation_cache);
   // Forge: the Context fill card is llama-only; the user's own hide still applies.
   if (ctxCard) ctxCard.hidden = userHiddenCards.has("ctx-card") || cloudView;
@@ -658,21 +670,65 @@ function renderCloud(cloud) {
   card.hidden = !cloud;
   if (!cloud) return;
   const dash = (value, format) => (value == null || !Number.isFinite(value) ? "–" : format(value));
-  const money = (value) => (value == null || !Number.isFinite(value) ? "–" : `$${value.toFixed(4)}`);
-  const pair = (figure, format) => `${dash(figure.last, format)} · avg ${dash(figure.avg10, format)}`;
   $("cloud-provider").textContent = cloud.provider;
   $("cloud-sum").textContent = `${fmt(cloud.requestsToday)} today · ${fmt(cloud.chatsRunning)} running`;
+  // Forge (cloud Monitor): Tok/s, first token, prompt reuse and cost have their own cards now.
   facts($("cloud-facts"), [
-    ["Tok/s (last · avg of 10)", pair(cloud.tokS, (v) => fmt(v)), null],
-    ["Time to first token (last · avg of 10)", pair(cloud.ttftMs, (v) => `${fmt(v)} ms`), null],
-    ["Prompt reuse (last · avg of 10)", pair(cloud.reusePct, (v) => `${fmt(v)}%`), null],
     ["Reasoning tokens (last)", dash(cloud.reasoningTokens.last, (v) => fmt(v)), null],
-    ["Cost (last · today)", `${money(cloud.costUsd.last)} · ${money(cloud.costUsd.today)}`, null],
     ["Requests today", fmt(cloud.requestsToday), null],
     ["Chats running", fmt(cloud.chatsRunning), null],
   ]);
   $("cloud-note").textContent = "Tok/s includes network time: compare cloud models with each other, not with a local engine.";
 }
+
+// Forge (cloud Monitor): a dollar figure with four decimals, or a dash when none was reported.
+function money(value) {
+  return value == null || !Number.isFinite(value) ? "–" : `$${value.toFixed(4)}`;
+}
+
+// Forge (cloud Monitor): the First token and Cost cards. Their figures come from the cloud block,
+// and the First token sparkline from the shown rows (oldest first). Outside the cloud view they
+// carry no figure, and setCardHidden keeps them hidden.
+function renderCloudCards(cloud, requests) {
+  const rows = requests.filter((row) => reqClearedAfter == null || row.time > reqClearedAfter);
+  const ttft = cloud ? cloud.ttftMs : null;
+  const firstTokens = cloud ? rows.slice().reverse().map((row) => row.first_engine_token_s)
+    .filter((value) => Number.isFinite(value)) : [];
+  setStat("first-token", ttft && ttft.last != null ? fmt(ttft.last / 1000, 2) : null, "s",
+    ttft && ttft.avg10 != null ? `avg ${fmt(ttft.avg10 / 1000, 2)} s` : "avg –", firstTokens, undefined);
+  const cost = cloud ? cloud.costUsd : null;
+  setStat("cost", cost ? money(cost.last) : null, "", cost ? `today ${money(cost.today)}` : "");
+}
+
+// Forge (cloud Monitor): the request table's header. The page's own header is kept as shipped and
+// the cloud view swaps in its ten columns; a view switch re-renders it, a same-view reading does not.
+const LOCAL_TABLE_HEAD = $("req-wrap").querySelector("thead").innerHTML;
+const CLOUD_TABLE_HEAD = `<tr><th>Time</th><th>Status</th><th class="num">Prompt</th><th class="num">Reused</th>` +
+  `<th class="num">Output</th><th class="num">Tok/s</th><th class="num">First token</th>` +
+  `<th class="num" title="Share of the prompt the provider's cache served">Cache hit</th>` +
+  `<th class="num">Cost</th><th class="num">Duration</th></tr>`;
+function renderTableHead() {
+  const head = $("req-wrap").querySelector("thead");
+  const view = cloudView ? "cloud" : "local";
+  if (head.dataset.view === view) return;
+  head.innerHTML = cloudView ? CLOUD_TABLE_HEAD : LOCAL_TABLE_HEAD;
+  head.dataset.view = view;
+}
+// Forge (cloud Monitor): one cloud-view row: the ten columns of CLOUD_TABLE_HEAD, in order.
+function cloudRowMarkup(r) {
+  const [cls, text] = FINISH_BADGE[r.finish] || ["", r.finish || "–"];
+  const t = new Date(r.time * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+  const hit = r.hit_rate == null ? "–" : `${(r.hit_rate * 100).toFixed(1)}%`;
+  return `<tr><td>${esc(t)}</td><td><span class="st-badge ${cls}">${esc(text)}</span></td>` +
+    `<td class="num">${fmt(r.prompt_tokens)}</td><td class="num">${fmt(r.reused)}</td>` +
+    `<td class="num">${fmt(r.output_tokens)}</td><td class="num">${fmt(r.decode_tok_s, 1)}</td>` +
+    `<td class="num">${fmt(r.first_engine_token_s, 2)}</td><td class="num">${hit}</td>` +
+    `<td class="num">${money(r.cost_usd)}</td><td class="num">${fmt(r.duration_s, 1)} s</td></tr>`;
+}
+// Forge (cloud Monitor): how each finished-request word shows in the table's Status column: [class, text].
+const FINISH_BADGE = {stop: ["", "Done"], length: ["", "Max tokens"], cancel: ["st-badge--queued", "Stopped"],
+  disconnect: ["st-badge--queued", "Closed"], error: ["st-badge--error", "Error"],
+  timeout: ["st-badge--queued", "Timeout"]};
 
 window.addEventListener("message", (event) => {
   const data = event.data;
@@ -727,7 +783,9 @@ function renderTotals(t) {
   const since = new Date(t.since * 1000).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"});
   const read = t.prompt_tokens - t.reused;
   const pSpeed = t.prompt_ms > 0 && read > 0 ? ` at ${fmt(read / (t.prompt_ms / 1000))} tok/s` : "";
-  const oSpeed = t.decode_ms > 0 && t.output_tokens > 0 ? ` at ${fmt(t.output_tokens / (t.decode_ms / 1000), 1)} tok/s` : "";
+  // Forge (cloud Monitor): the same run average as the Speed card, over the output whose decode time counts.
+  const decodeOutput = t.decode_output_tokens;
+  const oSpeed = t.decode_ms > 0 && decodeOutput > 0 ? ` at ${fmt(decodeOutput / (t.decode_ms / 1000), 1)} tok/s` : "";
   return `Since ${since}: ${fmt(t.requests)} requests · ${fmt(read)} prompt tokens read${pSpeed} (${fmt(t.reused)} reused) · ` +
          `${fmt(t.output_tokens)} written${oSpeed}`;
 }
@@ -1094,7 +1152,10 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   // the eight cards
   // Idle: not the last request's speed (one request is noisy) but the run's average from the server's totals
   // (token-weighted, the same figure the engine's DONE lines and Prometheus report). Live stays live.
-  const avgDecode = totals && totals.decode_ms > 0 && totals.output_tokens > 0 ? totals.output_tokens / (totals.decode_ms / 1000) : null;
+  // Forge (cloud Monitor): the numerator is only the output whose decode time is in decode_ms, so a cloud
+  // row's client-clock time does not inflate the average.
+  const avgDecodeTokens = totals ? totals.decode_output_tokens : 0;
+  const avgDecode = totals && totals.decode_ms > 0 && avgDecodeTokens > 0 ? avgDecodeTokens / (totals.decode_ms / 1000) : null;
   const readTokens = totals ? totals.prompt_tokens - (totals.reused || 0) : 0;
   const avgPrefill = totals && totals.prompt_ms > 0 && readTokens > 0 ? readTokens / (totals.prompt_ms / 1000) : null;
   const speed = live.state === "generating" ? live.tok_s : avgDecode != null ? avgDecode : last ? last.decode_tok_s : null;
@@ -1106,6 +1167,9 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
             live.state === "reading" ? "Prefill now" : live.state === "generating" ? "Prefill this request" : avgPrefill != null ? "Prefill · run average" : last ? "Prefill last request" : "Prefill");
   spark("sp-speed", h.tok_s);
   spark("sp-prefill", h.prefill_tok_s_mean);
+  // Forge (cloud Monitor): a cloud model has no prefill, so the Speed card's Prefill value and graph go.
+  // toggleAttribute, not .hidden: the graph group is SVG, which has no hidden property.
+  for (const el of document.querySelectorAll(".speed-prefill")) el.toggleAttribute("hidden", cloudView);
   // a model split across several cards (issue #112): the cards show their total / mean / hottest, and each card's own
   const loadLine = multi ? allGpuLine(engineCards, otherCards, (g) => g.util,
     (g) => g.util == null ? "–" : `${fmt(g.util)}%`) : null;
@@ -1236,11 +1300,9 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
     const allExpertsResident = expertSlots != null && Number.isFinite(expertSlots) &&
       expertTotal != null && Number.isFinite(expertTotal) &&
       expertTotal > 0 && expertSlots >= expertTotal;
-    const badge = {stop: ["", "Done"], length: ["", "Max tokens"], cancel: ["st-badge--queued", "Stopped"],
-                   disconnect: ["st-badge--queued", "Closed"], error: ["st-badge--error", "Error"],
-                   timeout: ["st-badge--queued", "Timeout"]};
     body.innerHTML = visibleRequests.slice(0, reqShowAll ? visibleRequests.length : 12).map((r) => {
-      const [cls, text] = badge[r.finish] || ["", r.finish || "–"];
+      if (cloudView) return cloudRowMarkup(r);   // Forge (cloud Monitor): the cloud view's own columns
+      const [cls, text] = FINISH_BADGE[r.finish] || ["", r.finish || "–"];
       const t = new Date(r.time * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
       const proj = r.projection == null ? "" : ` <span class="st-badge${r.projection ? " st-badge--reading" : ""}" title="experimental speed projection ${r.projection ? "on" : "off"}">${r.projection ? "ESP" : "stock"}</span>`;
       // #588: the VRAM share; the PCIe share (--pcie-frac) beside it when there is one.

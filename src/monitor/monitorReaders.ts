@@ -17,6 +17,7 @@ import {
   createMetricsHistory,
   createRequestRing,
   type MetricsHistory,
+  type RecordOptions,
   type RequestRing,
 } from './llamaMetricsShape';
 import type { RequestCapture } from '../sessions/requestStats';
@@ -180,8 +181,8 @@ class MonitorSourceReaders {
   }
 
   /** A Forge finished request, for the table and the totals. */
-  record(capture: RequestCapture): void {
-    this.requests.record(capture);
+  record(capture: RequestCapture, options?: RecordOptions): void {
+    this.requests.record(capture, options);
   }
 
   /** The document assembled from whatever every source has answered so far. A cloud

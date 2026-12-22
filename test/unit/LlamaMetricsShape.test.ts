@@ -12,8 +12,8 @@ import {
   HISTORY_LENGTH,
   REQUEST_RING_LENGTH,
   llamaLive,
-  type MonitorRequestRow,
 } from '../../src/monitor/llamaMetricsShape';
+import { createCloudState } from '../../src/monitor/cloudState';
 import {
   createRequestStatsReporter,
   subscribeRequestCaptures,
@@ -157,7 +157,7 @@ describe('llamaMetricsShape: the request ring', () => {
   it('maps a finished request onto the table row the page reads', () => {
     const ring = createRequestRing();
     ring.record(capture());
-    const rows = ring.rows() as unknown as MonitorRequestRow[];
+    const rows = ring.rows();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toEqual({
       id: 1,
@@ -190,7 +190,7 @@ describe('llamaMetricsShape: the request ring', () => {
       }),
     );
     ring.record(capture({ client: { total_ms: 1000, chunks: 1 } }));
-    const rows = ring.rows() as unknown as MonitorRequestRow[];
+    const rows = ring.rows();
     expect(rows).toHaveLength(2);
     // The third request is the newest, and the first one fell out of the ring.
     expect(rows[0]?.finish).toBe('stop');
@@ -202,6 +202,7 @@ describe('llamaMetricsShape: the request ring', () => {
       prompt_tokens: 1010,
       reused: 800,
       output_tokens: 201,
+      decode_output_tokens: 201,
       prompt_ms: 405,
       decode_ms: 4100,
       drafts_offered: 40,
@@ -218,11 +219,7 @@ describe('llamaMetricsShape: the request ring', () => {
     ] as const) {
       ring.record(capture({ outcome, finishReason: undefined }));
     }
-    expect((ring.rows() as unknown as MonitorRequestRow[]).map((row) => row.finish)).toEqual([
-      'error',
-      'length',
-      'cancel',
-    ]);
+    expect(ring.rows().map((row) => row.finish)).toEqual(['error', 'length', 'cancel']);
   });
 
   it('a provider that reports nothing leaves the row without those keys, not zeroed', () => {
@@ -231,7 +228,7 @@ describe('llamaMetricsShape: the request ring', () => {
       ...capture(),
       stats: { outcome: 'ok', client: { total_ms: 12, chunks: 3 } },
     });
-    const row = ring.rows()[0] as unknown as Record<string, unknown>;
+    const row = ring.rows()[0];
     expect(row).toEqual({
       id: 1,
       model: 'test-model',
@@ -239,6 +236,153 @@ describe('llamaMetricsShape: the request ring', () => {
       finish: 'stop',
       duration_s: 0.012,
     });
+  });
+
+  /** A cloud request: no server timings, the client's clock only, one token per chunk. */
+  function cloudCapture(client: RequestCapture['stats']['client'], cost?: number): RequestCapture {
+    return {
+      ...capture(),
+      model: 'or-model',
+      stats: {
+        outcome: 'ok',
+        finishReason: 'stop',
+        // The provider's cost travels as usage.cost (OpenRouter), which requestStatsRow reads.
+        usage: {
+          prompt_tokens: 1000,
+          completion_tokens: 336,
+          ...(cost === undefined ? {} : { cost }),
+        },
+        client,
+      },
+    };
+  }
+
+  it('a cloud row with clientDecode decodes over the client span, the same rate cloudState reports', () => {
+    const ring = createRequestRing();
+    ring.record(cloudCapture({ total_ms: 3000, first_token_ms: 1000, chunks: 336 }), {
+      clientDecode: true,
+    });
+    const row = ring.rows()[0];
+    // 336 tokens over the 2.0 s after the first token: the same figure cloudState gives.
+    expect(row.decode_ms).toBe(2000);
+    expect(row.decode_tok_s).toBeCloseTo(168, 3);
+    expect(row.decode_source).toBe('client');
+  });
+
+  it('a row with server timings keeps the server-based decode, even when clientDecode is set', () => {
+    const ring = createRequestRing();
+    ring.record(capture(), { clientDecode: true });
+    const row = ring.rows()[0];
+    expect(row.decode_ms).toBe(4000);
+    expect(row.decode_tok_s).toBe(50);
+    expect(row.decode_source).toBeUndefined();
+  });
+
+  it('a row recorded without clientDecode gains no decode figures from the client clock', () => {
+    const ring = createRequestRing();
+    ring.record(cloudCapture({ total_ms: 3000, first_token_ms: 1000, chunks: 336 }));
+    const row = ring.rows()[0];
+    expect(row).not.toHaveProperty('decode_ms');
+    expect(row).not.toHaveProperty('decode_tok_s');
+    expect(row).not.toHaveProperty('decode_source');
+  });
+
+  it('no client decode figure when the first token is missing or the span is not positive', () => {
+    const ring = createRequestRing();
+    ring.record(cloudCapture({ total_ms: 3000, chunks: 336 }), { clientDecode: true });
+    ring.record(cloudCapture({ total_ms: 1000, first_token_ms: 1000, chunks: 336 }), {
+      clientDecode: true,
+    });
+    for (const row of ring.rows()) {
+      expect(row).not.toHaveProperty('decode_tok_s');
+      expect(row).not.toHaveProperty('decode_ms');
+    }
+  });
+
+  it('copies the provider cost onto the row when it reports one, and leaves it absent otherwise', () => {
+    const ring = createRequestRing();
+    ring.record(cloudCapture({ total_ms: 3000, first_token_ms: 1000, chunks: 336 }, 0.0021), {
+      clientDecode: true,
+    });
+    ring.record(cloudCapture({ total_ms: 3000, first_token_ms: 1000, chunks: 336 }), {
+      clientDecode: true,
+    });
+    // rows() is newest first: the cost-less request was recorded second.
+    const [withoutCost, withCost] = ring.rows();
+    expect(withCost?.cost_usd).toBe(0.0021);
+    expect(withoutCost).not.toHaveProperty('cost_usd');
+  });
+
+  it('the totals decode over the local rows only, and a model scope gives that model its own rows', () => {
+    const ring = createRequestRing();
+    ring.record(capture());
+    ring.record(cloudCapture({ total_ms: 3000, first_token_ms: 1000, chunks: 336 }), {
+      clientDecode: true,
+    });
+    // The written total counts every row, cloud output included, as the table does.
+    expect(ring.totals()).toMatchObject({ output_tokens: 536 });
+    // The run average's numerator and denominator pair up: unscoped, the cloud row is out of both.
+    const unscoped = ring.totals() as { decode_output_tokens: number; decode_ms: number };
+    expect(unscoped).toMatchObject({ decode_output_tokens: 200, decode_ms: 4000 });
+    const localAverage = 200 / (4000 / 1000);
+    expect(unscoped.decode_output_tokens / (unscoped.decode_ms / 1000)).toBeCloseTo(
+      localAverage,
+      6,
+    );
+    // Scoped to the cloud model: every one of its rows counts, and its average is the cloud row's.
+    const cloud = ring.totals('or-model') as { decode_output_tokens: number; decode_ms: number };
+    expect(cloud).toMatchObject({ output_tokens: 336, decode_output_tokens: 336, decode_ms: 2000 });
+    expect(cloud.decode_output_tokens / (cloud.decode_ms / 1000)).toBeCloseTo(168, 6);
+  });
+
+  it('a model-scoped row with no first token adds its output, but not to the run average', () => {
+    const ring = createRequestRing();
+    ring.record(cloudCapture({ total_ms: 3000, first_token_ms: 1000, chunks: 336 }), {
+      clientDecode: true,
+    });
+    // No first token, so no decode time: its 336 tokens are written, not decoded.
+    ring.record(cloudCapture({ total_ms: 3000, chunks: 336 }), { clientDecode: true });
+    expect(ring.totals('or-model')).toMatchObject({
+      output_tokens: 672,
+      decode_output_tokens: 336,
+      decode_ms: 2000,
+    });
+  });
+
+  it('an unscoped local row with no server timings adds its output, but not to the run average', () => {
+    const ring = createRequestRing();
+    ring.record(capture());
+    // A llama.cpp-style row with no timings at all: its 200 tokens are written, not timed.
+    ring.record({
+      ...capture(),
+      stats: {
+        outcome: 'ok',
+        finishReason: 'stop',
+        usage: { prompt_tokens: 1000, completion_tokens: 200 },
+        client: { total_ms: 4500, chunks: 200 },
+      },
+    });
+    expect(ring.totals()).toMatchObject({
+      output_tokens: 400,
+      decode_output_tokens: 200,
+      decode_ms: 4000,
+    });
+  });
+
+  it('a cloud row decodes at the same tok/s cloudState reports for the same capture', () => {
+    const ring = createRequestRing();
+    const cap = cloudCapture({ total_ms: 3000, first_token_ms: 1000, chunks: 336 });
+    ring.record(cap, { clientDecode: true });
+    const state = createCloudState({
+      now: () => 0,
+      dayOf: () => 'day',
+      readDayBase: () => ({ requests: 0, cost_usd: null }),
+    });
+    expect(state.record(cap)).toBe(true);
+    const cloudTokS = state.block('or-model', 'openrouter', 0)?.tokS.last;
+    const rowTokS = ring.rows()[0].decode_tok_s;
+    expect(cloudTokS).toBeDefined();
+    expect(Math.abs((rowTokS ?? NaN) - (cloudTokS ?? NaN))).toBeLessThanOrEqual(0.001);
   });
 
   it('Clear drops the rows, restarts the totals and says so', () => {
@@ -422,7 +566,7 @@ describe('the request bus every finished request reaches', () => {
     reporter.setTimings({ prompt_n: 200, prompt_ms: 400, predicted_n: 200, predicted_ms: 4000 });
     reporter.complete('stop');
     expect(seen).toHaveLength(1);
-    const rows = ring.rows() as unknown as MonitorRequestRow[];
+    const rows = ring.rows();
     expect(rows[0]).toMatchObject({
       finish: 'stop',
       prompt_tokens: 1000,

@@ -634,7 +634,7 @@ describe('Hideable Context fill card (Lane M2)', () => {
     expect(text('reset-card-order')).toBe('Reset layout · 1 icon hidden');
     const keys = gridKeys();
     expect(keys).not.toContain('ctx-card');
-    expect(keys).toHaveLength(17);
+    expect(keys).toHaveLength(19);
     expect(keys).toContain('speed');
   });
 

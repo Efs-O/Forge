@@ -173,8 +173,8 @@ class MonitorPollerRunner implements MonitorPollers {
   /** One finished request: the table takes every one; a cloud model's entry takes an
    *  `ok` one, and a cloud view on that model gets a fresh document at once. */
   private onCapture(capture: RequestCapture): void {
-    this.readers.record(capture);
     const model = this.configModel(capture.model);
+    this.readers.record(capture, { clientDecode: model !== undefined && isCloudModel(model) });
     if (!model || !isCloudModel(model) || !this.cloud.record(capture, model.name)) return;
     this.options.onModelsChanged?.();
     const shown = this.shown();

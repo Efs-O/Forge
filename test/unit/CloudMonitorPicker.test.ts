@@ -45,6 +45,28 @@ function finishRequest(model: string, outcome: 'ok' | 'fail'): void {
   else reporter.fail(new Error('upstream refused'));
 }
 
+/**
+ * A finished request with usage and a timed first token, on a clock the test sets: the first
+ * token lands at 1 s and the reply ends at 3 s, so the client span is 2 s.
+ */
+function finishTimedRequest(model: string, completionTokens: number): void {
+  let now = 0;
+  const clock = createRequestClientClock(() => now);
+  const reporter = createRequestStatsReporter({
+    body: JSON.stringify({ model }),
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model,
+    sentAtMs: Date.now(),
+    clientClock: clock,
+    onCallbackError: () => undefined,
+  });
+  now = 1_000;
+  clock.firstToken();
+  now = 3_000;
+  reporter.setUsage({ prompt_tokens: 1000, completion_tokens: completionTokens });
+  reporter.complete('stop');
+}
+
 interface HarnessOptions {
   gpus?: GpuInfo[];
   models?: ModelConfig[];
@@ -210,6 +232,35 @@ describe('the cloud view', () => {
       expect(urls).toEqual([]);
     } finally {
       h.pollers.dispose();
+    }
+  });
+
+  it('a cloud row shows its tok/s over the client span, and a local row with no timings shows none', async () => {
+    const h = harness({ picked: 'or-model' });
+    h.pollers.start();
+    const local = harness({ picked: 'local-x' });
+    local.pollers.start();
+    try {
+      finishTimedRequest('or-model', 336);
+      // The local model has a real client span too, so only the model's kind keeps it out of the decode figures.
+      finishTimedRequest('local-x', 336);
+      await vi.waitFor(() => expect(h.posts.at(-1)?.requests?.length).toBe(1));
+      // 336 tokens over the 2 s after the first token: 168 tok/s, the rate cloudState reports.
+      const cloudRow = h.posts.at(-1)?.requests?.[0] as { decode_tok_s?: number } | undefined;
+      expect(cloudRow?.decode_tok_s).toBeCloseTo(168, 3);
+      // The local view lists every row, so pick out the local one by its model.
+      await vi.waitFor(() => expect(local.posts.at(-1)?.requests?.length).toBe(2));
+      const localRow = (local.posts.at(-1)?.requests ?? []).find(
+        (row) => (row as { model?: unknown }).model === 'local-x',
+      ) as Record<string, unknown> | undefined;
+      expect(localRow).toBeDefined();
+      // The local row has a client span but is not a cloud model, so it gets no client decode figure.
+      expect(localRow).not.toHaveProperty('decode_tok_s');
+      expect(localRow).not.toHaveProperty('decode_ms');
+      expect(localRow).not.toHaveProperty('decode_source');
+    } finally {
+      h.pollers.dispose();
+      local.pollers.dispose();
     }
   });
 

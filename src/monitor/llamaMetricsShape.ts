@@ -175,7 +175,7 @@ export function createMetricsHistory(cap: number = HISTORY_LENGTH): MetricsHisto
 }
 
 /** One row of the page's Recent requests table, in Strata's key names. */
-export interface MonitorRequestRow {
+interface MonitorRequestRow {
   id: number;
   /** The model the request was made to (the config name), so a cloud model's view can
    *  show only its own rows. */
@@ -190,11 +190,15 @@ export interface MonitorRequestRow {
   output_tokens?: number;
   prompt_ms?: number;
   decode_ms?: number;
+  /** Set when `decode_ms` is the client clock's span (a cloud request with no engine timing). */
+  decode_source?: 'client';
   decode_tok_s?: number;
   hit_rate?: number;
   first_engine_token_s?: number;
   drafts_offered?: number;
   drafts_accepted?: number;
+  /** What the provider charged for the request, when it reported a price. */
+  cost_usd?: number;
 }
 
 /** Strata's own words for how a request ended; anything the engine reports that is not
@@ -208,8 +212,14 @@ const FINISH_BY_OUTCOME: Record<RequestOutcome, string> = {
   truncated: 'length',
 };
 
+export interface RecordOptions {
+  /** A cloud model: the provider sends no engine timings, so decode time is measured on the
+   *  client clock, from the first token to the end of the request. */
+  clientDecode?: boolean;
+}
+
 export interface RequestRing {
-  record(capture: RequestCapture): void;
+  record(capture: RequestCapture, options?: RecordOptions): void;
   /** Newest first, which is how Strata orders `requests` (its `requests[0]` is the last).
    *  With a model name, only the rows made to that model. */
   rows(model?: string): MonitorRequestRow[];
@@ -243,8 +253,8 @@ export function createRequestRing(
   let cleared = false;
 
   return {
-    record(capture: RequestCapture): void {
-      const measure = measureRequest(capture);
+    record(capture: RequestCapture, options: RecordOptions = {}): void {
+      const measure = measureRequest(capture, options.clientDecode === true);
       rows.push({
         id: nextId++,
         model: capture.model,
@@ -254,6 +264,7 @@ export function createRequestRing(
         ...timingColumns(measure),
         ...throughputColumns(measure),
         ...draftColumns(measure),
+        ...costColumns(measure),
       });
       if (rows.length > cap) rows.splice(0, rows.length - cap);
     },
@@ -265,18 +276,27 @@ export function createRequestRing(
     kept: (model?: string) => scopedRows(rows, model).length,
     totals(model?: string): Record<string, unknown> {
       const kept = scopedRows(rows, model);
-      const sum = (value: (row: MonitorRequestRow) => number): number =>
-        kept.reduce((total, row) => total + (value(row) || 0), 0);
+      const sum = (list: MonitorRequestRow[], value: (row: MonitorRequestRow) => number): number =>
+        list.reduce((total, row) => total + (value(row) || 0), 0);
+      // The run average pairs a row's output with its decode time, so only a row whose decode_ms
+      // is counted adds to either sum. Without a model the rows are every model's, so a cloud
+      // row's client-clock decode time is left out; a single model's rows all count when timed.
+      const timed = kept.filter(
+        (row) =>
+          row.decode_ms !== undefined && (model !== undefined || row.decode_source !== 'client'),
+      );
       return {
         since: sinceSeconds,
         requests: kept.length,
-        prompt_tokens: sum((row) => row.prompt_tokens ?? 0),
-        reused: sum((row) => row.reused ?? 0),
-        output_tokens: sum((row) => row.output_tokens ?? 0),
-        prompt_ms: sum((row) => row.prompt_ms ?? 0),
-        decode_ms: sum((row) => row.decode_ms ?? 0),
-        drafts_offered: sum((row) => row.drafts_offered ?? 0),
-        drafts_accepted: sum((row) => row.drafts_accepted ?? 0),
+        prompt_tokens: sum(kept, (row) => row.prompt_tokens ?? 0),
+        reused: sum(kept, (row) => row.reused ?? 0),
+        output_tokens: sum(kept, (row) => row.output_tokens ?? 0),
+        // The run average's numerator: the output of the timed rows, the ones decode_ms counts.
+        decode_output_tokens: sum(timed, (row) => row.output_tokens ?? 0),
+        prompt_ms: sum(kept, (row) => row.prompt_ms ?? 0),
+        decode_ms: sum(timed, (row) => row.decode_ms ?? 0),
+        drafts_offered: sum(kept, (row) => row.drafts_offered ?? 0),
+        drafts_accepted: sum(kept, (row) => row.drafts_accepted ?? 0),
       };
     },
     reset(): void {
@@ -303,11 +323,20 @@ interface RequestMeasure {
   output: number | undefined;
   promptMs: number | undefined;
   decodeMs: number | undefined;
+  /** 'client' when `decodeMs` is the client clock's span, not the engine's. */
+  decodeSource: 'client' | undefined;
 }
 
-function measureRequest(capture: RequestCapture): RequestMeasure {
+/**
+ * What one request measured. A cloud request (`clientDecode`) with no engine decode time
+ * takes its decode span from the client clock, the same span `cloudState` measures tok/s
+ * over; an engine's own `predicted_ms` always wins.
+ */
+function measureRequest(capture: RequestCapture, clientDecode: boolean): RequestMeasure {
   const stats = requestStatsRow(capture.stats, capture.model, capture.sentAtMs);
   const server = stats.server;
+  const clientSpan =
+    clientDecode && server?.predicted_ms === undefined ? clientDecodeMs(stats.client) : undefined;
   return {
     stats,
     prompt:
@@ -316,8 +345,16 @@ function measureRequest(capture: RequestCapture): RequestMeasure {
     reused: stats.cached_tokens ?? server?.cache_n,
     output: stats.completion_tokens ?? server?.predicted_n,
     promptMs: server?.prompt_ms,
-    decodeMs: server?.predicted_ms,
+    decodeMs: server?.predicted_ms ?? clientSpan,
+    decodeSource: clientSpan === undefined ? undefined : 'client',
   };
+}
+
+/** From the first token to the end, or undefined when either time is missing or the
+ *  request ended at its first token. */
+function clientDecodeMs(client: { first_token_ms?: number; total_ms: number }): number | undefined {
+  const first = client.first_token_ms;
+  return first !== undefined && client.total_ms > first ? client.total_ms - first : undefined;
 }
 
 /** How the request ended, in the word the page shows for it. */
@@ -345,10 +382,17 @@ function timingColumns(measure: RequestMeasure): Partial<MonitorRequestRow> {
     ...(client.total_ms !== undefined ? { duration_s: round(client.total_ms / 1000, 3) } : {}),
     ...(measure.promptMs !== undefined ? { prompt_ms: measure.promptMs } : {}),
     ...(measure.decodeMs !== undefined ? { decode_ms: measure.decodeMs } : {}),
+    ...(measure.decodeSource !== undefined ? { decode_source: measure.decodeSource } : {}),
     ...(client.first_token_ms !== undefined
       ? { first_engine_token_s: round(client.first_token_ms / 1000, 3) }
       : {}),
   };
+}
+
+/** The price the provider reported for the request, when it reported one. */
+function costColumns(measure: RequestMeasure): Partial<MonitorRequestRow> {
+  const cost = measure.stats.cost_usd;
+  return cost !== undefined ? { cost_usd: cost } : {};
 }
 
 /** What the request went at: decode tokens per second, and the share of its prompt the
