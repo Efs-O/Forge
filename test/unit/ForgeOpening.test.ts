@@ -30,12 +30,11 @@ const open: ForgeOpening[] = [];
 function sidebar(state: vscode.Memento | undefined) {
   const posted: HostToWebview[] = [];
   const screen = { visible: true, empty: true };
-  const opening = new ForgeOpening({
+  const opening = new ForgeOpening(
     state,
-    view: () => ({ visible: screen.visible }) as unknown as vscode.WebviewView,
-    activeChatIsEmpty: () => screen.empty,
-    post: (message) => posted.push(message),
-  });
+    () => screen.visible && screen.empty,
+    (message) => posted.push(message),
+  );
   open.push(opening);
   const actions = createProviderWebviewActions({
     openingReady: () => opening.ready(),

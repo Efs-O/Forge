@@ -212,12 +212,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.promptRouter = runtime.promptRouter;
     const panels = wireProviderHostAndPanels(options, runtime, this.agentAsker, access);
     this.hiddenChatAlerts = panels.hiddenChatAlerts;
-    this.opening = new ForgeOpening({
-      state: options.globalState,
-      view: () => this.view,
-      activeChatIsEmpty: () => this.getActive().messages.length === 0,
-      post: (msg) => this.post(msg),
-    });
+    this.opening = new ForgeOpening(
+      options.globalState,
+      () => this.view?.visible === true && this.getActive().messages.length === 0,
+      (msg) => this.post(msg),
+    );
     this.hostFacade = panels.hostFacade;
     this.jobsBridge = panels.jobsBridge;
     this.sessionSearch = panels.sessionSearch;

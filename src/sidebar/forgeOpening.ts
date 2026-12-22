@@ -18,35 +18,35 @@ function localDay(now: Date): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
-export interface ForgeOpeningDeps {
-  /** Without a store it never plays: with nowhere to record it, it would play on every reload. */
-  state: vscode.Memento | undefined;
-  view(): vscode.WebviewView | undefined;
-  /** The webview draws a chat as empty for a moment before its messages arrive. */
-  activeChatIsEmpty(): boolean;
-  post(message: HostToWebview): void;
-}
-
 export class ForgeOpening implements vscode.Disposable {
   private readonly focusWatch: vscode.Disposable;
 
-  constructor(private readonly deps: ForgeOpeningDeps) {
+  /**
+   * Without a `state` it never plays: with nowhere to record it, it would play on every reload.
+   * `emptyChatVisible` is the host's own look: the webview draws a chat as empty for a moment
+   * before its messages arrive.
+   */
+  constructor(
+    private readonly state: vscode.Memento | undefined,
+    private readonly emptyChatVisible: () => boolean,
+    private readonly post: (message: HostToWebview) => void,
+  ) {
     this.focusWatch = vscode.window.onDidChangeWindowState(() => this.seen());
   }
 
   /** The sidebar or the window may have come into view: let an empty chat ask again. */
   seen(): void {
-    if (this.canPlay()) this.deps.post({ type: 'opening', step: 'ask' });
+    if (this.canPlay()) this.post({ type: 'opening', step: 'ask' });
   }
 
   /** The webview has an empty chat on screen. Playing it and recording the day are one step. */
   ready(): void {
     if (!this.canPlay()) return;
     logDetachedRejection(
-      Promise.resolve(this.deps.state?.update(OPENING_DAY_KEY, localDay(new Date()))),
+      Promise.resolve(this.state?.update(OPENING_DAY_KEY, localDay(new Date()))),
       'sidebar: record the opening',
     );
-    this.deps.post({ type: 'opening', step: 'play' });
+    this.post({ type: 'opening', step: 'play' });
   }
 
   dispose(): void {
@@ -54,13 +54,11 @@ export class ForgeOpening implements vscode.Disposable {
   }
 
   private canPlay(): boolean {
-    const { state } = this.deps;
     return (
-      state !== undefined &&
-      state.get<unknown>(OPENING_DAY_KEY) !== localDay(new Date()) &&
-      this.deps.view()?.visible === true &&
+      this.state !== undefined &&
+      this.state.get<unknown>(OPENING_DAY_KEY) !== localDay(new Date()) &&
       vscode.window.state.focused &&
-      this.deps.activeChatIsEmpty()
+      this.emptyChatVisible()
     );
   }
 }
