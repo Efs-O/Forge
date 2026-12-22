@@ -115,6 +115,7 @@ function makePool(): IBackendPool {
     isAnyReady: () => false,
     loadedModelNames: () => [],
     isLoaded: () => false,
+    isConfirmedLoaded: () => false,
   };
 }
 

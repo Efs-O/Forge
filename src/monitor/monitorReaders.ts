@@ -11,6 +11,7 @@ import { readLlamaStats } from './llamaServerStats';
 import { readLhmCpuStats } from './lhmCpuStats';
 import { readNutStats } from './nutClient';
 import { createCpuLoadSampler, describeProbeFailure, probeGpus } from '../system/systemProbes';
+import { getLogger } from '../util/logger';
 import type { CpuLoadSampler, GpuInfo } from '../system/systemProbes';
 import {
   buildLlamaMetrics,
@@ -54,6 +55,8 @@ export interface MonitorReaderSources {
 interface ReadingParts {
   gpu?: GpuProbeResult | undefined;
   cpu?: CpuStats | undefined;
+  /** Host CPU busy percent, sampled once per hardware tick (see `hardwareReading`). */
+  cpuPercent?: number | null | undefined;
   ups?: UpsStats | undefined;
   slots?: SlotStats | undefined;
   prometheus?: Record<string, number> | undefined;
@@ -74,6 +77,8 @@ class MonitorSourceReaders {
   private readonly cpuSampler: CpuLoadSampler = createCpuLoadSampler();
   private cpuRetryAt = 0;
   private clearError: string | undefined;
+  /** GPU probe failure messages already logged: each distinct message logs once, not every tick. */
+  private readonly loggedGpuErrors = new Set<string>();
 
   constructor(private readonly sources: MonitorReaderSources) {}
 
@@ -118,7 +123,7 @@ class MonitorSourceReaders {
   ): Promise<MetricsDocument | undefined> {
     const base = llamaBaseUrl(this.sources, model);
     if (!base) return undefined;
-    const read = await readLlamaStats(base, signal);
+    const read = await readLlamaStats(base, signal, this.sources.fetchImpl);
     if (signal.aborted) return undefined;
     this.parts.slots = read.slots;
     this.parts.prometheus = read.metrics;
@@ -134,10 +139,17 @@ class MonitorSourceReaders {
     try {
       this.parts.gpu = { gpus: await (this.sources.probeGpus ?? probeGpus)(signal) };
     } catch (error: unknown) {
-      // A machine without nvidia-smi, or with a driver that will not answer, says so once:
-      // the cards stay hidden, and the reason is in the log rather than on the page.
-      this.parts.gpu = { gpus: [], error: describeProbeFailure(error) };
+      // A machine without nvidia-smi, or with a driver that will not answer: the cards stay
+      // hidden, the reason is stored as gpu.error, and the log gets each distinct reason once.
+      const message = describeProbeFailure(error);
+      if (!this.loggedGpuErrors.has(message)) {
+        this.loggedGpuErrors.add(message);
+        getLogger().warn(`[monitor] GPU probe failed: ${message}`);
+      }
+      this.parts.gpu = { gpus: [], error: message };
     }
+    // The CPU sampler is stateful: one sample per tick, here, for every reader to reuse.
+    this.parts.cpuPercent = this.cpuSampler.sample();
     return this.assemble(model);
   }
 
@@ -199,7 +211,7 @@ class MonitorSourceReaders {
       engineError: cloud ? undefined : this.parts.engineError,
       gpu: this.parts.gpu,
       cpu: this.parts.cpu,
-      cpuPercent: this.cpuSampler.sample(),
+      cpuPercent: this.parts.cpuPercent,
       ups: this.parts.ups,
       forge: this.sources.getStats(),
       history: cloud ? undefined : this.history,
@@ -249,7 +261,7 @@ class MonitorSourceReaders {
       gpu_mem_used: gpus.length ? sum(gpus.map((gpu) => gibibytes(gpu.memoryUsedMb))) : null,
       gpu_temp: gpus.length ? hottest(gpus.map((gpu) => gpu.temperatureC)) : null,
       gpu_power: gpus.length ? sum(gpus.map((gpu) => gpu.powerDrawW)) : null,
-      cpu: this.cpuSampler.sample(),
+      cpu: this.parts.cpuPercent ?? null,
       ram_used: usedMemoryBytes(),
       tok_s: this.parts.prometheus?.['llamacpp:predicted_tokens_seconds'] ?? null,
       prefill_tok_s_mean: this.parts.prometheus?.['llamacpp:prompt_tokens_seconds'] ?? null,

@@ -109,6 +109,10 @@ class FakePool implements IBackendPool {
   isLoaded(name: string): boolean {
     return this.loaded.has(name) || this.preparedExternal.has(name);
   }
+  /** A prepared external engine is confirmed resident, so it counts here too. */
+  isConfirmedLoaded(name: string): boolean {
+    return this.loaded.has(name) || this.preparedExternal.has(name);
+  }
 }
 
 function makeConfig(port: number, maxModels = 1): ForgeConfig {

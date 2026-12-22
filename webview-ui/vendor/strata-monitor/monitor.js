@@ -270,7 +270,8 @@ document.addEventListener("keydown", (event) => {
 // while the page shows a cloud model (cloudView), whatever the data says.
 // Forge (cloud Monitor): Speed and Prompt reuse show in the cloud view (a cloud model's own rows give
 // them their figures); the engine-only cards stay hidden there.
-const CLOUD_HIDDEN_CARDS = ["prefill-time", "speculation", "session"];
+// Forge (cloud Monitor): CPU cards stay because they describe the machine as a whole; GPU cards go because the page labels them as the cards running the model.
+const CLOUD_HIDDEN_CARDS = ["prefill-time", "speculation", "session", "gpu", "vram", "vram-free", "temp", "power", "all-power", "pcie"];
 // Forge (cloud Monitor): the two cloud-only cards show only in the cloud view.
 const CLOUD_ONLY_CARDS = ["first-token", "cost"];
 let cloudView = false;   // Forge: set by render() from the reading's `cloud` block
@@ -764,7 +765,9 @@ function renderConvCache(c) {
     $("cc-mem-text").textContent = `${gb(c.bytes)} / ${gb(budget)} GB`;
     $("cc-mem-bar").style.width = pct(c.bytes, budget);
   }
-  $("cc-sum").textContent = c.requests ? `${fmt(c.requests_reused)} of ${fmt(c.requests)} requests reused part of their prompt` : "";
+  // Forge (cloud Monitor): singular when there is one request.
+  const word = c.requests === 1 ? "request" : "requests";
+  $("cc-sum").textContent = c.requests ? `${fmt(c.requests_reused)} of ${fmt(c.requests)} ${word} reused part of their prompt` : "";
   const share = c.prompt_tokens ? ` (${fmt((100 * c.reused_tokens) / c.prompt_tokens)}% of all prompt tokens)` : "";
   const event = c.last_event ? `${c.last_event === "parked" ? "Parked" : "Restored"} ${fmt(c.last_tokens)} tokens, ${since(c.last_at)}` : null;
   facts($("cc-facts"), [
@@ -778,6 +781,11 @@ function renderConvCache(c) {
     : "The engine keeps the last conversation's state, so a follow-up reads only what is new. To keep several conversations (agents taking turns), add \"--conversation-cache-mib\", \"8192\" to the run config's args (docs/DETAILS.md).";
 }
 
+// Forge (cloud Monitor): "0 requests", "1 request", "N requests".
+function requestWord(n) {
+  return n === 1 ? "request" : "requests";
+}
+
 function renderTotals(t) {
   if (!t || !t.requests) return "";
   const since = new Date(t.since * 1000).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"});
@@ -786,7 +794,8 @@ function renderTotals(t) {
   // Forge (cloud Monitor): the same run average as the Speed card, over the output whose decode time counts.
   const decodeOutput = t.decode_output_tokens;
   const oSpeed = t.decode_ms > 0 && decodeOutput > 0 ? ` at ${fmt(decodeOutput / (t.decode_ms / 1000), 1)} tok/s` : "";
-  return `Since ${since}: ${fmt(t.requests)} requests · ${fmt(read)} prompt tokens read${pSpeed} (${fmt(t.reused)} reused) · ` +
+  // Forge (cloud Monitor): the request count reads "1 request" for one.
+  return `Since ${since}: ${fmt(t.requests)} ${requestWord(t.requests)} · ${fmt(read)} prompt tokens read${pSpeed} (${fmt(t.reused)} reused) · ` +
          `${fmt(t.output_tokens)} written${oSpeed}`;
 }
 // Forge: the chats ("lanes") the client named in X-Strata-Lane, newest first, one
@@ -1027,7 +1036,8 @@ function renderStats(eng, hw, st, h, requests, totals, forge, ups, totalsReset, 
   const minutes = elapsed == null ? null : Math.floor(elapsed / 60);
   const uptime = minutes == null ? null : minutes >= 60
     ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}` : `${minutes} min`;
-  const sessionSub = `${fmt(totals && totals.requests || 0)} requests · ` +
+  // Forge (cloud Monitor): the request count reads "1 request" for one.
+  const sessionSub = `${fmt(totals && totals.requests || 0)} ${requestWord(totals && totals.requests || 0)} · ` +
     `${fmt(totals && totals.output_tokens || 0)} tokens written`;
   setStat("session", uptime, "", sessionSub);
 

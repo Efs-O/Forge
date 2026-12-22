@@ -303,7 +303,7 @@ describe('the vendored Monitor page', () => {
     expect(text('ctx-pct')).toBe('38%');
     expect(text('slots-text')).toContain('128');
     expect(document.querySelectorAll('#req-body tr')).toHaveLength(1);
-    expect(text('req-totals')).toContain('requests');
+    expect(text('req-totals')).toContain('1 request ·');
     expect(document.getElementById('cc-card')?.hidden).toBe(false);
     expect(card('speculation')?.hidden).toBe(false);
     expect(card('ups')?.hidden).toBe(false);
@@ -740,10 +740,31 @@ describe('the cloud view', () => {
     expect(text('cloud-facts')).not.toContain('610 ms');
     // Nothing reported is a dash, never a zero.
     expect(text('cloud-facts')).toContain('–');
-    // The machine cards keep their readings.
-    expect(card('gpu')?.hidden).toBe(false);
+    // The GPU cards go: the page labels them as the cards running the model, and the
+    // model runs elsewhere. The CPU and UPS cards describe the machine and stay.
+    for (const key of ['gpu', 'vram', 'vram-free', 'temp', 'power', 'all-power', 'pcie']) {
+      expect(card(key)?.hidden, `${key} card`).toBe(true);
+    }
     expect(card('cpu')?.hidden).toBe(false);
     expect(card('ups')?.hidden).toBe(false);
+  });
+
+  it('says "1 request", "2 requests" and "0 requests", and "1 of 1 request reused" for one', () => {
+    const page = loadPage();
+    const one = {
+      ...STRATA_DOCUMENT,
+      conversation_cache: {
+        ...STRATA_DOCUMENT.conversation_cache,
+        requests: 1,
+        requests_reused: 1,
+      },
+    };
+    page.run(one);
+    expect(text('cc-sum')).toBe('1 of 1 request reused part of their prompt');
+    page.run({ ...STRATA_DOCUMENT, totals: { ...STRATA_DOCUMENT.totals, requests: 2 } });
+    expect(text('req-totals')).toContain('2 requests ·');
+    page.run({ ...STRATA_DOCUMENT, totals: { ...STRATA_DOCUMENT.totals, requests: 0 } });
+    expect(text('ss-session')).toMatch(/^0 requests ·/);
   });
 
   it('shows the local engine cards again on a document with no cloud block', () => {
@@ -752,6 +773,20 @@ describe('the cloud view', () => {
     page.run(llamaDocument());
     expect(document.getElementById('cloud-card')?.hidden).toBe(true);
     expect(card('speed')?.hidden).toBe(false);
+    // Back in the local view the GPU cards come back with the rest of the machine cards.
+    for (const key of ['gpu', 'vram', 'vram-free', 'temp', 'power', 'pcie', 'cpu', 'ups']) {
+      expect(card(key)?.hidden, `${key} card`).toBe(false);
+    }
+    // all-power is hidden on one GPU by design (it repeats the GPU card); with a second
+    // GPU outside the model (`other_gpus`) it comes back with the rest.
+    page.run({
+      ...STRATA_DOCUMENT,
+      hardware: {
+        ...STRATA_DOCUMENT.hardware,
+        other_gpus: [{ index: 1, util: 21, mem_used: 8192 * 1048576, mem_total: 16311 * 1048576 }],
+      },
+    });
+    expect(card('all-power')?.hidden, 'all-power card with two GPUs').toBe(false);
   });
 
   it('shows the ten cloud columns in order, with the cloud row values', () => {

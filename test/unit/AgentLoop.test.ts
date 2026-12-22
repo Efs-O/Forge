@@ -137,6 +137,7 @@ function makePool(
     loadedModelNames: () => [],
     loadedModelsExcept: () => [],
     isLoaded: () => false,
+    isConfirmedLoaded: () => false,
     isModelReady: () => modelReady,
     backendProcesses: () => [],
     residencySignature: () => '',

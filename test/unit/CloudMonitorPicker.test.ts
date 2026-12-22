@@ -75,6 +75,8 @@ interface HarnessOptions {
   picked?: string;
   /** The session-log tally the fresh stats read returns (the day base). */
   freshByModel?: Record<string, { requests: number; cost_usd: number | null }>;
+  /** Models the pool reports as confirmed loaded (default: the local model). */
+  confirmed?: string[];
 }
 
 interface Harness {
@@ -100,10 +102,12 @@ function harness(options: HarnessOptions = {}): Harness {
     monitor: { cpu: 'http://127.0.0.1:8085/data.json', ups: 'ups@127.0.0.1:3493' },
     models: options.models ?? [LOCAL, CLOUD],
   });
+  const confirmed = options.confirmed ?? ['local-x'];
   const pool = {
-    isLoaded: (name: string) => name === 'local-x',
+    isConfirmedLoaded: (name: string) => confirmed.includes(name),
     isModelReady: () => true,
     modelBaseUrl: () => null,
+    refreshExternalResidency: async () => undefined,
     hasActiveTurn: (name: string) => busyLocal.has(name),
     isBusy: (name: string) => busyLocal.has(name),
   } as unknown as IBackendPool;
@@ -190,6 +194,150 @@ describe('cloud models in the Monitor picker', () => {
       expect(h.clearedPick()).toBe(1);
       finishRequest('or-model', 'ok');
       expect(h.pollers.models().picked).toBeNull();
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+});
+
+describe('the picker order and the idle fallback', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('lists local engines by port ascending, then cloud models last', () => {
+    const strata = (port: number): ModelConfig => ({
+      name: `strata-${port}`,
+      provider: 'openai-compatible',
+      endpoint: `http://127.0.0.1:${port}/v1`,
+      stats: 'strata',
+    });
+    const h = harness({
+      models: [strata(8092), CLOUD, strata(8090), strata(8091)],
+      confirmed: ['strata-8092', 'strata-8090', 'strata-8091'],
+    });
+    h.pollers.start();
+    try {
+      finishRequest('or-model', 'ok');
+      expect(h.pollers.models().models.map((m) => m.name)).toEqual([
+        'strata-8090',
+        'strata-8091',
+        'strata-8092',
+        'or-model',
+      ]);
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
+  it('lists two live cloud models by display name, after the local entries', () => {
+    // The name sorts after 'or-model' but the display name sorts before 'Cloud Model'.
+    const aardvark: ModelConfig = {
+      name: 'or-model-2',
+      provider: 'openrouter',
+      display_name: 'Aardvark',
+    };
+    const h = harness({ models: [LOCAL, CLOUD, aardvark] });
+    h.pollers.start();
+    try {
+      finishRequest('or-model', 'ok');
+      vi.advanceTimersByTime(1_000);
+      finishRequest('or-model-2', 'ok');
+      const listed = h.pollers.models().models;
+      expect(listed.map((m) => m.name)).toEqual(['local-x', 'or-model-2', 'or-model']);
+      // The sort uses the display name alone; the label shown still carries the provider.
+      expect(listed.slice(1).map((m) => m.displayName)).toEqual([
+        'Aardvark · OpenRouter',
+        'Cloud Model · OpenRouter',
+      ]);
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
+  it('sorts cloud models of different providers by display name, not by provider', () => {
+    // OpenAI sorts before OpenRouter by provider, so a provider-first sort would put
+    // 'Beta · OpenAI' first. The display name sorts 'Alpha' first, and its label keeps
+    // the provider suffix either way.
+    const alphaOpenRouter: ModelConfig = {
+      name: 'or-alpha',
+      provider: 'openrouter',
+      display_name: 'Alpha',
+    };
+    const betaOpenAi: ModelConfig = {
+      name: 'oai-beta',
+      provider: 'openai',
+      display_name: 'Beta',
+    };
+    const h = harness({ models: [LOCAL, betaOpenAi, alphaOpenRouter] });
+    h.pollers.start();
+    try {
+      finishRequest('or-alpha', 'ok');
+      vi.advanceTimersByTime(1_000);
+      finishRequest('oai-beta', 'ok');
+      const listed = h.pollers.models().models;
+      expect(listed.map((m) => m.name)).toEqual(['local-x', 'or-alpha', 'oai-beta']);
+      expect(listed.slice(1).map((m) => m.displayName)).toEqual([
+        'Alpha · OpenRouter',
+        'Beta · OpenAI',
+      ]);
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
+  it('sorts by display name alone when the case differs and the providers differ', () => {
+    // 'a' sorts before 'A' by name, but the labels 'A · OpenAI' and 'a · OpenRouter' sort
+    // the other way (the provider decides the tie), so a label sort would fail this.
+    const lowerOpenRouter: ModelConfig = {
+      name: 'or-lower',
+      provider: 'openrouter',
+      display_name: 'a',
+    };
+    const upperOpenAi: ModelConfig = {
+      name: 'oai-upper',
+      provider: 'openai',
+      display_name: 'A',
+    };
+    const h = harness({ models: [LOCAL, upperOpenAi, lowerOpenRouter] });
+    h.pollers.start();
+    try {
+      finishRequest('or-lower', 'ok');
+      vi.advanceTimersByTime(1_000);
+      finishRequest('oai-upper', 'ok');
+      const listed = h.pollers.models().models;
+      expect(listed.map((m) => m.name)).toEqual(['local-x', 'or-lower', 'oai-upper']);
+      expect(listed.slice(1).map((m) => m.displayName)).toEqual(['a · OpenRouter', 'A · OpenAI']);
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
+  it('idle with no confirmed local engine: shows the live cloud model', () => {
+    const h = harness({ confirmed: [] });
+    h.pollers.start();
+    try {
+      finishRequest('or-model', 'ok');
+      expect(h.pollers.models().shown?.name).toBe('or-model');
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
+  it('idle with two live cloud models: shows the one with the later ok request', () => {
+    const h = harness({ confirmed: [], models: [LOCAL, CLOUD, CLOUD_2] });
+    h.pollers.start();
+    try {
+      finishRequest('or-model', 'ok');
+      vi.advanceTimersByTime(1_000);
+      finishRequest('or-model-2', 'ok');
+      expect(h.pollers.models().shown?.name).toBe('or-model-2');
+      vi.advanceTimersByTime(1_000);
+      finishRequest('or-model', 'ok');
+      expect(h.pollers.models().shown?.name).toBe('or-model');
     } finally {
       h.pollers.dispose();
     }
@@ -331,7 +479,7 @@ describe('Follow active with a cloud model', () => {
     }
   });
 
-  it('never shows the cloud model as the idle fallback', () => {
+  it('idle with a confirmed local engine: shows the local, not the cloud model', () => {
     const h = harness();
     h.pollers.start();
     try {

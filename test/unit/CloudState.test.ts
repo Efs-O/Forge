@@ -149,3 +149,16 @@ describe('cloud state: expiry, clear and the day base', () => {
     expect(state.block('m', 'openai', 0)?.costUsd.today).toBeNull();
   });
 });
+
+describe('cloud state: picker order', () => {
+  it('lists live models newest successful request first', () => {
+    const clock = { now: T0 };
+    const { state } = makeState(clock);
+    state.record(capture('older', 'ok', { total_ms: 100 }));
+    clock.now = T0 + 1_000;
+    state.record(capture('newer', 'ok', { total_ms: 100 }));
+    clock.now = T0 + 2_000;
+    state.record(capture('older', 'ok', { total_ms: 100 }));
+    expect(state.liveModels()).toEqual(['older', 'newer']);
+  });
+});

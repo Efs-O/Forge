@@ -412,6 +412,17 @@ export class BackendPool implements IBackendPool {
   }
 
   /**
+   * Residency the Monitor can show: a direct llama-server (spawning or up) or an external
+   * engine confirmed `loaded` by use or a probe. Unlike `isLoaded`, an external engine of
+   * unknown residency is NOT counted, so a server nobody has seen up is not listed. Memory
+   * planning keeps `isLoaded`.
+   */
+  isConfirmedLoaded(modelName: string): boolean {
+    const key = this.poolKey(modelName);
+    return this.backendFor(key) !== undefined || (this.external?.isConfirmedLoaded(key) ?? false);
+  }
+
+  /**
    * Per-model readiness, as opposed to `isAnyReady`'s pool-wide answer. A model
    * that is resident but still spawning returns false — that gap is the whole
    * point, since it is the tens of seconds a cold llama-server spends reading

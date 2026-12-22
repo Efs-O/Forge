@@ -30,6 +30,7 @@ const pool: IBackendPool = {
   isBusy: () => false,
   loadedModelsExcept: () => [],
   isLoaded: () => false,
+  isConfirmedLoaded: () => false,
 };
 
 describe('ControlServer GET /stats', () => {

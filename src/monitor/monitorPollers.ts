@@ -27,6 +27,9 @@ import { createCloudPicker, type CloudPicker } from './cloudPicker';
 const ENGINE_POLL_MS = 1000;
 /** The readings that are not needed at the speed of the numbers beside them. */
 const SLOW_POLL_MS = 5000;
+/** The Monitor's own residency probe: the sidebar's cadence (`ResidencyPoller`). Not on the
+ *  slow poll: a hand-started external engine must be confirmed while the panel is open. */
+const RESIDENCY_POLL_MS = 10_000;
 
 export interface MonitorPollerOptions {
   getConfig: () => ForgeConfig;
@@ -127,7 +130,9 @@ class MonitorPollerRunner implements MonitorPollers {
     const config = this.options.getConfig();
     return config.models
       .map((model) => mergeGroupsIntoModel(config, model))
-      .filter((model) => isMonitorableModel(model) && this.options.pool.isLoaded(model.name));
+      .filter(
+        (model) => isMonitorableModel(model) && this.options.pool.isConfirmedLoaded(model.name),
+      );
   }
 
   /** The config entry of a model by its name, with its group settings merged in. */
@@ -244,6 +249,13 @@ class MonitorPollerRunner implements MonitorPollers {
       this.lastFollowedModel = chosen.name;
       return chosen;
     }
+    // Idle with no confirmed local engine: the live cloud model with the latest `ok`
+    // request (`liveModels` is newest first). A confirmed local engine wins, above.
+    const cloudIdle = cloudLive[0];
+    if (cloudIdle) {
+      this.lastFollowedModel = cloudIdle.name;
+      return cloudIdle;
+    }
     const fallback = shownModel(this.options, config);
     this.lastFollowedModel = fallback?.name;
     return fallback;
@@ -253,9 +265,18 @@ class MonitorPollerRunner implements MonitorPollers {
    *  The stored pick is echoed only while its model is listed, matching `shown()`. */
   models(): MonitorModelsSnapshot {
     this.dropStalePick();
-    const loaded = this.loadedMonitorableModels();
-    const listed = [...loaded, ...this.liveCloudModels()];
-    const entries: MonitorModelEntry[] = listed.map((model) => this.entryOf(model));
+    // Local engines by port, then cloud models by name: the order never follows the config.
+    const local = this.loadedMonitorableModels().map((model) => ({
+      model,
+      entry: this.entryOf(model),
+    }));
+    local.sort((a, b) => comparePickerEntries(a.entry, b.entry));
+    const cloud = this.liveCloudModels()
+      .sort((a, b) => displayNameOf(a).localeCompare(displayNameOf(b)))
+      .map((model) => ({ model, entry: this.entryOf(model) }));
+    const rows = [...local, ...cloud];
+    const listed = rows.map((row) => row.model);
+    const entries: MonitorModelEntry[] = rows.map((row) => row.entry);
     const picked = this.options.getPickedModel?.();
     const shown = this.shown();
     const shownInfo: MonitorShownInfo | null = shown ? this.entryOf(shown) : null;
@@ -332,6 +353,35 @@ class MonitorPollerRunner implements MonitorPollers {
     this.poll('hardware', ENGINE_POLL_MS, (signal) => this.readers.hardwareReading(signal));
     this.poll('cpu', ENGINE_POLL_MS, (signal) => this.readers.cpuReading(signal));
     this.poll('ups', SLOW_POLL_MS, (signal) => this.readers.upsReading(signal));
+    this.probeResidency();
+    this.timers.add(setInterval(() => this.probeResidency(), RESIDENCY_POLL_MS));
+  }
+
+  /** Confirm external engines' residency (a hand-started Strata is listed only once seen up).
+   *  The probe is log-only on failure: `refreshResidency` logs it and keeps the last
+   *  residency. It is not de-duplicated against the sidebar's probe unless both are in
+   *  flight (`residencyRefresh`), so the odd extra `/models` GET is accepted: one cheap
+   *  local request per managed endpoint every 10 s while the panel is open. */
+  private probeResidency(): void {
+    logDetachedRejection(this.refreshResidency(), 'monitor: refresh external residency');
+  }
+
+  /** A probe changes only which external engines are confirmed, so the listed local names
+   *  are its change key. `models()` is not read here: it drops a stale pick as a side
+   *  effect, and a probe at `start()` must not clear a pick before its cloud entry exists. */
+  private async refreshResidency(): Promise<void> {
+    const before = this.loadedMonitorableModels()
+      .map((model) => model.name)
+      .join(',');
+    await this.options.pool.refreshExternalResidency();
+    if (!this.active || this.disposed) return;
+    if (
+      this.loadedMonitorableModels()
+        .map((model) => model.name)
+        .join(',') !== before
+    ) {
+      this.options.onModelsChanged?.();
+    }
   }
 
   stop(): void {
@@ -440,13 +490,23 @@ export function shownModel(
 ): ModelConfig | undefined {
   const loaded = config.models
     .map((model) => mergeGroupsIntoModel(config, model))
-    .filter((model) => options.pool.isLoaded(model.name));
+    .filter((model) => options.pool.isConfirmedLoaded(model.name));
   if (!loaded.length) return undefined;
   const ready = loaded.filter((model) => options.pool.isModelReady(model.name));
   if (ready.length) {
     return ready.find((model) => model.name === config.active_model) ?? ready[0];
   }
   return loaded.find((model) => model.name === config.active_model) ?? loaded[0];
+}
+
+/** Picker order for local engines: by port ascending, no port last, ties by display name. */
+function comparePickerEntries(a: MonitorModelEntry, b: MonitorModelEntry): number {
+  if (a.port !== b.port) {
+    if (a.port === null) return 1;
+    if (b.port === null) return -1;
+    return a.port - b.port;
+  }
+  return a.displayName.localeCompare(b.displayName);
 }
 
 /** The name the header and the picker show: the config's `display_name` when the

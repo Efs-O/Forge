@@ -114,6 +114,7 @@ function setup(loaded = true) {
     isBusy: () => false,
     loadedModelsExcept: () => [],
     isLoaded: () => loaded,
+    isConfirmedLoaded: () => loaded,
     isModelReady: () => loaded,
     backendProcesses: () => [],
     residencySignature: () => String(loaded),

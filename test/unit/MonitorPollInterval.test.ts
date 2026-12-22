@@ -53,9 +53,10 @@ function startPollers(
   const pollers = createMonitorPollers({
     getConfig: () => config,
     pool: {
-      isLoaded: () => true,
+      isConfirmedLoaded: () => true,
       isModelReady: () => true,
       modelBaseUrl: () => 'http://127.0.0.1:8080',
+      refreshExternalResidency: async () => undefined,
     },
     getStats: () => ({}) as never,
     getFreshStats: () => ({}) as never,

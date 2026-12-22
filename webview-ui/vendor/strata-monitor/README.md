@@ -112,12 +112,16 @@ its place in the file:
     overwrote the page on every reopen.
 11. **The cloud view (Forge, 2026-12-21).** A reading with a `cloud` block (a cloud model
     picked in the header) sets `cloudView`. `setCardHidden` then hides the llama-only
-    cards `speed`, `prefill-time`, `reuse`, `speculation` and `session` whatever the
-    data says, and `render(m)` hides `ctx-card` the same way (the user's own hide still
-    applies). `renderCloud(cloud)` fills the static `#cloud-card` in `monitor.html`: tok/s,
+    cards `prefill-time`, `speculation`, `session` and the GPU cards `gpu`, `vram`,
+    `vram-free`, `temp`, `power`, `all-power` and `pcie` whatever the data says (the
+    CPU cards stay: they describe the whole machine), and `render(m)` hides `ctx-card`
+    the same way (the user's own hide still applies). The cloud-only cards `first-token`
+    and `cost` show only in this view (`CLOUD_ONLY_CARDS`). Request counts read
+    "1 request" for one (`requestWord`), so the totals and the cache line agree.
+    `renderCloud(cloud)` fills the static `#cloud-card` in `monitor.html`: tok/s,
     TTFT, prompt reuse, reasoning tokens, cost (last and today), requests today and chats
-    running, with `–` for every figure the host could not measure. The `cc-card` and the
-    machine cards (GPU, CPU, UPS) keep their own rules.
+    running, with `–` for every figure the host could not measure. The `cc-card` keeps its
+    own rules, and the CPU and UPS cards keep theirs.
 
 `monitor.css` — the `.cloud-card` rules (a `/* Forge: */` block after `.cc-note:empty`)
 lay the cloud card out like the conversation cache card. The rules that made Strata's `.view--monitor` the scroll area are applied

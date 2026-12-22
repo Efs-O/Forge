@@ -50,6 +50,7 @@ const pool: IBackendPool = {
   isBusy: () => false,
   loadedModelsExcept: () => [],
   isLoaded: () => false,
+  isConfirmedLoaded: () => false,
 };
 
 function makeConfig(port: number): ForgeConfig {

@@ -82,7 +82,8 @@ export interface CloudState {
   /** Record a finished request if it is an `ok` one, under the config's name for the model
    *  (`model`, defaulting to the name the request was sent under). Returns whether it was recorded. */
   record(capture: RequestCapture, model?: string): boolean;
-  /** The models with a live entry, after dropping the expired ones. */
+  /** The models with a live entry, after dropping the expired ones, newest `ok` request
+   *  first: the first one is the idle fallback the Monitor shows. */
   liveModels(): string[];
   /** The moment the earliest live entry expires, or undefined when there is none. */
   nextExpiryAt(): number | undefined;
@@ -162,7 +163,9 @@ export function createCloudState(options: CloudStateOptions): CloudState {
     },
     liveModels(): string[] {
       prune(options.now());
-      return [...entries.keys()];
+      return [...entries.entries()]
+        .sort(([, a], [, b]) => b.lastOkAt - a.lastOkAt)
+        .map(([model]) => model);
     },
     nextExpiryAt(): number | undefined {
       prune(options.now());

@@ -1,6 +1,5 @@
-import * as net from 'net';
 import { readFileSync } from 'fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   parseLlamaPrometheus,
   parseLlamaSlots,
@@ -10,21 +9,18 @@ import { readStrataMetrics } from '../../src/monitor/strataStats';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { ModelConfigSchema } from '../../src/config/modelSchema';
 import { noStatsReaderMessage } from '../../src/monitor/monitorTypes';
+import { createMonitorReaders } from '../../src/monitor/monitorReaders';
+import { getLogger } from '../../src/util/logger';
+
+// The CPU sampler is stateful; the test counts how many times each tick samples it.
+const cpuSampler = vi.hoisted(() => ({ sample: vi.fn((): number | null => null) }));
+vi.mock('../../src/system/systemProbes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/system/systemProbes')>()),
+  createCpuLoadSampler: () => cpuSampler,
+}));
 
 /** The vendored Strata page, as it sits in the repository (not the built copy). */
 const VENDOR = 'webview-ui/vendor/strata-monitor';
-
-const servers: net.Server[] = [];
-const sockets: net.Socket[] = [];
-
-afterEach(async () => {
-  for (const socket of sockets.splice(0)) socket.destroy();
-  await Promise.all(
-    servers
-      .splice(0)
-      .map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
-  );
-});
 
 describe('Monitor readers', () => {
   it('reads both llama.cpp slot JSON shapes and only unlabelled named gauges', () => {
@@ -183,5 +179,84 @@ describe('Monitor readers', () => {
       expect(result.error.issues.find((issue) => issue.path[0] === 'stats')?.message).toBe(
         'stats belongs on the engine in ~/.forge/policy.yaml, not on a model entry',
       );
+  });
+});
+
+describe('Monitor readers: host CPU percent', () => {
+  it('samples the CPU once per hardware tick and carries the stored reading into every document', async () => {
+    cpuSampler.sample.mockReset();
+    cpuSampler.sample.mockReturnValueOnce(null).mockReturnValueOnce(37);
+    // A fake llama.cpp: an idle slot list and no metrics, so the engine answers and its
+    // document carries the hardware block. Every request goes through the fake, not the network.
+    const fetchImpl = vi.fn<typeof fetch>(
+      async (input) =>
+        new Response(String(input).endsWith('/slots') ? '[]' : '{}', { status: 200 }),
+    );
+    const model = ModelConfigSchema.parse({ name: 'demo', num_ctx: 8192 });
+    const cloud = ModelConfigSchema.parse({ name: 'or-model', provider: 'openrouter' });
+    const readers = createMonitorReaders({
+      getConfig: () => ForgeConfigSchema.parse({ models: [model], active_model: 'demo' }),
+      pool: { modelBaseUrl: () => 'http://127.0.0.1:8080' } as never,
+      getStats: () => ({}) as never,
+      getSecret: async () => undefined,
+      probeGpus: async () => [],
+      fetchImpl,
+      shown: () => model,
+      cloudBlock: () => ({}) as never,
+    });
+    const signal = new AbortController().signal;
+
+    await readers.hardwareReading(signal);
+    expect(cpuSampler.sample).toHaveBeenCalledTimes(1);
+    const second = await readers.hardwareReading(signal);
+    expect(cpuSampler.sample).toHaveBeenCalledTimes(2);
+    expect(second?.hardware?.cpu).toBe(37);
+
+    // The llama.cpp reading (which samples history) and the cloud document both carry 37,
+    // and neither of them samples the CPU again.
+    const llama = await readers.engineReading(signal);
+    expect(llama?.hardware?.cpu).toBe(37);
+    // The llama.cpp read goes through the injected fetch, not the network.
+    expect(fetchImpl).toHaveBeenCalledWith('http://127.0.0.1:8080/slots', expect.anything());
+    const cpuHistory: unknown = llama?.history?.cpu;
+    expect(Array.isArray(cpuHistory) && cpuHistory.at(-1)).toBe(37);
+    expect(readers.assemble(cloud).hardware?.cpu).toBe(37);
+    expect(cpuSampler.sample).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Monitor readers: GPU probe failures in the log', () => {
+  it('logs each distinct GPU probe failure once, not on every tick', async () => {
+    const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
+    try {
+      let message = 'nvidia-smi is not on PATH';
+      const model = ModelConfigSchema.parse({ name: 'demo', num_ctx: 8192 });
+      const readers = createMonitorReaders({
+        getConfig: () => ForgeConfigSchema.parse({ models: [model], active_model: 'demo' }),
+        pool: {} as never,
+        getStats: () => ({}) as never,
+        getSecret: async () => undefined,
+        probeGpus: async () => {
+          throw new Error(message);
+        },
+        fetchImpl: fetch,
+        shown: () => model,
+        cloudBlock: () => ({}) as never,
+      });
+      const signal = new AbortController().signal;
+
+      await readers.hardwareReading(signal);
+      await readers.hardwareReading(signal);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toContain('nvidia-smi is not on PATH');
+
+      // A different failure is a new message, so it logs again.
+      message = 'NVIDIA driver is not responding';
+      await readers.hardwareReading(signal);
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn.mock.calls[1]?.[0]).toContain('NVIDIA driver is not responding');
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

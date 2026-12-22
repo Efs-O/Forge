@@ -48,7 +48,7 @@ describe('shownModel', () => {
   ])('%s', (_description, status, expected) => {
     const options = {
       pool: {
-        isLoaded: (name: string) => status[name as keyof typeof status].loaded,
+        isConfirmedLoaded: (name: string) => status[name as keyof typeof status].loaded,
         isModelReady: (name: string) => status[name as keyof typeof status].ready,
       },
     } as MonitorPollerOptions;
@@ -64,7 +64,7 @@ describe('a model entry with no provider line', () => {
   it('is read as a Forge-spawned llama-server', async () => {
     const posts: Record<string, unknown>[] = [];
     const pollers = createMonitorPollers({
-      pool: { isLoaded: () => true, isModelReady: () => true, modelBaseUrl: () => null },
+      pool: { isConfirmedLoaded: () => true, isModelReady: () => true, modelBaseUrl: () => null },
       getConfig: () => ({ active_model: 'nemo', models: [{ name: 'nemo' }] }) as ForgeConfig,
       getStats: () => ({}) as never,
       getFreshStats: () => ({}) as never,
@@ -89,7 +89,11 @@ describe('a Monitor panel whose model goes away', () => {
     let loaded = true;
     const posts: Record<string, unknown>[] = [];
     const pollers = createMonitorPollers({
-      pool: { isLoaded: () => loaded, isModelReady: () => loaded, modelBaseUrl: () => null },
+      pool: {
+        isConfirmedLoaded: () => loaded,
+        isModelReady: () => loaded,
+        modelBaseUrl: () => null,
+      },
       getConfig: () => ({ active_model: 'nemo', models: [{ name: 'nemo' }] }) as ForgeConfig,
       getStats: () => ({}) as never,
       getFreshStats: () => ({}) as never,
@@ -134,7 +138,7 @@ describe('a Monitor panel whose model goes away', () => {
     const posts: Record<string, unknown>[] = [];
     const pollers = createMonitorPollers({
       pool: {
-        isLoaded: () => true,
+        isConfirmedLoaded: () => true,
         isModelReady: () => true,
         modelBaseUrl: () => 'http://127.0.0.1:9',
       },

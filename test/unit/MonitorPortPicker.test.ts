@@ -4,7 +4,7 @@
  * ignored once it is unloaded, falling back to `shownModel()`. Clear resets only the
  * port being shown.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
 import type { MonitorPollerOptions } from '../../src/monitor/monitorPollers';
 import { createMonitorPollers } from '../../src/monitor/monitorPollers';
@@ -34,9 +34,18 @@ interface Status {
   ready: boolean;
 }
 
+/** Optional overrides: a different config, ports, a residency probe, the change callback. */
+interface PollersExtra {
+  config?: ForgeConfig;
+  modelBaseUrl?: (name: string) => string | null;
+  refreshExternalResidency?: () => Promise<void>;
+  onModelsChanged?: () => void;
+}
+
 function pollersFor(
   status: Record<string, Status>,
   picked: string | undefined,
+  extra: PollersExtra = {},
 ): { options: MonitorPollerOptions; urls: string[] } {
   const urls: string[] = [];
   const fetchImpl = vi.fn((url: string) => {
@@ -46,11 +55,12 @@ function pollersFor(
     );
   }) as unknown as typeof fetch;
   const options = {
-    getConfig: () => config,
+    getConfig: () => extra.config ?? config,
     pool: {
-      isLoaded: (name: string) => status[name]?.loaded ?? false,
+      isConfirmedLoaded: (name: string) => status[name]?.loaded ?? false,
       isModelReady: (name: string) => status[name]?.ready ?? false,
-      modelBaseUrl: () => null,
+      modelBaseUrl: extra.modelBaseUrl ?? (() => null),
+      refreshExternalResidency: extra.refreshExternalResidency ?? (async () => undefined),
     },
     getStats: () => ({}) as never,
     getFreshStats: () => ({}) as never,
@@ -59,6 +69,7 @@ function pollersFor(
     fetchImpl,
     post: () => {},
     getPickedModel: () => picked,
+    onModelsChanged: extra.onModelsChanged,
   } as unknown as MonitorPollerOptions;
   return { options, urls };
 }
@@ -148,7 +159,7 @@ describe('the Monitor model picker', () => {
     const options = {
       getConfig: () => llamaConfig,
       pool: {
-        isLoaded: () => true,
+        isConfirmedLoaded: () => true,
         isModelReady: (name: string) => name === 'strata-a',
         modelBaseUrl: (name: string) => (name === 'gemma-x' ? 'http://127.0.0.1:8080' : null),
       },
@@ -165,9 +176,10 @@ describe('the Monitor model picker', () => {
     try {
       const snapshot = pollers.models();
       expect(snapshot.picked).toBe('gemma-x');
+      // Local engines by port ascending: the llama.cpp server on 8080 is listed before 8093.
       expect(snapshot.models).toEqual([
-        { name: 'strata-a', displayName: 'strata-a', port: 8093, ready: true },
         { name: 'gemma-x', displayName: 'gemma-x', port: 8080, ready: false },
+        { name: 'strata-a', displayName: 'strata-a', port: 8093, ready: true },
       ]);
       expect(snapshot.shown).toEqual({
         name: 'gemma-x',
@@ -196,7 +208,7 @@ describe('the Monitor model picker', () => {
     const options = {
       getConfig: () => mixedConfig,
       pool: {
-        isLoaded: () => true,
+        isConfirmedLoaded: () => true,
         isModelReady: () => true,
         modelBaseUrl: () => null,
       },
@@ -230,7 +242,7 @@ describe('the Monitor model picker', () => {
     const options = {
       getConfig: () => config,
       pool: {
-        isLoaded: () => true,
+        isConfirmedLoaded: () => true,
         isModelReady: () => true,
         modelBaseUrl: () => null,
         hasActiveTurn: (name: string) => busy.has(name),
@@ -275,7 +287,7 @@ describe('the Monitor model picker', () => {
     const options = {
       getConfig: () => mixedConfig,
       pool: {
-        isLoaded: () => true,
+        isConfirmedLoaded: () => true,
         isModelReady: () => true,
         modelBaseUrl: () => null,
       },
@@ -336,7 +348,7 @@ describe('the Monitor model picker', () => {
     const options = {
       getConfig: () => switchConfig,
       pool: {
-        isLoaded: () => true,
+        isConfirmedLoaded: () => true,
         isModelReady: () => true,
         modelBaseUrl: (name: string) => (name === 'llama-a' ? 'http://127.0.0.1:8080' : null),
       },
@@ -390,7 +402,7 @@ describe('the Monitor model picker', () => {
     const options = {
       getConfig: () => config,
       pool: {
-        isLoaded: () => true,
+        isConfirmedLoaded: () => true,
         isModelReady: () => true,
         modelBaseUrl: () => null,
       },
@@ -451,6 +463,118 @@ describe('the Monitor model picker', () => {
       await vi.waitFor(() => expect(urls.some((url) => url.includes('metrics/reset'))).toBe(true));
       expect(urls.filter((url) => url.includes('metrics/reset'))).toHaveLength(1);
       expect(urls.find((url) => url.includes('metrics/reset'))).toContain('8094');
+    } finally {
+      pollers.dispose();
+    }
+  });
+});
+
+describe('external engines the Monitor has not confirmed', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is neither listed nor followed while its residency is unknown', () => {
+    const { options } = pollersFor({ 'strata-a': { loaded: false, ready: false } }, undefined);
+    const pollers = createMonitorPollers(options);
+    try {
+      const snapshot = pollers.models();
+      expect(snapshot.models).toEqual([]);
+      expect(snapshot.shown).toBeNull();
+    } finally {
+      pollers.dispose();
+    }
+  });
+
+  it('is listed once the Monitor probe confirms it, and the panel is told the list changed', async () => {
+    vi.useFakeTimers();
+    const status: Record<string, Status> = {};
+    const onModelsChanged = vi.fn();
+    const probe = vi.fn(async () => {
+      status['strata-a'] = { loaded: true, ready: true };
+    });
+    const { options } = pollersFor(status, undefined, {
+      refreshExternalResidency: probe,
+      onModelsChanged,
+    });
+    const pollers = createMonitorPollers(options);
+    try {
+      expect(pollers.models().models).toEqual([]);
+      pollers.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(probe).toHaveBeenCalledTimes(1);
+      expect(pollers.models().models.map((model) => model.name)).toEqual(['strata-a']);
+      expect(onModelsChanged).toHaveBeenCalled();
+    } finally {
+      pollers.dispose();
+    }
+  });
+
+  it('probes at start and every 10 s while running, and not after stop', async () => {
+    vi.useFakeTimers();
+    const probe = vi.fn(async () => undefined);
+    // Every probe here leaves residency as it is, so the list never changes.
+    const onModelsChanged = vi.fn();
+    const { options } = pollersFor({}, undefined, {
+      refreshExternalResidency: probe,
+      onModelsChanged,
+    });
+    const pollers = createMonitorPollers(options);
+    try {
+      pollers.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(probe).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(probe).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(probe).toHaveBeenCalledTimes(2);
+      pollers.stop();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(probe).toHaveBeenCalledTimes(2);
+      // A probe that changes nothing does not tell the panel to re-post the list.
+      expect(onModelsChanged).not.toHaveBeenCalled();
+    } finally {
+      pollers.dispose();
+    }
+  });
+});
+
+describe('local picker order, tie-breaks', () => {
+  it('puts an engine with no port after the ported ones, and breaks port ties by name', () => {
+    const orderConfig = testConfig({
+      active_model: 'zeta',
+      models: [
+        { name: 'zeta', provider: 'llama.cpp' },
+        { name: 'alpha', provider: 'llama.cpp' },
+        { name: 'beta', provider: 'llama.cpp' },
+        {
+          name: 'strata-far',
+          provider: 'openai-compatible',
+          endpoint: 'http://127.0.0.1:8093/v1',
+          stats: 'strata',
+        },
+      ],
+    });
+    const status: Record<string, Status> = {
+      zeta: { loaded: true, ready: true },
+      alpha: { loaded: true, ready: true },
+      beta: { loaded: true, ready: true },
+      'strata-far': { loaded: true, ready: true },
+    };
+    // zeta and alpha share 8080; beta has no port the pool can name.
+    const { options } = pollersFor(status, undefined, {
+      config: orderConfig,
+      modelBaseUrl: (name) =>
+        name === 'zeta' || name === 'alpha' ? 'http://127.0.0.1:8080' : null,
+    });
+    const pollers = createMonitorPollers(options);
+    try {
+      expect(pollers.models().models.map((model) => model.name)).toEqual([
+        'alpha',
+        'zeta',
+        'strata-far',
+        'beta',
+      ]);
     } finally {
       pollers.dispose();
     }

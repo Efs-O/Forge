@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BackendPool } from '../../src/backend/BackendPool';
 import { ModelStarterLeases } from '../../src/backend/ModelStarterLeases';
+import { ExternalModelServers } from '../../src/backend/ExternalModelServers';
 import { SharedRuntimeRegistry, sharedRuntimeKey } from '../../src/backend/SharedRuntimeRegistry';
 import { resolveSpawnModel } from '../../src/config/ConfigResolver';
 import type { RemoteLeaseReleaser } from '../../src/backend/poolTypes';
@@ -936,6 +937,31 @@ describe('BackendPool shared runtime and models it does not spawn llama-server f
     expect(pool.loadedModelNames()).toEqual(['strata-multi']);
   });
 
+  it('reads an unknown external engine as loaded for memory, but not confirmed until seen', () => {
+    // isLoaded counts an unknown external as loaded (memory planning); isConfirmedLoaded,
+    // the Monitor picker's answer, does not until markInUse or a probe confirms it.
+    const cfg = makeConfig(1);
+    cfg.models.push({
+      name: 'strata-x',
+      provider: 'openai-compatible',
+      endpoint: 'http://127.0.0.1:8095/v1',
+      stats: 'strata',
+      unload_path: '/v1/unload',
+    });
+    const servers = new ExternalModelServers(
+      () => cfg,
+      async () => 'token',
+      fetch,
+    );
+    const pool = new BackendPool(cfg, tempRegistry(), servers);
+
+    expect(pool.isLoaded('strata-x')).toBe(true);
+    expect(pool.isConfirmedLoaded('strata-x')).toBe(false);
+
+    servers.markInUse('strata-x');
+    expect(pool.isConfirmedLoaded('strata-x')).toBe(true);
+  });
+
   it('still publishes the llama-server it spawns while shared_runtime is on', async () => {
     const cfg = makeConfig(1);
     cfg.shared_runtime = { enabled: true };
@@ -1040,5 +1066,24 @@ describe('BackendPool.showConsole', () => {
     // that, so it can reveal the followed log or say what is missing.
     expect(pool.showConsole('ollama-local')).toBe(false);
     expect(harness.consoleShown).toEqual([]);
+  });
+});
+
+describe('BackendPool.isConfirmedLoaded', () => {
+  beforeEach(resetHarness);
+
+  it('is true for a direct backend spawn, as isLoaded is', async () => {
+    const pool = new BackendPool(makeConfig(1));
+    const acquireA = pool.acquire('A');
+    await flush();
+    expect(pool.isConfirmedLoaded('A')).toBe(true);
+    harness.pending[0].resolve();
+    await acquireA;
+  });
+
+  it('is false while nothing is loaded', () => {
+    const pool = new BackendPool(makeConfig(1));
+    expect(pool.isConfirmedLoaded('A')).toBe(false);
+    expect(pool.isLoaded('A')).toBe(false);
   });
 });
