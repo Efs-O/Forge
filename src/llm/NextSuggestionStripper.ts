@@ -13,6 +13,8 @@ export class NextSuggestionStripper {
   private mode: 'ordinary' | 'probe' | 'candidate' | 'after' = 'ordinary';
   private held = '';
   private closedTag = false;
+  /** The held tag shares its line with earlier text. */
+  private inline = false;
   private lastSuggestion: string | undefined;
   private column = 0;
   private fence: Fence | undefined;
@@ -21,6 +23,8 @@ export class NextSuggestionStripper {
   private markerLength = 0;
   private fencePhase: 'leading' | 'run' | 'rest' = 'leading';
   private fenceTailWhitespace = true;
+  private codeSpan = 0;
+  private backtickRun = 0;
   private finished = false;
 
   push(chunk: string): string {
@@ -35,42 +39,13 @@ export class NextSuggestionStripper {
           this.trackLine(character);
           continue;
         }
-        if (this.closedTag) {
-          // A standalone closed tag keeps its suggestion even when a footer or
-          // more prose follows on later lines; the held line is dropped.
-          const parsed = parseSuggestionFromHeld(this.held);
-          if (parsed !== undefined) this.lastSuggestion = parsed;
-          this.held = '';
-        } else {
-          // An unclosed <next> followed by prose is ordinary literal text.
-          emitted += this.held;
-          this.held = '';
-        }
-        this.mode = 'ordinary';
+        emitted += this.leaveAfter();
       }
-      if (this.mode === 'candidate') {
-        if (this.closedTag && !/\s/u.test(character)) {
-          // A closed tag with trailing prose is ordinary literal text.
-          emitted += this.held + character;
-          this.held = '';
-          this.mode = 'ordinary';
-        } else {
-          this.held += character;
-          if (this.held.endsWith('</next>')) this.closedTag = true;
-          if (character === '\n') this.mode = 'after';
-        }
-      } else if (this.mode === 'probe') {
-        this.held += character;
-        if (this.held === '<next>') {
-          this.mode = 'candidate';
-          this.closedTag = false;
-        } else if (!'<next>'.startsWith(this.held)) {
-          emitted += this.held;
-          this.held = '';
-          this.mode = 'ordinary';
-        }
-      } else if (this.column === 0 && !this.fence && character === '<') {
+      if (this.mode === 'candidate') emitted += this.pushCandidate(character);
+      else if (this.mode === 'probe') emitted += this.pushProbe(character);
+      else if (character === '<' && this.canOpenTag()) {
         this.held = '<';
+        this.inline = this.column > 0;
         this.mode = 'probe';
       } else {
         emitted += character;
@@ -84,14 +59,68 @@ export class NextSuggestionStripper {
   finish(): NextSuggestionResult {
     if (this.finished) return { text: '' };
     this.finished = true;
-    if (this.mode === 'probe' && this.held === '<next')
-      return this.lastSuggestion ? { text: '', suggestion: this.lastSuggestion } : { text: '' };
-    if (this.mode !== 'candidate' && this.mode !== 'after')
-      return this.lastSuggestion
-        ? { text: this.held, suggestion: this.lastSuggestion }
-        : { text: this.held };
-    const suggestion = parseSuggestionFromHeld(this.held) ?? this.lastSuggestion;
-    return suggestion ? { text: '', suggestion } : { text: '' };
+    const reserved =
+      this.mode === 'after' ||
+      (this.mode === 'candidate' && (this.closedTag || !this.inline)) ||
+      (this.mode === 'probe' && this.held === '<next' && !this.inline);
+    const suggestion =
+      (reserved ? parseSuggestionFromHeld(this.held) : undefined) ?? this.lastSuggestion;
+    const text = reserved ? '' : this.held;
+    return suggestion ? { text, suggestion } : { text };
+  }
+
+  /** More text follows the held tag line: returns what was literal after all. */
+  private leaveAfter(): string {
+    // A standalone closed tag keeps its suggestion even when a footer or more
+    // prose follows on later lines; the held line is dropped. An unclosed tag,
+    // or one that shares its line with prose, is ordinary literal text.
+    const standalone = this.closedTag && !this.inline;
+    if (standalone) this.lastSuggestion = parseSuggestionFromHeld(this.held) ?? this.lastSuggestion;
+    return standalone ? this.release('') : this.release(this.held);
+  }
+
+  private pushCandidate(character: string): string {
+    this.held += character;
+    // A closed tag with trailing prose is ordinary literal text.
+    if (this.closedTag && !/\s/u.test(character)) return this.release(this.held);
+    if (this.held.endsWith('</next>')) this.closedTag = true;
+    if (character === '\n') {
+      // Prose naming the tag ("the <next> line") must not wait for the end.
+      if (this.inline && !this.closedTag) return this.release(this.held);
+      this.mode = 'after';
+    }
+    return '';
+  }
+
+  private pushProbe(character: string): string {
+    this.held += character;
+    if (this.held === '<next>') {
+      this.mode = 'candidate';
+      this.closedTag = false;
+      return '';
+    }
+    return '<next>'.startsWith(this.held) ? '' : this.release(this.held);
+  }
+
+  private release(text: string): string {
+    this.held = '';
+    this.mode = 'ordinary';
+    return text;
+  }
+
+  /** Models also close a short reply with the tag on the prose line itself. */
+  private canOpenTag(): boolean {
+    if (this.fence) return false;
+    const indentedCode =
+      this.fencePhase === 'rest' && this.markerLength === 0 && this.fenceTailWhitespace;
+    return !indentedCode && this.codeSpanAfterRun() === 0;
+  }
+
+  /** Length of the backtick run that opened the current code span, 0 outside one. */
+  private codeSpanAfterRun(): number {
+    if (this.backtickRun === 0) return this.codeSpan;
+    if (this.codeSpan === 0) return this.backtickRun;
+    return this.codeSpan === this.backtickRun ? 0 : this.codeSpan;
   }
 
   /** Fence metadata is bounded; even long ordinary/code lines stream directly. */
@@ -112,9 +141,16 @@ export class NextSuggestionStripper {
       this.markerLength = 0;
       this.fencePhase = 'leading';
       this.fenceTailWhitespace = true;
+      this.codeSpan = 0;
+      this.backtickRun = 0;
       return;
     }
     this.column++;
+    if (character === '`') this.backtickRun++;
+    else {
+      this.codeSpan = this.codeSpanAfterRun();
+      this.backtickRun = 0;
+    }
     if (this.fencePhase === 'leading') {
       if (character === ' ' && this.leadingSpaces < 3) {
         this.leadingSpaces++;
