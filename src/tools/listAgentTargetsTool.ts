@@ -10,6 +10,7 @@ import {
 import type { AgentKind, AgentLinks } from '../agentMesh/links/chatAgentLinks';
 import { listSessions } from '../agentMesh/links/chatAgentSessions';
 import { describeLinkedSessionLiveness } from '../agentMesh/links/linkedSessionLiveness';
+import { mergeGroupsIntoModel } from '../config/ConfigResolver';
 import { REMOTE_MEDIA_GROUP } from '../config/remoteMediaSchema';
 import type { ForgeConfig } from '../config/types';
 import { listEligibleDelegationTargets } from '../agentMesh/links/eligibility';
@@ -53,8 +54,11 @@ export function handoffModelLines(config: ForgeConfig): HandoffModelLine[] {
     .map((target) => {
       const entry = entries.find((model) => model.name === target.name);
       // A managed external engine (Strata, Maya) is a cloud PROVIDER but a local
-      // GPU user: it holds the card, so it is never "bills per call".
-      if (entry && isManagedExternalModel(entry))
+      // GPU user: it holds the card, so it is never "bills per call". The check
+      // reads the MERGED entry — `unload_path` and `start_command` live on the
+      // engine, and the raw config entry carries only the engine name — the same
+      // fold `messageChatModelGates` reads.
+      if (entry && isManagedExternalModel(mergeGroupsIntoModel(config, entry)))
         return { name: target.name, kind: 'local' as const, note: EXTERNAL_NOTE };
       const cloud = isCloudModelRoute(target.route);
       return {
@@ -71,7 +75,10 @@ export function currentModelLine(config: ForgeConfig): { name: string; note: str
   if (!name) return undefined;
   const model = (config.models ?? []).find((entry) => entry.name === name);
   if (!model) return { name, note: "this chat's model; it is not in the config's model list" };
-  if (isManagedExternalModel(model))
+  // The same fold as the models list: an engine's `unload_path` is not on the
+  // raw entry, so this chat's own engine-backed model reads as external only
+  // after the engine is merged in.
+  if (isManagedExternalModel(mergeGroupsIntoModel(config, model)))
     return {
       name,
       note: "this chat's model, on an external engine: a worker on another local model replaces this one",

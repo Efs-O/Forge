@@ -40,46 +40,64 @@ describe('renderBusStatus', () => {
     );
   });
 
-  it('names an owner-only approval after Now', () => {
+  it('names an owner-only approval on the Now line with its age', () => {
     expect(
       renderBusStatus(
         base({
           streaming: true,
           turn: turn({ lastTool: 'rm_file' }),
-          waiting: { kind: 'approval', toolName: 'rm_file', ownerOnly: true },
+          waiting: { kind: 'approval', toolName: 'rm_file', ownerOnly: true, raisedAt: 955_000 },
         }),
       ),
     ).toBe(
       'Chat: Chat · c1\n' +
         'State: busy · turn running 1 min · last activity 50 s ago\n' +
         'Model: Qwen\n' +
-        'Now: working · last tool rm_file · 2 tool call(s) this turn\n' +
-        'Waiting: an approval card for rm_file is open in this chat; only the owner can answer it\n' +
+        'Now: waiting for approval · rm_file · raised 45 s ago · only the owner can answer it\n' +
         'Context: 59000/100000 tokens (59%)\n' +
         'Queued from you: 0\n' +
         'Work: 2 model request(s), 3 tool call(s), 0 compaction(s) in this chat',
     );
   });
 
-  it('names an approval after Now', () => {
+  it('names an approval on the Now line with its age in minutes', () => {
     expect(
       renderBusStatus(
         base({
           streaming: true,
           turn: turn({ lastTool: 'write_file' }),
-          waiting: { kind: 'approval', toolName: 'write_file', ownerOnly: false },
+          waiting: {
+            kind: 'approval',
+            toolName: 'write_file',
+            ownerOnly: false,
+            raisedAt: 700_000,
+          },
         }),
       ),
     ).toBe(
       'Chat: Chat · c1\n' +
         'State: busy · turn running 1 min · last activity 50 s ago\n' +
         'Model: Qwen\n' +
-        'Now: working · last tool write_file · 2 tool call(s) this turn\n' +
-        'Waiting: an approval card for write_file is open in this chat\n' +
+        'Now: waiting for approval · write_file · raised 5 min ago\n' +
         'Context: 59000/100000 tokens (59%)\n' +
         'Queued from you: 0\n' +
         'Work: 2 model request(s), 3 tool call(s), 0 compaction(s) in this chat',
     );
+  });
+
+  it('keeps an open approval visible when the watcher is unattached', () => {
+    // Incident 2026-12-21 (chat 1ad7d183): two cards waited five minutes and timed
+    // out while the read gave no sign of the block. The card must never hide
+    // behind a missing turn snapshot.
+    expect(
+      renderBusStatus(
+        base({
+          streaming: true,
+          watchAttached: false,
+          waiting: { kind: 'approval', toolName: 'shell', ownerOnly: false, raisedAt: 985_000 },
+        }),
+      ),
+    ).toContain('Now: waiting for approval · shell · raised 15 s ago');
   });
 
   it('names a question after Model when no Now line is present', () => {

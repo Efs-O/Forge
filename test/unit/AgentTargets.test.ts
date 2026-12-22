@@ -675,6 +675,51 @@ describe('the one hand-off list', () => {
     ]);
   });
 
+  // Bug 4: the real config names the engine separately — the model entry carries
+  // `engine: <name>` and `unload_path`/`start_command` live on the engine in
+  // policy.yaml. The check read the RAW entry, so an engine-folded Strata model
+  // read as a per-call cloud bill; it must read the merged entry.
+  const engineConfig = {
+    active_model: 'strata-coder',
+    llama_server: { n_parallel: 1 },
+    models: [
+      {
+        name: 'strata-coder',
+        provider: 'openai-compatible',
+        endpoint: 'http://127.0.0.1:8092/v1',
+        engine: 'strata-engine',
+      },
+      { name: 'inkling-mini', n_parallel: 4 },
+      { name: 'glm-cloud', provider: 'ollama' },
+    ],
+    engines: {
+      'strata-engine': {
+        start_command: 'N:/Strata/start-strata-coder.bat',
+        stop_command: 'N:/Strata/stop-coder.bat',
+        unload_path: 'N:/Strata/stop-coder.bat',
+      },
+    },
+    agent_bus: { enabled: true, codex_cli: 'codex' },
+  } as unknown as ForgeConfig;
+
+  it('reads an engine-folded external model as local, not a per-call bill', () => {
+    expect(handoffModelLines({ ...engineConfig, active_model: 'inkling-mini' })).toEqual([
+      {
+        name: 'strata-coder',
+        kind: 'local',
+        note: 'on its own engine, which holds the GPU; it cannot start while another model is loaded',
+      },
+      { name: 'glm-cloud', kind: 'cloud', note: 'bills per call' },
+    ]);
+  });
+
+  it("reads an engine-folded external model as this chat's engine holder", () => {
+    expect(currentModelLine(engineConfig)).toEqual({
+      name: 'strata-coder',
+      note: "this chat's model, on an external engine: a worker on another local model replaces this one",
+    });
+  });
+
   it('answers with one line when nothing but this chat’s model is configured', async () => {
     const solo = { active_model: 'solo', models: [{ name: 'solo' }] } as unknown as ForgeConfig;
     expect(await list(solo)).toBe(NO_OTHER_HANDOFF_TARGET);

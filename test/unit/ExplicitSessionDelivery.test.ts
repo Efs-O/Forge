@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 
 const storeMocks = vi.hoisted(() => ({
   readClaudeSessions: vi.fn(() => []),
@@ -161,6 +164,77 @@ describe('explicit session delivery and recording', () => {
     expect(result.status).toBe('failed');
     expect(result.error).toContain('D:/other-repo');
     expect(runtime.runHeadless).not.toHaveBeenCalled();
+  });
+
+  // Bug 3: agy's conversation store is chosen by --app_data_dir and its
+  // session/list has no folder filter, so an antigravity session recorded in
+  // another folder resumes there — in that folder — instead of being refused.
+  it('resumes an Antigravity session recorded in another folder in that folder', async () => {
+    const otherFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agy-'));
+    try {
+      const { conversation, handler, runtime, context } = makeSetup();
+      recordSession(conversation, {
+        agent: 'antigravity',
+        sessionId: AGY_ID,
+        cwd: otherFolder,
+        title: 'Overnight watcher',
+        origin: 'linked',
+        createdAt: 1,
+        lastUsedAt: 1,
+      });
+      const result = await handler(
+        { agent: 'antigravity', message: 'status?', sessionId: AGY_ID },
+        context,
+      );
+      expect(result.status).toBe('completed');
+      expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(runtime.runHeadless).mock.calls[0]![0].link.cwd).toBe(otherFolder);
+      expect(result.notice).toContain(otherFolder);
+    } finally {
+      fs.rmSync(otherFolder, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses an Antigravity session whose folder no longer exists', async () => {
+    const { conversation, handler, runtime, context } = makeSetup();
+    recordSession(conversation, {
+      agent: 'antigravity',
+      sessionId: AGY_ID,
+      cwd: 'D:/gone-night',
+      title: 'Overnight watcher',
+      origin: 'linked',
+      createdAt: 1,
+      lastUsedAt: 1,
+    });
+    const result = await handler(
+      { agent: 'antigravity', message: 'status?', sessionId: AGY_ID },
+      context,
+    );
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('D:/gone-night');
+    expect(result.error).toContain('no longer exists');
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
+  });
+
+  it('resumes an Antigravity session found in another folder through the store', async () => {
+    const otherFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agy-'));
+    try {
+      const findInStore = vi.fn<FindInStore>(async () => ({
+        sessionId: AGY_ID,
+        cwd: otherFolder,
+        title: 'Agy task',
+      }));
+      const { handler, runtime, context } = makeSetup({}, findInStore);
+      const result = await handler(
+        { agent: 'antigravity', message: 'status?', sessionId: AGY_ID },
+        context,
+      );
+      expect(result.status).toBe('completed');
+      expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(runtime.runHeadless).mock.calls[0]![0].link.cwd).toBe(otherFolder);
+    } finally {
+      fs.rmSync(otherFolder, { recursive: true, force: true });
+    }
   });
 
   it('delivers to folder_unknown Antigravity session from findInStore (AC7)', async () => {

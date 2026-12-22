@@ -118,6 +118,11 @@ export interface InboxHost {
    *  record the withdrawal; the queue does not wait for it.
    */
   onAgentTurnCancelled?(options: InboxMessageOptions): void | Promise<void>;
+  /** A started message was handed back to the queue because the chat turned
+   *  busy mid-run (the race the inbox lost). No turn event fires for it, so
+   *  the wiring retires whatever its start recorded; the retried start records
+   *  it again. */
+  onAgentRunRequeued?(options: InboxMessageOptions): void | Promise<void>;
 }
 
 /**
@@ -402,6 +407,14 @@ export class AgentInbox {
     if (this.busy(hostOptions(item))) {
       // Lost a race with a prompt the user typed: keep its place.
       this.queue.unshift(item);
+      // Round-6 finding 1: no turn event fires for a requeue, so the start's
+      // record would leak into the retry's window — retire it; the retried
+      // start records it again.
+      if (item.options?.sender)
+        logDetachedRejection(
+          this.host.onAgentRunRequeued?.(item.options),
+          'retire a requeued agent turn record',
+        );
       return;
     }
     const why = err instanceof Error ? err.message : String(err);

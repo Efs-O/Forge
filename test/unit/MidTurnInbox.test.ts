@@ -95,4 +95,37 @@ describe('MidTurnInbox', () => {
       { id: 'other', text: 'another notice', internal: true },
     ]);
   });
+
+  it('carries the tell origin to the stored message, so a mid-turn wake stays recognisable', () => {
+    const inbox = new MidTurnInbox();
+    inbox.add('one', {
+      id: 'wake-1',
+      text: '[Forge notice — not a message from the user] Background job exec-1 finished.',
+      internal: true,
+      origin: { kind: 'background-exit', jobId: 'exec-1' },
+    });
+    expect(inbox.drainResult('one').messages[0]).toMatchObject({
+      role: 'user',
+      midTurn: true,
+      internal: true,
+      origin: { kind: 'background-exit', jobId: 'exec-1' },
+    });
+  });
+
+  it('reports a queued background-exit notice, and stops once it is drained', () => {
+    const inbox = new MidTurnInbox();
+    expect(inbox.hasPendingBackgroundExit('one')).toBe(false);
+    inbox.add('one', { id: 'a', text: 'unrelated tell' });
+    expect(inbox.hasPendingBackgroundExit('one')).toBe(false);
+    inbox.add('one', {
+      id: 'b',
+      text: '[Forge notice — not a message from the user] Background job exec-1 finished.',
+      internal: true,
+      origin: { kind: 'background-exit', jobId: 'exec-1' },
+    });
+    expect(inbox.hasPendingBackgroundExit('one')).toBe(true);
+    expect(inbox.hasPendingBackgroundExit('two')).toBe(false);
+    inbox.drain('one');
+    expect(inbox.hasPendingBackgroundExit('one')).toBe(false);
+  });
 });

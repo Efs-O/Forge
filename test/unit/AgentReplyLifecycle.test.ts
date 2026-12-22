@@ -627,6 +627,14 @@ function exitWake(jobId: string, createdAt: number): ChatMessage {
   };
 }
 
+/** The sender of a message that took over a chat's next turn: a different
+ *  session of the same kind, the shape a CI hold from another lane has. */
+const newerAgentSender: AgentSenderMetadata = {
+  kind: 'claude',
+  sessionId: '00000000-0000-4000-8000-000000000202',
+  title: 'Claude lane 2',
+};
+
 /** The same window as `fixture`, plus the two things this feature needs and the
  *  older fixture does not carry: the set of running job ids the lifecycle is
  *  told about through its injected check, and a transcript the test writes, so
@@ -774,8 +782,14 @@ describe('the background-job reply route', () => {
         kind: 'completed',
         finalText: 'First job done.',
       });
-      // Still armed, and its 24-hour clock counts from this delivery (decision 6).
-      expect(state.getRoute()).toMatchObject({ reason: 'background-job', createdAt: clock });
+      // Still armed, and its 24-hour clock counts from this delivery (decision 6):
+      // the refresh stamp moved to `expiresAt` (round-5 finding 2), so the
+      // qualification baseline `createdAt` stays at the arming moment.
+      expect(state.getRoute()).toMatchObject({
+        reason: 'background-job',
+        createdAt: armedAt,
+        expiresAt: clock,
+      });
       expect(state.sendLive).toHaveBeenCalledTimes(2);
       state.finishJob('exec-2');
       clock += 5_000;
@@ -951,6 +965,441 @@ describe('the background-job reply route', () => {
       );
     } finally {
       now.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('answers the turn a newer agent message started once the last job finished, to the sender the route was armed for', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-takeover-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      const record = await settleBusTurn(state);
+      // Another agent's message starts the next turn, and the job finishes
+      // inside it: the turn's answer is the one the route waits for. The turn's
+      // own sender already received it through the normal path.
+      state.finishJob('exec-1');
+      state.setMessages([
+        {
+          role: 'user',
+          content: 'Per the standing rules: STOP what you are doing NOW.',
+          createdAt: Date.now() + 60_000,
+          agentSender: newerAgentSender,
+        },
+        // The job finished inside this turn: its notice drained as a mid-turn
+        // tell, the row rule 1 reads to qualify the turn (round 4).
+        { ...exitWake('exec-1', Date.now() + 70_000), midTurn: true },
+      ]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'The lane report: 3 files changed.',
+      });
+      // Two deliveries: the settled bus turn, then the route's answer to A.
+      expect(state.sendLive).toHaveBeenCalledTimes(2);
+      expect(state.sendLive.mock.calls[1]?.[1]).toMatchObject({ sessionId: sender.sessionId });
+      expect(state.sendLive.mock.calls[1]?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\nThe lane report: 3 files changed.',
+      );
+      const background = eventsFor(root, record.exchangeId).filter(
+        (event) =>
+          event.type === 'verdict' && String(event.eventId).startsWith('background-verdict-'),
+      );
+      expect(background).toHaveLength(1);
+      expect(state.getRoute()).toBeUndefined();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('answers the turn whose mid-turn exit tell the route was waiting for, even with another job still running', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-midturn-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1', 'exec-2');
+      const record = await settleBusTurn(state);
+      // The exit notice was read mid-turn instead of starting a wake: the
+      // drained tell carries the marker, and the second job keeps the route.
+      state.finishJob('exec-1');
+      state.setMessages([
+        {
+          role: 'user',
+          content: 'Per the standing rules: STOP what you are doing NOW.',
+          createdAt: Date.now() + 60_000,
+          agentSender: newerAgentSender,
+        },
+        {
+          role: 'user',
+          content: '[Forge notice — not a message from the user] Background job exec-1 finished.',
+          createdAt: Date.now() + 90_000,
+          midTurn: true,
+          internal: true,
+          origin: { kind: 'background-exit', jobId: 'exec-1' },
+        },
+      ]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'First job done.',
+      });
+      expect(state.sendLive).toHaveBeenCalledTimes(2);
+      expect(state.sendLive.mock.calls[1]?.[1]).toMatchObject({ sessionId: sender.sessionId });
+      expect(state.sendLive.mock.calls[1]?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\nFirst job done.',
+      );
+      const background = eventsFor(root, record.exchangeId).filter(
+        (event) =>
+          event.type === 'verdict' && String(event.eventId).startsWith('background-verdict-'),
+      );
+      expect(background).toHaveLength(1);
+      expect(state.getRoute()?.reason).toBe('background-job');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('does not re-arm the route to a newer sender whose turn ends while a job still runs', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-rearm-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      const record = await settleBusTurn(state);
+      expect(state.getRoute()?.sender.sessionId).toBe(sender.sessionId);
+      // The newer sender's turn ends while the job is still running: its own
+      // reply goes to it without the promise, and the route keeps its owner.
+      const bRecord = state.pending.create(newerAgentSender, 'chat-1', '/workspace');
+      await state.lifecycle.onAgentTurnFinished(
+        {
+          pendingReplyId: bRecord.exchangeId,
+          targetConversationId: 'chat-1',
+          sender: newerAgentSender,
+        },
+        { kind: 'completed', finalText: 'Hold noted; CI may proceed.' },
+      );
+      expect(state.getRoute()?.sender.sessionId).toBe(sender.sessionId);
+      expect(state.getRoute()?.exchangeId).toBe(record.exchangeId);
+      expect(state.sendLive.mock.calls.at(-1)?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\nHold noted; CI may proceed.',
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('answers the route once when a follow-up turn from the route sender drains an exit tell while another job runs', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-double-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1', 'exec-2');
+      await settleBusTurn(state);
+      expect(state.getRoute()?.reason).toBe('background-job');
+      // The sender's follow-up starts a turn, and exec-1 exits inside it: the
+      // drained tell carries the marker (decision 4), and exec-2 keeps running.
+      const followUp = state.pending.create(sender, 'chat-1', '/workspace');
+      state.finishJob('exec-1');
+      const t = Date.now() + 60_000;
+      state.setMessages([
+        { role: 'user', content: 'follow-up from the sender', createdAt: t, agentSender: sender },
+        {
+          role: 'user',
+          content: '[Forge notice — not a message from the user] Background job exec-1 finished.',
+          createdAt: t + 1000,
+          midTurn: true,
+          internal: true,
+          origin: { kind: 'background-exit', jobId: 'exec-1' },
+        },
+      ]);
+      // Production records the claimed sender when the turn starts; rule 2's
+      // ledger reads that record so the route does not deliver a second copy.
+      await state.lifecycle.onAgentTurnStarted({
+        pendingReplyId: followUp.exchangeId,
+        targetConversationId: 'chat-1',
+        sender,
+      });
+      await state.lifecycle.onAgentTurnFinished(
+        { pendingReplyId: followUp.exchangeId, targetConversationId: 'chat-1', sender },
+        { kind: 'completed', finalText: 'Both answers in one: report.' },
+      );
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'Both answers in one: report.',
+      });
+      // The normal path answered both turns of this sender, and the route must
+      // not send the follow-up's text a second time: the turn it judges is the
+      // follow-up's, and its starting message is the route's own sender.
+      expect(state.sendLive).toHaveBeenCalledTimes(2);
+      expect(state.sendLive.mock.calls[1]?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\nBoth answers in one: report.',
+      );
+      // exec-2 is still running, so the route waits for its wake, unchanged.
+      expect(state.getRoute()?.reason).toBe('background-job');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('does not answer the route for an owner turn when an older agent message is still newer than the route', async () => {
+    const root = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'forge-agent-reply-wake-owner-after-agent-'),
+    );
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      const record = await settleBusTurn(state);
+      // Another agent's message started a turn while the job ran; that turn
+      // ended with the job still running, and the route kept its owner.
+      const t0 = Date.now();
+      state.setMessages([
+        {
+          role: 'user',
+          content: 'Per the standing rules: STOP what you are doing NOW.',
+          createdAt: t0 + 10_000,
+          agentSender: newerAgentSender,
+        },
+      ]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'Hold noted.',
+      });
+      expect(state.sendLive).toHaveBeenCalledTimes(1); // only the settled bus turn
+      // The job ends with no wake, and the owner types a turn of their own.
+      state.finishJob('exec-1');
+      state.setMessages([
+        {
+          role: 'user',
+          content: 'Per the standing rules: STOP what you are doing NOW.',
+          createdAt: t0 + 10_000,
+          agentSender: newerAgentSender,
+        },
+        { role: 'user', content: 'Owner private follow-up', createdAt: t0 + 20_000 },
+      ]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'Owner-only answer text.',
+      });
+      // The finished turn is the owner's: the older agent message belongs to a
+      // turn that already ended, and must not pull the route into this one.
+      expect(state.sendLive).toHaveBeenCalledTimes(1);
+      expect(state.getRoute()?.reason).toBe('background-job');
+      expect(
+        eventsFor(root, record.exchangeId).filter((event) =>
+          String(event.eventId).startsWith('background-verdict-'),
+        ),
+      ).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('clears a spent route once the sender own follow-up drained the exit tell and no job is left', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-stale-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      await settleBusTurn(state);
+      expect(state.getRoute()?.reason).toBe('background-job');
+      // The sender own follow-up drains the job exit tell mid-turn, and the
+      // finished job was the last one: the normal path answered the turn, so
+      // the route owes nothing further and clears.
+      const followUp = state.pending.create(sender, 'chat-1', '/workspace');
+      state.finishJob('exec-1');
+      const t = Date.now() + 60_000;
+      state.setMessages([
+        { role: 'user', content: 'follow-up from the sender', createdAt: t, agentSender: sender },
+        { ...exitWake('exec-1', t + 1000), midTurn: true },
+      ]);
+      // Production records the claimed sender when the turn starts; rule 2's
+      // ledger reads that record so the route does not deliver a second copy.
+      await state.lifecycle.onAgentTurnStarted({
+        pendingReplyId: followUp.exchangeId,
+        targetConversationId: 'chat-1',
+        sender,
+      });
+      await state.lifecycle.onAgentTurnFinished(
+        { pendingReplyId: followUp.exchangeId, targetConversationId: 'chat-1', sender },
+        { kind: 'completed', finalText: 'Follow-up answer with the job result.' },
+      );
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'Follow-up answer with the job result.',
+      });
+      expect(state.getRoute()).toBeUndefined();
+      // A later turn from another agent, with no job running, must not inherit
+      // the spent route: its answer goes to that sender only.
+      const bRecord = state.pending.create(newerAgentSender, 'chat-1', '/workspace');
+      state.setMessages([
+        { role: 'user', content: 'follow-up from the sender', createdAt: t, agentSender: sender },
+        { ...exitWake('exec-1', t + 1000), midTurn: true },
+        {
+          role: 'user',
+          content: 'unrelated lane 2 message',
+          createdAt: t + 50_000,
+          agentSender: newerAgentSender,
+        },
+      ]);
+      await state.lifecycle.onAgentTurnFinished(
+        {
+          pendingReplyId: bRecord.exchangeId,
+          targetConversationId: 'chat-1',
+          sender: newerAgentSender,
+        },
+        { kind: 'completed', finalText: 'Unrelated answer.' },
+      );
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'Unrelated answer.',
+      });
+      // Three answers in all: the armed turn, the follow-up, and this turn to
+      // its own sender — none of them a second delivery to the route sender.
+      expect(state.sendLive).toHaveBeenCalledTimes(3);
+      expect(state.sendLive.mock.calls.at(-1)?.[1]).toMatchObject({
+        sessionId: newerAgentSender.sessionId,
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('answers the route for a wake turn whose last row is a mid-turn bus claim without a date', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-claim-last-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      await settleBusTurn(state);
+      state.finishJob('exec-1');
+      // The wake starts the turn; an agent message claimed at a tool gap lands
+      // after it: midTurn, and no date to gate on.
+      state.setMessages([
+        exitWake('exec-1', Date.now() + 60_000),
+        { role: 'user', content: 'message claimed at a tool gap', midTurn: true },
+      ]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'Report for the route sender.',
+      });
+      expect(state.sendLive).toHaveBeenCalledTimes(2);
+      expect(state.sendLive.mock.calls[1]?.[1]).toMatchObject({ sessionId: sender.sessionId });
+      expect(state.getRoute()).toBeUndefined();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('answers the route for a turn another agent started whose last row is an undated elapsed-time note', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-elapsed-last-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1', 'exec-2');
+      await settleBusTurn(state);
+      state.finishJob('exec-1');
+      const t = Date.now() + 60_000;
+      state.setMessages([
+        { role: 'user', content: 'hold from lane 2', createdAt: t, agentSender: newerAgentSender },
+        exitWake('exec-1', t + 1000),
+        // The elapsed-time note lands mid-turn and carries no date: the last
+        // row of the finished turn.
+        {
+          role: 'user',
+          content: '[elapsed-time note] 10 minutes passed',
+          internal: true,
+          midTurn: true,
+        },
+      ]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'First job done.',
+      });
+      expect(state.sendLive).toHaveBeenCalledTimes(2);
+      expect(state.sendLive.mock.calls[1]?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\nFirst job done.',
+      );
+      // exec-2 still runs: the route stays armed for its wake.
+      expect(state.getRoute()?.reason).toBe('background-job');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('answers the route for a turn another agent started whose last row is an undated thinking nudge', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-nudge-last-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1', 'exec-2');
+      await settleBusTurn(state);
+      state.finishJob('exec-1');
+      const t = Date.now() + 60_000;
+      state.setMessages([
+        { role: 'user', content: 'hold from lane 2', createdAt: t, agentSender: newerAgentSender },
+        exitWake('exec-1', t + 1000),
+        // The thinking nudge lands last: a user row, internal, and neither
+        // midTurn nor dated.
+        { role: 'user', content: 'thinking nudge', internal: true },
+      ]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'First job done.',
+      });
+      expect(state.sendLive).toHaveBeenCalledTimes(2);
+      expect(state.sendLive.mock.calls[1]?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\nFirst job done.',
+      );
+      // exec-2 still runs: the route stays armed for its wake.
+      expect(state.getRoute()?.reason).toBe('background-job');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('answers the route for a stopped wake turn whose last row is the turn-end note', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-stopped-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      await settleBusTurn(state);
+      state.finishJob('exec-1');
+      state.setMessages([
+        exitWake('exec-1', Date.now() + 60_000),
+        // The turn-end note lands last: internal, and neither midTurn nor dated.
+        { role: 'user', content: '[Forge] Your last turn was stopped.', internal: true },
+      ]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'cancelled',
+        error: 'stopped by the owner',
+      });
+      expect(state.sendLive).toHaveBeenCalledTimes(2);
+      expect(state.sendLive.mock.calls[1]?.[1]).toMatchObject({ sessionId: sender.sessionId });
+      // A wake the owner stopped owes nothing further, and clears the route.
+      expect(state.getRoute()).toBeUndefined();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('delivers an owner turn answer to the route sender once when the turn drained the exit tell mid-turn', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-reply-wake-owner-tell-'));
+    try {
+      const state = wakeFixture(root);
+      state.setRunning('exec-1');
+      await settleBusTurn(state);
+      // The owner types while the job runs; the job exits inside the owner
+      // turn and its notice is drained as a mid-turn tell.
+      state.finishJob('exec-1');
+      const t = Date.now() + 60_000;
+      state.setMessages([
+        { role: 'user', content: 'owner question', createdAt: t },
+        { ...exitWake('exec-1', t + 1000), midTurn: true },
+      ]);
+      await state.lifecycle.onConversationTurnFinished('chat-1', {
+        kind: 'completed',
+        finalText: 'Owner answer.',
+      });
+      // The job answer is what the sender waits for: sent once here, and the
+      // route clears with no job left.
+      expect(state.sendLive).toHaveBeenCalledTimes(2);
+      expect(state.sendLive.mock.calls[1]?.[1]).toMatchObject({ sessionId: sender.sessionId });
+      expect(state.sendLive.mock.calls[1]?.[2]).toBe(
+        'Forge (chat "Review chat") replied:\n\nOwner answer.',
+      );
+      expect(state.getRoute()).toBeUndefined();
+    } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

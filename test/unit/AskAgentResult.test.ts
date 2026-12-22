@@ -59,4 +59,14 @@ describe('renderAskReplyMessage', () => {
     expect(starting.split('\n')[0]).toBe('starting a new codex session (this chat had no link)');
     expect(BRIDGE_TARGET_TTL_MS).toBe(600_000);
   });
+
+  // Bug 2: an unrecorded session fell back to the id for the title, so the
+  // line printed `resuming <id> <id>` — the id must print once.
+  it('prints the session id once when a resumed session has no distinct title', () => {
+    const sessionId = '050ebb16-1111-4111-8111-111111111111';
+    const unrecorded = renderAskStarted('antigravity', 'ex-3', { sessionId });
+    expect(unrecorded.split('\n')[0]).toBe(`resuming ${sessionId}`);
+    const titleEqualsId = renderAskStarted('antigravity', 'ex-4', { sessionId, title: sessionId });
+    expect(titleEqualsId.split('\n')[0]).toBe(`resuming ${sessionId}`);
+  });
 });

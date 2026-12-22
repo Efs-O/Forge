@@ -23,6 +23,11 @@ export const recoveryReplyRouteSchema = z
     // with the chat's background jobs still running, and only a turn the exit
     // notice of one of those jobs started answers the sender.
     reason: z.enum(['restart', 'background-job']).optional(),
+    // When the 24 h clock was last refreshed (round-5 finding 2). The route
+    // keeps qualifying turns against `createdAt`, the moment it was armed;
+    // this stamp only moves the expiry, so a notice queued earlier keeps its
+    // arrival stamp and still counts. Absent reads as `createdAt`.
+    expiresAt: z.number().int().nonnegative().optional(),
     collect: z.boolean().optional(),
   })
   .strict();

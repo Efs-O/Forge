@@ -244,6 +244,7 @@ describe('the who report row (AC4)', () => {
         }),
         getAgentLink: (conversationId: string, kind: string) =>
           kind === 'claude' && conversationId === 'c1' ? target.link : undefined,
+        pendingApprovalForConversation: () => undefined,
       } as unknown as ForgeHostFacade,
     });
     expect(state.deps.who?.()).toContainEqual(

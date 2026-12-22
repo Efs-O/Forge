@@ -94,6 +94,7 @@ describe('antigravity bus sender identity', () => {
               origin: 'first-inbound' as const,
             }
           : undefined,
+      pendingApprovalForConversation: () => undefined,
     } as unknown as ForgeHostFacade;
 
     const deps = buildAgentRouteDeps({

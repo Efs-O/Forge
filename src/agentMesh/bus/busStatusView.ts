@@ -21,7 +21,9 @@ export interface BusStatusInput {
   turn: TurnSnapshot | undefined;
   watchAttached: boolean;
   now: number;
-  waiting?: { kind: 'approval'; toolName: string; ownerOnly: boolean } | { kind: 'question' };
+  waiting?:
+    | { kind: 'approval'; toolName: string; ownerOnly: boolean; raisedAt?: number | undefined }
+    | { kind: 'question' };
 }
 
 function describeBusState(
@@ -48,15 +50,21 @@ function describeBusState(
   return 'idle';
 }
 
-function describeWaiting(waiting: BusStatusInput['waiting']): string | undefined {
-  if (!waiting) return undefined;
-  if (waiting.kind === 'approval') {
-    const toolName = clip(waiting.toolName, MAX_TOOL_NAME_CHARS);
-    return waiting.ownerOnly
-      ? `Waiting: an approval card for ${toolName} is open in this chat; only the owner can answer it`
-      : `Waiting: an approval card for ${toolName} is open in this chat`;
-  }
-  return 'Waiting: a question (ask_user) is open in this chat';
+/** The Now line for a chat blocked on an approval card: the card's tool and how
+ *  long it has been open. A blocked chat is not "working", and a card nobody can
+ *  see is the bug this replaced (chat 1ad7d183, 2026-12-21: two cards waited five
+ *  minutes and timed out while the read said "working"). Rendered even when the
+ *  turn snapshot is missing: the open card, not the watcher, is the fact that
+ *  matters to whoever is supervising. */
+function describeApprovalWait(
+  approval: Extract<NonNullable<BusStatusInput['waiting']>, { kind: 'approval' }>,
+  now: number,
+): string {
+  const toolName = clip(approval.toolName, MAX_TOOL_NAME_CHARS);
+  const raised =
+    approval.raisedAt !== undefined ? ` · raised ${dur(now - approval.raisedAt)} ago` : '';
+  const owner = approval.ownerOnly ? ' · only the owner can answer it' : '';
+  return `Now: waiting for approval · ${toolName}${raised}${owner}`;
 }
 
 export function renderBusStatus(input: BusStatusInput): string {
@@ -67,13 +75,17 @@ export function renderBusStatus(input: BusStatusInput): string {
     `State: ${state}`,
     `Model: ${conversation.activeModel ?? 'default'}`,
   ];
-  if (streaming && turn?.state === 'running') {
+  const approval = input.waiting?.kind === 'approval' ? input.waiting : undefined;
+  if (approval) {
+    lines.push(describeApprovalWait(approval, now));
+  } else if (streaming && turn?.state === 'running') {
     lines.push(
       `Now: ${turn.phase ?? 'working'} · last tool ${turn.lastTool ?? 'none yet'} · ${turn.toolCalls} tool call(s) this turn`,
     );
   }
-  const waitingLine = describeWaiting(input.waiting);
-  if (waitingLine) lines.push(waitingLine);
+  if (input.waiting?.kind === 'question') {
+    lines.push('Waiting: a question (ask_user) is open in this chat');
+  }
   if (streaming && turn?.lastNarration) lines.push(`Said: ${turn.lastNarration}`);
   if (turn && turn.warnings.length > 0) lines.push(`Warnings: ${turn.warnings.join(' | ')}`);
   lines.push(

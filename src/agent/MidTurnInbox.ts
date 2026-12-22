@@ -100,8 +100,22 @@ export class MidTurnInbox {
         ...(tell.createdAt !== undefined ? { createdAt: tell.createdAt } : {}),
         midTurn: true,
         ...(tell.internal ? { internal: true } : {}),
+        // The marker travels with the stored message, exactly as it does on a
+        // turn prompt: a notice read mid-turn stays recognisable as a
+        // background-exit wake to the reply lifecycle (decision 4).
+        ...(tell.origin ? { origin: tell.origin } : {}),
       })),
     };
+  }
+
+  /** True while a background-exit notice is still queued for this chat
+   *  (recovery-reply routing, rule 3): the notice has not reached a turn yet,
+   *  so a kept recovery route must survive the turn that just judged it. */
+  hasPendingBackgroundExit(conversationId: string): boolean {
+    return (
+      this.pending.get(conversationId)?.some((tell) => tell.origin?.kind === 'background-exit') ??
+      false
+    );
   }
 
   /** Holds one tell for the turn after an interrupt; false once a drain has already taken it. */

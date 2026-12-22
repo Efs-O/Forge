@@ -158,6 +158,9 @@ type SidebarMessagingTarget = {
   getHostFacade(): ForgeHostFacade;
   readonly tellDrain: MidTurnTellDrain;
   deliverChatMessage: SidebarPromptRouter['deliverChatMessage'];
+  /** Recovery-reply routing, rule 3: a background-exit notice still queued for
+   *  this chat. Absent means "none". */
+  hasPendingBackgroundExit?: (conversationId: string) => boolean;
 };
 
 function startMeshMaintenance(context: vscode.ExtensionContext, root: string): void {
@@ -279,6 +282,15 @@ function boardWakeDelivery(
       });
 }
 
+/** Round-5 finding 3's query: true when one of this chat's running background
+ *  jobs started at or before `armedAt`, the moment its background route was
+ *  armed — a job the armed route could still owe an answer. */
+function jobStartedBefore(conversationId: string, armedAt: number): boolean {
+  return backgroundExecutionManager
+    .listRunningForConversation(conversationId)
+    .some((job) => job.startedAt <= armedAt);
+}
+
 /** Mount inbox and agent messaging; defer sidebar-dependent recovery until the provider is available. */
 export function setupAgentMessaging(
   context: vscode.ExtensionContext,
@@ -311,6 +323,9 @@ export function setupAgentMessaging(
     getFacade: () => getSidebar().getHostFacade(),
     hasRunningBackgroundJobs: (conversationId) =>
       backgroundExecutionManager.listRunningForConversation(conversationId).length > 0,
+    hasRunningBackgroundJobBefore: jobStartedBefore,
+    hasPendingBackgroundExit: (conversationId) =>
+      getSidebar().hasPendingBackgroundExit?.(conversationId) ?? false,
     showWarning: (message) => {
       void vscode.window.showWarningMessage(message);
     },

@@ -284,6 +284,7 @@ export class ToolApprovalService {
       ...(options?.allowForChat ? { allowForChat: options.allowForChat } : {}),
       ...(options?.alwaysInProject ? { alwaysInProject: options.alwaysInProject } : {}),
       carryKey,
+      raisedAt: Date.now(),
       ...(timeoutMinutes !== undefined ? { timeoutMinutes } : {}),
       ...(options?.grant ? { grant: options.grant } : {}),
     };
@@ -496,6 +497,7 @@ export class ToolApprovalService {
       detail: item.detail,
       dangerous: item.dangerous,
       ...(item.conversationId ? { conversationId: item.conversationId } : {}),
+      ...(item.raisedAt !== undefined ? { raisedAt: item.raisedAt } : {}),
       ...(item.waitingForOwner ? { waitingForOwner: true } : {}),
       ...(item.cardReason ? { cardReason: item.cardReason } : {}),
       // The offer travels with every announce of the card — the first `requested`,

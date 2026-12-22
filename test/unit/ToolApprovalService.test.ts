@@ -54,6 +54,13 @@ describe('ToolApprovalService', () => {
       conversationId: 'chat-B',
     });
     expect(service.pendingForConversation('chat-C')).toBeUndefined();
+    // Bug 5 (2026-12-21): the status view reports how long a chat has been
+    // blocked on a card, so the event must carry the moment it was raised — for
+    // the active card and for one queued behind another.
+    expect(service.pendingForConversation('chat-A')?.raisedAt).toBeTypeOf('number');
+    const raisedB = service.pendingForConversation('chat-B')?.raisedAt;
+    expect(raisedB).toBeTypeOf('number');
+    expect(raisedB ?? 0).toBeGreaterThan(Date.now() - 60_000);
   });
 
   it('keeps secret egress on the confirmation card', async () => {

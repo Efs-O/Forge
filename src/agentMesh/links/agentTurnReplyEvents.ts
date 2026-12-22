@@ -69,7 +69,10 @@ function reportUndeliveredReply(facade: Facade, record: PendingAgentReply): void
 export interface AgentTurnEvent {
   pendingReplyId?: string;
   targetConversationId?: string;
-  sender?: { kind: AgentKind; title: string };
+  // The optional `sessionId` lets the lifecycle's answered-sender ledger key
+  // this turn's sender (recovery-reply routing, rule 2); every real caller
+  // carries one.
+  sender?: { kind: AgentKind; title: string; sessionId?: string };
 }
 
 /** A turn whose answer has to reach a session, so it names that session too. */

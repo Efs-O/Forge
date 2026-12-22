@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatWhoText } from '../../src/backend/agentWhoText';
 import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
-import { buildWhoReport } from '../../src/vscode/agentRouteDeps';
+import { buildWhoReport } from '../../src/vscode/agentWhoReport';
 
 interface FakeChat {
   id: string;
@@ -19,12 +19,13 @@ interface FakeChat {
 }
 
 /** The window as `who` reads it: the conversations with their streaming ids,
- *  and the agent links each chat holds. Nothing else exists in this fake —
- *  `buildWhoReport` makes only those two reads. */
+ *  the agent links each chat holds, and which chats have an approval card open.
+ *  Nothing else exists in this fake — `buildWhoReport` makes only those reads. */
 function fakeFacade(
   chats: FakeChat[],
   streaming: string[],
   links: Record<string, Record<string, { title: string }>>,
+  approvals: string[] = [],
 ): ForgeHostFacade {
   return {
     status: () => ({
@@ -34,6 +35,10 @@ function fakeFacade(
       modelDemandConversationIds: [],
     }),
     getAgentLink: (conversationId: string, kind: string) => links[conversationId]?.[kind],
+    pendingApprovalForConversation: (conversationId: string) =>
+      approvals.includes(conversationId)
+        ? { id: `confirm-${conversationId}`, toolName: 'shell', detail: '', dangerous: false }
+        : undefined,
   } as unknown as ForgeHostFacade;
 }
 
@@ -60,6 +65,19 @@ describe('buildWhoReport lists unlinked chats', () => {
       session: 'claude · Claude',
       activity: 'idle',
     });
+  });
+
+  it('shows approval for a chat an owner card blocks, ahead of running', () => {
+    // Incident 2026-12-21 (chat 1ad7d183): the activity column read only the turn
+    // and the ask, so two cards waited five minutes and timed out while `who`
+    // showed the chat as running and a supervisor left it alone.
+    const rows = buildWhoReport(
+      fakeFacade([{ id: 'chat-blocked', title: 'Blocked lane' }], ['chat-blocked'], {}, [
+        'chat-blocked',
+      ]),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ activity: 'approval' });
   });
 
   it('keeps one linked row per kind and adds no unlinked row beside them', () => {

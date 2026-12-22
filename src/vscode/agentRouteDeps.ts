@@ -17,7 +17,7 @@ import type { ForgeConfig } from '../config/types';
 import { makeAgentToAgentRelay, makeAgentToAgentSteer } from '../agentMesh/links/agentToAgentRelay';
 import { chatNotOpenHereMessage } from '../agentMesh/links/inboundAgentRouting';
 import { recordAcceptedInboundReply } from '../agentMesh/links/agentReplyLifecycle';
-import { isAskAgentRunning, type AskAgentRuntime } from '../agentMesh/links/askAgentService';
+import { type AskAgentRuntime } from '../agentMesh/links/askAgentService';
 import { agentKindSchema, type AgentSender } from '../agentMesh/links/chatAgentLinks';
 import { findSessionChatIn } from '../agentMesh/links/chatAgentLinks';
 import { PendingAgentReplies } from '../agentMesh/links/pendingAgentReplies';
@@ -32,6 +32,7 @@ import { executeWindowReloadCommand } from './windowReload';
 import { MAX_VIEW_COUNT, parseViewCount } from '../remote/RemoteTranscriptView';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import { capacityBlockers } from './agentBusCapacity';
+import { buildWhoReport } from './agentWhoReport';
 import type { SelfWindow } from '../agentMesh/bus/selfWindow';
 import {
   busModelIds,
@@ -199,55 +200,6 @@ function prepareReloadRoute(
   };
 }
 
-/** `running` when the chat itself is mid-turn, `busy` when it is waiting on an
- *  agent it asked, else `idle`. The column read only the ask before, so a chat
- *  an hour into its own turn showed `idle`, and a lane about to run full CI
- *  skipped holding it. */
-function whoActivity(conversationId: string, streaming: ReadonlySet<string>): string {
-  if (streaming.has(conversationId)) return 'running';
-  return isAskAgentRunning(conversationId) ? 'busy' : 'idle';
-}
-
-/** One row per open chat: one per kind it is linked to, or a single `unlinked`
- *  row when it holds no link at all. The unlinked row exists because a lane
- *  the owner starts by hand has no agent session, and a `who` that emitted
- *  only linked rows showed it as absent: on 2026-12-18 a supervisor read an
- *  idle-only list and concluded no chat was running while two owner-started
- *  lanes were mid-turn. `status().conversations` carries archived chats, and
- *  `who` answers about what is open, so they get no row of either kind.
- *  Exported for `test/unit/AgentWhoReport.test.ts`, which pins both kinds. */
-export function buildWhoReport(facade: ForgeHostFacade) {
-  const status = facade.status();
-  const streaming = new Set(status.streamingConversationIds);
-  return status.conversations.flatMap((conversation) => {
-    if (conversation.archived) return [];
-    const activity = whoActivity(conversation.id, streaming);
-    const linkedRows = agentKindSchema.options.flatMap((kind) => {
-      const linked = facade.getAgentLink(conversation.id, kind);
-      return linked
-        ? [
-            {
-              session: `${kind} · ${linked.title}`,
-              attachment: 'linked',
-              activity,
-              detail: conversation.title,
-            },
-          ]
-        : [];
-    });
-    return linkedRows.length > 0
-      ? linkedRows
-      : [
-          {
-            session: `forge · ${conversation.title}`,
-            attachment: 'unlinked',
-            activity,
-            detail: conversation.title,
-          },
-        ];
-  });
-}
-
 function buildBusStatusRoute(
   hosts: AgentRouteDepsHosts,
   from: string,
@@ -274,6 +226,7 @@ function buildBusStatusRoute(
         kind: 'approval' as const,
         toolName: approval.toolName,
         ownerOnly: approval.waitingForOwner === true,
+        raisedAt: approval.raisedAt,
       }
     : target.facade.hasPendingQuestion(target.id)
       ? { kind: 'question' as const }
@@ -421,7 +374,19 @@ async function sendBusFileRoute(
 }
 
 function dropRecoveryReplyRouteFor(facade: ForgeHostFacade, conversationId: string): void {
-  if (!facade.getConversation(conversationId)?.recoveryReplyRoute) return;
+  const route = facade.getConversation(conversationId)?.recoveryReplyRoute;
+  if (!route) return;
+  // A `background-job` route is the delegating sender's open promise: the answer
+  // this chat writes when its running job finishes. A newer agent message earns
+  // its own reply through the normal path; it does not take this one over, so
+  // the route stays and only says so.
+  if (route.reason === 'background-job') {
+    facade.showConversationNotice(
+      conversationId,
+      'A newer agent message arrived in this chat; the pending background answer still goes to the sender it was armed for.',
+    );
+    return;
+  }
   facade.setRecoveryReplyRoute(conversationId, undefined);
   facade.showConversationNotice(
     conversationId,

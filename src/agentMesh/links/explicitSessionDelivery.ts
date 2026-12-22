@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import { findInStore } from './agentTargets';
 import type { ForgeConfig } from '../../config/types';
@@ -29,6 +30,59 @@ function sameFolder(a: string, b: string): boolean {
   const ra = path.resolve(a);
   const rb = path.resolve(b);
   return process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
+}
+
+function folderExists(folder: string): boolean {
+  try {
+    return fs.statSync(folder).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Decide a session whose recorded folder is not this chat's workspace.
+ *
+ * Antigravity looks sessions up in its own conversation store: `agy`'s
+ * `session/list` takes no folder filter, and the IDE route proves the store is
+ * selected by `--app_data_dir`, not by cwd — so a session recorded in another
+ * folder can still be resumed, and the run then happens in that folder, where
+ * the agent's tools were already working. Every other agent keeps the
+ * same-folder rule: their resume reads a store scoped to this chat's folder,
+ * so resuming from elsewhere would answer "session not found". A recorded
+ * folder that no longer exists is refused for antigravity too — there is
+ * nowhere to spawn.
+ */
+function resolveFolderMismatch(
+  agent: AgentKind,
+  sessionId: string,
+  subject: string,
+  title: string,
+  folder: string,
+  workspaceRoot: string,
+): { ok: true } | { ok: false; result: AskAgentResult } {
+  if (agent !== 'antigravity')
+    return {
+      ok: false,
+      result: refusedResult(
+        agent,
+        subject,
+        title,
+        `session ${sessionId} belongs to folder ${folder}, not ${workspaceRoot}; nothing was sent. ` +
+          'Call list_agent_targets for the sessions of this folder, or ask without session_id for a new one.',
+      ),
+    };
+  if (!folderExists(folder))
+    return {
+      ok: false,
+      result: refusedResult(
+        agent,
+        subject,
+        title,
+        `session ${sessionId} belongs to folder ${folder}, which no longer exists on this machine; nothing was sent. Call list_agent_targets, or ask without session_id for a new session.`,
+      ),
+    };
+  return { ok: true };
 }
 
 function buildExplicitPrompt(
@@ -69,15 +123,15 @@ async function resolveExplicitTarget(
   const recorded = findSession(context.conversation, request.agent, sessionId);
   if (recorded) {
     if (!sameFolder(recorded.cwd, context.workspaceRoot)) {
-      return {
-        ok: false,
-        result: refusedResult(
-          request.agent,
-          subject,
-          recorded.title,
-          `session ${sessionId} belongs to folder ${recorded.cwd}, not ${context.workspaceRoot}; nothing was sent.`,
-        ),
-      };
+      const folder = resolveFolderMismatch(
+        request.agent,
+        sessionId,
+        subject,
+        recorded.title,
+        recorded.cwd,
+        context.workspaceRoot,
+      );
+      if (!folder.ok) return { ok: false, result: folder.result };
     }
     return {
       ok: true,
@@ -89,15 +143,15 @@ async function resolveExplicitTarget(
   }
   if (discoveredTarget) {
     if (!sameFolder(discoveredTarget.cwd, context.workspaceRoot)) {
-      return {
-        ok: false,
-        result: refusedResult(
-          request.agent,
-          subject,
-          discoveredTarget.title,
-          `session ${sessionId} belongs to folder ${discoveredTarget.cwd}, not ${context.workspaceRoot}; nothing was sent.`,
-        ),
-      };
+      const folder = resolveFolderMismatch(
+        request.agent,
+        sessionId,
+        subject,
+        discoveredTarget.title,
+        discoveredTarget.cwd,
+        context.workspaceRoot,
+      );
+      if (!folder.ok) return { ok: false, result: folder.result };
     }
     return { ok: true, cwd: discoveredTarget.cwd, title: discoveredTarget.title, ideStore: false };
   }
@@ -131,15 +185,15 @@ async function resolveExplicitTarget(
     };
   }
   if (found.cwd && !sameFolder(found.cwd, context.workspaceRoot)) {
-    return {
-      ok: false,
-      result: refusedResult(
-        request.agent,
-        subject,
-        found.title,
-        `session ${sessionId} belongs to folder ${found.cwd}, not ${context.workspaceRoot}; nothing was sent.`,
-      ),
-    };
+    const folder = resolveFolderMismatch(
+      request.agent,
+      sessionId,
+      subject,
+      found.title,
+      found.cwd,
+      context.workspaceRoot,
+    );
+    if (!folder.ok) return { ok: false, result: folder.result };
   }
   return {
     ok: true,
@@ -282,12 +336,19 @@ export async function deliverExplicitSession(input: ExplicitSessionInput): Promi
   });
   context.persistConversation();
 
+  // A session resumed in its own folder works outside this chat's workspace,
+  // and the checkpoint above captures only the workspace: say where it runs and
+  // that its edits there have no Undo entry.
+  const crossFolder = sameFolder(resolved.cwd, context.workspaceRoot)
+    ? ''
+    : ` It works in its own folder ${resolved.cwd}, not the workspace of this chat; ` +
+      'edits there are outside the rollback coverage of this ask.\n';
   return structuredAskResult(
     request.agent,
     subject,
     resolved.title,
     run,
     executed.live,
-    `Selected ${request.agent} session <${sessionId}>.\n`,
+    `Selected ${request.agent} session <${sessionId}>.\n${crossFolder}`,
   );
 }

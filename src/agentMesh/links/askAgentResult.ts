@@ -84,7 +84,13 @@ export function renderAskStarted(
 ): string {
   const body = `Asked ${agentDisplayName(agent)} (exchange ${exchangeId}). Its reply will arrive as a message in this chat; carry on with the rest of the task.`;
   if (target?.sessionId) {
-    return `resuming ${target.title ?? target.sessionId} ${target.sessionId}\n${body}`;
+    // The id prints once: `title id` when a distinct title exists, the id alone
+    // otherwise — an unrecorded session fell back to the id and printed it twice.
+    const label =
+      target.title && target.title !== target.sessionId
+        ? `${target.title} ${target.sessionId}`
+        : target.sessionId;
+    return `resuming ${label}\n${body}`;
   }
   if (target?.startingNew) {
     return `starting a new ${agent} session (this chat had no link)\n${body}`;

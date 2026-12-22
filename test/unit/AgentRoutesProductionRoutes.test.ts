@@ -305,16 +305,44 @@ describe('the routes a production window registers', () => {
             ]
           : [],
       pendingApproval: peerApprovalChat
-        ? { id: 'a1', toolName: 'shell', detail: '', dangerous: false, conversationId: 'claude-b' }
+        ? {
+            id: 'a1',
+            toolName: 'shell',
+            detail: '',
+            dangerous: false,
+            conversationId: 'claude-b',
+            raisedAt: Date.now() - 45_000,
+          }
         : approvalForTarget
-          ? { id: 'a2', toolName: 'shell', detail: '', dangerous: false, conversationId: 'c1' }
+          ? {
+              id: 'a2',
+              toolName: 'shell',
+              detail: '',
+              dangerous: false,
+              conversationId: 'c1',
+              raisedAt: Date.now() - 45_000,
+            }
           : undefined,
     }),
     pendingApprovalForConversation: (conversationId: string) => {
       const pending = peerApprovalChat
-        ? { id: 'a1', toolName: 'shell', detail: '', dangerous: false, conversationId: 'claude-b' }
+        ? {
+            id: 'a1',
+            toolName: 'shell',
+            detail: '',
+            dangerous: false,
+            conversationId: 'claude-b',
+            raisedAt: Date.now() - 45_000,
+          }
         : approvalForTarget
-          ? { id: 'a2', toolName: 'shell', detail: '', dangerous: false, conversationId: 'c1' }
+          ? {
+              id: 'a2',
+              toolName: 'shell',
+              detail: '',
+              dangerous: false,
+              conversationId: 'c1',
+              raisedAt: Date.now() - 45_000,
+            }
           : undefined;
       return pending?.conversationId === conversationId ? pending : undefined;
     },
@@ -682,6 +710,32 @@ describe('the routes a production window registers', () => {
     routeDeps.dropRecoveryReplyRoute!('c2');
     expect(dropped).toEqual(['c1']);
     expect(notices).toHaveLength(1);
+  });
+
+  it('keeps a pending background answer when a newer agent message arrives', () => {
+    const notices: string[] = [];
+    const dropped: string[] = [];
+    const routeDeps = buildAgentRouteDeps({
+      ...hosts(),
+      getFacade: () =>
+        ({
+          getConversation: (conversationId: string) =>
+            conversationId === 'c1'
+              ? ({
+                  recoveryReplyRoute: { exchangeId: 'x1', reason: 'background-job' },
+                } as never)
+              : undefined,
+          setRecoveryReplyRoute: (conversationId: string) => (dropped.push(conversationId), true),
+          showConversationNotice: (_id: string, message: string) => notices.push(message),
+        }) as unknown as ForgeHostFacade,
+    });
+    routeDeps.dropRecoveryReplyRoute!('c1');
+    // The delegating sender keeps the pending answer; the newer sender earned
+    // its own reply through the normal path, so nothing is taken over.
+    expect(dropped).toEqual([]);
+    expect(notices).toEqual([
+      'A newer agent message arrived in this chat; the pending background answer still goes to the sender it was armed for.',
+    ]);
   });
 
   it('persists the agent-link notice via recordConversationNotice and renders it once on reload and sync', () => {
@@ -1064,6 +1118,30 @@ describe('the routes a production window registers', () => {
     expect(text).toContain('Chat: codex: task · c1');
     expect(text).toContain('State: busy');
     expect(text).toContain('Queued from you: 2');
+  });
+
+  it('reports an open approval card on the Now line and as who activity (bug 5)', async () => {
+    // Incident 2026-12-21 (chat 1ad7d183): two cards waited five minutes and timed
+    // out while `status` read "working" and `who` read the chat as running, so a
+    // supervisor never saw the block. Both reads must name the card and its age.
+    approvalForTarget = true;
+    try {
+      const status = await fetch(
+        `${base}/agent/status?from=codex&kind=codex&sessionId=${CODEX_SESSION}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      expect(status.status).toBe(200);
+      expect(await status.text()).toContain('Now: waiting for approval · shell · raised 45 s ago');
+      const who = await fetch(`${base}/agent/who`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(who.status).toBe(200);
+      expect(await who.json()).toMatchObject({
+        participants: expect.arrayContaining([expect.objectContaining({ activity: 'approval' })]),
+      });
+    } finally {
+      approvalForTarget = false;
+    }
   });
 
   it('reads a linked sender chat while its first --new turn is running and reports its link', async () => {

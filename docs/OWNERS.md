@@ -1193,6 +1193,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | `/agent/reply` route — the answer to a question still waited on | `src/backend/agentReplyRoute.ts`                        |
 | Agent-messaging activation wiring (inbox, turn watch, disposal)  | `src/vscode/agentMessagingSetup.ts`                            |
 | Which routes a window registers and what each does (`buildAgentRouteDeps`) | `src/vscode/agentRouteDeps.ts`                    |
+| The rows behind `forge.sh who`: one per open chat and its link, with the activity column (`approval`, `running`, `busy`, `idle`) | `src/vscode/agentWhoReport.ts`                    |
 | Agent-bus chat targeting, steer/stop resolution, model ids       | `src/vscode/agentBusSubmission.ts`                            |
 | Agent-bus message submission (routes a bus message into its Forge chat) | `src/vscode/agentBusSubmission.ts` (shared owner with chat targeting) |
 | Agent-bus delivery to an open Codex (`codex queue`)        | `src/agentMesh/bus/codexDelivery.ts`                                |

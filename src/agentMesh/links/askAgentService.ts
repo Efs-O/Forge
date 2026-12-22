@@ -30,7 +30,10 @@ export interface AskAgentContext {
   persistConversation(): void;
   onSessionLinked?(link: AgentLink): void;
   onAccepted?(link: AgentLink): void;
-  /** Validation passed and the ask now counts as running; nothing refused it. */
+  /** The route accepted the ask: the message was really handed over (live
+   *  send, headless spawn, panel, IDE chat). A route that refused — folder
+   *  mismatch, missing session, missing transcript — never fires it, so the
+   *  caller reports "Asked" only for a message that was really sent. */
   onStarted?(): void;
 }
 
@@ -120,23 +123,44 @@ function dispatchAskRequest(
     : askLinkedAgent(request, context, options, createSessionId);
 }
 
+/**
+ * Wrap the incoming ask context once, at the entry: every ask-side mutation
+ * (link, touch, unlink) already calls `persistConversation()` right after it,
+ * so the wrapped persist posts the tab projection with no call-site edits.
+ *
+ * `onStarted` fires from the first `onAccepted`, not at validation: every route
+ * fires acceptance when the message is really handed over (live send, headless
+ * spawn, panel, IDE chat), and a route that refuses — folder mismatch, missing
+ * session, missing transcript — never fires it. The caller's "Asked" reply and
+ * the background delivery therefore wait for acceptance, so a refusal comes
+ * back as the tool's own error result instead of a message never sent.
+ */
+function wrapAskContext(incoming: AskAgentContext, postSessionSync?: () => void): AskAgentContext {
+  let started = false;
+  return {
+    ...incoming,
+    persistConversation: postSessionSync
+      ? () => {
+          incoming.persistConversation();
+          postSessionSync();
+        }
+      : incoming.persistConversation,
+    onAccepted: (link: AgentLink): void => {
+      if (!started) {
+        started = true;
+        incoming.onStarted?.();
+      }
+      incoming.onAccepted?.(link);
+    },
+  };
+}
+
 export function makeAskAgentHandler(options: AskAgentServiceOptions) {
   const createSessionId = options.createSessionId ?? randomUUID;
   const maxConcurrent = options.maxConcurrent ?? DEFAULT_MAX_CLI_AGENTS;
 
   return async (raw: AskAgentRequest, incoming: AskAgentContext): Promise<AskAgentResult> => {
-    // Wrap persist once, at the entry: every ask-side mutation (link, touch,
-    // unlink) already calls `persistConversation()` right after it, so each one
-    // posts the tab projection with no call-site edits.
-    const context: AskAgentContext = options.postSessionSync
-      ? {
-          ...incoming,
-          persistConversation: () => {
-            incoming.persistConversation();
-            options.postSessionSync?.();
-          },
-        }
-      : incoming;
+    const context = wrapAskContext(incoming, options.postSessionSync);
     const request = validateRequest(raw);
     if (activeAsks >= maxConcurrent)
       return structuredAskResult(
@@ -195,7 +219,6 @@ export function makeAskAgentHandler(options: AskAgentServiceOptions) {
       context.conversation.id,
       (activeConversations.get(context.conversation.id) ?? 0) + 1,
     );
-    context.onStarted?.();
     let capture: Awaited<ReturnType<typeof snapshotWorkspaceBefore>> | undefined;
     let result: AskAgentResult;
     try {

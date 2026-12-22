@@ -19,6 +19,11 @@ export interface ToolApprovalRequestEvent {
   cardReason?: string;
   dangerous: boolean;
   conversationId?: string;
+  /** When this card was raised into the queue: the moment the gate call arrived.
+   *  The bus status reads it to tell a supervisor how long a chat has been
+   *  blocked on it; the queue keeps its own later "reached the owner" moment
+   *  private, because a card queued behind another was not on screen yet. */
+  raisedAt?: number;
   /** True when only the owner can answer this card: the gate is one no
    *  automated answer is allowed for. Written by `eventOf`, so a re-announce says
    *  why it is a re-announce and every mirror sees the same flag the

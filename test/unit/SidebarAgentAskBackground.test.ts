@@ -12,6 +12,7 @@ import {
   type AgentKind,
   type AgentLink,
 } from '../../src/agentMesh/links/chatAgentLinks';
+import { recordSession } from '../../src/agentMesh/links/chatAgentSessions';
 import type { CheckpointStack } from '../../src/checkpoint/CheckpointStack';
 import type { ForgeConfig } from '../../src/config/types';
 import { testConfig } from '../support/configFixture';
@@ -35,7 +36,12 @@ const runtime: AskAgentRuntime = {
   isLive: vi.fn(async () => false),
   sendLive: vi.fn(async () => ({ status: 'failed' as const, finalText: '' })),
   runHeadless: vi.fn(
-    (request: { agent: AgentKind; signal: AbortSignal; link?: { cwd?: string } }) =>
+    (request: {
+      agent: AgentKind;
+      signal: AbortSignal;
+      link?: { cwd?: string };
+      onAccepted?: () => void;
+    }) =>
       new Promise<AskAgentRunResult>((resolve, reject) => {
         const run: PendingRun = {
           agent: request.agent,
@@ -53,6 +59,11 @@ const runtime: AskAgentRuntime = {
           resolve({ status: 'failed', finalText: '', error: 'The operation was aborted.' });
           return;
         }
+        // The real driver fires acceptance at spawn (CliAgentDriver onSpawned),
+        // and the handler's `onStarted` now comes from that acceptance — so the
+        // fake must fire it too, or every background ask would block until
+        // settled instead of returning "Asked" at handover.
+        request.onAccepted?.();
         request.signal.addEventListener('abort', () =>
           resolve({ status: 'cancelled', finalText: '' }),
         );
@@ -486,6 +497,33 @@ describe('ask_agent background asks', () => {
     expect(pendingAgentAsksFor(chatId)).toEqual([]);
   });
 
+  // Bug 2: the route-level checks (folder, missing session, missing transcript)
+  // run after the old `onStarted`, so a refusal came back as "Asked" one second
+  // before the notice said nothing was sent. Acceptance now gates "Asked": the
+  // refusal is the tool's own error result and no CLI process starts.
+  it('returns a folder refusal as the tool result instead of "Asked"', async () => {
+    const { asker, deliver, sidebar } = setup();
+    recordSession(sidebar.conversations[0]!, {
+      agent: 'claude',
+      sessionId: '77777777-7777-4777-8777-777777777777',
+      cwd: 'D:/strata-night',
+      title: 'Overnight watcher',
+      origin: 'linked',
+      createdAt: 1,
+      lastUsedAt: 1,
+    });
+    const text = await asker.start(chatId, {
+      agent: 'claude',
+      message: 'status?',
+      sessionId: '77777777-7777-4777-8777-777777777777',
+    });
+    expect(text).toContain('belongs to folder D:/strata-night');
+    expect(text).not.toContain('Asked Claude');
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
+    expect(deliver).not.toHaveBeenCalled();
+    expect(pendingAgentAsksFor(chatId)).toEqual([]);
+  });
+
   it('drops the reply of a chat that is no longer open', async () => {
     const { asker, deliver, sidebar } = setup();
     await asker.start(chatId, { agent: 'claude', message: 'one' });
@@ -505,9 +543,12 @@ describe('ask_agent background asks', () => {
       { sessionId: liveClaudeId, name: 'Live Claude', cwd: 'C:/repo', sdk: false },
     ]);
     vi.mocked(runtime.isLive).mockResolvedValueOnce(true);
-    vi.mocked(runtime.sendLive).mockResolvedValueOnce({
-      status: 'completed',
-      finalText: 'rediscovered reply',
+    // The real sendLive fires onAccepted once the message is queued (its 6th
+    // argument), and the handler's `onStarted` now comes from that acceptance —
+    // without firing it this ask would answer inline instead of "Asked".
+    vi.mocked(runtime.sendLive).mockImplementationOnce(async (...args) => {
+      args[5]?.();
+      return { status: 'completed' as const, finalText: 'rediscovered reply' };
     });
 
     const reloadLostId = stableTargetId(chatId, 'C:/repo', {

@@ -33,6 +33,7 @@ import {
   type SidebarProviderAccess,
 } from './sidebarProviderWiring';
 import type { SidebarRuntimeParts } from './sidebarWiring';
+import type { MidTurnInbox } from '../agent/MidTurnInbox';
 import { reindexCodebase } from './reindexCommand';
 import type { ContextBudgetPublisher } from './ContextBudgetPublisher';
 import type { ConversationTabs } from './conversation/ConversationTabs';
@@ -144,6 +145,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private readonly tabs: ConversationTabs;
   private readonly send: SendPipeline;
   public readonly tellDrain: MidTurnTellDrain;
+  /** The busy-chat tell inbox, read by the reply lifecycle's rule-3 query. */
+  private readonly midTurnInbox: MidTurnInbox;
   private readonly promptRouter: SidebarPromptRouter;
   private readonly hostFacade: ForgeHostFacade;
   private readonly hiddenChatAlerts: HiddenChatAlerts;
@@ -203,6 +206,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.tabs = runtime.tabs;
     this.send = runtime.send;
     this.tellDrain = runtime.tellDrain;
+    this.midTurnInbox = runtime.midTurnInbox;
     this.promptRouter = runtime.promptRouter;
     const panels = wireProviderHostAndPanels(options, runtime, this.agentAsker, access);
     this.hiddenChatAlerts = panels.hiddenChatAlerts;
@@ -343,6 +347,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   /** Route tool-authored chat messages through the same path as typed prompts. */
   deliverChatMessage: SidebarPromptRouter['deliverChatMessage'] = (text, id, steer) =>
     this.promptRouter.deliverChatMessage(text, id, steer);
+
+  /** Recovery-reply routing, rule 3: a background-exit notice still queued for
+   *  this chat, so the reply lifecycle keeps its route alive past the turn that
+   *  judged it. */
+  hasPendingBackgroundExit = (conversationId: string): boolean =>
+    this.midTurnInbox.hasPendingBackgroundExit(conversationId);
 
   startAgentAsk: StartAgentAsk = (id, request) => this.agentAsker.start(id, request);
 
