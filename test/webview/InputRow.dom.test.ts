@@ -242,7 +242,7 @@ describe('Clanker toggle', () => {
   // the box, short of typing /clanker.
   it('shows a dim switch while off and turns Clanker on through /clanker', () => {
     const onRunSlashCommand = renderInput(false, vi.fn(), undefined, null);
-    expect(toggle().textContent).toBe('Clanker mode');
+    expect(toggle().textContent).toBe('Clanker off');
     // The label is short; the hover text is where the mode is explained, so it has
     // to say what the mode does and where it still asks, or nothing else does.
     expect(toggle().getAttribute('title')).toBe(
@@ -256,9 +256,9 @@ describe('Clanker toggle', () => {
 
   it('says what it does while on, and turns off mid-turn too', () => {
     const onRunSlashCommand = renderInput(true, vi.fn(), undefined, null, vi.fn(), true);
-    // The armed label is the joke the owner chose; the hover text carries the truth,
-    // including that the deny list still asks, and how to get out of the mode.
-    expect(toggle().textContent).toBe('Clanker mode — 110% YOLO');
+    // The armed label only says it is on; the hover text carries the rest, including
+    // that the deny list still asks, and how to get out of the mode.
+    expect(toggle().textContent).toBe('Clanker on');
     expect(toggle().getAttribute('title')).toBe(
       'Clanker mode — no confirmations in this chat. The deny list still asks. Click to turn it off.',
     );

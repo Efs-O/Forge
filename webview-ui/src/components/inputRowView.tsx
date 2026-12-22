@@ -126,7 +126,7 @@ function PromptLane({
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onRunSlashCommand('clanker')}
         >
-          {clankerMode ? 'Clanker mode — 110% YOLO' : 'Clanker mode'}
+          {clankerMode ? 'Clanker on' : 'Clanker off'}
         </button>
       </div>
       <ModelSelector
