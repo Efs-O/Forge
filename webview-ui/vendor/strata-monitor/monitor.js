@@ -463,7 +463,8 @@ function applyLayout(layout) {
 // controls are built here so the panel's markup file stays as it shipped.
 // Forge (2026-12-16): the shown line is a small status line — a ready dot (green/yellow
 // from monitor.css) then the label, with "not ready" as the element's title instead of
-// trailing text — shown only when 0 or 1 monitorable model is loaded. With 2+ models,
+// trailing text — shown only when no model is listed but one is shown. With 1+ models
+// (2026-12-23; it was 2+, so the name shrank to this grey line with one engine running),
 // the button-only segmented picker (#model-picker) replaces it and highlights the shown
 // model directly in green (ready) or yellow (not ready).
 const modelShown = document.createElement("span");
@@ -533,7 +534,7 @@ function renderModels(data) {
   }
   const models = Array.isArray(data && data.models) ? data.models : [];
   modelPick = typeof (data && data.picked) === "string" ? data.picked : "";
-  const showPicker = models.length >= 2;
+  const showPicker = models.length >= 1;
   modelPickerWrap.hidden = !showPicker;
   modelShown.hidden = showPicker || !shown;
   if (shown) {

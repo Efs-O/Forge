@@ -83,10 +83,11 @@ its place in the file:
 8. **The header names the shown model, with a picker to switch** (Forge F4,
    2026-12-16). The host sends `monitorModels` (every loaded monitorable entry — Strata
    and llama.cpp — the current pick, and what is shown); a pick goes back as
-   `{type:'pick', model}` — a model name, or null for "Follow active". With 0 or 1
-   loaded models, `#model-picker` is hidden and `#model-shown` is visible (when a model is
+   `{type:'pick', model}` — a model name, or null for "Follow active". With no
+   listed model, `#model-picker` is hidden and `#model-shown` is visible (when a model is
    shown) with a readiness dot (green `--st-accent` when ready, yellow `--forge-not-ready`
-   when not, with `"not ready"` as the element's title). With 2+ models, `#model-shown`
+   when not, with `"not ready"` as the element's title). With 1+ models
+   (2+ until 2026-12-23), `#model-shown`
    is hidden and `#model-picker` is always a button-only `role="radiogroup"` segmented
    control (`Follow active` plus one button per model, no `<select>`), highlighting the
    currently shown model button via `data-shown="ok"` (green) or `data-shown="not-ready"`

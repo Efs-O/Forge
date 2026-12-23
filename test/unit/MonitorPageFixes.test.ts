@@ -357,9 +357,23 @@ describe('F4: the header names the shown model and a picker switches ports', () 
   const radio = (value: string): HTMLElement | null =>
     document.querySelector<HTMLElement>(`#model-picker [role="radio"][data-value="${value}"]`);
 
-  it('with <= 1 model hides #model-picker and shows #model-shown with yellow dot and "not ready" title', () => {
+  it('with one model shows it as a picker button, not as the grey #model-shown line', () => {
     const page = loadPage();
     page.message(SINGLE_MODEL);
+    const wrap = document.querySelector('.st-header .model-picker-wrap') as HTMLElement;
+    expect(wrap.hidden).toBe(false);
+    expect((document.getElementById('model-shown') as HTMLElement).hidden).toBe(true);
+    expect(
+      [...document.querySelectorAll('#model-picker [role="radio"]')].map((b) => b.textContent),
+    ).toEqual(['Follow active', 'Qwen4 3060 :8094']);
+    expect(radio('')?.getAttribute('aria-checked')).toBe('true');
+    expect(radio('strata-b')?.dataset.shown).toBe('not-ready');
+    expect(radio('strata-b')?.title).toBe('not ready');
+  });
+
+  it('with no listed model shows #model-shown with yellow dot and "not ready" title', () => {
+    const page = loadPage();
+    page.message({ ...SINGLE_MODEL, models: [] });
     const shown = document.getElementById('model-shown') as HTMLElement;
     const wrap = document.querySelector('.st-header .model-picker-wrap') as HTMLElement;
     expect(wrap.hidden).toBe(true);
@@ -369,11 +383,11 @@ describe('F4: the header names the shown model and a picker switches ports', () 
     expect(shown.title).toBe('not ready');
   });
 
-  it('marks a ready shown model with the green dot and no title when <= 1 model', () => {
+  it('marks a ready shown model with the green dot and no title when no model is listed', () => {
     const page = loadPage();
     page.message({
       ...SINGLE_MODEL,
-      models: [{ name: 'strata-a', displayName: 'Qwen4 lane', port: 8093, ready: true }],
+      models: [],
       shown: { name: 'strata-a', displayName: 'Qwen4 lane', port: 8093, ready: true },
     });
     const shown = document.getElementById('model-shown') as HTMLElement;
@@ -386,6 +400,7 @@ describe('F4: the header names the shown model and a picker switches ports', () 
     const page = loadPage();
     page.message({
       ...SINGLE_MODEL,
+      models: [],
       shown: { name: 'strata-a', displayName: 'Qwen4 :8093', port: 8093, ready: true },
     });
     expect(text('model-shown')).toBe('Qwen4 :8093');
@@ -459,7 +474,7 @@ describe('F4: the header names the shown model and a picker switches ports', () 
     expect(page.sent.at(-1)).toEqual({ type: 'pick', model: null });
   });
 
-  it('resets reqClearedAfter and lane letters when shown.name changes (including A -> null -> B with <= 1 model)', () => {
+  it('resets reqClearedAfter and lane letters when shown.name changes (including A -> null -> B with at most one model)', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW_MS);
     const page = loadPage();
@@ -500,7 +515,7 @@ describe('F4: the header names the shown model and a picker switches ports', () 
     expect(document.querySelectorAll('#req-body tr td')).toHaveLength(1);
     expect(document.querySelector('#req-body tr td')?.textContent).toContain('Cleared.');
 
-    // Unload model-a -> null, then load model-b (<= 1 model, early return path).
+    // Unload model-a -> null, then load model-b (the null step takes the early return path).
     page.message({ type: 'monitorModels', models: [], picked: null, shown: null });
     page.message({
       type: 'monitorModels',
