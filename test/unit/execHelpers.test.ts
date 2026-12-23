@@ -307,6 +307,52 @@ describe('background output helpers', () => {
       await removeTreeWhenFree(root);
     }
   }, 30_000);
+
+  // Tool sweep 2026-12-23: `notepad x & sleep 2; echo launched` timed out at
+  // 120 s. The child the command left running held the output pipes open, so
+  // `close` never came. The call must end once the shell has exited, keep the
+  // shell's own output, and leave the child running.
+  it('ends when the shell exits even though a child it left running holds the pipes', async () => {
+    const root = fs.mkdtempSync(path.join(keeperRoot, 'leftover-'));
+    const collector = new ShellOutputCollector(
+      'foreground-leftover',
+      'call-1',
+      1000,
+      path.join(root, 'spill'),
+    );
+    const parent = [
+      "const { spawn } = require('child_process');",
+      "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit', detached: true, windowsHide: true });",
+      "console.log('child=' + child.pid);",
+      'child.unref();',
+      'process.exit(0);',
+    ].join('\n');
+    let childPid: number | undefined;
+    try {
+      const result = await runShellInForeground(
+        process.execPath,
+        ['-e', parent],
+        { cwd: process.cwd(), timeoutMs: 20_000, env: {} },
+        collector,
+      );
+      const text = (await collector.finish()).text;
+      childPid = Number(/child=(\d+)/u.exec(text)?.[1]);
+      expect(result).toMatchObject({ code: 0, timedOut: false });
+      expect(result.seconds).toBeLessThan(10);
+      expect(childPid).toBeGreaterThan(0);
+      // Still alive: a normal exit releases the job instead of killing the tree.
+      expect(() => process.kill(childPid ?? 0, 0)).not.toThrow();
+    } finally {
+      if (childPid) {
+        try {
+          process.kill(childPid);
+        } catch {
+          // already gone
+        }
+      }
+      await removeTreeWhenFree(root);
+    }
+  }, 30_000);
 });
 
 // `resolveGitRequest` had the same gap as `execCwdPreview`: `resolveFilePath`

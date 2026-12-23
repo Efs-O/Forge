@@ -264,5 +264,25 @@ export async function runShellInForeground(
     output.collect(proc.stderr);
     proc.once('error', reject);
     proc.once('close', (code) => !killing && finish(code));
+    // A child the command left running (`notepad x & echo done`) inherits the
+    // output pipes, so `close` waits for that child and the call ran to its
+    // timeout, which then killed the child too. Once the shell itself has
+    // exited, give the pipes a short grace to drain, then stop reading them.
+    // The job keeper already releases such a child on `exit`
+    // (`protectProcessTree`), so it keeps running.
+    proc.once('exit', (code) => {
+      if (killing || settled) return;
+      const drain = setTimeout(() => {
+        if (killing || settled) return;
+        proc.stdout.destroy();
+        proc.stderr.destroy();
+        finish(code);
+      }, EXIT_DRAIN_GRACE_MS);
+      drain.unref();
+    });
   });
 }
+
+/** How long `runShellInForeground` waits for the output pipes to close after
+ *  the shell has exited, before it stops reading pipes a leftover child holds. */
+const EXIT_DRAIN_GRACE_MS = 1_000;
