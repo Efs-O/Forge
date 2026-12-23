@@ -446,7 +446,10 @@ describe('agent session reachability matrix (AC3, AC4, AC5, AC6, AC7, AC16)', ()
       expect(runtime.sendLive).not.toHaveBeenCalled();
     });
 
-    it('other folder -> refuses naming the folder without spawning any CLI process (AC7)', async () => {
+    // claude, codex and antigravity now resume a session recorded in another
+    // folder that still exists (ExplicitSessionDelivery.test.ts pins that);
+    // the mismatch refusal fires for copilot, or for a folder that is gone.
+    it('other folder that is gone -> refuses naming the folder without spawning any CLI process (AC7)', async () => {
       const conversation = makeConversation('refuse-folder');
       const context = makeContext(conversation);
       const { runtime, handler } = makeHarness('claude');
@@ -464,7 +467,7 @@ describe('agent session reachability matrix (AC3, AC4, AC5, AC6, AC7, AC16)', ()
       );
       expect(refused.status).toBe('failed');
       expect(refused.error).toContain('C:/other-repo');
-      expect(refused.error).toContain(cwd);
+      expect(refused.error).toContain('no longer exists');
       expect(runtime.runHeadless).not.toHaveBeenCalled();
     });
 

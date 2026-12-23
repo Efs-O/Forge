@@ -153,17 +153,116 @@ describe('explicit session delivery and recording', () => {
     expect(findSession(conversation, 'claude', CLAUDE_ID)).toBeDefined();
   });
 
-  it('refuses session_id belonging to another folder, naming the folder (AC7)', async () => {
-    const findInStore = vi.fn<FindInStore>(async () => ({
-      sessionId: CODEX_ID,
-      cwd: 'D:/other-repo',
-      title: 'Other',
-    }));
-    const { handler, runtime, context } = makeSetup({}, findInStore);
-    const result = await handler({ agent: 'codex', message: 'ping', sessionId: CODEX_ID }, context);
+  // Bug (2026-12-23): a Claude session recorded in the main folder, asked from
+  // a worktree chat, was refused although `claude --resume <id>` run from the
+  // recorded folder finds it — the headless run spawns in `link.cwd`, the
+  // recorded folder, and `claudeTranscriptExists` scans every project folder.
+  it('resumes a Claude session recorded in another folder in that folder', async () => {
+    const otherFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-claude-'));
+    try {
+      const { conversation, handler, runtime, context } = makeSetup();
+      recordSession(conversation, {
+        agent: 'claude',
+        sessionId: CLAUDE_ID,
+        cwd: otherFolder,
+        title: 'Parity watcher',
+        origin: 'linked',
+        createdAt: 1,
+        lastUsedAt: 1,
+      });
+      const result = await handler(
+        { agent: 'claude', message: 'status?', sessionId: CLAUDE_ID },
+        context,
+      );
+      expect(result.status).toBe('completed');
+      expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(runtime.runHeadless).mock.calls[0]![0].link.cwd).toBe(otherFolder);
+      expect(result.notice).toContain('works in its own folder');
+      expect(result.notice).toContain(otherFolder);
+    } finally {
+      fs.rmSync(otherFolder, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a Claude session whose folder no longer exists', async () => {
+    const { conversation, handler, runtime, context } = makeSetup();
+    recordSession(conversation, {
+      agent: 'claude',
+      sessionId: CLAUDE_ID,
+      cwd: 'D:/gone-claude',
+      title: 'Parity watcher',
+      origin: 'linked',
+      createdAt: 1,
+      lastUsedAt: 1,
+    });
+    const result = await handler(
+      { agent: 'claude', message: 'status?', sessionId: CLAUDE_ID },
+      context,
+    );
     expect(result.status).toBe('failed');
-    expect(result.error).toContain('D:/other-repo');
+    expect(result.error).toContain('D:/gone-claude');
+    expect(result.error).toContain('no longer exists');
     expect(runtime.runHeadless).not.toHaveBeenCalled();
+  });
+
+  // Codex joins the same rule on codex-cli 0.166.0's own evidence: at
+  // rust-v0.166.0 `resolve_resume_thread_id` (exec/src/lib.rs) returns a UUID
+  // as-is — the cwd filter applies to `--last` and thread names only — and a
+  // live `codex exec resume <id>` from a different cwd resumed a thread
+  // recorded in the main folder (thread.started, then the reply).
+  it('resumes a Codex session recorded in another folder in that folder', async () => {
+    const otherFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-codex-'));
+    try {
+      const { conversation, handler, runtime, context } = makeSetup();
+      recordSession(conversation, {
+        agent: 'codex',
+        sessionId: CODEX_ID,
+        cwd: otherFolder,
+        title: 'Other repo thread',
+        origin: 'linked',
+        createdAt: 1,
+        lastUsedAt: 1,
+      });
+      const result = await handler(
+        { agent: 'codex', message: 'ping', sessionId: CODEX_ID },
+        context,
+      );
+      expect(result.status).toBe('completed');
+      expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(runtime.runHeadless).mock.calls[0]![0].link.cwd).toBe(otherFolder);
+      expect(result.notice).toContain('works in its own folder');
+    } finally {
+      fs.rmSync(otherFolder, { recursive: true, force: true });
+    }
+  });
+
+  // Copilot is the one agent still refused for a folder mismatch: nothing
+  // shows its `--resume` store is folder-scoped or global, so the refusal
+  // stays the safe answer (AC7).
+  it('refuses session_id belonging to another folder for copilot, naming the folder (AC7)', async () => {
+    const otherFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-copilot-'));
+    try {
+      const { conversation, handler, runtime, context } = makeSetup();
+      recordSession(conversation, {
+        agent: 'copilot',
+        sessionId: 'copilot-1',
+        cwd: otherFolder,
+        title: 'Other',
+        origin: 'linked',
+        createdAt: 1,
+        lastUsedAt: 1,
+      });
+      const result = await handler(
+        { agent: 'copilot', message: 'ping', sessionId: 'copilot-1' },
+        context,
+      );
+      expect(result.status).toBe('failed');
+      expect(result.error).toContain(otherFolder);
+      expect(result.error).toContain('nothing was sent');
+      expect(runtime.runHeadless).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(otherFolder, { recursive: true, force: true });
+    }
   });
 
   // Bug 3: agy's conversation store is chosen by --app_data_dir and its

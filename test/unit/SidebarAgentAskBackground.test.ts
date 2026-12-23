@@ -153,7 +153,12 @@ function setup(
     history: [],
   };
   const checkpoints = {
-    beginTurn: vi.fn((turnId: string) => ({ turnId })),
+    beginTurn: vi.fn((turnId: string) => ({
+      turnId,
+      // the ask handler's checkpoint comes from beginTurn, and copilot and
+      // antigravity snapshot the workspace through it before dispatching.
+      prepareWorkspace: vi.fn(async () => ({ finish: vi.fn(), discard: vi.fn() })),
+    })),
     commitTurn: vi.fn(),
   };
   const deliver = vi.fn<Parameters<typeof createSidebarAgentAsk>[0]['deliver']>(async () => ({
@@ -501,10 +506,12 @@ describe('ask_agent background asks', () => {
   // run after the old `onStarted`, so a refusal came back as "Asked" one second
   // before the notice said nothing was sent. Acceptance now gates "Asked": the
   // refusal is the tool's own error result and no CLI process starts.
+  // Copilot is the one agent still refused for a session recorded in another
+  // folder (2026-12-23): claude, codex and antigravity resume there.
   it('returns a folder refusal as the tool result instead of "Asked"', async () => {
     const { asker, deliver, sidebar } = setup();
     recordSession(sidebar.conversations[0]!, {
-      agent: 'claude',
+      agent: 'copilot',
       sessionId: '77777777-7777-4777-8777-777777777777',
       cwd: 'D:/strata-night',
       title: 'Overnight watcher',
@@ -513,12 +520,12 @@ describe('ask_agent background asks', () => {
       lastUsedAt: 1,
     });
     const text = await asker.start(chatId, {
-      agent: 'claude',
+      agent: 'copilot',
       message: 'status?',
       sessionId: '77777777-7777-4777-8777-777777777777',
     });
     expect(text).toContain('belongs to folder D:/strata-night');
-    expect(text).not.toContain('Asked Claude');
+    expect(text).not.toContain('Asked Copilot');
     expect(runtime.runHeadless).not.toHaveBeenCalled();
     expect(deliver).not.toHaveBeenCalled();
     expect(pendingAgentAsksFor(chatId)).toEqual([]);

@@ -43,15 +43,18 @@ function folderExists(folder: string): boolean {
 /**
  * Decide a session whose recorded folder is not this chat's workspace.
  *
- * Antigravity looks sessions up in its own conversation store: `agy`'s
- * `session/list` takes no folder filter, and the IDE route proves the store is
- * selected by `--app_data_dir`, not by cwd — so a session recorded in another
- * folder can still be resumed, and the run then happens in that folder, where
- * the agent's tools were already working. Every other agent keeps the
- * same-folder rule: their resume reads a store scoped to this chat's folder,
- * so resuming from elsewhere would answer "session not found". A recorded
- * folder that no longer exists is refused for antigravity too — there is
- * nowhere to spawn.
+ * Antigravity, Claude and Codex resume in the session's own recorded folder,
+ * so a mismatch runs there instead of being refused: agy's store is selected
+ * by `--app_data_dir` and its `session/list` takes no folder filter; Claude
+ * Code keeps transcripts under `~/.claude/projects/<folder slug>/`, its
+ * transcript check scans every project folder regardless of cwd, and the
+ * headless run spawns in the recorded folder; and `codex exec resume <uuid>`
+ * returns the id with no cwd filter — that filter applies to `--last` and
+ * thread-name lookups only (codex-cli 0.166.0, verified by a live resume from
+ * another cwd). Copilot keeps the same-folder rule: nothing shows its
+ * `--resume` store is folder-scoped or global, so the refusal stays the safe
+ * answer. A recorded folder that no longer exists is refused for the other
+ * three too — there is nowhere to spawn.
  */
 function resolveFolderMismatch(
   agent: AgentKind,
@@ -61,7 +64,7 @@ function resolveFolderMismatch(
   folder: string,
   workspaceRoot: string,
 ): { ok: true } | { ok: false; result: AskAgentResult } {
-  if (agent !== 'antigravity')
+  if (agent !== 'antigravity' && agent !== 'claude' && agent !== 'codex')
     return {
       ok: false,
       result: refusedResult(
