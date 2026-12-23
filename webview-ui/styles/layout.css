@@ -86,6 +86,10 @@ body.vscode-high-contrast-light #forge-chat-card {
 #forge-mark {
   flex-shrink: 0;
   display: block;
+  /* The wordmark is all capitals, which sit below the middle of their line box;
+     half a pixel down puts the chip level with them. */
+  position: relative;
+  top: 0.5px;
   width: 24px;
   height: 24px;
   background-color: var(--forge-brand);
