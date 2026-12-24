@@ -174,7 +174,7 @@ export const WAITING_VERDICT_MAX_AGE_MS = 24 * 60 * 60_000;
  *  recovery route's `recovery reply retained for read-verdict`. A delivered
  *  answer says `delivered to the live sender session` instead, so the same
  *  substring decides retained-vs-delivered without a second table. */
-const RETAINED_DETAIL = 'retained for read-verdict';
+export const RETAINED_DETAIL = 'retained for read-verdict';
 
 /** One answer a session has not seen live. Derived on every call: this is a
  *  report, not a thing stored. */

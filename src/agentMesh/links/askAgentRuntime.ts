@@ -321,6 +321,40 @@ function findLiveClaudeSession(agent: AgentKind, link: AgentLink): ClaudeSession
     : undefined;
 }
 
+function createSendLiveHandler(
+  getConfig: () => ForgeConfig,
+  liveWaitMs: number,
+): AskAgentRuntime['sendLive'] {
+  return async (agent, link, prompt, signal, purpose = 'ask', onAccepted, origin) => {
+    const effectiveWaitMs =
+      origin?.kind === 'agent' ? getConfig().agent_links.headless_timeout_ms : liveWaitMs;
+    if (agent === 'codex') {
+      if (purpose === 'reply') return queueCodexReply(getConfig, link, prompt, signal);
+      return sendToPanelOwnedCodex(getConfig, link, prompt, signal, effectiveWaitMs, onAccepted);
+    }
+    const session = findLiveClaudeSession(agent, link);
+    if (!session)
+      return {
+        status: 'failed',
+        finalText: '',
+        error: 'The linked live session disappeared before delivery.',
+      };
+    if (purpose === 'reply') {
+      await sendPeerMessage(session, 'Forge', prompt);
+      return { status: 'completed', finalText: '' };
+    }
+    return sendToLiveClaudeSession(
+      session,
+      link,
+      prompt,
+      signal,
+      effectiveWaitMs,
+      origin,
+      onAccepted,
+    );
+  };
+}
+
 export function makeAskAgentRuntime(options: {
   getConfig: () => ForgeConfig;
   driver?: CliAgentDriver;
@@ -353,31 +387,7 @@ export function makeAskAgentRuntime(options: {
       // Copilot chats are not read from a per-machine folder here, so the
       // honest answer for them is "unknown, assume present": never absent.
       agent === 'claude' ? claudeTranscriptExists(link.sessionId) : true,
-    sendLive: async (agent, link, prompt, signal, purpose = 'ask', onAccepted, origin) => {
-      if (agent === 'codex') {
-        if (purpose === 'reply') return queueCodexReply(options.getConfig, link, prompt, signal);
-        return sendToPanelOwnedCodex(
-          options.getConfig,
-          link,
-          prompt,
-          signal,
-          liveWaitMs,
-          onAccepted,
-        );
-      }
-      const session = findLiveClaudeSession(agent, link);
-      if (!session)
-        return {
-          status: 'failed',
-          finalText: '',
-          error: 'The linked live session disappeared before delivery.',
-        };
-      if (purpose === 'reply') {
-        await sendPeerMessage(session, 'Forge', prompt);
-        return { status: 'completed', finalText: '' };
-      }
-      return sendToLiveClaudeSession(session, link, prompt, signal, liveWaitMs, origin, onAccepted);
-    },
+    sendLive: createSendLiveHandler(options.getConfig, liveWaitMs),
     runHeadless: async ({
       agent,
       link,

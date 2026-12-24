@@ -15,6 +15,7 @@ import type { BusTurnWatch } from '../agentMesh/bus/busTurnWatch';
 import { waitingVerdictsForSession } from '../agentMesh/state/verdictArtifact';
 import type { ForgeConfig } from '../config/types';
 import { makeAgentToAgentRelay, makeAgentToAgentSteer } from '../agentMesh/links/agentToAgentRelay';
+import { startDirectAsk } from '../agentMesh/links/directAgentAsk';
 import { chatNotOpenHereMessage } from '../agentMesh/links/inboundAgentRouting';
 import { recordAcceptedInboundReply } from '../agentMesh/links/agentReplyLifecycle';
 import { type AskAgentRuntime } from '../agentMesh/links/askAgentService';
@@ -452,6 +453,22 @@ function buildBusInspectionRoutes(hosts: AgentRouteDepsHosts) {
   };
 }
 
+function makeDirectAgentHandler(
+  getConfig: () => ForgeConfig,
+  busAt: () => ReturnType<typeof busPaths>,
+  workspaceRoot: string,
+  askRuntime: AskAgentRuntime,
+): NonNullable<AgentRoutesDeps['directAgent']> {
+  return (sender, target, text, options) =>
+    startDirectAsk(
+      { getConfig, root: busAt().root, workspace: workspaceRoot, runtime: askRuntime },
+      sender,
+      target,
+      text,
+      options,
+    );
+}
+
 /** The production dependency set. Every route `forge.sh` advertises must be
  *  reachable through what this returns; `test/unit/AgentRoutesVerbContract.test.ts`
  *  is the gate that says so. */
@@ -524,6 +541,7 @@ export function buildAgentRouteDeps(hosts: AgentRouteDepsHosts): AgentRoutesDeps
     // verdict. Supplying it here is what registers those two routes.
     validateFrom: validateBusSenderName,
     relayAgent: makeAgentToAgentRelay(getFacade, busAt().root, workspaceRoot, askRuntime),
+    directAgent: makeDirectAgentHandler(getConfig, busAt, workspaceRoot, askRuntime),
     // F2: `forge.sh steer <name> <agent>` had no handler in any window, so every
     // agent steer answered `no relay available to deliver to "<agent>"` while
     // steering Forge worked. The steer withdraws this chat's in-flight request

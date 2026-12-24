@@ -211,6 +211,10 @@ overlaps with an existing owner, extend the owner instead.
 | The four routes one linked-agent ask takes: live session, panel, headless resume, fresh session | `src/agentMesh/links/askAgentSessionRoutes.ts` |
 | Linked-session liveness: Claude registry + transcript store answer live/stale/missing before the chat asks (threshold `LINKED_SESSION_STALE_MS`) | `src/agentMesh/links/linkedSessionLiveness.ts` |
 | The ask_agent route that writes into a linked Antigravity IDE chat: which store to point `agy` at, one writer per chat, and never unlinking an IDE link | `src/agentMesh/links/antigravityIdeAsk.ts` |
+| Mid-turn and unfinished-exchange guard before a headless write into an Antigravity IDE conversation | `src/agentMesh/links/antigravityIdeIdleCheck.ts` |
+| Process-wide in-flight guard for headless runs keyed by `<agent>:<sessionId>` | `src/agentMesh/links/headlessSessionGuard.ts` |
+| Direct session-to-session ask lifecycle (`to_session`) without a Forge chat or link | `src/agentMesh/links/directAgentAsk.ts` |
+| Shared retain, record, and live-delivery verdict step for relays and direct asks | `src/agentMesh/links/relayVerdict.ts` |
 | Linked-agent ask request shape and its validation (subject/message limits) | `src/agentMesh/links/askAgentRequest.ts` |
 | Live linked-session transport contract, the panel-came-up wait, and delivery through a live session | `src/agentMesh/links/liveSessionDelivery.ts` |
 | Structured linked-agent outcomes + tool rendering | `src/agentMesh/links/askAgentResult.ts` |
@@ -234,6 +238,7 @@ overlaps with an existing owner, extend the owner instead.
 | Agent endpoint publication lifecycle | `src/backend/agentWindowEndpointRegistry.ts` |
 | Inbound agent message routing/admission | `src/backend/agentInboundAdmission.ts` |
 | Agent relay routing between linked chats | `src/backend/agentRelayDispatch.ts` |
+| Direct session-to-session route validation and response (`to_session`) | `src/backend/agentDirectSendRoute.ts` |
 | Inbound session identity validation (agent senders and plain bus sender names) | `src/backend/agentSenderParsing.ts` |
 | Sidebar link-routing facade dependencies | `src/sidebar/agentLinkFacadeDeps.ts` |
 | `ask_agent` strict tool boundary | `src/tools/askAgentTool.ts` |

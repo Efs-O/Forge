@@ -25,6 +25,7 @@ import { DEFAULT_ANTIGRAVITY_IDE_STORE } from '../../config/agentBusSchema';
 import { structuredAskResult, type AskAgentResult } from './askAgentResult';
 import { get, touch, type AgentKind, type AgentLink } from './chatAgentLinks';
 import { recordSession } from './chatAgentSessions';
+import { claimHeadlessSession, releaseHeadlessSession } from './headlessSessionGuard';
 import type { AskAgentRunResult } from './liveSessionDelivery';
 import type { AskAgentRequest } from './askAgentRequest';
 import type { AskAgentContext, AskAgentServiceOptions } from './askAgentService';
@@ -58,15 +59,6 @@ interface AntigravityIdeAskArgs {
   markAccepted(target: AgentLink): void;
 }
 
-/** One writer per IDE conversation. A second ask to a chat that is already
- *  answering is refused rather than queued: the store has no lock to wait on
- *  (measured 2026-12-10, P7: a killed ask left no lock and the next one
- *  answered normally), so the only safe thing is to not run two at once.
- *  Per extension host — two Forge windows asking the same chat are not
- *  serialized here, and neither is the owner typing in the IDE; the notice
- *  above is all either case gets. */
-const inFlight = new Map<string, Promise<AskAgentResult>>();
-
 /** The link this file owns, or `undefined` for anything else: an Antigravity
  *  conversation the owner linked from the IDE. A `forge-created` link is a CLI
  *  conversation Forge started itself, and stays on the ladder with the other
@@ -85,16 +77,16 @@ export function antigravityIdeLinkOf(
  *  it is released when the run settles, including when the run throws. */
 export function runAntigravityIdeAsk(args: AntigravityIdeAskArgs): Promise<AskAgentResult> {
   const { sessionId } = args.linked;
-  if (inFlight.has(sessionId))
+  if (!claimHeadlessSession('antigravity', sessionId))
     return Promise.resolve(
       ideAskFailure(
         args,
         `Antigravity IDE session ${sessionId} is already answering a Forge ask; try again when it finishes.`,
       ),
     );
-  const running = performAntigravityIdeAsk(args).finally(() => inFlight.delete(sessionId));
-  inFlight.set(sessionId, running);
-  return running;
+  return performAntigravityIdeAsk(args).finally(() =>
+    releaseHeadlessSession('antigravity', sessionId),
+  );
 }
 
 /** One headless `agy` turn against the IDE's conversation store, then the

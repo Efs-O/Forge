@@ -18,17 +18,19 @@ import {
 } from '../links/chatAgentSessions';
 import type { AskAgentRuntime } from '../links/liveSessionDelivery';
 import { deliverAgentReply } from '../links/liveSessionDelivery';
+import {
+  claimHeadlessSession,
+  releaseHeadlessSession,
+  resetHeadlessSessionGuardForTests,
+} from '../links/headlessSessionGuard';
 import type { AgentBoardStore } from './agentBoardStore';
 import { postToAgentBoard, type AgentBoardPostHooks } from './agentBoardPost';
 
 const log = getLogger();
 
-/** Sessions a board wake is running on, per extension host: `${agent}:${sessionId}`. */
-const inFlight = new Set<string>();
-
 /** Test isolation for the process-wide wake guard. */
 export function resetBoardCliWakeForTests(): void {
-  inFlight.clear();
+  resetHeadlessSessionGuardForTests();
 }
 
 type BoardCliFindInStore = (
@@ -145,12 +147,10 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
     log.warn(`[board] ${message}`);
     return message;
   }
-  const key = `${agent}:${sessionId}`;
-  if (inFlight.has(key))
-    return `already waking ${agent}; skipped "${threadTitle}" — re-post once it finishes`;
-  // Added synchronously, before the first await: two posts to one session in
+  // Claimed synchronously, before the first await: two posts to one session in
   // the same tick must not start two writers on it.
-  inFlight.add(key);
+  if (!claimHeadlessSession(agent, sessionId))
+    return `already waking ${agent}; skipped "${threadTitle}" — re-post once it finishes`;
   const now = Date.now();
   const link: AgentLink = {
     kind: agent,
@@ -171,11 +171,11 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
     );
   }
   if (live) {
-    inFlight.delete(key);
+    releaseHeadlessSession(agent, sessionId);
     return 'woken (live)';
   }
   if (runtime.hasLocalTranscript?.(agent, link) === false) {
-    inFlight.delete(key);
+    releaseHeadlessSession(agent, sessionId);
     const message = goneBoardNotice(agent, sessionId);
     onNotice(message);
     log.warn(`[board] ${message}`);
@@ -222,7 +222,7 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
       log.warn(`[board] ${message}`);
     })
     .finally(() => {
-      inFlight.delete(key);
+      releaseHeadlessSession(agent, sessionId);
     });
   logDetachedRejection(background, `board: wake ${agent} session ${sessionId}`);
   return `waking ${agent} in background…`;

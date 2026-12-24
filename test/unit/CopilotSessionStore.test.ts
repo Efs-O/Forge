@@ -64,14 +64,15 @@ describe('copilotSessionStore', () => {
     });
   });
 
-  it('returns undefined for malformed YAML, schema mismatch, or mismatched id', async () => {
+  it('throws naming the file for malformed YAML, schema mismatch, or mismatched id', async () => {
+    const filePath = path.join(tempHome, '.copilot', 'session-state', VALID_ID, 'workspace.yaml');
     await writeSession(VALID_ID, 'id: [unclosed\n');
-    expect(await findCopilotSessionInStore(VALID_ID, tempHome)).toBeUndefined();
+    await expect(findCopilotSessionInStore(VALID_ID, tempHome)).rejects.toThrow(filePath);
 
     await writeSession(VALID_ID, `id: ${VALID_ID}\n`);
-    expect(await findCopilotSessionInStore(VALID_ID, tempHome)).toBeUndefined();
+    await expect(findCopilotSessionInStore(VALID_ID, tempHome)).rejects.toThrow(filePath);
 
     await writeSession(VALID_ID, 'id: 11111111-1111-4111-8111-111111111111\ncwd: /repo\n');
-    expect(await findCopilotSessionInStore(VALID_ID, tempHome)).toBeUndefined();
+    await expect(findCopilotSessionInStore(VALID_ID, tempHome)).rejects.toThrow(filePath);
   });
 });

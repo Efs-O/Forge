@@ -15,6 +15,8 @@ import {
   readClaudeTranscriptMeta,
 } from '../bus/claudeSessionStore';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
+import { describeError } from '../../util/describeError';
+import { isMissingPath } from '../../util/errorCode';
 import type { ForgeConfig } from '../../config/types';
 import type { AgentKind } from './chatAgentLinks';
 
@@ -168,8 +170,11 @@ async function hasAntigravityConversationFile(
     const entries = await fsp.readdir(dir);
     const prefix = `${sessionId.toLowerCase()}.`;
     return entries.some((name) => name.toLowerCase().startsWith(prefix));
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissingPath(error)) return false;
+    throw new Error(`Could not read Antigravity store "${dir}": ${describeError(error)}`, {
+      cause: error,
+    });
   }
 }
 

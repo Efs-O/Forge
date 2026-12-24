@@ -18,6 +18,7 @@ import {
 import { parseAgentMessageOptions, parseOriginConversation } from './agentMessageOptions';
 import { getLogger } from '../util/logger';
 import { dispatchAgentRelay } from './agentRelayDispatch';
+import { handleDirectSendRoute } from './agentDirectSendRoute';
 import { isClaudeSessionId } from '../agentMesh/bus/claudeReopen';
 import { handleAgentRemoteSessionRoute } from './agentRemoteSessionRoute';
 import { handleAgentNotifyRoute } from './agentNotifyRoute';
@@ -271,6 +272,19 @@ export class AgentRoutes {
     if (to && to.toLowerCase() !== 'forge') {
       return await this.handleRelayRoute(res, from, to, declaredSender, fields);
     }
+    if (fields['to_session'] !== undefined) {
+      const isSteer =
+        (typeof fields['priority'] === 'string' ? fields['priority'] : '').trim().toLowerCase() ===
+        'steer';
+      return await handleDirectSendRoute(res, {
+        to,
+        toSession: fields['to_session'],
+        declaredSender,
+        isSteer,
+        fields,
+        deps: this.deps,
+      });
+    }
     // Awaited, not returned: a rejection has to reach the catch below, which
     // is what turns an `HttpError` into the status the sender reads.
     return await sendForgeInboundMessage(res, {
@@ -461,6 +475,16 @@ export class AgentRoutes {
     const isSteer =
       (typeof fields['priority'] === 'string' ? fields['priority'] : '').trim().toLowerCase() ===
       'steer';
+    if (fields['to_session'] !== undefined) {
+      return await handleDirectSendRoute(res, {
+        to,
+        toSession: fields['to_session'],
+        declaredSender,
+        isSteer,
+        fields,
+        deps: this.deps,
+      });
+    }
     if (isSteer && fields['origin_conversation'] !== undefined) {
       throw new HttpError(400, 'origin_conversation is only valid for relay sends');
     }

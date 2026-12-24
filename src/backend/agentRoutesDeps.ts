@@ -25,7 +25,11 @@ import type {
   ForgeSteerResult,
 } from '../agentMesh/bus/agentInbox';
 import type { BusReadResult, ChatsReport, PeerViewResult } from './agentChatReadRoute';
-import type { AgentSender, AgentSenderMetadata } from '../agentMesh/links/chatAgentLinks';
+import type {
+  AgentKind,
+  AgentSender,
+  AgentSenderMetadata,
+} from '../agentMesh/links/chatAgentLinks';
 import type {
   InboundAgentSelection,
   InboundAgentTarget,
@@ -239,6 +243,13 @@ export interface AgentRelayDeps {
     text: string,
     originConversation?: string,
     collect?: boolean,
+  ) => Promise<AgentRelayResult>;
+  /** Direct session-to-session send (`to_session`): no Forge chat or link required. */
+  directAgent?: (
+    sender: AgentSender,
+    target: { agent: AgentKind; sessionId: string },
+    text: string,
+    options?: { originConversation?: string; collect?: boolean },
   ) => Promise<AgentRelayResult>;
   /**
    * A `priority=steer` message to another agent session: withdraw the request

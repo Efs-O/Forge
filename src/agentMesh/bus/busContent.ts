@@ -9,7 +9,7 @@
 import clientScriptSource from './forge.sh';
 import meshServerSource from '../../../.forge/tmp/forge-mesh-mcp.mjs.txt';
 import type { AskAgentOrigin } from '../links/liveSessionDelivery';
-import type { AgentSenderMetadata } from '../links/chatAgentLinks';
+import type { AgentKind, AgentSenderMetadata } from '../links/chatAgentLinks';
 import { agentDisplayName } from '../links/chatAgentLinks';
 import { INBOX_CAP } from './agentInbox';
 
@@ -355,6 +355,24 @@ function clientCommand(scriptPath: string): string {
   return `bash "${scriptPath.replace(/\\/g, '/')}"`;
 }
 
+/** The prompt a direct session-to-session message becomes for every recipient
+ *  (live or headless). */
+export function directAskPrompt(options: {
+  fromAgent: AgentKind;
+  fromSessionId: string;
+  toAgent: AgentKind;
+  exchangeId: string;
+  text: string;
+}): string {
+  const fromLabel = agentDisplayName(options.fromAgent);
+  return [
+    `[Message from ${fromLabel} session ${options.fromSessionId}, exchange ${options.exchangeId}, delivered by Forge]`,
+    options.text.trim(),
+    'Your answer goes back to that session. To write to it later:',
+    `forge.sh send ${options.toAgent} ${options.fromAgent}:${options.fromSessionId}`,
+  ].join('\n');
+}
+
 /** What a Claude session receives for one `ask_agent` question. */
 export function claudeQuestion(
   scriptPath: string,
@@ -364,6 +382,24 @@ export function claudeQuestion(
   origin?: AskAgentOrigin,
 ): string {
   const cmd = clientCommand(scriptPath);
+  if (origin?.kind === 'agent') {
+    const label = agentDisplayName(origin.agent);
+    return [
+      `[${label} session ${origin.sessionId} asks, question ${id}] ${subject}`,
+      '',
+      question,
+      '',
+      `${label} session ${origin.sessionId} is waiting for your answer. Show your user this question and your`,
+      'answer, then send the answer with:',
+      '',
+      `${cmd} reply ${id} <<'FORGE_REPLY'`,
+      '<your answer>',
+      'FORGE_REPLY',
+      '',
+      `(Or write it to a file and run: ${cmd} reply ${id} <file>.) Not SendMessage: SendMessage`,
+      `cannot reach ${label} session ${origin.sessionId}.`,
+    ].join('\n');
+  }
   return [
     origin?.kind === 'owner'
       ? `[Owner message via Telegram, question ${id}] ${subject}`

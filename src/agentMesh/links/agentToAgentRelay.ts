@@ -10,12 +10,11 @@ import {
 } from './chatAgentLinks';
 import type { HostActivity, HostAgentRouting } from '../../sidebar/hostFacadeRoles';
 import { appendEvent, EXCHANGES_LOG_NAME } from '../state/exchangeLog';
-import { retainVerdict, verdictEventId } from '../state/verdictArtifact';
-import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
+import { retainRecordAndDeliverVerdict } from './relayVerdict';
 
 const log = getLogger();
 
@@ -274,12 +273,10 @@ async function deliverRelayVerdict(
     sender: AgentSender;
     exchangeId: string;
     controller: AbortController;
-    collect?: boolean;
   },
   name: string,
   answer: string,
-): Promise<void> {
-  if (options.collect) return;
+): Promise<boolean> {
   const senderLink = options.facade.getAgentLink(options.conversationId, options.sender.kind);
   let delivered = false;
   if (senderLink?.sessionId === options.sender.sessionId) {
@@ -310,6 +307,7 @@ async function deliverRelayVerdict(
       options.conversationId,
       `${name} replied; the answer was not seen live and is available with forge.sh read-verdict ${options.exchangeId}.`,
     );
+  return delivered;
 }
 
 async function completeRelay(options: {
@@ -355,22 +353,14 @@ async function completeRelay(options: {
     if (result.status !== 'completed' || !result.finalText.trim())
       throw new Error(result.error ?? `${name} completed without an answer.`);
     const answer = result.finalText.trim();
-    const source = path.join(options.root, 'outbox', `${options.exchangeId}.verdict.md.tmp`);
-    fs.mkdirSync(path.dirname(source), { recursive: true });
-    writeFileAtomicSync(source, `${answer}\n`);
-    retainVerdict(options.root, source, options.exchangeId);
-    // Recorded before the live delivery is awaited: the retained file is
-    // readable only once this event exists, and nothing rescans the folder
-    // after a crash, so a crash or a hung delivery must not come between them.
-    await appendEvent(options.logPaths, {
-      ...options.common,
-      eventId: verdictEventId(options.exchangeId),
-      ts: Date.now(),
-      type: 'verdict',
-      state: 'completed',
-      detail: options.collect ? 'answer retained for read-verdict' : 'answer retained as verdict',
+    await retainRecordAndDeliverVerdict({
+      root: options.root,
+      logPaths: options.logPaths,
+      common: options.common,
+      answer,
+      ...(options.collect ? { collect: true } : {}),
+      deliverLive: () => deliverRelayVerdict(options, name, answer),
     });
-    await deliverRelayVerdict(options, name, answer);
   } catch (error) {
     if (options.controller.signal.aborted) {
       // The ask was withdrawn, not defeated: a steer aborted it after recording

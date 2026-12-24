@@ -30,6 +30,7 @@ import { makeAgentReplyLifecycle } from '../agentMesh/links/agentReplyLifecycle'
 import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager';
 import { activeChatIds } from '../tools/chatMessageResolver';
 import { abortInFlightRelays } from '../agentMesh/links/agentToAgentRelay';
+import { abortInFlightDirectAsks } from '../agentMesh/links/directAgentAsk';
 import { buildAgentRouteDeps } from './agentRouteDeps';
 import type { ForgeRequestOutcome } from '../sidebar/turn/turnOutcome';
 import { subscribeConversationSettled } from '../chat/workerChatWake';
@@ -362,7 +363,7 @@ export function setupAgentMessaging(
   );
   context.subscriptions.push(inbox);
   context.subscriptions.push(watch);
-  context.subscriptions.push({ dispose: () => abortInFlightRelays() });
+  context.subscriptions.push({ dispose: () => (abortInFlightRelays(), abortInFlightDirectAsks()) });
   const routes = new AgentRoutes({
     ...buildAgentRouteDeps({
       getFacade: () => getSidebar().getHostFacade(),
