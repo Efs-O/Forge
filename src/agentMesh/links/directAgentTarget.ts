@@ -9,7 +9,7 @@ import { describeError } from '../../util/describeError';
 import { getLogger } from '../../util/logger';
 import { exchangeLogPaths, type ExchangeLogPaths } from '../state/exchangeLog';
 import { findInStore } from './agentTargetStores';
-import { checkAntigravityIdeNotWaiting, type IdeIdleCheckDeps } from './antigravityIdeIdleCheck';
+import { checkAntigravityIdeNotWaiting, type IdeIdleProbe } from './antigravityIdeIdleCheck';
 import {
   agentDisplayName,
   type AgentKind,
@@ -27,12 +27,13 @@ export interface DirectAskTarget {
   sessionId: string;
 }
 
-export interface DirectAskTargetDeps {
+/** What resolving and checking a direct target needs from the window. */
+export interface DirectAskEnvironment {
   root: string;
   workspace: string;
   runtime: AskAgentRuntime;
   findInStore?: FindInStore;
-  ideIdleDeps?: IdeIdleCheckDeps;
+  ideIdleDeps?: IdeIdleProbe;
 }
 
 function folderExists(folder: string): boolean {
@@ -62,7 +63,7 @@ export function makeAdHocLink(
 }
 
 export async function resolveSenderCwd(
-  deps: Pick<DirectAskTargetDeps, 'workspace' | 'findInStore'>,
+  deps: Pick<DirectAskEnvironment, 'workspace' | 'findInStore'>,
   config: ForgeConfig,
   sender: AgentSender,
 ): Promise<string> {
@@ -106,7 +107,7 @@ export function checkDirectAskPreconditions(
 }
 
 async function resolveDirectTarget(
-  deps: DirectAskTargetDeps,
+  deps: DirectAskEnvironment,
   config: ForgeConfig,
   sender: AgentSender,
   target: DirectAskTarget,
@@ -161,7 +162,7 @@ async function resolveDirectTarget(
 }
 
 export async function prepareDirectStart(
-  deps: DirectAskTargetDeps,
+  deps: DirectAskEnvironment,
   config: ForgeConfig,
   sender: AgentSender,
   target: DirectAskTarget,

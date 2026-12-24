@@ -21,7 +21,7 @@ export type { AskAgentRequest } from './askAgentRequest';
 import type { ConversationRuntime } from '../../sidebar/conversation/sessionTypes';
 import { askLinkedAgent } from './askAgentSessionRoutes';
 import { deliverExplicitSession, type FindInStore } from './explicitSessionDelivery';
-import type { IdeIdleCheckDeps } from './antigravityIdeIdleCheck';
+import type { IdeIdleProbe } from './antigravityIdeIdleCheck';
 
 export interface AskAgentContext {
   conversation: ConversationRuntime;
@@ -46,7 +46,7 @@ export interface AskAgentServiceOptions {
   maxConcurrent?: number;
   findInStore?: FindInStore;
   busRoot?: string;
-  ideIdleDeps?: IdeIdleCheckDeps;
+  ideIdleDeps?: IdeIdleProbe;
   /**
    * Re-posts the sidebar tab projection after every persist an ask performs,
    * so a link created, touched or dropped by an ask is visible in the chat

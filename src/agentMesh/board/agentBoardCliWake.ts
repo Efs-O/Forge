@@ -11,10 +11,7 @@ import { logDetachedRejection } from '../../util/detachedPromise';
 import { busPaths } from '../bus/agentBus';
 import { MAX_INBOUND_CHARS } from '../bus/busContent';
 import { exchangeLogPaths } from '../state/exchangeLog';
-import {
-  checkAntigravityIdeIdleOnce,
-  type IdeIdleCheckDeps,
-} from '../links/antigravityIdeIdleCheck';
+import { checkAntigravityIdeIdleOnce, type IdeIdleProbe } from '../links/antigravityIdeIdleCheck';
 import type { AgentKind, AgentLink } from '../links/chatAgentLinks';
 import { findInStore } from '../links/agentTargetStores';
 import {
@@ -64,7 +61,7 @@ export interface BoardCliWakeOptions {
   /** Override for store lookup in unit tests; defaults to `findInStore`. */
   findInStore?: BoardCliFindInStore;
   busRoot?: string;
-  ideIdleDeps?: IdeIdleCheckDeps;
+  ideIdleDeps?: IdeIdleProbe;
 }
 
 function goneBoardNotice(agent: AgentKind, sessionId: string): string {
@@ -315,7 +312,7 @@ export interface BoardCliWakerOptions {
   findRecordedSession?: (agent: AgentKind, sessionId: string) => ChatAgentSession | undefined;
   findInStore?: BoardCliFindInStore;
   busRoot?: string;
-  ideIdleDeps?: IdeIdleCheckDeps;
+  ideIdleDeps?: IdeIdleProbe;
 }
 
 export interface BoardCliWakerPostContext {

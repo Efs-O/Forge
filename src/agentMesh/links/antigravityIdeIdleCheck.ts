@@ -23,7 +23,8 @@ export const IDE_IDLE_QUIET_MS = 20_000;
 export const IDE_IDLE_WAIT_MAX_MS = 10 * 60_000;
 const IDE_IDLE_POLL_MS = 1_000;
 
-export interface IdeIdleCheckDeps {
+/** How the idle check sees time and the IDE store; tests replace each part. */
+export interface IdeIdleProbe {
   now?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   readFileMtimes?: (sessionId: string, storeName: string) => Promise<number[]>;
@@ -155,7 +156,7 @@ export async function checkAntigravityIdeIdleOnce(options: {
   logPath: string;
   scriptPath?: string;
   maxAgeMs?: number;
-  deps?: IdeIdleCheckDeps;
+  deps?: IdeIdleProbe;
 }): Promise<IdeIdleCheckResult> {
   const { sessionId, storeName, logPath, scriptPath, maxAgeMs, deps } = options;
   const now = deps?.now ?? Date.now;
@@ -190,7 +191,7 @@ export async function waitForAntigravityIdeIdle(options: {
   scriptPath?: string;
   maxAgeMs?: number;
   signal: AbortSignal;
-  deps?: IdeIdleCheckDeps;
+  deps?: IdeIdleProbe;
 }): Promise<IdeIdleCheckResult> {
   const { sessionId, storeName, logPath, scriptPath, maxAgeMs, signal, deps } = options;
   const now = deps?.now ?? Date.now;

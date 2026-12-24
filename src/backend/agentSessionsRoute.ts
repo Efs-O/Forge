@@ -47,9 +47,10 @@ export interface AgentSessionsQuery {
   callerSessionId?: string;
 }
 
-export interface AgentSessionsRouteDeps {
+/** The one role `AgentRoutesDeps` takes for `GET /agent/sessions`: known
+ *  sessions across the four agent stores for a folder. Absent means 404. */
+export interface AgentSessionDirectory {
   sessions?: (query: AgentSessionsQuery) => Promise<AgentSessionsReport> | AgentSessionsReport;
-  workspaceRoot?: string;
 }
 
 async function collectCodexForFolder(
@@ -190,7 +191,7 @@ export async function handleAgentSessionsRoute(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   url: URL,
-  deps: AgentSessionsRouteDeps,
+  deps: AgentSessionDirectory & { workspaceRoot?: string },
 ): Promise<void> {
   if (req.method !== 'GET') return sendJson(res, 405, { error: 'GET only' });
   const rawAgent = (url.searchParams.get('agent') ?? '').trim().toLowerCase();

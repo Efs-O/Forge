@@ -43,7 +43,7 @@ import type { RemoteSessionActionResult } from '../remote/RemoteSessionBridge';
 import type { AgentNotifyResult } from './agentNotifyRoute';
 import type { AgentBoardStore } from '../agentMesh/board/agentBoardStore';
 import type { AgentBoardPostHooks } from '../agentMesh/board/agentBoardPost';
-import type { AgentSessionsQuery, AgentSessionsReport } from './agentSessionsRoute';
+import type { AgentSessionDirectory } from './agentSessionsRoute';
 
 /** What a relay, an agent relay and a steer all report: an exchange accepted,
  *  how it was delivered, and `note` for a steer that withdrew an earlier
@@ -245,13 +245,6 @@ export interface AgentRelayDeps {
     originConversation?: string,
     collect?: boolean,
   ) => Promise<AgentRelayResult>;
-  /** Direct session-to-session send (`to_session`): no Forge chat or link required. */
-  directAgent?: (
-    sender: AgentSender,
-    target: { agent: AgentKind; sessionId: string },
-    text: string,
-    options?: { originConversation?: string; collect?: boolean },
-  ) => Promise<AgentRelayResult>;
   /**
    * A `priority=steer` message to another agent session: withdraw the request
    * this chat has already put to that agent and run this text as the next
@@ -261,6 +254,17 @@ export interface AgentRelayDeps {
    * request it was meant to replace.
    */
   steer?: (sender: AgentSender, to: string, text: string) => Promise<AgentRelayResult>;
+}
+
+/** Direct session-to-session send (`to_session`): no Forge chat or link
+ *  required. Absent means a send that names a session is refused. */
+interface AgentDirectSend {
+  directAgent?: (
+    sender: AgentSender,
+    target: { agent: AgentKind; sessionId: string },
+    text: string,
+    options?: { originConversation?: string; collect?: boolean },
+  ) => Promise<AgentRelayResult>;
 }
 
 /** Reading a chat from outside: `forge.sh who`, the sender's own chat, the
@@ -285,8 +289,6 @@ export interface AgentChatReadRouteDeps {
    * Absent ⇒ `GET /agent/who` is 404.
    */
   who?: () => Promise<unknown> | unknown;
-  /** `GET /agent/sessions` — known sessions across the four agent stores for a folder. */
-  sessions?: (query: AgentSessionsQuery) => Promise<AgentSessionsReport> | AgentSessionsReport;
   /** Read-only view of the sender's chat; absent means the route is 404.
    *  `conversationId` is a chat named by `--to`; the dependency answers whether
    *  this window's links allow this sender to read it. */
@@ -369,5 +371,7 @@ export interface AgentRoutesDeps
     AgentInboundAdmissionDeps,
     AgentSendRouteDeps,
     AgentRelayDeps,
+    AgentDirectSend,
     AgentChatReadRouteDeps,
+    AgentSessionDirectory,
     AgentWindowControlRouteDeps {}

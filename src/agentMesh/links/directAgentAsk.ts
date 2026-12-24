@@ -18,7 +18,7 @@ import { getLogger } from '../../util/logger';
 import { busPaths } from '../bus/agentBus';
 import { directAskPrompt } from '../bus/busContent';
 import { appendEvent, type ExchangeLogPaths } from '../state/exchangeLog';
-import { waitForAntigravityIdeIdle, type IdeIdleCheckDeps } from './antigravityIdeIdleCheck';
+import { waitForAntigravityIdeIdle, type IdeIdleProbe } from './antigravityIdeIdleCheck';
 import { acquireAskSlot, releaseAskSlot } from './askAgentService';
 import { agentDisplayName, type AgentLink, type AgentSender } from './chatAgentLinks';
 import {
@@ -26,9 +26,9 @@ import {
   makeAdHocLink,
   prepareDirectStart,
   resolveSenderCwd,
+  type DirectAskEnvironment,
   type DirectAskTarget,
 } from './directAgentTarget';
-import type { FindInStore } from './explicitSessionDelivery';
 import { releaseHeadlessSession } from './headlessSessionGuard';
 import {
   deliverAgentReply,
@@ -62,14 +62,11 @@ export function abortInFlightDirectAsks(): void {
   }
 }
 
-export interface DirectAskDeps {
+/** The window that runs a direct ask: where targets are resolved, plus its
+ *  live config, its cap and its clock. */
+export interface DirectAskHost extends DirectAskEnvironment {
   getConfig: () => ForgeConfig;
-  root: string;
-  workspace: string;
-  runtime: AskAgentRuntime;
-  findInStore?: FindInStore;
   maxConcurrent?: number;
-  ideIdleDeps?: IdeIdleCheckDeps;
   now?: () => number;
 }
 
@@ -78,7 +75,7 @@ export type DirectAskStartResult =
   | { ok: false; error: string };
 
 async function deliverDirectMessageToSender(
-  deps: DirectAskDeps,
+  deps: DirectAskHost,
   config: ForgeConfig,
   sender: AgentSender,
   text: string,
@@ -116,7 +113,7 @@ async function executeDirectTurn(options: {
   message: string;
   logPaths: ExchangeLogPaths;
   signal: AbortSignal;
-  ideIdleDeps?: IdeIdleCheckDeps;
+  ideIdleDeps?: IdeIdleProbe;
 }): Promise<AskAgentRunResult> {
   const { runtime, config, sender, target, targetLink, targetIsLive, exchangeId, signal } = options;
   const prompt = directAskPrompt({
@@ -192,7 +189,7 @@ async function recordCancelled(
 }
 
 async function recordDirectFailure(options: {
-  deps: DirectAskDeps;
+  deps: DirectAskHost;
   config: ForgeConfig;
   sender: AgentSender;
   target: DirectAskTarget;
@@ -245,7 +242,7 @@ async function recordDirectFailure(options: {
 }
 
 async function completeDirectAsk(options: {
-  deps: DirectAskDeps;
+  deps: DirectAskHost;
   config: ForgeConfig;
   sender: AgentSender;
   target: DirectAskTarget;
@@ -365,7 +362,7 @@ async function recordRejectedAfterCreated(
 
 /** Validate, record, and start a direct message to one named agent session. */
 export async function startDirectAsk(
-  deps: DirectAskDeps,
+  deps: DirectAskHost,
   sender: AgentSender,
   target: DirectAskTarget,
   message: string,
