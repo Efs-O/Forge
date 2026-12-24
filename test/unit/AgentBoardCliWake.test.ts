@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('fs', { spy: true });
 import { AgentBoardStore, type AgentBoardEvent } from '../../src/agentMesh/board/agentBoardStore';
 import {
   createBoardCliWaker,
@@ -585,5 +586,102 @@ describe('wakeCliFromBoard', () => {
     expect(result).toContain('busy, not woken');
     expect(onNotice).toHaveBeenCalledWith(expect.stringContaining('busy, not woken'));
     expect(runtime.runHeadless).not.toHaveBeenCalled();
+  });
+
+  it('releases the claim and notifies when hasLocalTranscript throws (D1)', async () => {
+    await seedThread();
+    const runtime = makeRuntime();
+    runtime.hasLocalTranscript = vi.fn(() => {
+      throw new Error('transcript stat failed');
+    });
+    const onNotice = vi.fn();
+    const first = await wakeCliFromBoard(
+      wakeOptions({ runtime, sessionId: 'sess-tr-throw', onNotice }),
+    );
+    expect(first).toContain('transcript stat failed');
+    expect(onNotice).toHaveBeenCalledWith(expect.stringContaining('transcript stat failed'));
+    runtime.hasLocalTranscript = () => true;
+    expect(await wakeCliFromBoard(wakeOptions({ runtime, sessionId: 'sess-tr-throw' }))).toBe(
+      'waking antigravity in background…',
+    );
+    await flushTurn();
+  });
+
+  it('releases the claim and notifies when findRecordedSession throws (D1)', async () => {
+    await seedThread();
+    const runtime = makeRuntime();
+    const onNotice = vi.fn();
+    const first = await wakeCliFromBoard(
+      wakeOptions({
+        runtime,
+        sessionId: 'sess-rec-throw',
+        onNotice,
+        findRecordedSession: () => {
+          throw new Error('recorded lookup failed');
+        },
+      }),
+    );
+    expect(first).toContain('recorded lookup failed');
+    expect(onNotice).toHaveBeenCalledWith(expect.stringContaining('recorded lookup failed'));
+    expect(await wakeCliFromBoard(wakeOptions({ runtime, sessionId: 'sess-rec-throw' }))).toBe(
+      'waking antigravity in background…',
+    );
+    await flushTurn();
+  });
+
+  it('releases the claim and notifies when checkIdeStoreIdleOnce throws (D1)', async () => {
+    await seedThread();
+    const runtime = makeRuntime();
+    const onNotice = vi.fn();
+    const first = await wakeCliFromBoard(
+      wakeOptions({
+        runtime,
+        sessionId: 'sess-idle-throw',
+        onNotice,
+        ideIdleDeps: {
+          now: () => 50_000,
+          readFileMtimes: async () => {
+            throw new Error('ide store EPERM');
+          },
+        },
+        findRecordedSession: () => ({
+          agent: 'antigravity',
+          sessionId: 'sess-idle-throw',
+          cwd: '/repo',
+          title: 'ide task',
+          origin: 'linked',
+          ideStore: true,
+          createdAt: 1,
+          lastUsedAt: 1,
+        }),
+      }),
+    );
+    expect(first).toContain('ide store EPERM');
+    expect(onNotice).toHaveBeenCalledWith(expect.stringContaining('ide store EPERM'));
+    expect(await wakeCliFromBoard(wakeOptions({ runtime, sessionId: 'sess-idle-throw' }))).toBe(
+      'waking antigravity in background…',
+    );
+    await flushTurn();
+  });
+
+  it('reports a notice when claimHeadlessSession throws (D1)', async () => {
+    await seedThread();
+    const mkdirSpy = vi.spyOn(fs, 'mkdirSync').mockImplementationOnce(() => {
+      throw new Error('lock dir EPERM');
+    });
+    const onNotice = vi.fn();
+    try {
+      const result = await wakeCliFromBoard(
+        wakeOptions({ sessionId: 'sess-claim-throw', onNotice }),
+      );
+      expect(result).toContain('lock dir EPERM');
+      expect(onNotice).toHaveBeenCalledWith(expect.stringContaining('lock dir EPERM'));
+    } finally {
+      mkdirSpy.mockRestore();
+    }
+    expect(await wakeCliFromBoard(wakeOptions({ sessionId: 'sess-claim-throw' }))).toBe(
+      'waking antigravity in background…',
+    );
+    await flushTurn();
   });
 });

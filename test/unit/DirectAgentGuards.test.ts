@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+vi.mock('fs', { spy: true });
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
 import * as os from 'node:os';
@@ -939,5 +940,178 @@ describe('lane 1 store error handling leftovers', () => {
       expect(crashed?.detail).toContain('boom');
     });
     expect(sendLive).not.toHaveBeenCalled();
+  });
+
+  it('releases the claim and refuses before 202 when checkAntigravityIdeNotWaiting throws (D2)', async () => {
+    const fsSync = await import('fs');
+    const realFs = await vi.importActual<typeof import('fs')>('fs');
+    const root = await tempDir('forge-direct-ide-eperm-');
+    const targetId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const logFile = exchangeLogPaths(root).log;
+    const readSpy = vi.spyOn(fsSync, 'readFileSync').mockImplementation(((
+      filePath: Parameters<typeof fsSync.readFileSync>[0],
+      ...rest: Parameters<typeof fsSync.readFileSync> extends [unknown, ...infer R] ? R : never
+    ) => {
+      if (String(filePath) === logFile) {
+        const err = new Error('permission denied') as NodeJS.ErrnoException;
+        err.code = 'EPERM';
+        throw err;
+      }
+      return realFs.readFileSync(filePath, ...(rest as [BufferEncoding]));
+    }) as typeof fsSync.readFileSync);
+    try {
+      const refused = await startDirectAsk(
+        {
+          getConfig: makeConfig,
+          root,
+          workspace: root,
+          runtime: makeRuntime(),
+          findInStore: async () => ({
+            sessionId: targetId,
+            cwd: root,
+            title: 'IDE Chat',
+            ideStore: true,
+          }),
+        },
+        { kind: 'claude', sessionId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' },
+        { agent: 'antigravity', sessionId: targetId },
+        'first',
+      );
+      expect(refused.ok).toBe(false);
+      if (!refused.ok) expect(refused.error).toContain('permission denied');
+    } finally {
+      readSpy.mockRestore();
+    }
+    const accepted = await startDirectAsk(
+      {
+        getConfig: makeConfig,
+        root,
+        workspace: root,
+        runtime: makeRuntime(),
+        ideIdleDeps: { now: () => 50_000, readFileMtimes: async () => [] },
+        findInStore: async () => ({
+          sessionId: targetId,
+          cwd: root,
+          title: 'IDE Chat',
+          ideStore: true,
+        }),
+      },
+      { kind: 'claude', sessionId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' },
+      { agent: 'antigravity', sessionId: targetId },
+      'second',
+    );
+    expect(accepted.ok).toBe(true);
+    await vi.waitFor(() => {
+      expect(inFlightDirectAskCount()).toBe(0);
+    });
+  });
+
+  it('releases a non-live session claim after both a completed and a failed direct ask (D4)', async () => {
+    const root = await tempDir('forge-direct-twice-');
+    const targetId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const senderId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    let call = 0;
+    const runtime = makeRuntime({
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async ({ onSessionId, link }) => {
+        call += 1;
+        onSessionId(link.sessionId);
+        if (call === 2) return { status: 'failed' as const, finalText: '', error: 'second failed' };
+        return { status: 'completed' as const, finalText: `answer-${call}` };
+      }),
+    });
+    const deps = {
+      getConfig: makeConfig,
+      root,
+      workspace: root,
+      runtime,
+      findInStore: async () => ({ sessionId: targetId, cwd: root, title: 'Target' }),
+    };
+
+    const first = await startDirectAsk(
+      deps,
+      { kind: 'claude', sessionId: senderId },
+      { agent: 'codex', sessionId: targetId },
+      'one',
+    );
+    expect(first.ok).toBe(true);
+    if (!first.ok) throw new Error(first.error);
+    await vi.waitFor(() => {
+      expect(
+        readEvents(path.join(root, 'exchanges.jsonl')).some(
+          (e) => e.exchangeId === first.exchangeId && e.type === 'verdict',
+        ),
+      ).toBe(true);
+      expect(inFlightDirectAskCount()).toBe(0);
+    });
+
+    const second = await startDirectAsk(
+      deps,
+      { kind: 'claude', sessionId: senderId },
+      { agent: 'codex', sessionId: targetId },
+      'two',
+    );
+    expect(second.ok).toBe(true);
+    if (!second.ok) throw new Error(second.error);
+    await vi.waitFor(() => {
+      expect(
+        readEvents(path.join(root, 'exchanges.jsonl')).some(
+          (e) => e.exchangeId === second.exchangeId && e.state === 'crashed',
+        ),
+      ).toBe(true);
+      expect(inFlightDirectAskCount()).toBe(0);
+    });
+
+    const third = await startDirectAsk(
+      deps,
+      { kind: 'claude', sessionId: senderId },
+      { agent: 'codex', sessionId: targetId },
+      'three',
+    );
+    expect(third.ok).toBe(true);
+    if (!third.ok) throw new Error(third.error);
+    await vi.waitFor(() => {
+      expect(
+        readEvents(path.join(root, 'exchanges.jsonl')).some(
+          (e) => e.exchangeId === third.exchangeId && e.type === 'verdict',
+        ),
+      ).toBe(true);
+    });
+    expect(await fs.readFile(path.join(root, 'verdicts', `${third.exchangeId}.md`), 'utf8')).toBe(
+      'answer-3\n',
+    );
+  });
+
+  it('writes a terminal rejected row when accepted append fails after created (D6)', async () => {
+    const fsSync = await import('fs');
+    const realFs = await vi.importActual<typeof import('fs')>('fs');
+    const root = await tempDir('forge-direct-accepted-fail-');
+    const targetId = '12121212-1212-4121-8121-121212121212';
+    const spy = vi
+      .spyOn(fsSync.promises, 'appendFile')
+      .mockImplementation(async (filePath, data) => {
+        if (String(data).includes('"accepted-')) throw new Error('disk full on accepted');
+        realFs.appendFileSync(String(filePath), String(data), 'utf8');
+      });
+    try {
+      const res = await startDirectAsk(
+        {
+          getConfig: makeConfig,
+          root,
+          workspace: root,
+          runtime: makeRuntime(),
+          findInStore: async () => ({ sessionId: targetId, cwd: root, title: 'Target' }),
+        },
+        { kind: 'claude', sessionId: '34343434-3434-4343-8343-343434343434' },
+        { agent: 'codex', sessionId: targetId },
+        'hello',
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error).toContain('disk full on accepted');
+    } finally {
+      spy.mockRestore();
+    }
+    const events = readEvents(path.join(root, 'exchanges.jsonl'));
+    expect(events.map((e) => e.state)).toEqual(['created', 'rejected']);
+    expect(events[1]?.detail).toContain('disk full on accepted');
   });
 });

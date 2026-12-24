@@ -155,6 +155,56 @@ async function checkIdeStoreIdleOnce(
   return idle.error;
 }
 
+function reportWakeFailure(
+  agent: AgentKind,
+  sessionId: string,
+  error: unknown,
+  onNotice: (message: string) => void,
+): string {
+  const reason = error instanceof Error ? error.message : String(error);
+  const message = failedBoardNotice(agent, sessionId, reason);
+  onNotice(message);
+  log.warn(`[board] ${message}`);
+  return message;
+}
+
+async function runDetachedBoardWake(
+  options: BoardCliWakeOptions,
+  link: AgentLink,
+  signal: AbortSignal,
+): Promise<void> {
+  const { agent, sessionId, prompt, runtime, onNotice } = options;
+  const resolved = await resolveAntigravityAppDataDir(options, signal);
+  if (!resolved.found) {
+    const message = notFoundBoardNotice(agent, sessionId);
+    onNotice(message);
+    log.warn(`[board] ${message}`);
+    return;
+  }
+  const appDataDir = resolved.appDataDir;
+  if (appDataDir && (await checkIdeStoreIdleOnce(options, appDataDir))) return;
+  const result = await runtime.runHeadless({
+    agent,
+    link,
+    prompt,
+    sessionTitle: link.title,
+    signal,
+    ...(appDataDir ? { appDataDir } : {}),
+    onSessionId: () => undefined,
+  });
+  if (result.status !== 'completed') {
+    const message = result.sessionGone
+      ? goneBoardNotice(agent, sessionId)
+      : failedBoardNotice(agent, sessionId, result.error ?? result.status);
+    onNotice(message);
+    log.warn(`[board] ${message}`);
+    return;
+  }
+  const body = truncateReply(result.finalText);
+  if (!body) return;
+  return appendCliReply(options, body);
+}
+
 /**
  * Wake one CLI session from a board post addressed to it. A live session takes
  * the post immediately and posts its own reply through the wake prompt; with
@@ -176,7 +226,13 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
   // Claimed synchronously, before the first await: two posts to one session in
   // the same tick must not start two writers on it.
   const busRoot = options.busRoot ?? busPaths().root;
-  if (!claimHeadlessSession(agent, sessionId, { busRoot }))
+  let claimed: boolean;
+  try {
+    claimed = claimHeadlessSession(agent, sessionId, { busRoot });
+  } catch (error) {
+    return reportWakeFailure(agent, sessionId, error, onNotice);
+  }
+  if (!claimed)
     return `already waking ${agent}; skipped "${threadTitle}" — re-post once it finishes`;
   const now = Date.now();
   const link: AgentLink = {
@@ -189,81 +245,45 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
     lastUsedAt: now,
   };
   const controller = new AbortController();
-  let live = false;
+  let handedOff = false;
   try {
-    live = await deliverAgentReply(runtime, agent, link, prompt, controller.signal);
+    let live = false;
+    try {
+      live = await deliverAgentReply(runtime, agent, link, prompt, controller.signal);
+    } catch (error) {
+      log.warn(
+        `[board] live ${agent} board wake failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (live) return 'woken (live)';
+    if (runtime.hasLocalTranscript?.(agent, link) === false) {
+      const message = goneBoardNotice(agent, sessionId);
+      onNotice(message);
+      log.warn(`[board] ${message}`);
+      return message;
+    }
+    const recorded = options.findRecordedSession?.(agent, sessionId);
+    if (agent === 'antigravity' && recorded?.ideStore) {
+      const ideStoreName =
+        options.getConfig().agent_bus?.antigravity_ide_store ?? DEFAULT_ANTIGRAVITY_IDE_STORE;
+      const busy = await checkIdeStoreIdleOnce(options, ideStoreName);
+      if (busy) return busy;
+    }
+    handedOff = true;
+    const background = runDetachedBoardWake(options, link, controller.signal)
+      .catch((error) => {
+        reportWakeFailure(agent, sessionId, error, onNotice);
+      })
+      .finally(() => {
+        releaseHeadlessSession(agent, sessionId);
+      });
+    logDetachedRejection(background, `board: wake ${agent} session ${sessionId}`);
+    return `waking ${agent} in background…`;
   } catch (error) {
-    log.warn(
-      `[board] live ${agent} board wake failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    return reportWakeFailure(agent, sessionId, error, onNotice);
+  } finally {
+    if (!handedOff) releaseHeadlessSession(agent, sessionId);
   }
-  if (live) {
-    releaseHeadlessSession(agent, sessionId);
-    return 'woken (live)';
-  }
-  if (runtime.hasLocalTranscript?.(agent, link) === false) {
-    releaseHeadlessSession(agent, sessionId);
-    const message = goneBoardNotice(agent, sessionId);
-    onNotice(message);
-    log.warn(`[board] ${message}`);
-    return message;
-  }
-  const recorded = options.findRecordedSession?.(agent, sessionId);
-  if (agent === 'antigravity' && recorded?.ideStore) {
-    const ideStoreName =
-      options.getConfig().agent_bus?.antigravity_ide_store ?? DEFAULT_ANTIGRAVITY_IDE_STORE;
-    const busy = await checkIdeStoreIdleOnce(options, ideStoreName);
-    if (busy) {
-      releaseHeadlessSession(agent, sessionId);
-      return busy;
-    }
-  }
-  // No live session took the post: run the turn detached so the panel stays
-  // responsive, and append the answer when it lands.
-  // The async body also turns a synchronous throw from runHeadless into a
-  // rejection, so the guard below is released on every path.
-  const background = (async () => {
-    const resolved = await resolveAntigravityAppDataDir(options, controller.signal);
-    if (!resolved.found) {
-      const message = notFoundBoardNotice(agent, sessionId);
-      onNotice(message);
-      log.warn(`[board] ${message}`);
-      return;
-    }
-    const appDataDir = resolved.appDataDir;
-    if (appDataDir && (await checkIdeStoreIdleOnce(options, appDataDir))) return;
-    const result = await runtime.runHeadless({
-      agent,
-      link,
-      prompt,
-      sessionTitle: link.title,
-      signal: controller.signal,
-      ...(appDataDir ? { appDataDir } : {}),
-      onSessionId: () => undefined,
-    });
-    if (result.status !== 'completed') {
-      const message = result.sessionGone
-        ? goneBoardNotice(agent, sessionId)
-        : failedBoardNotice(agent, sessionId, result.error ?? result.status);
-      onNotice(message);
-      log.warn(`[board] ${message}`);
-      return;
-    }
-    const body = truncateReply(result.finalText);
-    if (!body) return;
-    return appendCliReply(options, body);
-  })()
-    .catch((error) => {
-      const reason = error instanceof Error ? error.message : String(error);
-      const message = failedBoardNotice(agent, sessionId, reason);
-      onNotice(message);
-      log.warn(`[board] ${message}`);
-    })
-    .finally(() => {
-      releaseHeadlessSession(agent, sessionId);
-    });
-  logDetachedRejection(background, `board: wake ${agent} session ${sessionId}`);
-  return `waking ${agent} in background…`;
 }
 
 export interface BoardCliSessionFacade {

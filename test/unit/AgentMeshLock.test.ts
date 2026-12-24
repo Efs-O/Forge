@@ -3,7 +3,8 @@ import { buildSync } from 'esbuild';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('fs', { spy: true });
 import { UNREADABLE_LOCK_GRACE_MS, acquireLock, releaseLock } from '../../src/agentMesh/state/lock';
 import type { HostId, HostLivenessDeps } from '../../src/agentMesh/state/hostIdentity';
 
@@ -142,4 +143,46 @@ describe('mesh lock recovery (audit A5)', () => {
     expect(fs.existsSync(lockPath)).toBe(false);
     expect(fs.readdirSync(dir).sort()).toEqual(['counter.txt', 'lock.cjs']);
   }, 30_000);
+
+  it('retries briefly past deadline=now when the lock vanished between publish and inspect (D3)', async () => {
+    const realFs = await vi.importActual<typeof import('fs')>('fs');
+    let linkCalls = 0;
+    const linkSpy = vi.spyOn(fs, 'linkSync').mockImplementation((src, dst) => {
+      if (String(dst) === lockPath && linkCalls === 0) {
+        linkCalls += 1;
+        const err = new Error('exists') as NodeJS.ErrnoException;
+        err.code = 'EEXIST';
+        throw err;
+      }
+      return realFs.linkSync(src, dst);
+    });
+    const readSpy = vi.spyOn(fs, 'readFileSync').mockImplementation(((
+      filePath: Parameters<typeof fs.readFileSync>[0],
+      ...rest: Parameters<typeof fs.readFileSync> extends [unknown, ...infer R] ? R : never
+    ) => {
+      if (String(filePath) === lockPath) {
+        const err = new Error('vanished') as NodeJS.ErrnoException;
+        err.code = 'ENOENT';
+        throw err;
+      }
+      return realFs.readFileSync(filePath, ...(rest as [BufferEncoding]));
+    }) as typeof fs.readFileSync);
+    try {
+      const start = Date.now();
+      acquireLock(lockPath, me, allAlive, start);
+      expect(Date.now() - start).toBeLessThan(100);
+      expect(linkCalls).toBe(1);
+    } finally {
+      linkSpy.mockRestore();
+      readSpy.mockRestore();
+    }
+    expect(record()).toEqual({ host_pid: 111, host_started_at: 1 });
+  });
+
+  it('still refuses a live holder immediately at deadline=now (D3)', () => {
+    fs.writeFileSync(lockPath, JSON.stringify({ host_pid: 222, host_started_at: 2 }));
+    const start = Date.now();
+    expect(() => acquireLock(lockPath, me, allAlive, start)).toThrow('live host pid 222');
+    expect(Date.now() - start).toBeLessThan(50);
+  });
 });

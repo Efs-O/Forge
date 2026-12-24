@@ -159,6 +159,9 @@ function parseHolder(raw: string): HostId | undefined {
     : undefined;
 }
 
+/** Bounded retries past the deadline when `inspect` sees a vanishing lock. */
+const VANISHING_LOCK_RETRIES = 5;
+
 /**
  * Acquire `lockPath` for `holder`, waiting up to `deadline` (epoch ms) for a
  * live holder to release. A dead holder's lock is reclaimed; a lock whose
@@ -173,11 +176,13 @@ export function acquireLock(
   deadline: number,
 ): void {
   const alive = deps.isHostAlive ?? ((h: HostId) => isHostAlive(h, deps));
+  let vanishedRetries = 0;
   for (;;) {
     if (tryPublish(lockPath, holder)) return;
     const seen = inspect(lockPath);
     const holderId = seen && parseHolder(seen.raw);
     if (seen) {
+      vanishedRetries = 0;
       const orphan = holderId
         ? holderId.pid === holder.pid || !alive(holderId)
         : seen.ageMs >= UNREADABLE_LOCK_GRACE_MS;
@@ -187,6 +192,11 @@ export function acquireLock(
       }
     }
     if (Date.now() >= deadline) {
+      if (!seen && vanishedRetries < VANISHING_LOCK_RETRIES) {
+        vanishedRetries += 1;
+        sleepSync(2);
+        continue;
+      }
       const who = holderId
         ? `live host pid ${holderId.pid}`
         : seen

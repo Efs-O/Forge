@@ -17,7 +17,7 @@ import {
   type AgentSender,
 } from './chatAgentLinks';
 import type { FindInStore } from './explicitSessionDelivery';
-import { claimHeadlessSession } from './headlessSessionGuard';
+import { claimHeadlessSession, releaseHeadlessSession } from './headlessSessionGuard';
 import type { AskAgentRuntime } from './liveSessionDelivery';
 
 const log = getLogger();
@@ -191,13 +191,22 @@ export async function prepareDirectStart(
     }
     headlessClaimed = true;
     if (resolved.ideStore) {
-      const waiting = checkAntigravityIdeNotWaiting({
-        sessionId: target.sessionId,
-        logPath: logPaths.log,
-        now: (deps.ideIdleDeps?.now ?? now)(),
-        maxAgeMs: config.agent_links.headless_timeout_ms,
-      });
-      if (!waiting.ok) return { ...waiting, headlessClaimed };
+      try {
+        const waiting = checkAntigravityIdeNotWaiting({
+          sessionId: target.sessionId,
+          logPath: logPaths.log,
+          now: (deps.ideIdleDeps?.now ?? now)(),
+          maxAgeMs: config.agent_links.headless_timeout_ms,
+        });
+        if (!waiting.ok) return { ...waiting, headlessClaimed };
+      } catch (error) {
+        releaseHeadlessSession(target.agent, target.sessionId);
+        return {
+          ok: false,
+          headlessClaimed: false,
+          error: `Could not check Antigravity IDE state for ${target.sessionId}: ${describeError(error)}; nothing was sent.`,
+        };
+      }
     }
   }
   return { ...resolved, headlessClaimed, logPaths };

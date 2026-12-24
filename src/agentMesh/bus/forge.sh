@@ -68,6 +68,30 @@ set_optional_sender_identity() {
     antigravity) [ -n "${ANTIGRAVITY_CONVERSATION_ID:-}" ] && set_sender_identity "$1";;
   esac
 }
+# Resolve a --folder path (relative, POSIX, or Windows) to an existing Windows
+# path (or POSIX path where cygpath is unavailable). Refuses missing folders
+# with exit 2 and the exact string the caller typed.
+resolve_existing_folder() {
+  local raw="$1" mapped="$1"
+  case "$mapped" in
+    [A-Za-z]:\\*|\\\\*|[A-Za-z]:/*) [ -x "$(command -v cygpath 2>/dev/null)" ] && mapped="$(cygpath -u "$mapped")";;
+  esac
+  case "$mapped" in
+    /*)
+      [ -d "$mapped" ] || { echo "forge.sh: folder does not exist: $raw" >&2; exit 2; }
+      mapped="$(cd "$mapped" 2>/dev/null && pwd -P)" || { echo "forge.sh: folder does not exist: $raw" >&2; exit 2; }
+      ;;
+    *)
+      mapped="$(cd "$mapped" 2>/dev/null && pwd -P)" || { echo "forge.sh: folder does not exist: $raw" >&2; exit 2; }
+      ;;
+  esac
+  if command -v cygpath >/dev/null 2>&1; then
+    mapped="$(cygpath -w "$mapped")"
+  elif [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then
+    mapped="$(wslpath -w "$mapped" 2>/dev/null || printf '%s' "$mapped")"
+  fi
+  RESOLVED_FOLDER="$mapped"
+}
 # Did the client reach this window at all? Its exit status alone cannot say on
 # every curl build: the Git Bash curl this client runs under on Windows reports
 # a refused loopback connection as exit 28 after the connect timeout, not exit
@@ -726,19 +750,13 @@ if [ "$VERB" = "sessions" ]; then
   fi
   set_sender_identity "$NAME"
   if [ -n "$SESSIONS_FOLDER" ]; then
-    SESSIONS_CWD="$SESSIONS_FOLDER"
-    case "$SESSIONS_CWD" in
-      [A-Za-z]:\\*|\\\\*) [ -x "$(command -v cygpath 2>/dev/null)" ] && SESSIONS_CWD="$(cygpath -u "$SESSIONS_CWD")";;
-    esac
-    case "$SESSIONS_CWD" in
-      /*) ;;
-      *) SESSIONS_CWD="$(cd "$SESSIONS_CWD" 2>/dev/null && pwd -P)" || { echo "forge.sh: folder does not exist: $SESSIONS_FOLDER" >&2; exit 2; };;
-    esac
+    resolve_existing_folder "$SESSIONS_FOLDER"
+    SESSIONS_CWD="$RESOLVED_FOLDER"
   else
     SESSIONS_CWD="$PWD"
+    if command -v cygpath >/dev/null 2>&1; then SESSIONS_CWD="$(cygpath -w "$SESSIONS_CWD")"
+    elif [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then SESSIONS_CWD="$(wslpath -w "$SESSIONS_CWD" 2>/dev/null || printf '%s' "$SESSIONS_CWD")"; fi
   fi
-  if command -v cygpath >/dev/null 2>&1; then SESSIONS_CWD="$(cygpath -w "$SESSIONS_CWD")"
-  elif [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then SESSIONS_CWD="$(wslpath -w "$SESSIONS_CWD" 2>/dev/null || printf '%s' "$SESSIONS_CWD")"; fi
   resolve_endpoint
   [ -f "$EP" ] || { echo "forge.sh: not reachable: open Forge with control_server and agent_bus enabled" >&2; exit 1; }
   URL="$(grep '"url"' "$EP" | cut -d'"' -f4)"
@@ -1085,14 +1103,8 @@ if [ "$VERB" = "say" ]; then
     exit 2
   fi
   if [ -n "$WORK_FOLDER" ]; then
-    case "$WORK_FOLDER" in
-      [A-Za-z]:\\*|\\\\*) [ -x "$(command -v cygpath 2>/dev/null)" ] && WORK_FOLDER="$(cygpath -u "$WORK_FOLDER")";;
-    esac
-    case "$WORK_FOLDER" in
-      /*) ;;
-      *) WORK_FOLDER="$(cd "$WORK_FOLDER" 2>/dev/null && pwd -P)" || { echo "forge.sh: folder does not exist: $WORK_FOLDER" >&2; exit 2; };;
-    esac
-    if command -v cygpath >/dev/null 2>&1; then WORK_FOLDER="$(cygpath -w "$WORK_FOLDER")"; fi
+    resolve_existing_folder "$WORK_FOLDER"
+    WORK_FOLDER="$RESOLVED_FOLDER"
   fi
   set_sender_identity "$ARG"
 elif [ "$VERB" = "send" ] || [ "$VERB" = "steer" ]; then
@@ -1264,34 +1276,44 @@ if [ -f "$EP" ]; then
       IDENTITY_ARGS=()
       [ -n "$SENDER_KIND" ] && IDENTITY_ARGS+=(--data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID")
       while :; do
+        EX_POLL_OK=0
+        EX_STATE=""
         if EX_RAW="$(curl -sS --fail-with-body -G -H "Authorization: Bearer $TOKEN" \
             --data-urlencode "from=$ARG" --data-urlencode "id=$EXCHANGE_ID" \
             "${IDENTITY_ARGS[@]}" "$URL/agent/exchange" 2>/dev/null)"; then
-          EX_FAILS=0
-          EX_STATE="$(printf '%s' "$EX_RAW" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const r=JSON.parse(s);process.stdout.write(String(r.state||""))})')"
+          if EX_STATE="$(printf '%s' "$EX_RAW" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{try{const r=JSON.parse(s);const st=typeof r.state==="string"?r.state:"";if(st==="running"||st==="completed"||st==="failed"){process.stdout.write(st);}else{process.exit(1);}}catch{process.exit(1);}})' 2>/dev/null)"; then
+            EX_POLL_OK=1
+          fi
+        fi
+        if [ "$EX_POLL_OK" = 1 ]; then
           if [ "$EX_STATE" = "completed" ]; then
-            if ! VERDICT="$(curl -sS --fail-with-body -G -H "Authorization: Bearer $TOKEN" \
+            if VERDICT="$(curl -sS --fail-with-body -G -H "Authorization: Bearer $TOKEN" \
                 --data-urlencode "from=$ARG" --data-urlencode "id=$EXCHANGE_ID" \
-                "${IDENTITY_ARGS[@]}" "$URL/agent/read-verdict")"; then
-              [ -z "${VERDICT:-}" ] || printf '%s\n' "$VERDICT" >&2
-              echo "forge.sh: verdict read failed" >&2
+                "${IDENTITY_ARGS[@]}" "$URL/agent/read-verdict" 2>/dev/null)"; then
+              if printf '%s\n' "$VERDICT"; then
+                curl -sS --fail-with-body -X POST -H "Authorization: Bearer $TOKEN" \
+                  --data-urlencode "from=$ARG" --data-urlencode "id=$EXCHANGE_ID" \
+                  "${IDENTITY_ARGS[@]}" "$URL/agent/ack-verdict" >/dev/null || {
+                    echo "forge.sh: warning: verdict printed, but ack-verdict failed for $EXCHANGE_ID" >&2
+                    exit 1
+                  }
+                exit 0
+              fi
+              echo "forge.sh: failed to print verdict; leaving it unacknowledged for: $READ_VERDICT_CMD" >&2
               exit 1
             fi
-            if printf '%s\n' "$VERDICT"; then
-              curl -sS --fail-with-body -X POST -H "Authorization: Bearer $TOKEN" \
-                --data-urlencode "from=$ARG" --data-urlencode "id=$EXCHANGE_ID" \
-                "${IDENTITY_ARGS[@]}" "$URL/agent/ack-verdict" >/dev/null || {
-                  echo "forge.sh: warning: verdict printed, but ack-verdict failed for $EXCHANGE_ID" >&2
-                  exit 1
-                }
-              exit 0
+            EX_FAILS=$((EX_FAILS + 1))
+            if [ "$EX_FAILS" -ge 5 ]; then
+              [ -z "${VERDICT:-}" ] || printf '%s\n' "$VERDICT" >&2
+              echo "forge.sh: verdict read failed $EX_FAILS times in a row for $EXCHANGE_ID; read later with: $READ_VERDICT_CMD" >&2
+              exit 1
             fi
-            echo "forge.sh: failed to print verdict; leaving it unacknowledged for: $READ_VERDICT_CMD" >&2
-            exit 1
           elif [ "$EX_STATE" = "failed" ]; then
-            EX_DETAIL="$(printf '%s' "$EX_RAW" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const r=JSON.parse(s);process.stdout.write(String(r.detail||r.failureState||"failed"))})')"
-            echo "forge.sh: exchange $EXCHANGE_ID failed: $EX_DETAIL" >&2
+            EX_DETAIL="$(printf '%s' "$EX_RAW" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{try{const r=JSON.parse(s);process.stdout.write(String(r.detail||r.failureState||"failed"));}catch{process.stdout.write("failed");}})' 2>/dev/null)"
+            echo "forge.sh: exchange $EXCHANGE_ID failed: ${EX_DETAIL:-failed}" >&2
             exit 1
+          else
+            EX_FAILS=0
           fi
         else
           EX_FAILS=$((EX_FAILS + 1))

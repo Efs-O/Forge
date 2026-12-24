@@ -324,4 +324,159 @@ describe('relayVerdict (cause F regression)', () => {
       expect(waiting.map((w) => w.exchangeId)).toEqual([result.exchangeId]);
     });
   });
+
+  it('retries the verdict row once and succeeds on the second attempt (D8)', async () => {
+    const root = await makeTempDir();
+    const logPaths = exchangeLogPaths(root);
+    const common = {
+      exchangeId: 'ex-verdict-retry',
+      workspace: root,
+      from: 'claude',
+      senderSessionId: 'aaaaaaaa-1111-4111-8111-111111111111',
+      to: 'codex',
+      type: 'direct',
+    };
+    await appendEvent(logPaths, { ...common, eventId: common.exchangeId, ts: 1, state: 'created' });
+    await appendEvent(logPaths, {
+      ...common,
+      eventId: `accepted-${common.exchangeId}`,
+      ts: 2,
+      state: 'accepted',
+    });
+    const realAppend = (await import('node:fs')).promises.appendFile;
+    let calls = 0;
+    const spy = vi
+      .spyOn((await import('node:fs')).promises, 'appendFile')
+      .mockImplementation(async (...args) => {
+        calls += 1;
+        if (calls === 1) throw new Error('transient EPERM');
+        return realAppend(...args);
+      });
+    try {
+      const outcome = await retainRecordAndDeliverVerdict({
+        root,
+        logPaths,
+        common,
+        answer: 'Answer after retry',
+        now: () => 10,
+        deliverLive: async () => false,
+      });
+      expect(outcome.verdictRecorded).toBe(true);
+      expect(calls).toBe(2);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(
+      waitingVerdictsForSession(root, common.senderSessionId, 20).map((w) => w.exchangeId),
+    ).toEqual(['ex-verdict-retry']);
+  });
+
+  it('still delivers live and does not record crashed when verdict row fails twice on direct and relay paths (D8)', async () => {
+    const root = await makeTempDir();
+    const sender = { kind: 'codex' as const, sessionId: 'bbbbbbbb-2222-4222-8222-222222222222' };
+    const target = { agent: 'claude' as const, sessionId: 'cccccccc-3333-4333-8333-333333333333' };
+    const realAppend = (await import('node:fs')).promises.appendFile;
+    const sendLive = vi.fn<AskAgentRuntime['sendLive']>(async () => ({
+      status: 'completed' as const,
+      finalText: '',
+    }));
+    const spy = vi
+      .spyOn((await import('node:fs')).promises, 'appendFile')
+      .mockImplementation(async (filePath, data, ...rest) => {
+        if (String(data).includes('"verdict-')) {
+          throw new Error('verdict write failed');
+        }
+        return realAppend(filePath, data, ...rest);
+      });
+    try {
+      const runtime: AskAgentRuntime = {
+        openPanel: vi.fn(async () => 'unavailable' as const),
+        isLive: vi.fn(async (_agent, link) => link.sessionId === sender.sessionId),
+        hasLocalTranscript: vi.fn(() => true),
+        sendLive,
+        runHeadless: vi.fn(async ({ onSessionId }) => {
+          onSessionId(target.sessionId);
+          return { status: 'completed' as const, finalText: 'Retained despite row error' };
+        }),
+      };
+      const direct = await startDirectAsk(
+        {
+          getConfig: makeConfig,
+          root,
+          workspace: root,
+          runtime,
+          findInStore: async () => ({ sessionId: target.sessionId, cwd: root, title: 'Target' }),
+        },
+        sender,
+        target,
+        'hi',
+      );
+      expect(direct.ok).toBe(true);
+      if (!direct.ok) throw new Error(direct.error);
+      await vi.waitFor(() => {
+        expect(sendLive).toHaveBeenCalledTimes(1);
+      });
+      const events = readEvents(path.join(root, 'exchanges.jsonl')).filter(
+        (e) => e.exchangeId === direct.exchangeId,
+      );
+      expect(events.some((e) => e.state === 'crashed')).toBe(false);
+      expect(
+        await fs.readFile(path.join(root, 'verdicts', `${direct.exchangeId}.md`), 'utf8'),
+      ).toBe('Retained despite row error\n');
+
+      // Relay path: shows notice naming exchange id and retained, no crashed row
+      const codexLink = {
+        kind: 'codex' as const,
+        sessionId: sender.sessionId,
+        cwd: root,
+        title: 'Forge · Review',
+        linkedAt: 1,
+        lastUsedAt: 2,
+        origin: 'forge-created' as const,
+      };
+      rebuildIndex([
+        {
+          id: 'chat-rv-fail',
+          title: 'Review',
+          agentLinks: { codex: codexLink },
+        },
+      ]);
+      const showConversationNotice = vi.fn();
+      const facade = {
+        getAgentLink: () => codexLink,
+        status: () => ({ conversations: [{ id: 'chat-rv-fail', title: 'Review' }] }),
+        askAgent: vi.fn(
+          async (): Promise<AskAgentResult> => ({
+            agent: 'claude',
+            status: 'completed',
+            finalText: 'Relay retained answer',
+            sessionTitle: 'Claude',
+            subject: 'Check',
+            live: false,
+          }),
+        ),
+        showConversationNotice,
+      } as unknown as ForgeHostFacade;
+      const relay = makeAgentToAgentRelay(() => facade, root, root, runtime);
+      const relayRes = await relay(sender, 'claude', 'check');
+      expect(relayRes.ok).toBe(true);
+      if (!relayRes.ok) throw new Error(relayRes.error);
+      await vi.waitFor(() => {
+        expect(showConversationNotice).toHaveBeenCalledWith(
+          'chat-rv-fail',
+          expect.stringContaining(relayRes.exchangeId),
+        );
+      });
+      expect(showConversationNotice).toHaveBeenCalledWith(
+        'chat-rv-fail',
+        expect.stringContaining('retained'),
+      );
+      const relayEvents = readEvents(path.join(root, 'exchanges.jsonl')).filter(
+        (e) => e.exchangeId === relayRes.exchangeId,
+      );
+      expect(relayEvents.some((e) => e.state === 'crashed')).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

@@ -13,7 +13,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('fs', { spy: true });
 import { resetHeadlessSessionGuardForTests } from '../../src/agentMesh/links/headlessSessionGuard';
+import { runAntigravityIdeAsk } from '../../src/agentMesh/links/antigravityIdeAsk';
 import {
   makeAskAgentHandler,
   type AskAgentRuntime,
@@ -395,6 +397,54 @@ describe('ask_agent into a linked Antigravity IDE chat', () => {
     const next = await state.ask();
     expect(next.status).toBe('completed');
     expect(next.finalText).toBe('next answer');
+  });
+
+  it('returns a failed ask instead of throwing when claimHeadlessSession throws (D2)', async () => {
+    const mkdirSpy = vi.spyOn(fs, 'mkdirSync').mockImplementationOnce(() => {
+      throw new Error('ide lock mkdir EPERM');
+    });
+    const state = setup({ enabled: true });
+    const link = ideLink();
+    state.conv.agentLinks = { antigravity: link };
+    const busRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-ide-claim-throw-'));
+    tempDirs.push(busRoot);
+    try {
+      const result = await runAntigravityIdeAsk({
+        request: { agent: 'antigravity', message: 'Continue' },
+        context: {
+          conversation: state.conv,
+          checkpoint: {
+            prepareWorkspace: vi.fn(async () => ({
+              finish: async () => undefined,
+              discard: async () => undefined,
+            })),
+          } as unknown as CheckpointSession,
+          signal: new AbortController().signal,
+          workspaceRoot: 'C:/repo',
+          persistConversation: state.persistConversation,
+        },
+        options: {
+          getConfig: () => ({ agent_bus: { enabled: true } }) as ForgeConfig,
+          runtime: state.runtime,
+          getLinkConfig: () => ({
+            open_panel: 'every_ask',
+            panel_live_timeout_ms: 2,
+            codex_liveness_timeout_ms: 2,
+            headless_timeout_ms: 2_700_000,
+          }),
+          createSessionId: () => CHAT_ID,
+          busRoot,
+        },
+        linked: link,
+        title: 'Design chat',
+        prompt: 'Continue',
+        markAccepted: vi.fn(),
+      });
+      expect(result.status).toBe('failed');
+      expect(result.error).toContain('ide lock mkdir EPERM');
+    } finally {
+      mkdirSpy.mockRestore();
+    }
   });
 });
 

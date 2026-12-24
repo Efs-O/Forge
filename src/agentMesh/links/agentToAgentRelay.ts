@@ -353,7 +353,7 @@ async function completeRelay(options: {
     if (result.status !== 'completed' || !result.finalText.trim())
       throw new Error(result.error ?? `${name} completed without an answer.`);
     const answer = result.finalText.trim();
-    await retainRecordAndDeliverVerdict({
+    const verdict = await retainRecordAndDeliverVerdict({
       root: options.root,
       logPaths: options.logPaths,
       common: options.common,
@@ -361,6 +361,12 @@ async function completeRelay(options: {
       ...(options.collect ? { collect: true } : {}),
       deliverLive: () => deliverRelayVerdict(options, name, answer),
     });
+    if (!verdict.verdictRecorded) {
+      options.facade.showConversationNotice(
+        options.conversationId,
+        `${name} replied (exchange ${options.exchangeId}); the answer is retained, but recording the verdict row failed: ${verdict.verdictRowError ?? 'unknown error'}`,
+      );
+    }
   } catch (error) {
     if (options.controller.signal.aborted) {
       // The ask was withdrawn, not defeated: a steer aborted it after recording

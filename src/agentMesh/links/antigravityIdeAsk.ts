@@ -22,6 +22,7 @@
  */
 import { isAntigravityConversationNotFound } from '../../cliAgents/adapters/antigravityStreamProtocol';
 import { DEFAULT_ANTIGRAVITY_IDE_STORE } from '../../config/agentBusSchema';
+import { describeError } from '../../util/describeError';
 import { busPaths } from '../bus/agentBus';
 import { exchangeLogPaths } from '../state/exchangeLog';
 import { waitForAntigravityIdeIdle } from './antigravityIdeIdleCheck';
@@ -81,7 +82,18 @@ export function antigravityIdeLinkOf(
 export function runAntigravityIdeAsk(args: AntigravityIdeAskArgs): Promise<AskAgentResult> {
   const { sessionId } = args.linked;
   const busRoot = args.options.busRoot ?? busPaths().root;
-  if (!claimHeadlessSession('antigravity', sessionId, { busRoot }))
+  let claimed: boolean;
+  try {
+    claimed = claimHeadlessSession('antigravity', sessionId, { busRoot });
+  } catch (error) {
+    return Promise.resolve(
+      ideAskFailure(
+        args,
+        `Could not claim Antigravity IDE session ${sessionId}: ${describeError(error)}`,
+      ),
+    );
+  }
+  if (!claimed)
     return Promise.resolve(
       ideAskFailure(
         args,

@@ -129,7 +129,8 @@ describe('forge.sh source usage block', () => {
     );
     expect(source).toContain('forge.sh: --folder requires --new');
     expect(source).toContain('cygpath -w');
-    expect(source).toContain('cd "$WORK_FOLDER" 2>/dev/null && pwd -P');
+    expect(source).toContain('resolve_existing_folder "$WORK_FOLDER"');
+    expect(source).toContain('cd "$mapped" 2>/dev/null && pwd -P');
     expect(source).toContain('folder=$(urlencode "$WORK_FOLDER")');
   });
 

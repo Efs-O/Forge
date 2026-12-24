@@ -45,36 +45,73 @@ export interface RelayVerdictOptions {
   deliverLive: () => Promise<boolean>;
 }
 
-/** Retain the verdict file, record the retained verdict event, and unless
- *  `collect` is set, deliver live and record the delivered recovery row. */
+export interface RelayVerdictOutcome {
+  delivered: boolean;
+  verdictRecorded: boolean;
+  verdictRowError?: string;
+}
+
+async function appendVerdictRowWithRetry(
+  options: RelayVerdictOptions,
+  now: () => number,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { exchangeId } = options.common;
+  const event = {
+    ...options.common,
+    eventId: verdictEventId(exchangeId),
+    ts: now(),
+    type: 'verdict',
+    state: 'completed' as const,
+    detail: `answer ${RETAINED_DETAIL}`,
+  };
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await appendEvent(options.logPaths, event);
+      return { ok: true };
+    } catch (error) {
+      lastError = error;
+      if (attempt === 0) {
+        log.warn(
+          `[relayVerdict] verdict row write failed for ${exchangeId}; retrying once: ${describeError(error)}`,
+        );
+      }
+    }
+  }
+  return { ok: false, error: describeError(lastError) };
+}
+
+/** Retain the verdict file, record the retained verdict event (retrying once),
+ *  and unless `collect` is set, deliver live and record the delivered recovery row. */
 export async function retainRecordAndDeliverVerdict(
   options: RelayVerdictOptions,
-): Promise<{ delivered: boolean }> {
+): Promise<RelayVerdictOutcome> {
   const now = options.now ?? Date.now;
   const { exchangeId } = options.common;
   const source = path.join(options.root, 'outbox', `${exchangeId}.verdict.md.tmp`);
   fs.mkdirSync(path.dirname(source), { recursive: true });
   writeFileAtomicSync(source, `${options.answer}\n`);
   retainVerdict(options.root, source, exchangeId);
-  await appendEvent(options.logPaths, {
-    ...options.common,
-    eventId: verdictEventId(exchangeId),
-    ts: now(),
-    type: 'verdict',
-    state: 'completed',
-    detail: `answer ${RETAINED_DETAIL}`,
-  });
-  if (options.collect) return { delivered: false };
-  let delivered = false;
-  try {
-    delivered = await options.deliverLive();
-  } catch (error) {
-    log.warn(
-      `[relayVerdict] live delivery threw for ${exchangeId}; verdict stays retained: ${describeError(error)}`,
+  const recorded = await appendVerdictRowWithRetry(options, now);
+  if (!recorded.ok) {
+    log.error(
+      `[relayVerdict] answer retained for exchange ${exchangeId}, but verdict row failed after retry: ${recorded.error}`,
     );
-    return { delivered: false };
   }
-  if (delivered) {
+  let delivered = false;
+  if (!options.collect) {
+    try {
+      delivered = await options.deliverLive();
+    } catch (error) {
+      log.warn(
+        `[relayVerdict] live delivery threw for ${exchangeId}; verdict stays retained: ${describeError(error)}`,
+      );
+      return recorded.ok
+        ? { delivered: false, verdictRecorded: true }
+        : { delivered: false, verdictRecorded: false, verdictRowError: recorded.error };
+    }
+  }
+  if (delivered && recorded.ok) {
     try {
       await appendEvent(options.logPaths, {
         ...options.common,
@@ -90,5 +127,8 @@ export async function retainRecordAndDeliverVerdict(
       );
     }
   }
-  return { delivered };
+  if (!recorded.ok) {
+    return { delivered, verdictRecorded: false, verdictRowError: recorded.error };
+  }
+  return { delivered, verdictRecorded: true };
 }

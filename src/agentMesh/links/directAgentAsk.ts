@@ -299,7 +299,7 @@ async function completeDirectAsk(options: {
       answer = `${answer}\n\nWritten to Antigravity IDE chat "${options.targetLink.title}" <${target.sessionId}>. ${IDE_RELOAD_NOTE}`;
     }
     const label = `${target.agent}:${target.sessionId}`;
-    await retainRecordAndDeliverVerdict({
+    const verdict = await retainRecordAndDeliverVerdict({
       root: deps.root,
       logPaths,
       common,
@@ -316,6 +316,11 @@ async function completeDirectAsk(options: {
           now(),
         ),
     });
+    if (!verdict.verdictRecorded) {
+      log.error(
+        `[directAgentAsk] exchange ${exchangeId} answer is retained, but verdict row could not be written: ${verdict.verdictRowError ?? 'unknown error'}`,
+      );
+    }
   } catch (error) {
     await recordDirectFailure({
       deps,
@@ -334,6 +339,27 @@ async function completeDirectAsk(options: {
     if (!options.targetIsLive) releaseHeadlessSession(target.agent, target.sessionId);
     inFlightDirectAsks.delete(exchangeId);
     releaseAskSlot();
+  }
+}
+
+async function recordRejectedAfterCreated(
+  logPaths: ExchangeLogPaths,
+  common: RelayVerdictIdentity,
+  ts: number,
+  detail: string,
+): Promise<void> {
+  try {
+    await appendEvent(logPaths, {
+      ...common,
+      eventId: `rejected-${common.exchangeId}`,
+      ts,
+      state: 'rejected',
+      detail,
+    });
+  } catch (logError) {
+    log.warn(
+      `[directAgentAsk] rejected row failed for ${common.exchangeId}: ${describeError(logError)}`,
+    );
   }
 }
 
@@ -357,6 +383,9 @@ export async function startDirectAsk(
   }
   let handedOff = false;
   let headlessClaimed = false;
+  let createdWritten = false;
+  let createdLogPaths: ExchangeLogPaths | undefined;
+  let createdCommon: RelayVerdictIdentity | undefined;
   try {
     const now = deps.now ?? Date.now;
     const prepared = await prepareDirectStart(deps, config, sender, target, now);
@@ -372,6 +401,8 @@ export async function startDirectAsk(
       to: target.agent,
       type: 'direct',
     };
+    createdLogPaths = prepared.logPaths;
+    createdCommon = common;
     await appendEvent(prepared.logPaths, {
       ...common,
       eventId: exchangeId,
@@ -379,6 +410,7 @@ export async function startDirectAsk(
       state: 'created',
       ...(options.originConversation ? { originConversation: options.originConversation } : {}),
     });
+    createdWritten = true;
     await appendEvent(prepared.logPaths, {
       ...common,
       eventId: `accepted-${exchangeId}`,
@@ -414,7 +446,16 @@ export async function startDirectAsk(
       note: 'Forge has no Undo for files the recipient changes.',
     };
   } catch (error) {
-    return { ok: false, error: describeError(error) };
+    const detail = describeError(error);
+    if (createdWritten && createdLogPaths && createdCommon) {
+      await recordRejectedAfterCreated(
+        createdLogPaths,
+        createdCommon,
+        (deps.now ?? Date.now)(),
+        detail,
+      );
+    }
+    return { ok: false, error: detail };
   } finally {
     if (!handedOff) {
       if (headlessClaimed) releaseHeadlessSession(target.agent, target.sessionId);
