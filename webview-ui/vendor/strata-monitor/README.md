@@ -91,9 +91,11 @@ its place in the file:
    is hidden and `#model-picker` is always a button-only `role="radiogroup"` segmented
    control (`Follow active` plus one button per model, no `<select>`), highlighting the
    currently shown model button via `data-shown="ok"` (green) or `data-shown="not-ready"`
-   (yellow, `title="not ready"`). Switching `shown.name` resets `reqClearedAfter`,
-   `monitorLanes`, and `laneLetters`. The port is appended once: a `displayName` that
-   already ends with `:<port>` keeps its own ending.
+   (yellow, `title="not ready"`). Switching `shown.name` resets
+   `monitorLanes` and `laneLetters`, and restores that model's own Clear cutoff from
+   `reqClearedByModel` (reset to none until 2026-12-24, which brought cleared rows back).
+   The port is appended once: a `displayName` that already ends with `:<port>` keeps its
+   own ending.
 9. **The Context fill card can be hidden with an × (Forge, 2026-12-17).**
    `HIDEABLE_CARDS = [...METRIC_CARDS, "ctx-card"]` widens the saved hidden set only;
    `METRIC_CARDS` is unchanged so `ctx-card` never enters `#metric-cards` or the card

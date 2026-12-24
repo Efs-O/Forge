@@ -571,6 +571,53 @@ describe('the vendored Monitor page', () => {
     page.run({ ...llamaDocument(), clear_error: 'The server answered 500: nope' });
     expect(text('req-totals')).toContain('totals not reset: The server answered 500: nope');
   });
+
+  it('keeps each model’s Clear when the shown model is switched and switched back', () => {
+    const page = loadPage();
+    const show = (name: string): void => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'monitorModels',
+            models: [],
+            picked: name,
+            shown: { name, displayName: name, port: null, ready: true },
+          },
+        }),
+      );
+    };
+    const rows = (): number =>
+      document.querySelectorAll('#req-body tr:not(:has(.muted[colspan]))').length;
+    const documentAt = (time: number): MetricsDocument => {
+      const base = llamaDocument();
+      const row = base.requests?.[0];
+      if (!row) throw new Error('the fixture has no request row');
+      return { ...base, requests: [{ ...row, time }] };
+    };
+    show('a');
+    page.run(documentAt(1000));
+    expect(rows()).toBe(1);
+    (document.getElementById('req-clear') as HTMLElement).click();
+    expect(rows()).toBe(0);
+
+    // The other model was never cleared, even though its row is older than a's cutoff.
+    show('b');
+    page.run(documentAt(900));
+    expect(rows()).toBe(1);
+
+    // Strata still sends the cleared row; only a newer one may show.
+    show('a');
+    page.run(documentAt(1000));
+    expect(rows()).toBe(0);
+    page.run(documentAt(1001));
+    expect(rows()).toBe(1);
+
+    // Clear pressed on b before its first reading: a's newest row (1001) is not b's cutoff.
+    show('b');
+    (document.getElementById('req-clear') as HTMLElement).click();
+    page.run(documentAt(1002));
+    expect(rows()).toBe(0);
+  });
 });
 
 describe('BL-107: a card drag saves its order to the host', () => {

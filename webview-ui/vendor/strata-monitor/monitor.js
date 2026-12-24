@@ -528,7 +528,8 @@ function renderModels(data) {
   const nextShown = shown && typeof shown.name === "string" ? shown.name : null;
   if (nextShown !== lastShownModelName) {
     lastShownModelName = nextShown;
-    reqClearedAfter = null;
+    reqClearedAfter = reqClearedByModel.get(nextShown) ?? null;
+    lastMetrics = null;   // the previous model's reading: a Clear before the next one must not use its rows
     monitorLanes = [];
     laneLetters.clear();
   }
@@ -634,6 +635,9 @@ function allGpuLine(engineCards, otherCards, value, format) {
 let lastMetrics = null;
 let reqShowAll = false;   // the Monitor's request table: the last 12, or every one the server keeps (issue #35)
 let reqClearedAfter = null;
+// Forge: the Clear cutoff of each model, by name. Strata keeps sending the rows a Clear hid,
+// so a cutoff dropped on a model switch would bring them back on switching back.
+const reqClearedByModel = new Map();
 
 function render(m) {
   // Forge: when the host has no reading for the model being shown it sends {error}, and
@@ -1388,6 +1392,7 @@ $("req-all").addEventListener("click", () => { reqShowAll = !reqShowAll; if (las
 $("req-clear").addEventListener("click", () => {
   const rows = lastMetrics && Array.isArray(lastMetrics.requests) ? lastMetrics.requests : [];
   reqClearedAfter = rows.length ? Math.max(...rows.map((r) => r.time)) : Date.now() / 1000;
+  reqClearedByModel.set(lastShownModelName, reqClearedAfter);
   if (lastMetrics) render(lastMetrics);
   vscode.postMessage({type: "monitorClear"});
 });
