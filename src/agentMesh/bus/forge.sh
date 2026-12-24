@@ -2,7 +2,8 @@
 #   forge.sh reply <id> [file]        answer a question Forge is waiting on
 #   forge.sh say <your-name> [--model <name>] [--new] [--folder <path>] [--to <chat id or name>|--to-running] [--collect] [file]  message Forge (the chat this session last addressed; --to names any chat in the window by its id or exact title, or links an open chat that holds none; --new starts and links a second chat, the first keeps its link; --to-running selects the chat running a turn now; --collect retains the answer as a verdict; set at most one of --to, --to-running and --new, or the bus refuses the message)
 #   --folder with --new resolves from the caller's directory and selects a git worktree
-#   forge.sh send <your-name> <to> [--to <chat id or name>|--to-running] [--collect] [file]  relay (the verdict wakes the sending Forge chat when it is open), or target a Forge chat when <to> is forge
+#   forge.sh send <your-name> <to> [--to <chat id or name>|--to-running] [--collect] [--wait [minutes]] [file]  relay (the verdict wakes the sending Forge chat when it is open), target a Forge chat when <to> is forge, or message one named session with <agent>:<id>
+#   forge.sh sessions <your-name> [agent]  list known sessions for this folder across claude, codex, copilot and antigravity
 #   forge.sh send-file <your-name> --to <chat id or name> <workspace-relative-path> [--caption-file <file>]  send a file directly to its Telegram chat (no Forge model turn); --to is required, --caption-file holds the caption (1,024 code points)
 #   forge.sh remote-notify <claude|codex|copilot> <exchangeId> [file]  notify the Telegram chat that opened this exchange
 #   forge.sh remote-ask <claude|codex|copilot> <exchangeId> [file]  ask that chat and wait up to 20 minutes for /answer
@@ -578,6 +579,7 @@ if [ -n "$BRIDGE_MACHINE" ]; then
       NAME="$2"; shift 2; set_sender_identity "$NAME"
       [ -n "$SENDER_KIND" ] || usage
       if [ "$VERB" = "send" ]; then
+        case "${1:-}" in *:*) echo "forge.sh: direct session addressing (<agent>:<id>) is unsupported with --machine" >&2; exit 2;; esac
         [ "${1:-}" = forge ] || { echo "forge.sh: remote send recipient must be forge; use --target codex for a new Codex task" >&2; exit 2; }
         shift
       elif [ "$VERB" = "read-verdict" ] || [ "$VERB" = "ack-verdict" ]; then
@@ -705,6 +707,54 @@ if [ "$VERB" = "who" ]; then
     if (!seen[row]++) print row
   }' "$WHO_TMP"
   [ -z "$WHO_PEERS" ] || printf '%s' "$WHO_PEERS" | awk '!seen[$0]++'
+  exit 0
+fi
+if [ "$VERB" = "sessions" ]; then
+  [ $# -ge 2 ] && [ $# -le 3 ] || usage
+  NAME="$2"; FILTER_AGENT="${3:-}"
+  case "$NAME" in claude|codex|copilot|antigravity) ;; *) echo "forge.sh: sessions needs <me> to be claude, codex, copilot or antigravity" >&2; exit 2;; esac
+  if [ -n "$FILTER_AGENT" ]; then
+    case "$FILTER_AGENT" in claude|codex|copilot|antigravity) ;; *) echo "forge.sh: agent must be one of: claude, codex, copilot, antigravity" >&2; exit 2;; esac
+  fi
+  set_sender_identity "$NAME"
+  SESSIONS_CWD="$PWD"
+  if command -v cygpath >/dev/null 2>&1; then SESSIONS_CWD="$(cygpath -w "$PWD")"
+  elif [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then SESSIONS_CWD="$(wslpath -w "$PWD" 2>/dev/null || printf '%s' "$PWD")"; fi
+  resolve_endpoint
+  [ -f "$EP" ] || { echo "forge.sh: not reachable: open Forge with control_server and agent_bus enabled" >&2; exit 1; }
+  URL="$(grep '"url"' "$EP" | cut -d'"' -f4)"
+  TOKEN="$(grep '"token"' "$EP" | cut -d'"' -f4)"
+  SESS_ARGS=(-sS --fail-with-body -G -H "Authorization: Bearer $TOKEN" --data-urlencode "folder=$SESSIONS_CWD" --data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID")
+  [ -z "$FILTER_AGENT" ] || SESS_ARGS+=(--data-urlencode "agent=$FILTER_AGENT")
+  if ! SESS_BODY="$(curl "${SESS_ARGS[@]}" "$URL/agent/sessions")"; then
+    [ -z "${SESS_BODY:-}" ] || printf '%s\n' "$SESS_BODY" >&2
+    echo "forge.sh: sessions listing failed" >&2
+    exit 1
+  fi
+  printf '%s' "$SESS_BODY" | node -e '
+const fs = require("fs");
+const data = JSON.parse(fs.readFileSync(0, "utf8"));
+const errors = Array.isArray(data.errors) ? data.errors : [];
+for (const err of errors) process.stderr.write("forge.sh: " + err + "\n");
+const rows = Array.isArray(data.sessions) ? data.sessions : [];
+if (rows.length === 0) {
+  console.log("No sessions found for this folder.");
+  process.exit(0);
+}
+const now = Date.now();
+const fmtAge = (ms) => {
+  if (!ms || ms <= 0) return "-";
+  const sec = Math.max(0, Math.floor((now - ms) / 1000));
+  if (sec < 60) return sec + "s";
+  if (sec < 3600) return Math.floor(sec / 60) + "m";
+  if (sec < 86400) return Math.floor(sec / 3600) + "h";
+  return Math.floor(sec / 86400) + "d";
+};
+for (const r of rows) {
+  const you = r.isCaller ? " (you)" : "";
+  console.log(`${r.agent}:${r.sessionId}  ${r.state}  ${r.store}  ${fmtAge(r.lastActivityMs)}  ${r.title}${you}`);
+}
+'
   exit 0
 fi
 if [ "$VERB" = "notify" ]; then
@@ -985,7 +1035,7 @@ if [ "$VERB" = "send-file" ]; then
   exit 0
 fi
 [ $# -ge 2 ] || usage
-ARG=""; SRC="-"; MODEL=""; NEW_CHAT=""; WORK_FOLDER=""; CONVERSATION_ID=""; TO_RUNNING=""; ORIGIN_CONVERSATION=""; FORCE=""; COLLECT=""
+ARG=""; SRC="-"; MODEL=""; NEW_CHAT=""; WORK_FOLDER=""; CONVERSATION_ID=""; TO_RUNNING=""; ORIGIN_CONVERSATION=""; FORCE=""; COLLECT=""; TO_SESSION=""; WAIT_DIRECT=""; WAIT_MINUTES=45
 if [ "$VERB" = "say" ]; then
   shift
   while [ $# -gt 0 ]; do
@@ -1033,12 +1083,42 @@ elif [ "$VERB" = "send" ] || [ "$VERB" = "steer" ]; then
       --to) [ "$TO" = "forge" ] && [ $# -ge 2 ] || usage; CONVERSATION_ID="$2"; shift 2;;
       --to-running) [ "$VERB" = "send" ] && [ "$TO" = "forge" ] || usage; TO_RUNNING=true; shift;;
       --collect) [ "$VERB" = "send" ] || usage; COLLECT=true; shift;;
+      --wait)
+        [ "$VERB" = "send" ] || usage
+        WAIT_DIRECT=true
+        COLLECT=true
+        WAIT_MINUTES=45
+        if [ $# -ge 2 ]; then
+          case "$2" in
+            *[!0-9]*|"") ;;
+            *) WAIT_MINUTES="$2"; shift;;
+          esac
+        fi
+        shift;;
       --*) usage;;
       *) [ "$SRC" = "-" ] || usage; SRC="$1"; shift;;
     esac
   done
-  case "$TO" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: bad recipient '$TO'" >&2; exit 2;; esac
-  case "$TO" in claude|codex|copilot|antigravity) set_sender_identity "$ARG";; esac
+  case "$WAIT_MINUTES" in *[!0-9]*|"") echo "forge.sh: minutes is a positive whole number" >&2; exit 2;; esac
+  [ "$WAIT_MINUTES" -ge 1 ] && [ "$WAIT_MINUTES" -le 100000 ] || { echo "forge.sh: minutes is 1-100000" >&2; exit 2; }
+  case "$TO" in
+    *:*)
+      TO_AGENT="${TO%%:*}"
+      TO_SESSION="${TO#*:}"
+      case "$TO_AGENT" in claude|codex|copilot|antigravity) ;; *) echo "forge.sh: bad recipient agent '$TO_AGENT' (expected claude, codex, copilot or antigravity)" >&2; exit 2;; esac
+      printf '%s' "$TO_SESSION" | grep -Eq '^[A-Za-z0-9._-]+$' || { echo "forge.sh: bad session id '$TO_SESSION'" >&2; exit 2; }
+      if [ "$VERB" = "steer" ]; then
+        echo "forge.sh: cannot steer $TO_AGENT:$TO_SESSION; send it as a new message instead: forge.sh send $ARG $TO_AGENT:$TO_SESSION" >&2
+        exit 2
+      fi
+      TO="$TO_AGENT"
+      set_sender_identity "$ARG"
+      ;;
+    *)
+      case "$TO" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: bad recipient '$TO'" >&2; exit 2;; esac
+      case "$TO" in claude|codex|copilot|antigravity) set_sender_identity "$ARG";; esac
+      ;;
+  esac
   if [ "$TO" = "forge" ]; then
     set_sender_identity "$ARG"
   fi
@@ -1098,7 +1178,7 @@ case "$VERB" in
   send)  case "$ARG" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
          case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2; };; esac
          [ -z "$CONVERSATION_ID" ] || [ -z "$TO_RUNNING" ] || usage
-         ROUTE=message; QUERY="from=$ARG&to=$TO$SENDER_QUERY"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$(urlencode "$CONVERSATION_ID")"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true"; [ -n "$ORIGIN_CONVERSATION" ] && [ "$TO" != "forge" ] && QUERY="$QUERY&origin_conversation=$(urlencode "$ORIGIN_CONVERSATION")"; [ -n "$COLLECT" ] && QUERY="$QUERY&collect=1" ;;
+         ROUTE=message; QUERY="from=$ARG&to=$TO$SENDER_QUERY"; [ -n "$TO_SESSION" ] && QUERY="$QUERY&to_session=$(urlencode "$TO_SESSION")"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$(urlencode "$CONVERSATION_ID")"; [ -n "$TO_RUNNING" ] && QUERY="$QUERY&to_running=true"; [ -n "$ORIGIN_CONVERSATION" ] && [ "$TO" != "forge" ] && QUERY="$QUERY&origin_conversation=$(urlencode "$ORIGIN_CONVERSATION")"; [ -n "$COLLECT" ] && QUERY="$QUERY&collect=1" ;;
   steer) case "$ARG" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
          case "$CONVERSATION_ID" in ""|*[!A-Za-z0-9._-]*) [ -z "$CONVERSATION_ID" ] || { echo "forge.sh: bad conversation id '$CONVERSATION_ID'" >&2; exit 2; };; esac
          ROUTE=message; QUERY="from=$ARG&to=$TO$SENDER_QUERY&priority=steer"; [ -n "$CONVERSATION_ID" ] && QUERY="$QUERY&conversation_id=$(urlencode "$CONVERSATION_ID")" ;;
@@ -1132,6 +1212,75 @@ if [ -f "$EP" ]; then
   fi
   if RESULT="$(curl -sS --fail-with-body -X POST -H "Authorization: Bearer $TOKEN" \
       -H "Content-Type: text/plain; charset=utf-8" --data-binary "@$TMP" "$URL/agent/$ROUTE?$QUERY")"; then
+    if [ -n "$WAIT_DIRECT" ]; then
+      EXCHANGE_ID="$(printf '%s' "$RESULT" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const r=JSON.parse(s);process.stdout.write(String(r.exchangeId||""))})')"
+      [ -n "$EXCHANGE_ID" ] || { printf '%s\n' "$RESULT" >&2; echo "forge.sh: no exchangeId returned; cannot wait" >&2; exit 1; }
+      EX_POLL=5
+      if [ -n "${FORGE_EXCHANGE_POLL_MS:-}" ]; then
+        case "$FORGE_EXCHANGE_POLL_MS" in *[!0-9]*) echo "forge.sh: FORGE_EXCHANGE_POLL_MS is a positive whole number of milliseconds" >&2; exit 2;; esac
+        EX_POLL_MS=$((10#$FORGE_EXCHANGE_POLL_MS))
+        [ "$EX_POLL_MS" -ge 1 ] || { echo "forge.sh: FORGE_EXCHANGE_POLL_MS is a positive whole number of milliseconds" >&2; exit 2; }
+        EX_POLL="$(printf '%d.%03d' "$((EX_POLL_MS / 1000))" "$((EX_POLL_MS % 1000))")"
+      fi
+      EX_TIMEOUT=$((WAIT_MINUTES * 60))
+      if [ -n "${FORGE_EXCHANGE_TIMEOUT_SECONDS:-}" ]; then
+        case "$FORGE_EXCHANGE_TIMEOUT_SECONDS" in *[!0-9]*) echo "forge.sh: FORGE_EXCHANGE_TIMEOUT_SECONDS is a positive whole number of seconds" >&2; exit 2;; esac
+        [ "$FORGE_EXCHANGE_TIMEOUT_SECONDS" -ge 1 ] || { echo "forge.sh: FORGE_EXCHANGE_TIMEOUT_SECONDS is a positive whole number of seconds" >&2; exit 2; }
+        EX_TIMEOUT="$FORGE_EXCHANGE_TIMEOUT_SECONDS"
+      fi
+      EX_LIMIT=$(( $(date +%s) + EX_TIMEOUT ))
+      EX_FAILS=0
+      IDENTITY_ARGS=()
+      [ -n "$SENDER_KIND" ] && IDENTITY_ARGS+=(--data-urlencode "kind=$SENDER_KIND" --data-urlencode "sessionId=$SENDER_ID")
+      while :; do
+        if EX_RAW="$(curl -sS --fail-with-body -G -H "Authorization: Bearer $TOKEN" \
+            --data-urlencode "from=$ARG" --data-urlencode "id=$EXCHANGE_ID" \
+            "${IDENTITY_ARGS[@]}" "$URL/agent/exchange" 2>/dev/null)"; then
+          EX_FAILS=0
+          EX_STATE="$(printf '%s' "$EX_RAW" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const r=JSON.parse(s);process.stdout.write(String(r.state||""))})')"
+          if [ "$EX_STATE" = "completed" ]; then
+            if ! VERDICT="$(curl -sS --fail-with-body -G -H "Authorization: Bearer $TOKEN" \
+                --data-urlencode "from=$ARG" --data-urlencode "id=$EXCHANGE_ID" \
+                "${IDENTITY_ARGS[@]}" "$URL/agent/read-verdict")"; then
+              [ -z "${VERDICT:-}" ] || printf '%s\n' "$VERDICT" >&2
+              echo "forge.sh: verdict read failed" >&2
+              exit 1
+            fi
+            if printf '%s\n' "$VERDICT"; then
+              curl -sS --fail-with-body -X POST -H "Authorization: Bearer $TOKEN" \
+                --data-urlencode "from=$ARG" --data-urlencode "id=$EXCHANGE_ID" \
+                "${IDENTITY_ARGS[@]}" "$URL/agent/ack-verdict" >/dev/null || {
+                  echo "forge.sh: warning: verdict printed, but ack-verdict failed for $EXCHANGE_ID" >&2
+                  exit 1
+                }
+              exit 0
+            fi
+            echo "forge.sh: failed to print verdict; leaving it unacknowledged for: forge.sh read-verdict $ARG $EXCHANGE_ID" >&2
+            exit 1
+          elif [ "$EX_STATE" = "failed" ]; then
+            EX_DETAIL="$(printf '%s' "$EX_RAW" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const r=JSON.parse(s);process.stdout.write(String(r.detail||r.failureState||"failed"))})')"
+            echo "forge.sh: exchange $EXCHANGE_ID failed: $EX_DETAIL" >&2
+            exit 1
+          fi
+        else
+          EX_FAILS=$((EX_FAILS + 1))
+          if [ "$EX_FAILS" -ge 5 ]; then
+            echo "forge.sh: exchange $EXCHANGE_ID polling failed $EX_FAILS times in a row; read later with: forge.sh read-verdict $ARG $EXCHANGE_ID" >&2
+            exit 1
+          fi
+          resolve_endpoint
+          if [ -f "$EP" ]; then
+            URL="$(grep '"url"' "$EP" | cut -d'"' -f4)"
+            TOKEN="$(grep '"token"' "$EP" | cut -d'"' -f4)"
+          fi
+        fi
+        if [ "$(date +%s)" -ge "$EX_LIMIT" ]; then
+          echo "forge.sh: timed out after ${WAIT_MINUTES} minute(s) waiting for exchange $EXCHANGE_ID; read later with: forge.sh read-verdict $ARG $EXCHANGE_ID" >&2
+          exit 124
+        fi
+        sleep "$EX_POLL"
+      done
+    fi
     printf '%s\n' "$RESULT" | report_waiting_verdict_field "$ARG"
     exit 0
   fi

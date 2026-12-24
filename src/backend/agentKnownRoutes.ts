@@ -12,6 +12,7 @@ export interface AgentRouteAvailability {
   prepareReload?: unknown;
   reloadWindow?: unknown;
   who?: unknown;
+  sessions?: unknown;
   status?: unknown;
   view?: unknown;
   chats?: unknown;
@@ -53,6 +54,7 @@ const ROUTE_AVAILABILITY_CHECKS: Record<string, (deps: AgentRouteAvailability) =
   '/agent/stop': (deps) => !!deps.stopForge,
   '/agent/reload': (deps) => !!deps.prepareReload && !!deps.reloadWindow,
   '/agent/who': (deps) => !!deps.who,
+  '/agent/sessions': (deps) => !!deps.sessions,
   '/agent/status': (deps) => !!deps.status,
   '/agent/view': (deps) => !!deps.view,
   '/agent/chats': (deps) => !!deps.chats,

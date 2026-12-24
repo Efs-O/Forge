@@ -240,6 +240,7 @@ overlaps with an existing owner, extend the owner instead.
 | Inbound agent message routing/admission | `src/backend/agentInboundAdmission.ts` |
 | Agent relay routing between linked chats | `src/backend/agentRelayDispatch.ts` |
 | Direct session-to-session route validation and response (`to_session`) | `src/backend/agentDirectSendRoute.ts` |
+| Agent sessions listing route (`GET /agent/sessions`) and parallel collector | `src/backend/agentSessionsRoute.ts` |
 | Inbound session identity validation (agent senders and plain bus sender names) | `src/backend/agentSenderParsing.ts` |
 | Sidebar link-routing facade dependencies | `src/sidebar/agentLinkFacadeDeps.ts` |
 | `ask_agent` strict tool boundary | `src/tools/askAgentTool.ts` |

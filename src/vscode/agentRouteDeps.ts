@@ -23,6 +23,7 @@ import { agentKindSchema, type AgentSender } from '../agentMesh/links/chatAgentL
 import { findSessionChatIn } from '../agentMesh/links/chatAgentLinks';
 import { PendingAgentReplies } from '../agentMesh/links/pendingAgentReplies';
 import type { AgentRoutesDeps } from '../backend/agentRoutesDeps';
+import { collectAgentSessions, type AgentSessionsQuery } from '../backend/agentSessionsRoute';
 import { makeNotifyOwner } from '../backend/agentNotifyRoute';
 import { defaultOutboxDir } from '../jobs/JobOutbox';
 import type { ChatsReport } from '../backend/agentChatReadRoute';
@@ -416,6 +417,8 @@ function buildBusInspectionRoutes(hosts: AgentRouteDepsHosts) {
   };
   return {
     who: () => buildWhoReport(getFacade()),
+    sessions: (query: AgentSessionsQuery) =>
+      collectAgentSessions(getConfig(), query, home ? { home } : {}),
     status: (from: string, sender?: AgentSender, conversationId?: string) =>
       buildBusStatusRoute(hosts, from, sender, conversationId),
     view,

@@ -128,7 +128,7 @@ export function makeAgentToAgentSteer(
     if (!conversationId)
       return {
         ok: false as const,
-        error: 'You are not linked to a Forge chat; message Forge with say first.',
+        error: `You are not linked to a Forge chat; message Forge with say first. To message one session directly, run forge.sh sessions ${sender.kind} then forge.sh send ${sender.kind} <agent>:<id>.`,
       };
     const agent = agentKindSchema.parse(target);
     const key = relayKey(conversationId, agent);
@@ -190,7 +190,7 @@ async function startRelay(
   if (!conversationId)
     return {
       ok: false as const,
-      error: 'You are not linked to a Forge chat; message Forge with say first.',
+      error: `You are not linked to a Forge chat; message Forge with say first. To message one session directly, run forge.sh sessions ${sender.kind} then forge.sh send ${sender.kind} <agent>:<id>.`,
     };
   const facade = getFacade();
   const agent = agentKindSchema.parse(target);

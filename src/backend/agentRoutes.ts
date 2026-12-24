@@ -4,6 +4,7 @@ import { BridgeError } from '../agentMesh/bridge/agentBridgeProtocol';
 import { MAX_INBOUND_CHARS } from '../agentMesh/bus/busContent';
 import { sendJson, sendText, bearerTokenMatches } from './controlHttp';
 import { formatWhoText } from './agentWhoText';
+import { handleAgentSessionsRoute } from './agentSessionsRoute';
 import { handleAgentFileRoute } from './agentFileRoute';
 import { handleVerdictAck, handleVerdictRead } from './agentVerdictRoute';
 import { handleAgentExchange } from './agentExchangeRoute';
@@ -101,6 +102,9 @@ export class AgentRoutes {
     // and touches no other route's state.
     if (route === '/agent/who') {
       return this.handleWhoRoute(req, res, url);
+    }
+    if (route === '/agent/sessions') {
+      return handleAgentSessionsRoute(req, res, url, this.deps);
     }
     if (route === '/agent/board/read' || route === '/agent/board/wait-poll') {
       if (req.method !== 'GET') return sendJson(res, 405, { error: 'GET only' });

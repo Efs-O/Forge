@@ -7,7 +7,7 @@ import {
   AntigravityDiscovery,
   type DiscoveredAntigravitySession,
 } from '../state/antigravityDiscovery';
-import { findCopilotSessionInStore } from '../state/copilotSessionStore';
+import { findCopilotSessionInStore, listCopilotSessions } from '../state/copilotSessionStore';
 import { readClaudeSessions } from '../bus/claudePeer';
 import {
   findClaudeTranscriptInStore,
@@ -109,6 +109,32 @@ function toAntigravityCandidates(
     });
   }
   return candidates;
+}
+
+export async function collectCopilotExisting(
+  cwd: string,
+  errors: string[],
+  home?: string,
+): Promise<ExistingCandidate[]> {
+  try {
+    const listed = await listCopilotSessions(home);
+    errors.push(...listed.errors);
+    const candidates: ExistingCandidate[] = [];
+    for (const session of listed.sessions) {
+      if (!sameFolder(session.cwd, cwd)) continue;
+      candidates.push({
+        agent: 'copilot',
+        sessionId: session.sessionId,
+        title: session.title,
+        state: 'resumable',
+        lastActivityMs: session.updatedAtMs,
+      });
+    }
+    return candidates;
+  } catch (error) {
+    errors.push(`Copilot discovery failed: ${describeError(error)}`);
+    return [];
+  }
 }
 
 export async function collectAntigravityExisting(

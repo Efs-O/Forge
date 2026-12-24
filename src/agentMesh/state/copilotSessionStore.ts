@@ -83,3 +83,34 @@ export async function findCopilotSessionInStore(
   if (!UUID_RE.test(sessionId)) return undefined;
   return readWorkspaceYaml(copilotSessionStateDir(home), sessionId);
 }
+
+/**
+ * List Copilot sessions from `~/.copilot/session-state/<uuid>/workspace.yaml`.
+ * One malformed session file is recorded in `errors` while the rest are kept.
+ */
+export async function listCopilotSessions(
+  home: string = os.homedir(),
+): Promise<{ sessions: CopilotSessionMeta[]; errors: string[] }> {
+  const dir = copilotSessionStateDir(home);
+  let entries: string[];
+  try {
+    entries = await fsp.readdir(dir);
+  } catch (error) {
+    if (isMissingPath(error)) return { sessions: [], errors: [] };
+    throw new Error(`Could not read Copilot store "${dir}": ${describeError(error)}`, {
+      cause: error,
+    });
+  }
+  const uuidEntries = entries.filter((name) => UUID_RE.test(name));
+  const results = await Promise.allSettled(uuidEntries.map((id) => readWorkspaceYaml(dir, id)));
+  const sessions: CopilotSessionMeta[] = [];
+  const errors: string[] = [];
+  for (const result of results) {
+    if (result.status === 'fulfilled') {
+      if (result.value) sessions.push(result.value);
+    } else {
+      errors.push(`Copilot session read failed: ${describeError(result.reason)}`);
+    }
+  }
+  return { sessions, errors };
+}
