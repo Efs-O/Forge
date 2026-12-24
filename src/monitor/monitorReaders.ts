@@ -3,7 +3,7 @@ import type { ForgeConfig, ModelConfig } from '../config/types';
 import type { IBackendPool } from '../backend/BackendPool';
 import type { ControlStats } from '../backend/controlStats';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
-import { isStrataEngine } from '../llm/strataLane';
+import { isLocalStrataEngine, isStrataEngine } from '../llm/strataLane';
 import { isCloudModel } from '../llm/ModelRouteClassifier';
 import { readStrataMetrics } from './strataStats';
 import { arrayMax } from '../util/arrayMax';
@@ -35,6 +35,8 @@ import { NOTHING_LOADED, noStatsReaderMessage } from './monitorTypes';
 
 /** A dead LibreHardwareMonitor must not cost a connection attempt every tick. */
 const CPU_RETRY_MS = 30_000;
+/** How long a good CPU reading may be shown: through slow answers, or after the panel was hidden. */
+const CPU_KEEP_MS = 60_000;
 
 /** What the Monitor panel needs from the app in order to read every source. */
 export interface MonitorReaderSources {
@@ -82,6 +84,7 @@ class MonitorSourceReaders {
   private readonly requests: RequestRing = createRequestRing();
   private readonly cpuSampler: CpuLoadSampler = createCpuLoadSampler();
   private cpuRetryAt = 0;
+  private cpuReadAt = 0;
   private clearError: string | undefined;
   /** GPU probe failure messages already logged: each distinct message logs once, not every tick. */
   private readonly loggedGpuErrors = new Set<string>();
@@ -121,6 +124,7 @@ class MonitorSourceReaders {
       : undefined;
     const metrics = await readStrataMetrics(endpoint, secret, signal, this.sources.fetchImpl);
     if (!metrics.error && metrics.forge === undefined) metrics.forge = this.sources.getStats();
+    if (isLocalStrataEngine(model)) fillCpuSensors(metrics, this.freshCpu());
     this.stampClearError(metrics);
     return metrics;
   }
@@ -163,27 +167,45 @@ class MonitorSourceReaders {
     return this.assemble(model);
   }
 
+  /** The CPU sensors. For a Strata engine they only update the stored reading, which
+   *  `strataReading` merges into the server's own document; nothing is posted here. */
   async cpuReading(signal: AbortSignal): Promise<MetricsDocument | undefined> {
     const model = this.sources.shown();
     const url = this.sources.getConfig().monitor?.cpu;
     if (!model) return NOTHING_LOADED;
-    if (!isMachineModel(model) || !url) return undefined;
+    const strata = isLocalStrataEngine(model);
+    if (!(strata || isMachineModel(model)) || !url) return undefined;
     if (Date.now() < this.cpuRetryAt) return undefined;
     try {
-      this.parts.cpu = await readLhmCpuStats(url, signal);
+      this.parts.cpu = await readLhmCpuStats(url, signal, this.sources.fetchImpl);
+      this.cpuReadAt = Date.now();
     } catch (error: unknown) {
       // Hiding the panel aborts the read in flight. That is not a broken sensor: keep the
       // last reading and do not park the reader, or the panel comes back to
       // "This operation was aborted" for 30 s. A real failure still counts here.
       if (signal.aborted) return undefined;
-      this.parts.cpu = {
-        tempC: null,
-        powerW: null,
-        error: error instanceof Error ? error.message : String(error),
-      };
-      this.cpuRetryAt = Date.now() + CPU_RETRY_MS;
+      this.noteCpuFailure(error);
     }
-    return this.assemble(model);
+    return strata ? undefined : this.assemble(model);
+  }
+
+  /** The last CPU reading, or undefined once it is too old to stand for the machine now. */
+  private freshCpu(): CpuStats | undefined {
+    return Date.now() - this.cpuReadAt < CPU_KEEP_MS ? this.parts.cpu : undefined;
+  }
+
+  /** A slow answer means a busy machine, not a missing sensor: the last reading stays until
+   *  `freshCpu` drops it, and the next tick asks again. Any other failure blanks the values
+   *  and backs off. */
+  private noteCpuFailure(error: unknown): void {
+    if (error instanceof Error && error.name === 'TimeoutError') return;
+    this.cpuRetryAt = Date.now() + CPU_RETRY_MS;
+    this.parts.cpu = {
+      tempC: null,
+      powerW: null,
+      clockMhz: null,
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 
   async upsReading(signal: AbortSignal): Promise<MetricsDocument | undefined> {
@@ -220,7 +242,7 @@ class MonitorSourceReaders {
       prometheus: cloud ? undefined : this.parts.prometheus,
       engineError: cloud ? undefined : this.parts.engineError,
       gpu: this.parts.gpu,
-      cpu: this.parts.cpu,
+      cpu: this.freshCpu(),
       cpuPercent: this.parts.cpuPercent,
       ups: this.parts.ups,
       forge: this.sources.getStats(),
@@ -306,8 +328,8 @@ class MonitorSourceReaders {
       tok_s: this.parts.prometheus?.['llamacpp:predicted_tokens_seconds'] ?? null,
       prefill_tok_s_mean: this.parts.prometheus?.['llamacpp:prompt_tokens_seconds'] ?? null,
       all_gpu_power: gpus.length ? sum(gpus.map((gpu) => gpu.powerDrawW)) : null,
-      cpu_temp: this.parts.cpu?.tempC ?? null,
-      cpu_power: this.parts.cpu?.powerW ?? null,
+      cpu_temp: this.freshCpu()?.tempC ?? null,
+      cpu_power: this.freshCpu()?.powerW ?? null,
       gpus: gpus.map((gpu) => ({
         index: gpu.index,
         util: gpu.utilizationPercent,
@@ -331,6 +353,19 @@ export function isMonitorableModel(model: ModelConfig): boolean {
  *  engine, or a cloud model, which runs on some other machine but shows this one's cards. */
 function isMachineModel(model: ModelConfig): boolean {
   return isLlamaModel(model) || isCloudModel(model);
+}
+
+/** Add what a local Strata document lacks from Forge's own CPU reading. Strata reports no clock, and
+ *  it blanks temperature and power for 30 s whenever LibreHardwareMonitor takes over 0.5 s. */
+function fillCpuSensors(metrics: MetricsDocument, cpu: CpuStats | undefined): void {
+  const hardware = metrics.hardware;
+  if (!hardware || !cpu) return;
+  hardware.cpu_temp ??= cpu.tempC;
+  hardware.cpu_power ??= cpu.powerW;
+  hardware.cpu_clock ??= cpu.clockMhz;
+  if (typeof hardware.all_gpu_power === 'number' && typeof hardware.cpu_power === 'number') {
+    hardware.measured_power ??= hardware.all_gpu_power + hardware.cpu_power;
+  }
 }
 
 /** A Forge-spawned llama-server, or an external engine declared as `stats: llama`.

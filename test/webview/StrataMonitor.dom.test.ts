@@ -182,7 +182,7 @@ function llamaDocument(): MetricsDocument {
       'llamacpp:requests_deferred': 0,
     },
     gpu: { gpus: GPU },
-    cpu: { tempC: 61, powerW: 88 },
+    cpu: { tempC: 61, powerW: 88, clockMhz: 4998 },
     cpuPercent: 12,
     ups: { values: { 'ups.status': 'OL', 'input.voltage': '230' } },
     forge: { today: { turns: 4 } },
@@ -541,6 +541,11 @@ describe('the vendored Monitor page', () => {
     expect(text('mv-vram')).toMatch(/^14/);
     expect(text('mv-temp')).toContain('49');
     expect(text('mv-cpu')).toContain('12');
+    // The clock leads the CPU sub-line; without one the line is Strata's own.
+    expect(text('ms-cpu')).toBe(`${oneDecimal(5)} GHz · ${oneDecimal(88)} W`);
+    page.run({ ...llamaDocument(), hardware: { cpu: 12, cpu_power: 88 } });
+    expect(text('ms-cpu')).toBe(`${oneDecimal(88)} W package`);
+    page.run(llamaDocument());
     expect(text('sv-ups')).toMatch(/On line|OL/);
     expect(text('cpu-temp-text')).toContain('61');
     // The request table comes from Forge's own finished requests.

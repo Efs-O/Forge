@@ -1,5 +1,5 @@
 import { readFileSync } from 'fs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   parseLlamaPrometheus,
   parseLlamaSlots,
@@ -10,6 +10,7 @@ import { ForgeConfigSchema } from '../../src/config/schema';
 import { ModelConfigSchema } from '../../src/config/modelSchema';
 import { noStatsReaderMessage } from '../../src/monitor/monitorTypes';
 import { createMonitorReaders } from '../../src/monitor/monitorReaders';
+import type { ModelConfig } from '../../src/config/types';
 import { getLogger } from '../../src/util/logger';
 
 // The CPU sampler is stateful; the test counts how many times each tick samples it.
@@ -260,5 +261,128 @@ describe('Monitor readers: GPU probe failures in the log', () => {
     } finally {
       vi.restoreAllMocks();
     }
+  });
+});
+
+describe('Monitor readers: CPU sensors on a busy machine', () => {
+  const CPU_URL = 'http://127.0.0.1:8085/data.json';
+  const GOOD = [
+    { SensorId: '/intelcpu/0/temperature/10', Text: 'CPU Package', Value: '73,0 °C' },
+    { SensorId: '/intelcpu/0/power/0', Text: 'CPU Package', Value: '150,0 W' },
+    { SensorId: '/intelcpu/0/clock/1', Text: 'CPU Core #1', Value: '5000,0 MHz' },
+  ];
+  const READING = { cpu_temp: 73, cpu_power: 150, cpu_clock: 5000 };
+  const slow = (): never => {
+    throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  };
+  const refused = (): never => {
+    throw new TypeError('fetch failed');
+  };
+  const good = (): Response => new Response(JSON.stringify(GOOD), { status: 200 });
+
+  function setup(entry: Partial<ModelConfig>, strataHardware: Record<string, unknown> = {}) {
+    const sensors = vi.fn<() => Response>(good);
+    const fetchImpl = vi.fn<typeof fetch>(async (input) =>
+      String(input) === CPU_URL
+        ? sensors()
+        : new Response(JSON.stringify({ hardware: strataHardware }), { status: 200 }),
+    );
+    const model = { ...ModelConfigSchema.parse({ name: 'demo', num_ctx: 8192 }), ...entry };
+    const config = ForgeConfigSchema.parse({
+      models: [{ name: 'demo', ...strata('http://127.0.0.1:8091/v1'), stats: undefined }],
+      active_model: 'demo',
+      monitor: { cpu: CPU_URL },
+    });
+    const readers = createMonitorReaders({
+      getConfig: () => config,
+      pool: { modelBaseUrl: () => 'http://127.0.0.1:8080' } as never,
+      getStats: () => ({}) as never,
+      getSecret: async () => undefined,
+      probeGpus: async () => [],
+      fetchImpl,
+      shown: () => model,
+      cloudBlock: () => ({}) as never,
+      liveOutput: () => undefined,
+    });
+    return { readers, sensors, signal: new AbortController().signal };
+  }
+  // `stats` comes from the engine's policy entry, so the schema refuses it on a model.
+  const strata = (endpoint: string) => ({
+    provider: 'openai-compatible' as const,
+    stats: 'strata' as const,
+    endpoint,
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('keeps the last reading through slow answers, and blanks it after a minute of them', async () => {
+    const { readers, sensors, signal } = setup({});
+    expect((await readers.cpuReading(signal))?.hardware).toMatchObject(READING);
+
+    sensors.mockImplementation(slow);
+    vi.advanceTimersByTime(11_000);
+    expect((await readers.cpuReading(signal))?.hardware).toMatchObject(READING);
+    // No back-off after a slow answer: the very next tick asks again.
+    vi.advanceTimersByTime(1_000);
+    await readers.cpuReading(signal);
+    expect(sensors).toHaveBeenCalledTimes(3);
+
+    vi.advanceTimersByTime(60_000);
+    expect((await readers.cpuReading(signal))?.hardware).not.toHaveProperty('cpu_temp');
+  });
+
+  it('blanks the reading and backs off for 30 s when the sensor server is gone', async () => {
+    const { readers, sensors, signal } = setup({});
+    await readers.cpuReading(signal);
+    sensors.mockImplementation(refused);
+    expect((await readers.cpuReading(signal))?.hardware).not.toHaveProperty('cpu_temp');
+    vi.advanceTimersByTime(29_000);
+    await readers.cpuReading(signal);
+    expect(sensors).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(1_000);
+    await readers.cpuReading(signal);
+    expect(sensors).toHaveBeenCalledTimes(3);
+  });
+
+  it('fills what a local Strata server left blank, and adds the clock', async () => {
+    const { readers, signal } = setup(strata('http://127.0.0.1:8091/v1'), {
+      cpu: 100,
+      cpu_temp: null,
+      cpu_power: null,
+      all_gpu_power: 200,
+    });
+    expect(await readers.cpuReading(signal)).toBeUndefined();
+    expect((await readers.engineReading(signal))?.hardware).toEqual({
+      cpu: 100,
+      all_gpu_power: 200,
+      measured_power: 350,
+      ...READING,
+    });
+  });
+
+  it('shows no reading older than a minute', async () => {
+    const { readers, signal } = setup(strata('http://127.0.0.1:8091/v1'), { cpu: 5 });
+    await readers.cpuReading(signal);
+    vi.advanceTimersByTime(60_000);
+    expect((await readers.engineReading(signal))?.hardware).toEqual({ cpu: 5 });
+  });
+
+  it("keeps a Strata server's own values when it has them", async () => {
+    const own = { cpu_temp: 60, cpu_power: 80, all_gpu_power: 200, measured_power: 280 };
+    const { readers, signal } = setup(strata('http://127.0.0.1:8091/v1'), own);
+    await readers.cpuReading(signal);
+    expect((await readers.engineReading(signal))?.hardware).toEqual({ ...own, cpu_clock: 5000 });
+  });
+
+  it("never puts this machine's sensors on a Strata server that runs elsewhere", async () => {
+    const { readers, sensors, signal } = setup(strata('http://192.168.1.20:8091/v1'), { cpu: 5 });
+    expect(await readers.cpuReading(signal)).toBeUndefined();
+    expect(sensors).not.toHaveBeenCalled();
+    expect((await readers.engineReading(signal))?.hardware).toEqual({ cpu: 5 });
   });
 });

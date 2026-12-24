@@ -17,6 +17,8 @@ export interface UpsStats {
 export interface CpuStats {
   tempC: number | null;
   powerW: number | null;
+  /** The fastest core's clock right now, in MHz. */
+  clockMhz: number | null;
   error?: string;
 }
 /**

@@ -1,8 +1,9 @@
-/** Reads CPU package temperature and power from LibreHardwareMonitor JSON.
+/** Reads CPU package temperature, package power and core clock from LibreHardwareMonitor JSON.
  * Match sensors by ID and display name because numeric indexes vary by hardware.
  */
 
 import type { CpuStats } from './monitorTypes';
+import { arrayMax } from '../util/arrayMax';
 import { isJsonObject, readResponseJson } from '../util/jsonInput';
 
 const CPU_SENSOR = /^\/(?:intel|amd)cpu\/0\/(temperature|power)\/\d+$/;
@@ -18,7 +19,12 @@ const NAMES: Record<CpuKind, readonly string[]> = {
   ],
   power: ['CPU Package', 'Package'],
 };
-const TIMEOUT_MS = 1500;
+const CLOCK_SENSOR = /^\/(?:intel|amd)cpu\/0\/clock\/\d+$/;
+/** One core's clock: `CPU Core #1`, `Core #1`, `P-Core #1`. Not `Bus Speed`. */
+const CORE_CLOCK_NAME = /^(?:CPU )?(?:[PE]-)?Core #\d+$/;
+/** The answer takes milliseconds on a quiet machine, but over 7 s was measured with every
+ *  core busy (2026-12-24), which is exactly when these readings matter. */
+const TIMEOUT_MS = 10_000;
 
 /** The sensor kind `CPU_SENSOR` already proved the id carries. */
 const isCpuKind = (value: string): value is CpuKind => value === 'temperature' || value === 'power';
@@ -38,6 +44,7 @@ export function readLhmCpuTree(tree: unknown): CpuStats {
     temperature: new Map(),
     power: new Map(),
   };
+  const clocks: number[] = [];
   const stack: unknown[] = [tree];
   while (stack.length > 0) {
     const node = stack.pop();
@@ -52,6 +59,14 @@ export function readLhmCpuTree(tree: unknown): CpuStats {
     if (match && isCpuKind(match[1]) && typeof record.Text === 'string') {
       named[match[1]].set(record.Text.trim(), lhmNumber(record.Value));
     }
+    if (
+      CLOCK_SENSOR.test(sensorId) &&
+      typeof record.Text === 'string' &&
+      CORE_CLOCK_NAME.test(record.Text.trim())
+    ) {
+      const clock = lhmNumber(record.Value);
+      if (clock !== null) clocks.push(clock);
+    }
     if (Array.isArray(record.Children)) stack.push(...record.Children);
   }
   const pick = (kind: CpuKind): number | null => {
@@ -61,7 +76,11 @@ export function readLhmCpuTree(tree: unknown): CpuStats {
     }
     return null;
   };
-  return { tempC: pick('temperature'), powerW: pick('power') };
+  return {
+    tempC: pick('temperature'),
+    powerW: pick('power'),
+    clockMhz: clocks.length ? arrayMax(clocks) : null,
+  };
 }
 
 /** One round trip to LibreHardwareMonitor: GET, parse, pick the package sensors. */

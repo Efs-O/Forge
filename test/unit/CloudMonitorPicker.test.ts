@@ -17,7 +17,7 @@ import { testConfig } from '../support/configFixture';
 // The machine readers: a fixed CPU reading and a fixed UPS table, so the cloud document
 // can be checked for both. Nothing touches a socket or LibreHardwareMonitor.
 vi.mock('../../src/monitor/lhmCpuStats', () => ({
-  readLhmCpuStats: vi.fn(async () => ({ tempC: 61, powerW: 88 })),
+  readLhmCpuStats: vi.fn(async () => ({ tempC: 61, powerW: 88, clockMhz: 5000 })),
 }));
 vi.mock('../../src/monitor/nutClient', () => ({
   readNutStats: vi.fn(async () => ({ values: { 'ups.status': 'OL' } })),

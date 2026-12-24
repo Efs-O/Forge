@@ -436,7 +436,7 @@ describe('llamaMetricsShape: the whole document', () => {
       slots: SLOTS,
       prometheus: PROMETHEUS,
       gpu: { gpus: GPU },
-      cpu: { tempC: 61, powerW: 88.5 },
+      cpu: { tempC: 61, powerW: 88.5, clockMhz: 5000 },
       cpuPercent: 12.5,
       ups: { values: { 'ups.status': 'OL', 'input.voltage': '230' } },
       forge: { today: { turns: 4 }, stale: false },

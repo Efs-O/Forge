@@ -132,6 +132,12 @@ its place in the file:
     state line then read "≈" before the figure (`monitor.js`, the Speed card and the
     `generating` state). The label stays "Decode now". The graph beside it is the cloud
     view's own (`history.tok_s`, one sample per tick, from the shown cloud model only).
+12. **The CPU card names the clock (Forge, 2026-12-24).** When `hardware.cpu_clock` (MHz, the
+    fastest core) is present the sub-line reads `5.0 GHz · 70.5 W`; without it the line is
+    Strata's `70.5 W package`. Strata sends no clock: the host adds it from
+    LibreHardwareMonitor (`src/monitor/monitorReaders.ts`, `fillCpuSensors`). The same
+    function fills `cpu_temp`, `cpu_power` and `measured_power` (GPUs + CPU) while a Strata
+    server on this machine leaves them blank; the server's own values always win.
 
 `monitor.css` — the `.cloud-card` rules (a `/* Forge: */` block after `.cc-note:empty`)
 lay the cloud card out like the conversation cache card. The rules that made Strata's `.view--monitor` the scroll area are applied

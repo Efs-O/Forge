@@ -70,7 +70,7 @@ describe('readLhmCpuTree', () => {
         },
       ],
     };
-    expect(readLhmCpuTree(tree)).toEqual({ tempC: 62, powerW: 45.3 });
+    expect(readLhmCpuTree(tree)).toEqual({ tempC: 62, powerW: 45.3, clockMhz: null });
   });
 
   it('falls back to the AMD die sensor when there is no CPU Package sensor', () => {
@@ -90,12 +90,22 @@ describe('readLhmCpuTree', () => {
     ];
     // `Package (PPT)` is not one of the power names LibreHardwareMonitor uses,
     // so the power reading stays null rather than inventing a sensor.
-    expect(readLhmCpuTree(tree)).toEqual({ tempC: 58.5, powerW: null });
+    expect(readLhmCpuTree(tree)).toEqual({ tempC: 58.5, powerW: null, clockMhz: null });
   });
 
   it('reports no reading for a tree with no CPU sensors', () => {
-    expect(readLhmCpuTree({})).toEqual({ tempC: null, powerW: null });
-    expect(readLhmCpuTree(null)).toEqual({ tempC: null, powerW: null });
+    expect(readLhmCpuTree({})).toEqual({ tempC: null, powerW: null, clockMhz: null });
+    expect(readLhmCpuTree(null)).toEqual({ tempC: null, powerW: null, clockMhz: null });
+  });
+
+  it('takes the fastest core clock and ignores the bus and other devices', () => {
+    const tree = [
+      { SensorId: '/intelcpu/0/clock/0', Text: 'Bus Speed', Value: '9999,0 MHz' },
+      { SensorId: '/intelcpu/0/clock/1', Text: 'CPU Core #1', Value: '4700,0 MHz' },
+      { SensorId: '/intelcpu/0/clock/2', Text: 'CPU Core #2', Value: '5000,0 MHz' },
+      { SensorId: '/gpu-nvidia/0/clock/0', Text: 'Core #1', Value: '9999,0 MHz' },
+    ];
+    expect(readLhmCpuTree(tree).clockMhz).toBe(5000);
   });
 });
 
@@ -107,6 +117,21 @@ describe('readLhmCpuStats', () => {
     await expect(
       readLhmCpuStats('http://127.0.0.1:8085/data.json', new AbortController().signal, fetchImpl),
     ).rejects.toThrow('LibreHardwareMonitor at http://127.0.0.1:8085/data.json answered 503');
+  });
+
+  it('waits 10 s, since a machine with every core busy takes seconds to answer', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      const fetchImpl = vi.fn<typeof fetch>(async () => new Response('{}', { status: 200 }));
+      await readLhmCpuStats(
+        'http://127.0.0.1:8085/data.json',
+        new AbortController().signal,
+        fetchImpl,
+      );
+      expect(timeout).toHaveBeenCalledWith(10_000);
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it('parses the JSON body of a good answer', async () => {
@@ -123,7 +148,7 @@ describe('readLhmCpuStats', () => {
     ) as unknown as typeof fetch;
     await expect(
       readLhmCpuStats('http://127.0.0.1:8085/data.json', new AbortController().signal, fetchImpl),
-    ).resolves.toEqual({ tempC: 61.5, powerW: null });
+    ).resolves.toEqual({ tempC: 61.5, powerW: null, clockMhz: null });
   });
 });
 

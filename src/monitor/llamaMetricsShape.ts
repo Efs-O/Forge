@@ -582,6 +582,7 @@ function hardwareBlock(
   hardware.ram_used = ramTotal - os.freemem();
   put(hardware, 'cpu_temp', input.cpu?.tempC);
   put(hardware, 'cpu_power', input.cpu?.powerW);
+  put(hardware, 'cpu_clock', input.cpu?.clockMhz);
   put(hardware, 'tok_s', input.prometheus?.['llamacpp:predicted_tokens_seconds']);
   put(hardware, 'prefill_tok_s_mean', input.prometheus?.['llamacpp:prompt_tokens_seconds']);
   return hardware;

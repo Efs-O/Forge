@@ -1268,7 +1268,10 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
             {hidden: noPcieSource});
   $("ms-pcie").title = pcieTitle;
   spark("sp-pcie", selected ? gh.pcie_rx_mb : h.gpu_pcie_rx_mb);
-  const cpuSensors = hw.cpu_power == null ? "" : `${fmt(hw.cpu_power, 1)} W package`;
+  // Forge: the fastest core's clock leads the sub-line when the host sends one.
+  const cpuClock = hw.cpu_clock == null ? "" : `${fmt(hw.cpu_clock / 1000, 1)} GHz`;
+  const cpuPower = hw.cpu_power == null ? "" : `${fmt(hw.cpu_power, 1)} W${cpuClock ? "" : " package"}`;
+  const cpuSensors = [cpuClock, cpuPower].filter(Boolean).join(" · ");
   const cpuThreads = st.threads ? `${st.cores ? `${st.cores} cores · ` : ""}${st.threads} threads` : "";
   setMetric("cpu", hw.cpu == null ? null : fmt(hw.cpu), "%", cpuSensors || cpuThreads,
             {hidden: hw.cpu == null && hw.cpu_power == null && !st.threads});
