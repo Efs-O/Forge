@@ -219,10 +219,10 @@ async function runShellCall(params: ShellCallParams): Promise<ToolHandlerResult>
       cwd: resolvedCwd.cwd,
       cwdNote: resolvedCwd.note,
       // The kill timer only travels when the caller named one: an omitted
-      // `timeout` keeps the manager's own default rather than the 120-second
-      // foreground one. A CI-wait wrapper job carries NO manager timer — the
-      // wrapper enforces the timeout after its wait, so the wait never eats
-      // into it (plan Part 2).
+      // `timeout` leaves the job without a timer, and completion keys on the
+      // shell's exit plus the drain grace (BL-111) instead. A CI-wait wrapper
+      // job carries NO manager timer — the wrapper enforces the timeout after
+      // its wait, so the wait never eats into it (plan Part 2).
       timeoutMs:
         ciWait.needsCiWait || typeof args['timeout'] !== 'number' ? undefined : plan.timeout,
       timeoutNote: plan.timeoutPlan.note,

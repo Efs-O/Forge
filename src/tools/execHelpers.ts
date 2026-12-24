@@ -283,6 +283,7 @@ export async function runShellInForeground(
   });
 }
 
-/** How long `runShellInForeground` waits for the output pipes to close after
- *  the shell has exited, before it stops reading pipes a leftover child holds. */
-const EXIT_DRAIN_GRACE_MS = 1_000;
+/** How long a shell run waits for the output pipes to close after the shell has
+ *  exited, before it stops reading pipes a leftover child holds. The foreground
+ *  runner and the background manager share it (BL-111). */
+export const EXIT_DRAIN_GRACE_MS = 1_000;

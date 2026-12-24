@@ -18,6 +18,7 @@ import {
 } from './backgroundExecutionLedger';
 import { completionOf, snapshotOf } from './backgroundExecutionSnapshot';
 import { retainOutput, tailLines } from './backgroundOutput';
+import { EXIT_DRAIN_GRACE_MS } from './execHelpers';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 const MAX_BACKGROUND_EXECUTIONS = 32;
@@ -227,8 +228,14 @@ export class BackgroundExecutionManager {
         if (execution.status !== 'running') return;
         execution.stopRequested = true;
         execution.error = `execution timed out after ${String(timeoutMs)}ms`;
+        // Finish on the kill's own resolution: when the main process exited
+        // earlier the job object was already released, so this kill can find no
+        // token and `close` may never come (BL-111).
         logDetachedRejection(
-          terminateProcessTree(execution.process),
+          terminateProcessTree(execution.process).then(() => {
+            if (execution.status !== 'running') return;
+            this.finish(execution, 'terminated', null);
+          }),
           'tools: terminate a background execution',
         );
       }, timeoutMs);
@@ -255,6 +262,26 @@ export class BackgroundExecutionManager {
         execution.stopRequested ? 'terminated' : code === 0 ? 'completed' : 'failed',
         code,
       );
+    });
+    // A child the command left running inherits the output pipes, so `close`
+    // waits for that child: with no named timer the job stayed 'running' for
+    // good (BL-111), the shape the foreground runner fixed with this grace.
+    // Once the shell has exited, give the pipes the same drain, then finish
+    // with the shell's own code; a stopped or timed-out job still reports
+    // 'terminated' through the stopRequested mapping above.
+    execution.process.once('exit', (code) => {
+      if (execution.status !== 'running') return;
+      const drain = setTimeout(() => {
+        if (execution.status !== 'running') return;
+        execution.process.stdout?.destroy();
+        execution.process.stderr?.destroy();
+        this.finish(
+          execution,
+          execution.stopRequested ? 'terminated' : code === 0 ? 'completed' : 'failed',
+          code,
+        );
+      }, EXIT_DRAIN_GRACE_MS);
+      drain.unref();
     });
   }
 
