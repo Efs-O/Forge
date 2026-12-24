@@ -29,7 +29,7 @@ export async function runMeshMaintenance(
   deps: ExchangeLogDeps = {},
   now: number = Date.now(),
 ): Promise<MeshMaintenanceResult> {
-  const removedVerdicts = pruneStaleVerdicts(busRoot, now);
+  const removedVerdicts = await pruneStaleVerdicts(busRoot, now, deps);
   const result = await compact(exchangeLogPaths(busRoot), { now }, deps);
   return {
     removedVerdicts,

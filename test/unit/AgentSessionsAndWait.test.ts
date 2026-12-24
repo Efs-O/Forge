@@ -747,4 +747,111 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     expect(res.stderr).toMatch(/curl: \(\d+\)/);
     expect(res.stderr.match(/curl: \(\d+\)/g)).toHaveLength(1);
   });
+
+  it('prints curl error text once when /agent/exchange poll fails at the transport level (F4)', async () => {
+    const home = tempDir('forge-sh-poll-curl-err-');
+    let pollCalls = 0;
+    const srv = await startServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (url.pathname === '/agent/holds-link') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ holdsLink: false, cwdMatch: 1 }));
+        return;
+      }
+      if (url.pathname === '/agent/message') {
+        res.writeHead(202, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ relayed: true, exchangeId: 'ex-poll-curl' }));
+        return;
+      }
+      if (url.pathname === '/agent/exchange') {
+        pollCalls += 1;
+        req.socket.destroy();
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    const paths = writeClient(home, srv.url);
+    const env = {
+      CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
+      FORGE_EXCHANGE_POLL_MS: '10',
+      FORGE_EXCHANGE_TIMEOUT_SECONDS: '5',
+    };
+    const res = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
+      env,
+      input: 'hi',
+    });
+    expect(res.status).toBe(1);
+    expect(pollCalls).toBe(5);
+    expect(res.stderr).toContain('polling failed 5 times in a row');
+    expect(res.stderr).toMatch(/curl: \(\d+\)/);
+    expect(res.stderr.match(/curl: \(\d+\)/g)).toHaveLength(1);
+  });
+
+  it('continues with /dev/null when mktemp fails for EX_ERR (F4)', async () => {
+    const home = tempDir('forge-sh-mktemp-fail-');
+    const fakeBin = tempDir('forge-sh-fake-bin-');
+    const counterFile = path.join(fakeBin, 'count');
+    fs.writeFileSync(counterFile, '0', 'utf8');
+    const mktempPath = path.join(fakeBin, 'mktemp');
+    fs.writeFileSync(
+      mktempPath,
+      [
+        '#!/bin/sh',
+        `COUNT_FILE="${counterFile.replaceAll('\\', '/')}"`,
+        'N="$(cat "$COUNT_FILE")"',
+        'N=$((N + 1))',
+        'printf "%s" "$N" > "$COUNT_FILE"',
+        'if [ "$N" -ge 2 ]; then exit 1; fi',
+        'exec /usr/bin/mktemp "$@"',
+        '',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    const srv = await startServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (url.pathname === '/agent/holds-link') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ holdsLink: false, cwdMatch: 1 }));
+        return;
+      }
+      if (url.pathname === '/agent/message') {
+        res.writeHead(202, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ relayed: true, exchangeId: 'ex-mktemp-ok' }));
+        return;
+      }
+      if (url.pathname === '/agent/exchange') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ state: 'completed', hasVerdict: true }));
+        return;
+      }
+      if (url.pathname === '/agent/read-verdict') {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.end('ok without ex_err');
+        return;
+      }
+      if (url.pathname === '/agent/ack-verdict') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ acknowledged: true }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    const paths = writeClient(home, srv.url);
+    const env = {
+      CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
+      FORGE_EXCHANGE_POLL_MS: '10',
+      FORGE_EXCHANGE_TIMEOUT_SECONDS: '5',
+      PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? ''}`,
+    };
+    const res = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
+      env,
+      input: 'hi',
+    });
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain('ok without ex_err');
+    expect(res.stderr).not.toContain('ambiguous redirect');
+    expect(res.stderr).not.toContain(': No such file or directory');
+  });
 });

@@ -2,7 +2,14 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { BusPaths } from '../bus/agentBus';
 import { TERMINAL_STATES } from './deliveryState';
-import { readEvents, EXCHANGES_LOG_NAME, type ExchangeEvent } from './exchangeLog';
+import {
+  appendEvent,
+  exchangeLogPaths,
+  readEvents,
+  EXCHANGES_LOG_NAME,
+  type ExchangeEvent,
+  type ExchangeLogDeps,
+} from './exchangeLog';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
@@ -56,6 +63,34 @@ export function retainVerdict(
   return target;
 }
 
+export class VerdictRowRestoreError extends Error {
+  constructor(message: string, cause?: unknown) {
+    super(message, { cause });
+    this.name = 'VerdictRowRestoreError';
+  }
+}
+
+/** Return the exchange's first row when its answer currently counts only by its
+ *  retained file (type `relay` or `direct`, no `verdict-<id>` row, no terminal
+ *  row, and the file is still on disk). */
+function isFileOnlyVerdict(
+  root: string,
+  exchangeId: string,
+  events: readonly ExchangeEvent[],
+): ExchangeEvent | undefined {
+  if (events.some((event) => event.eventId === verdictEventId(exchangeId))) {
+    return undefined;
+  }
+  const first = events[0];
+  if (!first || !UNRECORDED_ARTIFACT_TYPES.has(first.type)) {
+    return undefined;
+  }
+  if (events.some((event) => TERMINAL_STATES.has(event.state))) {
+    return undefined;
+  }
+  return fs.existsSync(verdictArtifactPath(root, exchangeId)) ? first : undefined;
+}
+
 /**
  * Whether an exchange's answer is recorded: either its `verdict-<id>` row
  * exists, or (when both writes of that row failed after retaining the file)
@@ -70,14 +105,46 @@ export function hasRecordedOrRetainedVerdict(
   if (events.some((event) => event.eventId === verdictEventId(exchangeId))) {
     return true;
   }
-  const first = events[0];
-  if (!first || !UNRECORDED_ARTIFACT_TYPES.has(first.type)) {
-    return false;
-  }
-  if (events.some((event) => TERMINAL_STATES.has(event.state))) {
-    return false;
-  }
-  return fs.existsSync(verdictArtifactPath(root, exchangeId));
+  return isFileOnlyVerdict(root, exchangeId, events) !== undefined;
+}
+
+/**
+ * Restore the missing `verdict-<id>` completed row for an exchange whose
+ * answer currently counts only by its file on disk. Identity fields come from
+ * the exchange's first row and `detail` contains `RETAINED_DETAIL`. Does
+ * nothing when a verdict row or terminal row already exists, or when the file
+ * is gone. Safe when two windows run it at once because `appendEvent`
+ * deduplicates by `eventId` under the interprocess lock.
+ */
+export async function ensureRetainedVerdictRow(
+  root: string,
+  exchangeId: string,
+  events: readonly ExchangeEvent[],
+  deps: ExchangeLogDeps = {},
+  now: number = Date.now(),
+): Promise<boolean> {
+  const first = isFileOnlyVerdict(root, exchangeId, events);
+  if (!first) return false;
+  return appendEvent(
+    exchangeLogPaths(root),
+    {
+      exchangeId,
+      workspace: first.workspace,
+      ...(first.conversation !== undefined ? { conversation: first.conversation } : {}),
+      ...(first.originConversation !== undefined
+        ? { originConversation: first.originConversation }
+        : {}),
+      from: first.from,
+      ...(first.senderSessionId !== undefined ? { senderSessionId: first.senderSessionId } : {}),
+      ...(first.to !== undefined ? { to: first.to } : {}),
+      eventId: verdictEventId(exchangeId),
+      ts: now,
+      type: 'verdict',
+      state: 'completed',
+      detail: `answer ${RETAINED_DETAIL} (restored from retained verdict file)`,
+    },
+    deps,
+  );
 }
 
 function authorizeRecipient(
@@ -85,7 +152,7 @@ function authorizeRecipient(
   exchangeId: string,
   from: string,
   senderSessionId?: string,
-): void {
+): ExchangeEvent[] {
   verdictArtifactPath(paths.root, exchangeId);
   const events = readEvents(path.join(paths.root, 'exchanges.jsonl')).filter(
     (event) => event.exchangeId === exchangeId,
@@ -109,6 +176,7 @@ function authorizeRecipient(
   if (!hasRecordedOrRetainedVerdict(paths.root, exchangeId, events)) {
     throw new Error('the verdict is not yet recorded for this exchange');
   }
+  return events;
 }
 
 /** Read never consumes the only full copy. */
@@ -143,23 +211,45 @@ export function readVerdictArtifact(
 }
 
 /** Acknowledgment is separate so a lost read response is safely retryable. */
-export function acknowledgeVerdict(
+export async function acknowledgeVerdict(
   paths: BusPaths,
   exchangeId: string,
   from: string,
   senderSessionId?: string,
-): void {
-  authorizeRecipient(paths, exchangeId, from, senderSessionId);
+  deps: ExchangeLogDeps = {},
+): Promise<void> {
+  const events = authorizeRecipient(paths, exchangeId, from, senderSessionId);
+  try {
+    await ensureRetainedVerdictRow(paths.root, exchangeId, events, deps);
+  } catch (error) {
+    throw new VerdictRowRestoreError(
+      `could not restore verdict row for ${exchangeId}: ${describeError(error)}`,
+      error,
+    );
+  }
   fs.unlinkSync(verdictArtifactPath(paths.root, exchangeId));
 }
 
-/** Delete a retained answer once it is past the age at which it stops being
- *  announced. Acknowledgment is the normal delete; this is the one for an answer
- *  nobody ever read, and it has to happen: the log keeps every exchange whose
- *  verdict file still exists (`exchangeLog.ts` compaction), so an answer nobody
- *  reads pins its exchange rows past the log's own cap forever as well. Returns
- *  how many files went. */
-export function pruneStaleVerdicts(root: string, now: number = Date.now()): number {
+function groupEventsByExchange(events: readonly ExchangeEvent[]): Map<string, ExchangeEvent[]> {
+  const byExchange = new Map<string, ExchangeEvent[]>();
+  for (const event of events) {
+    const existing = byExchange.get(event.exchangeId);
+    if (existing) existing.push(event);
+    else byExchange.set(event.exchangeId, [event]);
+  }
+  return byExchange;
+}
+
+/** Restore missing `verdict-<id>` rows for any file-only answer (regardless of
+ *  age, so `waitingVerdictsForSession` announces it with no second rule), then
+ *  delete retained answers older than 24 h. If restoring a row fails, keep that
+ *  file, log a warning, and continue to the next file. Reads the log once per
+ *  sweep. Returns how many files went. */
+export async function pruneStaleVerdicts(
+  root: string,
+  now: number = Date.now(),
+  deps: ExchangeLogDeps = {},
+): Promise<number> {
   const dir = path.join(root, VERDICT_DIR);
   let names: string[];
   try {
@@ -171,17 +261,38 @@ export function pruneStaleVerdicts(root: string, now: number = Date.now()): numb
     }
     return 0;
   }
+  const eventsByExchange = groupEventsByExchange(readEvents(path.join(root, EXCHANGES_LOG_NAME)));
   let removed = 0;
   for (const name of names) {
     if (!name.endsWith('.md')) continue;
+    const exchangeId = name.slice(0, -3);
     const full = path.join(dir, name);
+    let mtimeMs: number;
     try {
-      if (now - fs.statSync(full).mtimeMs > WAITING_VERDICT_MAX_AGE_MS) {
-        fs.unlinkSync(full);
-        removed += 1;
-      }
+      mtimeMs = fs.statSync(full).mtimeMs;
     } catch (error) {
       // Vanished between readdir and stat: another window cleaned it first.
+      if (errorCode(error) !== 'ENOENT') {
+        log.warn(`[verdicts] prune skipped ${full}: ${describeError(error)}`);
+      }
+      continue;
+    }
+    const events = EXCHANGE_ID.test(exchangeId) ? eventsByExchange.get(exchangeId) : undefined;
+    if (events !== undefined) {
+      try {
+        await ensureRetainedVerdictRow(root, exchangeId, events, deps, now);
+      } catch (error) {
+        log.warn(
+          `[verdicts] could not restore verdict row for ${exchangeId}; keeping ${full}: ${describeError(error)}`,
+        );
+        continue;
+      }
+    }
+    if (now - mtimeMs <= WAITING_VERDICT_MAX_AGE_MS) continue;
+    try {
+      fs.unlinkSync(full);
+      removed += 1;
+    } catch (error) {
       if (errorCode(error) !== 'ENOENT') {
         log.warn(`[verdicts] prune skipped ${full}: ${describeError(error)}`);
       }

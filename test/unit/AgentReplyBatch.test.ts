@@ -735,7 +735,7 @@ describe('batch settlement of claimed inbound replies', () => {
       'Shared answer for all of them.\n',
     );
     await appendAuthorizationRow(root, records[0]);
-    acknowledgeVerdict(verdictPaths(root), first, 'claude', sender.sessionId);
+    await acknowledgeVerdict(verdictPaths(root), first, 'claude', sender.sessionId);
     cohorts.update(cohort, { phase: 'expanded' });
 
     const recovered = fixture(root, { isOwnerAlive: () => false });

@@ -2,11 +2,17 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { busPaths, type BusPaths } from '../../src/agentMesh/bus/agentBus';
-import { appendEvent, type ExchangeLogPaths } from '../../src/agentMesh/state/exchangeLog';
 import {
+  appendEvent,
+  readEvents,
+  type ExchangeLogPaths,
+} from '../../src/agentMesh/state/exchangeLog';
+import {
+  RETAINED_DETAIL,
   verdictArtifactPath,
+  verdictEventId,
   type WaitingVerdict,
 } from '../../src/agentMesh/state/verdictArtifact';
 import { AgentRoutes } from '../../src/backend/agentRoutes';
@@ -427,6 +433,17 @@ describe('a waiting answer beside a verdict read or ack', () => {
         state: 'created',
       },
       {
+        eventId: 'accepted-d1',
+        ts: 10,
+        exchangeId: 'd1',
+        workspace: 'work',
+        from: 'claude',
+        senderSessionId: SESSION,
+        to: 'codex',
+        type: 'direct',
+        state: 'accepted',
+      },
+      {
         eventId: 'created-m1',
         ts: 11,
         exchangeId: 'm1',
@@ -518,5 +535,177 @@ describe('a waiting answer beside a verdict read or ack', () => {
     expect(fs.existsSync(verdictArtifactPath(paths.root, 'd1'))).toBe(true);
     expect((await postAck(ackBody('d1'))).status).toBe(200);
     expect(fs.existsSync(verdictArtifactPath(paths.root, 'd1'))).toBe(false);
+  });
+
+  it('restores the verdict row before acking a file-only answer so /agent/exchange stays completed (F1)', async () => {
+    await setup(() => []);
+    const SESSION = '11111111-1111-4111-8111-111111111111';
+    const identity = `from=claude&kind=claude&sessionId=${SESSION}`;
+    const auth = { Authorization: `Bearer ${TOKEN}` };
+    const postAck = (id: string) =>
+      fetch(`${base}/agent/ack-verdict`, {
+        method: 'POST',
+        headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `${identity}&id=${id}`,
+      });
+
+    const artifactPath = verdictArtifactPath(paths.root, 'fo-1');
+    fs.mkdirSync(path.dirname(artifactPath), { recursive: true });
+    const logPaths = {
+      log: path.join(paths.root, 'exchanges.jsonl'),
+      lock: path.join(paths.root, 'exchanges.lock'),
+    };
+    await appendEvent(logPaths, {
+      eventId: 'fo-1',
+      ts: 10,
+      exchangeId: 'fo-1',
+      workspace: 'work',
+      conversation: 'conv-fo-1',
+      originConversation: 'origin-fo-1',
+      from: 'claude',
+      senderSessionId: SESSION,
+      to: 'codex',
+      type: 'relay',
+      state: 'created',
+    });
+    await appendEvent(logPaths, {
+      eventId: 'accepted-fo-1',
+      ts: 11,
+      exchangeId: 'fo-1',
+      workspace: 'work',
+      conversation: 'conv-fo-1',
+      from: 'claude',
+      senderSessionId: SESSION,
+      to: 'codex',
+      type: 'relay',
+      state: 'accepted',
+    });
+    fs.writeFileSync(artifactPath, 'rescued answer\n');
+
+    const ack = await postAck('fo-1');
+    expect(ack.status).toBe(200);
+    expect(fs.existsSync(artifactPath)).toBe(false);
+
+    const rows = readEvents(path.join(paths.root, 'exchanges.jsonl')).filter(
+      (e) => e.exchangeId === 'fo-1',
+    );
+    const verdictRow = rows.find((e) => e.eventId === verdictEventId('fo-1'));
+    expect(verdictRow).toMatchObject({
+      exchangeId: 'fo-1',
+      workspace: 'work',
+      conversation: 'conv-fo-1',
+      originConversation: 'origin-fo-1',
+      from: 'claude',
+      senderSessionId: SESSION,
+      to: 'codex',
+      type: 'verdict',
+      state: 'completed',
+    });
+    expect(verdictRow?.detail).toContain(RETAINED_DETAIL);
+
+    const status = await fetch(`${base}/agent/exchange?${identity}&id=fo-1`, {
+      headers: auth,
+    });
+    expect(status.status).toBe(200);
+    expect(await status.json()).toEqual({
+      state: 'completed',
+      hasVerdict: false,
+      verdictGone: true,
+    });
+  });
+
+  it('refuses ack and keeps the file when restoring the verdict row fails, without adding a failure path when the row already exists (F1)', async () => {
+    await setup(() => []);
+    const SESSION = '22222222-2222-4222-8222-222222222222';
+    const identity = `from=claude&kind=claude&sessionId=${SESSION}`;
+    const auth = { Authorization: `Bearer ${TOKEN}` };
+    const postAck = (id: string) =>
+      fetch(`${base}/agent/ack-verdict`, {
+        method: 'POST',
+        headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `${identity}&id=${id}`,
+      });
+
+    const foFailFile = verdictArtifactPath(paths.root, 'fo-fail');
+    fs.mkdirSync(path.dirname(foFailFile), { recursive: true });
+    const logPaths = {
+      log: path.join(paths.root, 'exchanges.jsonl'),
+      lock: path.join(paths.root, 'exchanges.lock'),
+    };
+    await appendEvent(logPaths, {
+      eventId: 'fo-fail',
+      ts: 10,
+      exchangeId: 'fo-fail',
+      workspace: 'work',
+      from: 'claude',
+      senderSessionId: SESSION,
+      to: 'codex',
+      type: 'direct',
+      state: 'created',
+    });
+    await appendEvent(logPaths, {
+      eventId: 'accepted-fo-fail',
+      ts: 10,
+      exchangeId: 'fo-fail',
+      workspace: 'work',
+      from: 'claude',
+      senderSessionId: SESSION,
+      to: 'codex',
+      type: 'direct',
+      state: 'accepted',
+    });
+    fs.writeFileSync(foFailFile, 'rescued answer\n');
+
+    await appendEvent(logPaths, {
+      eventId: 'has-row',
+      ts: 10,
+      exchangeId: 'has-row',
+      workspace: 'work',
+      from: 'claude',
+      senderSessionId: SESSION,
+      to: 'codex',
+      type: 'direct',
+      state: 'created',
+    });
+    await appendEvent(logPaths, {
+      eventId: 'accepted-has-row',
+      ts: 10,
+      exchangeId: 'has-row',
+      workspace: 'work',
+      from: 'claude',
+      senderSessionId: SESSION,
+      to: 'codex',
+      type: 'direct',
+      state: 'accepted',
+    });
+    await appendEvent(logPaths, {
+      eventId: verdictEventId('has-row'),
+      ts: 11,
+      exchangeId: 'has-row',
+      workspace: 'work',
+      from: 'claude',
+      senderSessionId: SESSION,
+      to: 'codex',
+      type: 'verdict',
+      state: 'completed',
+      detail: `answer ${RETAINED_DETAIL}`,
+    });
+    const hasRowFile = verdictArtifactPath(paths.root, 'has-row');
+    fs.writeFileSync(hasRowFile, 'normal answer\n');
+
+    const spy = vi.spyOn(fs.promises, 'appendFile').mockRejectedValue(new Error('disk full'));
+    try {
+      const failedAck = await postAck('fo-fail');
+      expect(failedAck.status).toBe(500);
+      const body = (await failedAck.json()) as { error?: string };
+      expect(body.error).toContain('disk full');
+      expect(fs.existsSync(foFailFile)).toBe(true);
+
+      const existingRowAck = await postAck('has-row');
+      expect(existingRowAck.status).toBe(200);
+      expect(fs.existsSync(hasRowFile)).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

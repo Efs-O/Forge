@@ -6,12 +6,17 @@ import {
   DELIVERED_LIVE_DETAIL,
   retainRecordAndDeliverVerdict,
 } from '../../src/agentMesh/links/relayVerdict';
-import { makeAgentToAgentRelay } from '../../src/agentMesh/links/agentToAgentRelay';
+import {
+  makeAgentToAgentRelay,
+  makeAgentToAgentSteer,
+} from '../../src/agentMesh/links/agentToAgentRelay';
 import { startDirectAsk } from '../../src/agentMesh/links/directAgentAsk';
 import { rebuildIndex } from '../../src/agentMesh/links/chatAgentLinks';
 import { appendEvent, exchangeLogPaths, readEvents } from '../../src/agentMesh/state/exchangeLog';
 import {
+  hasRecordedOrRetainedVerdict,
   RETAINED_DETAIL,
+  verdictArtifactPath,
   waitingVerdictsForSession,
 } from '../../src/agentMesh/state/verdictArtifact';
 import type { AskAgentResult, AskAgentRuntime } from '../../src/agentMesh/links/askAgentService';
@@ -475,6 +480,159 @@ describe('relayVerdict (cause F regression)', () => {
         (e) => e.exchangeId === relayRes.exchangeId,
       );
       expect(relayEvents.some((e) => e.state === 'crashed')).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('keeps a collected relay exchange completed and readable when both verdict row writes fail (F4)', async () => {
+    const root = await makeTempDir();
+    const sender = { kind: 'codex' as const, sessionId: 'cccccccc-1111-4111-8111-111111111111' };
+    const codexLink = {
+      kind: 'codex' as const,
+      sessionId: sender.sessionId,
+      cwd: root,
+      title: 'Forge · Relay Collect',
+      linkedAt: 1,
+      lastUsedAt: 2,
+      origin: 'forge-created' as const,
+    };
+    rebuildIndex([{ id: 'chat-rv-collect', title: 'Collect', agentLinks: { codex: codexLink } }]);
+    const showConversationNotice = vi.fn();
+    const facade = {
+      getAgentLink: () => codexLink,
+      status: () => ({ conversations: [{ id: 'chat-rv-collect', title: 'Collect' }] }),
+      askAgent: vi.fn(
+        async (): Promise<AskAgentResult> => ({
+          agent: 'claude',
+          status: 'completed',
+          finalText: 'Collected relay rescued answer',
+          sessionTitle: 'Claude',
+          subject: 'Collect',
+          live: false,
+        }),
+      ),
+      showConversationNotice,
+    } as unknown as ForgeHostFacade;
+    const runtime = {
+      isLive: vi.fn(async () => false),
+      sendLive: vi.fn(),
+    } as unknown as AskAgentRuntime;
+
+    const realAppend = (await import('node:fs')).promises.appendFile;
+    const spy = vi
+      .spyOn((await import('node:fs')).promises, 'appendFile')
+      .mockImplementation(async (...args) => {
+        if (String(args[1]).includes('"type":"verdict"')) {
+          throw new Error('verdict write failed');
+        }
+        return realAppend(...args);
+      });
+    try {
+      const relay = makeAgentToAgentRelay(() => facade, root, root, runtime);
+      const relayRes = await relay(sender, 'claude', 'check collect', undefined, true);
+      expect(relayRes.ok).toBe(true);
+      if (!relayRes.ok) throw new Error(relayRes.error);
+      await vi.waitFor(async () => {
+        expect((await fs.stat(verdictArtifactPath(root, relayRes.exchangeId))).isFile()).toBe(true);
+        expect(showConversationNotice).toHaveBeenCalledWith(
+          'chat-rv-collect',
+          expect.stringContaining('recording the verdict row failed'),
+        );
+      });
+      const events = readEvents(path.join(root, 'exchanges.jsonl')).filter(
+        (e) => e.exchangeId === relayRes.exchangeId,
+      );
+      expect(hasRecordedOrRetainedVerdict(root, relayRes.exchangeId, events)).toBe(true);
+      expect(events.some((e) => e.state === 'crashed')).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('does not let a steer append a cancelled row after a relay answer has already settled (F3)', async () => {
+    const root = await makeTempDir();
+    const sender = { kind: 'codex' as const, sessionId: 'dddddddd-1111-4111-8111-111111111111' };
+    const codexLink = {
+      kind: 'codex' as const,
+      sessionId: sender.sessionId,
+      cwd: root,
+      title: 'Forge · Relay Steer Race',
+      linkedAt: 1,
+      lastUsedAt: 2,
+      origin: 'forge-created' as const,
+    };
+    rebuildIndex([{ id: 'chat-rv-race', title: 'Race', agentLinks: { codex: codexLink } }]);
+
+    let releaseLiveDelivery!: (ok: boolean) => void;
+    let firstAskDone = false;
+    const facade = {
+      getAgentLink: () => codexLink,
+      status: () => ({ conversations: [{ id: 'chat-rv-race', title: 'Race' }] }),
+      askAgent: vi.fn(async (): Promise<AskAgentResult> => {
+        if (!firstAskDone) {
+          firstAskDone = true;
+          return {
+            agent: 'claude',
+            status: 'completed',
+            finalText: 'Settled answer before steer',
+            sessionTitle: 'Claude',
+            subject: 'Race',
+            live: false,
+          };
+        }
+        return {
+          agent: 'claude',
+          status: 'completed',
+          finalText: 'Second answer',
+          sessionTitle: 'Claude',
+          subject: 'Race 2',
+          live: false,
+        };
+      }),
+      showConversationNotice: vi.fn(),
+    } as unknown as ForgeHostFacade;
+    const runtime = {
+      isLive: vi.fn(async () => true),
+      sendLive: vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            releaseLiveDelivery = resolve;
+          }),
+      ),
+    } as unknown as AskAgentRuntime;
+
+    const realAppend = (await import('node:fs')).promises.appendFile;
+    let verdictFails = 0;
+    const spy = vi
+      .spyOn((await import('node:fs')).promises, 'appendFile')
+      .mockImplementation(async (...args) => {
+        if (String(args[1]).includes('"type":"verdict"') && verdictFails < 2) {
+          verdictFails += 1;
+          throw new Error('verdict write failed');
+        }
+        return realAppend(...args);
+      });
+    try {
+      const relay = makeAgentToAgentRelay(() => facade, root, root, runtime);
+      const steer = makeAgentToAgentSteer(() => facade, root, root, runtime);
+      const first = await relay(sender, 'claude', 'first');
+      expect(first.ok).toBe(true);
+      if (!first.ok) throw new Error(first.error);
+
+      await vi.waitFor(() => {
+        expect(runtime.sendLive).toHaveBeenCalledTimes(1);
+      });
+
+      const steered = await steer(sender, 'claude', 'second');
+      expect(steered.ok).toBe(true);
+      releaseLiveDelivery(false);
+
+      const firstEvents = readEvents(path.join(root, 'exchanges.jsonl')).filter(
+        (e) => e.exchangeId === first.exchangeId,
+      );
+      expect(firstEvents.some((e) => e.state === 'cancelled')).toBe(false);
+      expect(hasRecordedOrRetainedVerdict(root, first.exchangeId, firstEvents)).toBe(true);
     } finally {
       spy.mockRestore();
     }

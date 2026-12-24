@@ -1,7 +1,11 @@
 import type * as http from 'http';
 import type { BusPaths } from '../agentMesh/bus/agentBus';
 import type { WaitingVerdict } from '../agentMesh/state/verdictArtifact';
-import { acknowledgeVerdict, readVerdictArtifact } from '../agentMesh/state/verdictArtifact';
+import {
+  acknowledgeVerdict,
+  readVerdictArtifact,
+  VerdictRowRestoreError,
+} from '../agentMesh/state/verdictArtifact';
 import { sendJson } from './controlHttp';
 import { agentSenderSchema } from '../agentMesh/links/chatAgentLinks';
 import { BUS_SENDER_NAME } from './agentSenderParsing';
@@ -122,8 +126,11 @@ export async function handleVerdictAck(
   const error = identity.error ?? (await allowed(from, deps, identity.sessionId));
   if (error) return sendJson(res, 400, { error });
   try {
-    acknowledgeVerdict(deps.paths(), id, from, identity.sessionId);
+    await acknowledgeVerdict(deps.paths(), id, from, identity.sessionId);
   } catch (error) {
+    if (error instanceof VerdictRowRestoreError) {
+      return sendJson(res, 500, { error: error.message });
+    }
     if (isMissingArtifact(error)) return sendJson(res, 404, { error: VERDICT_ARTIFACT_GONE });
     return sendJson(res, 404, { error: 'verdict unavailable for this sender and exchange' });
   }

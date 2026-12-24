@@ -46,6 +46,10 @@ interface InFlightRelay {
   controller: AbortController;
   logPaths: RelayLogPaths;
   common: RelayIdentity;
+  /** True once `askAgent` resolved with a completed answer and before
+   *  `retainRecordAndDeliverVerdict` runs, so a late steer cannot append a
+   *  `cancelled` row over a settled answer. */
+  settled?: boolean;
 }
 
 const inFlightRelays = new Map<string, InFlightRelay>();
@@ -133,7 +137,8 @@ export function makeAgentToAgentSteer(
     const agent = agentKindSchema.parse(target);
     const key = relayKey(conversationId, agent);
     const previous = inFlightRelays.get(key);
-    if (previous) {
+    const withdrewPrevious = previous !== undefined && !previous.settled;
+    if (previous && withdrewPrevious) {
       inFlightRelays.delete(key);
       previous.controller.abort();
       try {
@@ -158,7 +163,7 @@ export function makeAgentToAgentSteer(
       ok: true as const,
       exchangeId: result.exchangeId,
       deliveredTo: result.deliveredTo,
-      ...(previous
+      ...(withdrewPrevious
         ? {
             note:
               `The earlier request from this chat to ${agentDisplayName(agent)} (exchange ` +
@@ -352,6 +357,11 @@ async function completeRelay(options: {
     );
     if (result.status !== 'completed' || !result.finalText.trim())
       throw new Error(result.error ?? `${name} completed without an answer.`);
+    if (options.controller.signal.aborted) {
+      throw new Error('relay was aborted before retaining its answer');
+    }
+    const entry = inFlightRelays.get(key);
+    if (entry?.exchangeId === options.exchangeId) entry.settled = true;
     const answer = result.finalText.trim();
     const verdict = await retainRecordAndDeliverVerdict({
       root: options.root,
