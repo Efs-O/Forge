@@ -12,6 +12,7 @@ import {
 } from '../bus/claudePeer';
 import { queueToCodex } from '../bus/codexDelivery';
 import {
+  BUS_ID_PATTERN,
   busPaths,
   clearExchange,
   ensureBus,
@@ -135,17 +136,25 @@ function isWriterConflictMessage(message: string): boolean {
   return /thread-store conflict|already has an active writer/iu.test(message);
 }
 
+function liveQuestionId(origin: AskAgentOrigin | undefined): string {
+  if (origin?.kind === 'agent' && origin.exchangeId && BUS_ID_PATTERN.test(origin.exchangeId)) {
+    return origin.exchangeId;
+  }
+  return newBusId();
+}
+
 async function sendToPanelOwnedCodex(
   config: () => ForgeConfig,
   link: AgentLink,
   prompt: string,
   signal: AbortSignal,
   waitMs: number,
+  origin: AskAgentOrigin | undefined,
   onAccepted?: () => void,
 ): Promise<AskAgentRunResult> {
   const paths = busPaths();
   ensureBus(paths);
-  const id = newBusId();
+  const id = liveQuestionId(origin);
   writeQuestion(paths, id, link.title, prompt);
   try {
     const message = codexMessage(replyFile(paths, id), id, link.title, prompt);
@@ -205,7 +214,7 @@ async function sendToLiveClaudeSession(
 ): Promise<AskAgentRunResult> {
   const paths = busPaths();
   ensureBus(paths);
-  const id = newBusId();
+  const id = liveQuestionId(origin);
   writeQuestion(paths, id, link.title, prompt);
   try {
     await sendPeerMessage(
@@ -330,7 +339,15 @@ function createSendLiveHandler(
       origin?.kind === 'agent' ? getConfig().agent_links.headless_timeout_ms : liveWaitMs;
     if (agent === 'codex') {
       if (purpose === 'reply') return queueCodexReply(getConfig, link, prompt, signal);
-      return sendToPanelOwnedCodex(getConfig, link, prompt, signal, effectiveWaitMs, onAccepted);
+      return sendToPanelOwnedCodex(
+        getConfig,
+        link,
+        prompt,
+        signal,
+        effectiveWaitMs,
+        origin,
+        onAccepted,
+      );
     }
     const session = findLiveClaudeSession(agent, link);
     if (!session)

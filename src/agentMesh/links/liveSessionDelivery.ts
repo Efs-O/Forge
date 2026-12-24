@@ -2,7 +2,7 @@ import { agentKindSchema, type AgentKind, type AgentLink } from './chatAgentLink
 
 export type AskAgentOrigin =
   | { kind: 'owner'; channel: 'telegram' }
-  | { kind: 'agent'; agent: AgentKind; sessionId: string };
+  | { kind: 'agent'; agent: AgentKind; sessionId: string; exchangeId?: string };
 
 /**
  * The live half of a linked-agent ask: the transport contract, the wait for a

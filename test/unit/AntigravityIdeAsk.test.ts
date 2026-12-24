@@ -450,4 +450,84 @@ describe('the text an Antigravity IDE ask renders as', () => {
         'Error: Antigravity could not answer: antigravity CLI exceeded 2ms timeout.',
     );
   });
+
+  it('refuses a Forge ask into an IDE chat waiting on its own unfinished exchange (A8)', async () => {
+    const fs = await import('node:fs/promises');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const { appendEvent, exchangeLogPaths } = await import('../../src/agentMesh/state/exchangeLog');
+    const busRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-ide-ask-wait-'));
+    try {
+      const logPaths = exchangeLogPaths(busRoot);
+      const now = 1_000_000;
+      await appendEvent(logPaths, {
+        eventId: 'ex-ide-wait',
+        exchangeId: 'ex-ide-wait',
+        ts: now - 1_000,
+        workspace: 'C:/repo',
+        from: 'antigravity',
+        senderSessionId: IDE_SESSION,
+        to: 'claude',
+        type: 'direct',
+        state: 'created',
+      });
+      const conv: ConversationRuntime = {
+        id: CHAT_ID,
+        title: 'Design chat',
+        createdAt: 1,
+        updatedAt: 1,
+        messages: [],
+        agentLinks: { antigravity: ideLink() },
+      };
+      rebuildIndex([conv]);
+      const runHeadless = vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'completed',
+        finalText: 'should not run',
+      }));
+      const runtime: AskAgentRuntime = {
+        openPanel: vi.fn<AskAgentRuntime['openPanel']>(async () => 'opened'),
+        isLive: vi.fn(async () => false),
+        sendLive: vi.fn<AskAgentRuntime['sendLive']>(async () => ({
+          status: 'completed',
+          finalText: 'reply',
+        })),
+        runHeadless,
+      };
+      const checkpoint = {
+        prepareWorkspace: vi.fn(async () => ({
+          finish: async () => undefined,
+          discard: async () => undefined,
+        })),
+      } as unknown as CheckpointSession;
+      const handler = makeAskAgentHandler({
+        getConfig: () => ({ agent_bus: { enabled: true } }) as ForgeConfig,
+        runtime,
+        getLinkConfig: () => ({
+          open_panel: 'every_ask',
+          panel_live_timeout_ms: 2,
+          codex_liveness_timeout_ms: 2,
+          headless_timeout_ms: 60_000,
+        }),
+        createSessionId: () => CHAT_ID,
+        busRoot,
+        ideIdleDeps: { now: () => now, readFileMtimes: async () => [] },
+      });
+      const result = await handler(
+        { agent: 'antigravity', message: 'Continue' },
+        {
+          conversation: conv,
+          checkpoint,
+          signal: new AbortController().signal,
+          workspaceRoot: 'C:/repo',
+          persistConversation: vi.fn(),
+        },
+      );
+      expect(result.status).toBe('failed');
+      expect(result.error).toContain('ex-ide-wait');
+      expect(result.error).toContain('to claude');
+      expect(runHeadless).not.toHaveBeenCalled();
+    } finally {
+      await fs.rm(busRoot, { recursive: true, force: true });
+    }
+  });
 });

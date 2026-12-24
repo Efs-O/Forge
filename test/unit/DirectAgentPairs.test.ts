@@ -126,6 +126,7 @@ describe('direct agent pairs matrix', () => {
                   kind: 'agent',
                   agent: fromAgent,
                   sessionId: senderId,
+                  exchangeId: result.exchangeId,
                 });
               } else {
                 expect(runHeadless).toHaveBeenCalledTimes(1);

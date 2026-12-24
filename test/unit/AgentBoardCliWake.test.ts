@@ -181,10 +181,11 @@ describe('wakeCliFromBoard', () => {
         }),
       }),
     );
-    await flushTurn();
-    expect(findInStore).not.toHaveBeenCalled();
-    expect(ideRecorded.runHeadless.mock.calls[0]?.[0]).toMatchObject({
-      appDataDir: 'my-ide-store',
+    await vi.waitFor(() => {
+      expect(findInStore).not.toHaveBeenCalled();
+      expect(ideRecorded.runHeadless.mock.calls[0]?.[0]).toMatchObject({
+        appDataDir: 'my-ide-store',
+      });
     });
   });
 
@@ -218,10 +219,11 @@ describe('wakeCliFromBoard', () => {
         }),
       }),
     );
-    await flushTurn();
-    expect(ideFileHit.runHeadless.mock.calls[0]?.[0]).toMatchObject({
-      appDataDir: 'my-ide-store',
-    });
+    await vi.waitFor(() =>
+      expect(ideFileHit.runHeadless.mock.calls[0]?.[0]).toMatchObject({
+        appDataDir: 'my-ide-store',
+      }),
+    );
   });
 
   it('reports session not found and skips runHeadless when findInStore returns undefined', async () => {
@@ -260,12 +262,13 @@ describe('wakeCliFromBoard', () => {
         findInStore: async () => ({ sessionId: 'sess-1', title: 'ide', ideStore: true }),
       }),
     );
-    await flushTurn();
-    expect(antigravity.runHeadless.mock.calls[0]?.[0]).toMatchObject({
-      appDataDir: 'my-ide-store',
-      sessionTitle: 'antigravity board session',
+    await vi.waitFor(() => {
+      expect(antigravity.runHeadless.mock.calls[0]?.[0]).toMatchObject({
+        appDataDir: 'my-ide-store',
+        sessionTitle: 'antigravity board session',
+      });
+      expect(typeof antigravity.runHeadless.mock.calls[0]?.[0]?.onSessionId).toBe('function');
     });
-    expect(typeof antigravity.runHeadless.mock.calls[0]?.[0]?.onSessionId).toBe('function');
   });
 
   it('appends the headless reply to the open thread, addressed to the owner', async () => {
@@ -550,5 +553,36 @@ describe('wakeCliFromBoard', () => {
         'thread-1',
       ),
     );
+  });
+
+  it('refuses to wake an Antigravity IDE chat that is mid-turn without blocking (A8)', async () => {
+    await seedThread();
+    const runtime = makeRuntime();
+    const onNotice = vi.fn();
+    const result = await wakeCliFromBoard(
+      wakeOptions({
+        runtime,
+        sessionId: 'sess-midturn',
+        onNotice,
+        busRoot: tempRoot,
+        ideIdleDeps: {
+          now: () => 50_000,
+          readFileMtimes: async () => [49_000],
+        },
+        findRecordedSession: () => ({
+          agent: 'antigravity',
+          sessionId: 'sess-midturn',
+          cwd: '/repo',
+          title: 'ide task',
+          origin: 'linked',
+          ideStore: true,
+          createdAt: 1,
+          lastUsedAt: 1,
+        }),
+      }),
+    );
+    expect(result).toContain('busy, not woken');
+    expect(onNotice).toHaveBeenCalledWith(expect.stringContaining('busy, not woken'));
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
   });
 });

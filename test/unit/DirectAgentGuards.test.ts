@@ -365,14 +365,9 @@ describe('direct ask refusals and guards', () => {
         { agent: 'antigravity', sessionId },
         'direct',
       );
-      expect(directResult.ok).toBe(true);
-      if (!directResult.ok) throw new Error(directResult.error);
-      await vi.waitFor(() => {
-        const crashed = readEvents(path.join(root, 'exchanges.jsonl')).find(
-          (e) => e.exchangeId === directResult.exchangeId && e.state === 'crashed',
-        );
-        expect(crashed?.detail).toContain('already answering');
-      });
+      expect(directResult.ok).toBe(false);
+      if (!directResult.ok) expect(directResult.error).toContain('already answering');
+      expect(readEvents(path.join(root, 'exchanges.jsonl'))).toHaveLength(0);
     } finally {
       releaseHeadlessSession('antigravity', sessionId);
     }
@@ -380,14 +375,15 @@ describe('direct ask refusals and guards', () => {
 });
 
 describe('antigravityIdeIdleCheck', () => {
-  it('refuses when the exchange log has an unfinished exchange sent by the IDE session', async () => {
+  it('refuses when the exchange log has an unfinished exchange sent by the IDE session (A10)', async () => {
     const root = await tempDir('forge-ide-unfinished-');
     const logPaths = exchangeLogPaths(root);
     const sessionId = '55555555-5555-4555-8555-555555555555';
+    const now = Date.now();
     await appendEvent(logPaths, {
       eventId: 'ex-open',
       exchangeId: 'ex-open',
-      ts: 1,
+      ts: now - 1_000,
       workspace: root,
       from: 'antigravity',
       senderSessionId: sessionId,
@@ -399,13 +395,43 @@ describe('antigravityIdeIdleCheck', () => {
       sessionId,
       storeName: 'antigravity',
       logPath: logPaths.log,
+      maxAgeMs: 60_000,
       signal: new AbortController().signal,
+      deps: { now: () => now, readFileMtimes: async () => [] },
     });
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error).toContain('ex-open');
-      expect(result.error).toContain('forge.sh reply');
+      expect(result.error).toContain('waiting for exchange ex-open to claude');
+      expect(result.error).toContain('reply ex-open');
+      expect(result.error).toContain('board post');
     }
+  });
+
+  it('ignores an unfinished exchange older than headless_timeout_ms (A9)', async () => {
+    const root = await tempDir('forge-ide-stale-');
+    const logPaths = exchangeLogPaths(root);
+    const sessionId = '55555555-5555-4555-8555-555555555555';
+    const now = 5_000_000;
+    await appendEvent(logPaths, {
+      eventId: 'ex-stale',
+      exchangeId: 'ex-stale',
+      ts: now - 60_000,
+      workspace: root,
+      from: 'antigravity',
+      senderSessionId: sessionId,
+      to: 'claude',
+      type: 'direct',
+      state: 'created',
+    });
+    const staleResult = await waitForAntigravityIdeIdle({
+      sessionId,
+      storeName: 'antigravity',
+      logPath: logPaths.log,
+      maxAgeMs: 60_000,
+      signal: new AbortController().signal,
+      deps: { now: () => now, readFileMtimes: async () => [] },
+    });
+    expect(staleResult.ok).toBe(true);
   });
 
   it('waits until files are quiet for 20s using injected clock and sleep', async () => {
@@ -448,7 +474,7 @@ describe('antigravityIdeIdleCheck', () => {
       },
     });
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain('forge.sh board post');
+    if (!result.ok) expect(result.error).toContain('board post');
     expect(now - 100_000).toBeGreaterThanOrEqual(IDE_IDLE_WAIT_MAX_MS);
   });
 
@@ -478,6 +504,7 @@ describe('antigravityIdeIdleCheck', () => {
 describe('busContent directAskPrompt and claudeQuestion', () => {
   it('formats directAskPrompt as specified', () => {
     const text = directAskPrompt({
+      scriptPath: 'C:\\bus\\forge.sh',
       fromAgent: 'antigravity',
       fromSessionId: 'ca69e6fb',
       toAgent: 'claude',
@@ -489,7 +516,7 @@ describe('busContent directAskPrompt and claudeQuestion', () => {
         '[Message from Antigravity session ca69e6fb, exchange ex-1, delivered by Forge]',
         'Please check line 12.',
         'Your answer goes back to that session. To write to it later:',
-        'forge.sh send claude antigravity:ca69e6fb',
+        'bash "C:/bus/forge.sh" send claude antigravity:ca69e6fb',
       ].join('\n'),
     );
   });
@@ -687,5 +714,106 @@ describe('lane 1 store error handling leftovers', () => {
     await expect(
       findInStore(makeConfig(), 'antigravity', id, home, undefined, home),
     ).rejects.toThrow(); // CLI discovery fails when no agy binary is configured; confirms error surfaces.
+  });
+
+  it('refuses before 202 when an IDE chat is waiting on its own exchange (A1)', async () => {
+    const root = await tempDir('forge-direct-ide-wait-before-202-');
+    const ideId = '66666666-6666-4666-8666-666666666666';
+    const now = Date.now();
+    await appendEvent(exchangeLogPaths(root), {
+      eventId: 'ex-ide-pending',
+      exchangeId: 'ex-ide-pending',
+      ts: now - 1_000,
+      workspace: root,
+      from: 'antigravity',
+      senderSessionId: ideId,
+      to: 'claude',
+      type: 'direct',
+      state: 'created',
+    });
+    const runtime = makeRuntime();
+    const res = await startDirectAsk(
+      {
+        getConfig: makeConfig,
+        root,
+        workspace: root,
+        runtime,
+        findInStore: async () => ({ sessionId: ideId, cwd: root, title: 'IDE', ideStore: true }),
+        ideIdleDeps: { now: () => now },
+      },
+      { kind: 'claude', sessionId: '77777777-7777-4777-8777-777777777777' },
+      { agent: 'antigravity', sessionId: ideId },
+      'hello',
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain('ex-ide-pending');
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
+    expect(readEvents(path.join(root, 'exchanges.jsonl'))).toHaveLength(1);
+  });
+
+  it('refuses before 202 when runtime.isLive throws (A3)', async () => {
+    const root = await tempDir('forge-direct-islive-throws-');
+    const targetId = '88888888-8888-4888-8888-888888888888';
+    const runtime = makeRuntime({
+      isLive: vi.fn<AskAgentRuntime['isLive']>(async () => {
+        throw new Error('codex probe timed out');
+      }),
+    });
+    const res = await startDirectAsk(
+      {
+        getConfig: makeConfig,
+        root,
+        workspace: root,
+        runtime,
+        findInStore: async () => ({ sessionId: targetId, cwd: root, title: 'Codex' }),
+      },
+      { kind: 'claude', sessionId: '99999999-9999-4999-8999-999999999999' },
+      { agent: 'codex', sessionId: targetId },
+      'hello',
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain('codex probe timed out');
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
+    expect(readEvents(path.join(root, 'exchanges.jsonl'))).toHaveLength(0);
+  });
+
+  it('does not push a failure live to the sender when collect is true (A6)', async () => {
+    const root = await tempDir('forge-direct-collect-fail-');
+    const targetId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const sendLive = vi.fn<AskAgentRuntime['sendLive']>(async () => ({
+      status: 'completed' as const,
+      finalText: '',
+    }));
+    const runtime = makeRuntime({
+      isLive: vi.fn<AskAgentRuntime['isLive']>(async (_agent, link) => link.sessionId !== targetId),
+      sendLive,
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async () => ({
+        status: 'failed' as const,
+        finalText: '',
+        error: 'boom',
+      })),
+    });
+    const res = await startDirectAsk(
+      {
+        getConfig: makeConfig,
+        root,
+        workspace: root,
+        runtime,
+        findInStore: async () => ({ sessionId: targetId, cwd: root, title: 'Target' }),
+      },
+      { kind: 'claude', sessionId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' },
+      { agent: 'codex', sessionId: targetId },
+      'hello',
+      { collect: true },
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error(res.error);
+    await vi.waitFor(() => {
+      const crashed = readEvents(path.join(root, 'exchanges.jsonl')).find(
+        (e) => e.exchangeId === res.exchangeId && e.state === 'crashed',
+      );
+      expect(crashed?.detail).toContain('boom');
+    });
+    expect(sendLive).not.toHaveBeenCalled();
   });
 });

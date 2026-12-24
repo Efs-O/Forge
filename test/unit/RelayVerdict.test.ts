@@ -140,21 +140,63 @@ describe('relayVerdict (cause F regression)', () => {
       state: 'accepted',
     });
 
-    await expect(
-      retainRecordAndDeliverVerdict({
-        root,
-        logPaths,
-        common,
-        answer: 'Answer before crash',
-        now: () => 10,
-        deliverLive: async () => {
-          throw new Error('simulated crash mid-delivery');
-        },
-      }),
-    ).rejects.toThrow('simulated crash mid-delivery');
+    const outcome = await retainRecordAndDeliverVerdict({
+      root,
+      logPaths,
+      common,
+      answer: 'Answer before crash',
+      now: () => 10,
+      deliverLive: async () => {
+        throw new Error('simulated crash mid-delivery');
+      },
+    });
+    expect(outcome.delivered).toBe(false);
 
     const waiting = waitingVerdictsForSession(root, common.senderSessionId, 20);
     expect(waiting.map((w) => w.exchangeId)).toEqual(['ex-crash']);
+  });
+
+  it('returns delivered: true when appending recovery-verdict fails after live delivery (A2)', async () => {
+    const root = await makeTempDir();
+    const logPaths = exchangeLogPaths(root);
+    const common = {
+      exchangeId: 'ex-recovery-fail',
+      workspace: root,
+      from: 'claude',
+      senderSessionId: '99999999-9999-4999-8999-999999999999',
+      to: 'codex',
+      type: 'direct',
+    };
+    await appendEvent(logPaths, { ...common, eventId: common.exchangeId, ts: 1, state: 'created' });
+    await appendEvent(logPaths, {
+      ...common,
+      eventId: `accepted-${common.exchangeId}`,
+      ts: 2,
+      state: 'accepted',
+    });
+    // Force appendFile to fail only on the recovery-verdict row
+    const realAppend = (await import('node:fs')).promises.appendFile;
+    let calls = 0;
+    const spy = vi
+      .spyOn((await import('node:fs')).promises, 'appendFile')
+      .mockImplementation(async (...args) => {
+        calls += 1;
+        if (calls === 2) throw new Error('disk full on recovery row');
+        return realAppend(...args);
+      });
+    try {
+      const outcome = await retainRecordAndDeliverVerdict({
+        root,
+        logPaths,
+        common,
+        answer: 'Delivered live despite log error',
+        now: () => 10,
+        deliverLive: async () => true,
+      });
+      expect(outcome.delivered).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('stops after the first verdict row when collect is true', async () => {

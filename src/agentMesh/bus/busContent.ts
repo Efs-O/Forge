@@ -351,13 +351,14 @@ are swept.
 `;
 
 /** The bash path an agent runs, with forward slashes (bash and pwsh accept them). */
-function clientCommand(scriptPath: string): string {
+export function clientCommand(scriptPath: string): string {
   return `bash "${scriptPath.replace(/\\/g, '/')}"`;
 }
 
 /** The prompt a direct session-to-session message becomes for every recipient
  *  (live or headless). */
 export function directAskPrompt(options: {
+  scriptPath: string;
   fromAgent: AgentKind;
   fromSessionId: string;
   toAgent: AgentKind;
@@ -365,11 +366,12 @@ export function directAskPrompt(options: {
   text: string;
 }): string {
   const fromLabel = agentDisplayName(options.fromAgent);
+  const cmd = clientCommand(options.scriptPath);
   return [
     `[Message from ${fromLabel} session ${options.fromSessionId}, exchange ${options.exchangeId}, delivered by Forge]`,
     options.text.trim(),
     'Your answer goes back to that session. To write to it later:',
-    `forge.sh send ${options.toAgent} ${options.fromAgent}:${options.fromSessionId}`,
+    `${cmd} send ${options.toAgent} ${options.fromAgent}:${options.fromSessionId}`,
   ].join('\n');
 }
 

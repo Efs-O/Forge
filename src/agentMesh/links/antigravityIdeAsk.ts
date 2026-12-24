@@ -22,6 +22,9 @@
  */
 import { isAntigravityConversationNotFound } from '../../cliAgents/adapters/antigravityStreamProtocol';
 import { DEFAULT_ANTIGRAVITY_IDE_STORE } from '../../config/agentBusSchema';
+import { busPaths } from '../bus/agentBus';
+import { exchangeLogPaths } from '../state/exchangeLog';
+import { waitForAntigravityIdeIdle } from './antigravityIdeIdleCheck';
 import { structuredAskResult, type AskAgentResult } from './askAgentResult';
 import { get, touch, type AgentKind, type AgentLink } from './chatAgentLinks';
 import { recordSession } from './chatAgentSessions';
@@ -96,6 +99,18 @@ async function performAntigravityIdeAsk(args: AntigravityIdeAskArgs): Promise<As
   const { request, context, options, linked, prompt } = args;
   const store =
     options.getConfig().agent_bus?.antigravity_ide_store ?? DEFAULT_ANTIGRAVITY_IDE_STORE;
+  const maxAgeMs =
+    options.getConfig().agent_links?.headless_timeout_ms ??
+    options.getLinkConfig().headless_timeout_ms;
+  const idle = await waitForAntigravityIdeIdle({
+    sessionId: linked.sessionId,
+    storeName: store,
+    logPath: exchangeLogPaths(options.busRoot ?? busPaths().root).log,
+    maxAgeMs,
+    signal: context.signal,
+    ...(options.ideIdleDeps ? { deps: options.ideIdleDeps } : {}),
+  });
+  if (!idle.ok) return ideAskFailure(args, idle.error);
   let reportedDifferentId: string | undefined;
   const run = await options.runtime.runHeadless({
     agent: request.agent,

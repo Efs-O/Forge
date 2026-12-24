@@ -14,8 +14,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
+import { describeError } from '../../util/describeError';
+import { getLogger } from '../../util/logger';
 import { appendEvent, type ExchangeLogPaths } from '../state/exchangeLog';
 import { RETAINED_DETAIL, retainVerdict, verdictEventId } from '../state/verdictArtifact';
+
+const log = getLogger();
 
 export const DELIVERED_LIVE_DETAIL = 'delivered to the live sender session';
 
@@ -61,16 +65,30 @@ export async function retainRecordAndDeliverVerdict(
     detail: `answer ${RETAINED_DETAIL}`,
   });
   if (options.collect) return { delivered: false };
-  const delivered = await options.deliverLive();
+  let delivered = false;
+  try {
+    delivered = await options.deliverLive();
+  } catch (error) {
+    log.warn(
+      `[relayVerdict] live delivery threw for ${exchangeId}; verdict stays retained: ${describeError(error)}`,
+    );
+    return { delivered: false };
+  }
   if (delivered) {
-    await appendEvent(options.logPaths, {
-      ...options.common,
-      eventId: `recovery-verdict-${exchangeId}`,
-      ts: now(),
-      type: 'verdict',
-      state: 'completed',
-      detail: DELIVERED_LIVE_DETAIL,
-    });
+    try {
+      await appendEvent(options.logPaths, {
+        ...options.common,
+        eventId: `recovery-verdict-${exchangeId}`,
+        ts: now(),
+        type: 'verdict',
+        state: 'completed',
+        detail: DELIVERED_LIVE_DETAIL,
+      });
+    } catch (error) {
+      log.warn(
+        `[relayVerdict] recovery-verdict row failed after live delivery for ${exchangeId}: ${describeError(error)}`,
+      );
+    }
   }
   return { delivered };
 }

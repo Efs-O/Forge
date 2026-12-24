@@ -8,7 +8,13 @@ import { DEFAULT_ANTIGRAVITY_IDE_STORE } from '../../config/agentBusSchema';
 import type { ForgeConfig } from '../../config/types';
 import { getLogger } from '../../util/logger';
 import { logDetachedRejection } from '../../util/detachedPromise';
+import { busPaths } from '../bus/agentBus';
 import { MAX_INBOUND_CHARS } from '../bus/busContent';
+import { exchangeLogPaths } from '../state/exchangeLog';
+import {
+  checkAntigravityIdeIdleOnce,
+  type IdeIdleCheckDeps,
+} from '../links/antigravityIdeIdleCheck';
 import type { AgentKind, AgentLink } from '../links/chatAgentLinks';
 import { findInStore } from '../links/agentTargetStores';
 import {
@@ -57,6 +63,8 @@ export interface BoardCliWakeOptions {
   findRecordedSession?: (agent: AgentKind, sessionId: string) => ChatAgentSession | undefined;
   /** Override for store lookup in unit tests; defaults to `findInStore`. */
   findInStore?: BoardCliFindInStore;
+  busRoot?: string;
+  ideIdleDeps?: IdeIdleCheckDeps;
 }
 
 function goneBoardNotice(agent: AgentKind, sessionId: string): string {
@@ -129,6 +137,24 @@ async function appendCliReply(options: BoardCliWakeOptions, body: string): Promi
   }
 }
 
+async function checkIdeStoreIdleOnce(
+  options: BoardCliWakeOptions,
+  storeName: string,
+): Promise<string | undefined> {
+  const idle = await checkAntigravityIdeIdleOnce({
+    sessionId: options.sessionId,
+    storeName,
+    logPath: exchangeLogPaths(options.busRoot ?? busPaths().root).log,
+    maxAgeMs: options.getConfig().agent_links?.headless_timeout_ms,
+    ...(options.ideIdleDeps ? { deps: options.ideIdleDeps } : {}),
+  });
+  if (idle.ok) return undefined;
+  const message = `board: ${idle.error}`;
+  options.onNotice(message);
+  log.warn(`[board] ${message}`);
+  return idle.error;
+}
+
 /**
  * Wake one CLI session from a board post addressed to it. A live session takes
  * the post immediately and posts its own reply through the wake prompt; with
@@ -147,8 +173,6 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
     log.warn(`[board] ${message}`);
     return message;
   }
-  // Claimed synchronously, before the first await: two posts to one session in
-  // the same tick must not start two writers on it.
   if (!claimHeadlessSession(agent, sessionId))
     return `already waking ${agent}; skipped "${threadTitle}" — re-post once it finishes`;
   const now = Date.now();
@@ -181,10 +205,16 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
     log.warn(`[board] ${message}`);
     return message;
   }
-  // No live session took the post: run the turn detached so the panel stays
-  // responsive, and append the answer when it lands.
-  // The async body also turns a synchronous throw from runHeadless into a
-  // rejection, so the guard below is released on every path.
+  const recorded = options.findRecordedSession?.(agent, sessionId);
+  if (agent === 'antigravity' && recorded?.ideStore) {
+    const ideStoreName =
+      options.getConfig().agent_bus?.antigravity_ide_store ?? DEFAULT_ANTIGRAVITY_IDE_STORE;
+    const busy = await checkIdeStoreIdleOnce(options, ideStoreName);
+    if (busy) {
+      releaseHeadlessSession(agent, sessionId);
+      return busy;
+    }
+  }
   const background = (async () => {
     const resolved = await resolveAntigravityAppDataDir(options, controller.signal);
     if (!resolved.found) {
@@ -194,6 +224,7 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
       return;
     }
     const appDataDir = resolved.appDataDir;
+    if (appDataDir && (await checkIdeStoreIdleOnce(options, appDataDir))) return;
     const result = await runtime.runHeadless({
       agent,
       link,
@@ -256,6 +287,8 @@ export interface BoardCliWakerOptions {
   getWorkspaceRoot: () => string | undefined;
   findRecordedSession?: (agent: AgentKind, sessionId: string) => ChatAgentSession | undefined;
   findInStore?: BoardCliFindInStore;
+  busRoot?: string;
+  ideIdleDeps?: IdeIdleCheckDeps;
 }
 
 export interface BoardCliWakerPostContext {
@@ -284,5 +317,7 @@ export function createBoardCliWaker(
         onNotice: (notice) => onNotice(notice, threadId),
         ...(deps.findRecordedSession ? { findRecordedSession: deps.findRecordedSession } : {}),
         ...(deps.findInStore ? { findInStore: deps.findInStore } : {}),
+        ...(deps.busRoot ? { busRoot: deps.busRoot } : {}),
+        ...(deps.ideIdleDeps ? { ideIdleDeps: deps.ideIdleDeps } : {}),
       });
 }

@@ -5,29 +5,31 @@
  * session in any store without requiring, creating or modifying a Forge chat,
  * link or session record. Refusals (bus off, unattended origin chat, own
  * session, full CLI capacity, unknown target, vanished recorded folder,
- * unresumable Claude session) happen before the 202 acceptance.
+ * unresumable Claude session, busy target session, waiting IDE exchange,
+ * failed liveness probe) happen before the 202 acceptance.
  */
 import * as fs from 'fs';
 import { randomUUID } from 'crypto';
 import { DEFAULT_ANTIGRAVITY_IDE_STORE } from '../../config/agentBusSchema';
 import type { ForgeConfig } from '../../config/types';
 import { DEFAULT_MAX_CLI_AGENTS } from '../../cliAgents/CliSessionRegistry';
-import { unattendedCliRefusal } from '../../jobs/cliAgentGate';
 import { describeError } from '../../util/describeError';
 import { getLogger } from '../../util/logger';
+import { busPaths } from '../bus/agentBus';
 import { directAskPrompt } from '../bus/busContent';
-import { appendEvent, exchangeLogPaths, type ExchangeLogPaths } from '../state/exchangeLog';
-import { findInStore } from './agentTargetStores';
+import { appendEvent, type ExchangeLogPaths } from '../state/exchangeLog';
 import { waitForAntigravityIdeIdle, type IdeIdleCheckDeps } from './antigravityIdeIdleCheck';
 import { acquireAskSlot, releaseAskSlot } from './askAgentService';
+import { agentDisplayName, type AgentLink, type AgentSender } from './chatAgentLinks';
 import {
-  agentDisplayName,
-  type AgentKind,
-  type AgentLink,
-  type AgentSender,
-} from './chatAgentLinks';
+  checkDirectAskPreconditions,
+  makeAdHocLink,
+  prepareDirectStart,
+  resolveSenderCwd,
+  type DirectAskTarget,
+} from './directAgentTarget';
 import type { FindInStore } from './explicitSessionDelivery';
-import { claimHeadlessSession, releaseHeadlessSession } from './headlessSessionGuard';
+import { releaseHeadlessSession } from './headlessSessionGuard';
 import {
   deliverAgentReply,
   type AskAgentOrigin,
@@ -35,6 +37,8 @@ import {
   type AskAgentRuntime,
 } from './liveSessionDelivery';
 import { retainRecordAndDeliverVerdict, type RelayVerdictIdentity } from './relayVerdict';
+
+export type { DirectAskTarget } from './directAgentTarget';
 
 const log = getLogger();
 
@@ -58,11 +62,6 @@ export function abortInFlightDirectAsks(): void {
   }
 }
 
-export interface DirectAskTarget {
-  agent: AgentKind;
-  sessionId: string;
-}
-
 export interface DirectAskDeps {
   getConfig: () => ForgeConfig;
   root: string;
@@ -78,61 +77,24 @@ export type DirectAskStartResult =
   | { ok: true; exchangeId: string; deliveredTo: string; note: string }
   | { ok: false; error: string };
 
-function folderExists(folder: string): boolean {
-  try {
-    return fs.statSync(folder).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-function makeAdHocLink(
-  agent: AgentKind,
-  sessionId: string,
-  cwd: string,
-  title: string,
-  now: number,
-): AgentLink {
-  return {
-    kind: agent,
-    sessionId,
-    cwd,
-    title,
-    origin: 'user-set',
-    linkedAt: now,
-    lastUsedAt: now,
-  };
-}
-
-async function safeIsLive(
-  runtime: AskAgentRuntime,
-  agent: AgentKind,
-  link: AgentLink,
-): Promise<boolean> {
-  try {
-    return await runtime.isLive(agent, link);
-  } catch {
-    return false;
-  }
-}
-
 async function deliverDirectMessageToSender(
-  runtime: AskAgentRuntime,
+  deps: DirectAskDeps,
+  config: ForgeConfig,
   sender: AgentSender,
-  workspace: string,
   text: string,
   signal: AbortSignal,
   now: number,
 ): Promise<boolean> {
+  const cwd = await resolveSenderCwd(deps, config, sender);
   const senderLink = makeAdHocLink(
     sender.kind,
     sender.sessionId,
-    workspace,
+    cwd,
     `${agentDisplayName(sender.kind)} session`,
     now,
   );
   try {
-    return await deliverAgentReply(runtime, sender.kind, senderLink, text, signal);
+    return await deliverAgentReply(deps.runtime, sender.kind, senderLink, text, signal);
   } catch (error) {
     if (!signal.aborted) {
       log.warn(`[directAgentAsk] live sender delivery failed: ${describeError(error)}`);
@@ -158,6 +120,7 @@ async function executeDirectTurn(options: {
 }): Promise<AskAgentRunResult> {
   const { runtime, config, sender, target, targetLink, targetIsLive, exchangeId, signal } = options;
   const prompt = directAskPrompt({
+    scriptPath: busPaths().script,
     fromAgent: sender.kind,
     fromSessionId: sender.sessionId,
     toAgent: target.agent,
@@ -169,64 +132,91 @@ async function executeDirectTurn(options: {
       kind: 'agent',
       agent: sender.kind,
       sessionId: sender.sessionId,
+      exchangeId,
     };
     return runtime.sendLive(target.agent, targetLink, prompt, signal, 'ask', undefined, origin);
   }
-  if (!claimHeadlessSession(target.agent, target.sessionId)) {
+  if (options.ideStore) {
+    const storeName =
+      options.appDataDir ??
+      config.agent_bus?.antigravity_ide_store ??
+      DEFAULT_ANTIGRAVITY_IDE_STORE;
+    const idle = await waitForAntigravityIdeIdle({
+      sessionId: target.sessionId,
+      storeName,
+      logPath: options.logPaths.log,
+      maxAgeMs: config.agent_links.headless_timeout_ms,
+      signal,
+      ...(options.ideIdleDeps ? { deps: options.ideIdleDeps } : {}),
+    });
+    if (!idle.ok) throw new Error(idle.error);
+  }
+  let reportedDifferentId: string | undefined;
+  const run = await runtime.runHeadless({
+    agent: target.agent,
+    link: targetLink,
+    prompt,
+    sessionTitle: targetLink.title,
+    signal,
+    ...(options.appDataDir ? { appDataDir: options.appDataDir } : {}),
+    onSessionId: (reportedId) => {
+      if (reportedId !== target.sessionId) reportedDifferentId ??= reportedId;
+    },
+  });
+  if (reportedDifferentId !== undefined) {
     throw new Error(
-      `${agentDisplayName(target.agent)} session ${target.sessionId} is already answering a Forge ask; try again when it finishes.`,
+      `${agentDisplayName(target.agent)} resume returned a different session id (${reportedDifferentId}); nothing was written to ${target.agent}:${target.sessionId}.`,
     );
   }
+  return run;
+}
+
+async function recordCancelled(
+  logPaths: ExchangeLogPaths,
+  common: RelayVerdictIdentity,
+  ts: number,
+): Promise<void> {
   try {
-    if (options.ideStore) {
-      const storeName =
-        options.appDataDir ??
-        config.agent_bus?.antigravity_ide_store ??
-        DEFAULT_ANTIGRAVITY_IDE_STORE;
-      const idle = await waitForAntigravityIdeIdle({
-        sessionId: target.sessionId,
-        storeName,
-        logPath: options.logPaths.log,
-        signal,
-        ...(options.ideIdleDeps ? { deps: options.ideIdleDeps } : {}),
-      });
-      if (!idle.ok) throw new Error(idle.error);
-    }
-    let reportedDifferentId: string | undefined;
-    const run = await runtime.runHeadless({
-      agent: target.agent,
-      link: targetLink,
-      prompt,
-      sessionTitle: targetLink.title,
-      signal,
-      ...(options.appDataDir ? { appDataDir: options.appDataDir } : {}),
-      onSessionId: (reportedId) => {
-        if (reportedId !== target.sessionId) reportedDifferentId ??= reportedId;
-      },
+    await appendEvent(logPaths, {
+      ...common,
+      eventId: `withdrawn-${common.exchangeId}`,
+      ts,
+      state: 'cancelled',
+      detail: 'the direct ask was aborted before it answered (the window that ran it closed)',
     });
-    if (reportedDifferentId !== undefined) {
-      throw new Error(
-        `${agentDisplayName(target.agent)} resume returned a different session id (${reportedDifferentId}); nothing was written to ${target.agent}:${target.sessionId}.`,
-      );
-    }
-    return run;
-  } finally {
-    releaseHeadlessSession(target.agent, target.sessionId);
+  } catch (error) {
+    log.warn(
+      `[directAgentAsk] cancelled row failed for ${common.exchangeId}: ${describeError(error)}`,
+    );
   }
 }
 
 async function recordDirectFailure(options: {
   deps: DirectAskDeps;
+  config: ForgeConfig;
   sender: AgentSender;
   target: DirectAskTarget;
   exchangeId: string;
+  collect: boolean;
   logPaths: ExchangeLogPaths;
   common: RelayVerdictIdentity;
   error: unknown;
   signal: AbortSignal;
   now: () => number;
 }): Promise<void> {
-  const { deps, sender, target, exchangeId, logPaths, common, error, signal, now } = options;
+  const {
+    deps,
+    config,
+    sender,
+    target,
+    exchangeId,
+    collect,
+    logPaths,
+    common,
+    error,
+    signal,
+    now,
+  } = options;
   if (signal.aborted) {
     await recordCancelled(logPaths, common, now());
     return;
@@ -243,10 +233,11 @@ async function recordDirectFailure(options: {
   } catch (logError) {
     log.warn(`[directAgentAsk] crashed row failed for ${exchangeId}: ${describeError(logError)}`);
   }
+  if (collect) return;
   await deliverDirectMessageToSender(
-    deps.runtime,
+    deps,
+    config,
     sender,
-    deps.workspace,
     `Direct message to ${target.agent}:${target.sessionId} failed (exchange ${exchangeId}): ${detail}`,
     signal,
     now(),
@@ -317,9 +308,9 @@ async function completeDirectAsk(options: {
       now,
       deliverLive: () =>
         deliverDirectMessageToSender(
-          deps.runtime,
+          deps,
+          options.config,
           sender,
-          deps.workspace,
           `${label} replied (exchange ${exchangeId}):\n\n${answer}`,
           controller.signal,
           now(),
@@ -328,9 +319,11 @@ async function completeDirectAsk(options: {
   } catch (error) {
     await recordDirectFailure({
       deps,
+      config: options.config,
       sender,
       target,
       exchangeId,
+      collect: options.collect,
       logPaths,
       common,
       error,
@@ -338,98 +331,10 @@ async function completeDirectAsk(options: {
       now,
     });
   } finally {
+    if (!options.targetIsLive) releaseHeadlessSession(target.agent, target.sessionId);
     inFlightDirectAsks.delete(exchangeId);
     releaseAskSlot();
   }
-}
-
-async function recordCancelled(
-  logPaths: ExchangeLogPaths,
-  common: RelayVerdictIdentity,
-  ts: number,
-): Promise<void> {
-  try {
-    await appendEvent(logPaths, {
-      ...common,
-      eventId: `withdrawn-${common.exchangeId}`,
-      ts,
-      state: 'cancelled',
-      detail: 'the direct ask was aborted before it answered (the window that ran it closed)',
-    });
-  } catch (error) {
-    log.warn(
-      `[directAgentAsk] cancelled row failed for ${common.exchangeId}: ${describeError(error)}`,
-    );
-  }
-}
-
-function checkDirectAskPreconditions(
-  config: ForgeConfig,
-  sender: AgentSender,
-  target: DirectAskTarget,
-  originConversation: string | undefined,
-): string | undefined {
-  if (config.agent_bus?.enabled !== true) {
-    return (
-      '"Talk to Forge" is off on this PC, so direct session sends cannot reach a CLI agent. ' +
-      'The owner turns it on (Forge setup).'
-    );
-  }
-  if (originConversation) {
-    const refusal = unattendedCliRefusal(config, originConversation);
-    if (refusal) return refusal;
-  }
-  if (sender.kind === target.agent && sender.sessionId === target.sessionId) {
-    return `Cannot send a message to your own session (${target.agent}:${target.sessionId}); choose another session with forge.sh sessions ${sender.kind}.`;
-  }
-  return undefined;
-}
-
-async function resolveDirectTarget(
-  deps: DirectAskDeps,
-  config: ForgeConfig,
-  sender: AgentSender,
-  target: DirectAskTarget,
-  now: () => number,
-): Promise<
-  | { ok: true; targetLink: AgentLink; targetIsLive: boolean; ideStore: boolean }
-  | { ok: false; error: string }
-> {
-  const hit = await (deps.findInStore ?? findInStore)(
-    config,
-    target.agent,
-    target.sessionId,
-    deps.workspace,
-  );
-  if (!hit) {
-    return {
-      ok: false,
-      error: `Session ${target.agent}:${target.sessionId} was not found. Run forge.sh sessions ${sender.kind} to list known sessions.`,
-    };
-  }
-  if (hit.cwd !== undefined && !folderExists(hit.cwd)) {
-    return {
-      ok: false,
-      error: `Session ${target.agent}:${target.sessionId} belongs to folder ${hit.cwd}, which no longer exists on this machine; nothing was sent.`,
-    };
-  }
-  const resolvedCwd = hit.cwd ?? deps.workspace;
-  if (!resolvedCwd) {
-    return { ok: false, error: 'Direct session sends require an open workspace folder.' };
-  }
-  const targetLink = makeAdHocLink(target.agent, target.sessionId, resolvedCwd, hit.title, now());
-  const targetIsLive = await safeIsLive(deps.runtime, target.agent, targetLink);
-  if (
-    !targetIsLive &&
-    target.agent === 'claude' &&
-    deps.runtime.hasLocalTranscript?.('claude', targetLink) === false
-  ) {
-    return {
-      ok: false,
-      error: `Session claude:${target.sessionId} is neither live nor has a local transcript on this machine; nothing was sent.`,
-    };
-  }
-  return { ok: true, targetLink, targetIsLive, ideStore: hit.ideStore === true };
 }
 
 /** Validate, record, and start a direct message to one named agent session. */
@@ -451,12 +356,13 @@ export async function startDirectAsk(
     };
   }
   let handedOff = false;
+  let headlessClaimed = false;
   try {
     const now = deps.now ?? Date.now;
-    const resolved = await resolveDirectTarget(deps, config, sender, target, now);
-    if (!resolved.ok) return resolved;
+    const prepared = await prepareDirectStart(deps, config, sender, target, now);
+    headlessClaimed = prepared.headlessClaimed;
+    if (!prepared.ok) return { ok: false, error: prepared.error };
     const exchangeId = randomUUID();
-    const logPaths = exchangeLogPaths(deps.root);
     fs.mkdirSync(deps.root, { recursive: true });
     const common: RelayVerdictIdentity = {
       exchangeId,
@@ -466,20 +372,20 @@ export async function startDirectAsk(
       to: target.agent,
       type: 'direct',
     };
-    await appendEvent(logPaths, {
+    await appendEvent(prepared.logPaths, {
       ...common,
       eventId: exchangeId,
       ts: now(),
       state: 'created',
       ...(options.originConversation ? { originConversation: options.originConversation } : {}),
     });
-    await appendEvent(logPaths, {
+    await appendEvent(prepared.logPaths, {
       ...common,
       eventId: `accepted-${exchangeId}`,
       ts: now(),
       state: 'accepted',
     });
-    const appDataDir = resolved.ideStore
+    const appDataDir = prepared.ideStore
       ? (config.agent_bus?.antigravity_ide_store ?? DEFAULT_ANTIGRAVITY_IDE_STORE)
       : undefined;
     handedOff = true;
@@ -488,14 +394,14 @@ export async function startDirectAsk(
       config,
       sender,
       target,
-      targetLink: resolved.targetLink,
-      targetIsLive: resolved.targetIsLive,
-      ideStore: resolved.ideStore,
+      targetLink: prepared.targetLink,
+      targetIsLive: prepared.targetIsLive,
+      ideStore: prepared.ideStore,
       ...(appDataDir ? { appDataDir } : {}),
       exchangeId,
       message,
       collect: options.collect === true,
-      logPaths,
+      logPaths: prepared.logPaths,
       common,
       controller: new AbortController(),
     }).catch((error: unknown) => {
@@ -510,6 +416,9 @@ export async function startDirectAsk(
   } catch (error) {
     return { ok: false, error: describeError(error) };
   } finally {
-    if (!handedOff) releaseAskSlot();
+    if (!handedOff) {
+      if (headlessClaimed) releaseHeadlessSession(target.agent, target.sessionId);
+      releaseAskSlot();
+    }
   }
 }
