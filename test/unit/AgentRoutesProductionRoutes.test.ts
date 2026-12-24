@@ -142,6 +142,11 @@ const ROUTE_FOR_VERB: Record<
     ].join('&'),
     form: true,
   },
+  sessions: {
+    method: 'GET',
+    path: '/agent/sessions',
+    query: `?agent=copilot&folder=${encodeURIComponent(os.tmpdir())}&kind=codex&sessionId=${CODEX_SESSION}`,
+  },
   status: {
     method: 'GET',
     path: '/agent/status',
