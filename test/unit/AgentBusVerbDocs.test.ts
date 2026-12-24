@@ -141,6 +141,7 @@ describe('every client flag is named in the bus README', () => {
       '--target',
       '--to',
       '--to-running',
+      '--wait',
     ]);
   });
 

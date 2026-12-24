@@ -169,6 +169,13 @@ can be archived, \`say --new\` exits non-zero with a 409 naming what is holding
 every tab, and the message is **not** queued — send it again after a chat is
 closed, or send it without \`--new\` to reach your existing chat.
 
+- **Agent → one named session.** To reach a specific session directly (no
+  Forge link needed), run \`forge.sh sessions <your-name> [agent]\`, then
+  \`forge.sh send <your-name> <agent>:<sessionId> [--wait [minutes]] [--collect] [file]\`.
+  Antigravity and Copilot cannot be pushed to, so use \`--wait\` (default 45
+  minutes) to receive their answer in the same turn. Never write to another
+  agent's pipe yourself. Forge has no Undo for files the recipient changes.
+
 ## Linked agent sessions
 
 Agent sessions identify themselves with their kind-specific session variable.
