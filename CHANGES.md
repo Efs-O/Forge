@@ -1,5 +1,25 @@
 # Forge — Recent Changes
 
+## 0.17.288
+
+**Added.** The Monitor shows cloud figures in the request table and the cards, opens for
+cloud, Ollama and borrowed models too, follows the generating model with a live cloud speed,
+lists only confirmed engines sorted by port, and shows the model buttons with one model
+running. The FORGE opening plays once a day, turns the mark grey, and gives three plain
+inputs instead of a bag. The semantic search index is stored as binary, a quarter of the
+size.
+
+**Fixed.** A background shell job finishes when the shell exits even though a leftover child
+holds its output pipes (BL-111), and a foreground call ends the same way instead of running
+to its timeout. A Claude session recorded in another folder resumes in its own folder, and
+Codex and Antigravity join. Background replies route by explicit state, not history guesses.
+The prompt names the workspace, not VS Code, in the identity line, a code task does not make
+jargon expected, and a `<next>` hint sharing its line with the reply is stripped. The header
+chip sits level with the FORGE letters, the Clanker switch is labelled on or off, new chats
+open on the logo without the Clanker line, a long model name stays off the composer's
+buttons, every bundled page has one slim scrollbar, and the Strata totals show the decode run
+average again.
+
 ## 0.17.287
 
 **Added.** The Monitor picker shows cloud models with their own stats. The sidebar is
