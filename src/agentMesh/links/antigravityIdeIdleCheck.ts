@@ -32,7 +32,7 @@ export interface IdeIdleCheckDeps {
 
 export type IdeIdleCheckResult = { ok: true } | { ok: false; error: string };
 
-export interface UnfinishedSentExchange {
+interface UnfinishedSentExchange {
   exchangeId: string;
   to?: string;
 }
@@ -76,7 +76,7 @@ async function defaultReadFileMtimes(
   return mtimes;
 }
 
-export function findUnfinishedSentExchange(
+function findUnfinishedSentExchange(
   logPath: string,
   sessionId: string,
   now: number = Date.now(),

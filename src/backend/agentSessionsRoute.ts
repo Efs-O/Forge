@@ -25,7 +25,7 @@ import { sendJson } from './controlHttp';
 const ALL_AGENTS: readonly AgentKind[] = ['claude', 'codex', 'copilot', 'antigravity'];
 const MAX_SESSIONS_PER_AGENT = 20;
 
-export interface AgentSessionRow {
+interface AgentSessionRow {
   agent: AgentKind;
   sessionId: string;
   state: 'live' | 'idle' | 'resumable';

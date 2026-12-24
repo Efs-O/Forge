@@ -15,7 +15,7 @@ import {
   verdictEventId,
 } from '../../src/agentMesh/state/verdictArtifact';
 import { AgentRoutes } from '../../src/backend/agentRoutes';
-import { AgentInbox } from '../../src/agentMesh/bus/agentInbox';
+import type { AgentInbox } from '../../src/agentMesh/bus/agentInbox';
 import type { AgentSessionsReport } from '../../src/backend/agentSessionsRoute';
 
 const CLAUDE_ID = '11111111-1111-4111-8111-111111111111';
@@ -58,13 +58,22 @@ function writeClient(home: string, url: string, token = TOKEN): BusPaths {
   return paths;
 }
 
+const stubInbox: Pick<AgentInbox, 'accept' | 'cancel' | 'release' | 'isQueued'> = {
+  accept: () => undefined,
+  cancel: () => 0,
+  release: () => false,
+  isQueued: () => false,
+};
+
 function runBash(
   script: string,
   args: string[],
   options: { cwd?: string; env?: Record<string, string | undefined>; input?: string } = {},
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  if (!TEST_BASH) throw new Error('TEST_BASH is unavailable');
+  const bash = TEST_BASH;
   return new Promise((resolve, reject) => {
-    const child = spawn(TEST_BASH, [script, ...args], {
+    const child = spawn(bash, [script, ...args], {
       cwd: options.cwd,
       env: {
         PATH: process.env['PATH'] ?? '',
@@ -147,7 +156,7 @@ describe('GET /agent/sessions and Copilot store listing (B1)', () => {
     const home = tempDir('forge-sessions-400-');
     const routes = new AgentRoutes({
       paths: () => busPaths(home),
-      inbox: new AgentInbox(),
+      inbox: stubInbox,
       token: TOKEN,
       sessions: async (): Promise<AgentSessionsReport> => ({ sessions: [], errors: [] }),
     });
@@ -209,7 +218,7 @@ describe('exchange/verdict routes for exchanges with no conversation (B2)', () =
     });
     routes = new AgentRoutes({
       paths: () => paths,
-      inbox: new AgentInbox(),
+      inbox: stubInbox,
       token: TOKEN,
     });
     routes.setEnabled(true);
@@ -441,14 +450,18 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
       res.end();
     });
     const paths = writeClient(home, srv.url);
-    const res = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait', './45'], {
-      cwd: work,
-      env: {
-        CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
-        FORGE_EXCHANGE_POLL_MS: '10',
-        FORGE_EXCHANGE_TIMEOUT_SECONDS: '5',
+    const res = await runBash(
+      paths.script,
+      ['send', 'claude', `codex:${CODEX_ID}`, '--wait', './45'],
+      {
+        cwd: work,
+        env: {
+          CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
+          FORGE_EXCHANGE_POLL_MS: '10',
+          FORGE_EXCHANGE_TIMEOUT_SECONDS: '5',
+        },
       },
-    });
+    );
     expect(res.status).toBe(0);
     expect(receivedQuery).toContain(`to_session=${CODEX_ID}`);
     expect(receivedQuery).toContain('collect=1');
