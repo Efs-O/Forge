@@ -36,7 +36,7 @@ type BoardCliFindInStore = (
   sessionId: string,
   cwd: string,
   signal?: AbortSignal,
-) => Promise<{ sessionId: string; cwd?: string; title: string } | undefined>;
+) => Promise<{ sessionId: string; cwd?: string; title: string; ideStore?: true } | undefined>;
 
 export interface BoardCliWakeOptions {
   agent: AgentKind;
@@ -61,6 +61,10 @@ function goneBoardNotice(agent: AgentKind, sessionId: string): string {
   return `board: ${agent} session ${sessionId} no longer exists in ${agent}'s store; the post is on the board but nothing was delivered.`;
 }
 
+function notFoundBoardNotice(agent: AgentKind, sessionId: string): string {
+  return `board: ${agent} session not found: ${sessionId}; the post is on the board but nothing was delivered.`;
+}
+
 function failedBoardNotice(agent: AgentKind, sessionId: string, reason: string): string {
   return `board: waking ${agent} session ${sessionId} failed: ${reason}; the post is on the board.`;
 }
@@ -68,12 +72,13 @@ function failedBoardNotice(agent: AgentKind, sessionId: string, reason: string):
 async function resolveAntigravityAppDataDir(
   options: BoardCliWakeOptions,
   signal: AbortSignal,
-): Promise<string | undefined> {
-  if (options.agent !== 'antigravity') return undefined;
+): Promise<{ found: true; appDataDir?: string } | { found: false }> {
+  if (options.agent !== 'antigravity') return { found: true };
   const ideStore = (): string =>
     options.getConfig().agent_bus?.antigravity_ide_store ?? DEFAULT_ANTIGRAVITY_IDE_STORE;
   const recorded = options.findRecordedSession?.(options.agent, options.sessionId);
-  if (recorded) return recorded.ideStore ? ideStore() : undefined;
+  if (recorded)
+    return recorded.ideStore ? { found: true, appDataDir: ideStore() } : { found: true };
   const lookup = options.findInStore
     ? await options.findInStore(options.agent, options.sessionId, options.workspaceRoot, signal)
     : await findInStore(
@@ -83,8 +88,8 @@ async function resolveAntigravityAppDataDir(
         options.workspaceRoot,
         signal,
       );
-  if (lookup) return undefined;
-  return ideStore();
+  if (!lookup) return { found: false };
+  return lookup.ideStore ? { found: true, appDataDir: ideStore() } : { found: true };
 }
 
 /** Cut a reply to the board's inbound limit, ending with `…` when it was cut. */
@@ -181,7 +186,14 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
   // The async body also turns a synchronous throw from runHeadless into a
   // rejection, so the guard below is released on every path.
   const background = (async () => {
-    const appDataDir = await resolveAntigravityAppDataDir(options, controller.signal);
+    const resolved = await resolveAntigravityAppDataDir(options, controller.signal);
+    if (!resolved.found) {
+      const message = notFoundBoardNotice(agent, sessionId);
+      onNotice(message);
+      log.warn(`[board] ${message}`);
+      return;
+    }
+    const appDataDir = resolved.appDataDir;
     const result = await runtime.runHeadless({
       agent,
       link,

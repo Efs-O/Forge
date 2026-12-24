@@ -10,6 +10,7 @@ const fake = vi.hoisted(() => ({
   responder: undefined as ((method: string, id: number) => unknown) | undefined,
   terminateDelayMs: 0,
   terminated: false,
+  spawnedArgs: [] as string[][],
 }));
 
 function makeResponsiveChild(): ChildProcess {
@@ -55,6 +56,7 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
   return {
     ...real,
     spawnCliProcess: (options: Parameters<typeof real.spawnCliProcess>[0]) => {
+      fake.spawnedArgs.push([...options.args]);
       if (fake.behaviour) return fakeCliChild(options.executable, fake.behaviour).child;
       return makeResponsiveChild();
     },
@@ -73,6 +75,7 @@ beforeEach(() => {
   fake.responder = undefined;
   fake.terminateDelayMs = 0;
   fake.terminated = false;
+  fake.spawnedArgs = [];
 });
 
 describe('AntigravityDiscovery (agy acp session/list)', () => {
@@ -167,5 +170,34 @@ describe('AntigravityDiscovery (agy acp session/list)', () => {
     const d = new AntigravityDiscovery({ executable: 'agy', cwd: process.cwd(), timeoutMs: 15 });
     await expect(d.discoverSessions()).rejects.toThrow('timed out');
     expect(fake.terminated).toBe(true);
+  });
+
+  it('passes --app_data_dir before acp only when appDataDir is set', async () => {
+    fake.responder = (method, id) => {
+      if (method === 'initialize') return { jsonrpc: '2.0', id, result: { protocolVersion: 1 } };
+      return { jsonrpc: '2.0', id, result: { sessions: [] } };
+    };
+
+    const cli = new AntigravityDiscovery({
+      executable: 'agy',
+      cwd: process.cwd(),
+      argsPrefix: ['--flag'],
+      timeoutMs: 5000,
+    });
+    await cli.discoverSessions();
+
+    const ide = new AntigravityDiscovery({
+      executable: 'agy',
+      cwd: process.cwd(),
+      argsPrefix: ['--flag'],
+      appDataDir: 'antigravity',
+      timeoutMs: 5000,
+    });
+    await ide.discoverSessions();
+
+    expect(fake.spawnedArgs).toEqual([
+      ['--flag', 'acp'],
+      ['--flag', '--app_data_dir', 'antigravity', 'acp'],
+    ]);
   });
 });

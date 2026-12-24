@@ -82,7 +82,10 @@ vi.mock('../../src/monitor/MonitorPanel', () => ({
 }));
 
 vi.mock('../../src/agentMesh/links/agentTargetStores', () => ({
-  findInStore: vi.fn(async () => undefined),
+  findInStore: vi.fn(async (_config, _agent, sessionId: string) => ({
+    sessionId,
+    title: sessionId,
+  })),
 }));
 
 let tempRoot: string;

@@ -60,7 +60,7 @@ function wakeOptions(overrides: Partial<BoardCliWakeOptions> = {}): BoardCliWake
     runtime: makeRuntime(),
     getConfig,
     onNotice: vi.fn(),
-    findInStore: async () => undefined,
+    findInStore: async (_agent, sessionId) => ({ sessionId, title: sessionId }),
     ...overrides,
   };
 }
@@ -203,6 +203,45 @@ describe('wakeCliFromBoard', () => {
       expect.any(AbortSignal),
     );
     expect(cliFound.runHeadless.mock.calls[0]?.[0]).not.toHaveProperty('appDataDir');
+
+    // A chat found only by the conversation file check (no cwd, title === id) still wakes in its store.
+    const ideFileHit = makeRuntime();
+    await wakeCliFromBoard(
+      wakeOptions({
+        runtime: ideFileHit,
+        sessionId: 'sess-ide-file',
+        getConfig: ideStore,
+        findInStore: async () => ({
+          sessionId: 'sess-ide-file',
+          title: 'sess-ide-file',
+          ideStore: true,
+        }),
+      }),
+    );
+    await flushTurn();
+    expect(ideFileHit.runHeadless.mock.calls[0]?.[0]).toMatchObject({
+      appDataDir: 'my-ide-store',
+    });
+  });
+
+  it('reports session not found and skips runHeadless when findInStore returns undefined', async () => {
+    await seedThread();
+    const runtime = makeRuntime();
+    const onNotice = vi.fn();
+    await wakeCliFromBoard(
+      wakeOptions({
+        runtime,
+        sessionId: 'missing-id',
+        onNotice,
+        findInStore: async () => undefined,
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(onNotice).toHaveBeenCalledWith(
+        'board: antigravity session not found: missing-id; the post is on the board but nothing was delivered.',
+      ),
+    );
+    expect(runtime.runHeadless).not.toHaveBeenCalled();
   });
 
   it('passes the configured Antigravity IDE store, and no appDataDir to any other agent', async () => {
@@ -214,7 +253,13 @@ describe('wakeCliFromBoard', () => {
     const antigravity = makeRuntime();
     const ideStore = (): ForgeConfig =>
       ({ agent_bus: { enabled: true, antigravity_ide_store: 'my-ide-store' } }) as ForgeConfig;
-    await wakeCliFromBoard(wakeOptions({ runtime: antigravity, getConfig: ideStore }));
+    await wakeCliFromBoard(
+      wakeOptions({
+        runtime: antigravity,
+        getConfig: ideStore,
+        findInStore: async () => ({ sessionId: 'sess-1', title: 'ide', ideStore: true }),
+      }),
+    );
     await flushTurn();
     expect(antigravity.runHeadless.mock.calls[0]?.[0]).toMatchObject({
       appDataDir: 'my-ide-store',
@@ -494,7 +539,7 @@ describe('wakeCliFromBoard', () => {
       runtime,
       getConfig,
       getWorkspaceRoot: () => '/repo',
-      findInStore: async () => undefined,
+      findInStore: async (_agent, sessionId) => ({ sessionId, title: sessionId }),
     });
     const hook = waker({ store, onNotice });
     const status = await hook('antigravity', 'sess-1', 'wake prompt', 1, 'thread-1', 'Wake thread');

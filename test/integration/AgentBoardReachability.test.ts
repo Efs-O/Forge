@@ -179,9 +179,13 @@ describe('AgentBoardReachability (D8)', () => {
     };
 
     const runtime = makeRuntime();
-    const findInStore = vi.fn(async (_agent, sessionId: string) =>
-      sessionId === 'agy-cli-unrec' ? { sessionId, title: 'CLI unrec' } : undefined,
-    );
+    const findInStore = vi.fn(async (_agent, sessionId: string) => {
+      if (sessionId === 'agy-cli-unrec') return { sessionId, title: 'CLI unrec' };
+      if (sessionId === 'agy-ide-unrec') {
+        return { sessionId, title: 'IDE unrec', ideStore: true as const };
+      }
+      return undefined;
+    });
     const waker = createBoardCliWaker({
       runtime,
       getConfig,
@@ -264,7 +268,7 @@ describe('AgentBoardReachability (D8)', () => {
       runtime: goneAgyRuntime,
       getConfig,
       getWorkspaceRoot: () => '/repo',
-      findInStore: async () => undefined,
+      findInStore: async (_agent, sessionId) => ({ sessionId, title: sessionId }),
     });
     const [boardPostTool] = makeAgentBoardTools({
       getStore: async () => store,

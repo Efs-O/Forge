@@ -35,6 +35,7 @@ export interface AntigravityDiscoveryOptions {
   executable: string;
   cwd: string;
   argsPrefix?: readonly string[];
+  appDataDir?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
 }
@@ -61,9 +62,14 @@ export class AntigravityDiscovery {
 
   private async withServer<T>(operation: () => Promise<T>): Promise<T> {
     this.options.signal?.throwIfAborted();
+    const args = [
+      ...(this.options.argsPrefix ?? []),
+      ...(this.options.appDataDir ? ['--app_data_dir', this.options.appDataDir] : []),
+      'acp',
+    ];
     const child = spawnCliProcess({
       executable: this.options.executable,
-      args: [...(this.options.argsPrefix ?? []), 'acp'],
+      args,
       cwd: this.options.cwd,
       stdin: 'pipe',
       cliName: 'antigravity',

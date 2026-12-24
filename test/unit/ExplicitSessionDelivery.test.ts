@@ -115,19 +115,85 @@ describe('explicit session delivery and recording', () => {
     ).rejects.toThrow('not both');
   });
 
-  it('refuses unrecorded copilot session_id without calling findInStore (AC7)', async () => {
+  it('looks up unrecorded copilot session_id in findInStore and enforces the same-folder rule (AC7)', async () => {
     const findInStore = vi.fn<FindInStore>(async () => ({
       sessionId: 'copilot-1',
+      cwd: 'C:/repo',
       title: 'Copilot',
     }));
     const { handler, runtime, context } = makeSetup({}, findInStore);
-    const result = await handler(
+    const ok = await handler(
       { agent: 'copilot', message: 'ping', sessionId: 'copilot-1' },
       context,
     );
-    expect(result.status).toBe('failed');
-    expect(findInStore).not.toHaveBeenCalled();
-    expect(runtime.runHeadless).not.toHaveBeenCalled();
+    expect(ok.status).toBe('completed');
+    expect(findInStore).toHaveBeenCalledWith(
+      expect.anything(),
+      'copilot',
+      'copilot-1',
+      'C:/repo',
+      expect.any(AbortSignal),
+    );
+    expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+
+    const otherFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-copilot-store-'));
+    try {
+      const otherStore = vi.fn<FindInStore>(async () => ({
+        sessionId: 'copilot-2',
+        cwd: otherFolder,
+        title: 'Other Copilot',
+      }));
+      const other = makeSetup({}, otherStore);
+      const refused = await other.handler(
+        { agent: 'copilot', message: 'ping', sessionId: 'copilot-2' },
+        other.context,
+      );
+      expect(refused.status).toBe('failed');
+      expect(refused.error).toContain(otherFolder);
+      expect(other.runtime.runHeadless).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(otherFolder, { recursive: true, force: true });
+    }
+  });
+
+  it('routes discovered and store-hit IDE Antigravity targets with appDataDir', async () => {
+    const discovered = makeSetup();
+    const published = agentTargetCatalog.publish('chat-1', 'C:/repo', [
+      {
+        agent: 'antigravity',
+        kind: 'existing_session',
+        cwd: 'C:/repo',
+        title: 'Discovered IDE chat',
+        sessionId: IDE_ID,
+        ideStore: true,
+      },
+    ]);
+    const discoveredRes = await discovered.handler(
+      { agent: 'antigravity', message: 'hello', targetId: published[0]!.targetId },
+      discovered.context,
+    );
+    expect(discoveredRes.status).toBe('completed');
+    expect(discovered.runtime.runHeadless).toHaveBeenCalledWith(
+      expect.objectContaining({ appDataDir: 'antigravity' }),
+    );
+
+    const storeHit = makeSetup(
+      {},
+      vi.fn<FindInStore>(async () => ({
+        sessionId: IDE_ID,
+        cwd: 'C:/repo',
+        title: 'Store IDE chat',
+        ideStore: true,
+      })),
+    );
+    const storeRes = await storeHit.handler(
+      { agent: 'antigravity', message: 'hello', sessionId: IDE_ID },
+      storeHit.context,
+    );
+    expect(storeRes.status).toBe('completed');
+    expect(storeHit.runtime.runHeadless).toHaveBeenCalledWith(
+      expect.objectContaining({ appDataDir: 'antigravity' }),
+    );
   });
 
   it('refuses Claude session_id with no local transcript and keeps record (AC7)', async () => {

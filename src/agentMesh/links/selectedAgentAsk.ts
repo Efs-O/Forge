@@ -226,7 +226,11 @@ export async function askSelectedAgent(
       sessionId: target.sessionId,
       context,
       options,
-      discoveredTarget: { title: target.title, cwd: target.cwd },
+      discoveredTarget: {
+        title: target.title,
+        cwd: target.cwd,
+        ...(target.ideStore ? { ideStore: true } : {}),
+      },
     });
   }
   const now = Date.now();

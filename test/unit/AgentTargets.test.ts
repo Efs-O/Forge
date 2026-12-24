@@ -1,3 +1,6 @@
+import { promises as fsp } from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -7,6 +10,7 @@ import {
   rediscoverTarget,
   stableTargetId,
 } from '../../src/agentMesh/links/agentTargets';
+import { collectAntigravityExisting } from '../../src/agentMesh/links/agentTargetStores';
 import { resolvesToConfiguredModel } from '../../src/config/modelReferences';
 import {
   NO_OTHER_HANDOFF_TARGET,
@@ -23,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   discover: vi.fn(),
   codexAll: vi.fn(),
   agy: vi.fn(),
+  agyCalls: [] as Array<{ appDataDir?: string }>,
   claude: vi.fn(),
   claudeTranscripts: vi.fn(),
   claudeFind: vi.fn(),
@@ -37,7 +42,11 @@ vi.mock('../../src/agentMesh/state/codexDiscovery', () => ({
 }));
 vi.mock('../../src/agentMesh/state/antigravityDiscovery', () => ({
   AntigravityDiscovery: class {
-    discoverSessions = mocks.agy;
+    constructor(private readonly options: { appDataDir?: string }) {}
+    discoverSessions = () => {
+      mocks.agyCalls.push(this.options);
+      return mocks.agy(this.options);
+    };
   },
 }));
 vi.mock('../../src/agentMesh/bus/claudePeer', () => ({
@@ -98,7 +107,9 @@ beforeEach(() => {
   mocks.claudeMeta.mockImplementation(async (_filePath: string, sessionId: string) => ({
     title: sessionId,
   }));
+  mocks.agy.mockReset();
   mocks.agy.mockResolvedValue([]);
+  mocks.agyCalls = [];
   mocks.codexAll.mockResolvedValue({ threads: [] });
   mocks.discover.mockResolvedValue({
     models: [
@@ -400,6 +411,188 @@ describe('CLI target discovery and capabilities', () => {
     });
 
     expect(await findInStore(config, 'copilot', 'cop-1', cwd)).toBeUndefined();
+  });
+
+  it('finds Antigravity IDE sessions, prefers CLI on duplicates, falls back to conversation files, and throws on list failure with no hit', async () => {
+    const tempHome = await fsp.mkdtemp(path.join(os.tmpdir(), 'forge-agy-stores-'));
+    const cliOnlyId = '11111111-1111-4111-8111-111111111111';
+    const ideOnlyId = '22222222-2222-4222-8222-222222222222';
+    const bothId = '33333333-3333-4333-8333-333333333333';
+    const fileCliId = '44444444-4444-4444-8444-444444444444';
+    const fileIdeId = '55555555-5555-4555-8555-555555555555';
+    const customConfig = {
+      agent_bus: {
+        ...config.agent_bus!,
+        antigravity_ide_store: 'custom-ide',
+      },
+    } as ForgeConfig;
+
+    try {
+      // Both stores contain bothId -> CLI wins without ideStore.
+      mocks.agy.mockImplementation(async (opts: { appDataDir?: string }) =>
+        opts.appDataDir === 'custom-ide'
+          ? [
+              { sessionId: bothId, cwd, title: 'IDE dup' },
+              { sessionId: ideOnlyId, cwd: 'D:\\Other', title: 'IDE only' },
+            ]
+          : [
+              { sessionId: bothId, cwd, title: 'CLI dup' },
+              { sessionId: cliOnlyId, cwd, title: 'CLI only' },
+            ],
+      );
+      expect(
+        await findInStore(customConfig, 'antigravity', bothId, cwd, undefined, tempHome),
+      ).toEqual({
+        sessionId: bothId,
+        cwd,
+        title: 'CLI dup',
+      });
+      expect(
+        await findInStore(customConfig, 'antigravity', ideOnlyId, cwd, undefined, tempHome),
+      ).toEqual({
+        sessionId: ideOnlyId,
+        cwd: 'D:\\Other',
+        title: 'IDE only',
+        ideStore: true,
+      });
+
+      // One list fails and the other has no hit -> throw the failure.
+      mocks.agy.mockImplementation(async (opts: { appDataDir?: string }) => {
+        if (opts.appDataDir === 'custom-ide') return [];
+        throw new Error('CLI store down');
+      });
+      await expect(
+        findInStore(
+          customConfig,
+          'antigravity',
+          '66666666-6666-4666-8666-666666666666',
+          cwd,
+          undefined,
+          tempHome,
+        ),
+      ).rejects.toThrow('CLI store down');
+
+      // One list fails and the other hits -> returns the hit without throwing.
+      mocks.agy.mockImplementation(async (opts: { appDataDir?: string }) => {
+        if (opts.appDataDir === 'custom-ide') return [{ sessionId: ideOnlyId, title: 'IDE hit' }];
+        throw new Error('CLI store down');
+      });
+      expect(
+        await findInStore(customConfig, 'antigravity', ideOnlyId, cwd, undefined, tempHome),
+      ).toEqual({
+        sessionId: ideOnlyId,
+        title: 'IDE hit',
+        ideStore: true,
+      });
+
+      // Conversation file fallback when neither list has the id, even if a list fails.
+      const cliConvDir = path.join(tempHome, '.gemini', 'antigravity-cli', 'conversations');
+      const ideConvDir = path.join(tempHome, '.gemini', 'custom-ide', 'conversations');
+      await fsp.mkdir(cliConvDir, { recursive: true });
+      await fsp.mkdir(ideConvDir, { recursive: true });
+      await fsp.writeFile(path.join(cliConvDir, `${fileCliId}.db`), '');
+      await fsp.writeFile(path.join(ideConvDir, `${fileIdeId}.db`), '');
+
+      mocks.agy.mockImplementation(async (opts: { appDataDir?: string }) => {
+        if (opts.appDataDir === 'custom-ide') throw new Error('IDE list down');
+        return [];
+      });
+      expect(
+        await findInStore(customConfig, 'antigravity', fileCliId, cwd, undefined, tempHome),
+      ).toEqual({
+        sessionId: fileCliId,
+        title: fileCliId,
+      });
+      expect(
+        await findInStore(customConfig, 'antigravity', fileIdeId, cwd, undefined, tempHome),
+      ).toEqual({
+        sessionId: fileIdeId,
+        title: fileIdeId,
+        ideStore: true,
+      });
+
+      // Non-UUID id never checks conversation files on disk.
+      const readdirSpy = vi.spyOn(fsp, 'readdir');
+      mocks.agy.mockResolvedValue([]);
+      expect(
+        await findInStore(customConfig, 'antigravity', '../not-uuid', cwd, undefined, tempHome),
+      ).toBeUndefined();
+      expect(readdirSpy).not.toHaveBeenCalled();
+    } finally {
+      await fsp.rm(tempHome, { recursive: true, force: true });
+    }
+  });
+
+  it('collectAntigravityExisting queries both stores in parallel, keeps surviving rows, and deduplicates by CLI', async () => {
+    const errors: string[] = [];
+    mocks.agy.mockImplementation(async (opts: { appDataDir?: string }) => {
+      if (opts.appDataDir === 'my-ide') {
+        return [
+          { sessionId: 'dup', cwd, title: 'IDE dup', updatedAt: '2026-12-18T00:00:00Z' },
+          { sessionId: 'ide-1', cwd, title: 'IDE one', updatedAt: '2026-12-18T01:00:00Z' },
+        ];
+      }
+      return [
+        { sessionId: 'dup', cwd, title: 'CLI dup', updatedAt: '2026-12-18T02:00:00Z' },
+        { sessionId: 'cli-1', cwd, title: 'CLI one', updatedAt: '2026-12-18T03:00:00Z' },
+      ];
+    });
+    const merged = await collectAntigravityExisting('agy', cwd, undefined, errors, 'my-ide');
+    expect(errors).toEqual([]);
+    expect(merged.map((c) => ({ id: c.sessionId, title: c.title, ideStore: c.ideStore }))).toEqual([
+      { id: 'dup', title: 'CLI dup', ideStore: undefined },
+      { id: 'cli-1', title: 'CLI one', ideStore: undefined },
+      { id: 'ide-1', title: 'IDE one', ideStore: true },
+    ]);
+
+    const partialErrors: string[] = [];
+    mocks.agy.mockImplementation(async (opts: { appDataDir?: string }) => {
+      if (opts.appDataDir === 'my-ide') throw new Error('IDE offline');
+      return [{ sessionId: 'cli-1', cwd, title: 'CLI one' }];
+    });
+    const partial = await collectAntigravityExisting(
+      'agy',
+      cwd,
+      undefined,
+      partialErrors,
+      'my-ide',
+    );
+    expect(partialErrors).toEqual(['Antigravity IDE discovery failed: IDE offline']);
+    expect(partial.map((c) => c.sessionId)).toEqual(['cli-1']);
+  });
+
+  it('finds Copilot sessions through workspace.yaml via findInStore while discoverAgentTargets keeps skipping Copilot', async () => {
+    const tempHome = await fsp.mkdtemp(path.join(os.tmpdir(), 'forge-cop-'));
+    const copId = '03e2e6ec-4dd1-43ca-88af-34af2c20706d';
+    try {
+      const dir = path.join(tempHome, '.copilot', 'session-state', copId);
+      await fsp.mkdir(dir, { recursive: true });
+      await fsp.writeFile(
+        path.join(dir, 'workspace.yaml'),
+        `id: ${copId}\ncwd: ${cwd}\nname: My Copilot Session\nupdated_at: 2026-12-18T00:00:00Z\n`,
+        'utf8',
+      );
+      expect(await findInStore(config, 'copilot', copId, cwd, undefined, tempHome)).toEqual({
+        sessionId: copId,
+        cwd,
+        title: 'My Copilot Session',
+      });
+      const listed = await discoverAgentTargets(config, cwd, undefined, 'existing_session');
+      expect(listed.targets.some((t) => t.agent === 'copilot')).toBe(false);
+    } finally {
+      await fsp.rm(tempHome, { recursive: true, force: true });
+    }
+  });
+
+  it('findInStore(codex) returns a thread recorded in another folder', async () => {
+    mocks.codexAll.mockResolvedValueOnce({
+      threads: [{ id: 'codex-other', cwd: 'D:\\DifferentRepo', name: 'Other Repo Thread' }],
+    });
+    expect(await findInStore(config, 'codex', 'codex-other', cwd)).toEqual({
+      sessionId: 'codex-other',
+      cwd: 'D:\\DifferentRepo',
+      title: 'Other Repo Thread',
+    });
   });
 
   it('rediscovers a recorded session even when store discovery misses it', async () => {

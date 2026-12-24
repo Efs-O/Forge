@@ -16,14 +16,14 @@ export type FindInStore = (
   sessionId: string,
   cwd: string,
   signal?: AbortSignal,
-) => Promise<{ sessionId: string; cwd?: string; title: string } | undefined>;
+) => Promise<{ sessionId: string; cwd?: string; title: string; ideStore?: true } | undefined>;
 
 export interface ExplicitSessionInput {
   request: AskAgentRequest;
   sessionId: string;
   context: AskAgentContext;
   options: AskAgentServiceOptions;
-  discoveredTarget?: { title: string; cwd: string };
+  discoveredTarget?: { title: string; cwd: string; ideStore?: true };
 }
 
 function sameFolder(a: string, b: string): boolean {
@@ -156,17 +156,11 @@ async function resolveExplicitTarget(
       );
       if (!folder.ok) return { ok: false, result: folder.result };
     }
-    return { ok: true, cwd: discoveredTarget.cwd, title: discoveredTarget.title, ideStore: false };
-  }
-  if (request.agent === 'copilot') {
     return {
-      ok: false,
-      result: refusedResult(
-        request.agent,
-        subject,
-        sessionId,
-        `session ${sessionId} is not in this chat's sessions or ${request.agent}'s store for this folder; nothing was sent. Call list_agent_targets, or ask without session_id for a new session.`,
-      ),
+      ok: true,
+      cwd: discoveredTarget.cwd,
+      title: discoveredTarget.title,
+      ideStore: discoveredTarget.ideStore === true,
     };
   }
   const found = await (options.findInStore ?? findInStore)(
@@ -202,7 +196,7 @@ async function resolveExplicitTarget(
     ok: true,
     cwd: found.cwd ?? context.workspaceRoot,
     title: found.title,
-    ideStore: false,
+    ideStore: found.ideStore === true,
   };
 }
 

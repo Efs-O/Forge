@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { DEFAULT_ANTIGRAVITY_IDE_STORE } from '../../config/agentBusSchema';
 import { CodexDiscovery } from '../state/codexDiscovery';
 import { resolveCliExecutable } from '../../cliAgents/resolveCliExecutable';
 import type { ForgeConfig } from '../../config/types';
@@ -32,6 +33,7 @@ export interface AgentTarget {
   state?: 'live' | 'idle' | 'resumable';
   thisChat?: boolean;
   folderUnknown?: true;
+  ideStore?: true;
   /** Existing sessions have unknown model/effort; never infer them from a title. */
   model?: string;
   effort?: string;
@@ -244,6 +246,7 @@ function buildRecordedRows(
         title: rec.title,
         state: match?.state ?? 'resumable',
         thisChat: true,
+        ...(rec.ideStore ? { ideStore: true } : {}),
       },
     });
   }
@@ -310,6 +313,7 @@ async function buildExistingTargets(
     state: item.state,
     thisChat: false,
     ...(item.folderUnknown ? { folderUnknown: true } : {}),
+    ...(item.ideStore ? { ideStore: true } : {}),
   }));
   return { targets: [...thisChatRows, ...otherRows], moreSessions };
 }
@@ -397,7 +401,13 @@ export async function discoverAgentTargets(
   }
   if (antigravityExecutable && kind !== 'new_task') {
     existingCandidates.push(
-      ...(await collectAntigravityExisting(antigravityExecutable, cwd, signal, errors)),
+      ...(await collectAntigravityExisting(
+        antigravityExecutable,
+        cwd,
+        signal,
+        errors,
+        config.agent_bus.antigravity_ide_store ?? DEFAULT_ANTIGRAVITY_IDE_STORE,
+      )),
     );
   }
 
