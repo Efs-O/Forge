@@ -80,7 +80,8 @@ export function antigravityIdeLinkOf(
  *  it is released when the run settles, including when the run throws. */
 export function runAntigravityIdeAsk(args: AntigravityIdeAskArgs): Promise<AskAgentResult> {
   const { sessionId } = args.linked;
-  if (!claimHeadlessSession('antigravity', sessionId))
+  const busRoot = args.options.busRoot ?? busPaths().root;
+  if (!claimHeadlessSession('antigravity', sessionId, { busRoot }))
     return Promise.resolve(
       ideAskFailure(
         args,

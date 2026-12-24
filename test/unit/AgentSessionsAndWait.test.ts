@@ -315,6 +315,13 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     });
     expect(missingEnv.status).toBe(2);
     expect(missingEnv.stderr).toContain('CLAUDE_CODE_SESSION_ID is not set');
+
+    const forgeWait = await runBash(paths.script, ['send', 'claude', 'forge', '--wait'], {
+      env,
+      input: 'hello forge',
+    });
+    expect(forgeWait.status).toBe(2);
+    expect(forgeWait.stderr).toContain('forge.sh wait');
   });
 
   it('prints sessions columns, caller marker, and stderr errors', async () => {
@@ -368,8 +375,10 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     expect(res.stderr).toContain('Codex discovery failed: binary missing');
   });
 
-  it('prints one line when sessions is empty', async () => {
+  it('prints one line with --folder hint when sessions is empty and passes --folder through (C4)', async () => {
     const home = tempDir('forge-sh-sessions-empty-');
+    const otherDir = tempDir('forge-sh-other-folder-');
+    let seenFolder = '';
     const srv = await startServer((req, res) => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
       if (url.pathname === '/agent/holds-link') {
@@ -378,6 +387,7 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
         return;
       }
       if (url.pathname === '/agent/sessions') {
+        seenFolder = url.searchParams.get('folder') ?? '';
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ sessions: [], errors: [] }));
         return;
@@ -386,11 +396,14 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
       res.end();
     });
     const paths = writeClient(home, srv.url);
-    const res = await runBash(paths.script, ['sessions', 'claude'], {
+    const res = await runBash(paths.script, ['sessions', 'claude', '--folder', otherDir], {
       env: { CLAUDE_CODE_SESSION_ID: CLAUDE_ID },
     });
     expect(res.status).toBe(0);
-    expect(res.stdout.trim()).toBe('No sessions found for this folder.');
+    expect(seenFolder.toLowerCase()).toContain(path.basename(otherDir).toLowerCase());
+    expect(res.stdout.trim()).toBe(
+      `No sessions found for ${seenFolder}. For another project: forge.sh sessions claude --folder <path>`,
+    );
   });
 
   it('waits, retries a transient poll failure, prints verdict, and acks after print', async () => {
@@ -467,6 +480,9 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     expect(receivedQuery).toContain('collect=1');
     expect(receivedBody).toBe('Body from numeric file');
     expect(res.stdout).toContain('The complete answer text');
+    expect(res.stderr).toMatch(
+      /Sent as exchange ex-wait-1; waiting for the answer\. If this command is cut off: bash "[^"]*forge\.sh" read-verdict claude ex-wait-1/,
+    );
     expect(callOrder).toEqual(['exchange-1', 'exchange-2', 'read-verdict', 'ack-verdict']);
   });
 
@@ -532,7 +548,7 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
       },
     );
     expect(timeoutRes.status).toBe(124);
-    expect(timeoutRes.stderr).toContain('forge.sh read-verdict claude ex-wait-err');
+    expect(timeoutRes.stderr).toMatch(/bash "[^"]*forge\.sh" read-verdict claude ex-wait-err/);
     expect(acked).toBe(false);
   });
 });

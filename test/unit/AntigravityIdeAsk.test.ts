@@ -9,7 +9,11 @@
  * store value that reached `runHeadless`, the rules around the link, and the one
  * writer per IDE conversation.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetHeadlessSessionGuardForTests } from '../../src/agentMesh/links/headlessSessionGuard';
 import {
   makeAskAgentHandler,
   type AskAgentRuntime,
@@ -41,7 +45,18 @@ function ideLink(sessionId = IDE_SESSION): AgentLink {
   };
 }
 
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  resetHeadlessSessionGuardForTests();
+  for (const dir of tempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 function setup(busConfig: Record<string, unknown>, overrides: Partial<AskAgentRuntime> = {}) {
+  const busRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-ide-ask-bus-'));
+  tempDirs.push(busRoot);
   const conv: ConversationRuntime = {
     id: CHAT_ID,
     title: 'Design chat',
@@ -79,6 +94,7 @@ function setup(busConfig: Record<string, unknown>, overrides: Partial<AskAgentRu
       headless_timeout_ms: 2_700_000,
     }),
     createSessionId: () => CHAT_ID,
+    busRoot,
   });
   const ask = () =>
     handler(

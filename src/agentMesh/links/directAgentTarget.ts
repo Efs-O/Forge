@@ -182,7 +182,7 @@ export async function prepareDirectStart(
   const logPaths = exchangeLogPaths(deps.root);
   let headlessClaimed = false;
   if (!resolved.targetIsLive) {
-    if (!claimHeadlessSession(target.agent, target.sessionId)) {
+    if (!claimHeadlessSession(target.agent, target.sessionId, { busRoot: deps.root })) {
       return {
         ok: false,
         headlessClaimed: false,

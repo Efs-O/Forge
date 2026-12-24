@@ -13,7 +13,10 @@ import {
   claimHeadlessSession,
   releaseHeadlessSession,
   resetHeadlessSessionGuardForTests,
+  SESSION_LOCKS_DIR_NAME,
+  sessionLockPath,
 } from '../../src/agentMesh/links/headlessSessionGuard';
+import { acquireLock } from '../../src/agentMesh/state/lock';
 import {
   IDE_IDLE_QUIET_MS,
   IDE_IDLE_WAIT_MAX_MS,
@@ -336,7 +339,7 @@ describe('direct ask refusals and guards', () => {
   it('shares headlessSessionGuard between direct asks and board wakes', async () => {
     const root = await tempDir('forge-shared-guard-');
     const sessionId = '44444444-4444-4444-8444-444444444444';
-    expect(claimHeadlessSession('antigravity', sessionId)).toBe(true);
+    expect(claimHeadlessSession('antigravity', sessionId, { busRoot: root })).toBe(true);
     try {
       const wakeResult = await wakeCliFromBoard({
         agent: 'antigravity',
@@ -350,6 +353,7 @@ describe('direct ask refusals and guards', () => {
         runtime: makeRuntime(),
         getConfig: makeConfig,
         onNotice: vi.fn(),
+        busRoot: root,
       });
       expect(wakeResult).toContain('already waking');
 
@@ -371,6 +375,49 @@ describe('direct ask refusals and guards', () => {
     } finally {
       releaseHeadlessSession('antigravity', sessionId);
     }
+  });
+
+  it('refuses a live cross-window lock immediately and reclaims a dead host lock (C1)', async () => {
+    const root = await tempDir('forge-cross-window-lock-');
+    const sessionId = '44444444-4444-4444-8444-444444444445';
+    const lockPath = sessionLockPath(root, 'antigravity', sessionId);
+    expect(lockPath).toContain(SESSION_LOCKS_DIR_NAME);
+    expect(path.basename(lockPath)).toBe(`antigravity-${sessionId}.lock`);
+    await fs.mkdir(path.dirname(lockPath), { recursive: true });
+
+    const otherWindow = { pid: 999991, startedAt: 1_700_000_000_000 };
+    acquireLock(
+      lockPath,
+      otherWindow,
+      { isHostAlive: () => true, selfPid: process.pid },
+      Date.now(),
+    );
+
+    const start = Date.now();
+    const refused = claimHeadlessSession('antigravity', sessionId, {
+      busRoot: root,
+      holder: { pid: process.pid, startedAt: 1_700_000_000_100 },
+      isHostAlive: (h) => h.pid === otherWindow.pid,
+    });
+    expect(refused).toBe(false);
+    expect(Date.now() - start).toBeLessThan(1_000);
+
+    // Dead holder (e.g. a window that closed leaving the lock file behind): reclaimed immediately.
+    const reclaimed = claimHeadlessSession('antigravity', sessionId, {
+      busRoot: root,
+      holder: { pid: process.pid, startedAt: 1_700_000_000_100 },
+      isHostAlive: () => false,
+    });
+    expect(reclaimed).toBe(true);
+    releaseHeadlessSession('antigravity', sessionId);
+    await expect(fs.access(lockPath)).rejects.toThrow();
+  });
+
+  it('produces a Windows-safe lock filename for session ids with unsafe characters (C1)', () => {
+    const root = path.join(os.tmpdir(), 'forge-safe-lock');
+    const lockPath = sessionLockPath(root, 'copilot', 'bad:id/with\\chars');
+    expect(path.basename(lockPath)).not.toMatch(/[:/\\<>|?*"]/);
+    expect(path.basename(lockPath)).toMatch(/^copilot-bad_id_with_chars-[0-9a-f]{8}\.lock$/);
   });
 });
 
@@ -405,6 +452,83 @@ describe('antigravityIdeIdleCheck', () => {
       expect(result.error).toContain('reply ex-open');
       expect(result.error).toContain('board post');
     }
+  });
+
+  it('ignores an unfinished plain say (type message) while file-quiet check still protects a running turn (C5)', async () => {
+    const root = await tempDir('forge-ide-say-not-blocking-');
+    const logPaths = exchangeLogPaths(root);
+    const sessionId = '55555555-5555-4555-8555-555555555555';
+    let now = 5_000_000;
+    await appendEvent(logPaths, {
+      eventId: 'ex-say',
+      exchangeId: 'ex-say',
+      ts: now - 1_000,
+      workspace: root,
+      from: 'antigravity',
+      senderSessionId: sessionId,
+      to: 'forge',
+      type: 'message',
+      state: 'created',
+    });
+
+    // With quiet files, a plain say does NOT refuse the IDE chat.
+    const quietResult = await waitForAntigravityIdeIdle({
+      sessionId,
+      storeName: 'antigravity',
+      logPath: logPaths.log,
+      maxAgeMs: 60_000,
+      signal: new AbortController().signal,
+      deps: { now: () => now, readFileMtimes: async () => [now - IDE_IDLE_QUIET_MS - 1_000] },
+    });
+    expect(quietResult.ok).toBe(true);
+
+    // With recently updated conversation files, the file-quiet check still waits.
+    const sleeps: number[] = [];
+    const activeTurnResult = await waitForAntigravityIdeIdle({
+      sessionId,
+      storeName: 'antigravity',
+      logPath: logPaths.log,
+      maxAgeMs: 60_000,
+      signal: new AbortController().signal,
+      deps: {
+        now: () => now,
+        sleep: async (ms) => {
+          sleeps.push(ms);
+          now += ms;
+        },
+        readFileMtimes: async () => [5_000_000 - 1_000],
+      },
+    });
+    expect(activeTurnResult.ok).toBe(true);
+    expect(sleeps.length).toBeGreaterThan(0);
+  });
+
+  it('refuses an unfinished relay exchange sent by the IDE session (C5)', async () => {
+    const root = await tempDir('forge-ide-relay-unfinished-');
+    const logPaths = exchangeLogPaths(root);
+    const sessionId = '55555555-5555-4555-8555-555555555555';
+    const now = Date.now();
+    await appendEvent(logPaths, {
+      eventId: 'ex-relay',
+      exchangeId: 'ex-relay',
+      ts: now - 1_000,
+      workspace: root,
+      from: 'antigravity',
+      senderSessionId: sessionId,
+      to: 'codex',
+      type: 'relay',
+      state: 'created',
+    });
+    const result = await waitForAntigravityIdeIdle({
+      sessionId,
+      storeName: 'antigravity',
+      logPath: logPaths.log,
+      maxAgeMs: 60_000,
+      signal: new AbortController().signal,
+      deps: { now: () => now, readFileMtimes: async () => [] },
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('ex-relay');
   });
 
   it('ignores an unfinished exchange older than headless_timeout_ms (A9)', async () => {

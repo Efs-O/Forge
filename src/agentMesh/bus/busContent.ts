@@ -33,6 +33,7 @@ window.
     inbox/          questions Forge is waiting on   <id>-forge.pending
     outbox/         file answers                    <id>-reply.md
     remote-answers/ answers to remote-ask           <id>.md
+    session-locks/  cross-window session writer locks <agent>-<id>.lock
 
 ## Doors
 
@@ -170,7 +171,7 @@ every tab, and the message is **not** queued — send it again after a chat is
 closed, or send it without \`--new\` to reach your existing chat.
 
 - **Agent → one named session.** To reach a specific session directly (no
-  Forge link needed), run \`forge.sh sessions <your-name> [agent]\`, then
+  Forge link needed), run \`forge.sh sessions <your-name> [agent] [--folder <path>]\`, then
   \`forge.sh send <your-name> <agent>:<sessionId> [--wait [minutes]] [--collect] [file]\`.
   Antigravity and Copilot cannot be pushed to, so use \`--wait\` (default 45
   minutes) to receive their answer in the same turn. Never write to another

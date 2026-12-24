@@ -27,7 +27,7 @@ An empty `who` means no open Forge window holds a chat.
   A `say` to a busy chat is read at its next tool round, and the answer arrives
   when that turn ends; one
   with `--model` or `--new` waits for that turn to end.
-- `sessions <your-name> [agent]`: list known sessions for this folder across `claude`, `codex`, `copilot` and `antigravity` (up to 20 per agent, newest first, your own row marked `(you)`). To reach one named session directly without a Forge link, run `sessions`, then `send <your-name> <agent>:<sessionId> [--wait [minutes]] [--collect] [file]`. Antigravity and Copilot cannot be pushed to, so use `--wait` (default 45 minutes) to receive their answer in the same turn. Never write to another agent's pipe yourself. Forge has no Undo for files the recipient changes.
+- `sessions <your-name> [agent] [--folder <path>]`: list known sessions for this folder (or `--folder`) across `claude`, `codex`, `copilot` and `antigravity` (up to 20 per agent, newest first, your own row marked `(you)`). To reach one named session directly without a Forge link, run `sessions`, then `send <your-name> <agent>:<sessionId> [--wait [minutes]] [--collect] [file]`. Antigravity and Copilot cannot be pushed to, so use `--wait` (default 45 minutes) to receive their answer in the same turn. Never write to another agent's pipe yourself. Forge has no Undo for files the recipient changes.
 - `send <your-name> <to>`: relay to another agent (`<to>` may be `forge` to target a
   Forge chat). `send-file <your-name> --to <chat id or name> <path> [--caption-file <file>]`
   sends a file to its Telegram chat without a model turn, and still requires the

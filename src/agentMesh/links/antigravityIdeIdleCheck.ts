@@ -84,9 +84,13 @@ function findUnfinishedSentExchange(
 ): UnfinishedSentExchange | undefined {
   const events = readEvents(logPath);
   const states = latestStates(events);
-  const byExchange = new Map<string, { sent: boolean; newestTs: number; to?: string }>();
+  const byExchange = new Map<
+    string,
+    { firstType: string; sent: boolean; newestTs: number; to?: string }
+  >();
   for (const event of events) {
     const entry = byExchange.get(event.exchangeId) ?? {
+      firstType: event.type,
       sent: false,
       newestTs: event.ts,
       ...(event.to ? { to: event.to } : {}),
@@ -98,6 +102,7 @@ function findUnfinishedSentExchange(
   }
   for (const [exchangeId, entry] of byExchange) {
     if (!entry.sent) continue;
+    if (entry.firstType !== 'relay' && entry.firstType !== 'direct') continue;
     const state = states.get(exchangeId);
     if (state === undefined || isTerminal(state)) continue;
     if (maxAgeMs !== undefined && now - entry.newestTs >= maxAgeMs) continue;

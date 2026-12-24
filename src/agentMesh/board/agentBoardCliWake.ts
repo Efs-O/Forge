@@ -173,7 +173,10 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
     log.warn(`[board] ${message}`);
     return message;
   }
-  if (!claimHeadlessSession(agent, sessionId))
+  // Claimed synchronously, before the first await: two posts to one session in
+  // the same tick must not start two writers on it.
+  const busRoot = options.busRoot ?? busPaths().root;
+  if (!claimHeadlessSession(agent, sessionId, { busRoot }))
     return `already waking ${agent}; skipped "${threadTitle}" — re-post once it finishes`;
   const now = Date.now();
   const link: AgentLink = {
@@ -215,6 +218,10 @@ export async function wakeCliFromBoard(options: BoardCliWakeOptions): Promise<st
       return busy;
     }
   }
+  // No live session took the post: run the turn detached so the panel stays
+  // responsive, and append the answer when it lands.
+  // The async body also turns a synchronous throw from runHeadless into a
+  // rejection, so the guard below is released on every path.
   const background = (async () => {
     const resolved = await resolveAntigravityAppDataDir(options, controller.signal);
     if (!resolved.found) {

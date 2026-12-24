@@ -172,6 +172,15 @@ describe('every client flag is named in the bus README', () => {
     );
   });
 
+  it('documents sessions --folder in the client header, bus README, store page and bus skill', () => {
+    const headerLine = CLIENT_SCRIPT.split('\n').find((line) =>
+      line.includes('forge.sh sessions '),
+    );
+    expect(headerLine).toContain('--folder <path>');
+    expect(BUS_README).toContain('forge.sh sessions <your-name> [agent] [--folder <path>]');
+    expect(AGENT_BUS_SKILL).toContain('sessions <your-name> [agent] [--folder <path>]');
+  });
+
   it('ships the exact Claude reopen explanation in the README', () => {
     const start = BUS_README.indexOf(
       'After a reload the Claude Code extension restores only a session that was',

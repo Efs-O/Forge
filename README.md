@@ -1068,7 +1068,7 @@ Enable `control_server.enabled` and `agent_bus.enabled` (setup above).
   exchange id confirms acceptance, not an answer. Read the verdict or failure
   before reporting success. `--to <chat id or name>` and `--to-running` select
   a Forge chat only when addressing Forge. To reach one named session directly
-  (no Forge link needed), run `forge.sh sessions <your-name> [agent]`, then
+  (no Forge link needed), run `forge.sh sessions <your-name> [agent] [--folder <path>]`, then
   `forge.sh send <your-name> <agent>:<sessionId> [--wait [minutes]] [--collect] [file]`.
   Antigravity and Copilot cannot be pushed to, so use `--wait` (default 45
   minutes). Never write to another agent's pipe yourself. Forge has no Undo for

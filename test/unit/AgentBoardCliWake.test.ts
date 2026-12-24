@@ -61,6 +61,7 @@ function wakeOptions(overrides: Partial<BoardCliWakeOptions> = {}): BoardCliWake
     getConfig,
     onNotice: vi.fn(),
     findInStore: async (_agent, sessionId) => ({ sessionId, title: sessionId }),
+    busRoot: tempRoot,
     ...overrides,
   };
 }
