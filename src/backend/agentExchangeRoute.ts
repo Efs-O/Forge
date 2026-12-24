@@ -3,7 +3,11 @@ import type * as http from 'http';
 import * as path from 'path';
 import { readEvents, EXCHANGES_LOG_NAME } from '../agentMesh/state/exchangeLog';
 import { TERMINAL_STATES } from '../agentMesh/state/deliveryState';
-import { verdictArtifactPath, verdictEventId } from '../agentMesh/state/verdictArtifact';
+import {
+  hasRecordedOrRetainedVerdict,
+  verdictArtifactPath,
+  verdictEventId,
+} from '../agentMesh/state/verdictArtifact';
 import type { BusPaths } from '../agentMesh/bus/agentBus';
 import { sendJson } from './controlHttp';
 import { allowed, sessionIdentity } from './agentVerdictRoute';
@@ -14,15 +18,18 @@ export type ExchangeReadState = 'running' | 'completed' | 'failed';
  *  holds that the union does not know is the defect this function raises for. */
 const knownTerminalStates: ReadonlySet<string> = TERMINAL_STATES;
 /**
- * `verdictRetained` is the exchange log's `verdict-<id>` row: proof an answer
- * was written for this exchange. It is deliberately not "the file is still
- * there" — past that row the artifact leaves `verdicts/` two ways: the
- * recipient acknowledged it (which writes no row of its own), or the
- * maintenance sweep pruned it unread after 24 h (`verdictArtifact.ts`
- * `pruneStaleVerdicts`). Neither is a failed exchange, and the same rule is
- * what `waitingVerdictsForSession` and `agentReplyBatch.ts` `isAuthorized`
- * read. Calling a row without a file a failure told an agent that an exchange
- * which succeeded had failed.
+ * `verdictRetained` is normally the exchange log's `verdict-<id>` row: proof
+ * an answer was written for this exchange. Past that row the artifact leaves
+ * `verdicts/` two ways: the recipient acknowledged it (which writes no row of
+ * its own), or the maintenance sweep pruned it unread after 24 h
+ * (`verdictArtifact.ts` `pruneStaleVerdicts`). Neither is a failed exchange,
+ * and the same rule is what `waitingVerdictsForSession` and
+ * `agentReplyBatch.ts` `isAuthorized` read. Calling a row without a file a
+ * failure told an agent that an exchange which succeeded had failed.
+ *
+ * When both writes of the `verdict-<id>` row fail on a `relay` or `direct`
+ * exchange with no terminal row, `hasRecordedOrRetainedVerdict` also accepts
+ * the retained file on disk as completion.
  */
 export function mapExchangeState(
   state: string | undefined,
@@ -39,16 +46,20 @@ export function mapExchangeState(
 }
 
 function buildExchangeStatusPayload(
+  root: string,
+  exchangeId: string,
   events: ReturnType<typeof readEvents>,
   eventId: string,
   artifactPath: string,
 ): Record<string, unknown> {
   const reversed = [...events].reverse();
   const state = reversed.find((event) => TERMINAL_STATES.has(event.state))?.state;
-  const verdictRetained = events.some((event) => event.eventId === eventId);
-  const verdictReadable = verdictRetained && fs.existsSync(artifactPath);
+  const verdictRowExists = events.some((event) => event.eventId === eventId);
+  const verdictAvailable = hasRecordedOrRetainedVerdict(root, exchangeId, events);
+  const verdictReadable = verdictAvailable && fs.existsSync(artifactPath);
   const detail = state ? reversed.find((event) => event.state === state)?.detail : undefined;
-  const result = mapExchangeState(state, verdictRetained, detail);
+  const result =
+    !state && verdictAvailable ? 'completed' : mapExchangeState(state, verdictRowExists, detail);
   return {
     state: result,
     ...(result === 'failed' ? { failureState: state } : {}),
@@ -57,7 +68,7 @@ function buildExchangeStatusPayload(
     // or pruned unread past 24 h — and `verdictGone` says that without naming
     // a cause, so a caller stops reading a file that is gone.
     hasVerdict: verdictReadable,
-    ...(verdictRetained && !verdictReadable ? { verdictGone: true } : {}),
+    ...(verdictRowExists && !verdictReadable ? { verdictGone: true } : {}),
     ...(state && result === 'failed' ? { detail: detail ?? state } : {}),
   };
 }
@@ -96,5 +107,9 @@ export async function handleAgentExchange(
   ) {
     return sendJson(res, 404, { error: 'exchange unavailable for this sender' });
   }
-  return sendJson(res, 200, buildExchangeStatusPayload(events, eventId, artifactPath));
+  return sendJson(
+    res,
+    200,
+    buildExchangeStatusPayload(paths.root, id, events, eventId, artifactPath),
+  );
 }

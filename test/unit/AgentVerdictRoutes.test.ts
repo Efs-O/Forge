@@ -407,4 +407,116 @@ describe('a waiting answer beside a verdict read or ack', () => {
     });
     expect(await read.text()).toBe('the verdict text');
   });
+
+  it('allows read and ack for a direct/relay artifact whose verdict row failed, while refusing wrong identity, message, and crashed (E1)', async () => {
+    await setup(() => []);
+    const exchangePaths: ExchangeLogPaths = {
+      log: path.join(paths.root, 'exchanges.jsonl'),
+      lock: path.join(paths.root, 'exchanges.lock'),
+    };
+    const events = [
+      {
+        eventId: 'created-d1',
+        ts: 10,
+        exchangeId: 'd1',
+        workspace: 'work',
+        from: 'claude',
+        senderSessionId: SESSION,
+        to: 'codex',
+        type: 'direct',
+        state: 'created',
+      },
+      {
+        eventId: 'created-m1',
+        ts: 11,
+        exchangeId: 'm1',
+        workspace: 'work',
+        from: 'claude',
+        senderSessionId: SESSION,
+        to: 'forge',
+        type: 'message',
+        state: 'created',
+      },
+      {
+        eventId: 'created-c1',
+        ts: 12,
+        exchangeId: 'c1',
+        workspace: 'work',
+        from: 'claude',
+        senderSessionId: SESSION,
+        to: 'codex',
+        type: 'relay',
+        state: 'created',
+      },
+      {
+        eventId: 'accepted-c1',
+        ts: 13,
+        exchangeId: 'c1',
+        workspace: 'work',
+        from: 'claude',
+        senderSessionId: SESSION,
+        to: 'codex',
+        type: 'relay',
+        state: 'accepted',
+      },
+      {
+        eventId: 'started-c1',
+        ts: 14,
+        exchangeId: 'c1',
+        workspace: 'work',
+        from: 'claude',
+        senderSessionId: SESSION,
+        to: 'codex',
+        type: 'relay',
+        state: 'started',
+      },
+      {
+        eventId: 'crashed-c1',
+        ts: 15,
+        exchangeId: 'c1',
+        workspace: 'work',
+        from: 'claude',
+        senderSessionId: SESSION,
+        to: 'codex',
+        type: 'relay',
+        state: 'crashed',
+        detail: 'crashed after retain',
+      },
+    ] as const;
+    for (const event of events) await appendEvent(exchangePaths, event);
+    for (const id of ['d1', 'm1', 'c1']) {
+      fs.writeFileSync(verdictArtifactPath(paths.root, id), `retained ${id}\n`);
+    }
+
+    const auth = { Authorization: `Bearer ${TOKEN}` };
+    expect(
+      (
+        await fetch(`${base}/agent/read-verdict?from=codex&kind=codex&sessionId=${SESSION}&id=d1`, {
+          headers: auth,
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await fetch(`${base}/agent/read-verdict?from=claude&kind=claude&sessionId=${OTHER}&id=d1`, {
+          headers: auth,
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (await fetch(`${base}/agent/read-verdict?${identity}&id=m1`, { headers: auth })).status,
+    ).toBe(404);
+    expect(
+      (await fetch(`${base}/agent/read-verdict?${identity}&id=c1`, { headers: auth })).status,
+    ).toBe(404);
+
+    const readOk = await fetch(`${base}/agent/read-verdict?${identity}&id=d1`, { headers: auth });
+    expect(readOk.status).toBe(200);
+    expect(await readOk.text()).toBe('retained d1\n');
+
+    expect((await postAck(ackBody('d1', OTHER))).status).toBe(404);
+    expect(fs.existsSync(verdictArtifactPath(paths.root, 'd1'))).toBe(true);
+    expect((await postAck(ackBody('d1'))).status).toBe(200);
+    expect(fs.existsSync(verdictArtifactPath(paths.root, 'd1'))).toBe(false);
+  });
 });

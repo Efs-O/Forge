@@ -801,7 +801,7 @@ if [ "$VERB" = "notify" ]; then
   NAME="$2"; SRC="${3:--}"
   case "$NAME" in ""|*[!A-Za-z0-9._-]*) echo "forge.sh: a name is letters, digits, . _ - only" >&2; exit 2;; esac
   set_optional_sender_identity "$NAME"
-  TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
+  TMP="$(mktemp)"; EX_ERR=""; trap 'rm -f "$TMP" ${EX_ERR:+"$EX_ERR"}' EXIT
   if [ "$SRC" = "-" ]; then cat > "$TMP"; else cp "$SRC" "$TMP" || exit 2; fi
   resolve_endpoint
   [ -f "$EP" ] || { echo "forge.sh: not reachable: open Forge with control_server and agent_bus enabled" >&2; exit 1; }
@@ -819,7 +819,7 @@ if [ "$VERB" = "remote-notify" ] || [ "$VERB" = "remote-ask" ]; then
   case "$NAME" in claude|codex|copilot) ;; *) echo "forge.sh: expected claude, codex or copilot" >&2; exit 2;; esac
   set_sender_identity "$NAME"
   case "$EXCHANGE_ID" in ""|*[!a-f0-9-]*) echo "forge.sh: invalid exchange id" >&2; exit 2;; esac
-  TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
+  TMP="$(mktemp)"; EX_ERR=""; trap 'rm -f "$TMP" ${EX_ERR:+"$EX_ERR"}' EXIT
   if [ "$SRC" = "-" ]; then cat > "$TMP"; else cp "$SRC" "$TMP" || exit 2; fi
   resolve_endpoint
   [ -f "$EP" ] || { echo "forge.sh: Forge is not reachable" >&2; exit 1; }
@@ -1231,7 +1231,7 @@ case "$VERB" in
          ROUTE=cancel; QUERY="from=$ARG&id=$3"; SRC=/dev/null ;;
   *) usage ;;
 esac
-TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
+TMP="$(mktemp)"; EX_ERR=""; trap 'rm -f "$TMP" ${EX_ERR:+"$EX_ERR"}' EXIT
 if [ "$SRC" = "-" ]; then cat > "$TMP"; else cp "$SRC" "$TMP" || exit 2; fi
 if [ "$VERB" = "reload" ]; then resolve_reload_endpoint; else resolve_endpoint; fi
 if [ -f "$EP" ]; then
@@ -1250,6 +1250,7 @@ if [ -f "$EP" ]; then
   if RESULT="$(curl -sS --fail-with-body -X POST -H "Authorization: Bearer $TOKEN" \
       -H "Content-Type: text/plain; charset=utf-8" --data-binary "@$TMP" "$URL/agent/$ROUTE?$QUERY")"; then
     if [ -n "$WAIT_DIRECT" ]; then
+      EX_ERR="$(mktemp)"
       EXCHANGE_ID="$(printf '%s' "$RESULT" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const r=JSON.parse(s);process.stdout.write(String(r.exchangeId||""))})')"
       [ -n "$EXCHANGE_ID" ] || { printf '%s\n' "$RESULT" >&2; echo "forge.sh: no exchangeId returned; cannot wait" >&2; exit 1; }
       SELF_SCRIPT="$0"
@@ -1289,7 +1290,7 @@ if [ -f "$EP" ]; then
           if [ "$EX_STATE" = "completed" ]; then
             if VERDICT="$(curl -sS --fail-with-body -G -H "Authorization: Bearer $TOKEN" \
                 --data-urlencode "from=$ARG" --data-urlencode "id=$EXCHANGE_ID" \
-                "${IDENTITY_ARGS[@]}" "$URL/agent/read-verdict" 2>/dev/null)"; then
+                "${IDENTITY_ARGS[@]}" "$URL/agent/read-verdict" 2>"$EX_ERR")"; then
               if printf '%s\n' "$VERDICT"; then
                 curl -sS --fail-with-body -X POST -H "Authorization: Bearer $TOKEN" \
                   --data-urlencode "from=$ARG" --data-urlencode "id=$EXCHANGE_ID" \
@@ -1304,7 +1305,12 @@ if [ -f "$EP" ]; then
             fi
             EX_FAILS=$((EX_FAILS + 1))
             if [ "$EX_FAILS" -ge 5 ]; then
-              [ -z "${VERDICT:-}" ] || printf '%s\n' "$VERDICT" >&2
+              EX_READ_ERR="$(cat "$EX_ERR" 2>/dev/null || true)"
+              if [ -n "${VERDICT:-}" ]; then
+                printf '%s\n' "$VERDICT" >&2
+              elif [ -n "$EX_READ_ERR" ]; then
+                printf '%s\n' "$EX_READ_ERR" >&2
+              fi
               echo "forge.sh: verdict read failed $EX_FAILS times in a row for $EXCHANGE_ID; read later with: $READ_VERDICT_CMD" >&2
               exit 1
             fi

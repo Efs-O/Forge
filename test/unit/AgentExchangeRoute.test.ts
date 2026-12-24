@@ -265,4 +265,131 @@ describe('GET /agent/exchange', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('treats a retained artifact without a verdict row as completed only for relay/direct with no terminal row (E1)', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-agent-exchange-e1-'));
+    const paths: BusPaths = { root, inbox: '', outbox: '', endpoint: '', script: '' };
+    const sessionId = '00000000-0000-4000-8000-000000000101';
+    const otherSessionId = '00000000-0000-4000-8000-000000000202';
+    const rows = [
+      {
+        seq: 1,
+        eventId: 'created-direct-1',
+        ts: 1,
+        exchangeId: 'direct-1',
+        workspace: '/workspace',
+        from: 'claude',
+        senderSessionId: sessionId,
+        type: 'direct',
+        state: 'created',
+      },
+      {
+        seq: 2,
+        eventId: 'created-relay-1',
+        ts: 2,
+        exchangeId: 'relay-1',
+        workspace: '/workspace',
+        from: 'claude',
+        senderSessionId: sessionId,
+        type: 'relay',
+        state: 'created',
+      },
+      {
+        seq: 3,
+        eventId: 'created-msg-1',
+        ts: 3,
+        exchangeId: 'msg-1',
+        workspace: '/workspace',
+        from: 'claude',
+        senderSessionId: sessionId,
+        type: 'message',
+        state: 'created',
+      },
+      {
+        seq: 4,
+        eventId: 'created-crashed-1',
+        ts: 4,
+        exchangeId: 'crashed-1',
+        workspace: '/workspace',
+        from: 'claude',
+        senderSessionId: sessionId,
+        type: 'direct',
+        state: 'created',
+      },
+      {
+        seq: 5,
+        eventId: 'crashed-row-1',
+        ts: 5,
+        exchangeId: 'crashed-1',
+        workspace: '/workspace',
+        from: 'claude',
+        senderSessionId: sessionId,
+        type: 'direct',
+        state: 'crashed',
+        detail: 'boom',
+      },
+    ];
+    fs.writeFileSync(
+      path.join(root, 'exchanges.jsonl'),
+      `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`,
+    );
+    fs.mkdirSync(path.dirname(verdictArtifactPath(root, 'direct-1')), { recursive: true });
+    for (const id of ['direct-1', 'relay-1', 'msg-1', 'crashed-1']) {
+      fs.writeFileSync(verdictArtifactPath(root, id), `answer for ${id}\n`);
+    }
+    const call = async (query: string) => {
+      let status = 0;
+      let body = '';
+      const res = {
+        writeHead: (code: number) => {
+          status = code;
+        },
+        end: (text: string) => {
+          body = text;
+        },
+      } as unknown as import('http').ServerResponse;
+      await handleAgentExchange(
+        { method: 'GET' } as import('http').IncomingMessage,
+        res,
+        new URL(`http://localhost/agent/exchange?${query}`),
+        paths,
+      );
+      return { status, body: JSON.parse(body) as Record<string, unknown> };
+    };
+    try {
+      expect(
+        await call(`id=direct-1&from=claude&kind=claude&sessionId=${sessionId}`),
+      ).toMatchObject({
+        status: 200,
+        body: { state: 'completed', hasVerdict: true },
+      });
+      expect(await call(`id=relay-1&from=claude&kind=claude&sessionId=${sessionId}`)).toMatchObject(
+        {
+          status: 200,
+          body: { state: 'completed', hasVerdict: true },
+        },
+      );
+      // Identity checks still run first.
+      expect((await call(`id=direct-1&from=codex&kind=codex&sessionId=${sessionId}`)).status).toBe(
+        404,
+      );
+      expect(
+        (await call(`id=direct-1&from=claude&kind=claude&sessionId=${otherSessionId}`)).status,
+      ).toBe(404);
+      // type 'message' without a verdict row stays running.
+      expect(await call(`id=msg-1&from=claude&kind=claude&sessionId=${sessionId}`)).toMatchObject({
+        status: 200,
+        body: { state: 'running', hasVerdict: false },
+      });
+      // Terminal crashed row + file stays failed.
+      expect(
+        await call(`id=crashed-1&from=claude&kind=claude&sessionId=${sessionId}`),
+      ).toMatchObject({
+        status: 200,
+        body: { state: 'failed', failureState: 'crashed', hasVerdict: false, detail: 'boom' },
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

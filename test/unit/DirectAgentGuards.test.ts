@@ -1114,4 +1114,83 @@ describe('lane 1 store error handling leftovers', () => {
     expect(events.map((e) => e.state)).toEqual(['created', 'rejected']);
     expect(events[1]?.detail).toContain('disk full on accepted');
   });
+
+  it('keeps a collected direct ask completed and readable when both verdict row writes fail (E1)', async () => {
+    const fsSync = await import('fs');
+    const realFs = await vi.importActual<typeof import('fs')>('fs');
+    const root = await tempDir('forge-direct-verdict-fail-');
+    const senderId = '56565656-5656-4565-8565-565656565656';
+    const targetId = '78787878-7878-4787-8787-787878787878';
+    const token = 't'.repeat(64);
+    let verdictAttempts = 0;
+    const spy = vi
+      .spyOn(fsSync.promises, 'appendFile')
+      .mockImplementation(async (filePath, data) => {
+        if (String(data).includes('"type":"verdict"')) {
+          verdictAttempts += 1;
+          throw new Error('disk full on verdict');
+        }
+        realFs.appendFileSync(String(filePath), String(data), 'utf8');
+      });
+    const routes = new AgentRoutes({
+      paths: () => ({ ...busPaths(root), root }),
+      token,
+      inbox: {
+        accept: () => undefined,
+        cancel: () => 0,
+        release: () => false,
+        isQueued: () => false,
+      },
+    });
+    routes.setEnabled(true);
+    const server = http.createServer((req, res) => void routes.handle(req, res));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw new Error('expected tcp address');
+    const base = `http://127.0.0.1:${addr.port}`;
+    try {
+      const res = await startDirectAsk(
+        {
+          getConfig: makeConfig,
+          root,
+          workspace: root,
+          runtime: makeRuntime({
+            runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(async ({ onSessionId, link }) => {
+              onSessionId(link.sessionId);
+              return { status: 'completed' as const, finalText: 'exact saved answer' };
+            }),
+          }),
+          findInStore: async () => ({ sessionId: targetId, cwd: root, title: 'Target' }),
+        },
+        { kind: 'claude', sessionId: senderId },
+        { agent: 'codex', sessionId: targetId },
+        'hello',
+        { collect: true },
+      );
+      expect(res.ok).toBe(true);
+      if (!res.ok) throw new Error(res.error);
+      await vi.waitFor(() => {
+        expect(verdictAttempts).toBe(2);
+        expect(inFlightDirectAskCount()).toBe(0);
+      });
+      const auth = { Authorization: `Bearer ${token}` };
+      const statusRes = await fetch(
+        `${base}/agent/exchange?from=claude&kind=claude&sessionId=${senderId}&id=${res.exchangeId}`,
+        { headers: auth },
+      );
+      expect(statusRes.status).toBe(200);
+      expect(await statusRes.json()).toMatchObject({ state: 'completed', hasVerdict: true });
+
+      const readRes = await fetch(
+        `${base}/agent/read-verdict?from=claude&kind=claude&sessionId=${senderId}&id=${res.exchangeId}`,
+        { headers: auth },
+      );
+      expect(readRes.status).toBe(200);
+      expect(await readRes.text()).toBe('exact saved answer\n');
+    } finally {
+      spy.mockRestore();
+      routes.dispose();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });

@@ -697,7 +697,54 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     );
     expect(readFail.status).toBe(1);
     expect(readFail.stderr).toContain('verdict read failed 5 times in a row');
+    expect(readFail.stderr).toContain('busy');
+    expect(readFail.stderr.match(/busy/g)).toHaveLength(1);
     expect(readFail.stderr).toMatch(/bash "[^"]*forge\.sh" read-verdict claude ex-wait-bad/);
     expect(acked).toBe(false);
+  });
+
+  it('prints curl error text once when read-verdict fails at the transport level (E2)', async () => {
+    const home = tempDir('forge-sh-wait-curl-err-');
+    let readCalls = 0;
+    const srv = await startServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (url.pathname === '/agent/holds-link') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ holdsLink: false, cwdMatch: 1 }));
+        return;
+      }
+      if (url.pathname === '/agent/message') {
+        res.writeHead(202, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ relayed: true, exchangeId: 'ex-wait-curl' }));
+        return;
+      }
+      if (url.pathname === '/agent/exchange') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ state: 'completed', hasVerdict: true }));
+        return;
+      }
+      if (url.pathname === '/agent/read-verdict') {
+        readCalls += 1;
+        req.socket.destroy();
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    const paths = writeClient(home, srv.url);
+    const env = {
+      CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
+      FORGE_EXCHANGE_POLL_MS: '10',
+      FORGE_EXCHANGE_TIMEOUT_SECONDS: '5',
+    };
+    const res = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
+      env,
+      input: 'hi',
+    });
+    expect(res.status).toBe(1);
+    expect(readCalls).toBe(5);
+    expect(res.stderr).toContain('verdict read failed 5 times in a row');
+    expect(res.stderr).toMatch(/curl: \(\d+\)/);
+    expect(res.stderr.match(/curl: \(\d+\)/g)).toHaveLength(1);
   });
 });

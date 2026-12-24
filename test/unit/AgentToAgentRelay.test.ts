@@ -455,7 +455,7 @@ describe('steering a linked agent (audit F2)', () => {
     );
     await finish(0, completed('Steered answer'));
     await vi.waitFor(
-      () =>
+      () => {
         expect(
           readVerdictArtifact(
             busPaths(harness.home),
@@ -463,10 +463,11 @@ describe('steering a linked agent (audit F2)', () => {
             'claude',
             sender.sessionId,
           ),
-        ).toBe('Steered answer\n'),
+        ).toBe('Steered answer\n');
+        expect(inFlightRelayCount()).toBe(0);
+      },
       { timeout: 10_000 },
     );
-    expect(inFlightRelayCount()).toBe(0);
   });
 
   it('withdraws the request already in flight, records it cancelled, and runs its own', async () => {

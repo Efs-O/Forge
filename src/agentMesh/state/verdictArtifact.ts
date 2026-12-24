@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { BusPaths } from '../bus/agentBus';
+import { TERMINAL_STATES } from './deliveryState';
 import { readEvents, EXCHANGES_LOG_NAME, type ExchangeEvent } from './exchangeLog';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
@@ -11,6 +12,7 @@ const log = getLogger();
 
 const EXCHANGE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/u;
 const VERDICT_DIR = 'verdicts';
+const UNRECORDED_ARTIFACT_TYPES: ReadonlySet<string> = new Set(['relay', 'direct']);
 
 export function verdictArtifactPath(root: string, exchangeId: string): string {
   if (!EXCHANGE_ID.test(exchangeId)) throw new Error('invalid exchange id');
@@ -25,9 +27,11 @@ export function verdictEventId(exchangeId: string): string {
 /**
  * The writer has already written its complete file. Moving it into the
  * artifact directory is atomic on the same filesystem. Callers append the
- * `verdict-<id>` exchange event straight after, with no other await between:
- * a read is refused until that event exists, and nothing rescans this folder
- * on restart.
+ * `verdict-<id>` exchange event straight after, with no other await between.
+ * Normally that event proves the answer was recorded; if both writes of the
+ * row fail on a `relay` or `direct` exchange with no terminal row, the
+ * retained file itself counts as recorded (`hasRecordedOrRetainedVerdict`).
+ * Nothing rescans this folder on restart.
  */
 export function retainVerdict(
   root: string,
@@ -52,6 +56,30 @@ export function retainVerdict(
   return target;
 }
 
+/**
+ * Whether an exchange's answer is recorded: either its `verdict-<id>` row
+ * exists, or (when both writes of that row failed after retaining the file)
+ * its first row has type `relay` or `direct`, no terminal row exists, and the
+ * artifact file itself is still on disk.
+ */
+export function hasRecordedOrRetainedVerdict(
+  root: string,
+  exchangeId: string,
+  events: readonly ExchangeEvent[],
+): boolean {
+  if (events.some((event) => event.eventId === verdictEventId(exchangeId))) {
+    return true;
+  }
+  const first = events[0];
+  if (!first || !UNRECORDED_ARTIFACT_TYPES.has(first.type)) {
+    return false;
+  }
+  if (events.some((event) => TERMINAL_STATES.has(event.state))) {
+    return false;
+  }
+  return fs.existsSync(verdictArtifactPath(root, exchangeId));
+}
+
 function authorizeRecipient(
   paths: BusPaths,
   exchangeId: string,
@@ -59,8 +87,10 @@ function authorizeRecipient(
   senderSessionId?: string,
 ): void {
   verdictArtifactPath(paths.root, exchangeId);
-  const events = readEvents(path.join(paths.root, 'exchanges.jsonl'));
-  const first = events.find((event) => event.exchangeId === exchangeId);
+  const events = readEvents(path.join(paths.root, 'exchanges.jsonl')).filter(
+    (event) => event.exchangeId === exchangeId,
+  );
+  const first = events[0];
   if (!first || first.from.toLowerCase() !== from.toLowerCase()) {
     throw new Error('no verdict for this sender and exchange');
   }
@@ -76,7 +106,7 @@ function authorizeRecipient(
   // a caller that presents none, as before.
   if (first.senderSessionId !== senderSessionId)
     throw new Error('no verdict for this session and exchange');
-  if (!events.some((event) => event.eventId === verdictEventId(exchangeId))) {
+  if (!hasRecordedOrRetainedVerdict(paths.root, exchangeId, events)) {
     throw new Error('the verdict is not yet recorded for this exchange');
   }
 }

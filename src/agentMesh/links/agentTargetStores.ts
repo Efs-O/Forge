@@ -7,7 +7,11 @@ import {
   AntigravityDiscovery,
   type DiscoveredAntigravitySession,
 } from '../state/antigravityDiscovery';
-import { findCopilotSessionInStore, listCopilotSessions } from '../state/copilotSessionStore';
+import {
+  findCopilotSessionInStore,
+  listCopilotSessions,
+  UUID_RE,
+} from '../state/copilotSessionStore';
 import { readClaudeSessions } from '../bus/claudePeer';
 import {
   findClaudeTranscriptInStore,
@@ -21,7 +25,6 @@ import type { ForgeConfig } from '../../config/types';
 import type { AgentKind } from './chatAgentLinks';
 
 const ANTIGRAVITY_CLI_STORE = 'antigravity-cli';
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ExistingCandidate {
   agent: AgentKind;
