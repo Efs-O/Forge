@@ -6,7 +6,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { constants as osConstants, setPriority, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { treeHashOfWorkingTree } from './record-ci-pass.mjs';
@@ -350,7 +350,20 @@ export function quoteArg(arg, platform = process.platform) {
   return `"${out}"`;
 }
 
+/** Runs this process, and so every step it spawns (children inherit the
+ *  priority class), below normal priority: the same steps run, but the desktop
+ *  and the local model servers stay responsive. A full run at normal priority
+ *  froze the PC on 2026-12-24. */
+function lowerPriority() {
+  try {
+    setPriority(0, osConstants.priority.PRIORITY_BELOW_NORMAL);
+  } catch (err) {
+    console.log(`ci-lock: could not lower the run's priority (${err.message}); it runs at normal priority.`);
+  }
+}
+
 async function main(argv) {
+  lowerPriority();
   // Every entry is one argument, quoted for the shell `shell: true` runs: an
   // argument holding spaces arrives whole instead of being split again.
   let command;

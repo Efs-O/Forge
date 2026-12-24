@@ -1,7 +1,8 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import config, { projectTestOptions } from '../../vitest.config.mts';
+import config, { POOL_WORKERS, projectTestOptions } from '../../vitest.config.mts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
@@ -58,9 +59,17 @@ describe('the vitest projects split', () => {
     // docs/reports/ci-speed-2026-11-26.md.
     expect(serial.fileParallelism).toBeUndefined();
     expect(serial.maxWorkers).toBe(2);
-    // The other project keeps the default: it is the one that passes side by side.
+    // The parallel pool runs side by side, capped at ten or vitest's own default
+    // (threads - 1), whichever is lower, so the desktop and the model servers keep room.
     expect(parallel.fileParallelism).not.toBe(false);
-    expect(parallel.maxWorkers).toBeUndefined();
+    expect(parallel.maxWorkers).toBe(POOL_WORKERS);
+    expect(POOL_WORKERS).toBeLessThanOrEqual(10);
+    expect(POOL_WORKERS).toBeLessThanOrEqual(Math.max(os.availableParallelism() - 1, 1));
+  });
+
+  it('runs every vitest process below normal priority', () => {
+    // The config lowers the priority when it loads; workers inherit it.
+    expect(os.getPriority()).toBeGreaterThanOrEqual(10);
   });
 
   it('declares both halves, because Vitest never runs the root config as a project', () => {

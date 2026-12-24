@@ -380,4 +380,21 @@ describe('quoteArg — each argv entry survives the shell whole', () => {
       expect(existsSync(path)).toBe(false);
     }
   });
+
+  it('runs the command below normal priority, so a full run leaves the desktop usable', () => {
+    // A full run at normal priority froze the PC on 2026-12-24. A child inherits
+    // the priority class, so the probe sees what every CI step gets.
+    const ciLock = join(__dirname, '..', '..', 'scripts', 'ci-lock.mjs');
+    const probe = join(dir, 'priority.cjs');
+    writeFileSync(probe, "console.log('PRIORITY=' + require('os').getPriority());\n");
+    const env = { ...process.env, FORGE_CI_LOCK_HELD: 'parent-test' } as Record<
+      string,
+      string | undefined
+    >;
+    const run = spawnSync(process.execPath, [ciLock, 'node', probe], { encoding: 'utf8', env });
+    expect(run.status).toBe(0);
+    const priority = Number(/PRIORITY=(-?\d+)/u.exec(run.stdout)?.[1]);
+    // PRIORITY_BELOW_NORMAL is 10; a run already lower than that keeps its own.
+    expect(priority).toBeGreaterThanOrEqual(10);
+  });
 });

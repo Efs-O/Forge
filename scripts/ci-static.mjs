@@ -14,8 +14,10 @@
  * run reports every error instead of the first one.
  *
  * The cache files live under `.forge/tmp/` (gitignored): `tsbuildinfo-ext`,
- * `tsbuildinfo-webview`, `eslintcache`. A warm tree re-checks in seconds; the
- * first run after a `git clean` pays the full cost.
+ * `tsbuildinfo-webview`. A warm tree re-checks in seconds; the
+ * first run after a `git clean` pays the full cost. `lint` runs without a cache on
+ * purpose: its rules read types, and ESLint's cache re-lints only changed files,
+ * so a type change that breaks an unchanged file would pass.
  *
  * `summarize` is the formatting and the exit code, with no child processes in
  * it, so `test/unit/CiStatic.test.ts` can check the header format and the

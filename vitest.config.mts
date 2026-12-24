@@ -1,5 +1,18 @@
+import { availableParallelism, constants as osConstants, setPriority } from 'os';
 import * as path from 'path';
 import { configDefaults, defineConfig } from 'vitest/config';
+
+// Same rule as scripts/ci-lock.mjs: every vitest run, not only `npm run ci`, runs
+// below normal priority. The config is evaluated in the main process before any
+// worker forks, and the forks inherit the class, so parallel agent gates and
+// `check:changed` cannot starve the desktop or the local model servers.
+try {
+  setPriority(0, osConstants.priority.PRIORITY_BELOW_NORMAL);
+} catch (err) {
+  console.log(
+    `vitest.config: could not lower priority (${err instanceof Error ? err.message : String(err)}); running at normal priority.`,
+  );
+}
 
 /**
  * Suites that fail when the machine is busy and pass alone.
@@ -70,6 +83,13 @@ const SERIAL_SUITES = [
   // to kill; the tree walk is asked of the OS, so it cannot be faked.
   'test/unit/WindowsJobObjectKill.test.ts',
 ];
+
+/**
+ * Workers for the group-0 pool. Ten leaves the desktop and the local model
+ * servers room on this 16-thread PC; the clamp keeps a 4-vCPU runner or the
+ * laptop on vitest's own default (threads - 1) instead of over-committing it.
+ */
+export const POOL_WORKERS = Math.min(10, Math.max(availableParallelism() - 1, 1));
 
 // Mirrors esbuild's text loaders: scripts and shipped Markdown imports are
 // their source text rather than parsed modules.
@@ -164,6 +184,10 @@ export default defineConfig({
       // are executed.
       include: ['src/**/*.ts', 'webview-ui/src/**/*.{ts,tsx}'],
       exclude: ['src/extension.ts'],
+      // Thresholds are computed from the coverage map, not from a reporter.
+      // Nothing reads `coverage/`, so the default html, clover and json files
+      // and the 1,400-line table are not written.
+      reporter: ['text-summary'],
       // Measured on this Windows PC on 2026-12-02 by
       // `node scripts/ci-lock.mjs npm run test:coverage` (909 files, 10969
       // tests): statements 82.94, branches 76.85, functions 81.19, lines 85.14.
@@ -200,6 +224,7 @@ export default defineConfig({
           // pool has drained. Same-numbered groups share a machine, and every
           // other suite is in group 0.
           sequence: { groupOrder: 0 },
+          maxWorkers: POOL_WORKERS,
         },
       },
       {
