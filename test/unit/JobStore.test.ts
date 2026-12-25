@@ -4,6 +4,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobStore } from '../../src/jobs/JobStore';
 import { JobSchema, type Job } from '../../src/jobs/jobSchema';
+import { writeOutboxItem } from '../../src/jobs/JobOutbox';
 
 let root: string;
 let store: JobStore;
@@ -32,6 +33,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  JobStore.setQuarantineNotifier(undefined);
   await fs.promises.rm(root, { recursive: true, force: true });
 });
 
@@ -73,6 +75,41 @@ describe('JobStore', () => {
       name.startsWith('bad.json.corrupt-'),
     );
     expect(quarantined).toBeDefined();
+  });
+
+  it('quarantine removes the orphaned artifacts and notifies the owner', async () => {
+    await store.ensureDirs();
+    await store.saveJob(job());
+    await fs.promises.writeFile(path.join(root, 'bad.json'), '{not json');
+    await fs.promises.writeFile(path.join(root, 'state', 'bad.json'), '{}');
+    await fs.promises.writeFile(path.join(root, 'runs', 'bad.jsonl'), '{"ok":true}\n');
+    await fs.promises.writeFile(path.join(root, 'run_requests', 'bad'), '');
+    await fs.promises.writeFile(path.join(root, 'state', 'bad.config.bak'), 'old config');
+    await fs.promises.mkdir(path.join(root, 'staged'), { recursive: true });
+    await fs.promises.writeFile(path.join(root, 'staged', 'bad.json'), '{"staged_at":1}');
+    await writeOutboxItem(store.outboxDir, 'bad', 'Weekly check', 'text', 100);
+    const seen: string[] = [];
+    JobStore.setQuarantineNotifier((name, reason) => seen.push(`${name}: ${reason}`));
+    const loaded = await store.loadAll();
+    expect(loaded.map((file) => file.job.id)).toEqual(['disk']);
+    const quarantined = (await fs.promises.readdir(root)).find((name) =>
+      name.startsWith('bad.json.corrupt-'),
+    );
+    expect(quarantined).toBeDefined();
+    const orphans = [
+      'state/bad.json',
+      'runs/bad.jsonl',
+      'run_requests/bad',
+      'state/bad.config.bak',
+      'staged/bad.json',
+    ];
+    for (const orphan of orphans) {
+      await expect(fs.promises.access(path.join(root, orphan))).rejects.toThrow();
+    }
+    expect(await fs.promises.readdir(store.outboxDir)).toHaveLength(0);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain('bad.json');
+    expect(seen[0]).toContain('invalid JSON');
   });
 
   it('a corrupt state file falls back to the default state', async () => {

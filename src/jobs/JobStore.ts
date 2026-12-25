@@ -55,6 +55,7 @@ export class JobStore {
   private onChangeCallback: (() => void) | undefined;
   private readonly localChangeListeners = new Set<() => void>();
   private readonly deletedJobs = new Set<string>();
+  private static quarantineNotifier: ((name: string, reason: string) => void) | undefined;
 
   constructor(jobsRoot?: string) {
     const root = jobsRoot ?? path.join(os.homedir(), '.forge', 'jobs');
@@ -92,10 +93,12 @@ export class JobStore {
   }
 
   /**
-   * Load all jobs (definition + state). A malformed file is reported (thrown)
-   * rather than skipped silently: a corrupt job file is a real error the user
-   * should see, not a job that quietly stops running. A job with no state file
-   * yet gets a default state.
+   * Load all jobs (definition + state). A malformed file is quarantined and
+   * skipped, never thrown: the corrupt definition is renamed aside, its durable
+   * artifacts are cleaned up like delete() removes them, and the process-wide
+   * notifier tells the user why the job stopped. Renaming the `.corrupt-` file
+   * back restores the job with a default state and no run history. A job with
+   * no state file yet gets a default state.
    */
   async loadAll(): Promise<JobFile[]> {
     await this.ensureDirs();
@@ -467,6 +470,13 @@ export class JobStore {
     this.onChangeCallback = undefined;
   }
 
+  /** Process-wide quarantine channel; every window wires it once at activation. */
+  static setQuarantineNotifier(
+    onQuarantined: ((name: string, reason: string) => void) | undefined,
+  ): void {
+    JobStore.quarantineNotifier = onQuarantined;
+  }
+
   private async quarantineDefinition(full: string, name: string, reason: string): Promise<void> {
     const quarantine = `${full}.corrupt-${Date.now()}`;
     try {
@@ -474,6 +484,16 @@ export class JobStore {
       getLogger().error(`[JobStore] quarantined ${name}: ${reason}`);
     } catch (err) {
       getLogger().error(`[JobStore] could not quarantine ${name}: ${reason}; ${errorMessage(err)}`);
+      return;
+    }
+    JobStore.quarantineNotifier?.(name, reason);
+    // delete() owns the artifact set; a cleanup failure is logged, not thrown.
+    try {
+      await this.delete(name.slice(0, -'.json'.length));
+    } catch (err) {
+      getLogger().warn(
+        `[JobStore] quarantine of ${name} left artifacts behind: ${errorMessage(err)}`,
+      );
     }
   }
 }

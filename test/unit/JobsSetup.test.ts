@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   getConfigSetting: vi.fn(),
   showErrorMessage: vi.fn(),
   showInformationMessage: vi.fn(),
+  showWarningMessage: vi.fn(),
 }));
 
 vi.mock('vscode', () => ({
@@ -25,6 +26,7 @@ vi.mock('vscode', () => ({
     createOutputChannel: () => ({ appendLine: mocks.appendLine, show: vi.fn(), dispose: vi.fn() }),
     showErrorMessage: mocks.showErrorMessage,
     showInformationMessage: mocks.showInformationMessage,
+    showWarningMessage: mocks.showWarningMessage,
   },
 }));
 
@@ -76,6 +78,7 @@ beforeEach(async () => {
   mocks.getConfigSetting.mockReset().mockReturnValue(undefined);
   mocks.showErrorMessage.mockReset();
   mocks.showInformationMessage.mockReset();
+  mocks.showWarningMessage.mockReset();
 });
 
 afterEach(async () => {
@@ -149,5 +152,23 @@ describe('jobs home-window scheduler gate', () => {
     await waitForLeaseAttempts(1);
 
     expect(store.watch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('jobs quarantine toast', () => {
+  it('toasts a corrupt definition from a window that never starts a scheduler', async () => {
+    const home = path.resolve('forge-home');
+    const current = { current: config(home) };
+    // A non-home window: startIfEnabled refuses, so the scheduler is never built.
+    setup(current, workspaceIdFor(path.resolve('other-workspace')));
+    await store.ensureDirs();
+    await fs.promises.writeFile(path.join(root, 'bad.json'), '{not json');
+
+    await store.loadAll();
+
+    expect(mocks.showWarningMessage).toHaveBeenCalledTimes(1);
+    const message = String(mocks.showWarningMessage.mock.calls[0][0]);
+    expect(message).toContain('bad.json');
+    expect(message).toContain('invalid JSON');
   });
 });

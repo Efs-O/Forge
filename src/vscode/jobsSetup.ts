@@ -323,6 +323,16 @@ export function setupJobs(
   store: JobStore = new JobStore(),
   pool?: IBackendPool,
 ): JobsSetup {
+  // BL-112: wire the quarantine toast once per window, at activation, on the
+  // process-wide channel every JobStore instance reports through. The scheduler
+  // may never start (non-home window, jobs disabled), and manage_jobs and the
+  // resumed-run reconciliation hold stores of their own; all must still toast.
+  JobStore.setQuarantineNotifier((name, reason) => {
+    const short = reason.replace(/\s+/g, ' ');
+    void vscode.window.showWarningMessage(
+      `Forge quarantined a corrupt job definition (${name}): ${short}`,
+    );
+  });
   // The config path the `llamacpp_update` action switches. Derived the same
   // way `extension.ts` derives it (workspace `.forge/`, then global storage),
   // so the action stays wired without a 6th arg that would push `extension.ts`
