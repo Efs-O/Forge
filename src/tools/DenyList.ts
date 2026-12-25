@@ -1,17 +1,20 @@
 /** Whole-token destructive and refused shell rules. The folder an `rdelete:` rule may
- *  name lives beside them in `shellRdeleteKey.ts`, not here. */
+ *  name lives beside them in `shellRdeleteKey.ts`, not here, and the git
+ *  checkout/restore/switch discard predicates live in `shellGitCheckoutRules.ts`. */
 
 import {
   commandFlags,
   commandIndexes,
   gitCommandTokens,
   isGitRmCachedOnly,
+  lower,
 } from './shellCommandTokens';
 import {
   isCatastrophicRecursiveDelete,
   isPowerShellRecurseSwitch,
   movesOrDeletesGitMetadata,
 } from './shellCatastrophicRules';
+import { isDestructiveGitCheckout } from './shellGitCheckoutRules';
 
 export interface ShellTokenRule {
   match(tokens: readonly string[]): boolean;
@@ -80,8 +83,6 @@ export interface ShellTokenRule {
   refusal?: string;
 }
 
-const lower = (tokens: readonly string[]) => tokens.map((token) => token.toLowerCase());
-
 /** The switch tokens of every `rm` in the line, folded to lower case, with the
  *  `--cached` exclusion both recursive-delete rules share. One reader, so the two
  *  rules cannot drift apart about which command their switches came from. */
@@ -124,51 +125,6 @@ function isRebaseFinishing(tokens: readonly string[]): boolean {
   if (rest[0] !== 'rebase') return false;
   const args = rest.slice(1);
   return args.length === 1 && REBASE_FINISH_ONLY_OPTIONS.has(args[0] ?? '');
-}
-
-/**
- * Does this short-option cluster carry git's force switch? Walked letter by letter,
- * because `-b` (checkout) and `-c` (switch) take the rest of the cluster as the
- * branch name: `git checkout -bfix` creates a branch called `fix`, it does not
- * force anything, so the walk stops at those letters.
- */
-function clusterCarriesForce(token: string, branchLetters: string): boolean {
-  if (!/^-[^-]/u.test(token)) return false;
-  for (const letter of token.slice(1)) {
-    if (branchLetters.includes(letter)) return false;
-    if (letter === 'f') return true;
-  }
-  return false;
-}
-
-/**
- * `git checkout -f` and its modern spelling `git switch -f` / `--discard-changes`
- * replace every uncommitted change in the tree, and uncommitted content is in no
- * stash and no reflog. Naming no pathspec is the wider case, so the pathspec test
- * below is not enough on its own: a force switch discards the whole tree.
- */
-function isDestructiveGitCheckout(tokens: readonly string[]): boolean {
-  const index = commandIndexes(tokens, ['git'])[0];
-  if (index === undefined) return false;
-  const [subcommand, ...rest] = lower(tokens.slice(index + 1));
-  if (subcommand === 'restore')
-    return !rest.some((token) => token === '--staged' || token === '--cached');
-  if (subcommand !== 'checkout' && subcommand !== 'switch') return false;
-  // Tokens are already folded to lower case, so only the lower-case letters can appear.
-  const branchLetters = subcommand === 'switch' ? 'c' : 'b';
-  if (
-    rest.some(
-      (token) =>
-        token === '--force' ||
-        token === '--discard-changes' ||
-        clusterCarriesForce(token, branchLetters),
-    )
-  )
-    return true;
-  if (subcommand === 'switch') return false;
-  const separator = rest.indexOf('--');
-  if (separator >= 0) return rest.length > separator + 1;
-  return rest.some((token) => token === '.' || token.endsWith('/'));
 }
 
 /** The tokens after `git push`, or undefined when this statement is not a push.

@@ -22,6 +22,47 @@ function matched(command: string, shell: 'bash' | 'pwsh' = 'bash'): [ShellClass,
   return [result.classification, result.rule?.description ?? ''];
 }
 
+describe('git restore is carded only when it discards working-tree changes', () => {
+  const CHECKOUT = 'git checkout/restore discarding work';
+  it.each([
+    // Default mode restores the working tree, so these overwrite uncommitted edits.
+    'git restore src/a.ts',
+    'git restore -W src/a.ts',
+    'git restore -SW src/a.ts',
+    'git restore -WS src/a.ts',
+    'git restore -S -W src/a.ts',
+    // `-s` is --source, not staged: a source-only restore still writes the tree,
+    // and `-s` consumes the next token (`-S`) as its source.
+    'git restore -s HEAD src/a.ts',
+    'git restore -sW src/a.ts',
+    'git restore -s -S src/a.ts',
+    // Long flags and their git abbreviations.
+    'git restore --staged --worktree src/a.ts',
+    'git restore --w --staged src/a.ts',
+  ])('%s discards work → the checkout rule', (command) => {
+    const [classification, description] = matched(command);
+    expect(classification, command).toBe('dangerous');
+    expect(description, command).toBe(CHECKOUT);
+  });
+
+  it.each([
+    // Index-only restore: `--staged` (and abbreviations) without `--worktree`.
+    'git restore --staged src/a.ts',
+    'git restore -S src/a.ts',
+    'git restore --st src/a.ts',
+    'git restore --stag src/a.ts',
+    // `s` consumes the rest of its cluster or the next token, so neither counts
+    // as a flag; `--` stops the scan before pathspecs.
+    'git restore -Ss HEAD src/a.ts',
+    'git restore --source HEAD --staged src/a.ts',
+    'git restore --staged -- src/a.ts',
+  ])('%s is index-only, not the checkout rule', (command) => {
+    const [classification, description] = matched(command);
+    expect(description, command).not.toBe(CHECKOUT);
+    expect(classification, command).not.toBe('dangerous');
+  });
+});
+
 describe('git add -A, git add --all and git add . are refused, not carded', () => {
   it.each([
     'git add -A',

@@ -233,8 +233,7 @@ export interface RequestRing {
   wasReset(): boolean;
 }
 
-const round = (value: number, digits: number): number =>
-  Number(value.toFixed(digits)) || Number(value.toFixed(digits));
+const round = (value: number, digits: number): number => Number(value.toFixed(digits));
 
 /**
  * Forge's own finished requests, kept in memory for the page's table and its totals.

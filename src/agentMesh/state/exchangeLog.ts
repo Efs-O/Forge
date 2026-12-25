@@ -364,7 +364,7 @@ export function compact(
       const hasLastN = terminal.length >= maxExchanges;
       terminal.forEach((t, i) => {
         const tooOld = now - t.lastTs > ttlMs;
-        if (i < maxExchanges || (!hasLastN && !tooOld)) keep.add(t.id);
+        if (hasLastN ? i < maxExchanges : !tooOld) keep.add(t.id);
       });
 
       // A terminal exchange is dropped only if it is in neither keep nor

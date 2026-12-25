@@ -107,6 +107,34 @@ describe('webview App reducer', () => {
     expect(synced.generatingIds.has('tab-1')).toBe(true);
   });
 
+  it('drops a closed conversation from streamingIds when the host no longer lists it', () => {
+    const started = appModule.reducer(appModule.initialState, {
+      type: 'GENERATION_STARTED',
+      convId: 'tab-1',
+    });
+    expect(started.streamingIds.has('tab-1')).toBe(true);
+    // tab-1 was closed: the host's sync lists only tab-2, and tab-1 is not streaming.
+    const synced = appModule.reducer(started, {
+      type: 'SESSION_SYNC',
+      activeId: 'tab-2',
+      tabs: [
+        {
+          id: 'tab-2',
+          title: 'Other',
+          createdAt: 1,
+          updatedAt: 2,
+          messageCount: 0,
+          streaming: false,
+        },
+      ],
+      history: [],
+      archived: [],
+      messagesById: {},
+    });
+    expect(synced.streamingIds.has('tab-1')).toBe(false);
+    expect(synced.generatingIds.has('tab-1')).toBe(false);
+  });
+
   it('restores Clanker from session sync when its live event preceded the webview', () => {
     const armed = appModule.reducer(appModule.initialState, {
       type: 'SESSION_SYNC',

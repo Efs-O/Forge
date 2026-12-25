@@ -402,6 +402,9 @@ export function commandIndexes(tokens: readonly string[], names: readonly string
   return [];
 }
 
+/** Fold tokens to lower case for flag and subcommand comparisons. */
+export const lower = (tokens: readonly string[]) => tokens.map((token) => token.toLowerCase());
+
 /** The option tokens (`-r`, `--recursive`, `/s`) of a command's arguments. */
 export function commandFlags(tokens: readonly string[]): string[] {
   return tokens.filter((token) => token.startsWith('-') || token.startsWith('/'));

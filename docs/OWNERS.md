@@ -834,6 +834,7 @@ overlaps with an existing owner, extend the owner instead.
 | Clipboard tools (copy/read_clipboard)      | `src/tools/clipboardTools.ts`         |
 | Power tools (sleep, wake timer, WoL info)  | `src/tools/powerTools.ts`             |
 | Denylist (dangerous command filter)        | `src/tools/DenyList.ts`               |
+| The git checkout/restore discard predicates the Denylist reads               | `src/tools/shellGitCheckoutRules.ts` |
 | The recursive-delete approval key: which folder an owner may allow once for an `rdelete:` rule | `src/tools/shellRdeleteKey.ts` |
 | The plain-push approval key: which remote refs an owner may allow once for a `gitpush:` rule | `src/tools/shellGitPushKey.ts` |
 | Shell deletes refused outright: a `.git` delete/move, and a recursive delete of `.`/a root/a home/a wildcard | `src/tools/shellCatastrophicRules.ts` |

@@ -51,8 +51,17 @@ export function applySessionSync(
   return {
     ...state,
     sessionHydrated: true,
-    streamingIds: new Set([...state.streamingIds, ...hostStreaming]),
-    generatingIds: new Set([...state.generatingIds, ...hostStreaming]),
+    // Drop ids the host no longer lists (closed tabs): a lost DONE must not leave a
+    // conversation showing as generating forever. `hostStreaming` re-adds anything the
+    // host still reports live, and an id added on USER_SEND is always an open tab.
+    streamingIds: new Set([
+      ...[...state.streamingIds].filter((id) => openIds.has(id)),
+      ...hostStreaming,
+    ]),
+    generatingIds: new Set([
+      ...[...state.generatingIds].filter((id) => openIds.has(id)),
+      ...hostStreaming,
+    ]),
     checkpointPendingIds:
       pending.size === state.checkpointPendingIds.size ? state.checkpointPendingIds : pending,
     tabs: action.tabs,

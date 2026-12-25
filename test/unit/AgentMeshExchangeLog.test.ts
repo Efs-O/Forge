@@ -195,6 +195,21 @@ describe('exchange log (M1/M8)', () => {
     expect(states.get('newest')).toBe('completed');
   });
 
+  it('prunes a terminal exchange past the TTL when the log is below the cap (M8)', async () => {
+    const d = makeHost(1, 1000, new Set([1]));
+    // Fewer terminal exchanges than maxExchanges exist, so last-N does not apply
+    // and the TTL backstop must prune the old one while the recent one survives.
+    await appendEvent(paths, ev('x1', 'completed', 1), d);
+    await appendEvent(paths, ev('x2', 'completed', 950), d);
+
+    const res = await compact(paths, { now: 1000, maxExchanges: 5, ttlMs: 100 }, d);
+
+    const states = latestStates(readEvents(paths.log));
+    expect(states.has('x1')).toBe(false); // old terminal pruned by the TTL backstop
+    expect(states.get('x2')).toBe('completed'); // recent terminal kept
+    expect(res.removedExchanges).toBe(1);
+  });
+
   it('a verdict completes a non-observing exchange that stays accepted (F-03)', async () => {
     const d = makeHost(1, 1000, new Set([1]));
     await appendEvent(paths, ev('x1', 'created', 1), d);

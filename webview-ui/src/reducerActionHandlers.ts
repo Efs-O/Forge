@@ -55,7 +55,6 @@ export function reduceUserSend(
   {
     const cid = resolveConvId(state, action.convId);
     const existing = state.messagesById[cid] ?? [];
-    const last = existing[existing.length - 1];
     // Strip stale diff cards and trailing empty assistant placeholder from previous turn
     const base = existing
       .filter((m) => m.role !== 'diff')
@@ -66,7 +65,6 @@ export function reduceUserSend(
       .filter(
         (m, _i, arr) => !(m.role === 'assistant' && m.content === '' && m === arr[arr.length - 1]),
       );
-    void last;
     return {
       ...state,
       streamingIds: new Set([...state.streamingIds, cid]),
