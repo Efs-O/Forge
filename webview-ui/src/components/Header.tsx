@@ -1,4 +1,5 @@
 import React from 'react';
+import { ForgeLogo } from './ForgeLogo';
 
 export interface WorkspaceInfo {
   name: string;
@@ -6,7 +7,6 @@ export interface WorkspaceInfo {
   extraRoots: number;
   stale: boolean;
   rootUri?: string;
-  forgeIconUri?: string;
 }
 
 interface Props {
@@ -63,19 +63,7 @@ function WorkspaceRoot({
 export function Header({ workspace, controls }: Props): React.ReactElement {
   return (
     <div id="forge-header">
-      <div id="forge-brand" aria-label="Forge">
-        {workspace?.forgeIconUri ? (
-          <span
-            id="forge-mark"
-            aria-hidden="true"
-            style={{
-              maskImage: `url("${workspace.forgeIconUri}")`,
-              WebkitMaskImage: `url("${workspace.forgeIconUri}")`,
-            }}
-          />
-        ) : null}
-        <span id="forge-wordmark">Forge</span>
-      </div>
+      <ForgeLogo />
       <WorkspaceRoot workspace={workspace} />
       {controls}
     </div>

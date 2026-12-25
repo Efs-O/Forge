@@ -300,7 +300,6 @@ interface WorkspaceInfoMsg {
   stale: boolean;
   rootUri?: string;
   screenshotsUri?: string;
-  forgeIconUri?: string;
 }
 
 /** The day's opening (`forgeOpening.ts`): is an empty chat on screen, or play it now. */

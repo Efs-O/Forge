@@ -1,19 +1,23 @@
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import * as path from 'node:path';
 import type { CDPSession, Page } from 'playwright-core';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { launchSeededBrowser, type SeededBrowser } from '../../src/tools/browser/seededBrowser';
+import { ForgeLogo } from '../../webview-ui/src/components/ForgeLogo';
 
 /**
- * The Forge chip and the word FORGE beside it must look level. Layout boxes cannot show that:
- * the boxes were level while the drawn chip sat almost two pixels low. So this draws the header
- * at each common display scale and compares the middle of the drawn pixels of the two.
+ * The Forge chip and the word FORGE beside it must look level. Layout boxes cannot show that, so
+ * this draws the logo at each common display scale and at places between whole screen pixels,
+ * and compares the middle of the drawn chip and of the drawn letters.
  */
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const SCALES = [1, 1.125, 1.25, 1.5, 1.75, 2];
-const FONTS = ["'Segoe UI'", 'Arial'];
-/** In CSS pixels. The letters snap to whole screen pixels, so 0 is not reachable at every scale. */
-const LEVEL_WITHIN = 0.5;
+/** How far down the logo starts, in CSS pixels: a header rarely starts on a whole screen pixel. */
+const TOPS = [0, 0.2, 0.4, 0.5, 0.7];
+/** In CSS pixels. Edge smoothing shades in quarter rows, so the middle can read 1/8 screen pixel off. */
+const LEVEL_WITHIN = 0.15;
 /** Whole screen pixels at every scale above. */
 const VIEW = { width: 320, height: 160 };
 
@@ -22,36 +26,22 @@ interface Span {
   right: number;
 }
 
-async function headerHtml(font: string): Promise<string> {
-  const styles = await Promise.all(
-    ['base.css', 'layout.css', 'chat-header.css'].map((name) =>
-      readFile(path.join(ROOT, 'webview-ui/styles', name), 'utf8'),
-    ),
-  );
-  const svg = await readFile(path.join(ROOT, 'assets/icon.svg'), 'utf8');
-  const mask = `url(&quot;data:image/svg+xml,${encodeURIComponent(svg)}&quot;)`;
+async function logoHtml(top: number): Promise<string> {
+  const css = await readFile(path.join(ROOT, 'webview-ui/styles/layout.css'), 'utf8');
   return (
-    `<style>${styles.join('\n')}\n:root{--forge-brand:#fff !important;` +
-    `--vscode-font-family:${font};--vscode-sideBar-background:#000}` +
-    `body{margin:0;background:#000;font-family:${font}}</style>` +
-    `<div id="forge-header"><div id="forge-brand">` +
-    `<span id="forge-mark" style="mask-image:${mask}"></span>` +
-    `<span id="forge-wordmark">Forge</span></div></div>`
+    `<style>${css}\n:root{--forge-brand:#fff}body{margin:0;background:#000}</style>` +
+    `<div style="padding-top:${String(top)}px">${renderToStaticMarkup(React.createElement(ForgeLogo))}</div>`
   );
 }
 
-/** The chip's span, and the span of the last letter: E is flat at the top and the bottom. */
+/** The span of the chip's solid square, and of the letter E: it is flat at the top and bottom. */
 function spans(page: Page): Promise<{ chip: Span; letter: Span }> {
   return page.evaluate(() => {
-    const chip = document.querySelector('#forge-mark')!.getBoundingClientRect();
-    const range = document.createRange();
-    const text = document.querySelector('#forge-wordmark')!.firstChild!;
-    range.setStart(text, 4);
-    range.setEnd(text, 5);
-    const letter = range.getBoundingClientRect();
+    const { left } = document.querySelector('#forge-logo')!.getBoundingClientRect();
+    // Between the pins (x 10.5 to 13.5) only the square is drawn.
     return {
-      chip: { left: chip.left, right: chip.right },
-      letter: { left: letter.left, right: letter.right },
+      chip: { left: left + 11.5, right: left + 12.5 },
+      letter: { left: left + 85, right: left + 93 },
     };
   });
 }
@@ -73,7 +63,7 @@ function rowBrightness(page: Page, png: string, span: Span, scale: number): Prom
         return Math.max(...data.filter((_value, index) => index % 4 === 1)) / 255;
       });
     },
-    { png, from: Math.floor(span.left * scale), to: Math.ceil(span.right * scale) },
+    { png, from: Math.round(span.left * scale), to: Math.round(span.right * scale) },
   );
 }
 
@@ -130,11 +120,11 @@ describe('the Forge chip in the header', () => {
       const cdp = await session.context.newCDPSession(page);
       const found: string[] = [];
       const off: string[] = [];
-      for (const font of FONTS) {
-        await page.setContent(await headerHtml(font));
+      for (const top of TOPS) {
+        await page.setContent(await logoHtml(top));
         for (const scale of SCALES) {
           const below = await chipBelowLetters(page, cdp, scale);
-          const line = `${font} at ${String(scale)}x: ${below.toFixed(2)}`;
+          const line = `${String(top)}px down at ${String(scale)}x: ${below.toFixed(2)}`;
           found.push(line);
           if (Math.abs(below) > LEVEL_WITHIN) off.push(line);
         }

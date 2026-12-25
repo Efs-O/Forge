@@ -371,6 +371,7 @@ overlaps with an existing owner, extend the owner instead.
 | Sessions panel row shapes, host + webview contract | `src/sidebar/conversation/sessionMetaMessages.ts` (mirrored through `src/sidebar/messageBridge.ts`) |
 | Panel resize by pointer, arrow keys and reset (hook) | `webview-ui/src/useResizablePanel.ts` |
 | Top bar: brand, workspace root, slot for chat controls | `webview-ui/src/components/Header.tsx` |
+| The Forge chip shapes and the logo: chip and FORGE as one drawing | `webview-ui/src/components/ForgeLogo.tsx` |
 | Chat title row + exported top-bar controls (links strip, history, new chat) | `webview-ui/src/components/ChatHeader.tsx` |
 | Context budget bar: fill, compaction tick, title text | `webview-ui/src/components/TokenBudget.tsx` |
 | Forge chip cap + its `+N` overflow menu (chip, menu, keyboard, focus) | `webview-ui/src/components/ForgeChipOverflowMenu.tsx` |

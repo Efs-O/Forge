@@ -1,4 +1,5 @@
 import React from 'react';
+import { ChipShapes } from './ForgeLogo';
 import type { ModelResidency } from '../../../src/sidebar/messageBridge';
 import { useForgeOpening } from '../useForgeOpening';
 
@@ -72,21 +73,6 @@ function formatContext(tokens: number): string {
   }
   return String(tokens);
 }
-
-/** The Forge chip, from assets/icon.svg. Inlined the way TabStrip inlines its icons. */
-const ChipShapes = (): React.ReactElement => (
-  <>
-    <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
-    <rect x="9" y="4" width="1.5" height="3" rx="0.5" fill="currentColor" />
-    <rect x="13.5" y="4" width="1.5" height="3" rx="0.5" fill="currentColor" />
-    <rect x="9" y="17" width="1.5" height="3" rx="0.5" fill="currentColor" />
-    <rect x="13.5" y="17" width="1.5" height="3" rx="0.5" fill="currentColor" />
-    <rect x="4" y="9" width="3" height="1.5" rx="0.5" fill="currentColor" />
-    <rect x="4" y="13.5" width="3" height="1.5" rx="0.5" fill="currentColor" />
-    <rect x="17" y="9" width="3" height="1.5" rx="0.5" fill="currentColor" />
-    <rect x="17" y="13.5" width="3" height="1.5" rx="0.5" fill="currentColor" />
-  </>
-);
 
 const ForgeMark = (): React.ReactElement => (
   <svg id="empty-mark" viewBox="0 0 24 24" width="76" height="76" aria-hidden="true">

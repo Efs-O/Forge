@@ -114,8 +114,7 @@ describe('session layout rendering in Edge', () => {
           .getBoundingClientRect();
         const budgetBox = budget?.getBoundingClientRect();
         return {
-          icon: box('#forge-mark'),
-          wordmarkSize: getComputedStyle(document.querySelector('#forge-wordmark')!).fontSize,
+          logo: box('#forge-logo'),
           titleSize: getComputedStyle(document.querySelector('#chat-header-title')!).fontSize,
           tabBottom: box('.history-tablist').bottom,
           firstRowTop: box('#history-open-list .history-item-row').top,
@@ -125,7 +124,7 @@ describe('session layout rendering in Edge', () => {
             return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
           }),
           toolbar: box('#chats-toolbar-actions'),
-          brand: box('#forge-brand'),
+          brand: box('#forge-logo'),
           headerBackground: getComputedStyle(document.querySelector('#forge-header')!)
             .backgroundColor,
           send: box('#btn-send'),
@@ -167,9 +166,8 @@ describe('session layout rendering in Edge', () => {
             'token-budget',
         };
       });
-      expect(wide.icon.width).toBe(24);
-      expect(wide.icon.height).toBe(24);
-      expect(wide.wordmarkSize).toBe('16px');
+      expect(wide.logo.width).toBe(94);
+      expect(wide.logo.height).toBe(24);
       expect(wide.titleSize).toBe('14px');
       expect(wide.firstRowTop - wide.tabBottom).toBeGreaterThanOrEqual(8);
       expect(wide.firstRowTop - wide.tabBottom).toBeLessThanOrEqual(14);
@@ -280,7 +278,7 @@ describe('session layout rendering in Edge', () => {
               const rect = group.getBoundingClientRect();
               return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
             }),
-            brand: box('#forge-brand'),
+            brand: box('#forge-logo'),
             toolbar: box('#chats-toolbar-actions'),
             strip: box('#agent-links-strip'),
             header: box('#forge-header'),
@@ -322,7 +320,7 @@ describe('session layout rendering in Edge', () => {
               const rect = group.getBoundingClientRect();
               return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
             }),
-            brand: box('#forge-brand'),
+            brand: box('#forge-logo'),
             toolbar: box('#chats-toolbar-actions'),
             strip: box('#agent-links-strip'),
             header: box('#forge-header'),
@@ -435,8 +433,8 @@ describe('session layout rendering in Edge', () => {
       for (const theme of ['dark', 'light'] as const) {
         await page.evaluate((value) => window.setSessionLayoutTheme(value), theme);
         const colors = await page.evaluate(() => ({
-          wordmark: getComputedStyle(document.querySelector('#forge-wordmark')!).color,
-          mark: getComputedStyle(document.querySelector('#forge-mark')!).backgroundColor,
+          wordmark: getComputedStyle(document.querySelector('#forge-wordmark')!).fill,
+          mark: getComputedStyle(document.querySelector('#forge-mark rect')!).fill,
           title: getComputedStyle(document.querySelector('#chat-header-title')!).color,
           chats: getComputedStyle(document.querySelector('.history-tab-count--chats')!).color,
           archived: getComputedStyle(document.querySelector('.history-tab-count--archived')!).color,

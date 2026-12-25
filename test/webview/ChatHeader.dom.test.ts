@@ -166,20 +166,16 @@ describe('ChatHeader title rename', () => {
             path: 'C:/repo',
             extraRoots: 0,
             stale: false,
-            forgeIconUri: 'vscode-webview://forge-icon.svg',
           },
         }),
       ),
     );
-    const mark = container.querySelector<HTMLElement>('#forge-mark');
-    expect(mark?.style.maskImage).toContain('forge-icon.svg');
-    expect(mark?.style.webkitMaskImage).toContain('forge-icon.svg');
-    expect(container.querySelector('#forge-wordmark')?.textContent).toBe('Forge');
-    const css = readFileSync('webview-ui/styles/layout.css', 'utf8');
-    expect(css).toContain('width: 24px;');
-    expect(css).toContain('font-size: 16px;');
-    expect(css).toMatch(/#forge-wordmark \{[^}]*letter-spacing: 0\.12em;[^}]*\}/u);
-    expect(css).toMatch(/#forge-wordmark \{[^}]*text-transform: uppercase;[^}]*\}/u);
+    const logo = container.querySelector('#forge-logo');
+    expect(logo?.getAttribute('aria-label')).toBe('Forge');
+    const icon = readFileSync('assets/icon.svg', 'utf8');
+    const shapes = (svg: string) =>
+      [...svg.matchAll(/<rect ([^>]*?)\/?>/gu)].map((m) => m[1]?.trim());
+    expect(shapes(logo?.querySelector('#forge-mark')?.innerHTML ?? '')).toEqual(shapes(icon));
     expect(container.querySelector('#workspace-root-name')?.textContent).toBe('');
     const chatCss = readFileSync('webview-ui/styles/chat-header.css', 'utf8');
     expect(chatCss).toContain('min-height: 36px;');

@@ -438,7 +438,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   postWorkspaceInfo(): void {
     const webview = this.view?.webview;
-    this.post(workspaceInfoMessageForView(this.workspaceRoot ?? '', this.extensionUri, webview));
+    this.post(workspaceInfoMessageForView(this.workspaceRoot ?? '', webview));
   }
 
   private postSessionSync(): void {

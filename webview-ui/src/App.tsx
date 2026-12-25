@@ -92,7 +92,6 @@ function processHostMessage(msg: HostToWebview, options: HostMessageListenerOpti
         stale: msg.stale,
         ...(msg.rootUri ? { rootUri: msg.rootUri } : {}),
         ...(msg.screenshotsUri ? { screenshotsUri: msg.screenshotsUri } : {}),
-        ...(msg.forgeIconUri ? { forgeIconUri: msg.forgeIconUri } : {}),
       });
       break;
     case 'sessionSync':
