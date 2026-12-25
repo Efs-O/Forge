@@ -120,10 +120,15 @@ export class TurnLifecycle {
    *  compaction summary). Without this that work streams while the UI and the
    *  send guards both read as idle. */
   beginBackgroundWork(convId: string): () => void {
+    // Only the work that set the busy mark clears it: a release must not end a
+    // live turn's mark, and must not leave the chat marked busy after the work
+    // (a manual compaction did, so every later send read "still generating").
+    const ownsStreaming = !this.streamingConvIds.has(convId);
     this.streamingConvIds.add(convId);
     this.backgroundDemandConvIds.add(convId);
     this.modelDemandConvIds.add(convId);
     return () => {
+      if (ownsStreaming) this.streamingConvIds.delete(convId);
       this.backgroundDemandConvIds.delete(convId);
       if (!this.streamingConvIds.has(convId) || this.questionSuspendedConvIds.has(convId)) {
         this.modelDemandConvIds.delete(convId);
