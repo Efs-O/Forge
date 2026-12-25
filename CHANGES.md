@@ -1,5 +1,24 @@
 # Forge — Recent Changes
 
+## 0.17.289
+
+**Added.** An agent can message one named session directly: the sessions list and
+wait-for-a-direct-answer flow, with Antigravity IDE and Copilot sessions found by id.
+
+**Fixed.** A direct send refuses a busy session before accepting it, keeps one writer
+per session across windows, releases its claims on every failure path, and a rescued
+answer keeps its saved text and its missing log row. The monitor keeps each model's
+cleared requests across a model switch and shows the CPU clock under load; the
+exchange-log TTL backstop works below the cap; `git restore --staged --worktree`
+shows the discard card; the dead `last` and the stale generating ids are gone; the
+DenyList predicate moved to its own file at the 500-line cap. A manual compaction
+clears the busy mark when it ends, the header chip sits level with the FORGE letters,
+and a running follow glide stays alive across streamed mutations. CI runs below normal
+priority with a capped test pool. A corrupt job definition is quarantined with its
+state, run log, run request, config backup, staged build and outbox item cleaned up,
+and a warning toast now names the job and the reason instead of leaving only a log
+line (BL-112).
+
 ## 0.17.288
 
 **Added.** The Monitor shows cloud figures in the request table and the cards, opens for
