@@ -34,10 +34,15 @@ export function useFollowGlide(options: {
   const glideToBottom = useCallback(() => {
     const el = containerRef.current;
     if (!el || !activeRef.current || userScrolledUp.current) return;
-    // Settling and gliding share the cancel slot: each start kills the other,
-    // and the reader's own scroll handlers cancel whichever is running.
+    // Settling and gliding share the cancel slot, and the reader's own scroll
+    // handlers cancel whichever is running. A running glide is never cancelled
+    // from here: it re-reads the target each frame, and cancelling plus
+    // re-arming on every streamed mutation resets the write tolerance and the
+    // frame clock - while mutations land every frame (a thinking block
+    // streaming under an expanded view) the loop never completes a step and
+    // the view stops following the bottom.
+    if (gliding.current) return;
     cancelSettling.current?.();
-    if (gliding.current) return; // the running loop re-reads the target each frame
     if (prefersReducedMotion() || typeof requestAnimationFrame !== 'function') {
       settleToBottom();
       return;
