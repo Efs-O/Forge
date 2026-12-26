@@ -77,7 +77,10 @@ its place in the file:
    the Clear and Show-all buttons: one `.lane-entry` per current chat that has drafts, in
    letter order, each starting with that chat's own tag and spaced by `gap` rather than a
    separator (`A 86.4%`), carrying its own speed too while two or more chats are
-   generating (`A 86.4% · 32.1 t/s`). That line is hidden below two current chats, and the
+   generating (`A 86.4% · 32.1 t/s`), and always that chat's average decode over its
+   finished requests from `lanes[].decode_tok_s` when above 0 (`A 86.4% · avg 30.5 t/s`;
+   a chat without drafts reads `A — · avg 30.5 t/s`), with a tooltip giving its request
+   count, tokens written and that average. That line is hidden below two current chats, and the
    Speculation and Speed cards keep their single overall figure and their old small line.
    A server that sends neither field renders exactly as before.
 8. **The header names the shown model, with a picker to switch** (Forge F4,

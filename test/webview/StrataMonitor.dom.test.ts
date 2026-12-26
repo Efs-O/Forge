@@ -424,8 +424,8 @@ describe('the vendored Monitor page', () => {
     expect(line?.hidden).toBe(false);
     // Letter order, one entry per chat, each carrying its own speed since two are.
     expect(laneLineEntries().map((entry) => entry.textContent)).toEqual([
-      `A ${oneDecimal(75)}% · ${oneDecimal(42.5)} t/s`,
-      `B ${oneDecimal(25)}% · ${oneDecimal(31.5)} t/s`,
+      `A ${oneDecimal(75)}% · ${oneDecimal(42.5)} t/s · avg ${oneDecimal(42.5)} t/s`,
+      `B ${oneDecimal(25)}% · ${oneDecimal(31.5)} t/s · avg ${oneDecimal(50)} t/s`,
     ]);
     // Each entry's letter is the same coloured tag the page gives that chat in its
     // rows: A and B carry the same colour class in the line as in the table.
@@ -486,8 +486,80 @@ describe('the vendored Monitor page', () => {
     expect(draftsCell(1)).toBe(`B ${oneDecimal(25)}%`);
     // The line above the table lists the two current chats in letter order.
     expect(laneLineEntries().map((entry) => entry.textContent)).toEqual([
-      `A ${oneDecimal((19 / 20) * 100)}% · ${oneDecimal(50)} t/s`,
-      `B ${oneDecimal(25)}% · ${oneDecimal(31.5)} t/s`,
+      `A ${oneDecimal((19 / 20) * 100)}% · ${oneDecimal(50)} t/s · avg ${oneDecimal(50)} t/s`,
+      `B ${oneDecimal(25)}% · ${oneDecimal(31.5)} t/s · avg ${oneDecimal(50)} t/s`,
+    ]);
+  });
+
+  it('shows each chat average decode speed while both are generating, with a tooltip', () => {
+    fixClock();
+    const page = loadPage();
+    page.run(TWO_LANES);
+    const [a, b] = laneLineEntries();
+    expect(a?.textContent).toContain(`· avg ${oneDecimal(42.5)} t/s`);
+    expect(b?.textContent).toContain(`· avg ${oneDecimal(50)} t/s`);
+    // The tooltip: request count, tokens written and the average, all numbers from fmt.
+    expect(a?.title).toBe(
+      `1 request · 200 tokens written · average decode ${oneDecimal(42.5)} tok/s`,
+    );
+    expect(b?.title).toBe(
+      `2 requests · 300 tokens written · average decode ${oneDecimal(50)} tok/s`,
+    );
+  });
+
+  it('still shows each chat average decode speed when neither chat is generating', () => {
+    fixClock();
+    const page = loadPage();
+    // Both chats are current (last seen within the ten minutes) but idle, so no live speed.
+    page.run({
+      ...TWO_LANES,
+      lanes: laneEntries().map((lane) => ({
+        ...lane,
+        state: 'idle',
+        tok_s: null,
+        last: NOW_MS / 1000 - 60,
+      })),
+    });
+    expect(laneLineEntries().map((entry) => entry.textContent)).toEqual([
+      `A ${oneDecimal(75)}% · avg ${oneDecimal(42.5)} t/s`,
+      `B ${oneDecimal(25)}% · avg ${oneDecimal(50)} t/s`,
+    ]);
+  });
+
+  it('omits the average part when decode_tok_s is zero or missing', () => {
+    fixClock();
+    const page = loadPage();
+    page.run({
+      ...TWO_LANES,
+      lanes: [
+        { ...laneEntries()[0], decode_tok_s: 0, state: 'idle', tok_s: null },
+        { ...laneEntries()[1], decode_tok_s: undefined, state: 'idle', tok_s: null },
+      ],
+    });
+    const [a, b] = laneLineEntries();
+    expect(a?.textContent).toBe(`A ${oneDecimal(75)}%`);
+    expect(b?.textContent).toBe(`B ${oneDecimal(25)}%`);
+    // A zero average is a real figure, so the tooltip says 0.0; a missing one is the dash.
+    expect(a?.title).toBe(`1 request · 200 tokens written · average decode ${oneDecimal(0)} tok/s`);
+    expect(b?.title).toBe(`2 requests · 300 tokens written · average decode – tok/s`);
+  });
+
+  it('shows the average on the no-drafts line too, as "— · avg"', () => {
+    fixClock();
+    const page = loadPage();
+    page.run({
+      ...TWO_LANES,
+      lanes: laneEntries().map((lane) => ({
+        ...lane,
+        drafts_offered: 0,
+        drafts_accepted: 0,
+        state: 'idle',
+        tok_s: null,
+      })),
+    });
+    expect(laneLineEntries().map((entry) => entry.textContent)).toEqual([
+      `A — · avg ${oneDecimal(42.5)} t/s`,
+      `B — · avg ${oneDecimal(50)} t/s`,
     ]);
   });
 
