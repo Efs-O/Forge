@@ -20,6 +20,7 @@ import {
 } from './agentTurnReplyEvents';
 import { settleRecoveryReply, type AnsweredSenders } from './recoveryReplySettlement';
 import { recoverPendingReplies, announceWaitingVerdicts } from './pendingReplyRecovery';
+import type { SenderWake } from './senderWakeRequest';
 
 /** The exchange log and its lock, beside the bus folder `root` names. */
 function busLogPaths(root: string): ExchangeLogPaths {
@@ -112,6 +113,7 @@ function makeTurnHandlers(deps: {
   answeredLedger: AnsweredSenderLedger;
   showWarning: (message: string) => void;
   hasPendingBackgroundExit?: ((conversationId: string) => boolean) | undefined;
+  wakeSender?: SenderWake | undefined;
   armBackgroundReply(record: PendingAgentReply, end: BusTurnEnd): boolean;
 }) {
   const finish = (turn: AgentAnsweredTurn, end: BusTurnEnd): Promise<void> =>
@@ -122,6 +124,7 @@ function makeTurnHandlers(deps: {
       runtime: deps.runtime,
       getFacade: deps.getFacade,
       armBackgroundReply: deps.armBackgroundReply,
+      wakeSender: deps.wakeSender,
     });
   const handlers = {
     onConversationTurnFinished: async (conversationId: string, end: BusTurnEnd): Promise<void> =>
@@ -134,6 +137,7 @@ function makeTurnHandlers(deps: {
         jobsRunning: deps.jobsRunning,
         answeredSenders: deps.answeredLedger.senders,
         hasPendingBackgroundExit: deps.hasPendingBackgroundExit,
+        wakeSender: deps.wakeSender,
       }),
     onAgentTurnStarted: (turn: AgentTurnEvent): void => {
       deps.answeredLedger.record(turn);
@@ -213,6 +217,8 @@ export function makeAgentReplyLifecycle(options: {
    *  just judged it. Absent means "none". Injected, because the inbox is a
    *  sidebar instance this file imports none of. */
   hasPendingBackgroundExit?: (conversationId: string) => boolean;
+  /** Resumes a CLI sender that is no longer live with its answer. */
+  wakeSender?: SenderWake;
 }) {
   const logPaths = busLogPaths(options.root);
   const jobsRunning = (conversationId: string): boolean =>
@@ -259,6 +265,7 @@ export function makeAgentReplyLifecycle(options: {
     answeredLedger,
     showWarning: options.showWarning,
     hasPendingBackgroundExit: options.hasPendingBackgroundExit,
+    wakeSender: options.wakeSender,
     armBackgroundReply,
   });
   const batch = makeAgentReplyBatch({
@@ -271,6 +278,7 @@ export function makeAgentReplyLifecycle(options: {
     getFacade: options.getFacade,
     isOwnerAlive: options.isOwnerAlive,
     showWarning: options.showWarning,
+    wakeSender: options.wakeSender,
     settleOne: async (turn, end) => {
       answeredLedger.record(turn);
       // Finding 1: no retire on a failed end here — the batch's records are

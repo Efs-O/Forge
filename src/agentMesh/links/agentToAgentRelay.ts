@@ -14,7 +14,9 @@ import { getLogger } from '../../util/logger';
 import { describeError } from '../../util/describeError';
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
+import { senderLink } from './pendingAgentReplies';
 import { retainRecordAndDeliverVerdict } from './relayVerdict';
+import { forgeChatWake, repliedText, type SenderWake } from './senderWakeRequest';
 
 const log = getLogger();
 
@@ -84,6 +86,7 @@ interface RelayContext {
   root: string;
   workspace: string;
   runtime: AskAgentRuntime;
+  wakeSender?: SenderWake | undefined;
 }
 
 /**
@@ -97,6 +100,7 @@ export function makeAgentToAgentRelay(
   root: string,
   workspace: string,
   runtime: AskAgentRuntime,
+  wakeSender?: SenderWake,
 ) {
   return (
     sender: AgentSender,
@@ -106,7 +110,7 @@ export function makeAgentToAgentRelay(
     collect = false,
   ) =>
     startRelay(
-      { getFacade, root, workspace, runtime },
+      { getFacade, root, workspace, runtime, wakeSender },
       sender,
       target,
       message,
@@ -123,9 +127,10 @@ export function makeAgentToAgentSteer(
   root: string,
   workspace: string,
   runtime: AskAgentRuntime,
+  wakeSender?: SenderWake,
 ) {
   return async (sender: AgentSender, target: string, text: string) => {
-    const context = { getFacade, root, workspace, runtime };
+    const context = { getFacade, root, workspace, runtime, wakeSender };
     const conversationId = findSessionChatIn(sender.sessionId, sender.kind, (id, kind) =>
       getFacade().getAgentLink(id, kind),
     );
@@ -269,6 +274,23 @@ async function startRelay(
   }
 }
 
+/** The chat's link moved on since the ask: the asker is still owed a wake,
+ *  unless its own session is live. */
+async function movedSenderOutcome(
+  runtime: AskAgentRuntime,
+  sender: AgentSender,
+  workspace: string,
+): Promise<'not-live' | 'held'> {
+  const title = `${agentDisplayName(sender.kind)} session`;
+  try {
+    const link = senderLink({ sender: { ...sender, title }, workspace });
+    return (await runtime.isLive(sender.kind, link)) ? 'held' : 'not-live';
+  } catch {
+    // As in `deliverAgentReply`: a liveness check that fails means not live.
+    return 'not-live';
+  }
+}
+
 async function deliverRelayVerdict(
   options: {
     facade: HostAgentRouting & HostActivity;
@@ -277,19 +299,21 @@ async function deliverRelayVerdict(
     chatTitle: string;
     sender: AgentSender;
     exchangeId: string;
+    workspace: string;
     controller: AbortController;
   },
   name: string,
   answer: string,
-): Promise<boolean> {
-  const senderLink = options.facade.getAgentLink(options.conversationId, options.sender.kind);
+): Promise<'delivered' | 'not-live' | 'held'> {
+  const linked = options.facade.getAgentLink(options.conversationId, options.sender.kind);
   let delivered = false;
-  if (senderLink?.sessionId === options.sender.sessionId) {
+  let outcome: 'not-live' | 'held' = 'held';
+  if (linked?.sessionId === options.sender.sessionId) {
     try {
       delivered = await deliverAgentReply(
         options.runtime,
         options.sender.kind,
-        senderLink,
+        linked,
         `Forge (chat "${options.chatTitle}") replied:\n\n${answer}`,
         // The relay's own signal, not a fresh one: disposing this window's
         // bus wiring (or a steer) withdraws the relay, and a hung live
@@ -298,6 +322,7 @@ async function deliverRelayVerdict(
         // here loses nothing the reader cannot get back with read-verdict.
         options.controller.signal,
       );
+      outcome = 'not-live';
     } catch (error) {
       if (!options.controller.signal.aborted) {
         options.facade.showConversationNotice(
@@ -306,13 +331,29 @@ async function deliverRelayVerdict(
         );
       }
     }
+  } else {
+    outcome = await movedSenderOutcome(options.runtime, options.sender, options.workspace);
   }
   if (!delivered)
     options.facade.showConversationNotice(
       options.conversationId,
       `${name} replied; the answer was not seen live and is available with forge.sh read-verdict ${options.exchangeId}.`,
     );
-  return delivered;
+  return delivered ? 'delivered' : outcome;
+}
+
+async function wakeRelaySender(
+  options: Parameters<typeof completeRelay>[0],
+  answer: string,
+): Promise<void> {
+  await options.wakeSender?.(
+    forgeChatWake({
+      asker: options.sender,
+      conversationId: options.conversationId,
+      message: repliedText(`Forge (chat "${options.chatTitle}")`, options.exchangeId, answer),
+      exchanges: [options.common],
+    }),
+  );
 }
 
 async function completeRelay(options: {
@@ -330,6 +371,7 @@ async function completeRelay(options: {
   common: RelayIdentity;
   controller: AbortController;
   collect?: boolean;
+  wakeSender?: SenderWake | undefined;
 }): Promise<void> {
   const name = agentDisplayName(options.target);
   const key = relayKey(options.conversationId, options.target);
@@ -363,13 +405,18 @@ async function completeRelay(options: {
     const entry = inFlightRelays.get(key);
     if (entry?.exchangeId === options.exchangeId) entry.settled = true;
     const answer = result.finalText.trim();
+    let senderNotLive = false;
     const verdict = await retainRecordAndDeliverVerdict({
       root: options.root,
       logPaths: options.logPaths,
       common: options.common,
       answer,
       ...(options.collect ? { collect: true } : {}),
-      deliverLive: () => deliverRelayVerdict(options, name, answer),
+      deliverLive: async () => {
+        const sent = await deliverRelayVerdict(options, name, answer);
+        senderNotLive = sent === 'not-live';
+        return sent === 'delivered';
+      },
     });
     if (!verdict.verdictRecorded) {
       options.facade.showConversationNotice(
@@ -377,6 +424,7 @@ async function completeRelay(options: {
         `${name} replied (exchange ${options.exchangeId}); the answer is retained, but recording the verdict row failed: ${verdict.verdictRowError ?? 'unknown error'}`,
       );
     }
+    if (senderNotLive && !options.controller.signal.aborted) await wakeRelaySender(options, answer);
   } catch (error) {
     if (options.controller.signal.aborted) {
       // The ask was withdrawn, not defeated: a steer aborted it after recording

@@ -27,6 +27,7 @@ import {
   prepareDirectStart,
   resolveSenderCwd,
   type DirectAskEnvironment,
+  type DirectAskSender,
   type DirectAskTarget,
 } from './directAgentTarget';
 import { releaseHeadlessSession } from './headlessSessionGuard';
@@ -37,6 +38,7 @@ import {
   type AskAgentRuntime,
 } from './liveSessionDelivery';
 import { retainRecordAndDeliverVerdict, type RelayVerdictIdentity } from './relayVerdict';
+import { repliedText, type SenderWake, type SenderWakeRequest } from './senderWakeRequest';
 
 export type { DirectAskTarget } from './directAgentTarget';
 
@@ -68,11 +70,14 @@ export interface DirectAskHost extends DirectAskEnvironment {
   getConfig: () => ForgeConfig;
   maxConcurrent?: number;
   now?: () => number;
+  /** Wakes a sender that is no longer live with its answer. */
+  wakeSender?: SenderWake;
 }
 
 export type DirectAskStartResult =
   | { ok: true; exchangeId: string; deliveredTo: string; note: string }
-  | { ok: false; error: string };
+  /** `retryable`: the session or the CLI capacity is busy and frees itself. */
+  | { ok: false; error: string; retryable?: true };
 
 async function deliverDirectMessageToSender(
   deps: DirectAskHost,
@@ -81,7 +86,7 @@ async function deliverDirectMessageToSender(
   text: string,
   signal: AbortSignal,
   now: number,
-): Promise<boolean> {
+): Promise<'delivered' | 'not-live' | 'failed'> {
   const cwd = await resolveSenderCwd(deps, config, sender);
   const senderLink = makeAdHocLink(
     sender.kind,
@@ -91,19 +96,20 @@ async function deliverDirectMessageToSender(
     now,
   );
   try {
-    return await deliverAgentReply(deps.runtime, sender.kind, senderLink, text, signal);
+    const delivered = await deliverAgentReply(deps.runtime, sender.kind, senderLink, text, signal);
+    return delivered ? 'delivered' : 'not-live';
   } catch (error) {
     if (!signal.aborted) {
       log.warn(`[directAgentAsk] live sender delivery failed: ${describeError(error)}`);
     }
-    return false;
+    return 'failed';
   }
 }
 
 async function executeDirectTurn(options: {
   runtime: AskAgentRuntime;
   config: ForgeConfig;
-  sender: AgentSender;
+  sender: DirectAskSender;
   target: DirectAskTarget;
   targetLink: AgentLink;
   targetIsLive: boolean;
@@ -116,21 +122,23 @@ async function executeDirectTurn(options: {
   ideIdleDeps?: IdeIdleProbe;
 }): Promise<AskAgentRunResult> {
   const { runtime, config, sender, target, targetLink, targetIsLive, exchangeId, signal } = options;
-  const prompt = directAskPrompt({
-    scriptPath: busPaths().script,
-    fromAgent: sender.kind,
-    fromSessionId: sender.sessionId,
-    toAgent: target.agent,
-    exchangeId,
-    text: options.message,
-  });
+  // A Forge chat has no session to write back to: its words go as they are.
+  const prompt =
+    sender.kind === 'forge'
+      ? options.message
+      : directAskPrompt({
+          scriptPath: busPaths().script,
+          fromAgent: sender.kind,
+          fromSessionId: sender.sessionId,
+          toAgent: target.agent,
+          exchangeId,
+          text: options.message,
+        });
   if (targetIsLive) {
-    const origin: AskAgentOrigin = {
-      kind: 'agent',
-      agent: sender.kind,
-      sessionId: sender.sessionId,
-      exchangeId,
-    };
+    const origin: AskAgentOrigin | undefined =
+      sender.kind === 'forge'
+        ? undefined
+        : { kind: 'agent', agent: sender.kind, sessionId: sender.sessionId, exchangeId };
     return runtime.sendLive(target.agent, targetLink, prompt, signal, 'ask', undefined, origin);
   }
   if (options.ideStore) {
@@ -191,10 +199,11 @@ async function recordCancelled(
 async function recordDirectFailure(options: {
   deps: DirectAskHost;
   config: ForgeConfig;
-  sender: AgentSender;
+  sender: DirectAskSender;
   target: DirectAskTarget;
   exchangeId: string;
   collect: boolean;
+  onFailed?: (exchangeId: string) => void;
   logPaths: ExchangeLogPaths;
   common: RelayVerdictIdentity;
   error: unknown;
@@ -216,6 +225,7 @@ async function recordDirectFailure(options: {
   } = options;
   if (signal.aborted) {
     await recordCancelled(logPaths, common, now());
+    options.onFailed?.(exchangeId);
     return;
   }
   const detail = describeError(error);
@@ -230,7 +240,8 @@ async function recordDirectFailure(options: {
   } catch (logError) {
     log.warn(`[directAgentAsk] crashed row failed for ${exchangeId}: ${describeError(logError)}`);
   }
-  if (collect) return;
+  options.onFailed?.(exchangeId);
+  if (collect || sender.kind === 'forge') return;
   await deliverDirectMessageToSender(
     deps,
     config,
@@ -241,10 +252,57 @@ async function recordDirectFailure(options: {
   );
 }
 
-async function completeDirectAsk(options: {
+/** Retain and record the answer, deliver it live, and name the wake it still
+ *  needs when the sender is not live (never for `collect`, and never for an
+ *  exchange that is itself a wake). */
+async function settleDirectAnswer(
+  options: CompleteDirectAsk,
+  answer: string,
+): Promise<SenderWakeRequest | undefined> {
+  const { deps, sender, target, exchangeId, logPaths, common, controller } = options;
+  const now = deps.now ?? Date.now;
+  const message = repliedText(`${target.agent}:${target.sessionId}`, exchangeId, answer);
+  let senderNotLive = false;
+  const verdict = await retainRecordAndDeliverVerdict({
+    root: deps.root,
+    logPaths,
+    common,
+    answer,
+    collect: options.collect,
+    now,
+    deliverLive: async () => {
+      if (sender.kind === 'forge') return false;
+      const sent = await deliverDirectMessageToSender(
+        deps,
+        options.config,
+        sender,
+        message,
+        controller.signal,
+        now(),
+      );
+      senderNotLive = sent === 'not-live';
+      return sent === 'delivered';
+    },
+  });
+  if (!verdict.verdictRecorded) {
+    log.error(
+      `[directAgentAsk] exchange ${exchangeId} answer is retained, but verdict row could not be written: ${verdict.verdictRowError ?? 'unknown error'}`,
+    );
+  }
+  if (options.noFurtherWake || controller.signal.aborted) return undefined;
+  if (!senderNotLive || sender.kind === 'forge') return undefined;
+  return {
+    asker: sender,
+    answerer: { kind: target.agent, sessionId: target.sessionId },
+    message,
+    exchanges: [common],
+  };
+}
+
+interface CompleteDirectAsk {
   deps: DirectAskHost;
   config: ForgeConfig;
-  sender: AgentSender;
+  sender: DirectAskSender;
   target: DirectAskTarget;
   targetLink: AgentLink;
   targetIsLive: boolean;
@@ -253,13 +311,18 @@ async function completeDirectAsk(options: {
   exchangeId: string;
   message: string;
   collect: boolean;
+  noFurtherWake: boolean;
+  onFailed?: (exchangeId: string) => void;
   logPaths: ExchangeLogPaths;
   common: RelayVerdictIdentity;
   controller: AbortController;
-}): Promise<void> {
+}
+
+async function completeDirectAsk(options: CompleteDirectAsk): Promise<void> {
   const { deps, sender, target, exchangeId, logPaths, common, controller } = options;
   const now = deps.now ?? Date.now;
   inFlightDirectAsks.set(exchangeId, controller);
+  let wake: SenderWakeRequest | undefined;
   try {
     await appendEvent(logPaths, {
       ...common,
@@ -284,6 +347,7 @@ async function completeDirectAsk(options: {
     });
     if (controller.signal.aborted) {
       await recordCancelled(logPaths, common, now());
+      options.onFailed?.(exchangeId);
       return;
     }
     if (run.status !== 'completed' || !run.finalText.trim()) {
@@ -295,29 +359,7 @@ async function completeDirectAsk(options: {
     if (!options.targetIsLive && options.ideStore) {
       answer = `${answer}\n\nWritten to Antigravity IDE chat "${options.targetLink.title}" <${target.sessionId}>. ${IDE_RELOAD_NOTE}`;
     }
-    const label = `${target.agent}:${target.sessionId}`;
-    const verdict = await retainRecordAndDeliverVerdict({
-      root: deps.root,
-      logPaths,
-      common,
-      answer,
-      collect: options.collect,
-      now,
-      deliverLive: () =>
-        deliverDirectMessageToSender(
-          deps,
-          options.config,
-          sender,
-          `${label} replied (exchange ${exchangeId}):\n\n${answer}`,
-          controller.signal,
-          now(),
-        ),
-    });
-    if (!verdict.verdictRecorded) {
-      log.error(
-        `[directAgentAsk] exchange ${exchangeId} answer is retained, but verdict row could not be written: ${verdict.verdictRowError ?? 'unknown error'}`,
-      );
-    }
+    wake = await settleDirectAnswer(options, answer);
   } catch (error) {
     await recordDirectFailure({
       deps,
@@ -326,6 +368,7 @@ async function completeDirectAsk(options: {
       target,
       exchangeId,
       collect: options.collect,
+      ...(options.onFailed ? { onFailed: options.onFailed } : {}),
       logPaths,
       common,
       error,
@@ -337,6 +380,8 @@ async function completeDirectAsk(options: {
     inFlightDirectAsks.delete(exchangeId);
     releaseAskSlot();
   }
+  // After the slot is free: the wake is a direct ask of its own.
+  if (wake) await deps.wakeSender?.(wake);
 }
 
 async function recordRejectedAfterCreated(
@@ -360,34 +405,78 @@ async function recordRejectedAfterCreated(
   }
 }
 
+/** The `created` and `accepted` rows. A created exchange that cannot be
+ *  accepted is closed as rejected before the error goes to the caller. */
+async function recordDirectStart(
+  logPaths: ExchangeLogPaths,
+  common: RelayVerdictIdentity,
+  now: () => number,
+  originConversation: string | undefined,
+): Promise<void> {
+  await appendEvent(logPaths, {
+    ...common,
+    eventId: common.exchangeId,
+    ts: now(),
+    state: 'created',
+    ...(originConversation ? { originConversation } : {}),
+  });
+  try {
+    await appendEvent(logPaths, {
+      ...common,
+      eventId: `accepted-${common.exchangeId}`,
+      ts: now(),
+      state: 'accepted',
+    });
+  } catch (error) {
+    await recordRejectedAfterCreated(logPaths, common, now(), describeError(error));
+    throw error;
+  }
+}
+
 /** Validate, record, and start a direct message to one named agent session. */
 export async function startDirectAsk(
   deps: DirectAskHost,
-  sender: AgentSender,
+  sender: DirectAskSender,
   target: DirectAskTarget,
   message: string,
-  options: { originConversation?: string; collect?: boolean } = {},
+  options: {
+    originConversation?: string;
+    collect?: boolean;
+    /** This exchange is itself a wake: its answer is delivered live or
+     *  retained, and wakes nobody. */
+    noFurtherWake?: true;
+    /** The accepted turn later crashed, or this window withdrew it. */
+    onFailed?: (exchangeId: string) => void;
+  } = {},
 ): Promise<DirectAskStartResult> {
   const config = deps.getConfig();
-  const refusal = checkDirectAskPreconditions(config, sender, target, options.originConversation);
+  const noFurtherWake = options.noFurtherWake === true;
+  const refusal = checkDirectAskPreconditions(
+    config,
+    sender,
+    target,
+    options.originConversation,
+    noFurtherWake,
+  );
   if (refusal) return { ok: false, error: refusal };
   const maxConcurrent = deps.maxConcurrent ?? DEFAULT_MAX_CLI_AGENTS;
   if (!acquireAskSlot(maxConcurrent)) {
     return {
       ok: false,
+      retryable: true,
       error: `Forge CLI agent capacity (${maxConcurrent}) is full; no session was contacted.`,
     };
   }
   let handedOff = false;
   let headlessClaimed = false;
-  let createdWritten = false;
-  let createdLogPaths: ExchangeLogPaths | undefined;
-  let createdCommon: RelayVerdictIdentity | undefined;
   try {
     const now = deps.now ?? Date.now;
     const prepared = await prepareDirectStart(deps, config, sender, target, now);
     headlessClaimed = prepared.headlessClaimed;
-    if (!prepared.ok) return { ok: false, error: prepared.error };
+    if (!prepared.ok) {
+      const { error, retryable } = prepared;
+      return { ok: false, error, ...(retryable ? { retryable } : {}) };
+    }
     const exchangeId = randomUUID();
     fs.mkdirSync(deps.root, { recursive: true });
     const common: RelayVerdictIdentity = {
@@ -398,22 +487,7 @@ export async function startDirectAsk(
       to: target.agent,
       type: 'direct',
     };
-    createdLogPaths = prepared.logPaths;
-    createdCommon = common;
-    await appendEvent(prepared.logPaths, {
-      ...common,
-      eventId: exchangeId,
-      ts: now(),
-      state: 'created',
-      ...(options.originConversation ? { originConversation: options.originConversation } : {}),
-    });
-    createdWritten = true;
-    await appendEvent(prepared.logPaths, {
-      ...common,
-      eventId: `accepted-${exchangeId}`,
-      ts: now(),
-      state: 'accepted',
-    });
+    await recordDirectStart(prepared.logPaths, common, now, options.originConversation);
     const appDataDir = prepared.ideStore
       ? (config.agent_bus?.antigravity_ide_store ?? DEFAULT_ANTIGRAVITY_IDE_STORE)
       : undefined;
@@ -430,6 +504,8 @@ export async function startDirectAsk(
       exchangeId,
       message,
       collect: options.collect === true,
+      noFurtherWake,
+      ...(options.onFailed ? { onFailed: options.onFailed } : {}),
       logPaths: prepared.logPaths,
       common,
       controller: new AbortController(),
@@ -443,16 +519,7 @@ export async function startDirectAsk(
       note: 'Forge has no Undo for files the recipient changes.',
     };
   } catch (error) {
-    const detail = describeError(error);
-    if (createdWritten && createdLogPaths && createdCommon) {
-      await recordRejectedAfterCreated(
-        createdLogPaths,
-        createdCommon,
-        (deps.now ?? Date.now)(),
-        detail,
-      );
-    }
-    return { ok: false, error: detail };
+    return { ok: false, error: describeError(error) };
   } finally {
     if (!handedOff) {
       if (headlessClaimed) releaseHeadlessSession(target.agent, target.sessionId);

@@ -215,6 +215,9 @@ overlaps with an existing owner, extend the owner instead.
 | Process-wide in-flight guard for headless runs keyed by `<agent>:<sessionId>` | `src/agentMesh/links/headlessSessionGuard.ts` |
 | Direct session-to-session ask lifecycle (`to_session`) without a Forge chat or link | `src/agentMesh/links/directAgentAsk.ts` |
 | Direct ask target resolution, pre-202 claiming, and sender folder lookup | `src/agentMesh/links/directAgentTarget.ts` |
+| Wake a CLI sender that is no longer live with its answer: one-hop headless resume, the retry while it is busy, the superseding verdict row | `src/agentMesh/links/senderWake.ts` |
+| What an answer path hands the sender wake (`SenderWakeRequest`), and the answer's first line | `src/agentMesh/links/senderWakeRequest.ts` |
+| The agent-to-agent send routes (`relayAgent`, `directAgent`, `steer`) bound to one window | `src/agentMesh/links/agentSendRoutes.ts` |
 | Shared retain, record, and live-delivery verdict step for relays and direct asks | `src/agentMesh/links/relayVerdict.ts` |
 | Linked-agent ask request shape and its validation (subject/message limits) | `src/agentMesh/links/askAgentRequest.ts` |
 | Live linked-session transport contract, the panel-came-up wait, and delivery through a live session | `src/agentMesh/links/liveSessionDelivery.ts` |

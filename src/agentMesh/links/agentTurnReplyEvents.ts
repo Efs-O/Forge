@@ -23,6 +23,7 @@ import { senderLink, withBackgroundJobPendingNotice } from './pendingAgentReplie
 import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
 import { agentDisplayName, type AgentKind } from './chatAgentLinks';
+import { forgeChatWake, repliedText, type SenderWake } from './senderWakeRequest';
 import { turnVerdictDetail, turnVerdictState } from '../state/deliveryState';
 import { getLogger } from '../../util/logger';
 
@@ -113,6 +114,7 @@ export async function agentTurnFinished(
     runtime: AskAgentRuntime;
     getFacade(): Facade;
     armBackgroundReply(record: PendingAgentReply, end: BusTurnEnd): boolean;
+    wakeSender?: SenderWake | undefined;
   },
 ): Promise<void> {
   if (!turn.pendingReplyId || !turn.sender || !turn.targetConversationId) return;
@@ -136,6 +138,7 @@ export async function agentTurnFinished(
   // newer title than the one the record captured at admission.
   const deliverLink = linked?.sessionId === record.sender.sessionId ? linked : senderLink(record);
   let delivered = false;
+  let senderNotLive = false;
   if (!record.collect) {
     const payload = missingCompletedAnswer
       ? text
@@ -148,6 +151,7 @@ export async function agentTurnFinished(
         armed ? withBackgroundJobPendingNotice(payload) : payload,
         new AbortController().signal,
       );
+      senderNotLive = !delivered;
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
       facade.showConversationNotice(record.conversationId, `✗ ${why}`);
@@ -185,6 +189,47 @@ export async function agentTurnFinished(
         : turnVerdictDetail(end, delivered),
   });
   parts.pending.remove(record.exchangeId);
+  await wakeTurnSender(parts.wakeSender, {
+    senderNotLive,
+    record,
+    chatTitle,
+    end,
+    text,
+    armed,
+  });
+}
+
+async function wakeTurnSender(
+  wake: SenderWake | undefined,
+  turn: {
+    senderNotLive: boolean;
+    record: PendingAgentReply;
+    chatTitle: string;
+    end: BusTurnEnd;
+    text: string;
+    armed: boolean;
+  },
+): Promise<void> {
+  const { record, chatTitle, text } = turn;
+  // A turn that was stopped or interrupted has no answer to start a session over.
+  if (!turn.senderNotLive || turnVerdictState(turn.end.kind) !== 'completed') return;
+  const answer = turn.armed ? withBackgroundJobPendingNotice(text) : text;
+  await wake?.(
+    forgeChatWake({
+      asker: record.sender,
+      conversationId: record.conversationId,
+      message: repliedText(`Forge (chat "${chatTitle}")`, record.exchangeId, answer),
+      exchanges: [
+        {
+          exchangeId: record.exchangeId,
+          workspace: record.workspace,
+          conversation: record.conversationId,
+          from: record.sender.kind,
+          senderSessionId: record.sender.sessionId,
+        },
+      ],
+    }),
+  );
 }
 
 /** Record a reply the sender withdrew with `forge.sh cancel` before it

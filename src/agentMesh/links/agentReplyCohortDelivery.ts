@@ -44,10 +44,10 @@ export async function deliverCohortGroup(
     getFacade(): HostAgentRouting & HostActivity;
     showWarning(message: string): void;
   },
-): Promise<boolean> {
+): Promise<{ delivered: boolean; unseen?: string }> {
   const facade = parts.getFacade();
   const sender = cohort.members[0].pending.sender;
-  if (cohort.members.some((member) => member.pending.collect)) return false;
+  if (cohort.members.some((member) => member.pending.collect)) return { delivered: false };
   const linked = facade.getAgentLink(cohort.conversationId, sender.kind);
   // The record's sender gets the group whatever the chat's current link names
   // (a takeover moved it); when the link matches, keep using it — it may carry
@@ -61,6 +61,7 @@ export async function deliverCohortGroup(
     answer,
   );
   const message = armed ? withBackgroundJobPendingNotice(settled) : settled;
+  let failed = false;
   try {
     if (
       await deliverAgentReply(
@@ -85,9 +86,10 @@ export async function deliverCohortGroup(
           // Presentation only, and nothing is hidden: the warn above logged it.
         }
       }
-      return true;
+      return { delivered: true };
     }
   } catch (error) {
+    failed = true;
     facade.showConversationNotice(cohort.conversationId, `✗ ${errorMessage(error)}`);
   }
   log.warn(
@@ -101,5 +103,6 @@ export async function deliverCohortGroup(
     conversationId: cohort.conversationId,
     text: `Forge replies were not seen live by ${agentDisplayName(sender.kind)} (${sender.title}); ${cohort.members.length} answers are available with forge.sh read-verdict.`,
   });
-  return false;
+  // A live session that refused the send is not woken: that is a second writer.
+  return { delivered: false, ...(failed ? {} : { unseen: message }) };
 }

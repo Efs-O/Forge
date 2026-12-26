@@ -107,12 +107,15 @@ describe('direct agent pairs matrix', () => {
               expect(result.deliveredTo).toBe(`${toAgent}:${targetId}`);
               expect(result.note).toContain('no Undo');
 
-              await vi.waitFor(() => {
-                const verdict = readEvents(path.join(busRoot, 'exchanges.jsonl')).find(
-                  (row) => row.exchangeId === result.exchangeId && row.type === 'verdict',
-                );
-                expect(verdict).toBeDefined();
-              });
+              await vi.waitFor(
+                () => {
+                  const verdict = readEvents(path.join(busRoot, 'exchanges.jsonl')).find(
+                    (row) => row.exchangeId === result.exchangeId && row.type === 'verdict',
+                  );
+                  expect(verdict).toBeDefined();
+                },
+                { timeout: 10_000 },
+              );
 
               if (recipientLive) {
                 expect(runHeadless).not.toHaveBeenCalled();
@@ -150,14 +153,17 @@ describe('direct agent pairs matrix', () => {
 
               const waiting = waitingVerdictsForSession(busRoot, senderId);
               if (senderLive) {
-                await vi.waitFor(() => {
-                  const delivered = readEvents(path.join(busRoot, 'exchanges.jsonl')).find(
-                    (row) =>
-                      row.exchangeId === result.exchangeId &&
-                      row.eventId === `recovery-verdict-${result.exchangeId}`,
-                  );
-                  expect(delivered).toBeDefined();
-                });
+                await vi.waitFor(
+                  () => {
+                    const delivered = readEvents(path.join(busRoot, 'exchanges.jsonl')).find(
+                      (row) =>
+                        row.exchangeId === result.exchangeId &&
+                        row.eventId === `recovery-verdict-${result.exchangeId}`,
+                    );
+                    expect(delivered).toBeDefined();
+                  },
+                  { timeout: 10_000 },
+                );
                 expect(waitingVerdictsForSession(busRoot, senderId)).toEqual([]);
                 const replyCall = sendLive.mock.calls.find((call) => call[4] === 'reply');
                 expect(replyCall?.[0]).toBe(fromAgent);

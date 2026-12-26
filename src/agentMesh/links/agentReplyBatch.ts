@@ -7,6 +7,7 @@ import type { PendingAgentReply, PendingAgentReplies } from './pendingAgentRepli
 import type { ReplyCohorts } from './replyCohorts';
 import { recoverReplyCohorts, settleCohort } from './agentReplyCohortPhases';
 import { errorMessage } from '../../util/describeError';
+import type { SenderWakeHook } from './senderWakeRequest';
 
 /** One claimed inbound reply, as the inbox hands it over. */
 export interface SettlementTurn {
@@ -43,7 +44,7 @@ function groupSettlementRecords(records: readonly PendingAgentReply[]): PendingA
   return [...groups.values()];
 }
 
-export interface AgentReplyBatchDeps {
+export interface AgentReplyBatchDeps extends SenderWakeHook {
   root: string;
   /** The exchange log and its lock, built once by the owner of this batch. */
   logPaths: ExchangeLogPaths;

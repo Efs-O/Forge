@@ -22,6 +22,11 @@ import type { AskAgentRuntime } from './liveSessionDelivery';
 
 const log = getLogger();
 
+/** Who a direct ask is from: an agent session, or the Forge chat whose answer
+ *  wakes its asker (`senderWake.ts`; `sessionId` is the chat id, wake only:
+ *  its answer stays retained, as there is no session to write it back to). */
+export type DirectAskSender = AgentSender | { kind: 'forge'; sessionId: string };
+
 export interface DirectAskTarget {
   agent: AgentKind;
   sessionId: string;
@@ -86,10 +91,14 @@ export async function resolveSenderCwd(
 
 export function checkDirectAskPreconditions(
   config: ForgeConfig,
-  sender: AgentSender,
+  sender: DirectAskSender,
   target: DirectAskTarget,
   originConversation: string | undefined,
+  noFurtherWake: boolean,
 ): string | undefined {
+  if (sender.kind === 'forge' && !noFurtherWake) {
+    return 'A Forge chat can only be the sender of a wake; nothing was sent.';
+  }
   if (config.agent_bus?.enabled !== true) {
     return (
       '"Talk to Forge" is off on this PC, so direct session sends cannot reach a CLI agent. ' +
@@ -109,7 +118,7 @@ export function checkDirectAskPreconditions(
 async function resolveDirectTarget(
   deps: DirectAskEnvironment,
   config: ForgeConfig,
-  sender: AgentSender,
+  sender: DirectAskSender,
   target: DirectAskTarget,
   now: () => number,
 ): Promise<
@@ -164,7 +173,7 @@ async function resolveDirectTarget(
 export async function prepareDirectStart(
   deps: DirectAskEnvironment,
   config: ForgeConfig,
-  sender: AgentSender,
+  sender: DirectAskSender,
   target: DirectAskTarget,
   now: () => number,
 ): Promise<
@@ -176,7 +185,7 @@ export async function prepareDirectStart(
       headlessClaimed: boolean;
       logPaths: ExchangeLogPaths;
     }
-  | { ok: false; error: string; headlessClaimed: boolean }
+  | { ok: false; error: string; headlessClaimed: boolean; retryable?: true }
 > {
   const resolved = await resolveDirectTarget(deps, config, sender, target, now);
   if (!resolved.ok) return { ...resolved, headlessClaimed: false };
@@ -187,6 +196,7 @@ export async function prepareDirectStart(
       return {
         ok: false,
         headlessClaimed: false,
+        retryable: true,
         error: `${agentDisplayName(target.agent)} session ${target.sessionId} is already answering a Forge ask; try again when it finishes.`,
       };
     }

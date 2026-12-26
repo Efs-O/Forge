@@ -17,6 +17,7 @@ import { deliverCohortGroup } from './agentReplyCohortDelivery';
 import { turnAnswerText } from './agentTurnReplyEvents';
 import { turnVerdictDetail, turnVerdictState } from '../state/deliveryState';
 import { errorMessage } from '../../util/describeError';
+import { forgeChatWake, type SenderWake } from './senderWakeRequest';
 
 /** Everything the phase machine touches: the cohort store, the pending
  *  registry, the exchange log, and the transport a live attempt needs. */
@@ -28,7 +29,30 @@ export type CohortParts = {
   runtime: AskAgentRuntime;
   getFacade(): HostAgentRouting & HostActivity;
   showWarning(message: string): void;
+  wakeSender?: SenderWake | undefined;
 };
+
+/** Wake the sender a group could not reach, superseding every member's verdict. */
+async function wakeCohortSender(
+  cohort: ReplyCohort,
+  message: string,
+  wakeSender: SenderWake,
+): Promise<void> {
+  await wakeSender(
+    forgeChatWake({
+      asker: cohort.members[0].pending.sender,
+      conversationId: cohort.conversationId,
+      message,
+      exchanges: cohort.members.map((member) => ({
+        exchangeId: member.exchangeId,
+        workspace: cohort.workspace,
+        conversation: cohort.conversationId,
+        from: member.pending.sender.kind,
+        senderSessionId: member.pending.sender.sessionId,
+      })),
+    }),
+  );
+}
 
 /** The transport row: what the live attempt actually did, keyed by cohort and
  *  exchange so a replay cannot write it twice, and the newest verdict is the
@@ -87,6 +111,7 @@ export async function settleCohort(
   let current = cohort;
   if (current.phase === 'expanding') current = parts.cohorts.update(current, { phase: 'expanded' });
   const dispositions = new Map<string, boolean>();
+  let unseen: string | undefined;
   if (current.phase === 'delivered' || current.phase === 'cleaning') {
     for (const member of current.members) {
       if (!member.disposition)
@@ -101,12 +126,13 @@ export async function settleCohort(
     );
     for (const member of current.members) dispositions.set(member.exchangeId, false);
   } else {
-    const delivered = await deliverCohortGroup(current, answer, armed, {
+    const sent = await deliverCohortGroup(current, answer, armed, {
       runtime: parts.runtime,
       getFacade: parts.getFacade,
       showWarning: parts.showWarning,
     });
-    for (const member of current.members) dispositions.set(member.exchangeId, delivered);
+    unseen = sent.unseen;
+    for (const member of current.members) dispositions.set(member.exchangeId, sent.delivered);
   }
   if (current.phase !== 'delivered' && current.phase !== 'cleaning') {
     current = parts.cohorts.update(current, {
@@ -127,6 +153,9 @@ export async function settleCohort(
   if (current.phase !== 'cleaning') current = parts.cohorts.update(current, { phase: 'cleaning' });
   for (const member of current.members) parts.pending.remove(member.exchangeId);
   parts.cohorts.remove(current.cohortId);
+  const answered = turnVerdictState(current.end.kind) === 'completed';
+  if (unseen !== undefined && answered && parts.wakeSender)
+    await wakeCohortSender(current, unseen, parts.wakeSender);
 }
 
 /**

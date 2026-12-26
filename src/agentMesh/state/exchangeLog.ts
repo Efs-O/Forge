@@ -193,7 +193,15 @@ function isAllowedAfterTerminal(
     event.type === 'verdict' &&
     event.state === 'completed' &&
     event.eventId.startsWith(`background-verdict-${event.exchangeId}-`);
-  return isWakeAfterVerdict || isRecoveryVerdict || isBackgroundVerdict;
+  // A sender woken with a retained answer (`senderWake.ts`) supersedes the
+  // retained row, and a wake turn that then dies puts it back.
+  const isSenderWakeVerdict =
+    current === 'completed' &&
+    event.type === 'verdict' &&
+    event.state === 'completed' &&
+    (event.eventId.startsWith(`wake-verdict-${event.exchangeId}-`) ||
+      event.eventId.startsWith(`wake-failed-${event.exchangeId}-`));
+  return isWakeAfterVerdict || isRecoveryVerdict || isBackgroundVerdict || isSenderWakeVerdict;
 }
 
 function canAppendToExchange(

@@ -34,6 +34,8 @@ import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager'
 import { activeChatIds } from '../tools/chatMessageResolver';
 import { abortInFlightRelays } from '../agentMesh/links/agentToAgentRelay';
 import { abortInFlightDirectAsks } from '../agentMesh/links/directAgentAsk';
+import { createSenderWake } from '../agentMesh/links/senderWake';
+import type { SenderWake } from '../agentMesh/links/senderWakeRequest';
 import { buildAgentRouteDeps } from './agentRouteDeps';
 import { subscribeConversationSettled } from '../chat/workerChatWake';
 import { getLogger } from '../util/logger';
@@ -179,6 +181,25 @@ function boardWakeDelivery(
       });
 }
 
+/** The window's sender waker: a give-up is told in the chat that answered, or
+ *  as a warning when no chat was involved. Its retry timers end with the window. */
+function mountSenderWake(
+  context: vscode.ExtensionContext,
+  getSidebar: () => SidebarMessagingTarget,
+  host: Omit<Parameters<typeof createSenderWake>[0], 'notify'>,
+): SenderWake {
+  const waker = createSenderWake({
+    ...host,
+    notify: (message, conversationId) => {
+      if (conversationId)
+        getSidebar().getHostFacade().showConversationNotice(conversationId, message);
+      else void vscode.window.showWarningMessage(message);
+    },
+  });
+  context.subscriptions.push(waker);
+  return waker.wake;
+}
+
 /** Round-5 finding 3's query: true when one of this chat's running background
  *  jobs started at or before `armedAt`, the moment its background route was
  *  armed — a job the armed route could still owe an answer. */
@@ -186,6 +207,41 @@ function jobStartedBefore(conversationId: string, armedAt: number): boolean {
   return backgroundExecutionManager
     .listRunningForConversation(conversationId)
     .some((job) => job.startedAt <= armedAt);
+}
+
+/** The pending replies, the CLI runtime, the sender wake and the reply
+ *  lifecycle that settles through them. */
+function mountReplyLifecycle(
+  context: vscode.ExtensionContext,
+  getSidebar: () => SidebarMessagingTarget,
+  getConfig: () => ForgeConfig,
+  workspaceRoot: string,
+) {
+  const pendingReplies = new PendingAgentReplies(busPaths().root);
+  const askRuntime: AskAgentRuntime = makeAskAgentRuntime({ getConfig });
+  const wakeSender = mountSenderWake(context, getSidebar, {
+    getConfig,
+    root: busPaths().root,
+    workspace: workspaceRoot,
+    runtime: askRuntime,
+  });
+  const replyLifecycle = makeAgentReplyLifecycle({
+    wakeSender,
+    root: busPaths().root,
+    workspaceRoot,
+    pending: pendingReplies,
+    runtime: askRuntime,
+    getFacade: () => getSidebar().getHostFacade(),
+    hasRunningBackgroundJobs: (conversationId) =>
+      backgroundExecutionManager.listRunningForConversation(conversationId).length > 0,
+    hasRunningBackgroundJobBefore: jobStartedBefore,
+    hasPendingBackgroundExit: (conversationId) =>
+      getSidebar().hasPendingBackgroundExit?.(conversationId) ?? false,
+    showWarning: (message) => {
+      void vscode.window.showWarningMessage(message);
+    },
+  });
+  return { pendingReplies, askRuntime, wakeSender, replyLifecycle };
 }
 
 /** Mount inbox and agent messaging; defer sidebar-dependent recovery until the provider is available. */
@@ -210,23 +266,12 @@ export function setupAgentMessaging(
     log: path.join(paths.root, EXCHANGES_LOG_NAME),
   });
   startMeshMaintenance(context, paths.root);
-  const pendingReplies = new PendingAgentReplies(busPaths().root);
-  const askRuntime: AskAgentRuntime = makeAskAgentRuntime({ getConfig });
-  const replyLifecycle = makeAgentReplyLifecycle({
-    root: busPaths().root,
+  const { pendingReplies, askRuntime, wakeSender, replyLifecycle } = mountReplyLifecycle(
+    context,
+    getSidebar,
+    getConfig,
     workspaceRoot,
-    pending: pendingReplies,
-    runtime: askRuntime,
-    getFacade: () => getSidebar().getHostFacade(),
-    hasRunningBackgroundJobs: (conversationId) =>
-      backgroundExecutionManager.listRunningForConversation(conversationId).length > 0,
-    hasRunningBackgroundJobBefore: jobStartedBefore,
-    hasPendingBackgroundExit: (conversationId) =>
-      getSidebar().hasPendingBackgroundExit?.(conversationId) ?? false,
-    showWarning: (message) => {
-      void vscode.window.showWarningMessage(message);
-    },
-  });
+  );
   const watch = new BusTurnWatch();
   const inboxRef: { current?: AgentInbox } = {};
   const claimedRef: { current?: ReturnType<typeof createAgentBusMidTurnReplies> } = {};
@@ -270,6 +315,7 @@ export function setupAgentMessaging(
       watch,
       pendingReplies,
       askRuntime,
+      wakeSender,
       getRemoteRuntime,
       getSelfWindow: () => selfWindow.current,
       rememberClaudeReopen: (sessionId) => rememberClaudeReopen(context.workspaceState, sessionId),

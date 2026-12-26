@@ -31,6 +31,7 @@
 import * as fs from 'fs';
 import type { BusTurnEnd } from '../bus/agentInbox';
 import { appendEvent, type ExchangeLogPaths } from '../state/exchangeLog';
+import { turnVerdictState } from '../state/deliveryState';
 import { verdictArtifactPath, writeReplyArtifact } from '../state/verdictArtifact';
 import type {
   HostActivity,
@@ -43,6 +44,7 @@ import type { AskAgentRuntime } from './askAgentService';
 import { deliverAgentReply } from './askAgentService';
 import { agentDisplayName, type AgentSenderMetadata } from './chatAgentLinks';
 import { turnAnswerText } from './agentTurnReplyEvents';
+import { forgeChatWake, repliedText, type SenderWake } from './senderWakeRequest';
 import type { ChatMessage } from '../../llm/types';
 
 /** The host this window shows the answered chat in. */
@@ -71,6 +73,7 @@ type SettlementParts = {
   /** Rule 3: a background-exit notice still queued for this chat, so the route
    *  must survive the turn that just judged it. Absent means "none". */
   hasPendingBackgroundExit?: ((conversationId: string) => boolean) | undefined;
+  wakeSender?: SenderWake | undefined;
 };
 
 /** The route this finished turn owes an answer to, or undefined when it owes
@@ -133,7 +136,7 @@ async function settleRecoveryAnswer(
   route: RecoveryReplyRoute,
   chatTitle: string,
   end: BusTurnEnd,
-  parts: Pick<SettlementParts, 'root' | 'logPaths' | 'runtime'>,
+  parts: Pick<SettlementParts, 'root' | 'logPaths' | 'runtime' | 'wakeSender'>,
 ): Promise<void> {
   const finalText = end.finalText?.trim() ? end.finalText : undefined;
   const text = turnAnswerText(chatTitle, end);
@@ -174,6 +177,23 @@ async function settleRecoveryAnswer(
     state: 'completed',
     detail: route.collect ? 'recovery reply retained for read-verdict' : verdict.detail,
   });
+  if (delivered || route.collect || turnVerdictState(end.kind) !== 'completed') return;
+  await parts.wakeSender?.(
+    forgeChatWake({
+      asker: route.sender,
+      conversationId,
+      message: repliedText(`Forge (chat "${chatTitle}")`, route.exchangeId, text),
+      exchanges: [
+        {
+          exchangeId: route.exchangeId,
+          workspace: route.workspace,
+          conversation: route.conversationId,
+          from: route.sender.kind,
+          senderSessionId: route.sender.sessionId,
+        },
+      ],
+    }),
+  );
 }
 
 /** Index of the finished turn's starting message: the last user message
