@@ -16,17 +16,17 @@ describe('agent_links.headless_timeout_ms', () => {
     expect(AgentLinksConfigSchema.safeParse({ headless_timeout_ms: value }).success).toBe(false);
   });
 
-  // The same 2-hour ceiling `agent_bus.cli_timeout_ms` carries (plan §3.1): a
+  // The same 12-hour ceiling `agent_bus.cli_timeout_ms` carries (plan §3.1): a
   // longer value reads as a typo, and a relay that never ends holds its CLI and
   // its window slot for it.
-  it('accepts the 2-hour ceiling', () => {
+  it('accepts the 12-hour ceiling', () => {
     expect(
-      AgentLinksConfigSchema.parse({ headless_timeout_ms: 7_200_000 }).headless_timeout_ms,
-    ).toBe(7_200_000);
+      AgentLinksConfigSchema.parse({ headless_timeout_ms: 43_200_000 }).headless_timeout_ms,
+    ).toBe(43_200_000);
   });
 
   it('rejects a value past the ceiling', () => {
-    expect(AgentLinksConfigSchema.safeParse({ headless_timeout_ms: 7_200_001 }).success).toBe(
+    expect(AgentLinksConfigSchema.safeParse({ headless_timeout_ms: 43_200_001 }).success).toBe(
       false,
     );
   });

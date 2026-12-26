@@ -14,6 +14,10 @@ const DEFAULT_COPILOT_MODEL = 'auto';
  *  it instead of carrying its own copy of the word `antigravity`. */
 export const DEFAULT_ANTIGRAVITY_IDE_STORE = 'antigravity';
 
+/** The longest one headless agent CLI run may be given, for both
+ *  `agent_bus.cli_timeout_ms` and `agent_links.headless_timeout_ms`: 12 hours. */
+const CLI_RUN_CEILING_MS = 43_200_000;
+
 export const AgentBusConfigSchema = z
   .object({
     enabled: z.boolean().default(false),
@@ -63,10 +67,10 @@ export const AgentBusConfigSchema = z
     antigravity_ide_store: z.string().min(1).default(DEFAULT_ANTIGRAVITY_IDE_STORE),
     /** Longest one headless CLI run started by the agent bus (`ask_agent`, a
      *  relay from `forge.sh`) may take before its CLI is stopped, in
-     *  milliseconds: 1 minute to 2 hours. Unset: `agent_links.headless_timeout_ms`
+     *  milliseconds: 1 minute to 12 hours. Unset: `agent_links.headless_timeout_ms`
      *  (45 minutes). A caller that passes its own wait limit still wins. Read at
      *  the start of each run, so an edit applies to the next relay with no reload. */
-    cli_timeout_ms: z.number().int().min(60_000).max(7_200_000).optional(),
+    cli_timeout_ms: z.number().int().min(60_000).max(CLI_RUN_CEILING_MS).optional(),
     /** Absent means true: the agent board opens beside the editor, without
      *  taking focus, when an agent starts a thread on this repository. */
     board_auto_open: z.boolean().optional(),
@@ -82,9 +86,9 @@ export const AgentLinksConfigSchema = z.object({
    *  or a Claude run started from a link) may take before its CLI is stopped, in
    *  milliseconds. Read at the start of each run, so an edit applies to the next
    *  relay with no reload. Defaults to 45 minutes, and the ceiling matches
-   *  `agent_bus.cli_timeout_ms`: a value past 2 hours reads as a typo, not as a
-   *  long job. A caller that passes its own `waitLimitMs` to `makeAskAgentRuntime`
+   *  `agent_bus.cli_timeout_ms` (12 hours: an orchestration run that drives
+   *  benchmarks and lanes outlasted the old 2-hour ceiling). A caller that passes its own `waitLimitMs` to `makeAskAgentRuntime`
    *  still wins. Deleting the key restores the default. */
-  headless_timeout_ms: z.number().int().positive().max(7_200_000).default(2_700_000),
+  headless_timeout_ms: z.number().int().positive().max(CLI_RUN_CEILING_MS).default(2_700_000),
 });
 export type AgentLinksConfig = z.infer<typeof AgentLinksConfigSchema>;

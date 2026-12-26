@@ -263,18 +263,18 @@ describe('agent_bus.cli_timeout_ms', () => {
     expect(AgentBusConfigSchema.parse({ enabled: true })?.cli_timeout_ms).toBeUndefined();
   });
 
-  it.each([60_000, 7_200_000])('accepts the bound %s', (value) => {
+  it.each([60_000, 43_200_000])('accepts the bound %s', (value) => {
     expect(AgentBusConfigSchema.parse({ cli_timeout_ms: value })?.cli_timeout_ms).toBe(value);
   });
 
-  it.each([59_999, 7_200_001, 0, 1.5, -1])('rejects %s', (value) => {
+  it.each([59_999, 43_200_001, 0, 1.5, -1])('rejects %s', (value) => {
     expect(AgentBusConfigSchema.safeParse({ cli_timeout_ms: value }).success).toBe(false);
   });
 
   it('reaches the headless driver as timeoutMs', async () => {
-    const { run, runtime } = relayRun({ cli_timeout_ms: 7_200_000 });
+    const { run, runtime } = relayRun({ cli_timeout_ms: 43_200_000 });
     await runtime.runHeadless(relay);
-    expect(run).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 7_200_000 }));
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 43_200_000 }));
   });
 
   it('keeps the agent_links default when unset', async () => {
@@ -284,7 +284,7 @@ describe('agent_bus.cli_timeout_ms', () => {
   });
 
   it('lets a caller wait limit win over the setting', async () => {
-    const { run, runtime } = relayRun({ cli_timeout_ms: 7_200_000 }, 30 * 60_000);
+    const { run, runtime } = relayRun({ cli_timeout_ms: 43_200_000 }, 30 * 60_000);
     await runtime.runHeadless(relay);
     expect(run).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 30 * 60_000 }));
   });
