@@ -1044,6 +1044,20 @@ describe('the cloud view', () => {
     expect(card('speed')?.hidden).toBe(false);
   });
 
+  it('Reset layout before any reading brings back only the card the user hid', () => {
+    loadPage();
+    const shown = () =>
+      [...document.querySelectorAll<HTMLElement>('.metric-card')]
+        .filter((el) => !el.hidden)
+        .map((el) => el.id);
+    const before = shown();
+    expect(card('ups')?.hidden).toBe(true);
+    document.querySelector<HTMLElement>('[data-hide-card="speed"]')?.click();
+    expect(shown()).toHaveLength(before.length - 1);
+    (document.getElementById('reset-card-order') as HTMLElement).click();
+    expect(shown()).toEqual(before);
+  });
+
   it('Reset layout in a local view keeps the cloud-only cards hidden', () => {
     const page = loadPage();
     page.run(llamaDocument());

@@ -114,6 +114,8 @@ const CARD_ORDER_KEY = "monitor.cardOrder";
 const HIDDEN_CARDS_KEY = "monitor.hiddenCards";
 const savedHidden = store.get(HIDDEN_CARDS_KEY, []);
 const userHiddenCards = new Set(Array.isArray(savedHidden) ? savedHidden.filter((key) => HIDEABLE_CARDS.includes(key)) : []);
+// Forge (2026-12-26): a card the data has not decided yet keeps its markup's hidden state through Reset layout.
+for (const key of METRIC_CARDS) { const el = $(key); if (el) el.dataset.metricDataHidden = String(el.hidden); }
 for (const key of userHiddenCards) { const el = $(key); if (el) el.hidden = true; }
 // Forge (BL-107): the drag placeholder is a grid child with no data-card-key; without
 // this filter it lands in the saved order as null and the host drops the whole message.
