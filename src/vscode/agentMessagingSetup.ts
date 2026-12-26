@@ -14,138 +14,32 @@ import { AgentInbox, type InboxMessageOptions } from '../agentMesh/bus/agentInbo
 import { AgentRoutes } from '../backend/agentRoutes';
 import { expandAlias } from '../config/ConfigResolver';
 import type { ForgeConfig } from '../config/types';
-import type { HostActivity, HostConversations } from '../sidebar/hostFacadeRoles';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
 import type { SidebarPromptRouter } from '../sidebar/backgroundExitNotice';
 import type { MidTurnTellDrain } from '../agent/MidTurnTellDrain';
-import type { MidTurnDrainResult } from '../agent/MidTurnInbox';
-import type { BusTurnEnd } from '../agentMesh/bus/agentInbox';
-import { busMessageActivityText, busTarget, submitBusMessage } from './agentBusSubmission';
+import { busTarget, submitBusMessage } from './agentBusSubmission';
 import { BusTurnWatch } from '../agentMesh/bus/busTurnWatch';
 import type { RemoteRuntime } from '../remote/RemoteRuntime';
 import { PendingAgentReplies } from '../agentMesh/links/pendingAgentReplies';
 import { makeAskAgentRuntime } from '../agentMesh/links/askAgentRuntime';
 import type { AskAgentRuntime } from '../agentMesh/links/askAgentService';
 import { makeAgentReplyLifecycle } from '../agentMesh/links/agentReplyLifecycle';
+import {
+  createAgentBusMidTurnReplies,
+  senderTurnHooks,
+  toBusTurnEnd,
+  type SenderTurnHooks,
+} from '../agentMesh/links/agentBusMidTurnReplies';
 import { backgroundExecutionManager } from '../tools/BackgroundExecutionManager';
 import { activeChatIds } from '../tools/chatMessageResolver';
 import { abortInFlightRelays } from '../agentMesh/links/agentToAgentRelay';
 import { abortInFlightDirectAsks } from '../agentMesh/links/directAgentAsk';
 import { buildAgentRouteDeps } from './agentRouteDeps';
-import type { ForgeRequestOutcome } from '../sidebar/turn/turnOutcome';
 import { subscribeConversationSettled } from '../chat/workerChatWake';
 import { getLogger } from '../util/logger';
 import { unattendedConversations } from '../chat/unattendedConversations';
 
 const log = getLogger();
-
-type ReplyLifecycleHandlers = Pick<
-  ReturnType<typeof makeAgentReplyLifecycle>,
-  | 'onAgentTurnStarted'
-  | 'onAgentTurnFinished'
-  | 'onAgentTurnsFinished'
-  | 'onConversationTurnFinished'
->;
-
-/** Owns the replies claimed by one running conversation until its chain settles. */
-export function createAgentBusMidTurnReplies(deps: {
-  inbox: AgentInbox;
-  getFacade(): HostConversations & HostActivity;
-  replyLifecycle: ReplyLifecycleHandlers;
-}): {
-  source(conversationId: string): Promise<MidTurnDrainResult>;
-  settled(conversationId: string, outcome: ForgeRequestOutcome): Promise<void>;
-  dispose(): void;
-} {
-  const pendingByConversation = new Map<string, InboxMessageOptions[]>();
-  const failedSettlements = new Map<string, { turns: InboxMessageOptions[]; end: BusTurnEnd }[]>();
-  const settling = new Set<string>();
-  return {
-    source: async (conversationId) => {
-      const facade = deps.getFacade();
-      const job = unattendedConversations.jobMeta(conversationId);
-      const claimed = deps.inbox.claimMidTurn(
-        conversationId,
-        (options) => busTarget(facade, options?.from, options?.targetConversationId),
-        {
-          unattended: unattendedConversations.has(conversationId),
-          ...(job ? { jobId: job.jobId } : {}),
-        },
-      );
-      const claimedReplies = claimed.flatMap((item) =>
-        item.options?.sender ? [item.options] : [],
-      );
-      if (claimedReplies.length) {
-        const waiting = pendingByConversation.get(conversationId) ?? [];
-        waiting.push(...claimedReplies);
-        pendingByConversation.set(conversationId, waiting);
-      }
-      for (const item of claimed) {
-        const options = item.options;
-        if (options?.sender) await deps.replyLifecycle.onAgentTurnStarted(options);
-        const text = busMessageActivityText(item.content, options?.sender);
-        if (text) {
-          facade.emitHostActivity?.({
-            conversationId,
-            text,
-          });
-        }
-      }
-      // A claim joins an already-running turn; it does not start a new bus turn
-      // and must not create an F-08 status file of its own.
-      return {
-        messages: claimed.map((item) => ({
-          role: 'user' as const,
-          content: item.content,
-          midTurn: true,
-        })),
-      };
-    },
-    settled: async (conversationId, outcome) => {
-      const claimed = pendingByConversation.get(conversationId);
-      // ConversationTabs.close invalidates the request chain before removing its
-      // tab; SendPipeline settles that chain as cancelled through this listener.
-      pendingByConversation.delete(conversationId);
-      const queue = failedSettlements.get(conversationId) ?? [];
-      if (claimed?.length) queue.push({ turns: claimed, end: toBusTurnEnd(outcome) });
-      if (!queue.length) return;
-      failedSettlements.set(conversationId, queue);
-      if (settling.has(conversationId)) return;
-      settling.add(conversationId);
-      // One settlement for the whole claimed set, so a turn that answered
-      // seventeen messages sends their common answer once instead of seventeen
-      // times; `onAgentTurnsFinished` groups them itself and keeps a group of
-      // one on the single-exchange path.
-      try {
-        while (queue.length) {
-          const next = queue[0];
-          await deps.replyLifecycle.onAgentTurnsFinished(next.turns, next.end);
-          queue.shift();
-        }
-        failedSettlements.delete(conversationId);
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        log.error(`[agentMessagingSetup] claimed reply settlement failed: ${detail}`);
-      } finally {
-        settling.delete(conversationId);
-      }
-    },
-    dispose: () => {
-      pendingByConversation.clear();
-      failedSettlements.clear();
-    },
-  };
-}
-
-function toBusTurnEnd(outcome: ForgeRequestOutcome): BusTurnEnd {
-  return outcome.kind === 'failed'
-    ? {
-        kind: 'failed',
-        error: outcome.error,
-        ...(outcome.finalText ? { finalText: outcome.finalText } : {}),
-      }
-    : { kind: outcome.kind, ...(outcome.finalText ? { finalText: outcome.finalText } : {}) };
-}
 
 /** What `setupAgentMessaging` hands to the window that owns it: the routes, and
  *  the one startup task that has to wait for this window's sidebar. */
@@ -182,8 +76,9 @@ function createBusInbox(params: {
   watch: BusTurnWatch;
   replyLifecycle: ReturnType<typeof makeAgentReplyLifecycle>;
   registerTellSource: () => void;
+  midTurn: () => SenderTurnHooks | undefined;
 }): AgentInbox {
-  const { getSidebar, getConfig, watch, replyLifecycle, registerTellSource } = params;
+  const { getSidebar, getConfig, watch, replyLifecycle, registerTellSource, midTurn } = params;
   return new AgentInbox({
     isBusy: (options?: InboxMessageOptions) => {
       if (options?.newChat) return false;
@@ -214,6 +109,7 @@ function createBusInbox(params: {
     },
     warn: (message) => void vscode.window.showWarningMessage(message),
     ...replyLifecycle,
+    ...senderTurnHooks(replyLifecycle, midTurn),
   });
 }
 
@@ -344,6 +240,7 @@ export function setupAgentMessaging(
     watch,
     replyLifecycle,
     registerTellSource,
+    midTurn: () => claimedRef.current,
   });
   inboxRef.current = inbox;
   const claimedReplies = createAgentBusMidTurnReplies({

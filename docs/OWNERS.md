@@ -224,6 +224,7 @@ overlaps with an existing owner, extend the owner instead.
 | Pending background ask_agent exchanges (memory-only registry, cancel, end-of-turn notice) | `src/agentMesh/links/pendingAgentAsks.ts` |
 | VS Code panel opening + linked-agent runtime | `src/agentMesh/links/askAgentRuntime.ts` |
 | Inbound linked-agent reply: the composition point for the turn events, the batch, and the start-up passes | `src/agentMesh/links/agentReplyLifecycle.ts` |
+| Mid-turn reply owner: the replies a running chat claims, settled with its sender's answer as one group (`senderTurnHooks`, `toBusTurnEnd`) | `src/agentMesh/links/agentBusMidTurnReplies.ts` |
 | What each linked-agent turn event does with the reply it owes its sender (started notice, finished delivery or retain, cancelled record) | `src/agentMesh/links/agentTurnReplyEvents.ts` |
 | The recovery-reply route a finished chat turn answers, and whether that route is kept or cleared | `src/agentMesh/links/recoveryReplySettlement.ts` |
 | Start-up passes over unfinished linked-agent replies: pending recovery, and announcing retained answers | `src/agentMesh/links/pendingReplyRecovery.ts` |

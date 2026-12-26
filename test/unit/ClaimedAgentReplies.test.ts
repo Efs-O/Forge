@@ -16,7 +16,7 @@ import {
   notifyConversationSettled,
   subscribeConversationSettled,
 } from '../../src/chat/workerChatWake';
-import { createAgentBusMidTurnReplies } from '../../src/vscode/agentMessagingSetup';
+import { createAgentBusMidTurnReplies } from '../../src/agentMesh/links/agentBusMidTurnReplies';
 
 const sender: AgentSenderMetadata = {
   kind: 'claude',
