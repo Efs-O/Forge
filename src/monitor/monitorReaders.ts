@@ -69,6 +69,10 @@ interface ReadingParts {
   engineError?: string | undefined;
 }
 
+/** A sensor reading as a history sample: its number, or a gap. */
+const numberOrNull = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+
 /**
  * The four readings the Monitor panel builds one document from: the engine's own
  * numbers, the cards, the CPU sensors and the UPS. Each writes its own part and
@@ -82,7 +86,8 @@ class MonitorSourceReaders {
   /** The cloud view's own speed graph: one sample per engine tick, of the shown cloud model. */
   private readonly cloudHistory: MetricsHistory = createMetricsHistory();
   /** A local Strata engine's CPU sparklines: one sample per engine reading, for the series
-   *  the engine's own history lacks (`fillLocalStrata`). */
+   *  the engine's own history lacks (`fillLocalStrata`). Kept across a switch between
+   *  models (same machine), as `history` is on the llama.cpp path; Clear resets it. */
   private readonly strataSensorHistory: MetricsHistory = createMetricsHistory();
   private cloudHistoryModel: string | undefined;
   private readonly requests: RequestRing = createRequestRing();
@@ -128,7 +133,7 @@ class MonitorSourceReaders {
       : undefined;
     const metrics = await readStrataMetrics(endpoint, secret, signal, this.sources.fetchImpl);
     if (!metrics.error && metrics.forge === undefined) metrics.forge = this.sources.getStats();
-    if (isLocalStrataEngine(model)) this.fillLocalStrata(metrics);
+    if (isLocalStrataEngine(model) && !metrics.error) this.fillLocalStrata(metrics);
     this.stampClearError(metrics);
     return metrics;
   }
@@ -331,6 +336,11 @@ class MonitorSourceReaders {
     this.resetCloudHistory();
   }
 
+  /** Start a local Strata engine's CPU sparklines again (its Clear resets the engine's own). */
+  resetStrataSensors(): void {
+    this.strataSensorHistory.reset();
+  }
+
   /** Start the cloud view's speed graph again. */
   resetCloudHistory(): void {
     this.cloudHistory.reset();
@@ -436,10 +446,6 @@ const hottest = (values: readonly (number | null | undefined)[]): number | null 
 function usedMemoryBytes(): number {
   return os.totalmem() - os.freemem();
 }
-
-/** A sensor reading as a history sample: its number, or a gap. */
-const numberOrNull = (value: unknown): number | null =>
-  typeof value === 'number' && Number.isFinite(value) ? value : null;
 
 /** `nvidia-smi` answers in MiB; the page's memory values are bytes. */
 function gibibytes(mib: number | null | undefined): number | null {

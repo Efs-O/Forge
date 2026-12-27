@@ -191,6 +191,21 @@ describe('MonitorPanel lifecycle', () => {
     expect(reset.calls).toHaveLength(1);
   });
 
+  it('Clear starts the CPU sparklines of a local Strata engine again', async () => {
+    const { context, options, signals } = setup();
+    const reset = stubResetFetch(signals);
+    MonitorPanel.createOrShow(context, options);
+    state.onState?.({ webviewPanel: { visible: true } });
+    await vi.waitFor(() => expect(postedMessages(state.panel).length).toBeGreaterThan(0));
+    const before = postedMessages(state.panel).length;
+    state.onMessage?.({ type: 'monitorClear' });
+    await vi.waitFor(() => expect(reset.calls).toHaveLength(1));
+    // The repaint after Clear is the first reading since the reset: one sample, not the old ones.
+    await vi.waitFor(() => expect(postedMessages(state.panel).length).toBeGreaterThan(before));
+    const repaint = postedMessages(state.panel)[before]?.metrics;
+    expect((repaint?.history as { cpu_temp?: unknown[] } | undefined)?.cpu_temp).toHaveLength(1);
+  });
+
   it('shows a reset the engine refused instead of swallowing it', async () => {
     const { context, options, signals } = setup();
     stubResetFetch(signals, { status: 500, body: 'nope' });

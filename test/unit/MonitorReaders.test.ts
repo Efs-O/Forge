@@ -325,7 +325,7 @@ describe('Monitor readers: CPU sensors on a busy machine', () => {
       cloudBlock: () => ({}) as never,
       liveOutput: () => undefined,
     });
-    return { readers, sensors, signal: new AbortController().signal };
+    return { readers, sensors, fetchImpl, signal: new AbortController().signal };
   }
   // `stats` comes from the engine's policy entry, so the schema refuses it on a model.
   const strata = (endpoint: string) => ({
@@ -461,5 +461,67 @@ describe('Monitor readers: CPU sensors on a busy machine', () => {
     const bare = setup(strata('http://127.0.0.1:8091/v1'), {}, { hardware: undefined });
     await bare.readers.cpuReading(bare.signal);
     expect((await bare.readers.engineReading(bare.signal))?.history).toBeUndefined();
+  });
+  it('starts the CPU sparklines again on resetStrataSensors, and keeps the next samples', async () => {
+    const { readers, signal } = setup(strata('http://127.0.0.1:8091/v1'), {});
+    await readers.cpuReading(signal);
+    await readers.engineReading(signal);
+    expect((await readers.engineReading(signal))?.history).toEqual({
+      cpu_temp: [73, 73],
+      measured_power: [null, null],
+    });
+    readers.resetStrataSensors();
+    expect((await readers.engineReading(signal))?.history).toEqual({
+      cpu_temp: [73],
+      measured_power: [null],
+    });
+  });
+
+  it('gives an error document no sensor sample and no UPS fill', async () => {
+    const { readers, fetchImpl, signal } = setup(
+      strata('http://127.0.0.1:8091/v1'),
+      { all_gpu_power: 200 },
+      {},
+      'ups@127.0.0.1',
+    );
+    await readers.cpuReading(signal);
+    await readers.upsReading(signal);
+    // The next engine answer is a 500: the document carries only the error.
+    fetchImpl.mockResolvedValueOnce(new Response('nope', { status: 500 }));
+    const failed = await readers.engineReading(signal);
+    expect(failed?.error).toBeDefined();
+    expect(failed).not.toHaveProperty('ups');
+    expect(failed).not.toHaveProperty('history');
+    // The failed read left no sample behind: the next good reading has the first one only.
+    const good = await readers.engineReading(signal);
+    expect(good?.history).toEqual({ cpu_temp: [73], measured_power: [350] });
+  });
+
+  it("fills only the history key the engine lacks, from Forge's own series", async () => {
+    const onlyTemp = setup(
+      strata('http://127.0.0.1:8091/v1'),
+      { all_gpu_power: 200 },
+      {
+        history: { cpu_temp: [60] },
+      },
+    );
+    await onlyTemp.readers.cpuReading(onlyTemp.signal);
+    expect((await onlyTemp.readers.engineReading(onlyTemp.signal))?.history).toEqual({
+      cpu_temp: [60],
+      measured_power: [350],
+    });
+
+    const onlyPower = setup(
+      strata('http://127.0.0.1:8091/v1'),
+      { all_gpu_power: 200 },
+      {
+        history: { measured_power: [280] },
+      },
+    );
+    await onlyPower.readers.cpuReading(onlyPower.signal);
+    expect((await onlyPower.readers.engineReading(onlyPower.signal))?.history).toEqual({
+      cpu_temp: [73],
+      measured_power: [280],
+    });
   });
 });

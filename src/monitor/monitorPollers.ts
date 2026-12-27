@@ -487,6 +487,8 @@ class MonitorPollerRunner implements MonitorPollers {
     }
     const endpoint = this.readers.strataEndpoint(model);
     if (endpoint) {
+      // Forge's own CPU sparklines start again here too; the engine's are reset by the server below.
+      this.readers.resetStrataSensors();
       // The totals the page shows are the server's, so the server has to start them
       // again; then one poll at once, so the page repaints with the reset numbers.
       const secretName = model.api_key_secret;
