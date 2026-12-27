@@ -1,5 +1,11 @@
 # Forge — Recent Changes
 
+## 0.17.290
+
+**Added.** Monitor shows each lane's average decode speed on the lane line, and agent CLI runs can now be configured up to 12 hours.
+
+**Fixed.** Guarded all `window` `message` listeners in the Forge sidebar and Agent Board webviews against `null` and non-object payloads so unexpected `MessageEvent` traffic cannot throw an uncaught `TypeError` and blank the webview. Monitor fills UPS and CPU history for Strata-Lean without `Invalid Date`, resets Strata CPU sparklines on Clear, and skips error docs; mesh wakes a CLI asker with its answer when its turn ends and settles a turn's own answer with its mid-turn replies as one cohort; the Forge header chip and word render as one aligned mark.
+
 ## 0.17.289
 
 **Added.** An agent can message one named session directly: the sessions list and
