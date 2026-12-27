@@ -334,6 +334,7 @@ overlaps with an existing owner, extend the owner instead.
 | Pending prompts, queue flush, and mid-turn tells | `webview-ui/src/usePendingPrompts.ts`           |
 | Fire-and-forget webview→host commands           | `webview-ui/src/hostCommands.ts`                |
 | Host message → reducer action mapping           | `webview-ui/src/hostActions.ts`                 |
+| Webview window message payload guard (`isTypedMessage`) | `webview-ui/src/messageGuard.ts` |
 | Approval + per-question state and drafts | `webview-ui/src/useAgentDialogs.ts` |
 | Agent question shell, tabs and keyboard | `webview-ui/src/components/QuestionDialog.tsx` |
 | Agent question card header and folded control | `webview-ui/src/components/questionDialogParts.tsx` |
