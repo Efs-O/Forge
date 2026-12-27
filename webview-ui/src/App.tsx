@@ -24,6 +24,7 @@ import { useHostCommands } from './hostCommands';
 import { usePendingPrompts } from './usePendingPrompts';
 import { hostMessageToAction, hostUserPromptToAction } from './hostActions';
 import { dispatchWithReveal, useStreamRevealEnvironment } from './streamReveal';
+import { isTypedMessage } from './messageGuard';
 export type { QueuedPrompt } from './usePendingPrompts';
 
 type WorkspaceContextInfo = WorkspaceInfo & { screenshotsUri?: string };
@@ -41,7 +42,7 @@ interface HostMessageListenerOptions {
 function useHostMessageListener(options: HostMessageListenerOptions): void {
   useEffect(() => {
     function handler(event: MessageEvent<HostToWebview>): void {
-      // The host message bridge guarantees this discriminated-union payload.
+      if (!isTypedMessage(event.data)) return;
       processHostMessage(event.data, options);
     }
     window.addEventListener('message', handler);
@@ -184,8 +185,8 @@ function useJobsPanel(
 
   useEffect(() => {
     function handler(event: MessageEvent<HostToWebview>): void {
-      // The host message bridge guarantees this discriminated-union payload.
       const msg = event.data;
+      if (!isTypedMessage(msg)) return;
       if (msg.type !== 'jobsSnapshot' && msg.type !== 'jobOpened') return;
       if (msg.panelId !== jobsPanelId.current) return;
       if (msg.type === 'jobsSnapshot') {

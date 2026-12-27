@@ -17,6 +17,7 @@ import {
 import { PostView } from './PostView';
 import { RecipientPicker } from './RecipientPicker';
 import { ThreadHeader } from './ThreadHeader';
+import { isTypedMessage } from '../messageGuard';
 import { clampLeft, LEFT_DEFAULT, useAgentBoardDivider } from './useDivider';
 import './style.css';
 
@@ -239,10 +240,12 @@ function useAgentBoardPanelState() {
 
   useEffect(() => {
     const receive = (event: MessageEvent<AgentBoardHostToPanel>): void => {
-      if (event.data.type === 'error') setError(event.data.message);
-      else if (event.data.type === 'notice') setNotice(event.data.message);
-      else {
-        const state = event.data;
+      const msg = event.data;
+      if (!isTypedMessage(msg)) return;
+      if (msg.type === 'error') setError(msg.message);
+      else if (msg.type === 'notice') setNotice(msg.message);
+      else if (msg.type === 'state') {
+        const state = msg;
         const previousThreads = prevThreads.current;
         prevThreads.current = state.threads;
         setBoard(state);

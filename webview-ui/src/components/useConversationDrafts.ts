@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HostToWebview } from '../../../src/sidebar/messageBridge';
+import { isTypedMessage } from '../messageGuard';
 
 interface ConversationDraftsOptions {
   activeConversationId: string;
@@ -55,6 +56,7 @@ export function useConversationDrafts({
   useEffect(() => {
     const recover = (event: MessageEvent<HostToWebview>): void => {
       const msg = event.data;
+      if (!isTypedMessage(msg)) return;
       if (msg.type !== 'setInput' || !msg.text) return;
       const id = msg.conversationId ?? activeConversationId;
       if (!openConversationIds.has(id)) return;
@@ -145,6 +147,7 @@ function useVoiceTranscriptListener(options: VoiceTranscriptListenerOptions): vo
   useEffect(() => {
     const onVoiceTranscript = (event: MessageEvent<HostToWebview>): void => {
       const msg = event.data;
+      if (!isTypedMessage(msg)) return;
       if (msg.type !== 'voiceTranscript') return;
       const current = latest.current;
       const id = msg.conversationId;
