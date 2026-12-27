@@ -462,6 +462,7 @@ describe('Monitor readers: CPU sensors on a busy machine', () => {
     await bare.readers.cpuReading(bare.signal);
     expect((await bare.readers.engineReading(bare.signal))?.history).toBeUndefined();
   });
+
   it('starts the CPU sparklines again on resetStrataSensors, and keeps the next samples', async () => {
     const { readers, signal } = setup(strata('http://127.0.0.1:8091/v1'), {});
     await readers.cpuReading(signal);
