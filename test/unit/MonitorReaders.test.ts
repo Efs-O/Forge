@@ -9,6 +9,7 @@ import { readStrataMetrics } from '../../src/monitor/strataStats';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { ModelConfigSchema } from '../../src/config/modelSchema';
 import { noStatsReaderMessage } from '../../src/monitor/monitorTypes';
+import type { UpsStats } from '../../src/monitor/monitorTypes';
 import { createMonitorReaders } from '../../src/monitor/monitorReaders';
 import type { ModelConfig } from '../../src/config/types';
 import { getLogger } from '../../src/util/logger';
@@ -18,6 +19,17 @@ const cpuSampler = vi.hoisted(() => ({ sample: vi.fn((): number | null => null) 
 vi.mock('../../src/system/systemProbes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/system/systemProbes')>()),
   createCpuLoadSampler: () => cpuSampler,
+}));
+
+// The UPS read is stubbed: no socket, and the test says what the UPS answered.
+const nutStats = vi.hoisted(() =>
+  vi.fn<(spec: string, signal?: AbortSignal) => Promise<UpsStats>>(async () => ({
+    values: { 'ups.status': 'OL' },
+  })),
+);
+vi.mock('../../src/monitor/nutClient', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/monitor/nutClient')>()),
+  readNutStats: nutStats,
 }));
 
 /** The vendored Strata page, as it sits in the repository (not the built copy). */
@@ -280,18 +292,27 @@ describe('Monitor readers: CPU sensors on a busy machine', () => {
   };
   const good = (): Response => new Response(JSON.stringify(GOOD), { status: 200 });
 
-  function setup(entry: Partial<ModelConfig>, strataHardware: Record<string, unknown> = {}) {
+  /** `engineDocument` is merged over the Strata document the engine answers with; `ups`
+   *  is the `monitor.ups` config key. */
+  function setup(
+    entry: Partial<ModelConfig>,
+    strataHardware: Record<string, unknown> = {},
+    engineDocument: Record<string, unknown> = {},
+    ups?: string,
+  ) {
     const sensors = vi.fn<() => Response>(good);
     const fetchImpl = vi.fn<typeof fetch>(async (input) =>
       String(input) === CPU_URL
         ? sensors()
-        : new Response(JSON.stringify({ hardware: strataHardware }), { status: 200 }),
+        : new Response(JSON.stringify({ hardware: strataHardware, ...engineDocument }), {
+            status: 200,
+          }),
     );
     const model = { ...ModelConfigSchema.parse({ name: 'demo', num_ctx: 8192 }), ...entry };
     const config = ForgeConfigSchema.parse({
       models: [{ name: 'demo', ...strata('http://127.0.0.1:8091/v1'), stats: undefined }],
       active_model: 'demo',
-      monitor: { cpu: CPU_URL },
+      monitor: { cpu: CPU_URL, ...(ups ? { ups } : {}) },
     });
     const readers = createMonitorReaders({
       getConfig: () => config,
@@ -315,6 +336,7 @@ describe('Monitor readers: CPU sensors on a busy machine', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    nutStats.mockClear();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -384,5 +406,60 @@ describe('Monitor readers: CPU sensors on a busy machine', () => {
     expect(await readers.cpuReading(signal)).toBeUndefined();
     expect(sensors).not.toHaveBeenCalled();
     expect((await readers.engineReading(signal))?.hardware).toEqual({ cpu: 5 });
+  });
+
+  it('never hands a local Strata engine a llama document from the UPS poll', async () => {
+    const { readers, signal } = setup(strata('http://127.0.0.1:8091/v1'), {}, {}, 'ups@127.0.0.1');
+    expect(await readers.upsReading(signal)).toBeUndefined();
+    // The reading is stored for the engine's document, not posted on its own.
+    expect(nutStats).toHaveBeenCalledTimes(1);
+  });
+
+  it('fills the UPS into a local Strata document that sends none, from the stored reading', async () => {
+    const { readers, signal } = setup(
+      strata('http://127.0.0.1:8091/v1'),
+      {},
+      { ups: null },
+      'ups@127.0.0.1',
+    );
+    await readers.upsReading(signal);
+    expect((await readers.engineReading(signal))?.ups).toEqual({ 'ups.status': 'OL' });
+  });
+
+  it("keeps a Strata server's own UPS block, and leaves a failed UPS read out", async () => {
+    const own = { 'ups.status': 'OB DISCHRG' };
+    const { readers, signal } = setup(
+      strata('http://127.0.0.1:8091/v1'),
+      {},
+      { ups: own },
+      'ups@127.0.0.1',
+    );
+    await readers.upsReading(signal);
+    expect((await readers.engineReading(signal))?.ups).toEqual(own);
+
+    nutStats.mockResolvedValueOnce({ values: {}, error: 'no UPS answered' });
+    const failed = setup(strata('http://127.0.0.1:8091/v1'), {}, { ups: null }, 'ups@127.0.0.1');
+    await failed.readers.upsReading(failed.signal);
+    expect((await failed.readers.engineReading(failed.signal))?.ups).toBeNull();
+  });
+
+  it('fills the CPU sparklines a local Strata engine has no series for, one sample per reading', async () => {
+    const { readers, signal } = setup(strata('http://127.0.0.1:8091/v1'), { all_gpu_power: 200 });
+    await readers.cpuReading(signal);
+    await readers.engineReading(signal);
+    const document = await readers.engineReading(signal);
+    // 200 W GPUs + 150 W CPU package; the CPU temperature from the sensor tree.
+    expect(document?.history).toEqual({ cpu_temp: [73, 73], measured_power: [350, 350] });
+  });
+
+  it("keeps a Strata server's own CPU sparklines, and creates no history without hardware", async () => {
+    const engineHistory = { cpu_temp: [60], measured_power: [280] };
+    const kept = setup(strata('http://127.0.0.1:8091/v1'), {}, { history: engineHistory });
+    await kept.readers.cpuReading(kept.signal);
+    expect((await kept.readers.engineReading(kept.signal))?.history).toEqual(engineHistory);
+
+    const bare = setup(strata('http://127.0.0.1:8091/v1'), {}, { hardware: undefined });
+    await bare.readers.cpuReading(bare.signal);
+    expect((await bare.readers.engineReading(bare.signal))?.history).toBeUndefined();
   });
 });

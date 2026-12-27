@@ -901,6 +901,21 @@ describe('the cloud view', () => {
     expect(text('ss-session')).toMatch(/^0 requests ·/);
   });
 
+  it('drops the "Since" prefix when the totals carry no since, and never says Invalid Date', () => {
+    const page = loadPage();
+    // Lean's /metrics has no totals.since: the sentence starts with the request count.
+    page.run({ ...STRATA_DOCUMENT, totals: { ...STRATA_DOCUMENT.totals, since: undefined } });
+    expect(text('req-totals')).toMatch(/^1 request · 200 prompt tokens read/);
+    expect(text('req-totals')).not.toContain('Invalid Date');
+    expect(text('req-totals')).not.toContain('Since');
+    page.run({ ...STRATA_DOCUMENT, totals: { ...STRATA_DOCUMENT.totals, since: 'soon' } });
+    expect(text('req-totals')).toMatch(/^1 request · /);
+    expect(text('req-totals')).not.toContain('Invalid Date');
+    // A finite since keeps the prefix.
+    page.run(STRATA_DOCUMENT);
+    expect(text('req-totals')).toMatch(/^Since .+: 1 request · /);
+  });
+
   it('shows the local engine cards again on a document with no cloud block', () => {
     const page = loadPage();
     page.run(cloudDocument());

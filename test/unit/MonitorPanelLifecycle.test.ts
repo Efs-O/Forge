@@ -257,7 +257,12 @@ describe('MonitorPanel lifecycle', () => {
     await vi.waitFor(() => expect(postedMessages(state.panel).length).toBeGreaterThan(0));
     const messages = postedMessages(state.panel);
     const metrics = messages.map((message) => message.metrics).find((value) => value !== undefined);
-    expect(metrics).toEqual({ ...METRICS, forge: { today: { turns: 7 } } });
+    // A local Strata engine with hardware gets the CPU sparklines Forge keeps, as gaps here (no CPU sensor).
+    expect(metrics).toEqual({
+      ...METRICS,
+      forge: { today: { turns: 7 } },
+      history: { ...METRICS.history, cpu_temp: [null], measured_power: [null] },
+    });
     expect(messages.every((message) => message.type === 'monitorMetrics')).toBe(true);
   });
 

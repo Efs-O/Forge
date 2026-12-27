@@ -507,6 +507,12 @@ export interface LlamaMetricsInput {
   requestModel?: string | undefined;
 }
 
+/** The `ups` block of a metrics document: the UPS's values, or undefined when there are none
+ *  (no reading yet, or the read failed). Shared by the llama.cpp shape and the Strata fill. */
+export function upsBlock(ups: UpsStats | null | undefined): Record<string, string> | undefined {
+  return ups && Object.keys(ups.values).length > 0 ? ups.values : undefined;
+}
+
 /**
  * Build the whole `/metrics` document for a llama.cpp engine. Keys with no source are
  * absent, so the page hides that card or panel instead of showing a number it was not
@@ -530,7 +536,8 @@ export function buildLlamaMetrics(input: LlamaMetricsInput): MetricsDocument {
   metrics.hardware = hardwareBlock(input, gpus);
   metrics.hardware_static = staticsBlock(gpus);
 
-  if (input.ups && Object.keys(input.ups.values).length > 0) metrics.ups = input.ups.values;
+  const ups = upsBlock(input.ups);
+  if (ups) metrics.ups = ups;
   if (input.forge) metrics.forge = input.forge;
 
   if (input.history) {

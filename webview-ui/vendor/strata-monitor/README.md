@@ -143,6 +143,10 @@ its place in the file:
     LibreHardwareMonitor (`src/monitor/monitorReaders.ts`, `fillCpuSensors`). The same
     function fills `cpu_temp`, `cpu_power` and `measured_power` (GPUs + CPU) while a Strata
     server on this machine leaves them blank; the server's own values always win.
+13. **The totals line omits "Since …" when `totals.since` is absent (Forge, 2026-12-27).**
+    Lean's `/metrics` has no `since`, so `renderTotals` starts the sentence with the request
+    count (`2 requests · …`) instead of `Since Invalid Date: 2 requests · …`. A finite
+    `since` renders as before.
 
 `monitor.css` — the `.cloud-card` rules (a `/* Forge: */` block after `.cc-note:empty`)
 lay the cloud card out like the conversation cache card. The rules that made Strata's `.view--monitor` the scroll area are applied

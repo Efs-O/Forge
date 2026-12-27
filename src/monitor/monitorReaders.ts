@@ -20,6 +20,7 @@ import {
   type MetricsHistory,
   type RecordOptions,
   type RequestRing,
+  upsBlock,
 } from './llamaMetricsShape';
 import type { RequestCapture } from '../sessions/requestStats';
 import type { CloudBlock } from './cloudState';
@@ -80,6 +81,9 @@ class MonitorSourceReaders {
   private readonly history: MetricsHistory = createMetricsHistory();
   /** The cloud view's own speed graph: one sample per engine tick, of the shown cloud model. */
   private readonly cloudHistory: MetricsHistory = createMetricsHistory();
+  /** A local Strata engine's CPU sparklines: one sample per engine reading, for the series
+   *  the engine's own history lacks (`fillLocalStrata`). */
+  private readonly strataSensorHistory: MetricsHistory = createMetricsHistory();
   private cloudHistoryModel: string | undefined;
   private readonly requests: RequestRing = createRequestRing();
   private readonly cpuSampler: CpuLoadSampler = createCpuLoadSampler();
@@ -124,9 +128,31 @@ class MonitorSourceReaders {
       : undefined;
     const metrics = await readStrataMetrics(endpoint, secret, signal, this.sources.fetchImpl);
     if (!metrics.error && metrics.forge === undefined) metrics.forge = this.sources.getStats();
-    if (isLocalStrataEngine(model)) fillCpuSensors(metrics, this.freshCpu());
+    if (isLocalStrataEngine(model)) this.fillLocalStrata(metrics);
     this.stampClearError(metrics);
     return metrics;
+  }
+
+  /** What Forge fills into a local Strata engine's document: the CPU sensors, the UPS (a
+   *  Lean engine sends `ups: null`), and the CPU sparklines when the engine has no series. */
+  private fillLocalStrata(metrics: MetricsDocument): void {
+    fillCpuSensors(metrics, this.freshCpu());
+    if (metrics.ups == null) {
+      const ups = upsBlock(this.parts.ups);
+      if (ups) metrics.ups = ups;
+    }
+    const hardware = metrics.hardware;
+    this.strataSensorHistory.push({
+      cpu_temp: numberOrNull(hardware?.cpu_temp),
+      measured_power: numberOrNull(hardware?.measured_power),
+    });
+    if (!hardware) return;
+    const history = metrics.history ?? {};
+    const sensors = this.strataSensorHistory.snapshot();
+    for (const key of ['cpu_temp', 'measured_power'] as const) {
+      if (history[key] === undefined) history[key] = sensors[key];
+    }
+    metrics.history = history;
   }
 
   /** Slots and Prometheus counters from a llama.cpp server, then the document shaped
@@ -212,7 +238,9 @@ class MonitorSourceReaders {
     const model = this.sources.shown();
     const spec = this.sources.getConfig().monitor?.ups;
     if (!model) return NOTHING_LOADED;
-    if (!isMachineModel(model) || !spec) return undefined;
+    // A local Strata engine gets the UPS through `strataReading`, like its CPU sensors.
+    const strata = isLocalStrataEngine(model);
+    if (!(strata || isMachineModel(model)) || !spec) return undefined;
     try {
       this.parts.ups = await readNutStats(spec, signal);
     } catch (error: unknown) {
@@ -221,7 +249,7 @@ class MonitorSourceReaders {
         error: error instanceof Error ? error.message : String(error),
       };
     }
-    return this.assemble(model);
+    return strata ? undefined : this.assemble(model);
   }
 
   /** A Forge finished request, for the table and the totals. */
@@ -299,6 +327,7 @@ class MonitorSourceReaders {
   resetTotals(): void {
     this.requests.reset();
     this.history.reset();
+    this.strataSensorHistory.reset();
     this.resetCloudHistory();
   }
 
@@ -407,6 +436,10 @@ const hottest = (values: readonly (number | null | undefined)[]): number | null 
 function usedMemoryBytes(): number {
   return os.totalmem() - os.freemem();
 }
+
+/** A sensor reading as a history sample: its number, or a gap. */
+const numberOrNull = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
 
 /** `nvidia-smi` answers in MiB; the page's memory values are bytes. */
 function gibibytes(mib: number | null | undefined): number | null {

@@ -799,14 +799,18 @@ function decodeOutputTokens(t) {
 
 function renderTotals(t) {
   if (!t || !t.requests) return "";
-  const since = new Date(t.since * 1000).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"});
+  // Forge: a document with no finite `since` (Lean's /metrics) omits the "Since …" prefix, never "Invalid Date".
+  const count = `${fmt(t.requests)} ${requestWord(t.requests)}`;
+  const lead = Number.isFinite(t.since)
+    ? `Since ${new Date(t.since * 1000).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"})}: ${count}`
+    : count;
   const read = t.prompt_tokens - t.reused;
   const pSpeed = t.prompt_ms > 0 && read > 0 ? ` at ${fmt(read / (t.prompt_ms / 1000))} tok/s` : "";
   // Forge (cloud Monitor): the same run average as the Speed card, over the output whose decode time counts.
   const decodeOutput = decodeOutputTokens(t);
   const oSpeed = t.decode_ms > 0 && decodeOutput > 0 ? ` at ${fmt(decodeOutput / (t.decode_ms / 1000), 1)} tok/s` : "";
   // Forge (cloud Monitor): the request count reads "1 request" for one.
-  return `Since ${since}: ${fmt(t.requests)} ${requestWord(t.requests)} · ${fmt(read)} prompt tokens read${pSpeed} (${fmt(t.reused)} reused) · ` +
+  return `${lead} · ${fmt(read)} prompt tokens read${pSpeed} (${fmt(t.reused)} reused) · ` +
          `${fmt(t.output_tokens)} written${oSpeed}`;
 }
 // Forge: the chats ("lanes") the client named in X-Strata-Lane, newest first, one
