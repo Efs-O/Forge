@@ -18,6 +18,9 @@ const chat = (id: string, text = id): ConversationRuntime =>
     title: id,
     createdAt: 0,
     updatedAt: 0,
+    // Fixed, so a chat rebuilt for the next sync keeps its signature; an unset epoch
+    // is seeded from the clock and two builds can land a millisecond apart.
+    transcriptEpoch: 1,
     messages: [{ role: 'user', content: text }],
   }) as ConversationRuntime;
 
