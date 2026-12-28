@@ -12,53 +12,10 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MetricsDocument } from '../../src/monitor/monitorTypes';
-
-const ROOT = path.resolve(__dirname, '..', '..');
-const VENDOR = path.join(ROOT, 'webview-ui', 'vendor', 'strata-monitor');
-
-function panelMarkup(): string {
-  const html = readFileSync(path.join(ROOT, 'webview-ui', 'monitor.html'), 'utf8');
-  return html
-    .replace('${sprite}', () => readFileSync(path.join(VENDOR, 'sprite.svg'), 'utf8'))
-    .replace(/\$\{(nonce|cssUri|jsUri|themeKind|cspSource)\}/g, () => 'x')
-    .replace(/<script nonce="x" src="x"><\/script>/, '')
-    .replace(/^[\s\S]*?<body>/, '')
-    .replace(/<\/body>[\s\S]*$/, '');
-}
+import { VENDOR, loadMonitorPage } from '../support/monitorPage';
 
 /** Run the vendored page against the panel markup, with the host bridge it expects. */
-function loadPage(): {
-  sent: unknown[];
-  run: (metrics: MetricsDocument) => void;
-  message: (data: unknown) => void;
-} {
-  const sent: unknown[] = [];
-  const state: Record<string, unknown> = {};
-  vi.stubGlobal('acquireVsCodeApi', () => ({
-    getState: () => state,
-    setState: (next: Record<string, unknown>) => {
-      for (const key of Object.keys(state)) delete state[key];
-      Object.assign(state, next);
-    },
-    postMessage: (message: unknown) => {
-      sent.push(message);
-      return true;
-    },
-  }));
-  document.documentElement.innerHTML = `<head></head><body>${panelMarkup()}</body>`;
-  new Function(readFileSync(path.join(VENDOR, 'monitor.js'), 'utf8'))();
-  return {
-    sent,
-    run: (metrics) => {
-      window.dispatchEvent(
-        new MessageEvent('message', { data: { type: 'monitorMetrics', metrics } }),
-      );
-    },
-    message: (data) => {
-      window.dispatchEvent(new MessageEvent('message', { data }));
-    },
-  };
-}
+const loadPage = loadMonitorPage;
 
 const text = (id: string): string => document.getElementById(id)?.textContent ?? '';
 

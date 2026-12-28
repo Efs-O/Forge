@@ -15,6 +15,11 @@ to TypeScript or React, so upstream fixes can be read across line by line.
 | `fonts/` | `serve/web/fonts/` | Outfit variable woff2 + `OFL.txt` (SIL Open Font License 1.1). |
 | `LICENSE` | `LICENSE` | Strata's MIT text. |
 
+The page script is split, without changing code, into five ordered classic scripts that
+share one global scope: `monitor-core.js`, `monitor-header.js`, `monitor-lanes.js`,
+`monitor-stats.js`, then `monitor.js` last. The order is the list in
+`src/monitor/monitorScripts.ts`; `test/unit/MonitorScripts.test.ts` checks it.
+
 `fonts/OFL.txt` covers the fonts; `LICENSE` covers the code and CSS. Both ship next to
 the files they apply to.
 

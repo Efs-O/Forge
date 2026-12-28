@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { getNonce } from '../util/webviewNonce';
+import { MONITOR_SCRIPTS } from './monitorScripts';
 
 /** The vendored Strata page folder, copied to `dist/webview/` by esbuild.config.mjs. */
 const VENDOR_DIR = ['dist', 'webview', 'strata-monitor'] as const;
@@ -30,9 +31,19 @@ export function buildMonitorHtml(extensionUri: vscode.Uri, webview: vscode.Webvi
       .replace(/\$\{nonce\}/g, nonce)
       .replace(/\$\{themeKind\}/g, currentThemeKind())
       .replace(/\$\{sprite\}/g, sprite)
-      .replace(/\$\{jsUri\}/g, uri('monitor.js'))
-      .replace(/\$\{cssUri\}/g, uri('monitor.css'));
-  return `<!DOCTYPE html><html lang="en" data-theme="${currentThemeKind()}"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource};"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Forge: Monitor</title><link rel="stylesheet" href="${uri('monitor.css')}"></head><body><div class="monitor"></div><script nonce="${nonce}" src="${uri('monitor.js')}"></script></body></html>`;
+      .replace(/\$\{cssUri\}/g, uri('monitor.css'))
+      .replace(MONITOR_SCRIPTS_PLACEHOLDER, () => scriptTags(nonce, uri));
+  return `<!DOCTYPE html><html lang="en" data-theme="${currentThemeKind()}"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource};"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Forge: Monitor</title><link rel="stylesheet" href="${uri('monitor.css')}"></head><body><div class="monitor"></div>${scriptTags(nonce, uri)}</body></html>`;
+}
+
+/** The line in `webview-ui/monitor.html` that stands for the page's scripts. */
+const MONITOR_SCRIPTS_PLACEHOLDER = '<!--MONITOR_SCRIPTS-->';
+
+/** One classic `<script>` per monitor part, in the load order of `MONITOR_SCRIPTS`. */
+function scriptTags(nonce: string, uri: (file: string) => string): string {
+  return MONITOR_SCRIPTS.map(
+    (file) => `<script nonce="${nonce}" src="${uri(file)}"></script>`,
+  ).join('\n');
 }
 
 /** Strata's design tokens key off `<html data-theme="light|dark">`; VS Code's theme
