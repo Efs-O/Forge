@@ -33,18 +33,28 @@ export function systemProbe(): RunnerProbe {
   };
 }
 
-export function resolveGitBash(
+/** The refusal when no Git for Windows is installed; one text for every caller. */
+export const GIT_BASH_MISSING_MESSAGE =
+  'bash: Git Bash was not found. A bare bash here would launch WSL. Install Git for Windows to use shell: bash.';
+
+/** The `bin\bash.exe` of the first Git for Windows the probe finds, or undefined. */
+export function findGitBash(
   probe: RunnerProbe = systemProbe(),
   env: NodeJS.ProcessEnv = process.env,
-): string {
+): string | undefined {
   const roots = [env.ProgramW6432, env.ProgramFiles]
     .filter((dir): dir is string => Boolean(dir))
     .map((dir) => path.win32.join(dir, 'Git'));
   if (env.LOCALAPPDATA) roots.push(path.win32.join(env.LOCALAPPDATA, 'Programs', 'Git'));
   for (const git of probe.which('git.exe')) roots.push(path.win32.dirname(path.win32.dirname(git)));
-  const bash = roots.map((root) => path.win32.join(root, 'bin', 'bash.exe')).find(probe.exists);
+  return roots.map((root) => path.win32.join(root, 'bin', 'bash.exe')).find(probe.exists);
+}
+
+export function resolveGitBash(
+  probe: RunnerProbe = systemProbe(),
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const bash = findGitBash(probe, env);
   if (bash) return bash;
-  throw new Error(
-    'bash: Git Bash was not found. A bare bash here would launch WSL. Install Git for Windows to use shell: bash.',
-  );
+  throw new Error(GIT_BASH_MISSING_MESSAGE);
 }

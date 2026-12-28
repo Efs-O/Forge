@@ -18,6 +18,7 @@ import { unattendedConversations } from '../../src/chat/unattendedConversations'
 import { TEST_BASH } from '../support/bash';
 import { expectText } from '../support/toolResult';
 import type { ForgeConfig } from '../../src/config/types';
+import type { RunnerProbe } from '../../src/tools/execProgramResolver';
 
 const pwshConfig = { permissions: { exec: { shell: 'pwsh' } } } as unknown as ForgeConfig;
 const context = (extra: Record<string, unknown> = {}) => ({ beforeMutate: () => {}, ...extra });
@@ -476,3 +477,52 @@ describe.skipIf(!TEST_BASH)('the exit 134 note in a background wake', () => {
     expect(routed[0]).not.toContain('SIGABRT');
   });
 });
+
+describe.skipIf(!TEST_BASH || process.platform !== 'win32')(
+  'the Git Bash lookup is cached per shell tool instance',
+  () => {
+    it('a missing Git is probed again on the next call; a found bash.exe is cached; a vanished one is looked up again', async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-cache-'));
+      const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(root) });
+      // TEST_BASH is `<Git>\bin\bash.exe`; the probe reports `<Git>\cmd\git.exe`,
+      // which resolveGitBash maps back to the same bash.exe.
+      const gitRoot = path.win32.dirname(path.win32.dirname(TEST_BASH!));
+      let installed = false;
+      let bashGone = false;
+      const which = vi.fn((program: string) =>
+        installed && program === 'git.exe' ? [path.win32.join(gitRoot, 'cmd', 'git.exe')] : [],
+      );
+      const bashProbe: RunnerProbe = {
+        which,
+        exists: (candidate) => installed && !bashGone && fs.existsSync(candidate),
+      };
+      try {
+        const tool = makeShellTool({ bashProbe });
+        // Git not installed yet: the failed probe is not cached.
+        await expect(tool.handler(bashArgs('printf "none"'), context())).rejects.toThrow(
+          'Git Bash was not found',
+        );
+        expect(which).toHaveBeenCalledTimes(1);
+
+        // Git installed mid-session: the next call finds it without a reload.
+        installed = true;
+        await expect(tool.handler(bashArgs('printf "one"'), context())).resolves.toContain('one');
+        expect(which).toHaveBeenCalledTimes(2);
+
+        // The found bash.exe is cached: no further probe.
+        await expect(tool.handler(bashArgs('printf "two"'), context())).resolves.toContain('two');
+        expect(which).toHaveBeenCalledTimes(2);
+
+        // bash.exe removed: looked up again, and nothing is found.
+        bashGone = true;
+        await expect(tool.handler(bashArgs('printf "three"'), context())).rejects.toThrow(
+          'Git Bash was not found',
+        );
+        expect(which).toHaveBeenCalledTimes(3);
+      } finally {
+        restorePrevious();
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    });
+  },
+);

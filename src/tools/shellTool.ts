@@ -8,7 +8,12 @@ import {
   backgroundExecutionManager,
 } from './BackgroundExecutionManager';
 import { execCwdPreview, resolveExecCwd } from './execHelpers';
-import { resolveGitBash, systemProbe } from './execProgramResolver';
+import {
+  findGitBash,
+  GIT_BASH_MISSING_MESSAGE,
+  systemProbe,
+  type RunnerProbe,
+} from './execProgramResolver';
 import { type ShellSecretCheck } from './shellPolicy';
 import { classifyShellCall } from './shellToolCallGate';
 import { applyCiWait } from './shellCiWait';
@@ -44,6 +49,8 @@ export interface ShellToolOptions {
   home?: string;
   /** Test seam; production resolves Git Bash by location. */
   bashPath?: string;
+  /** Test seam for the Git Bash lookup; production probes with `where.exe`. */
+  bashProbe?: RunnerProbe;
   /**
    * Folder appended to the child's PATH: `registerAllTools` passes VS Code's
    * bundled `rg`, since most machines have none on PATH.
@@ -93,6 +100,7 @@ function findOnPath(name: string, env: NodeJS.ProcessEnv): string | undefined {
 function resolveShell(
   shell: ShellKind,
   options: ShellToolOptions,
+  gitBashExe: () => string | undefined,
 ): { command: string; args: string[] } {
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
@@ -119,9 +127,9 @@ function resolveShell(
     return { command: options.bashPath, args: ['-c'] };
   }
   if (platform === 'win32') {
-    if (options.bashPath)
-      return { command: options.bashPath, args: ['--noprofile', '--norc', '-c'] };
-    return { command: resolveGitBash(systemProbe(), env), args: ['--noprofile', '--norc', '-c'] };
+    const bash = gitBashExe();
+    if (!bash) throw new Error(GIT_BASH_MISSING_MESSAGE);
+    return { command: bash, args: ['--noprofile', '--norc', '-c'] };
   }
   return { command: fs.existsSync('/bin/bash') ? '/bin/bash' : 'bash', args: ['-c'] };
 }
@@ -130,8 +138,9 @@ function invocation(
   shell: ShellKind,
   command: string,
   options: ShellToolOptions,
+  gitBashExe: () => string | undefined,
 ): { command: string; args: string[] } {
-  const resolved = resolveShell(shell, options);
+  const resolved = resolveShell(shell, options, gitBashExe);
   if (shell === 'pwsh' || shell === 'powershell') {
     resolved.args[resolved.args.length - 1] =
       `[Console]::OutputEncoding=[Text.Encoding]::UTF8;${command}`;
@@ -170,11 +179,13 @@ interface ShellCallParams {
   shellFor: (requested: unknown) => ShellKind;
   checkFor: (args: Record<string, unknown>) => ShellSecretCheck;
   gitBash: () => string | undefined;
+  gitBashExe: () => string | undefined;
   manager: BackgroundExecutionManager;
 }
 
 async function runShellCall(params: ShellCallParams): Promise<ToolHandlerResult> {
-  const { args, context, options, platform, shellFor, checkFor, gitBash, manager } = params;
+  const { args, context, options, platform, shellFor, checkFor, gitBash, gitBashExe, manager } =
+    params;
   const plan = planShellCall(args, platform, shellFor);
   const classified = classifyShellCall(args, plan.shell, checkFor(args));
   const refusal = shellRefusalMessage(classified, context);
@@ -185,7 +196,7 @@ async function runShellCall(params: ShellCallParams): Promise<ToolHandlerResult>
     ? workFolderPathRefusal(plan.suppliedCwd, resolvedCwd.cwd)
     : undefined;
   if (workFolderRefusal) throw new Error(workFolderRefusal);
-  const resolved = invocation(plan.shell, plan.command, options);
+  const resolved = invocation(plan.shell, plan.command, options, gitBashExe);
   // The mechanical CI-lock wait (plan Part 2): a heavy command waits for a
   // live holder before it runs — the foreground waits here, and a background
   // call gets a wrapper that owns the wait.
@@ -250,10 +261,24 @@ async function runShellCall(params: ShellCallParams): Promise<ToolHandlerResult>
 export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
   const platform = options.platform ?? process.platform;
   const manager = options.manager ?? backgroundExecutionManager;
-  // undefined = not probed yet; null = probed, no Git for Windows.
-  let bashDir: string | null | undefined;
-  const gitBash = (): string | undefined =>
-    (bashDir === undefined ? (bashDir = gitBashDir(options) ?? null) : bashDir) ?? undefined;
+  const bashProbe = options.bashProbe ?? systemProbe();
+  // Git Bash is looked up once per tool instance, not on every bash call: each
+  // lookup is a synchronous `where.exe` spawn. Only a found bash.exe is cached; it
+  // is checked again on each call and looked up again once that file is gone. A
+  // lookup that found nothing is not cached, so Git installed mid-session works
+  // on the next call without a reload.
+  let bashExe: string | undefined;
+  const gitBashExe = (): string | undefined => {
+    if (options.bashPath) return options.bashPath;
+    if (bashExe === undefined || !bashProbe.exists(bashExe)) {
+      bashExe = findGitBash(bashProbe, options.env ?? process.env);
+    }
+    return bashExe;
+  };
+  const gitBash = (): string | undefined => {
+    const exe = gitBashExe();
+    return exe === undefined ? undefined : gitBashDir({ bashPath: exe });
+  };
   const shellFor = (requested: unknown): ShellKind =>
     configuredShell(options, requested, () => gitBash() !== undefined);
   /**
@@ -301,7 +326,17 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
         classifyShellCall(args, shellFor(args['shell']), checkFor(args)).classification,
       ),
     handler: (args, context) =>
-      runShellCall({ args, context, options, platform, shellFor, checkFor, gitBash, manager }),
+      runShellCall({
+        args,
+        context,
+        options,
+        platform,
+        shellFor,
+        checkFor,
+        gitBash,
+        gitBashExe,
+        manager,
+      }),
   };
   return tool;
 }
