@@ -35,6 +35,11 @@ gitignored). Two sections are not optional:
 
 If the repo has a test that enforces the ledger shape, run it before moving on.
 
+Before any chat opens, settle which model runs each part of the work: the plan
+review, each lane, and the validation. If the repo's instruction file or the owner
+has already named them, use those. Otherwise ask the owner once, in the same message
+as the plan, and don't ask again later in the run.
+
 ## 2 — Audit & review
 
 Check every factual claim, file path, security boundary and edge case against
