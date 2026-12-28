@@ -8,10 +8,10 @@ import {
 import { readStrataMetrics } from '../../src/monitor/strataStats';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { ModelConfigSchema } from '../../src/config/modelSchema';
-import { noStatsReaderMessage } from '../../src/monitor/monitorTypes';
+import { NOTHING_LOADED, noStatsReaderMessage } from '../../src/monitor/monitorTypes';
 import type { UpsStats } from '../../src/monitor/monitorTypes';
 import { createMonitorReaders } from '../../src/monitor/monitorReaders';
-import type { ModelConfig } from '../../src/config/types';
+import type { ForgeConfig, ModelConfig } from '../../src/config/types';
 import { getLogger } from '../../src/util/logger';
 
 // The CPU sampler is stateful; the test counts how many times each tick samples it.
@@ -226,10 +226,20 @@ describe('Monitor readers: host CPU percent', () => {
       async (input) =>
         new Response(String(input).endsWith('/slots') ? '[]' : '{}', { status: 200 }),
     );
-    const model = ModelConfigSchema.parse({ name: 'demo', num_ctx: 8192 });
+    const model = ModelConfigSchema.parse({
+      name: 'demo',
+      provider: 'llama.cpp',
+      gguf_path: '/models/demo.gguf',
+      num_ctx: 8192,
+    });
     const cloud = ModelConfigSchema.parse({ name: 'or-model', provider: 'openrouter' });
     const readers = createMonitorReaders({
-      getConfig: () => ForgeConfigSchema.parse({ models: [model], active_model: 'demo' }),
+      getConfig: () =>
+        ForgeConfigSchema.parse({
+          models: [model],
+          active_model: 'demo',
+          llama_server: { binary: 'llama-server' },
+        }),
       pool: { modelBaseUrl: () => 'http://127.0.0.1:8080' } as never,
       getStats: () => ({}) as never,
       getSecret: async () => undefined,
@@ -265,9 +275,19 @@ describe('Monitor readers: GPU probe failures in the log', () => {
     const warn = vi.spyOn(getLogger(), 'warn').mockImplementation(() => undefined);
     try {
       let message = 'nvidia-smi is not on PATH';
-      const model = ModelConfigSchema.parse({ name: 'demo', num_ctx: 8192 });
+      const model = ModelConfigSchema.parse({
+        name: 'demo',
+        provider: 'llama.cpp',
+        gguf_path: '/models/demo.gguf',
+        num_ctx: 8192,
+      });
       const readers = createMonitorReaders({
-        getConfig: () => ForgeConfigSchema.parse({ models: [model], active_model: 'demo' }),
+        getConfig: () =>
+          ForgeConfigSchema.parse({
+            models: [model],
+            active_model: 'demo',
+            llama_server: { binary: 'llama-server' },
+          }),
         pool: {} as never,
         getStats: () => ({}) as never,
         getSecret: async () => undefined,
@@ -461,7 +481,9 @@ describe('Monitor readers: CPU sensors on a busy machine', () => {
     nutStats.mockResolvedValueOnce({ values: {}, error: 'no UPS answered' });
     const failed = setup(strata('http://127.0.0.1:8091/v1'), {}, { ups: null }, 'ups@127.0.0.1');
     await failed.readers.upsReading(failed.signal);
-    expect((await failed.readers.engineReading(failed.signal))?.ups).toBeNull();
+    expect((await failed.readers.engineReading(failed.signal))?.ups).toEqual({
+      error: 'no UPS answered',
+    });
   });
 
   it('fills the CPU sparklines a local Strata engine has no series for, one sample per reading', async () => {
@@ -544,6 +566,154 @@ describe('Monitor readers: CPU sensors on a busy machine', () => {
     expect((await onlyPower.readers.engineReading(onlyPower.signal))?.history).toEqual({
       cpu_temp: [73],
       measured_power: [280],
+    });
+  });
+});
+
+describe('Monitor readers: host data for lane B (F7, F8, F13, F19)', () => {
+  const signal = new AbortController().signal;
+  const GPU = [
+    {
+      index: 0,
+      name: 'Test GPU',
+      utilizationPercent: 12,
+      memoryUsedMb: 1024,
+      memoryTotalMb: 8192,
+      temperatureC: 50,
+      powerDrawW: 90,
+    },
+  ];
+
+  /** Readers over one config, showing `shown()`; the llama.cpp server answers `/slots` from
+   *  `slots()` and `/metrics` with one predicted-tokens bucket. */
+  function readersFor(
+    config: ForgeConfig,
+    shown: () => ModelConfig | undefined,
+    slots: () => unknown[] = () => [],
+    predicted = 999,
+  ) {
+    const fetchImpl = vi.fn<typeof fetch>(async (input) =>
+      String(input).endsWith('/slots')
+        ? new Response(JSON.stringify(slots()), { status: 200 })
+        : new Response(`llamacpp:predicted_tokens_seconds ${predicted}\n`, { status: 200 }),
+    );
+    const readers = createMonitorReaders({
+      getConfig: () => config,
+      pool: { modelBaseUrl: () => 'http://127.0.0.1:8080' } as never,
+      getStats: () => ({}) as never,
+      getSecret: async () => undefined,
+      probeGpus: async () => GPU as never,
+      fetchImpl,
+      shown,
+      cloudBlock: () => ({}) as never,
+      liveOutput: () => undefined,
+    });
+    return { readers, fetchImpl };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows a local Ollama model its machine cards and request data, with a notice and no engine', async () => {
+    const config = ForgeConfigSchema.parse({
+      models: [{ name: 'qwen-local', provider: 'ollama', endpoint: 'http://127.0.0.1:11434/v1' }],
+      active_model: 'qwen-local',
+    });
+    const model = config.models[0];
+    const { readers } = readersFor(config, () => model);
+    const engine = await readers.engineReading(signal);
+    expect(engine?.notice).toBe(
+      'No live engine stats for qwen-local — machine and Forge request data only',
+    );
+    expect(engine?.error).toBeUndefined();
+    const hardware = await readers.hardwareReading(signal);
+    expect(hardware?.hardware).toHaveProperty('gpus');
+  });
+
+  it('shows no cards for a CLI agent model, which has no machine to read', async () => {
+    const config = ForgeConfigSchema.parse({
+      models: [{ name: 'claude-cli', provider: 'cli', cli: 'claude' }],
+      active_model: 'claude-cli',
+    });
+    const model = config.models[0];
+    const { readers } = readersFor(config, () => model);
+    expect(await readers.hardwareReading(signal)).toBeUndefined();
+    expect(await readers.engineReading(signal)).toBeUndefined();
+  });
+
+  it('posts the empty state as blank, and a stats-less external engine as a blank error', async () => {
+    const config = ForgeConfigSchema.parse({
+      models: [
+        {
+          name: 'ext',
+          provider: 'openai-compatible',
+          endpoint: 'http://127.0.0.1:9000/v1',
+          unload_path: '/unload',
+        },
+      ],
+      active_model: 'ext',
+    });
+    const none = readersFor(config, () => undefined);
+    expect(await none.readers.engineReading(signal)).toEqual(NOTHING_LOADED);
+    expect(NOTHING_LOADED.blank).toBe(true);
+    const external = readersFor(config, () => config.models[0]);
+    const failed = await external.readers.engineReading(signal);
+    expect(failed).toEqual({ error: noStatsReaderMessage('ext'), blank: true });
+  });
+
+  describe('llama.cpp decode speed and its history', () => {
+    const LLAMA = ForgeConfigSchema.parse({
+      models: [
+        { name: 'gemma', gguf_path: 'gemma.gguf' },
+        { name: 'nemo', gguf_path: 'nemo.gguf' },
+      ],
+      llama_server: { binary: 'llama-server' },
+      active_model: 'gemma',
+    });
+    const gemma = LLAMA.models[0];
+    const nemo = LLAMA.models[1];
+    /** One slot that is generating, with its `n_decoded` count. */
+    const decoding = (decoded: number) => [
+      { id: 0, is_processing: true, next_token: [{ n_decoded: decoded }] },
+    ];
+
+    it('takes the live speed from the slots counts, and not from the Prometheus bucket', async () => {
+      let decoded = 100;
+      const { readers } = readersFor(
+        LLAMA,
+        () => gemma,
+        () => decoding(decoded),
+      );
+      // The first read has nothing to compare with: no speed yet.
+      expect((await readers.engineReading(signal))?.history?.tok_s).toEqual([null]);
+      decoded = 140;
+      vi.advanceTimersByTime(2000);
+      // 40 tokens over two seconds: 20 tok/s. The bucket (999) never enters the graph.
+      expect((await readers.engineReading(signal))?.history?.tok_s).toEqual([null, 20]);
+    });
+
+    it('starts the graphs and the speed again when the shown model changes', async () => {
+      let shown = gemma;
+      let decoded = 100;
+      const { readers } = readersFor(
+        LLAMA,
+        () => shown,
+        () => decoding(decoded),
+      );
+      await readers.engineReading(signal);
+      decoded = 140;
+      vi.advanceTimersByTime(2000);
+      expect((await readers.engineReading(signal))?.history?.tok_s).toEqual([null, 20]);
+      // Another model: its own first sample, and no speed carried over from gemma.
+      shown = nemo;
+      decoded = 10;
+      vi.advanceTimersByTime(1000);
+      expect((await readers.engineReading(signal))?.history?.tok_s).toEqual([null]);
     });
   });
 });

@@ -1,6 +1,6 @@
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
-import { isMonitorableModel } from './monitorReaders';
+import { isMonitorableModel } from './monitorModelKinds';
 import type { LiveOutput } from './liveOutput';
 import type { MonitorPollerOptions } from './monitorPollers';
 import type {

@@ -8,6 +8,8 @@ import { isCloudModel } from '../llm/ModelRouteClassifier';
 import { readStrataMetrics } from './strataStats';
 import { arrayMax } from '../util/arrayMax';
 import { readLlamaStats } from './llamaServerStats';
+import { createLlamaDecodeRate, type LlamaDecodeRate } from './llamaDecodeRate';
+import { isForgeLlama, isLlamaModel, isMachineModel } from './monitorModelKinds';
 import { readLhmCpuStats } from './lhmCpuStats';
 import { readNutStats } from './nutClient';
 import { createCpuLoadSampler, describeProbeFailure, probeGpus } from '../system/systemProbes';
@@ -59,6 +61,8 @@ interface ReadingParts {
   cpuPercent?: number | null | undefined;
   ups?: UpsStats | undefined;
   slots?: SlotStats | undefined;
+  /** The live decode speed from `/slots` (`llamaDecodeRate.ts`), or null when idle. */
+  decodeTokS?: number | null | undefined;
   prometheus?: Record<string, number> | undefined;
   engineError?: string | undefined;
 }
@@ -88,6 +92,10 @@ class MonitorSourceReaders {
   private readonly cpuSampler: CpuLoadSampler = createCpuLoadSampler();
   private cpuRetryAt = 0;
   private cpuReadAt = 0;
+  /** The llama.cpp speed from `/slots` deltas (F13); reset with the shown model. */
+  private readonly decodeRate: LlamaDecodeRate = createLlamaDecodeRate();
+  /** The model whose graphs and decode speed are on screen (F19). */
+  private shownName: string | undefined;
   private clearError: string | undefined;
   /** GPU probe failure messages already logged: each distinct message logs once, not every tick. */
   private readonly loggedGpuErrors = new Set<string>();
@@ -97,6 +105,7 @@ class MonitorSourceReaders {
   async engineReading(signal: AbortSignal): Promise<MetricsDocument | undefined> {
     const model = this.sources.shown();
     if (!model) return NOTHING_LOADED;
+    this.followShown(model.name);
     // A cloud model has no engine to ask: its numbers are the ones Forge recorded, and its
     // live speed is the one its streamed output gives (one graph sample per tick).
     if (isCloudModel(model)) {
@@ -107,9 +116,16 @@ class MonitorSourceReaders {
       return this.strataReading(model, model.endpoint, signal);
     }
     if (!isLlamaModel(model)) {
-      return isManagedExternalModel(model)
-        ? { error: noStatsReaderMessage(model.name) }
-        : undefined;
+      if (isManagedExternalModel(model)) {
+        return { error: noStatsReaderMessage(model.name), blank: true };
+      }
+      if (!isMachineModel(this.sources.getConfig(), model)) return undefined;
+      // A model with no engine reader (a local Ollama model): its machine cards and Forge's
+      // request data, and the page says that is all there is.
+      return {
+        ...this.assemble(model),
+        notice: `No live engine stats for ${model.name} — machine and Forge request data only`,
+      };
     }
     return this.llamaReading(model, signal);
   }
@@ -167,6 +183,7 @@ class MonitorSourceReaders {
     this.parts.slots = read.slots;
     this.parts.prometheus = read.metrics;
     this.parts.engineError = read.error;
+    this.parts.decodeTokS = this.decodeRate.next(read.slots, Date.now());
     this.sampleHistory();
     return this.assemble(model);
   }
@@ -174,7 +191,7 @@ class MonitorSourceReaders {
   async hardwareReading(signal: AbortSignal): Promise<MetricsDocument | undefined> {
     const model = this.sources.shown();
     if (!model) return NOTHING_LOADED;
-    if (!isMachineModel(model)) return undefined;
+    if (!isMachineModel(this.sources.getConfig(), model)) return undefined;
     try {
       this.parts.gpu = { gpus: await (this.sources.probeGpus ?? probeGpus)(signal) };
     } catch (error: unknown) {
@@ -199,7 +216,7 @@ class MonitorSourceReaders {
     const url = this.sources.getConfig().monitor?.cpu;
     if (!model) return NOTHING_LOADED;
     const strata = isLocalStrataEngine(model);
-    if (!(strata || isMachineModel(model)) || !url) return undefined;
+    if (!(strata || isMachineModel(this.sources.getConfig(), model)) || !url) return undefined;
     if (Date.now() < this.cpuRetryAt) return undefined;
     try {
       this.parts.cpu = await readLhmCpuStats(url, signal, this.sources.fetchImpl);
@@ -239,7 +256,7 @@ class MonitorSourceReaders {
     if (!model) return NOTHING_LOADED;
     // A local Strata engine gets the UPS through `strataReading`, like its CPU sensors.
     const strata = isLocalStrataEngine(model);
-    if (!(strata || isMachineModel(model)) || !spec) return undefined;
+    if (!(strata || isMachineModel(this.sources.getConfig(), model)) || !spec) return undefined;
     try {
       this.parts.ups = await readNutStats(spec, signal);
     } catch (error: unknown) {
@@ -261,6 +278,7 @@ class MonitorSourceReaders {
    *  never an engine's parts. Every reader goes through here, so a machine reading can
    *  never post a cloud model's page without its `cloud` block. */
   assemble(model: ModelConfig): MetricsDocument {
+    this.followShown(model.name);
     const cloud = isCloudModel(model);
     const document = buildLlamaMetrics({
       model: model.name,
@@ -271,6 +289,7 @@ class MonitorSourceReaders {
       gpu: this.parts.gpu,
       cpu: this.freshCpu(),
       cpuPercent: this.parts.cpuPercent,
+      decodeTokS: this.parts.decodeTokS,
       ups: this.parts.ups,
       forge: this.sources.getStats(),
       history: cloud ? this.cloudHistory : this.history,
@@ -355,6 +374,16 @@ class MonitorSourceReaders {
     this.parts.engineError = undefined;
   }
 
+  /** A new shown model starts the llama.cpp graphs and the decode speed from nothing (F19),
+   *  so one model's samples never sit in another's graph. */
+  private followShown(name: string): void {
+    if (this.shownName === name) return;
+    this.shownName = name;
+    this.history.reset();
+    this.decodeRate.reset();
+    this.parts.decodeTokS = undefined;
+  }
+
   /** One history sample per engine tick, whatever each source managed to answer. */
   private sampleHistory(): void {
     const gpus = this.parts.gpu?.gpus ?? [];
@@ -365,7 +394,7 @@ class MonitorSourceReaders {
       gpu_power: gpus.length ? sum(gpus.map((gpu) => gpu.powerDrawW)) : null,
       cpu: this.parts.cpuPercent ?? null,
       ram_used: usedMemoryBytes(),
-      tok_s: this.parts.prometheus?.['llamacpp:predicted_tokens_seconds'] ?? null,
+      tok_s: this.parts.decodeTokS ?? null,
       prefill_tok_s_mean: this.parts.prometheus?.['llamacpp:prompt_tokens_seconds'] ?? null,
       all_gpu_power: gpus.length ? sum(gpus.map((gpu) => gpu.powerDrawW)) : null,
       cpu_temp: this.freshCpu()?.tempC ?? null,
@@ -385,16 +414,6 @@ export function createMonitorReaders(sources: MonitorReaderSources): MonitorSour
   return new MonitorSourceReaders(sources);
 }
 
-export function isMonitorableModel(model: ModelConfig): boolean {
-  return isStrataEngine(model) || isLlamaModel(model);
-}
-
-/** Models whose machine cards (GPU, CPU sensors, UPS) the Monitor reads: a llama.cpp
- *  engine, or a cloud model, which runs on some other machine but shows this one's cards. */
-function isMachineModel(model: ModelConfig): boolean {
-  return isLlamaModel(model) || isCloudModel(model);
-}
-
 /** Add what a local Strata document lacks from Forge's own CPU reading. Strata reports no clock, and
  *  it blanks temperature and power for 30 s whenever LibreHardwareMonitor takes over 0.5 s. */
 function fillCpuSensors(metrics: MetricsDocument, cpu: CpuStats | undefined): void {
@@ -406,16 +425,6 @@ function fillCpuSensors(metrics: MetricsDocument, cpu: CpuStats | undefined): vo
   if (typeof hardware.all_gpu_power === 'number' && typeof hardware.cpu_power === 'number') {
     hardware.measured_power ??= hardware.all_gpu_power + hardware.cpu_power;
   }
-}
-
-/** A Forge-spawned llama-server, or an external engine declared as `stats: llama`.
- *  No `provider` means llama.cpp, as the schema says: most GGUF entries leave it out. */
-function isForgeLlama(model: ModelConfig): boolean {
-  return (model.provider ?? 'llama.cpp') === 'llama.cpp';
-}
-
-function isLlamaModel(model: ModelConfig): boolean {
-  return isForgeLlama(model) || model.stats === 'llama';
 }
 
 /** Where to ask for slots and Prometheus counters, or undefined when the server has no

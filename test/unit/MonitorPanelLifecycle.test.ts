@@ -317,6 +317,46 @@ describe('MonitorPanel lifecycle', () => {
 });
 
 /** Every message the panel posted, whatever its type (F3/F4 post non-metrics messages). */
+describe('Monitor model switch order (F18)', () => {
+  it('posts the models snapshot before the metrics of a switched model', async () => {
+    const { context, options, signals } = setup();
+    const config = options.getConfig() as unknown as {
+      models: Array<Record<string, unknown>>;
+      active_model: string;
+    };
+    config.models.push({
+      ...config.models[0],
+      name: 'strata-two',
+      endpoint: 'http://127.0.0.1:8092/v1',
+    });
+    stubMetricsFetch(signals);
+    const panel = MonitorPanel.createOrShow(context, options);
+    const pollers = (panel as unknown as { pollers: { refresh: () => void } }).pollers;
+    state.onMessage?.({ type: 'ready' });
+    await vi.waitFor(() => expect(allPostedMessages(state.panel).length).toBeGreaterThan(0));
+    const before = allPostedMessages(state.panel).length;
+
+    // The engine switches model on its own; the next reading must carry the new header first.
+    config.active_model = 'strata-two';
+    pollers.refresh();
+
+    await vi.waitFor(() =>
+      expect(
+        allPostedMessages(state.panel)
+          .slice(before)
+          .some((m) => m.type === 'monitorMetrics'),
+      ).toBe(true),
+    );
+    const after = allPostedMessages(state.panel).slice(before);
+    const modelsAt = after.findIndex(
+      (m) => m.type === 'monitorModels' && JSON.stringify(m).includes('strata-two'),
+    );
+    const metricsAt = after.findIndex((m) => m.type === 'monitorMetrics');
+    expect(modelsAt).toBeGreaterThanOrEqual(0);
+    expect(modelsAt).toBeLessThan(metricsAt);
+  });
+});
+
 function allPostedMessages(
   panel: Record<string, unknown> | undefined,
 ): Array<Record<string, unknown>> {

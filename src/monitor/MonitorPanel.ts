@@ -65,10 +65,12 @@ export class MonitorPanel implements vscode.Disposable {
       },
       onModelsChanged: () => this.postModels(false),
       post: (metrics) => {
-        this.post({ type: 'monitorMetrics', metrics });
         // Every reading also refreshes the header and picker (F4): only a changed
-        // snapshot is posted, so an idle panel sends nothing extra.
+        // snapshot is posted, so an idle panel sends nothing extra. The models go first
+        // (F18): an automatic switch then renders its metrics against the new model, not
+        // for one frame against the old header.
         this.postModels(false);
+        this.post({ type: 'monitorMetrics', metrics });
       },
     });
     this.panel.webview.onDidReceiveMessage((raw: unknown) => {

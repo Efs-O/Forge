@@ -425,6 +425,8 @@ overlaps with an existing owner, extend the owner instead.
 | Monitor shown model: Follow active, the pick, the picker list and the cloud entries | `src/monitor/monitorModelSelection.ts` |
 | Monitor reading: the four sources and the document they assemble | `src/monitor/monitorReaders.ts`         |
 | llama.cpp slots and Prometheus metrics          | `src/monitor/llamaServerStats.ts`              |
+| Monitor llama decode speed from /slots n_decoded deltas | `src/monitor/llamaDecodeRate.ts` |
+| Monitor model kinds: which models have an engine reader and which get machine cards | `src/monitor/monitorModelKinds.ts` |
 | The `GET /metrics`-shaped document built for a llama.cpp engine (live, UPS, hardware and statics blocks) | `src/monitor/llamaMetricsShape.ts` |
 | Monitor history ring (sparkline samples) for engines that keep none | `src/monitor/metricsHistory.ts` |
 | Monitor request ring: recent rows, finish words and totals per model | `src/monitor/monitorRequestRing.ts` |
