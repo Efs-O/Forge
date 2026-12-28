@@ -98,10 +98,12 @@ export async function probeExternalModelResidency(
  * Which model ids the server at `endpoint` says it serves, loaded or not, or
  * `undefined` when it cannot be told: a refused connection, a non-200 response,
  * a body that does not parse, or an entry with no id. Strata lists every model it
- * can serve with a `status`, and answers `/v1/status` with the model it is
- * configured for even when nothing is resident, so the fallback covers a server
- * that will not say which model it will load next. Used to tell WHICH managed
- * entry a reachable endpoint belongs to, not merely whether something is up.
+ * can serve with a `status`. Its `/v1/status` answers `{service, model, loaded}`,
+ * so the fallback covers a server that will not say which model it will load
+ * next. Lean's `/v1/status` sends `{busy, generated, slots}` instead: it parses
+ * (every key is optional) and names no model, so it yields no id here and
+ * `unloaded` in `probeExternalModelResidency`. Used to tell WHICH managed entry a
+ * reachable endpoint belongs to, not merely whether something is up.
  */
 export async function readServedModelIds(
   endpoint: string,

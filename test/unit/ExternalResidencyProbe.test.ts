@@ -588,6 +588,22 @@ describe('probeExternalModelResidency', () => {
     ).resolves.toEqual({ state: 'unloaded' });
   });
 
+  it('classifies the live Lean /v1/status body {busy, generated, slots} as unloaded', async () => {
+    // Lean's status has no model and no `loaded`: it parses (all keys optional) and must
+    // stay `unloaded`, which is what the unload and busy decisions were built on.
+    const fetchImpl: typeof fetch = async (input) =>
+      new Response(
+        String(input).endsWith('/v1/models')
+          ? JSON.stringify({ data: [] })
+          : '{"busy":false,"generated":0,"slots":2}',
+        { status: 200 },
+      );
+
+    await expect(
+      probeExternalModelResidency(endpoint, 'model-x', undefined, fetchImpl),
+    ).resolves.toEqual({ state: 'unloaded' });
+  });
+
   it('classifies a connection refusal separately', async () => {
     const cause = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
     const fetchImpl: typeof fetch = async () => {
