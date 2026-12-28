@@ -100,8 +100,9 @@ its place in the file:
    control (`Follow active` plus one button per model, no `<select>`), highlighting the
    currently shown model button via `data-shown="ok"` (green) or `data-shown="not-ready"`
    (yellow, `title="not ready"`). Switching `shown.name` resets
-   `monitorLanes` and `laneLetters`, and restores that model's own Clear cutoff from
-   `reqClearedByModel` (reset to none until 2026-12-24, which brought cleared rows back).
+   `monitorLanes` and `laneLetters`, and drops a pending Clear (`pendingClear`); the cutoff itself comes from the next
+   document (item 14). Until 2026-12-28 a page-only `reqClearedByModel` map held it and was
+   lost whenever the panel was hidden.
    The port is appended once: a `displayName` that already ends with `:<port>` keeps its
    own ending.
 9. **The Context fill card can be hidden with an × (Forge, 2026-12-17).**
@@ -152,6 +153,28 @@ its place in the file:
     Lean's `/metrics` has no `since`, so `renderTotals` starts the sentence with the request
     count (`2 requests · …`) instead of `Since Invalid Date: 2 requests · …`. A finite
     `since` renders as before.
+14. **Monitor audit fixes (Forge, 2026-12-28).** Each change is marked `// Forge:`.
+    - Clear: the cutoff is `reqClearedAfter = max(document since, pendingClear)`, where the
+      document since is `(monitor_totals ?? totals).since` when `monitor_totals_reset` is
+      true. `pendingClear` (the click's newest row time) hides rows at once and is dropped
+      once a document confirms it, carries `clear_error`, or the shown model changes. So a
+      hidden-and-shown panel keeps its Clear.
+    - Speed card, state line and context use only rows after the cutoff.
+    - Context fill: with `live.slots`, the fullest slot against its own `n_ctx` (the sum of
+      all slots pegged 100%).
+    - Prefill: from the newest row, `(prompt_tokens - reused) / prompt_ms`, labelled
+      "Prefill last request"; `live.prefill_tok_s_mean` is no longer read (it counts reused
+      tokens). The prefill average reads `totals.prefill_tokens / prefill_ms` when present.
+    - Lane line shows with one lane; `tool_calls` finish badge "tool calls".
+    - `blank: true` empties the cards; a transient error keeps them ("showing last
+      reading"); `notice` shows in `#state-detail`.
+    - Experts in VRAM: bar and text from `expert_slots / experts`, GB only with
+      `expert_cache_mib`.
+    - Context-card GPU temperature follows the GPU picker.
+    - UPS `error` card; sparkline `null` samples are gaps; CPU-temperature hint names
+      `monitor.cpu`; the Forge card names its run's model and marks "(other model)".
+    - Removed: the copy branch in `facts`, the `input === "?"` check, and the focus to a
+      missing Monitor tab.
 
 `monitor.css` — the `.cloud-card` rules (a `/* Forge: */` block after `.cc-note:empty`)
 lay the cloud card out like the conversation cache card. The rules that made Strata's `.view--monitor` the scroll area are applied
