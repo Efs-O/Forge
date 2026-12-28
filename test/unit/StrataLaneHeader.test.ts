@@ -90,14 +90,23 @@ async function sentHeaders(lane?: string): Promise<Record<string, string>> {
 }
 
 describe('the Strata chat label', () => {
-  it('is the chat title, cut to 40 characters', () => {
-    expect(
-      strataLaneLabel({ id: '156e5e25-1111-2222-3333-444455556666', title: 'Forge Monitor' }),
-    ).toBe('Forge Monitor');
+  it('is the chat title, cut to 40 characters, then the last 6 of the id', () => {
+    const id = '156e5e25-1111-2222-3333-444455556666';
+    expect(strataLaneLabel({ id, title: 'Forge Monitor' })).toBe('Forge Monitor #556666');
     const long = 'x'.repeat(60);
-    expect(strataLaneLabel({ id: '156e5e25-1111-2222-3333-444455556666', title: long })).toBe(
-      'x'.repeat(40),
-    );
+    expect(strataLaneLabel({ id, title: long })).toBe(`${'x'.repeat(40)} #556666`);
+  });
+
+  it('gives two chats with the same 40-character title different labels', () => {
+    const title = 'y'.repeat(40);
+    const first = strataLaneLabel({ id: 'c-1798440000000', title });
+    const second = strataLaneLabel({ id: 'c-1798440000123', title });
+    expect(first).not.toBe(second);
+    expect(first).toBe(`${title} #000000`);
+    expect(second).toBe(`${title} #000123`);
+    for (const label of [first, second]) {
+      expect(Array.from(label).length).toBeLessThanOrEqual(48);
+    }
   });
 
   it('cuts at a whole character, so the header cannot throw on half an emoji', async () => {
@@ -108,13 +117,15 @@ describe('the Strata chat label', () => {
     // local Strata engine until the chat was renamed (BL-066).
     const id = '156e5e25-1111-2222-3333-444455556666';
     const label = strataLaneLabel({ id, title: `${'x'.repeat(39)}😀 tail` });
-    expect(label).toBe(`${'x'.repeat(39)}😀`);
+    expect(label).toBe(`${'x'.repeat(39)}😀 #556666`);
     expect(() => encodeURIComponent(label)).not.toThrow();
     // The producer and the sender together, which is the pair that used to throw.
     const headers = await sentHeaders(label);
     expect(headers[STRATA_LANE_HEADER]).toBe(encodeURIComponent(label));
-    // A pair that fits inside the limit is kept whole, and a short title is untouched.
-    expect(strataLaneLabel({ id, title: `${'x'.repeat(38)}😀` })).toBe(`${'x'.repeat(38)}😀`);
+    // A pair that fits inside the limit is kept whole.
+    expect(strataLaneLabel({ id, title: `${'x'.repeat(38)}😀` })).toBe(
+      `${'x'.repeat(38)}😀 #556666`,
+    );
   });
 
   it('names a chat that has no title yet by the first 8 of its conversation id', () => {
