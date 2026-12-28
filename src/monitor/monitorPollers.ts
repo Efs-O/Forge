@@ -294,6 +294,7 @@ class MonitorPollerRunner implements MonitorPollers {
       // A cloud model keeps only its cloud entry and its speed graph: those start again.
       this.cloud.clear(model.name);
       this.readers.resetCloudHistory();
+      this.readers.resetRequests(model.name);
       this.options.post(this.readers.assemble(model));
       return;
     }
@@ -324,7 +325,7 @@ class MonitorPollerRunner implements MonitorPollers {
       return;
     }
     // A llama.cpp engine keeps nothing: the rings here are the totals and the graphs.
-    this.readers.resetTotals();
+    this.readers.resetTotals(model.name);
     const assembled = this.readers.assemble(model);
     this.readers.stampClearError(assembled);
     this.options.post(assembled);

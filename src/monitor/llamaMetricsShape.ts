@@ -98,6 +98,8 @@ export interface LlamaMetricsInput {
   contextLimit?: number | null | undefined;
   slots?: SlotStats | undefined;
   prometheus?: Record<string, number> | undefined;
+  /** Decode tokens/s from /slots n_decoded deltas; wave 2 lane A consumes it. */
+  decodeTokS?: number | null | undefined;
   /** What the engine read failed with, if it failed. */
   engineError?: string | undefined;
   gpu?: GpuProbeResult | undefined;
@@ -154,7 +156,7 @@ export function buildLlamaMetrics(input: LlamaMetricsInput): MetricsDocument {
     metrics.requests = input.requests.rows(model);
     metrics.requests_kept = input.requests.kept(model);
     metrics.totals = input.requests.totals(model);
-    metrics.monitor_totals_reset = input.requests.wasReset();
+    metrics.monitor_totals_reset = input.requests.wasReset(model);
   }
 
   return metrics;

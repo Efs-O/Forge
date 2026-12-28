@@ -7,7 +7,19 @@ export type GpuProbeResult = { gpus: GpuInfo[]; error?: string };
 export interface SlotStats {
   active: number;
   total: number;
-  slots: Array<{ used: number | null; size: number | null }>;
+  slots: Array<{
+    /** The slot's id as llama-server numbers it (its index when the reply has none). */
+    id: number;
+    /** `processing` while the slot runs a task, else `idle`. */
+    state: string;
+    /** Tokens the slot has read (`n_past`), or null when the reply does not say. */
+    used: number | null;
+    /** The slot's context size (`n_ctx`), or null when the reply does not say. */
+    size: number | null;
+    /** Tokens the slot has generated for its current task (`next_token[0].n_decoded`, else
+     *  the top-level `n_decoded`), or null when the reply carries neither. */
+    decoded: number | null;
+  }>;
 }
 export interface UpsStats {
   values: Record<string, string>;
@@ -51,6 +63,11 @@ export interface MetricsDocument {
   /** Set on the reading that follows a Clear whose reset the engine refused, so the page
    *  can say the totals did not reset instead of swallowing the failure. */
   clear_error?: string;
+  /** Persistent empty state: nothing to show (no model loaded, or no reader for the model),
+   *  so the page clears its cards. A transient failure never sets it. */
+  blank?: boolean;
+  /** A line the page shows in the state detail, e.g. why only machine data is shown. */
+  notice?: string;
   [key: string]: unknown;
 }
 /**

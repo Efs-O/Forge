@@ -46,13 +46,16 @@ describe('Monitor readers', () => {
       active: 1,
       total: 2,
       slots: [
-        { used: 128, size: 8192 },
-        { used: null, size: 8192 },
+        { id: 0, state: 'processing', used: 128, size: 8192, decoded: null },
+        { id: 1, state: 'idle', used: null, size: 8192, decoded: null },
       ],
     });
     expect(parseLlamaSlots([{ state: 1, n_past: 17, n_ctx: 2048 }])?.slots[0]).toEqual({
+      id: 0,
+      state: 'processing',
       used: 17,
       size: 2048,
+      decoded: null,
     });
     expect(
       parseLlamaPrometheus(
@@ -62,6 +65,24 @@ describe('Monitor readers', () => {
       'llamacpp:prompt_tokens_seconds': 4.5,
       'llamacpp:predicted_tokens_seconds': 7,
     });
+  });
+
+  it('reads each slot id and its decoded count from next_token or the top level', () => {
+    const parsed = parseLlamaSlots([
+      { id: 3, is_processing: true, n_ctx: 4096, next_token: [{ n_decoded: 120 }] },
+      { id: 4, is_processing: true, n_ctx: 4096, n_decoded: 7 },
+      { is_processing: false, n_ctx: 4096, next_token: [{ has_next_token: false }] },
+    ]);
+    expect(parsed?.slots.map((slot) => [slot.id, slot.state, slot.decoded])).toEqual([
+      [3, 'processing', 120],
+      [4, 'processing', 7],
+      [2, 'idle', null],
+    ]);
+    // next_token wins over a top-level count when both are sent.
+    expect(
+      parseLlamaSlots([{ id: 0, n_decoded: 9, next_token: [{ n_decoded: 120 }] }])?.slots[0]
+        ?.decoded,
+    ).toBe(120);
   });
 
   it('passes the whole Strata /metrics document through, asking for every kept request', async () => {

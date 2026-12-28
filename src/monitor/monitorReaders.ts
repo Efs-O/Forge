@@ -275,7 +275,9 @@ class MonitorSourceReaders {
       forge: this.sources.getStats(),
       history: cloud ? this.cloudHistory : this.history,
       requests: this.requests,
-      requestModel: cloud ? model.name : undefined,
+      // Every non-Strata model's rows and totals are its own (F14); a Strata engine's
+      // document keeps the server's totals and rows, which this host does not shape.
+      requestModel: isStrataEngine(model) ? undefined : model.name,
     });
     if (cloud) {
       document.cloud = this.sources.cloudBlock(model);
@@ -322,9 +324,14 @@ class MonitorSourceReaders {
     this.clearError = undefined;
   }
 
+  /** Clear one model's request rows and totals in the ring (F4): its own marker only. */
+  resetRequests(model: string): void {
+    this.requests.reset(model);
+  }
+
   /** A llama.cpp engine keeps nothing: the rings here are the totals and the graphs. */
-  resetTotals(): void {
-    this.requests.reset();
+  resetTotals(model: string): void {
+    this.resetRequests(model);
     this.history.reset();
     this.strataSensorHistory.reset();
     this.resetCloudHistory();

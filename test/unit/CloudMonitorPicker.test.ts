@@ -434,8 +434,8 @@ describe('the cloud view', () => {
       // 336 tokens over the 2 s after the first token: 168 tok/s, the rate cloudState reports.
       const cloudRow = h.posts.at(-1)?.requests?.[0] as { decode_tok_s?: number } | undefined;
       expect(cloudRow?.decode_tok_s).toBeCloseTo(168, 3);
-      // The local view lists every row, so pick out the local one by its model.
-      await vi.waitFor(() => expect(local.posts.at(-1)?.requests?.length).toBe(2));
+      // The local view lists only its own model's rows (F14), so the local row is the only one.
+      await vi.waitFor(() => expect(local.posts.at(-1)?.requests?.length).toBe(1));
       const localRow = (local.posts.at(-1)?.requests ?? []).find(
         (row) => (row as { model?: unknown }).model === 'local-x',
       ) as Record<string, unknown> | undefined;
@@ -491,6 +491,10 @@ describe('the cloud view', () => {
       await vi.waitFor(() => expect(h.posts.at(-1)?.cloud?.requestsToday).toBe(1));
       h.pollers.clear();
       expect(h.posts.at(-1)?.cloud?.requestsToday).toBe(0);
+      // The Clear also sets this model's marker in the request ring (F4): its rows and totals
+      // start again, and the page is told the totals were reset.
+      expect(h.posts.at(-1)?.monitor_totals_reset).toBe(true);
+      expect(h.posts.at(-1)?.totals).toMatchObject({ requests: 0 });
     } finally {
       h.pollers.dispose();
     }

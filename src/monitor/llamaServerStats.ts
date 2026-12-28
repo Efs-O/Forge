@@ -7,13 +7,34 @@ export function parseLlamaSlots(value: unknown): SlotStats | undefined {
     (slot): slot is Record<string, unknown> => !!slot && typeof slot === 'object',
   );
   return {
-    active: slots.filter((slot) => slot.is_processing === true || slot.state === 1).length,
+    active: slots.filter(isProcessing).length,
     total: slots.length,
-    slots: slots.map((slot) => ({
+    slots: slots.map((slot, index) => ({
+      id: finite(slot.id) ?? index,
+      state: isProcessing(slot) ? 'processing' : 'idle',
       used: finite(slot.n_past) ?? finite(slot.n_prompt_tokens),
       size: finite(slot.n_ctx),
+      decoded: decodedCount(slot),
     })),
   };
+}
+
+/** Both llama-server reply shapes: `is_processing` (newer) and the numeric `state` (older). */
+function isProcessing(slot: Record<string, unknown>): boolean {
+  return slot.is_processing === true || slot.state === 1;
+}
+
+/** Tokens generated for the slot's current task: `next_token[0].n_decoded` (an array, or the
+ *  single object some builds send), else a top-level `n_decoded`, else null. */
+function decodedCount(slot: Record<string, unknown>): number | null {
+  const next = slot.next_token;
+  const first: unknown = Array.isArray(next) ? next[0] : next;
+  const nested = isRecord(first) ? finite(first.n_decoded) : null;
+  return nested ?? finite(slot.n_decoded);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object';
 }
 
 export function parseLlamaPrometheus(text: string): Record<string, number> {

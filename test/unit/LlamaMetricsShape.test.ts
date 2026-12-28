@@ -49,8 +49,8 @@ const SLOTS = {
   active: 1,
   total: 2,
   slots: [
-    { used: 4096, size: 32768 },
-    { used: 0, size: 32768 },
+    { id: 0, state: 'processing', used: 4096, size: 32768, decoded: null },
+    { id: 1, state: 'idle', used: 0, size: 32768, decoded: null },
   ],
 };
 
@@ -381,16 +381,16 @@ describe('llamaMetricsShape: the request ring', () => {
   });
 
   it('Clear drops the rows, restarts the totals and says so', () => {
-    let clock = 1_000_000;
+    let clock = 1_795_519_000_000;
     const ring = createRequestRing(5, () => clock);
     ring.record(capture());
-    expect(ring.wasReset()).toBe(false);
-    clock = 2_000_000;
-    ring.reset();
-    expect(ring.rows()).toEqual([]);
-    expect(ring.kept()).toBe(0);
-    expect(ring.wasReset()).toBe(true);
-    expect(ring.totals().since).toBe(2000);
+    expect(ring.wasReset('test-model')).toBe(false);
+    clock = 1_795_520_000_000;
+    ring.reset('test-model');
+    expect(ring.rows('test-model')).toEqual([]);
+    expect(ring.kept('test-model')).toBe(0);
+    expect(ring.wasReset('test-model')).toBe(true);
+    expect(ring.totals('test-model').since).toBe(1_795_520_000);
   });
 });
 

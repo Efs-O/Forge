@@ -134,12 +134,17 @@ function llamaDocument(): MetricsDocument {
   });
   return buildLlamaMetrics({
     model: 'llama-demo',
-    slots: { active: 1, total: 2, slots: [{ used: 4096, size: 32768 }] },
+    slots: {
+      active: 1,
+      total: 2,
+      slots: [{ id: 0, state: 'processing', used: 4096, size: 32768, decoded: null }],
+    },
     prometheus: {
       'llamacpp:prompt_tokens_seconds': 610,
       'llamacpp:predicted_tokens_seconds': 42,
       'llamacpp:requests_deferred': 0,
     },
+    decodeTokS: 42,
     gpu: { gpus: GPU },
     cpu: { tempC: 61, powerW: 88, clockMhz: 4998 },
     cpuPercent: 12,
