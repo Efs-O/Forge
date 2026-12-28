@@ -23,6 +23,7 @@ import {
 } from '../../src/sidebar/compaction/compactionWindow';
 import type { ChatMessage } from '../../src/llm/types';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
+import { transcriptEpochOf } from '../../src/sidebar/conversation/transcriptTail';
 import type { HostToWebview } from '../../src/sidebar/messageBridge';
 import { displayTranscriptRows } from '../../src/sidebar/conversation/sessionProjections';
 import { mergeSyncedMessages } from '../../webview-ui/src/messageOps';
@@ -764,6 +765,18 @@ describe('runCompaction', () => {
 
     expect(outcome).toBe('failed');
     expect(c.compaction).toBeUndefined();
+  });
+
+  it('a committed compaction bumps the transcript epoch, so held rows are re-sent', async () => {
+    const c = conv([
+      { role: 'user', content: 'first task' },
+      { role: 'assistant', content: 'did the first task' },
+      { role: 'user', content: 'second task' },
+    ]);
+    const h = harness(c, async () => long('summary'));
+    const before = transcriptEpochOf(c);
+    await expect(runCompaction(h.deps, c.id, { auto: false })).resolves.toBe('compacted');
+    expect(transcriptEpochOf(c)).toBeGreaterThan(before);
   });
 
   it('advances the compaction count only on a successful compaction', async () => {

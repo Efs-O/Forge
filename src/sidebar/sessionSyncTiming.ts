@@ -53,8 +53,12 @@ export function timeSessionSync(options: TimeSessionSyncOptions): SessionSyncMsg
   const msg = build();
   post(msg);
   const ms = clock() - started;
-  const bytes = JSON.stringify(msg).length;
-  const line = sessionSyncWarnLine(ms, bytes, msg, thresholds);
+  // Serializing is the costly part of this check. A quick sync that carries no rows
+  // skips it: the byte figure only matters when rows make the message large.
+  const limits = thresholds ?? DEFAULT_THRESHOLDS;
+  const skipBytes = ms <= limits.ms && Object.keys(msg.messagesById).length === 0;
+  const bytes = skipBytes ? 0 : JSON.stringify(msg).length;
+  const line = sessionSyncWarnLine(ms, bytes, msg, limits);
   if (line) warn(line);
   return msg;
 }

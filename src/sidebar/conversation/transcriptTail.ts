@@ -8,6 +8,7 @@
  * never persisted.
  */
 
+import type { ChatMessage } from '../../llm/types';
 import type { ConversationRuntime } from './sessionTypes';
 
 /** Host messages in the tail that every sync carries for an active or streaming chat. */
@@ -21,9 +22,13 @@ export function transcriptTailStart(totalMsgs: number): number {
   return Math.max(0, totalMsgs - TRANSCRIPT_SYNC_TAIL_MESSAGES);
 }
 
-/** The chat's epoch; a chat never bumped reads as 0. */
+/**
+ * The chat's epoch. A runtime never bumped, or rebuilt by a restore, seeds it from the
+ * clock on first read, so its epoch is above any epoch an earlier runtime of the chat held.
+ */
 export function transcriptEpochOf(conv: Pick<ConversationRuntime, 'transcriptEpoch'>): number {
-  return conv.transcriptEpoch ?? 0;
+  if (conv.transcriptEpoch === undefined) conv.transcriptEpoch = Date.now();
+  return conv.transcriptEpoch;
 }
 
 /**
@@ -33,4 +38,20 @@ export function transcriptEpochOf(conv: Pick<ConversationRuntime, 'transcriptEpo
  */
 export function bumpTranscriptEpoch(conv: Pick<ConversationRuntime, 'transcriptEpoch'>): void {
   conv.transcriptEpoch = Math.max(transcriptEpochOf(conv) + 1, Date.now());
+}
+
+/**
+ * True when a row attached to this tool call sits before the chat's last message. A diff
+ * or question record for the latest tool call (or for one not yet written) lands at the
+ * end, so it is a pure append and needs no bump.
+ */
+export function attachesBeforeLastMessage(
+  messages: readonly ChatMessage[],
+  toolCallId: string,
+): boolean {
+  for (let index = messages.length - 2; index >= 0; index--) {
+    const message = messages[index];
+    if (message?.role === 'tool' && message.tool_call_id === toolCallId) return true;
+  }
+  return false;
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   sessionSyncWarnLine,
   timeSessionSync,
@@ -79,5 +79,53 @@ describe('timeSessionSync', () => {
       warn: (line) => warnings.push(line),
     });
     expect(warnings).toEqual([]);
+  });
+});
+
+describe('timeSessionSync', () => {
+  /** A clock that reads the given instants in order: start, then end. */
+  const clockAt = (...instants: number[]) => {
+    const queue = [...instants];
+    return () => queue.shift() ?? 0;
+  };
+
+  it('does not serialize a quick sync that carries no rows', () => {
+    const empty = msgWith({});
+    const stringify = vi.spyOn(JSON, 'stringify');
+    try {
+      const warn = vi.fn();
+      timeSessionSync({
+        clock: clockAt(0, 3),
+        build: () => empty,
+        post: () => undefined,
+        warn,
+      });
+      expect(stringify).not.toHaveBeenCalledWith(empty);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      stringify.mockRestore();
+    }
+  });
+
+  it('still serializes a sync that carries rows, for its byte figure', () => {
+    const withRows = msgWith({ abcdef123: rows(2) });
+    const stringify = vi.spyOn(JSON, 'stringify');
+    try {
+      timeSessionSync({ clock: clockAt(0, 3), build: () => withRows, post: () => undefined });
+      expect(stringify).toHaveBeenCalledWith(withRows);
+    } finally {
+      stringify.mockRestore();
+    }
+  });
+
+  it('warns on a slow sync with no rows, without a byte figure', () => {
+    const warn = vi.fn();
+    timeSessionSync({
+      clock: clockAt(0, SESSION_SYNC_WARN_MS + 1),
+      build: () => msgWith({}),
+      post: () => undefined,
+      warn,
+    });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('bytes, rows: none'));
   });
 });

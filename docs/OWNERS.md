@@ -19,6 +19,7 @@ overlaps with an existing owner, extend the owner instead.
 | Session sync timing: slow/large sync warn line (local log only) | `src/sidebar/sessionSyncTiming.ts` |
 | Rows the sidebar panel already holds per chat (in-memory; sync leaves them out) | `src/sidebar/sessionSyncRowTracker.ts` |
 | Transcript sync tail: tail size, per-chat `transcriptEpoch` and its bump | `src/sidebar/conversation/transcriptTail.ts` |
+| File diff attached to its tool row, and the epoch bump it causes | `src/sidebar/conversation/displayDiffRecords.ts` |
 | `loadOlderRows` reply: one page of rows before the panel's tail | `src/sidebar/olderTranscriptRows.ts` |
 | Transcript view setting parse + validation           | `src/sidebar/activityViewSetting.ts`     |
 | Active workspace root + folder-change watch          | `src/sidebar/workspaceInfo.ts`           |

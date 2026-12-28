@@ -366,7 +366,8 @@ describe('older rows held by the host', () => {
   it('asks the host for the page before the held rows and shows the host count', () => {
     const request = vi.fn();
     renderWithRemote(messages(100), { earlier: 500, pending: false, request });
-    expect(earlier()!.textContent).toContain('500 earlier');
+    expect(earlier()!.textContent).toContain('500 older messages');
+    expect(earlier()!.textContent).not.toContain('earlier,');
     act(() => earlier()!.click());
     expect(request).toHaveBeenCalledTimes(1);
   });
@@ -391,6 +392,7 @@ describe('older rows held by the host', () => {
     }));
     renderWithRemote([...older, ...held], { earlier: 400, pending: false, request });
     expect(rows()[0]!.dataset.transcriptRow).toBe('m0');
-    expect(earlier()!.textContent).toContain('500 earlier');
+    // The 100 held rows above the view are counted apart from the host's 400.
+    expect(earlier()!.textContent).toContain('100 earlier, 400 older messages');
   });
 });

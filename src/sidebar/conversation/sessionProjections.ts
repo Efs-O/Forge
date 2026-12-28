@@ -93,12 +93,25 @@ function dividersOf(
     : [];
 }
 
-/** The transcript rows of one chat, each tagged with its host message index. */
+/**
+ * A span of host message indexes `[from, to)`. Index `messages.length` is the marker
+ * position after the last message, which a range includes only when `to` passes it.
+ */
+export interface TranscriptRange {
+  from: number;
+  to: number;
+}
+
+/**
+ * The transcript rows of one chat, each tagged with its host message index. With a
+ * `range`, only the rows of that span are built; the rows before it are not.
+ */
 export function indexedTranscriptRowsOf(
   conv: Pick<
     ConversationRuntime,
     'messages' | 'displayDiffs' | 'compaction' | 'displayQuestionRecords' | 'displayNotices'
   >,
+  range?: TranscriptRange,
 ): IndexedTranscriptRow[] {
   return buildDisplayTranscriptRows(
     conv.messages,
@@ -106,6 +119,7 @@ export function indexedTranscriptRowsOf(
     dividersOf(conv.compaction),
     conv.displayQuestionRecords ?? [],
     conv.displayNotices ?? [],
+    range,
   );
 }
 
@@ -249,6 +263,7 @@ function buildDisplayTranscriptRows(
   dividers: CompactionDivider[],
   questionRecords: ConversationDisplayQuestionRecord[] = [],
   notices: ConversationDisplayNotice[] = [],
+  range: TranscriptRange = { from: 0, to: messages.length + 1 },
 ): IndexedTranscriptRow[] {
   const out: IndexedTranscriptRow[] = [];
   const toolDetailsByCall = new Map<string, string>();
@@ -263,7 +278,12 @@ function buildDisplayTranscriptRows(
     displayDiffs,
     questionRecords,
   );
-  for (let index = 0; index <= messages.length; index++) {
+  // A tool row's detail comes from its assistant turn, which may sit before the range.
+  for (let index = 0; index < Math.min(range.from, messages.length); index++) {
+    noteToolDetails(messages[index], toolDetailsByCall);
+  }
+  const last = Math.min(range.to, messages.length + 1);
+  for (let index = Math.max(0, range.from); index < last; index++) {
     // Each message's rows, and the markers that attach before it, take its index.
     const rows: DisplayTranscriptRow[] = [];
     appendIndexMarkers(rows, noticesByIndex.get(index) ?? [], dividersByIndex.get(index) ?? []);
@@ -281,6 +301,15 @@ function buildDisplayTranscriptRows(
   return out;
 }
 
+/** Remember each tool call's target from an assistant turn, so its tool row can show it. */
+function noteToolDetails(m: ChatMessage, toolDetailsByCall: Map<string, string>): void {
+  if (m.internal || m.role !== 'assistant') return;
+  for (const call of m.tool_calls ?? []) {
+    const detail = extractToolDetail(call.function.arguments);
+    if (detail) toolDetailsByCall.set(call.id, detail);
+  }
+}
+
 function appendMessageRows(
   out: DisplayTranscriptRow[],
   m: ChatMessage,
@@ -289,12 +318,7 @@ function appendMessageRows(
   diffs: ConversationDisplayDiff[],
 ): void {
   if (m.internal) return;
-  if (m.role === 'assistant') {
-    for (const call of m.tool_calls ?? []) {
-      const detail = extractToolDetail(call.function.arguments);
-      if (detail) toolDetailsByCall.set(call.id, detail);
-    }
-  }
+  noteToolDetails(m, toolDetailsByCall);
   const toolText = m.role === 'tool' ? textContent(m.content) : null;
   if (m.role === 'tool' && toolText !== null) {
     appendToolRowAndDiffs(
@@ -418,9 +442,9 @@ export function displayTranscriptWindowById(
     if (!ids.has(c.id)) continue;
     const totalMsgs = c.messages.length;
     const firstMsg = transcriptTailStart(totalMsgs);
-    messagesById[c.id] = indexedTranscriptRowsOf(c)
-      .filter(({ msgIndex }) => msgIndex >= firstMsg)
-      .map(({ row, msgIndex }) => ({ ...row, msgIndex }));
+    messagesById[c.id] = indexedTranscriptRowsOf(c, { from: firstMsg, to: totalMsgs + 1 }).map(
+      ({ row, msgIndex }) => ({ ...row, msgIndex }),
+    );
     rowWindowById[c.id] = { firstMsg, totalMsgs, epoch: transcriptEpochOf(c) };
   }
   return { messagesById, rowWindowById };

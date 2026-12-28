@@ -118,17 +118,25 @@ function TranscriptRows({
 }
 
 function EarlierButton({
-  count,
-  pending,
+  held,
+  remote,
   onLoad,
 }: {
-  count: number;
-  pending: boolean | undefined;
+  /** Rows above the view that are already held: counted as "earlier". */
+  held: number;
+  /** The host's messages before the held rows: counted as "older messages". */
+  remote: { earlier: number; pending: boolean } | undefined;
   onLoad: () => void;
 }): React.ReactElement {
+  const parts = [
+    ...(held > 0 ? [`${held} earlier`] : []),
+    ...(remote && remote.earlier > 0 ? [`${remote.earlier} older messages`] : []),
+  ];
   return (
     <button className="transcript-earlier" type="button" onClick={onLoad}>
-      {pending ? 'Loading earlier messages…' : `Load earlier messages (${count} earlier)`}
+      {remote?.pending
+        ? 'Loading earlier messages…'
+        : `Load earlier messages (${parts.join(', ')})`}
     </button>
   );
 }
@@ -182,8 +190,8 @@ export function MessageList({
       ref={containerRef}
       tabIndex={0}
     >
-      {hiddenCount > 0 && (
-        <EarlierButton count={hiddenCount} pending={olderRemote?.pending} onLoad={loadEarlier} />
+      {hiddenCount + (olderRemote?.earlier ?? 0) > 0 && (
+        <EarlierButton held={hiddenCount} remote={olderRemote} onLoad={loadEarlier} />
       )}
       {isEmpty && emptyState}
       <TranscriptRows

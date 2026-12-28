@@ -253,7 +253,7 @@ export function useTranscriptWindow(
     rows,
     visibleMessageCount: messages.length - start,
     newerCount,
-    hiddenCount: start + remoteEarlier,
+    hiddenCount: start,
     loadEarlier,
     holdWindow,
     followTail,

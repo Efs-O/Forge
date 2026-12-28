@@ -10,7 +10,7 @@
  * writer, and the per-conversation bindings a tool must not be able to cross.
  */
 
-import { bumpTranscriptEpoch } from '../conversation/transcriptTail';
+import { recordDisplayDiff } from '../conversation/displayDiffRecords';
 import { applyToolCalls } from '../transcriptMutations';
 import { mirrorLiveSessionAnswers } from './liveSessionMirror';
 import { activityToolName, extractToolDetail } from '../toolSummary';
@@ -94,12 +94,7 @@ export function createTurnToolDispatcher(input: {
       signal: ctrl.signal,
       checkpoint,
       budget: facts.budget,
-      recordFileDiff: (diff) => {
-        const displayDiffs = conv.displayDiffs ?? (conv.displayDiffs = []);
-        displayDiffs.push(diff);
-        // A diff row attaches to its tool row, which may sit before later messages.
-        bumpTranscriptEpoch(conv);
-      },
+      recordFileDiff: (diff) => recordDisplayDiff(conv, diff),
       unavailableTools: surface.unavailableTools,
       turnEvidence,
       // The host stamps updatedAt, never the model: the staleness shown in

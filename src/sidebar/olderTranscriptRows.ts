@@ -42,9 +42,9 @@ export function answerLoadOlderRows(
   }
   const count = Math.min(TRANSCRIPT_OLDER_PAGE_MAX, Math.max(1, req.count));
   const firstMsg = Math.max(0, req.beforeMsg - count);
-  const rows = indexedTranscriptRowsOf(conv)
-    .filter(({ msgIndex }) => msgIndex >= firstMsg && msgIndex < req.beforeMsg)
-    .map(({ row, msgIndex }) => ({ ...row, msgIndex }));
+  const rows = indexedTranscriptRowsOf(conv, { from: firstMsg, to: req.beforeMsg }).map(
+    ({ row, msgIndex }) => ({ ...row, msgIndex }),
+  );
   return {
     ...base,
     firstMsg,

@@ -54,7 +54,12 @@ import {
 } from './sidebarPayloads';
 import { timeSessionSync } from './sessionSyncTiming';
 import { handleLoadOlderRows } from './olderTranscriptRows';
-import { SessionSyncRowTracker, recordingSessionSyncPost } from './sessionSyncRowTracker';
+import {
+  SessionSyncRowTracker,
+  forgetHeldRowsOnReady,
+  recordingSessionSyncPost,
+  rowSignatureOf,
+} from './sessionSyncRowTracker';
 import { workspaceInfoMessageForView } from './workspaceInfo';
 import { ForgeOpening } from './forgeOpening';
 import { readHistoryPanelSize } from './historyPanelSizeStore';
@@ -472,7 +477,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       build: () =>
         buildSessionSyncMessage(this.sidebar, streamingIds, {
           rowsHeld: (conversationId) =>
-            this.sessionRows.omitsRows(conversationId, streamingIds, openIds),
+            this.sessionRows.omitsRows(
+              conversationId,
+              streamingIds,
+              openIds,
+              rowSignatureOf(this.sidebar, conversationId),
+            ),
           sessionActiveMs: (conversation) => this.agentLoop.getSessionActiveMs(conversation),
           attachmentsRoot: attachmentsRootUri({
             store: this.attachmentStore,
@@ -489,6 +499,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       post: recordingSessionSyncPost(
         this.sessionRows,
         () => this.view !== undefined,
+        (conversationId) => rowSignatureOf(this.sidebar, conversationId),
         (msg) => this.post(msg),
       ),
     });
@@ -545,7 +556,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   private handleMessage(msg: WebviewToHost): void {
     // A reloaded webview holds no rows: the sync its ready message asks for sends them all.
-    if (msg.type === 'webviewReady') this.sessionRows.reset();
+    forgetHeldRowsOnReady(this.sessionRows, msg);
     routeWebviewMessage(this.webviewActions, msg);
   }
 

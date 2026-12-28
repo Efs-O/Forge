@@ -5,7 +5,11 @@ import {
   type AppMessage,
   type SyncedPersistedRow,
 } from '../../webview-ui/src/messageOps';
-import { mergeTailSync, olderRowsRejection } from '../../webview-ui/src/transcriptTailMerge';
+import {
+  mergeTailSync,
+  olderRowsRejection,
+  prependOlderRows,
+} from '../../webview-ui/src/transcriptTailMerge';
 import { initialState, type State } from '../../webview-ui/src/appState';
 import { reducer } from '../../webview-ui/src/reducer';
 
@@ -297,5 +301,27 @@ describe('trimming a chat the reader has left', () => {
     const next = syncTo(heldChat(indexed(0, 50), 50), 'c2');
     expect(next.messagesById.c1).toHaveLength(50);
     expect(next.rowWindowById.c1).toEqual(window(0, 50, 1));
+  });
+});
+
+describe('tail sync across an epoch change', () => {
+  it('drops the held rows before the tail, so a later load of older rows repeats none', () => {
+    const held = heldOf(indexed(0, 6));
+    const merged = mergeTailSync(held, window(0, 6, 1), window(3, 8, 2), indexed(3, 8));
+    expect(msgIndexes(merged.messages)).toEqual([3, 4, 5, 6, 7]);
+    expect(merged.window).toEqual(window(3, 8, 2));
+
+    const withOlder = prependOlderRows(merged.messages, indexed(0, 3));
+    const indexes = msgIndexes(withOlder);
+    expect(indexes).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(new Set(indexes).size).toBe(indexes.length);
+  });
+
+  it('keeps the held prefix when the epoch holds, and still repeats no msgIndex', () => {
+    const held = heldOf(indexed(0, 6));
+    const merged = mergeTailSync(held, window(0, 6, 1), window(3, 8, 1), indexed(3, 8));
+    const indexes = msgIndexes(merged.messages);
+    expect(indexes).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(new Set(indexes).size).toBe(indexes.length);
   });
 });

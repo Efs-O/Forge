@@ -49,8 +49,10 @@ export function mergeTailSync(
     };
   }
   const sameEpoch = heldWindow !== undefined && heldWindow.epoch === sync.epoch;
-  const cut = sameEpoch ? olderPrefixEnd(held, sync.firstMsg) : 0;
-  const prefix = held.slice(0, cut);
+  // Rows before the tail are cut out whatever the epoch. They are kept only while the
+  // epoch holds; after a change they are dropped, so none can duplicate a `msgIndex`.
+  const cut = olderPrefixEnd(held, sync.firstMsg);
+  const prefix = sameEpoch ? held.slice(0, cut) : [];
   const merged = mergeSyncedMessages(held.slice(cut), rows, attachmentsRoot);
   const firstMsg =
     prefix.length > 0 && heldWindow ? Math.min(heldWindow.firstMsg, sync.firstMsg) : sync.firstMsg;
