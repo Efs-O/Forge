@@ -5,7 +5,7 @@
  * of drawing a zero nobody measured.
  */
 import { describe, expect, it } from 'vitest';
-import { buildLlamaMetrics, llamaLive } from '../../src/monitor/llamaMetricsShape';
+import { buildLlamaMetrics, llamaLive, upsBlock } from '../../src/monitor/llamaMetricsShape';
 import { createMetricsHistory, HISTORY_LENGTH } from '../../src/monitor/metricsHistory';
 import { createRequestRing, REQUEST_RING_LENGTH } from '../../src/monitor/monitorRequestRing';
 import { createCloudState } from '../../src/monitor/cloudState';
@@ -199,6 +199,9 @@ describe('llamaMetricsShape: the request ring', () => {
       output_tokens: 201,
       decode_output_tokens: 201,
       prompt_ms: 405,
+      // Both rows carry prompt_ms: (1000 − 800) + (10 − 0) uncached tokens over 405 ms.
+      prefill_tokens: 210,
+      prefill_ms: 405,
       decode_ms: 4100,
       drafts_offered: 40,
       drafts_accepted: 30,
@@ -396,22 +399,69 @@ describe('llamaMetricsShape: the request ring', () => {
 
 describe('llamaMetricsShape: the live block', () => {
   it('reads slots and counters into Strata live keys', () => {
-    expect(llamaLive(SLOTS, PROMETHEUS)).toEqual({
+    expect(llamaLive(SLOTS, PROMETHEUS, 42)).toEqual({
       state: 'generating',
       parallel: 2,
       running: 1,
-      // `/slots` reports a slot's whole context, so the fill goes in as the prompt it read.
+      // The aggregate keeps its sum for the page's other readers.
       prompt_tokens: 4096,
       generated: 0,
+      slots: [
+        { slot: 0, state: 'processing', n_ctx: 32768, prompt_tokens: 4096, generated: 0 },
+        { slot: 1, state: 'idle', n_ctx: 32768, prompt_tokens: 0, generated: 0 },
+      ],
       queued: 3,
-      tok_s: 42.25,
+      tok_s: 42,
       prefill_tok_s_mean: 610.5,
     });
+  });
+
+  it('emits one Strata slot per llama slot, so the page never sums two slots against one n_ctx', () => {
+    const live = llamaLive(
+      {
+        active: 2,
+        total: 2,
+        slots: [
+          { id: 0, state: 'processing', used: 157282, size: 262144, decoded: null },
+          { id: 1, state: 'processing', used: 147945, size: 262144, decoded: null },
+        ],
+      },
+      PROMETHEUS,
+    );
+    expect(live?.slots).toEqual([
+      { slot: 0, state: 'processing', n_ctx: 262144, prompt_tokens: 157282, generated: 0 },
+      { slot: 1, state: 'processing', n_ctx: 262144, prompt_tokens: 147945, generated: 0 },
+    ]);
+  });
+
+  it('takes live tok_s from the decode measurement, never from the Prometheus bucket', () => {
+    expect(llamaLive(SLOTS, PROMETHEUS)).not.toHaveProperty('tok_s');
+    expect(llamaLive(SLOTS, PROMETHEUS, null)).not.toHaveProperty('tok_s');
+    expect(llamaLive(SLOTS, PROMETHEUS, 42)?.tok_s).toBe(42);
   });
 
   it('idle when no slot works, and absent when nothing answered', () => {
     expect(llamaLive({ ...SLOTS, active: 0 }, PROMETHEUS)?.state).toBe('idle');
     expect(llamaLive()).toBeUndefined();
+  });
+
+  it('the document carries decodeTokS as live.tok_s, and the Prometheus bucket never reaches it', () => {
+    const measured = buildLlamaMetrics({ model: 'm', slots: SLOTS, decodeTokS: 42 });
+    expect(measured.live?.tok_s).toBe(42);
+    const bucketOnly = buildLlamaMetrics({ model: 'm', slots: SLOTS, prometheus: PROMETHEUS });
+    expect(bucketOnly.live).not.toHaveProperty('tok_s');
+  });
+
+  it('a UPS read that failed reports its message, not an empty card', () => {
+    const metrics = buildLlamaMetrics({
+      model: 'm',
+      gpu: { gpus: GPU },
+      ups: { values: {}, error: 'upsc: connection refused' },
+    });
+    expect(metrics.ups).toEqual({ error: 'upsc: connection refused' });
+    // A reading that answered keeps its values; an error with values reports the error.
+    expect(upsBlock({ values: { 'ups.status': 'OL' } })).toEqual({ 'ups.status': 'OL' });
+    expect(upsBlock({ values: {}, error: 'gone' })).toEqual({ error: 'gone' });
   });
 });
 

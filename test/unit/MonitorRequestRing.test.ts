@@ -73,3 +73,47 @@ describe('monitorRequestRing: per-model Clear', () => {
     expect(ring.totals('A')).toMatchObject({ since: (BASE_MS + 5000) / 1000, requests: 1 });
   });
 });
+
+describe('monitorRequestRing: finish words and paired prefill (F6, F15)', () => {
+  it('a tool_calls finish stays tool_calls and counts as a completed request', () => {
+    const ring = createRequestRing();
+    const call: RequestCapture = {
+      ...capture('A', BASE_MS + 1000),
+      stats: { ...capture('A', BASE_MS).stats, finishReason: 'tool_calls' },
+    };
+    ring.record(call);
+    expect(ring.rows('A')[0]?.finish).toBe('tool_calls');
+    expect(ring.totals('A')).toMatchObject({ requests: 1, output_tokens: 20 });
+  });
+
+  it('prefill totals pair prompt tokens and prompt_ms only over rows that have prompt_ms', () => {
+    const ring = createRequestRing();
+    // Row A: 100 prompt tokens, 40 reused, 50 ms prompt time: counted.
+    ring.record({
+      ...capture('A', BASE_MS + 1000),
+      stats: {
+        ...capture('A', BASE_MS).stats,
+        usage: {
+          prompt_tokens: 100,
+          completion_tokens: 20,
+          prompt_tokens_details: { cached_tokens: 40 },
+        },
+        timings: { prompt_n: 60, prompt_ms: 50, cache_n: 40, predicted_n: 20, predicted_ms: 200 },
+      },
+    });
+    // Row B: prompt tokens but no prompt_ms: its tokens must not enter the prefill average.
+    ring.record({
+      ...capture('A', BASE_MS + 2000),
+      stats: {
+        ...capture('A', BASE_MS).stats,
+        usage: { prompt_tokens: 5000, completion_tokens: 20 },
+        timings: { predicted_n: 20, predicted_ms: 200 },
+      },
+    });
+    expect(ring.totals('A')).toMatchObject({
+      prompt_tokens: 5100,
+      prefill_tokens: 60,
+      prefill_ms: 50,
+    });
+  });
+});

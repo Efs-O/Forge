@@ -42,7 +42,15 @@ interface MonitorRequestRow {
 
 /** Strata's own words for how a request ended; anything the engine reports that is not
  *  one of these falls back to the outcome mapping below. */
-const FINISH_WORDS = new Set(['stop', 'length', 'cancel', 'disconnect', 'error', 'timeout']);
+const FINISH_WORDS = new Set([
+  'stop',
+  'tool_calls',
+  'length',
+  'cancel',
+  'disconnect',
+  'error',
+  'timeout',
+]);
 
 const FINISH_BY_OUTCOME: Record<RequestOutcome, string> = {
   ok: 'stop',
@@ -127,6 +135,9 @@ export function createRequestRing(
         (row) =>
           row.decode_ms !== undefined && (model !== undefined || row.decode_source !== 'client'),
       );
+      // Prefill average pairs its numerator with its denominator: only a row that has a
+      // prompt_ms adds its uncached prompt tokens (prompt − reused) and that time.
+      const prefilled = kept.filter((row) => row.prompt_ms !== undefined);
       return {
         since: model === undefined ? sinceSeconds : (clearedAt.get(model) ?? sinceSeconds),
         requests: kept.length,
@@ -136,6 +147,8 @@ export function createRequestRing(
         // The run average's numerator: the output of the timed rows, the ones decode_ms counts.
         decode_output_tokens: sum(timed, (row) => row.output_tokens ?? 0),
         prompt_ms: sum(kept, (row) => row.prompt_ms ?? 0),
+        prefill_tokens: sum(prefilled, (row) => (row.prompt_tokens ?? 0) - (row.reused ?? 0)),
+        prefill_ms: sum(prefilled, (row) => row.prompt_ms ?? 0),
         decode_ms: sum(timed, (row) => row.decode_ms ?? 0),
         drafts_offered: sum(kept, (row) => row.drafts_offered ?? 0),
         drafts_accepted: sum(kept, (row) => row.drafts_accepted ?? 0),

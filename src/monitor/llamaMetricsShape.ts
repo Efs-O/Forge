@@ -66,13 +66,28 @@ function gpuRow(gpu: GpuInfo): Record<string, unknown> {
 }
 
 /**
- * Strata's `live` block. llama-server's `/slots` reports each slot's whole context
- * (`n_past`) rather than a prompt and a completion, so the fill goes in as the prompt the
- * slot has read and the gauge is right for the running request either way.
+ * One slot in Strata's `live.slots` shape. llama-server's `/slots` reports a slot's whole
+ * context (`n_past`) rather than a prompt and a completion, so `used` goes in as the prompt
+ * the slot has read; `generated` is 0 because `/slots` does not split it out.
+ */
+function strataSlot(slot: SlotStats['slots'][number]): Record<string, unknown> {
+  const row: Record<string, unknown> = { slot: slot.id, state: slot.state };
+  put(row, 'n_ctx', slot.size);
+  put(row, 'prompt_tokens', slot.used);
+  row.generated = 0;
+  return row;
+}
+
+/**
+ * Strata's `live` block. The aggregate keys (`prompt_tokens`, `generated`) keep their sums
+ * for the page's other readers; the context gauge reads `slots`, one entry per slot, so a
+ * single slot's context is never summed against one slot's `n_ctx`. `tok_s` is the decode
+ * speed `decodeTokS` measured from `/slots` deltas, absent when it is null (no slot working).
  */
 export function llamaLive(
   slots?: SlotStats,
   prometheus?: Record<string, number>,
+  decodeTokS?: number | null,
 ): Record<string, unknown> | undefined {
   if (!slots && !prometheus) return undefined;
   const live: Record<string, unknown> = {};
@@ -85,9 +100,10 @@ export function llamaLive(
       live.prompt_tokens = used;
       live.generated = 0;
     }
+    if (slots.slots.length > 0) live.slots = slots.slots.map(strataSlot);
   }
   put(live, 'queued', prometheus?.['llamacpp:requests_deferred']);
-  put(live, 'tok_s', prometheus?.['llamacpp:predicted_tokens_seconds']);
+  put(live, 'tok_s', decodeTokS);
   put(live, 'prefill_tok_s_mean', prometheus?.['llamacpp:prompt_tokens_seconds']);
   return live;
 }
@@ -98,7 +114,7 @@ export interface LlamaMetricsInput {
   contextLimit?: number | null | undefined;
   slots?: SlotStats | undefined;
   prometheus?: Record<string, number> | undefined;
-  /** Decode tokens/s from /slots n_decoded deltas; wave 2 lane A consumes it. */
+  /** Decode tokens/s from /slots n_decoded deltas; null when no slot is working. */
   decodeTokS?: number | null | undefined;
   /** What the engine read failed with, if it failed. */
   engineError?: string | undefined;
@@ -113,9 +129,11 @@ export interface LlamaMetricsInput {
   requestModel?: string | undefined;
 }
 
-/** The `ups` block of a metrics document: the UPS's values, or undefined when there are none
- *  (no reading yet, or the read failed). Shared by the llama.cpp shape and the Strata fill. */
+/** The `ups` block of a metrics document: `{error}` when the UPS read failed (the page shows
+ *  the card as "Error"), else the UPS's values, or undefined when there are none (no reading
+ *  yet). Shared by the llama.cpp shape and the Strata fill. */
 export function upsBlock(ups: UpsStats | null | undefined): Record<string, string> | undefined {
+  if (ups?.error !== undefined) return { error: ups.error };
   return ups && Object.keys(ups.values).length > 0 ? ups.values : undefined;
 }
 
@@ -127,7 +145,7 @@ export function upsBlock(ups: UpsStats | null | undefined): Record<string, strin
  */
 export function buildLlamaMetrics(input: LlamaMetricsInput): MetricsDocument {
   const gpus = input.gpu?.gpus ?? [];
-  const live = llamaLive(input.slots, input.prometheus);
+  const live = llamaLive(input.slots, input.prometheus, input.decodeTokS);
   // Nothing to show, and a reason for it: the page says so in the state row.
   if (input.engineError && !live && gpus.length === 0) return { error: input.engineError };
 
