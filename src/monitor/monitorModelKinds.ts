@@ -7,6 +7,7 @@ import type { ForgeConfig, ModelConfig } from '../config/types';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
 import { isCliAgentModel } from '../jobs/cliAgentGate';
 import { isStrataEngine } from '../llm/strataLane';
+import { isCloudModel } from '../llm/ModelRouteClassifier';
 
 /** A Forge-spawned llama-server, or an external engine declared as `stats: llama`.
  *  No `provider` means llama.cpp, as the schema says: most GGUF entries leave it out. */
@@ -33,4 +34,12 @@ export function isMonitorableModel(model: ModelConfig): boolean {
 export function isMachineModel(config: ForgeConfig, model: ModelConfig): boolean {
   if (isCliAgentModel(config, model.name) || isStrataEngine(model)) return false;
   return isLlamaModel(model) || !isManagedExternalModel(model);
+}
+
+/** A model Forge sends requests to on this machine that has no engine reader of its own (a
+ *  local Ollama model): the Monitor shows its machine cards and its request rows, and its
+ *  page says that is all there is (F8). A cloud model is not one of these: its cards are this
+ *  machine's too, but it has its own cloud block. */
+export function isRequestOnlyModel(config: ForgeConfig, model: ModelConfig): boolean {
+  return isMachineModel(config, model) && !isMonitorableModel(model) && !isCloudModel(model);
 }

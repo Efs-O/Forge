@@ -130,17 +130,21 @@ class MonitorPollerRunner implements MonitorPollers {
     this.capturing = true;
   }
 
-  /** One finished request: the table takes every one; a cloud model's entry takes an
-   *  `ok` one, and a cloud view on that model gets a fresh document at once. */
+  /** One finished request: the table takes every one. A cloud model's entry takes an `ok`
+   *  one; a request-only model (a local Ollama model) is listed by its request time, with no
+   *  cloud block. A view on that model gets a fresh document at once. */
   private onCapture(capture: RequestCapture): void {
     const model = this.selection.configModel(capture.model);
     this.readers.record(capture, { clientDecode: model !== undefined && isCloudModel(model) });
-    if (!model || !isCloudModel(model) || !this.cloud.record(capture, model.name)) return;
+    if (!model) return;
+    if (this.selection.isRequestOnly(model)) {
+      this.selection.noteRequest(model.name);
+    } else if (!isCloudModel(model) || !this.cloud.record(capture, model.name)) {
+      return;
+    }
     this.options.onModelsChanged?.();
     const shown = this.selection.shown();
-    if (shown && shown.name === model.name && isCloudModel(shown)) {
-      this.options.post(this.readers.assemble(shown));
-    }
+    if (shown && shown.name === model.name) this.options.post(this.readers.assemble(shown));
   }
 
   /** The picker's list, the effective pick and the shown model's header info (F4). */

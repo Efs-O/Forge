@@ -1,6 +1,6 @@
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import { mergeGroupsIntoModel } from '../config/ConfigResolver';
-import { isMonitorableModel } from './monitorModelKinds';
+import { isMonitorableModel, isRequestOnlyModel } from './monitorModelKinds';
 import type { LiveOutput } from './liveOutput';
 import type { MonitorPollerOptions } from './monitorPollers';
 import type {
@@ -12,7 +12,7 @@ import type {
 import { NOTHING_LOADED } from './monitorTypes';
 import { getProviderDisplayName } from '../llm/CloudProviders';
 import { isCloudModel } from '../llm/ModelRouteClassifier';
-import { emptyCloudBlock, type CloudBlock } from './cloudState';
+import { CLOUD_IDLE_MS, emptyCloudBlock, type CloudBlock } from './cloudState';
 import type { CloudPicker } from './cloudPicker';
 
 /** Follow active keeps a model that worked this recently: a short tool call between two
@@ -30,6 +30,9 @@ export class MonitorModelSelection {
   /** The shown model whose engine document last said it was working, and when. Only a
    *  local model driven by another window reads this way: Forge sees no output for it. */
   private engineWork: { model: string; at: number } | undefined;
+  /** When each request-only model (a local Ollama model) last had a request captured. Such a
+   *  model has no cloud memory, so its entry lives as long as CLOUD_IDLE_MS says. */
+  private readonly requestAt = new Map<string, number>();
 
   constructor(
     private readonly options: MonitorPollerOptions,
@@ -56,15 +59,43 @@ export class MonitorModelSelection {
     return found ? mergeGroupsIntoModel(config, found) : undefined;
   }
 
-  /** The cloud models to list: an `ok` request in the last 15 minutes (newest first), then
-   *  those a chat is running right now, so a first turn shows before its reply is done. */
-  private liveCloudModels(): ModelConfig[] {
+  /** The live models that are not local engines: a cloud model with an `ok` request in the
+   *  last 15 minutes (newest first), then a request-only model (a local Ollama model) with a
+   *  captured request in that window (newest first), then those a chat is running right now,
+   *  so a first turn shows before its reply is done. */
+  private liveRequestModels(): ModelConfig[] {
+    const config = this.options.getConfig();
+    const names = new Set([
+      ...this.cloud.liveModels(),
+      ...this.recentRequestModels(Date.now()),
+      ...this.activeTurnModelNames(),
+    ]);
     const models: ModelConfig[] = [];
-    for (const name of new Set([...this.cloud.liveModels(), ...this.activeTurnModelNames()])) {
+    for (const name of names) {
       const model = this.configModel(name);
-      if (model && isCloudModel(model)) models.push(model);
+      if (model && (isCloudModel(model) || isRequestOnlyModel(config, model))) models.push(model);
     }
     return models;
+  }
+
+  /** The request-only models with a captured request in the last CLOUD_IDLE_MS, newest first.
+   *  Expired entries are dropped here. */
+  private recentRequestModels(now: number): string[] {
+    for (const [name, at] of this.requestAt) {
+      if (now - at >= CLOUD_IDLE_MS) this.requestAt.delete(name);
+    }
+    return [...this.requestAt].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+  }
+
+  /** A request was captured for a model: a request-only model is listed while it is fresh. */
+  noteRequest(model: string): void {
+    this.requestAt.set(model, Date.now());
+  }
+
+  /** Whether a model is request-only: Forge sends it requests on this machine and has no
+   *  engine reader for it (see `isRequestOnlyModel`). */
+  isRequestOnly(model: ModelConfig): boolean {
+    return isRequestOnlyModel(this.options.getConfig(), model);
   }
 
   /** The names of the models that live chats are running right now. */
@@ -86,7 +117,7 @@ export class MonitorModelSelection {
     if (!picked) return;
     const model = this.configModel(picked);
     if (!model || !isCloudModel(model)) return;
-    if (this.liveCloudModels().some((live) => live.name === picked)) return;
+    if (this.liveRequestModels().some((live) => live.name === picked)) return;
     this.options.clearPickedModel?.();
   }
 
@@ -98,6 +129,14 @@ export class MonitorModelSelection {
         name: model.name,
         displayName: `${displayNameOf(model)} · ${getProviderDisplayName(model)}`,
         port: null,
+        ready: true,
+      };
+    }
+    if (this.isRequestOnly(model)) {
+      return {
+        name: model.name,
+        displayName: displayNameOf(model),
+        port: portOfUrl(model.endpoint),
         ready: true,
       };
     }
@@ -120,10 +159,10 @@ export class MonitorModelSelection {
   shown(): ModelConfig | undefined {
     const config = this.options.getConfig();
     const monitorable = this.loadedMonitorableModels();
-    const cloudLive = this.liveCloudModels();
+    const live = this.liveRequestModels();
     const picked = this.options.getPickedModel?.();
     if (picked) {
-      const pickedModel = [...monitorable, ...cloudLive].find((model) => model.name === picked);
+      const pickedModel = [...monitorable, ...live].find((model) => model.name === picked);
       if (pickedModel) return pickedModel;
     }
     const activeModels = new Set(this.activeTurnModelNames());
@@ -134,7 +173,7 @@ export class MonitorModelSelection {
           this.options.pool.isBusy?.(model.name) ??
           false,
       ),
-      ...cloudLive.filter((model) => activeModels.has(model.name)),
+      ...live.filter((model) => activeModels.has(model.name)),
     ];
     if (busy.length > 0) {
       const chosen = this.followedBusy(busy, config.active_model);
@@ -149,12 +188,13 @@ export class MonitorModelSelection {
       this.lastFollowedModel = chosen.name;
       return chosen;
     }
-    // Idle with no confirmed local engine: the live cloud model with the latest `ok`
-    // request (`liveModels` is newest first). A confirmed local engine wins, above.
-    const cloudIdle = cloudLive[0];
-    if (cloudIdle) {
-      this.lastFollowedModel = cloudIdle.name;
-      return cloudIdle;
+    // Idle with no confirmed local engine: the first live cloud or request-only model (cloud
+    // ones by their latest `ok` request, then request-only ones by their latest request). A
+    // confirmed local engine wins, above.
+    const liveIdle = live[0];
+    if (liveIdle) {
+      this.lastFollowedModel = liveIdle.name;
+      return liveIdle;
     }
     const fallback = shownModel(this.options, config);
     this.lastFollowedModel = fallback?.name;
@@ -203,10 +243,10 @@ export class MonitorModelSelection {
       entry: this.entryOf(model),
     }));
     local.sort((a, b) => comparePickerEntries(a.entry, b.entry));
-    const cloud = this.liveCloudModels()
+    const remote = this.liveRequestModels()
       .sort((a, b) => displayNameOf(a).localeCompare(displayNameOf(b)))
       .map((model) => ({ model, entry: this.entryOf(model) }));
-    const rows = [...local, ...cloud];
+    const rows = [...local, ...remote];
     const listed = rows.map((row) => row.model);
     const entries: MonitorModelEntry[] = rows.map((row) => row.entry);
     const picked = this.options.getPickedModel?.();
