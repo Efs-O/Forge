@@ -153,7 +153,7 @@ its place in the file:
     Lean's `/metrics` has no `since`, so `renderTotals` starts the sentence with the request
     count (`2 requests · …`) instead of `Since Invalid Date: 2 requests · …`. A finite
     `since` renders as before.
-14. **Monitor audit fixes (Forge, 2026-12-28).** Each change is marked `// Forge:`.
+14. **Monitor audit fixes (Forge, 2026-12-28).** Each change is marked `// Forge (F<n>):` with its plan item.
     - Clear: the cutoff is `reqClearedAfter = max(document since, pendingClear)`, where the
       document since is `(monitor_totals ?? totals).since` when `monitor_totals_reset` is
       true. `pendingClear` (the click's newest row time) hides rows at once and is dropped

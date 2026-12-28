@@ -104,7 +104,6 @@ export function llamaLive(
   }
   put(live, 'queued', prometheus?.['llamacpp:requests_deferred']);
   put(live, 'tok_s', decodeTokS);
-  put(live, 'prefill_tok_s_mean', prometheus?.['llamacpp:prompt_tokens_seconds']);
   return live;
 }
 

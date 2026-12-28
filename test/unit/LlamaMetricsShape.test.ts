@@ -406,7 +406,6 @@ describe('llamaMetricsShape: the live block', () => {
       ],
       queued: 3,
       tok_s: 42,
-      prefill_tok_s_mean: 610.5,
     });
   });
 
