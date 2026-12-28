@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
 import type { MonitorPollerOptions } from '../../src/monitor/monitorPollers';
-import { createMonitorPollers, shownModel } from '../../src/monitor/monitorPollers';
+import { createMonitorPollers } from '../../src/monitor/monitorPollers';
+import { shownModel } from '../../src/monitor/monitorModelSelection';
 import { noModelLoadedMessage } from '../../src/monitor/monitorTypes';
 import { testConfig } from '../support/configFixture';
 
