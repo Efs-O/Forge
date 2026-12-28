@@ -192,14 +192,12 @@ describe('row message indexes', () => {
 describe('displayTranscriptWindowById', () => {
   it('sends only the tail rows, with the window and epoch of each chat', () => {
     const total = TRANSCRIPT_SYNC_TAIL_MESSAGES + 5;
-    const { messagesById, rowWindowById } = displayTranscriptWindowById(
-      sessionOf(chatWith('big', total)),
-      new Set(['big']),
-    );
+    const session = sessionOf(chatWith('big', total));
+    const { messagesById, rowWindowById } = displayTranscriptWindowById(session, new Set(['big']));
     expect(rowWindowById['big']).toEqual({
       firstMsg: 5,
       totalMsgs: total,
-      epoch: transcriptEpochOf(sessionOf(chatWith('big', total)).conversations[0]!),
+      epoch: transcriptEpochOf(session.conversations[0]!),
     });
     const rows = messagesById['big'] ?? [];
     expect(rows).toHaveLength(TRANSCRIPT_SYNC_TAIL_MESSAGES);

@@ -189,6 +189,7 @@ allowed, with its reason. The list below is generated from that script; run
   - allowed: `src/sidebar/PromptRun.ts`: the summary call runs through the host prompt runner (runPrompt), and its options and PromptIncompleteError are declared there.
   - allowed: `src/sidebar/conversation/sessionPersistence.ts`: TOOL_INTERRUPTED_RESULT, the sentinel that marks an interrupted tool call while the ledger classifies what the agent did.
   - allowed: `src/sidebar/imageParts.ts`: textWithImageNotes, which renders a message with a note per image for the summarizer transcript and the kept user messages.
+  - allowed: `src/sidebar/conversation/transcriptTail.ts`: bumpTranscriptEpoch, which marks the transcript as rewritten when a compaction replaces messages, so the panel drops its cached rows.
   - allowed: `src/sidebar/ContextBudgetPublisher.ts`: DEFAULT_AUTO_COMPACT_AT, the shared auto-compact threshold the mid-turn trigger compares against.
   - allowed: `src/sidebar/conversation/displayNotices.ts`: appendDisplayNotice, the durable "Conversation compacted at ..." row a committed compaction leaves in the display transcript (a leaf with type-only imports).
 - `src/sidebar/approval/` may not import `src/sidebar/`: the approval service is called by the host and never reaches back into it.
@@ -210,6 +211,7 @@ allowed, with its reason. The list below is generated from that script; run
   - allowed: `src/sidebar/compaction/`: compactionWindowStart and applyCompactionWindow, the window boundary the two prompt pins compare against and the messages a turn sends get cut to, plus formatCompactionResumeNote and CompactionState, the note a compaction leaves for the next turn.
   - allowed: `src/sidebar/modelManager/`: recordModelUsage, which files the token counts of a CLI turn into the per-model usage tracker.
   - allowed: `src/sidebar/toolSummary.ts`: extractToolDetail and activityToolName, the tool-call detail and activity label a turn posts alongside its tool rows.
+  - allowed: `src/sidebar/conversation/displayDiffRecords.ts`: recordDisplayDiff, which stores the display diff of a file-changing tool call and bumps the transcript epoch when it lands before the last message.
   - allowed: `src/sidebar/transcriptMutations.ts`: applyToolCalls and applyUsage, which fold a round of tool results and token usage into the transcript, and UserPromptOptions, the trusted-input provenance next-prompt eligibility reads.
   - allowed: `src/sidebar/checkpointStats.ts`: checkpointReadyMessage, the Keep/Undo affordance reposted when a provider turn ends on a chat with pending checkpoint changes.
   - allowed: `src/sidebar/pinSchemas.ts`: codingTipsPinSchema and forgeInstructionsPinSchema, the shapes a chat stores its pinned tips and FORGE.md text in.

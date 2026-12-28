@@ -55,7 +55,8 @@ export function answerLoadOlderRows(
   };
 }
 
-export interface OlderRowsDeps {
+/** What one `loadOlderRows` reply needs from the sidebar host. */
+interface OlderRowsHost {
   sidebar: () => SidebarRuntime;
   attachments: AttachmentAccess;
   post: (msg: OlderRowsMsg) => void;
@@ -66,15 +67,15 @@ export interface OlderRowsDeps {
 }
 
 /** Reply to one `loadOlderRows`; a stale one also gets a fresh tail for its chat. */
-export function handleLoadOlderRows(deps: OlderRowsDeps, req: LoadOlderRowsMsg): void {
-  const sidebar = deps.sidebar();
+export function handleLoadOlderRows(host: OlderRowsHost, req: LoadOlderRowsMsg): void {
+  const sidebar = host.sidebar();
   const conv = [...sidebar.conversations, ...sidebar.history].find(
     (c) => c.id === req.conversationId,
   );
-  const reply = answerLoadOlderRows(conv, req, attachmentsRootUri(deps.attachments));
-  deps.post(reply);
+  const reply = answerLoadOlderRows(conv, req, attachmentsRootUri(host.attachments));
+  host.post(reply);
   if (reply.error === 'stale') {
-    deps.rows.forget(req.conversationId);
-    deps.resync();
+    host.rows.forget(req.conversationId);
+    host.resync();
   }
 }

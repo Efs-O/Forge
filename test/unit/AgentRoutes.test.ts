@@ -3527,9 +3527,11 @@ describe.skipIf(!TEST_BASH)('forge.sh against the routes', () => {
       '',
       {
         FORGE_WAIT_TIMEOUT_SECONDS: '1',
-        FORGE_WAIT_POLL_MS: '1',
+        // A few polls in the 1 s window: a 1 ms poll spawns curl in a tight loop and,
+        // under a full parallel suite, outlived the client deadline (exit 1, not 124).
+        FORGE_WAIT_POLL_MS: '200',
       },
-      10_000,
+      25_000,
     );
     expect(res.code).toBe(124);
     expect(res.out).toContain('still not idle after 1 minute(s); last status:');
