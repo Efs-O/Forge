@@ -306,9 +306,22 @@ describe('trimming a chat the reader has left', () => {
 
 describe('tail sync across an epoch change', () => {
   it('drops the held rows before the tail, so a later load of older rows repeats none', () => {
-    const held = heldOf(indexed(0, 6));
+    // A stray tool row at msgIndex 1 that the tail does not carry: only the epoch-change cut drops it.
+    const strayTool: SyncedPersistedRow = {
+      role: 'tool',
+      content: 'm1',
+      toolName: 'edit_file',
+      toolCallId: 'a',
+      toolResult: 'ok',
+      toolResultTotal: 2,
+      msgIndex: 1,
+    };
+    const heldRows = indexed(0, 6);
+    heldRows[1] = strayTool;
+    const held = heldOf(heldRows);
     const merged = mergeTailSync(held, window(0, 6, 1), window(3, 8, 2), indexed(3, 8));
     expect(msgIndexes(merged.messages)).toEqual([3, 4, 5, 6, 7]);
+    expect(merged.messages.some((message) => message.toolCallId === 'a')).toBe(false);
     expect(merged.window).toEqual(window(3, 8, 2));
 
     const withOlder = prependOlderRows(merged.messages, indexed(0, 3));
