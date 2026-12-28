@@ -1,7 +1,12 @@
 import type { TranscriptRowWindow } from '../../src/sidebar/messageBridge';
 import type { AppMessage } from './messageOps';
 import type { Action, State } from './appState';
-import { mergeTailSync, olderRowsRejection, prependOlderRows } from './transcriptTailMerge';
+import {
+  mergeTailSync,
+  olderRowsRejection,
+  prependOlderRows,
+  trimToTail,
+} from './transcriptTailMerge';
 
 /** Reconcile the host's partial session snapshot with the webview's live cache. */
 export function applySessionSync(
@@ -41,6 +46,7 @@ export function applySessionSync(
     }
     syncedIds.add(id);
   }
+  trimLeftChats(messagesById, rowWindowById, action.activeId, liveConversationIds);
   // Keep the visible active id even during a partial tab-list reconciliation,
   // so an undo the reader can still see files for is never stranded.
   const openIds = new Set([...action.tabs.map((tab) => tab.id), action.activeId]);
@@ -89,6 +95,22 @@ export function applySessionSync(
     rowWindowById,
     syncedIds,
   };
+}
+
+/** A chat the reader has left, and that is not streaming, keeps only its host tail. */
+function trimLeftChats(
+  messagesById: Record<string, AppMessage[]>,
+  rowWindowById: Record<string, TranscriptRowWindow>,
+  activeId: string,
+  liveConversationIds: ReadonlySet<string>,
+): void {
+  for (const id of Object.keys(messagesById)) {
+    const window = rowWindowById[id];
+    if (id === activeId || liveConversationIds.has(id) || !window) continue;
+    const trimmed = trimToTail(messagesById[id] ?? [], window);
+    messagesById[id] = trimmed.messages;
+    rowWindowById[id] = trimmed.window;
+  }
 }
 
 /**

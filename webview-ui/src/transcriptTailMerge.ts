@@ -1,4 +1,5 @@
 import type { TranscriptRowWindow } from '../../src/sidebar/messageBridge';
+import { transcriptTailStart } from '../../src/sidebar/conversation/transcriptTail';
 import {
   mergeSyncedMessages,
   reconstructSyncedRows,
@@ -78,6 +79,28 @@ export function prependOlderRows(
   attachmentsRoot?: string,
 ): AppMessage[] {
   return [...reconstructSyncedRows(rows, attachmentsRoot), ...held];
+}
+
+/**
+ * A chat the reader has left drops the held rows before its host tail, so a
+ * long chat does not keep every page it was ever scrolled through. Rows from the
+ * tail on are kept, and so are index-less rows after the last indexed one. The
+ * older rows are asked for again by `loadOlderRows` if the reader returns to them.
+ */
+export function trimToTail(
+  messages: AppMessage[],
+  window: TranscriptRowWindow,
+): { messages: AppMessage[]; window: TranscriptRowWindow } {
+  const tailStart = transcriptTailStart(window.totalMsgs);
+  let firstKeep = messages.findIndex(
+    (message) => message.msgIndex !== undefined && message.msgIndex >= tailStart,
+  );
+  if (firstKeep < 0) {
+    firstKeep = messages.length;
+    while (firstKeep > 0 && messages[firstKeep - 1]?.msgIndex === undefined) firstKeep--;
+  }
+  if (firstKeep === 0) return { messages, window };
+  return { messages: messages.slice(firstKeep), window: { ...window, firstMsg: tailStart } };
 }
 
 /** What the transcript needs to page in rows the host holds and the webview does not. */

@@ -236,3 +236,66 @@ describe('SESSION_SYNC and OLDER_ROWS reducer', () => {
     expect(next.olderRowsPendingIds.has('c1')).toBe(false);
   });
 });
+
+describe('trimming a chat the reader has left', () => {
+  const tabOf = (id: string) => ({ id, title: id, createdAt: 0, updatedAt: 0 });
+  function syncTo(state: State, activeId: string): State {
+    return reducer(state, {
+      type: 'SESSION_SYNC',
+      activeId,
+      tabs: [tabOf('c1'), tabOf('c2')],
+      history: [],
+      archived: [],
+      messagesById: {},
+      rowWindowById: {},
+    });
+  }
+  function heldChat(rows: SyncedPersistedRow[], totalMsgs: number): State {
+    return stateWith({
+      messagesById: { c1: heldOf(rows) },
+      rowWindowById: { c1: window(0, totalMsgs, 1) },
+      syncedIds: new Set(['c1']),
+    });
+  }
+
+  it('keeps only the host tail of an idle chat once the reader switches away', () => {
+    const next = syncTo(heldChat(indexed(0, 300), 300), 'c2');
+    expect(msgIndexes(next.messagesById.c1 ?? [])).toEqual(
+      Array.from({ length: 200 }, (_, index) => index + 100),
+    );
+    expect(next.rowWindowById.c1).toEqual(window(100, 300, 1));
+  });
+
+  it('keeps the active chat whole', () => {
+    const next = syncTo(heldChat(indexed(0, 300), 300), 'c1');
+    expect(next.messagesById.c1).toHaveLength(300);
+    expect(next.rowWindowById.c1).toEqual(window(0, 300, 1));
+  });
+
+  it('keeps a streaming chat whole even when it is not the active one', () => {
+    const state = { ...heldChat(indexed(0, 300), 300), streamingIds: new Set(['c1']) };
+    const next = syncTo(state, 'c2');
+    expect(next.messagesById.c1).toHaveLength(300);
+    expect(next.rowWindowById.c1).toEqual(window(0, 300, 1));
+  });
+
+  it('drops index-less rows before the tail and keeps the ones after it', () => {
+    const rows = [
+      row(undefined, 'early note', 'assistant'),
+      ...indexed(0, 250),
+      row(undefined, 'late note', 'assistant'),
+    ];
+    const next = syncTo(heldChat(rows, 250), 'c2');
+    const contents = (next.messagesById.c1 ?? []).map((message) => message.content);
+    expect(contents).toHaveLength(201);
+    expect(contents[0]).toBe('m50');
+    expect(contents.at(-1)).toBe('late note');
+    expect(contents).not.toContain('early note');
+  });
+
+  it('leaves a chat that fits in the tail as it is', () => {
+    const next = syncTo(heldChat(indexed(0, 50), 50), 'c2');
+    expect(next.messagesById.c1).toHaveLength(50);
+    expect(next.rowWindowById.c1).toEqual(window(0, 50, 1));
+  });
+});
