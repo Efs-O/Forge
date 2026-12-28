@@ -8,6 +8,7 @@ import { getLogger } from './logger';
 import { describeError, errorMessage } from './describeError';
 import { errorCode } from './errorCode';
 import { ownProcessStartMsEstimate } from './processLiveness';
+import { removeOrphanHeartbeatTemps } from './leaseHeartbeatTemps';
 
 /** Cooperative cross-process lease using an exclusive-create file and
  * heartbeat. Reclaim stale owners; callers that ignore the lease are not
@@ -118,6 +119,7 @@ export class FileLease {
         );
       }
     }
+    await removeOrphanHeartbeatTemps(filePath, staleAfterMs);
     const lease = new FileLease(filePath, record, heartbeatMs, options.onLost);
     lease.startHeartbeat();
     return lease;
@@ -202,6 +204,10 @@ export class FileLease {
   async release(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+    // Released is not held: isLost() callers read it as "this window no longer
+    // holds the lease" (remoteFileDelivery.ts). It is set without calling onLost,
+    // because giving the lease up is not a loss to report.
+    this.lost = true;
     await this.heartbeatTask;
     if (!(await this.verify())) return;
     await fs.unlink(this.filePath).catch((err: NodeJS.ErrnoException) => {
@@ -225,11 +231,7 @@ export class FileLease {
   private async heartbeat(): Promise<void> {
     let temporary: string | undefined;
     try {
-      const current = await FileLease.read(this.filePath);
-      if (current.token !== this.record.token) {
-        this.lose('Forge lease was lost; this window has stopped holding it.');
-        return;
-      }
+      if (!(await this.stillHoldsOrRecreates())) return;
       this.record.heartbeatAt = Date.now();
       temporary = `${this.filePath}.${this.record.token}.heartbeat-${Date.now()}.tmp`;
       const handle = await fs.open(temporary, 'wx', 0o600);
@@ -274,9 +276,45 @@ export class FileLease {
     }
   }
 
+  /** False once another window's record holds the file (`lose` has said so). A
+   *  missing file is re-created with this lease's own record: deleting it did not
+   *  hand the lease to anybody, so this window keeps holding it. */
+  private async stillHoldsOrRecreates(): Promise<boolean> {
+    let current: LeaseRecord;
+    try {
+      current = await FileLease.read(this.filePath);
+    } catch (err) {
+      if (errorCode(err) !== 'ENOENT') throw err;
+      return this.recreateMissingFile();
+    }
+    if (current.token !== this.record.token) {
+      this.lose('Forge lease was lost; this window has stopped holding it.');
+      return false;
+    }
+    return true;
+  }
+
+  private async recreateMissingFile(): Promise<boolean> {
+    this.record.heartbeatAt = Date.now();
+    try {
+      // The whole lease directory can be gone too; the exclusive create would then
+      // fail with ENOENT and read as a lost lease.
+      await fs.mkdir(path.dirname(this.filePath), { recursive: true });
+      await FileLease.createExclusive(this.filePath, this.record);
+    } catch (err) {
+      if (errorCode(err) !== 'EEXIST') throw err;
+      // Another window created the file while this one was missing: it holds the lease now.
+      this.lose('Forge lease was lost; this window has stopped holding it.');
+      return false;
+    }
+    log.warn(`[lease] ${this.record.key} lease file was missing; re-created it`);
+    return true;
+  }
+
   private lose(message: string): void {
     if (this.lost) return;
     this.lost = true;
+    log.warn(`[lease] ${this.record.key}: ${message}`);
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     this.onLost(message);

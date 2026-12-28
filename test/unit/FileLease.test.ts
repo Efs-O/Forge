@@ -12,12 +12,44 @@ const renameRace = vi.hoisted(() => ({
   /** A path whose rename fails with a real EPERM, so a test can reach the
    *  stale-recovery catch without racing a second window for it. */
   throwOn: '',
+  /** One-shot: runs just before the next read of `file`, so a test can make the
+   *  heartbeat's own read see a vanished or foreign lease file, with no race. */
+  beforeRead: undefined as { file: string; run: () => Promise<void> } | undefined,
+  /** A path whose unlink fails with a real EPERM (orphan-temp cleanup). */
+  unlinkThrowOn: '',
+  /** One-shot: runs just before the next exclusive (`wx`) open of `file`, so a
+   *  test can have another holder create the lease in the gap before our create. */
+  beforeWxOpen: undefined as { file: string; run: () => Promise<void> } | undefined,
 }));
 
 vi.mock('fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs/promises')>();
   return {
     ...actual,
+    readFile: async (file: string, encoding: BufferEncoding) => {
+      const hook = renameRace.beforeRead;
+      if (hook && hook.file === file) {
+        renameRace.beforeRead = undefined;
+        await hook.run();
+      }
+      return actual.readFile(file, encoding);
+    },
+    open: async (file: string, flags: string, mode: number) => {
+      const hook = renameRace.beforeWxOpen;
+      if (hook && hook.file === file && flags === 'wx') {
+        renameRace.beforeWxOpen = undefined;
+        await hook.run();
+      }
+      return actual.open(file, flags, mode);
+    },
+    unlink: async (file: string) => {
+      if (renameRace.unlinkThrowOn === file) {
+        throw Object.assign(new Error(`EPERM: operation not permitted, unlink '${file}'`), {
+          code: 'EPERM',
+        });
+      }
+      return actual.unlink(file);
+    },
     rename: async (oldPath: string, newPath: string) => {
       if (renameRace.throwOn === oldPath) {
         throw Object.assign(
@@ -38,6 +70,7 @@ vi.mock('fs/promises', async (importOriginal) => {
 });
 
 import { FileLease, FileLeaseError, FileLeaseHeldError } from '../../src/util/FileLease';
+import { getLogger } from '../../src/util/logger';
 
 describe('FileLease stale recovery', () => {
   let directory: string | undefined;
@@ -352,5 +385,174 @@ describe('FileLease.isHeld', () => {
     const fresh = await FileLease.acquire({ ...options, instanceId: 'fourth' });
     expect(await FileLease.isHeld(options)).toBe(true);
     await fresh.release();
+  });
+});
+
+describe('FileLease heartbeat keeps a vanished lease file, and sweeps orphan temps', () => {
+  let directory: string | undefined;
+
+  afterEach(async () => {
+    renameRace.beforeRead = undefined;
+    renameRace.unlinkThrowOn = '';
+    renameRace.beforeWxOpen = undefined;
+    vi.restoreAllMocks();
+    if (directory) await fs.rm(directory, { recursive: true, force: true });
+    directory = undefined;
+  });
+
+  const leaseFile = (): string => path.join(directory as string, 'shared.lease.json');
+  const options = (onLost: (message: string) => void = () => {}) => ({
+    directory: directory as string,
+    key: 'shared',
+    workspaceId: 'workspace',
+    instanceId: 'holder',
+    heartbeatMs: 10,
+    onLost,
+  });
+
+  it('a lease file deleted between heartbeats is re-created with the same token, and nothing is lost', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-vanish-'));
+    const warn = vi.spyOn(getLogger(), 'warn');
+    const onLost = vi.fn();
+    const lease = await FileLease.acquire(options(onLost));
+    const { token } = JSON.parse(await fs.readFile(leaseFile(), 'utf8')) as { token: string };
+    renameRace.beforeRead = { file: leaseFile(), run: () => fs.unlink(leaseFile()) };
+    await vi.waitFor(() =>
+      expect(warn).toHaveBeenCalledWith('[lease] shared lease file was missing; re-created it'),
+    );
+    expect(onLost).not.toHaveBeenCalled();
+    expect(lease.isLost()).toBe(false);
+    const recreated = JSON.parse(await fs.readFile(leaseFile(), 'utf8')) as { token: string };
+    expect(recreated.token).toBe(token);
+    await lease.release();
+  });
+
+  it('a lease directory removed between heartbeats is re-created with the same token, and nothing is lost', async () => {
+    // The lease lives in its own folder so the test can remove the whole folder.
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-dir-gone-'));
+    const leaseDir = path.join(directory, 'leases');
+    const file = path.join(leaseDir, 'shared.lease.json');
+    const warn = vi.spyOn(getLogger(), 'warn');
+    const onLost = vi.fn();
+    const lease = await FileLease.acquire({ ...options(onLost), directory: leaseDir });
+    const { token } = JSON.parse(await fs.readFile(file, 'utf8')) as { token: string };
+    renameRace.beforeRead = {
+      file,
+      run: () => fs.rm(leaseDir, { recursive: true, force: true }),
+    };
+    await vi.waitFor(() =>
+      expect(warn).toHaveBeenCalledWith('[lease] shared lease file was missing; re-created it'),
+    );
+    expect(onLost).not.toHaveBeenCalled();
+    expect(lease.isLost()).toBe(false);
+    const recreated = JSON.parse(await fs.readFile(file, 'utf8')) as { token: string };
+    expect(recreated.token).toBe(token);
+    await lease.release();
+  });
+
+  it('after release() the lease reads as lost, and onLost is not called', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-release-'));
+    const onLost = vi.fn();
+    const lease = await FileLease.acquire(options(onLost));
+    await lease.release();
+    expect(lease.isLost()).toBe(true);
+    expect(onLost).not.toHaveBeenCalled();
+  });
+
+  it('a foreign record in place of the lease makes the heartbeat lose it, and the foreign record stays', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-foreign-'));
+    const onLost = vi.fn();
+    const lease = await FileLease.acquire(options(onLost));
+    const foreign = {
+      version: 1,
+      key: 'shared',
+      token: randomUUID(),
+      pid: 1,
+      processStartedAt: 0,
+      instanceId: 'other-window',
+      workspaceId: 'workspace',
+      heartbeatAt: Date.now(),
+    };
+    renameRace.beforeRead = {
+      file: leaseFile(),
+      run: () => fs.writeFile(leaseFile(), JSON.stringify(foreign)),
+    };
+    await vi.waitFor(() => expect(onLost).toHaveBeenCalledTimes(1));
+    expect(onLost.mock.calls[0]?.[0]).toContain('Forge lease was lost');
+    expect(lease.isLost()).toBe(true);
+    const kept = JSON.parse(await fs.readFile(leaseFile(), 'utf8')) as { token: string };
+    expect(kept.token).toBe(foreign.token);
+    await lease.release();
+  });
+
+  it('a file that is missing at the read but taken by another holder before our create is lost (EEXIST)', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-eexist-'));
+    const warn = vi.spyOn(getLogger(), 'warn');
+    const onLost = vi.fn();
+    const lease = await FileLease.acquire(options(onLost));
+    const rival = {
+      version: 1,
+      key: 'shared',
+      token: randomUUID(),
+      pid: 1,
+      processStartedAt: 0,
+      instanceId: 'rival-window',
+      workspaceId: 'workspace',
+      heartbeatAt: Date.now(),
+    };
+    // The read sees no file (we delete it); the rival writes its record in the
+    // gap, so our exclusive create fails with EEXIST.
+    renameRace.beforeRead = { file: leaseFile(), run: () => fs.unlink(leaseFile()) };
+    renameRace.beforeWxOpen = {
+      file: leaseFile(),
+      run: () => fs.writeFile(leaseFile(), JSON.stringify(rival)),
+    };
+    await vi.waitFor(() => expect(onLost).toHaveBeenCalledTimes(1));
+    expect(onLost.mock.calls[0]?.[0]).toContain('Forge lease was lost');
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('[lease] shared: Forge lease was lost'),
+    );
+    expect(warn).not.toHaveBeenCalledWith('[lease] shared lease file was missing; re-created it');
+    expect(lease.isLost()).toBe(true);
+    const kept = JSON.parse(await fs.readFile(leaseFile(), 'utf8')) as { token: string };
+    expect(kept.token).toBe(rival.token);
+    await lease.release();
+  });
+
+  it('acquire removes heartbeat temps older than staleAfterMs and keeps fresh ones', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-temps-'));
+    const old = path.join(directory, `shared.lease.json.${randomUUID()}.heartbeat-1000.tmp`);
+    const fresh = path.join(directory, `shared.lease.json.${randomUUID()}.heartbeat-2000.tmp`);
+    await fs.writeFile(old, '{}');
+    await fs.writeFile(fresh, '{}');
+    const minuteAgo = new Date(Date.now() - 60_000);
+    await fs.utimes(old, minuteAgo, minuteAgo);
+    const lease = await FileLease.acquire({
+      ...options(),
+      heartbeatMs: 60_000,
+      staleAfterMs: 20_000,
+    });
+    await expect(fs.stat(old)).rejects.toThrow();
+    await expect(fs.stat(fresh)).resolves.toBeDefined();
+    await lease.release();
+  });
+
+  it('a failed unlink of an orphan temp is logged and does not fail acquire', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-temp-eperm-'));
+    const old = path.join(directory, `shared.lease.json.${randomUUID()}.heartbeat-1000.tmp`);
+    await fs.writeFile(old, '{}');
+    const minuteAgo = new Date(Date.now() - 60_000);
+    await fs.utimes(old, minuteAgo, minuteAgo);
+    renameRace.unlinkThrowOn = old;
+    const warn = vi.spyOn(getLogger(), 'warn');
+    const lease = await FileLease.acquire({
+      ...options(),
+      heartbeatMs: 60_000,
+      staleAfterMs: 20_000,
+    });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('could not remove orphan heartbeat temp'),
+    );
+    await lease.release();
   });
 });

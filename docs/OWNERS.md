@@ -645,6 +645,7 @@ overlaps with an existing owner, extend the owner instead.
 | Structural settings pinned across hot reload      | `src/backend/poolStructuralConfig.ts`  |
 | Process-liveness check (stale resource reclaim)   | `src/util/processLiveness.ts`          |
 | Extension-host event-loop stall and clock-jump log lines | `src/util/eventLoopStallMonitor.ts` |
+| Orphan heartbeat temp cleanup for a lease (stale `*.heartbeat-*.tmp`) | `src/util/leaseHeartbeatTemps.ts` |
 | llama-server CLI arg builder                      | `src/backend/LlamaServerArgs.ts`       |
 | Ollama endpoint normalization + health            | `src/backend/OllamaAdapter.ts`         |
 | Backend health polling                            | `src/backend/HealthCheck.ts`           |
