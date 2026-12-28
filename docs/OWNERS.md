@@ -355,6 +355,7 @@ overlaps with an existing owner, extend the owner instead.
 | Reveal buffer in the DOM: the display lags while the stored text stays whole | `test/webview/StreamReveal.dom.test.ts` |
 | Active transcript pane lifecycle               | `webview-ui/src/components/TranscriptPanes.tsx` |
 | Transcript paging, page folding, and prepend viewport anchor | `webview-ui/src/useTranscriptWindow.ts` |
+| Tail-sync merge, older-page prepend and window bookkeeping for the transcript | `webview-ui/src/transcriptTailMerge.ts` |
 | Single-file diff rendering + stats              | `webview-ui/src/components/DiffBlock.tsx`       |
 | Per-turn multi-file diff summary card           | `webview-ui/src/components/DiffGroup.tsx`       |
 | Top-level reasoning blocks                    | `webview-ui/src/components/ThinkingGroup.tsx`   |

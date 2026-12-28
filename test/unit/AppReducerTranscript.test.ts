@@ -226,6 +226,7 @@ describe('webview App reducer — transcript rows', () => {
       archived: [],
       // This snapshot was created before the latest reasoning tokens arrived.
       messagesById: { 'tab-1': [] },
+      rowWindowById: {},
     });
 
     expect(state.messagesById['tab-1']).toEqual([live]);
@@ -251,6 +252,7 @@ describe('webview App reducer — transcript rows', () => {
       history: [],
       archived: [],
       messagesById: { 'chat-a': history },
+      rowWindowById: {},
     });
     // Single-view: switching away evicts chat-a's rows.
     state = appModule.reducer(state, {
@@ -260,6 +262,7 @@ describe('webview App reducer — transcript rows', () => {
       history: [],
       archived: [],
       messagesById: { 'chat-b': [] },
+      rowWindowById: {},
     });
     expect(state.messagesById['chat-a']).toBeUndefined();
 
@@ -272,6 +275,7 @@ describe('webview App reducer — transcript rows', () => {
       history: [],
       archived: [],
       messagesById: { 'chat-a': [...history, { role: 'user', content: 'New question' }] },
+      rowWindowById: {},
     });
 
     expect(state.messagesById['chat-a']!.map((m) => m.content)).toEqual([
@@ -385,6 +389,7 @@ describe('webview App reducer — transcript rows', () => {
         history: [],
         archived: [],
         messagesById: { 'tab-1': [{ role: 'user', content: 'hello' }] },
+        rowWindowById: {},
       });
 
       expect(pendingIn(synced, 'tab-1')).toBe(true);
@@ -409,6 +414,7 @@ describe('webview App reducer — transcript rows', () => {
         history: [],
         archived: [],
         messagesById: { 'tab-2': [{ role: 'user', content: 'two' }] },
+        rowWindowById: {},
       });
 
       const second = appModule.reducer(first, {
@@ -418,6 +424,7 @@ describe('webview App reducer — transcript rows', () => {
         history: [],
         archived: [],
         messagesById: { 'tab-1': [{ role: 'user', content: 'one' }] },
+        rowWindowById: {},
       });
 
       expect(second.messagesById['tab-2']?.map((m) => m.content)).toEqual(['two']);
@@ -432,6 +439,7 @@ describe('webview App reducer — transcript rows', () => {
         history: [],
         archived: [],
         messagesById: { 'tab-2': [{ role: 'user', content: 'two' }] },
+        rowWindowById: {},
       });
 
       const closed = appModule.reducer(first, {
@@ -441,6 +449,7 @@ describe('webview App reducer — transcript rows', () => {
         history: [],
         archived: [],
         messagesById: { 'tab-1': [{ role: 'user', content: 'one' }] },
+        rowWindowById: {},
       });
 
       expect(closed.messagesById['tab-2']).toBeUndefined();

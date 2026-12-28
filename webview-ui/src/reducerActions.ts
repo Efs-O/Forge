@@ -1,4 +1,5 @@
 import type { Action, State } from './appState';
+import { applyOlderRows, applyOlderRowsRequested } from './sessionSyncReducer';
 import {
   reduceGenerationStarted,
   reduceNextSuggestionCleared,
@@ -154,6 +155,10 @@ function dispatchSessionDisplay(state: State, action: Action): State | undefined
       return reduceThinkingDisplay(state, action);
     case 'SESSION_SYNC':
       return reduceSessionSync(state, action);
+    case 'OLDER_ROWS':
+      return applyOlderRows(state, action);
+    case 'OLDER_ROWS_REQUESTED':
+      return applyOlderRowsRequested(state, action.conversationId);
   }
   return undefined;
 }

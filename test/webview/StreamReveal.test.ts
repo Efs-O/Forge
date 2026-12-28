@@ -242,6 +242,7 @@ describe('stream reveal buffer', () => {
         history: [],
         archived: [],
         messagesById: { c1: [] },
+        rowWindowById: {},
       },
       initialState,
       store,
@@ -263,6 +264,7 @@ describe('stream reveal buffer', () => {
         history: [],
         archived: [],
         messagesById: {},
+        rowWindowById: {},
       },
       initialState,
       store,
@@ -293,6 +295,7 @@ describe('stream reveal buffer', () => {
         history: [],
         archived: [],
         messagesById: { c1: [{ role: 'assistant', content: 'Hello ' }] },
+        rowWindowById: {},
       },
       store,
     );

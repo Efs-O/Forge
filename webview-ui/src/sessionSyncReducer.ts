@@ -1,5 +1,7 @@
-import { mergeSyncedMessages, type AppMessage } from './messageOps';
+import type { TranscriptRowWindow } from '../../src/sidebar/messageBridge';
+import type { AppMessage } from './messageOps';
 import type { Action, State } from './appState';
+import { mergeTailSync, olderRowsRejection, prependOlderRows } from './transcriptTailMerge';
 
 /** Reconcile the host's partial session snapshot with the webview's live cache. */
 export function applySessionSync(
@@ -13,6 +15,7 @@ export function applySessionSync(
   // because shipping all 52 was costing a second per tab switch. An absent id
   // means "unchanged", never "empty".
   const messagesById: Record<string, AppMessage[]> = { ...state.messagesById };
+  const rowWindowById: Record<string, TranscriptRowWindow> = { ...state.rowWindowById };
   const syncedIds = new Set(state.syncedIds);
   for (const [id, rows] of Object.entries(action.messagesById)) {
     const local = state.messagesById[id] ?? [];
@@ -22,10 +25,20 @@ export function applySessionSync(
     // holds live rows - a prompt that reached a chat evicted below - is not
     // established while the host has more rows: keeping it hid the history.
     const established = state.syncedIds.has(id) || rows.length <= local.length;
-    messagesById[id] =
-      liveConversationIds.has(id) && local.length > 0 && established
-        ? local
-        : mergeSyncedMessages(local, rows, action.attachmentsRoot);
+    if (liveConversationIds.has(id) && local.length > 0 && established) {
+      messagesById[id] = local;
+    } else {
+      const merged = mergeTailSync(
+        local,
+        state.rowWindowById[id],
+        action.rowWindowById[id],
+        rows,
+        action.attachmentsRoot,
+      );
+      messagesById[id] = merged.messages;
+      if (merged.window) rowWindowById[id] = merged.window;
+      else delete rowWindowById[id];
+    }
     syncedIds.add(id);
   }
   // Keep the visible active id even during a partial tab-list reconciliation,
@@ -43,7 +56,10 @@ export function applySessionSync(
   // A closed conversation is re-sent if it is shown again; bound this cache to
   // open tabs for the lifetime of the webview.
   for (const id of Object.keys(messagesById)) {
-    if (!openIds.has(id)) delete messagesById[id];
+    if (!openIds.has(id)) {
+      delete messagesById[id];
+      delete rowWindowById[id];
+    }
   }
   for (const id of syncedIds) {
     if (!(id in messagesById)) syncedIds.delete(id);
@@ -70,6 +86,48 @@ export function applySessionSync(
     activeConversationId: action.activeId,
     clankerByConversationId,
     messagesById,
+    rowWindowById,
     syncedIds,
   };
+}
+
+/**
+ * A `loadOlderRows` answer. Applied only while the held rows still start where
+ * the request asked and the epoch has not moved; anything else is dropped, and a
+ * `stale` refusal is followed by the host's fresh tail sync.
+ */
+export function applyOlderRows(
+  state: State,
+  action: Extract<Action, { type: 'OLDER_ROWS' }>,
+): State {
+  const { reply } = action;
+  const olderRowsPendingIds = new Set(state.olderRowsPendingIds);
+  olderRowsPendingIds.delete(reply.conversationId);
+  const held = state.rowWindowById[reply.conversationId];
+  if (olderRowsRejection(held, reply) !== undefined) {
+    return { ...state, olderRowsPendingIds };
+  }
+  const local = state.messagesById[reply.conversationId] ?? [];
+  return {
+    ...state,
+    olderRowsPendingIds,
+    messagesById: {
+      ...state.messagesById,
+      [reply.conversationId]: prependOlderRows(local, reply.rows, reply.attachmentsRoot),
+    },
+    rowWindowById: {
+      ...state.rowWindowById,
+      [reply.conversationId]: {
+        firstMsg: reply.firstMsg,
+        totalMsgs: reply.totalMsgs,
+        epoch: reply.epoch,
+      },
+    },
+  };
+}
+
+export function applyOlderRowsRequested(state: State, conversationId: string): State {
+  const olderRowsPendingIds = new Set(state.olderRowsPendingIds);
+  olderRowsPendingIds.add(conversationId);
+  return { ...state, olderRowsPendingIds };
 }

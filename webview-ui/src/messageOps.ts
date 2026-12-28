@@ -6,11 +6,26 @@ import type {
 import type { AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
 import type { QuestionAnswerRecord } from '../../src/util/questionAnswers';
 
-function reconstructPersistedRow(row: PersistedRow, attachmentsRoot?: string): AppMessage {
+/**
+ * A host row as the transcript tail ships it: `msgIndex` is the row's position
+ * among the chat's persisted messages. Absent on index-less rows (a compaction
+ * divider's notice, a row the host cannot place).
+ */
+export type SyncedPersistedRow = PersistedRow & { msgIndex?: number | undefined };
+
+export function reconstructSyncedRows(
+  rows: SyncedPersistedRow[],
+  attachmentsRoot?: string,
+): AppMessage[] {
+  return rows.map((row) => reconstructPersistedRow(row, attachmentsRoot));
+}
+
+function reconstructPersistedRow(row: SyncedPersistedRow, attachmentsRoot?: string): AppMessage {
   const base: AppMessage = {
     id: mkId(),
     role: row.role,
     content: row.content,
+    ...(row.msgIndex !== undefined ? { msgIndex: row.msgIndex } : {}),
   };
   if (row.role === 'compaction') {
     return {
@@ -96,6 +111,8 @@ export interface AppMessage {
   id: string;
   role: 'user' | 'assistant' | 'error' | 'system' | 'tool' | 'diff' | 'compaction';
   content: string;
+  /** Position among the chat's persisted messages, from a host sync; absent on live-only rows. */
+  msgIndex?: number;
   compactionGeneration?: number;
   compactionSource?: 'auto' | 'manual';
   createdAt?: number;
@@ -261,12 +278,10 @@ function shouldKeepTransient(
  */
 export function mergeSyncedMessages(
   local: AppMessage[],
-  rows: PersistedRow[],
+  rows: SyncedPersistedRow[],
   attachmentsRoot?: string,
 ): AppMessage[] {
-  const reconstructed: AppMessage[] = rows.map((row) =>
-    reconstructPersistedRow(row, attachmentsRoot),
-  );
+  const reconstructed: AppMessage[] = reconstructSyncedRows(rows, attachmentsRoot);
 
   // Hydrating an empty conversation - a tab switch, a reload, a restored
   // webview - has nothing to reconcile against, and this is the hot path: the

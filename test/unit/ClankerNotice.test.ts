@@ -66,6 +66,7 @@ describe('Clanker status delivery', () => {
               },
             ],
           },
+          rowWindowById: {},
         });
         expect(
           state.messagesById

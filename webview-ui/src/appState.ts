@@ -5,8 +5,10 @@ import type {
   SessionHistoryMeta,
   DiffHunk,
   ModelEntry,
+  OlderRowsMsg,
+  TranscriptRowWindow,
 } from '../../src/sidebar/messageBridge';
-import type { AppMessage, MessageAttachment, PersistedRow } from './messageOps';
+import type { AppMessage, MessageAttachment, SyncedPersistedRow } from './messageOps';
 import type { QuestionAnswerRecord } from '../../src/util/questionAnswers';
 import type { AgentSenderMetadata } from '../../src/agentMesh/links/chatAgentLinks';
 import type { ActivityViewMode } from './activityRows';
@@ -16,6 +18,13 @@ export interface State {
   messagesById: Record<string, AppMessage[]>;
   /** Conversations whose cached rows were hydrated from a host sync (`sessionSyncReducer.ts`). */
   syncedIds: ReadonlySet<string>;
+  /**
+   * Per chat: which host messages the held transcript covers (`firstMsg`) and
+   * the epoch they were read at. Absent means the held rows are the whole chat.
+   */
+  rowWindowById: Record<string, TranscriptRowWindow>;
+  /** Chats with a `loadOlderRows` request out and no reply yet. */
+  olderRowsPendingIds: ReadonlySet<string>;
   streamingIds: Set<string>;
   generatingIds: Set<string>;
   models: ModelEntry[];
@@ -94,6 +103,8 @@ export interface VoiceConversationState {
 export const initialState: State = {
   messagesById: {},
   syncedIds: new Set(),
+  rowWindowById: {},
+  olderRowsPendingIds: new Set(),
   streamingIds: new Set(),
   generatingIds: new Set(),
   pendingToolCallsById: new Map(),
@@ -239,6 +250,9 @@ export type Action =
       tabs: SessionTabMeta[];
       history: SessionHistoryMeta[];
       archived: SessionHistoryMeta[];
-      messagesById: Record<string, PersistedRow[]>;
+      messagesById: Record<string, SyncedPersistedRow[]>;
+      rowWindowById: Record<string, TranscriptRowWindow>;
       attachmentsRoot?: string | undefined;
-    };
+    }
+  | { type: 'OLDER_ROWS_REQUESTED'; conversationId: string }
+  | { type: 'OLDER_ROWS'; reply: OlderRowsMsg };

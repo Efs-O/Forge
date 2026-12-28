@@ -11,6 +11,8 @@ interface Props {
   onCancelQueuedPrompt: (id: string) => void;
   onSendQueuedPromptNow: (id: string) => void;
   resumedIds: ReadonlyMap<string, ResumedTabFacts>;
+  /** Asks the host for the rows before the held transcript (`loadOlderRows`). */
+  requestOlderRows: (conversationId: string, beforeMsg: number, epoch: number) => void;
   /** Shown in whichever pane has nothing in it; identical for all of them. */
   emptyState: React.ReactNode;
 }
@@ -25,10 +27,13 @@ export function TranscriptPanes({
   onCancelQueuedPrompt,
   onSendQueuedPromptNow,
   resumedIds,
+  requestOlderRows,
   emptyState,
 }: Props): React.ReactElement {
   const id = state.activeConversationId;
   const tab = state.tabs.find((candidate) => candidate.id === id);
+  const window = state.rowWindowById[id];
+  const earlierInHost = window?.firstMsg ?? 0;
 
   return (
     <MessageList
@@ -45,6 +50,13 @@ export function TranscriptPanes({
       activityView={state.activityView}
       thinkingDisplay={state.thinkingDisplay}
       pendingToolCalls={state.pendingToolCallsById.get(id)}
+      olderRemote={{
+        earlier: earlierInHost,
+        pending: state.olderRowsPendingIds.has(id),
+        request: () => {
+          if (window) requestOlderRows(id, window.firstMsg, window.epoch);
+        },
+      }}
     />
   );
 }

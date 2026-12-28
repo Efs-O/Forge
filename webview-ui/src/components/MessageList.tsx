@@ -14,6 +14,7 @@ import type { PendingToolCall } from '../pendingToolCalls';
 import type { ThinkingDisplayMode } from '../../../src/sidebar/activityViewSetting';
 import { useTranscriptWindow } from '../useTranscriptWindow';
 import { useMessageListScrollState } from './messageListScroll';
+import type { OlderRemote } from '../transcriptTailMerge';
 
 interface Props {
   messages: AppMessage[];
@@ -27,6 +28,8 @@ interface Props {
   onCancelQueuedPrompt: (id: string) => void;
   onSendQueuedPromptNow: (id: string) => void;
   streaming: boolean;
+  /** Host-held rows before the webview's transcript (see `transcriptTailMerge.ts`). */
+  olderRemote?: OlderRemote | undefined;
   /** Active conversation/tab id. A change means the user switched sessions, which
    *  must jump to the bottom instantly instead of smooth-scrolling the whole
    *  (different) conversation top-to-bottom. */
@@ -114,6 +117,22 @@ function TranscriptRows({
   ));
 }
 
+function EarlierButton({
+  count,
+  pending,
+  onLoad,
+}: {
+  count: number;
+  pending: boolean | undefined;
+  onLoad: () => void;
+}): React.ReactElement {
+  return (
+    <button className="transcript-earlier" type="button" onClick={onLoad}>
+      {pending ? 'Loading earlier messages…' : `Load earlier messages (${count} earlier)`}
+    </button>
+  );
+}
+
 export function MessageList({
   messages,
   queuedPrompts,
@@ -127,6 +146,7 @@ export function MessageList({
   activityView,
   thinkingDisplay,
   pendingToolCalls = [],
+  olderRemote,
 }: Props): React.ReactElement {
   // Display-only smoothing: while a turn streams, the last assistant bubble
   // renders the revealed prefix of its text (streamReveal.ts); the stored
@@ -146,6 +166,7 @@ export function MessageList({
     messages: revealedMessages,
     conversationId,
     activityView,
+    olderRemote,
     active,
     streaming,
   });
@@ -162,9 +183,7 @@ export function MessageList({
       tabIndex={0}
     >
       {hiddenCount > 0 && (
-        <button className="transcript-earlier" type="button" onClick={loadEarlier}>
-          Load earlier messages ({hiddenCount} earlier)
-        </button>
+        <EarlierButton count={hiddenCount} pending={olderRemote?.pending} onLoad={loadEarlier} />
       )}
       {isEmpty && emptyState}
       <TranscriptRows

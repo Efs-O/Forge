@@ -196,6 +196,7 @@ describe('EmptyState', () => {
             archived: [],
             waitingIds: [],
             messagesById: { 'chat-1': [] },
+            rowWindowById: {},
           },
         }),
       );

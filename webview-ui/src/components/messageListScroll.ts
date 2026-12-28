@@ -5,6 +5,7 @@ import { useTranscriptWindow } from '../useTranscriptWindow';
 import { webviewDiagnostics } from '../WebviewDiagnostics';
 import type { ActivityViewMode } from '../activityRows';
 import { useFollowGlide } from './followGlide';
+import type { OlderRemote } from '../transcriptTailMerge';
 
 const WARM_ROW_THRESHOLD = 10;
 
@@ -14,8 +15,9 @@ export function useMessageListScrollState(options: {
   activityView: ActivityViewMode;
   active: boolean;
   streaming: boolean;
+  olderRemote?: OlderRemote | undefined;
 }) {
-  const { messages, conversationId, activityView, active, streaming } = options;
+  const { messages, conversationId, activityView, active, streaming, olderRemote } = options;
   const containerRef = useRef<HTMLDivElement>(null);
   const userScrolledUp = useRef(false);
   const savedScrollTop = useRef(0);
@@ -35,6 +37,7 @@ export function useMessageListScrollState(options: {
     containerRef,
     userScrolledUp,
     cancelSettling,
+    olderRemote,
   );
   const newerCountRef = useRef(newerCount);
   newerCountRef.current = newerCount;

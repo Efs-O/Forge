@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { AppMessage } from './messageOps';
 import { toRows, type ActivityViewMode } from './activityRows';
+import type { OlderRemote } from './transcriptTailMerge';
 
 const TRANSCRIPT_PAGE_SIZE = 100;
 const TRANSCRIPT_MAX_HELD = 300;
@@ -81,6 +82,38 @@ function buildTranscriptRows(
   );
 }
 
+/** The row at the top of the messages pane, and where it sits, to restore after a prepend. */
+function captureTranscriptAnchor(el: HTMLElement): Anchor | undefined {
+  const top = el.getBoundingClientRect().top;
+  const row = Array.from(el.querySelectorAll<HTMLElement>('[data-transcript-row]')).find(
+    (candidate) => candidate.getBoundingClientRect().bottom > top,
+  );
+  const rowKey = row?.dataset.transcriptRow;
+  return row && rowKey ? { key: rowKey, top: row.getBoundingClientRect().top - top } : undefined;
+}
+
+interface RemoteRequest {
+  id: string;
+  earlier: number;
+}
+
+/** Once a requested page lands (the host's earlier count drops), pin the view to the row that was first. */
+function usePinToRemotePage(
+  remoteRequest: MutableRefObject<RemoteRequest | undefined>,
+  remoteEarlier: number,
+  messages: AppMessage[],
+  conversationId: string,
+  setWindowStart: (next: TranscriptWindowStart) => void,
+): void {
+  useLayoutEffect(() => {
+    const pending = remoteRequest.current;
+    if (!pending || remoteEarlier >= pending.earlier) return;
+    remoteRequest.current = undefined;
+    const lastId = messages.at(-1)?.id;
+    setWindowStart({ conversationId, starts: [pending.id], ends: lastId ? [lastId] : [] });
+  }, [remoteEarlier, messages, conversationId, remoteRequest, setWindowStart]);
+}
+
 function useRestoreTranscriptAnchor(
   windowStart: TranscriptWindowStart | undefined,
   container: RefObject<HTMLDivElement | null>,
@@ -135,6 +168,7 @@ export function useTranscriptWindow(
   container: RefObject<HTMLDivElement | null>,
   userScrolledUp: React.MutableRefObject<boolean>,
   cancelSettling: React.MutableRefObject<(() => void) | undefined>,
+  olderRemote?: OlderRemote | undefined,
 ) {
   const [windowStart, setWindowStart] = useState<TranscriptWindowStart>();
   const { pinnedId, pinnedIndex, start, renderedEnd, newerCount } = transcriptWindowBounds(
@@ -142,9 +176,16 @@ export function useTranscriptWindow(
     conversationId,
     windowStart,
   );
-  const current = useRef({ messages, start, renderedEnd, conversationId, pinnedId, windowStart });
-  current.current = { messages, start, renderedEnd, conversationId, pinnedId, windowStart };
+  const view = { messages, start, renderedEnd, conversationId, pinnedId, windowStart, olderRemote };
+  const current = useRef(view);
+  current.current = view;
   const anchor = useRef<Anchor | undefined>(undefined);
+  // A page requested from the host, with the first held message and the host's
+  // earlier count at the time. When the page lands, the view pins to that message
+  // so the rows just loaded sit above it, as a local reveal does.
+  const remoteRequest = useRef<RemoteRequest | undefined>(undefined);
+  const remoteEarlier = olderRemote?.earlier ?? 0;
+  usePinToRemotePage(remoteRequest, remoteEarlier, messages, conversationId, setWindowStart);
   const rows = useMemo(
     () =>
       buildTranscriptRows(
@@ -180,16 +221,22 @@ export function useTranscriptWindow(
   const loadEarlier = useCallback(() => {
     const el = container.current;
     const view = current.current;
-    if (!el || view.start === 0) return;
+    if (!el) return;
+    if (view.start === 0) {
+      // Nothing held above: ask the host for the page before the held rows.
+      const remote = view.olderRemote;
+      if (!remote || remote.earlier === 0 || remote.pending) return;
+      userScrolledUp.current = true;
+      cancelSettling.current?.();
+      anchor.current = captureTranscriptAnchor(el);
+      const firstHeld = view.messages[0];
+      if (firstHeld) remoteRequest.current = { id: firstHeld.id, earlier: remote.earlier };
+      remote.request();
+      return;
+    }
     userScrolledUp.current = true;
     cancelSettling.current?.();
-    const top = el.getBoundingClientRect().top;
-    const row = Array.from(el.querySelectorAll<HTMLElement>('[data-transcript-row]')).find(
-      (candidate) => candidate.getBoundingClientRect().bottom > top,
-    );
-    const rowKey = row?.dataset.transcriptRow;
-    anchor.current =
-      row && rowKey ? { key: rowKey, top: row.getBoundingClientRect().top - top } : undefined;
+    anchor.current = captureTranscriptAnchor(el);
     const firstId = view.messages[Math.max(0, view.start - TRANSCRIPT_PAGE_SIZE)].id;
     const starts =
       view.pinnedId && view.windowStart ? view.windowStart.starts : [view.messages[view.start].id];
@@ -206,7 +253,7 @@ export function useTranscriptWindow(
     rows,
     visibleMessageCount: messages.length - start,
     newerCount,
-    hiddenCount: start,
+    hiddenCount: start + remoteEarlier,
     loadEarlier,
     holdWindow,
     followTail,

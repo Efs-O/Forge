@@ -243,6 +243,7 @@ interface AppViewProps {
   queuedPrompts: React.ComponentProps<typeof TranscriptPanes>['queuedPrompts'];
   cancelQueuedPrompt: React.ComponentProps<typeof TranscriptPanes>['onCancelQueuedPrompt'];
   sendQueuedPromptNow: React.ComponentProps<typeof TranscriptPanes>['onSendQueuedPromptNow'];
+  requestOlderRows: React.ComponentProps<typeof TranscriptPanes>['requestOlderRows'];
   resumedIds: React.ComponentProps<typeof TranscriptPanes>['resumedIds'];
   emptyState: React.ReactElement;
   streaming: boolean;
@@ -311,6 +312,7 @@ export function AppView(props: AppViewProps): React.ReactElement {
             queuedPrompts={props.queuedPrompts}
             onCancelQueuedPrompt={props.cancelQueuedPrompt}
             onSendQueuedPromptNow={props.sendQueuedPromptNow}
+            requestOlderRows={props.requestOlderRows}
             resumedIds={props.resumedIds}
             emptyState={props.emptyState}
           />

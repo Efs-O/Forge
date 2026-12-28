@@ -3,6 +3,7 @@ import { splitModelProfile } from '../../src/config/ConfigResolver';
 import type { HostToWebview, JobPanelMeta } from '../../src/sidebar/messageBridge';
 import { vscode } from './vscode';
 import { AppView } from './AppPanels';
+import { OLDER_ROWS_PAGE } from './transcriptTailMerge';
 import {
   reducer,
   initialState,
@@ -105,8 +106,12 @@ function processHostMessage(msg: HostToWebview, options: HostMessageListenerOpti
         history: msg.history,
         archived: msg.archived,
         messagesById: msg.messagesById,
+        rowWindowById: msg.rowWindowById,
         attachmentsRoot: msg.attachmentsRoot,
       });
+      break;
+    case 'olderRows':
+      options.dispatch({ type: 'OLDER_ROWS', reply: msg });
       break;
     case 'tokenBudget':
       options.setTokenBudget(msg.used, msg.max, msg.compactAt);
@@ -269,6 +274,19 @@ function useAppSession() {
       setCompactAt(nextCompactAt);
     },
   });
+  const requestOlderRows = useCallback(
+    (conversationId: string, beforeMsg: number, epoch: number) => {
+      dispatch({ type: 'OLDER_ROWS_REQUESTED', conversationId });
+      vscode.postMessage({
+        type: 'loadOlderRows',
+        conversationId,
+        beforeMsg,
+        count: OLDER_ROWS_PAGE,
+        epoch,
+      });
+    },
+    [dispatch],
+  );
   return {
     state,
     dispatch,
@@ -290,6 +308,7 @@ function useAppSession() {
     handleSend,
     cancelQueuedPrompt,
     sendQueuedPromptNow,
+    requestOlderRows,
   };
 }
 
@@ -430,6 +449,7 @@ function useAppController() {
     queuedPrompts,
     cancelQueuedPrompt,
     sendQueuedPromptNow,
+    requestOlderRows,
   } = session;
   const {
     collapseHistory,
@@ -479,6 +499,7 @@ function useAppController() {
     queuedPrompts,
     cancelQueuedPrompt,
     sendQueuedPromptNow,
+    requestOlderRows,
     resumedIds,
     emptyState,
     streaming,

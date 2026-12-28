@@ -101,6 +101,7 @@ describe('webview App reducer', () => {
       history: [],
       archived: [],
       messagesById: { 'tab-1': [{ role: 'user', content: 'continue' }] },
+      rowWindowById: {},
     });
 
     expect(synced.streamingIds.has('tab-1')).toBe(true);
@@ -130,6 +131,7 @@ describe('webview App reducer', () => {
       history: [],
       archived: [],
       messagesById: {},
+      rowWindowById: {},
     });
     expect(synced.streamingIds.has('tab-1')).toBe(false);
     expect(synced.generatingIds.has('tab-1')).toBe(false);
@@ -152,6 +154,7 @@ describe('webview App reducer', () => {
       history: [],
       archived: [],
       messagesById: {},
+      rowWindowById: {},
     });
 
     expect(armed.clankerByConversationId.get('tab-1')).toBe(true);
@@ -173,6 +176,7 @@ describe('webview App reducer', () => {
       history: [],
       archived: [],
       messagesById: {},
+      rowWindowById: {},
     });
     expect(off.clankerByConversationId.has('tab-1')).toBe(false);
   });
@@ -248,6 +252,7 @@ describe('webview App reducer', () => {
       messagesById: {
         'tab-1': [{ role: 'user', content: 'hello' }],
       },
+      rowWindowById: {},
     });
 
     expect(synced.activeModel).toBeNull();
@@ -262,6 +267,7 @@ describe('webview App reducer', () => {
       history: [],
       archived: [],
       messagesById: { 'tab-1': [{ role: 'user', content: 'hello' }] },
+      rowWindowById: {},
     });
     const failed = appModule.reducer(hydrated, {
       type: 'ERROR',
@@ -275,6 +281,7 @@ describe('webview App reducer', () => {
       history: [],
       archived: [],
       messagesById: { 'tab-1': [{ role: 'user', content: 'hello' }] },
+      rowWindowById: {},
     });
 
     expect(reconciled.messagesById['tab-1']).toEqual(

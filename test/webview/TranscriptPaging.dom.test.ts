@@ -319,6 +319,7 @@ describe('transcript paging', () => {
             },
             queuedPrompts: [],
             resumedIds: new Map<string, ResumedTabFacts>(),
+            requestOlderRows: () => undefined,
             emptyState: null,
             onCancelQueuedPrompt: () => undefined,
             onSendQueuedPromptNow: () => undefined,
@@ -336,5 +337,60 @@ describe('transcript paging', () => {
     renderTab('a');
     expect(rows()).toHaveLength(100);
     expect(rows()[0]!.dataset.transcriptRow).toBe('m200');
+  });
+});
+
+describe('older rows held by the host', () => {
+  function renderWithRemote(
+    items: AppMessage[],
+    olderRemote: { earlier: number; pending: boolean; request: () => void },
+  ): void {
+    act(() =>
+      root.render(
+        React.createElement(MessageList, {
+          messages: items,
+          conversationId: 'chat',
+          active: true,
+          streaming: false,
+          activityView: 'full',
+          thinkingDisplay: 'preview',
+          queuedPrompts: [],
+          onCancelQueuedPrompt: () => undefined,
+          onSendQueuedPromptNow: () => undefined,
+          olderRemote,
+        }),
+      ),
+    );
+  }
+
+  it('asks the host for the page before the held rows and shows the host count', () => {
+    const request = vi.fn();
+    renderWithRemote(messages(100), { earlier: 500, pending: false, request });
+    expect(earlier()!.textContent).toContain('500 earlier');
+    act(() => earlier()!.click());
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a loading label and sends nothing more while a page is pending', () => {
+    const request = vi.fn();
+    renderWithRemote(messages(100), { earlier: 500, pending: true, request });
+    expect(earlier()!.textContent).toContain('Loading earlier messages');
+    act(() => earlier()!.click());
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('pins the view to the first held row once an older page lands above it', () => {
+    const request = vi.fn();
+    const held = messages(100);
+    renderWithRemote(held, { earlier: 500, pending: false, request });
+    act(() => earlier()!.click());
+    const older = Array.from({ length: 100 }, (_, index) => ({
+      id: `o${index}`,
+      role: 'assistant' as const,
+      content: `Older ${index}`,
+    }));
+    renderWithRemote([...older, ...held], { earlier: 400, pending: false, request });
+    expect(rows()[0]!.dataset.transcriptRow).toBe('m0');
+    expect(earlier()!.textContent).toContain('500 earlier');
   });
 });
