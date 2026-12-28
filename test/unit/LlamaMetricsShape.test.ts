@@ -5,14 +5,9 @@
  * of drawing a zero nobody measured.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  buildLlamaMetrics,
-  createMetricsHistory,
-  createRequestRing,
-  HISTORY_LENGTH,
-  REQUEST_RING_LENGTH,
-  llamaLive,
-} from '../../src/monitor/llamaMetricsShape';
+import { buildLlamaMetrics, llamaLive } from '../../src/monitor/llamaMetricsShape';
+import { createMetricsHistory, HISTORY_LENGTH } from '../../src/monitor/metricsHistory';
+import { createRequestRing, REQUEST_RING_LENGTH } from '../../src/monitor/monitorRequestRing';
 import { createCloudState } from '../../src/monitor/cloudState';
 import {
   createRequestStatsReporter,

@@ -11,11 +11,9 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  buildLlamaMetrics,
-  createMetricsHistory,
-  createRequestRing,
-} from '../../src/monitor/llamaMetricsShape';
+import { buildLlamaMetrics } from '../../src/monitor/llamaMetricsShape';
+import { createMetricsHistory } from '../../src/monitor/metricsHistory';
+import { createRequestRing } from '../../src/monitor/monitorRequestRing';
 import type { MetricsDocument } from '../../src/monitor/monitorTypes';
 import type { GpuInfo } from '../../src/system/systemProbes';
 

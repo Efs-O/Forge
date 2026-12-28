@@ -13,15 +13,9 @@ import { readNutStats } from './nutClient';
 import { createCpuLoadSampler, describeProbeFailure, probeGpus } from '../system/systemProbes';
 import { getLogger } from '../util/logger';
 import type { CpuLoadSampler, GpuInfo } from '../system/systemProbes';
-import {
-  buildLlamaMetrics,
-  createMetricsHistory,
-  createRequestRing,
-  type MetricsHistory,
-  type RecordOptions,
-  type RequestRing,
-  upsBlock,
-} from './llamaMetricsShape';
+import { buildLlamaMetrics, upsBlock } from './llamaMetricsShape';
+import { createMetricsHistory, type MetricsHistory } from './metricsHistory';
+import { createRequestRing, type RecordOptions, type RequestRing } from './monitorRequestRing';
 import type { RequestCapture } from '../sessions/requestStats';
 import type { CloudBlock } from './cloudState';
 import type { LiveSpeed } from './liveOutput';
