@@ -202,7 +202,9 @@ function renderModels(data) {
   const nextShown = shown && typeof shown.name === "string" ? shown.name : null;
   if (nextShown !== lastShownModelName) {
     lastShownModelName = nextShown;
-    reqClearedAfter = reqClearedByModel.get(nextShown) ?? null;
+    // Forge (F4): a Clear the page asked for on the previous model is not carried over; the new model's
+    // own document sets the cutoff from its since.
+    pendingClear = null;
     lastMetrics = null;   // the previous model's reading: a Clear before the next one must not use its rows
     monitorLanes = [];
     laneLetters.clear();

@@ -5,52 +5,83 @@
 // ------------------------------------------------------------------ the data
 // Forge: Strata polls GET /metrics here. This panel has no server of its own: the
 // extension host sends the same JSON as a `monitorMetrics` message, and the page
-// calls the same render path. `lastMetrics`, `reqShowAll` and `reqClearedAfter`
-// are the bookkeeping the render and the buttons need; the fetch, the 401/API-key
+// calls the same render path. `lastMetrics`, `reqShowAll` and the Clear cutoff are the
+// bookkeeping the render and the buttons need; the fetch, the 401/API-key
 // path, the load/unload hold (metricsHold/metricsAgree), the retry counter and the
 // MCP tick are not part of this page, so they are gone.
 let lastMetrics = null;
 let reqShowAll = false;   // the Monitor's request table: the last 12, or every one the server keeps (issue #35)
+// The one Clear cutoff: rows at or before it are hidden. Set by render() from the document
+// (its monitor_totals.since after a reset) and by the Clear click (pendingClear). The row filters read only this.
 let reqClearedAfter = null;
-// Forge: the Clear cutoff of each model, by name. Strata keeps sending the rows a Clear hid,
-// so a cutoff dropped on a model switch would bring them back on switching back.
-const reqClearedByModel = new Map();
+// Forge (F4): the Clear the page asked for, as a time, until the host's document confirms it. A Clear
+// is not forgotten when the panel is hidden or re-opened, because the cutoff is the document's own
+// `since`; pendingClear only covers the gap between the click and the first document that has it.
+// An engine whose clock lags keeps pendingClear until the model changes; harmless, newer rows still show.
+let pendingClear = null;
 
+// Forge (F7): a transient {error} (a poll that failed, not "nothing to read") keeps the last reading on screen.
+const isTransientError = (m) => typeof m.error === "string" && m.error !== "" && !m.blank;
+
+// Forge (F4): take the cutoff from a new document. The document's own `since` (the engine's or the host's
+// reset time) governs; pendingClear is dropped once the document has caught up with it, or when the
+// document says the Clear was refused.
+function syncClearCutoff(m) {
+  const since = m.monitor_totals_reset ? (m.monitor_totals ?? m.totals)?.since : null;
+  const docSince = Number.isFinite(since) ? since : null;
+  if (pendingClear != null && ((docSince != null && docSince >= pendingClear) || m.clear_error)) pendingClear = null;
+  if (docSince == null && pendingClear == null) reqClearedAfter = null;
+  else reqClearedAfter = Math.max(docSince ?? -Infinity, pendingClear ?? -Infinity);
+}
+
+// A new document: its cutoff, then the page. A transient error keeps the cards and the cutoff as they were.
 function render(m) {
-  // Forge: when the host has no reading for the model being shown it sends {error}, and
-  // the state row says why instead of leaving an empty dashboard to be guessed at.
-  if (typeof m.error === "string" && m.error) {
-    $("state-label").textContent = m.error;
-    $("state-detail").textContent = "";
+  if (isTransientError(m)) {
+    $("state-label").textContent = lastMetrics ? `showing last reading — ${m.error}` : m.error;
     return;
   }
-  const live = m.live || {}, hw = m.hardware || {}, st = m.hardware_static || {}, eng = m.engine || {}, h = m.history || {};
-  const last = (m.requests || [])[0];
+  syncClearCutoff(m);
+  paint(m);
+}
+
+// Paints the page from a document with the cutoff already set. A blank document (nothing to read)
+// paints as an empty page: no values, no sparklines, no rows.
+function paint(m) {
+  const d = m.blank ? {} : m;
+  const live = d.live || {}, hw = d.hardware || {}, st = d.hardware_static || {}, eng = d.engine || {}, h = d.history || {};
+  const requests = d.requests || [];
+  // F5: the newest row the Clear has not hidden is the "last request" for every card and line.
+  const shownRows = reqClearedAfter == null ? requests : requests.filter((r) => r.time > reqClearedAfter);
+  const last = shownRows[0];
   // Forge: the chats ("lanes") the client named in X-Strata-Lane, as /metrics lists
   // them: each one's kept drafts and speed. An older server sends no `lanes`, and the
   // page then stays exactly as it was. Letters go out first, so every part of this
   // reading that shows a chat shows the same one.
-  monitorLanes = Array.isArray(m.lanes) ? m.lanes : [];
+  monitorLanes = Array.isArray(d.lanes) ? d.lanes : [];
   assignLaneLetters();
   // Forge (cloud Monitor): the cloud block decides the view before the cards are filled,
   // so the llama-only cards are hidden in the same pass that would otherwise show them.
-  cloudView = Boolean(m.cloud);
-  renderCloud(m.cloud);
+  cloudView = Boolean(d.cloud);
+  renderCloud(d.cloud);
   renderTableHead();   // Forge (cloud Monitor): the table's header follows the view
-  renderMonitor(live, hw, st, eng, h, last, m.requests || [],
-    m.monitor_totals || m.totals, m.requests_kept, m.forge, m.ups, m.monitor_totals_reset, m.batch_drafts);
-  renderCloudCards(m.cloud, m.requests || []);   // Forge (cloud Monitor)
-  renderConvCache(m.conversation_cache);
+  renderMonitor(live, hw, st, eng, h, last, requests,
+    d.monitor_totals || d.totals, d.requests_kept, d.forge, d.ups, d.monitor_totals_reset, d.batch_drafts);
+  renderCloudCards(d.cloud, requests);   // Forge (cloud Monitor)
+  renderConvCache(d.conversation_cache);
   // Forge: the Context fill card is llama-only; the user's own hide still applies.
   if (ctxCard) ctxCard.hidden = userHiddenCards.has("ctx-card") || cloudView;
+  // Forge (F7, F8): a blank reading with an error says so in the state row; a notice (an engine
+  // with no live stats) goes to the state detail, which renderMonitor cleared for this reading.
+  if (m.error) $("state-label").textContent = m.error;
+  if (m.notice) $("state-detail").textContent = m.notice;
 }
 
 window.addEventListener("message", (event) => {
   const data = event.data;
   if (!data) return;
   if (data.type === "monitorMetrics" && data.metrics) {
-    lastMetrics = data.metrics;
-    render(lastMetrics);
+    if (!isTransientError(data.metrics)) lastMetrics = data.metrics;
+    render(data.metrics);
   } else if (data.type === "monitorLayout") {
     applyLayout(data.layout);   // Forge (F3)
   } else if (data.type === "monitorModels") {
@@ -114,7 +145,12 @@ function renderTotals(t) {
     ? `Since ${new Date(t.since * 1000).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"})}: ${count}`
     : count;
   const read = t.prompt_tokens - t.reused;
-  const pSpeed = t.prompt_ms > 0 && read > 0 ? ` at ${fmt(read / (t.prompt_ms / 1000))} tok/s` : "";
+  // Forge (F15): the run's prefill speed is the prefill tokens over the prefill time of the rows that carry
+  // prompt_ms (the host's totals). A document without those two fields keeps the old formula over every row.
+  const prefillSpeed = Number.isFinite(t.prefill_tokens) && t.prefill_tokens > 0 && t.prefill_ms > 0
+    ? t.prefill_tokens / (t.prefill_ms / 1000)
+    : t.prompt_ms > 0 && read > 0 ? read / (t.prompt_ms / 1000) : null;
+  const pSpeed = prefillSpeed == null ? "" : ` at ${fmt(prefillSpeed)} tok/s`;
   // Forge (cloud Monitor): the same run average as the Speed card, over the output whose decode time counts.
   const decodeOutput = decodeOutputTokens(t);
   const oSpeed = t.decode_ms > 0 && decodeOutput > 0 ? ` at ${fmt(decodeOutput / (t.decode_ms / 1000), 1)} tok/s` : "";
@@ -122,6 +158,26 @@ function renderTotals(t) {
   return `${lead} · ${fmt(read)} prompt tokens read${pSpeed} (${fmt(t.reused)} reused) · ` +
          `${fmt(t.output_tokens)} written${oSpeed}`;
 }
+// Forge (F21): one request's prefill speed: the tokens it read (not the reused ones) over its prompt time.
+// Null when the row has no prompt time, so a sparkline breaks there instead of dropping to zero.
+function rowPrefillTokS(r) {
+  return r && r.prompt_ms > 0 ? Math.max(0, r.prompt_tokens - (r.reused || 0)) / (r.prompt_ms / 1000) : null;
+}
+
+// Forge (F3): the fullest slot of a reading's live.slots ({prompt_tokens, generated, n_ctx}): its tokens
+// against its own context. Null when the reading sends no slots, which keeps the single-engine path.
+function fullestSlot(slots, fallbackCtx) {
+  if (!Array.isArray(slots) || slots.length === 0) return null;
+  let best = null;
+  for (const slot of slots) {
+    const ctx = Number(slot.n_ctx) || fallbackCtx;
+    const used = (Number(slot.prompt_tokens) || 0) + (Number(slot.generated) || 0);
+    const frac = ctx ? used / ctx : 0;
+    if (!best || frac > best.frac) best = {used, ctx, frac};
+  }
+  return best;
+}
+
 function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge, ups, totalsReset, batchDrafts) {
   const gpu = gpuMetricData(hw, h, updateGpuSelector(hw, st));
   const ghw = gpu.hw, gh = gpu.history, cards = gpu.cards, selected = gpu.selected;
@@ -175,19 +231,19 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   // row's client-clock time does not inflate the average.
   const avgDecodeTokens = totals ? decodeOutputTokens(totals) : 0;
   const avgDecode = totals && totals.decode_ms > 0 && avgDecodeTokens > 0 ? avgDecodeTokens / (totals.decode_ms / 1000) : null;
-  const readTokens = totals ? totals.prompt_tokens - (totals.reused || 0) : 0;
-  const avgPrefill = totals && totals.prompt_ms > 0 && readTokens > 0 ? readTokens / (totals.prompt_ms / 1000) : null;
   const speed = live.state === "generating" ? live.tok_s : avgDecode != null ? avgDecode : last ? last.decode_tok_s : null;
   // Forge (cloud Monitor): the estimated live speed of a cloud model carries the same "≈".
   const speedApprox = live.state === "generating" && live.estimated && speed != null ? "≈ " : "";
   setMetric("speed", speed == null ? null : `${speedApprox}${fmt(speed, 1)}`, "t/s",
             live.state === "generating" ? "Decode now" : avgDecode != null ? "Decode · run average" : last ? "Decode last request" : "Decode");
-  const prefill = live.state !== "idle" ? live.prefill_tok_s_mean
-                : avgPrefill != null ? avgPrefill : last && last.prompt_ms > 0 ? Math.max(0, last.prompt_tokens - (last.reused || 0)) / (last.prompt_ms / 1000) : null;
-  setMetric("prefill", prefill == null ? null : fmt(prefill), "t/s",
-            live.state === "reading" ? "Prefill now" : live.state === "generating" ? "Prefill this request" : avgPrefill != null ? "Prefill · run average" : last ? "Prefill last request" : "Prefill");
+  // Forge (F21): the Prefill value is the newest shown row's own prefill speed, and its sparkline the same over
+  // every shown row. Strata's live prefill_tok_s_mean counts reused tokens, so this card never reads it.
+  // The rows are the Clear-filtered ones (F5), oldest first in the graph.
+  const visibleRequests = reqClearedAfter == null ? requests : requests.filter((r) => r.time > reqClearedAfter);
+  const prefill = rowPrefillTokS(last);
+  setMetric("prefill", prefill == null ? null : fmt(prefill), "t/s", "Prefill last request");
   spark("sp-speed", h.tok_s);
-  spark("sp-prefill", h.prefill_tok_s_mean);
+  spark("sp-prefill", visibleRequests.slice().reverse().map(rowPrefillTokS));
   // Forge (cloud Monitor): a cloud model has no prefill, so the Speed card's Prefill value and graph go.
   // toggleAttribute, not .hidden: the graph group is SVG, which has no hidden property.
   for (const el of document.querySelectorAll(".speed-prefill")) el.toggleAttribute("hidden", cloudView);
@@ -287,31 +343,44 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   }
   spark("sp-disk", h.disk_read_mb);
 
-  // context fill: the running request, else the last one
-  const ctx = eng.max_context || 0;
-  let used = 0;
-  if (live.state !== "idle") used = (live.prompt_tokens || 0) + (live.generated || 0);
-  else if (last) used = (last.prompt_tokens || 0) + (last.output_tokens || 0);
+  // context fill: with live.slots (Strata, and the llama shape) the fullest slot against its own n_ctx;
+  // without slots, the running request, else the last one, against the engine's context
+  // Forge (F3): summing the running slots against one slot's context pegged the gauge at 100%.
+  const slot = fullestSlot(live.slots, eng.max_context || 0);
+  const ctx = slot ? slot.ctx : eng.max_context || 0;
+  let used = slot ? slot.used : 0;
+  if (!slot && live.state !== "idle") used = (live.prompt_tokens || 0) + (live.generated || 0);
+  else if (!slot && last) used = (last.prompt_tokens || 0) + (last.output_tokens || 0);
   const frac = ctx ? Math.min(1, used / ctx) : 0;
   $("ctx-fill").setAttribute("stroke-dasharray", `${(235.6 * frac).toFixed(1)} 314.2`);
   $("ctx-fill").style.opacity = 235.6 * frac >= 3 ? "1" : "0";         // a near-zero arc would draw just its round cap
   $("ctx-pct").textContent = `${Math.round(frac * 100)}%`;
   $("ctx-sub").textContent = ctx ? `${kfmt(used)} / ${ctxfmt(ctx)}` : "–";
-  const cacheBytes = (eng.expert_cache_mib || 0) * 1048576;
-  $("slots-text").textContent = eng.expert_slots ? `${fmt(eng.expert_slots)} · ${gb(cacheBytes)} GB` : "–";
-  $("slots-bar").style.width = hw.gpu_mem_total ? `${Math.min(100, (100 * cacheBytes) / hw.gpu_mem_total)}%` : "0%";
+  // Forge (F22): the experts in VRAM, from expert_slots over experts (Strata sends both; no
+  // expert_cache_mib). A dense model sends no experts: a dash and an empty bar.
+  const expertTotal = Number(eng.experts) || 0;
+  const expertSlots = Number(eng.expert_slots) || 0;
+  if (expertTotal > 0 && eng.expert_slots != null) {
+    const cacheBytes = (eng.expert_cache_mib || 0) * 1048576;
+    const cacheText = eng.expert_cache_mib != null ? ` · ${gb(cacheBytes)} GB` : "";
+    $("slots-text").textContent = `${fmt(expertSlots)} / ${fmt(expertTotal)} experts${cacheText}`;
+    $("slots-bar").style.width = `${Math.min(100, (100 * expertSlots) / expertTotal)}%`;
+  } else {
+    $("slots-text").textContent = "–";
+    $("slots-bar").style.width = "0%";
+  }
   $("ram-text").textContent = hw.ram_total ? `${gb(hw.ram_used)} / ${gb(hw.ram_total, 0)} GB` : "–";
   const ramPct = hw.ram_total ? (100 * hw.ram_used) / hw.ram_total : 0;
   $("ram-bar").style.width = `${ramPct}%`;
   if (ramPct > 92) $("ram-progress").dataset.tone = "danger"; else delete $("ram-progress").dataset.tone;
-  $("temp-text").textContent = hw.gpu_temp == null ? "–" : `${fmt(hw.gpu_temp)} °C`;
-  $("temp-bar").style.width = hw.gpu_temp == null ? "0%" : `${Math.min(100, hw.gpu_temp)}%`;
+  // Forge (F17): the GPU temperature follows the GPU picker (ghw is the picked card, or the whole host).
+  $("temp-text").textContent = ghw.gpu_temp == null ? "–" : `${fmt(ghw.gpu_temp)} °C`;
+  $("temp-bar").style.width = ghw.gpu_temp == null ? "0%" : `${Math.min(100, ghw.gpu_temp)}%`;
   $("cpu-temp-text").textContent = hw.cpu_temp == null ? "–" : `${fmt(hw.cpu_temp)} °C`;
   $("cpu-temp-bar").style.width = hw.cpu_temp == null ? "0%" : `${Math.min(100, hw.cpu_temp)}%`;
 
   // recent requests
   const body = $("req-body");
-  const visibleRequests = reqClearedAfter == null ? requests : requests.filter((r) => r.time > reqClearedAfter);
   if (!visibleRequests.length) {
     body.innerHTML = `<tr><td colspan="10" class="muted">${reqClearedAfter == null ? "No requests yet" : "Cleared. New requests will appear here (refresh to see all)"}</td></tr>`;
   } else {
@@ -374,16 +443,19 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   renderStats(eng, hw, st, h, visibleRequests, totals, forge, ups, totalsReset, batchDrafts);
 }
 
-$("req-all").addEventListener("click", () => { reqShowAll = !reqShowAll; if (lastMetrics) render(lastMetrics); });
+// The buttons repaint the last document with the cutoff the page already holds: no document is
+// synced here, so a Clear that the last document refused (clear_error) still hides its rows.
+$("req-all").addEventListener("click", () => { reqShowAll = !reqShowAll; if (lastMetrics) paint(lastMetrics); });
 // Forge: Strata's Clear hides the rows already shown and POSTs metrics/reset so the
 // totals start again (our patch db4d3018c). This panel has no server of its own, so the
 // host does the reset — for a Strata engine against the /metrics base it already polls,
 // for a llama.cpp engine the rings behind the shaped document — and answers with a fresh
 // reading, which repaints the page. A reset the engine refused comes back as clear_error.
+// F4: the rows vanish now, before any document; pendingClear keeps them hidden until a document confirms it.
 $("req-clear").addEventListener("click", () => {
   const rows = lastMetrics && Array.isArray(lastMetrics.requests) ? lastMetrics.requests : [];
-  reqClearedAfter = rows.length ? Math.max(...rows.map((r) => r.time)) : Date.now() / 1000;
-  reqClearedByModel.set(lastShownModelName, reqClearedAfter);
-  if (lastMetrics) render(lastMetrics);
+  pendingClear = rows.length ? Math.max(...rows.map((r) => r.time)) : Date.now() / 1000;
+  reqClearedAfter = Math.max(reqClearedAfter ?? -Infinity, pendingClear);
+  if (lastMetrics) paint(lastMetrics);
   vscode.postMessage({type: "monitorClear"});
 });

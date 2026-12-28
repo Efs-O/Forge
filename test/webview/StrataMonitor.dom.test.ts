@@ -264,7 +264,8 @@ describe('the vendored Monitor page', () => {
     // Locale-independent: this machine formats 14.3 as "14,3", so check the shape.
     expect(text('mv-vram')).toMatch(/^14/);
     expect(text('ctx-pct')).toBe('38%');
-    expect(text('slots-text')).toContain('128');
+    // The fixture is a dense model (no `experts`): the Experts card reads a dash, not 128 cached.
+    expect(text('slots-text')).toBe('–');
     expect(document.querySelectorAll('#req-body tr')).toHaveLength(1);
     expect(text('req-totals')).toContain('1 request ·');
     expect(document.getElementById('cc-card')?.hidden).toBe(false);
@@ -380,7 +381,7 @@ describe('the vendored Monitor page', () => {
     }
   });
 
-  it('lists the chats in one line above the table, and hides it with only one chat', () => {
+  it('lists the chats in one line above the table, and keeps it with only one chat', () => {
     fixClock();
     const page = loadPage();
     page.run(TWO_LANES);
@@ -400,13 +401,20 @@ describe('the vendored Monitor page', () => {
     expect(
       [...document.querySelectorAll('#req-body .lane-tag')].map((tag) => tag.className),
     ).toEqual(['lane-tag lane-tag--0', 'lane-tag lane-tag--1']);
-    // One chat current: the line goes away. The chat that stayed current keeps its own
-    // letter — nothing is renumbered under the owner's eyes — and the letter the other
-    // chat freed waits for the next chat the page has never seen.
+    // One chat current: the line stays, with that chat's letter, drafts and average (F2: one
+    // chat's average is shown too). The chat that stayed current keeps its own letter — nothing
+    // is renumbered under the owner's eyes — and the letter the other chat freed waits for the
+    // next chat the page has never seen.
     page.run(ONE_LANE);
+    expect(laneLine()?.hidden).toBe(false);
+    expect(laneLineEntries().map((entry) => entry.textContent)).toEqual([
+      `B ${oneDecimal(25)}% · avg ${oneDecimal(50)} t/s`,
+    ]);
+    expect(laneTags()).toEqual(['B']);
+    // No chat current at all: the line goes away.
+    page.run({ ...ONE_LANE, lanes: [] });
     expect(laneLine()?.hidden).toBe(true);
     expect(laneLine()?.textContent).toBe('');
-    expect(laneTags()).toEqual(['B']);
   });
 
   it('frees the letter of a chat idle past ten minutes, and hands it to the next one', () => {
@@ -624,11 +632,20 @@ describe('the vendored Monitor page', () => {
     };
     const rows = (): number =>
       document.querySelectorAll('#req-body tr:not(:has(.muted[colspan]))').length;
-    const documentAt = (time: number): MetricsDocument => {
+    // A reading as the host sends it. After a reset the host says so and gives the model's own
+    // reset time as `since`: that document alone carries the cutoff back when the model is shown again.
+    const documentAt = (time: number, resetAt?: number): MetricsDocument => {
       const base = llamaDocument();
       const row = base.requests?.[0];
       if (!row) throw new Error('the fixture has no request row');
-      return { ...base, requests: [{ ...row, time }] };
+      const doc: MetricsDocument = { ...base, requests: [{ ...row, time }] };
+      return resetAt == null
+        ? doc
+        : {
+            ...doc,
+            monitor_totals_reset: true,
+            monitor_totals: { ...base.totals, since: resetAt },
+          };
     };
     show('a');
     page.run(documentAt(1000));
@@ -641,14 +658,16 @@ describe('the vendored Monitor page', () => {
     page.run(documentAt(900));
     expect(rows()).toBe(1);
 
-    // Strata still sends the cleared row; only a newer one may show.
+    // Back on a: the host's document carries a's reset time, so its cleared row stays hidden
+    // and only a newer one may show.
     show('a');
-    page.run(documentAt(1000));
+    page.run(documentAt(1000, 1000));
     expect(rows()).toBe(0);
-    page.run(documentAt(1001));
+    page.run(documentAt(1001, 1000));
     expect(rows()).toBe(1);
 
-    // Clear pressed on b before its first reading: a's newest row (1001) is not b's cutoff.
+    // Clear pressed on b before its first reading: the cutoff is the time of the press, so the
+    // rows b has at that moment stay hidden, and a's newest row (1001) is not b's cutoff.
     show('b');
     (document.getElementById('req-clear') as HTMLElement).click();
     page.run(documentAt(1002));

@@ -431,7 +431,7 @@ describe('F4: the header names the shown model and a picker switches ports', () 
     expect(page.sent.at(-1)).toEqual({ type: 'pick', model: null });
   });
 
-  it('resets reqClearedAfter and lane letters when shown.name changes (including A -> null -> B with at most one model)', () => {
+  it('drops the pending Clear and lane letters when shown.name changes (including A -> null -> B with at most one model)', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW_MS);
     const page = loadPage();
