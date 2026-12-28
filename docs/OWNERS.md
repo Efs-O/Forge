@@ -420,10 +420,14 @@ overlaps with an existing owner, extend the owner instead.
 | Agent board panel webview divider drag: pointer capture, width clamp, save on up, cancel or lost capture | `webview-ui/src/agentBoard/useDivider.ts` |
 | Monitor panel lifecycle and visibility polling  | `src/monitor/MonitorPanel.ts`                  |
 | Monitor panel HTML/CSP builder (inlines the sprite) | `src/monitor/monitorHtml.ts`               |
+| Ordered list of the Monitor page's classic scripts | `src/monitor/monitorScripts.ts`              |
 | Monitor reading: poll and cancellation          | `src/monitor/monitorPollers.ts`                |
+| Monitor shown model: Follow active, the pick, the picker list and the cloud entries | `src/monitor/monitorModelSelection.ts` |
 | Monitor reading: the four sources and the document they assemble | `src/monitor/monitorReaders.ts`         |
 | llama.cpp slots and Prometheus metrics          | `src/monitor/llamaServerStats.ts`              |
-| The `GET /metrics`-shaped document built for a llama.cpp engine (rings for history and requests) | `src/monitor/llamaMetricsShape.ts` |
+| The `GET /metrics`-shaped document built for a llama.cpp engine (live, UPS, hardware and statics blocks) | `src/monitor/llamaMetricsShape.ts` |
+| Monitor history ring (sparkline samples) for engines that keep none | `src/monitor/metricsHistory.ts` |
+| Monitor request ring: recent rows, finish words and totals per model | `src/monitor/monitorRequestRing.ts` |
 | Cloud models in the Monitor: the 15-minute cloud entry, its request window and its day figures | `src/monitor/cloudState.ts` |
 | Cloud models in the Monitor picker: the 15-minute expiry clock over the cloud entries | `src/monitor/cloudPicker.ts` |
 | Monitor live speed from streamed output (estimated tokens per second, the Follow active hold's last-output times) | `src/monitor/liveOutput.ts` |
