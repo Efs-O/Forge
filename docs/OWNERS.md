@@ -644,6 +644,7 @@ overlaps with an existing owner, extend the owner instead.
 | GGUF/mmproj existence + served-model match        | `src/backend/modelFileChecks.ts`       |
 | Structural settings pinned across hot reload      | `src/backend/poolStructuralConfig.ts`  |
 | Process-liveness check (stale resource reclaim)   | `src/util/processLiveness.ts`          |
+| Extension-host event-loop stall and clock-jump log lines | `src/util/eventLoopStallMonitor.ts` |
 | llama-server CLI arg builder                      | `src/backend/LlamaServerArgs.ts`       |
 | Ollama endpoint normalization + health            | `src/backend/OllamaAdapter.ts`         |
 | Backend health polling                            | `src/backend/HealthCheck.ts`           |

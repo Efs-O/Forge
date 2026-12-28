@@ -14,6 +14,7 @@ import { bootstrapWorkspace } from './vscode/workspaceBootstrap';
 import type { ForgeConfig } from './config/types';
 import { initLogger, getLogger } from './util/logger';
 import { setRenameContentionListener } from './util/atomicWrite';
+import { startEventLoopStallMonitor } from './util/eventLoopStallMonitor';
 import { closeBrowserSessionOnShutdown } from './tools/browser/BrowserSessionManager';
 import { getDesktopDriver } from './tools/desktop/PowerShellDesktopDriver';
 import { BackendStatusBar } from './vscode/BackendStatusBar';
@@ -151,6 +152,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const storagePath = context.globalStorageUri.fsPath;
   const statusBar = new BackendStatusBar();
   context.subscriptions.push(statusBar);
+  // Logs `[event-loop] blocked` when this host's loop is held (a stream cut-off
+  // can be read against it). Disposed with the other subscriptions.
+  context.subscriptions.push(startEventLoopStallMonitor());
 
   const bootstrapped = loadActivationConfig(context, statusBar, storagePath, log);
   if (!bootstrapped) return;
