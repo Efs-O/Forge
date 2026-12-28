@@ -53,6 +53,7 @@ import {
   buildSessionSyncMessage,
 } from './sidebarPayloads';
 import { timeSessionSync } from './sessionSyncTiming';
+import { handleLoadOlderRows } from './olderTranscriptRows';
 import { SessionSyncRowTracker, recordingSessionSyncPost } from './sessionSyncRowTracker';
 import { workspaceInfoMessageForView } from './workspaceInfo';
 import { ForgeOpening } from './forgeOpening';
@@ -258,6 +259,17 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       postTokenBudget: () => this.postTokenBudget(),
       postWorkspaceInfo: () => this.postWorkspaceInfo(),
       openingReady: () => this.opening.ready(),
+      loadOlderRows: (msg) =>
+        handleLoadOlderRows(
+          {
+            sidebar: () => this.sidebar,
+            attachments: { store: this.attachmentStore, view: () => this.view },
+            post: (reply) => this.post(reply),
+            rows: this.sessionRows,
+            resync: () => this.postSessionSync(),
+          },
+          msg,
+        ),
       persistSession: (changedId) => this.persistSession(changedId),
       persistActiveId: () => this.persistActiveId(),
       baseOf: (id) => this.baseOf(id),

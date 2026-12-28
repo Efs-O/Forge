@@ -19,7 +19,7 @@ import { isManagedExternalModel } from '../backend/ExternalModelServers';
 import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';
 import {
   historyMetasFromSession,
-  displayTranscriptRowsById,
+  displayTranscriptWindowById,
   tabMetasFromSession,
 } from './conversation/sessionProjections';
 import { describeModelPickerModel } from '../chat/modelPicker';
@@ -204,7 +204,7 @@ export function buildSessionSyncMessage(
     history: withOriginChannel(historyMetasFromSession(sidebar), originChannelOf),
     archived: withOriginChannel(overflowRows, originChannelOf),
     waitingIds: [...waitingIds].filter(Boolean),
-    messagesById: displayTranscriptRowsById(sidebar, sendRows),
+    ...displayTranscriptWindowById(sidebar, sendRows),
     ...(attachmentsRoot ? { attachmentsRoot } : {}),
     // Read from `globalState` by the caller: this file projects, it does not own
     // the store the size lives in.

@@ -36,6 +36,7 @@ const sync: SessionSyncMsg = {
   history: [],
   archived: [],
   waitingIds: [],
+  rowWindowById: {},
   messagesById: { 'chat-1': displayed },
 };
 

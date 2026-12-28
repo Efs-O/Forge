@@ -354,6 +354,12 @@ export interface ConversationRuntime {
   /** Durable status rows, deliberately absent from LLM messages. */
   displayNotices?: ConversationDisplayNotice[];
   /**
+   * In-memory only (never persisted): bumped on every message or display-artifact change
+   * that is not a pure append, so the panel can tell its held rows are stale. See
+   * `transcriptTail.ts`.
+   */
+  transcriptEpoch?: number;
+  /**
    * Set once the user has been told this conversation lost images to a reload.
    *
    * Deliberately NOT persisted — `runtimeToPersisted` is an allowlist and this

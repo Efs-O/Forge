@@ -45,6 +45,11 @@ export class SessionSyncRowTracker {
     }
   }
 
+  /** The panel's rows for this chat are out of date: the next sync sends them in full. */
+  forget(conversationId: string): void {
+    this.sentRowCounts.delete(conversationId);
+  }
+
   /** Record the rows a sync delivered to a view. Call only when a view received it. */
   recordSent(rowsById: Readonly<Record<string, readonly unknown[]>>): void {
     for (const [id, rows] of Object.entries(rowsById)) {

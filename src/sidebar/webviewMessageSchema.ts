@@ -188,6 +188,13 @@ export const webviewToHostSchema = z.union([
       componentStack: z.string().exactOptional(),
       recent: z.array(diagnosticBreadcrumbSchema).exactOptional(),
     }),
+    z.object({
+      type: z.literal('loadOlderRows'),
+      conversationId: z.string(),
+      beforeMsg: z.number().int(),
+      count: z.number().int(),
+      epoch: z.number().int(),
+    }),
     z.object({ type: z.literal('jobsPanelOpened'), panelId: z.number() }),
     z.object({ type: z.literal('jobsPanelClosed'), panelId: z.number() }),
     z.object({ type: z.literal('openJob'), panelId: z.number(), id: z.string() }),

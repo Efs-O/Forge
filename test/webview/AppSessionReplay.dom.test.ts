@@ -63,6 +63,7 @@ function syncMessage(streaming = false): SessionSyncMsg {
     history: [],
     archived: [],
     waitingIds: [],
+    rowWindowById: {},
     messagesById: { [conversation.id]: displayed },
   };
 }

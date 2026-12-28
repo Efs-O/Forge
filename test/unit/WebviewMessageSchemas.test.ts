@@ -167,6 +167,16 @@ const SIDEBAR_SAMPLES: { label: string; message: WebviewToHost }[] = [
       query: 'lane',
     },
   },
+  {
+    label: 'loadOlderRows',
+    message: {
+      type: 'loadOlderRows',
+      conversationId: 'c1',
+      beforeMsg: 200,
+      count: 100,
+      epoch: 1_700_000_000_000,
+    },
+  },
 ];
 
 const MODEL_MANAGER_SAMPLES: { label: string; message: ModelManagerPanelToHost }[] = [

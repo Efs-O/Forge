@@ -260,6 +260,21 @@ export interface CompactionDividerMessage {
   source?: 'auto' | 'manual';
 }
 
+/**
+ * A transcript row as the host sends it: `msgIndex` is the host message it came from
+ * (a marker after the last message is `totalMsgs`). Absent on rows the webview made.
+ */
+export type SyncedTranscriptRow = (DisplayPersistMessage | CompactionDividerMessage) & {
+  msgIndex?: number;
+};
+
+/** Which host messages a chat's sent rows cover, and the epoch they belong to. */
+export interface TranscriptRowWindow {
+  firstMsg: number;
+  totalMsgs: number;
+  epoch: number;
+}
+
 /** Authoritative multi-tab state (tabs + transcripts). */
 export interface SessionSyncMsg {
   type: 'sessionSync';
@@ -268,7 +283,9 @@ export interface SessionSyncMsg {
   history: SessionHistoryMeta[];
   archived: SessionHistoryMeta[];
   waitingIds: string[];
-  messagesById: Record<string, Array<DisplayPersistMessage | CompactionDividerMessage>>;
+  messagesById: Record<string, SyncedTranscriptRow[]>;
+  /** Per chat in `messagesById`: the host messages its rows cover. */
+  rowWindowById: Record<string, TranscriptRowWindow>;
   /**
    * Webview-URI prefix for the chat attachment store, so a transcript row's
    * `relativePath` resolves to something the webview may load. Absent when the
@@ -281,6 +298,32 @@ export interface SessionSyncMsg {
    * default rather than guessing one, so an absent field is not a zero.
    */
   historyPanelSize?: HistoryPanelSize;
+}
+
+/** Webview asks for the rows of the messages before `beforeMsg` (one page). */
+export interface LoadOlderRowsMsg {
+  type: 'loadOlderRows';
+  conversationId: string;
+  beforeMsg: number;
+  count: number;
+  epoch: number;
+}
+
+/**
+ * Host answer to `loadOlderRows`: rows of `[firstMsg, beforeMsg)`. `error` is set (and
+ * `rows` empty) when the request was refused: `stale` (the epoch moved; a fresh tail
+ * follows), `range` (`beforeMsg` outside `[0, totalMsgs]`) or `unknown-chat`.
+ */
+export interface OlderRowsMsg {
+  type: 'olderRows';
+  conversationId: string;
+  beforeMsg: number;
+  firstMsg: number;
+  totalMsgs: number;
+  epoch: number;
+  attachmentsRoot?: string;
+  rows: SyncedTranscriptRow[];
+  error?: 'stale' | 'range' | 'unknown-chat';
 }
 
 /**
@@ -354,6 +397,7 @@ export type HostToWebview =
   | ThreadStreamStateChangedMsg
   | ThreadReadStateChangedMsg
   | SessionSyncMsg
+  | OlderRowsMsg
   | FileDiffMsg
   | ClankerChangedMsg
   | RemoteStatusMsg
@@ -456,6 +500,7 @@ interface RunSlashCommandMsg {
 import type { OpenFileMsg, OpenAttachmentMsg } from './openMessages';
 
 export type WebviewToHost =
+  | LoadOlderRowsMsg
   | SendMsg
   | CancelMsg
   | CancelTellMsg

@@ -9,7 +9,7 @@ import type { SlashCommandHandler } from './SlashCommandHandler';
 import type { SidebarPromptRouter } from './backgroundExitNotice';
 import type { UserQuestionService } from './UserQuestionService';
 import type { HostActivity, HostConversations, HostSending } from './hostFacadeRoles';
-import type { HostToWebview } from './messageBridge';
+import type { HostToWebview, LoadOlderRowsMsg } from './messageBridge';
 import { storeHistoryPanelSize } from './historyPanelSizeStore';
 import type { WebviewQueueState } from './evictionGate';
 import type { JobsPanelBridge } from './jobPanelUpdates';
@@ -77,6 +77,7 @@ export interface ProviderWebviewCapabilities {
   newConversation: () => void;
   /** The webview has an empty chat on screen (`forgeOpening.ts`). */
   openingReady: () => void;
+  loadOlderRows: (msg: LoadOlderRowsMsg) => void;
 }
 
 /** The webview's whole action set, built from the provider's capabilities. */
@@ -204,6 +205,7 @@ export function createProviderWebviewActions(caps: ProviderWebviewCapabilities):
     // store itself is `HistoryPanelSize.ts`'s, including its Zod bounds check.
     historyPanelSize: (size) => storeHistoryPanelSize(caps.globalState(), size),
     openingReady: caps.openingReady,
+    loadOlderRows: caps.loadOlderRows,
     // Singleton order is safe: the tool factory creates the browser manager
     // before this provider is registered, so it exists by the first webviewReady.
     setBrowserScreen: (screen) => {

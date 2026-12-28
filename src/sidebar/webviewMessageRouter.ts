@@ -15,7 +15,7 @@ import type {
   WebviewDiagnosticMsg,
   WebviewToHost,
 } from './messageBridge';
-import type { AttachmentData } from './messageBridge';
+import type { AttachmentData, LoadOlderRowsMsg } from './messageBridge';
 import type { StructuredAnswer } from '../util/questionAnswers';
 import {
   buildApprovalRequestMessage,
@@ -105,6 +105,8 @@ export interface WebviewActions {
   historyPanelSize: (size: HistoryPanelSize | null) => void;
   /** An empty chat is on screen: play the day's opening if it is due. */
   openingReady: () => void;
+  /** The panel asks for one page of rows older than the tail it holds. */
+  loadOlderRows: (msg: LoadOlderRowsMsg) => void;
   /**
    * The screen size the webview reported on its mount: the browser tools size
    * the viewport from it and report it. Absent on older webviews, which the
@@ -187,6 +189,9 @@ function routeLifecycleAndPanelMessage(actions: WebviewActions, msg: WebviewToHo
       return true;
     case 'openingReady':
       actions.openingReady();
+      return true;
+    case 'loadOlderRows':
+      actions.loadOlderRows(msg);
       return true;
     default:
       return false;

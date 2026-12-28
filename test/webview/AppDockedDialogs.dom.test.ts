@@ -61,6 +61,7 @@ beforeEach(() => {
       history: [],
       archived: [],
       waitingIds: [],
+      rowWindowById: {},
       messagesById: {
         'chat-1': [{ role: 'assistant', content: 'Read this context before deciding.' }],
       },
@@ -175,6 +176,7 @@ describe('App docked agent dialogs', () => {
         history: [],
         archived: [],
         waitingIds: [],
+        rowWindowById: {},
         messagesById: {
           'chat-1': [{ role: 'assistant', content: 'One' }],
           'chat-2': [{ role: 'assistant', content: 'Two' }],

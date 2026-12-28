@@ -1,4 +1,5 @@
 import type { AttachmentData } from '../messageBridge';
+import { bumpTranscriptEpoch } from './transcriptTail';
 import type { ContentPart } from '../../llm/types';
 import type { ConversationRuntime, SidebarRuntime } from './sessionSchema';
 import { MAX_CONVERSATIONS, newConversationId, opResetReportedContext } from './sessionSchema';
@@ -265,6 +266,7 @@ export function opRestoreConversation(
  */
 export function opClearMessages(conv: ConversationRuntime): void {
   conv.messages = [];
+  bumpTranscriptEpoch(conv);
   delete conv.plan;
   delete conv.compaction;
   conv.displayDiffs = [];

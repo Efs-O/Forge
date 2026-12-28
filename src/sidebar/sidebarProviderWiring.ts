@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
-import type { HostToWebview } from './messageBridge';
+import type { HostToWebview, LoadOlderRowsMsg } from './messageBridge';
 import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';
 import { saveSidebarSession } from './conversation/sessionTypes';
 import { logDetachedRejection } from '../util/detachedPromise';
@@ -36,6 +36,7 @@ export interface SidebarProviderAccess {
   postTokenBudget: () => void;
   postWorkspaceInfo: () => void;
   openingReady: () => void;
+  loadOlderRows: (msg: LoadOlderRowsMsg) => void;
   persistSession: (changedId?: string) => Promise<boolean>;
   persistActiveId: () => void;
   baseOf: (id: string | null | undefined) => string | null;
@@ -244,6 +245,7 @@ export function wireProviderWebviewActions(
     keep: access.keep,
     reviewCheckpoint: access.reviewCheckpoint,
     openingReady: access.openingReady,
+    loadOlderRows: access.loadOlderRows,
     newConversation: () =>
       logDetachedRejection(access.newConversation(), 'sidebar: open a new chat'),
   });

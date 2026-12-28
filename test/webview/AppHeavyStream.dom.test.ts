@@ -74,6 +74,7 @@ describe('App heavy streaming load', () => {
         history: [],
         archived: [],
         waitingIds: [],
+        rowWindowById: {},
         messagesById: { 'stress-conversation': [] },
       });
       hostMessage({ type: 'generationStarted', conversationId: 'stress-conversation' });
@@ -158,6 +159,7 @@ describe('App heavy streaming load', () => {
         history: [],
         archived: [],
         waitingIds: [],
+        rowWindowById: {},
         messagesById: {
           'stress-conversation': [
             { role: 'user', content: 'redirect the active turn', midTurn: true },
@@ -214,6 +216,7 @@ describe('App heavy streaming load', () => {
         history: [],
         archived: [],
         waitingIds: [],
+        rowWindowById: {},
         messagesById: {
           'stress-conversation': [{ role: 'user', content: tell, midTurn: true }],
         },

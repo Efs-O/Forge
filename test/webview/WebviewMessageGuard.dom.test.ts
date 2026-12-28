@@ -148,6 +148,7 @@ describe('window message listener guards', () => {
           },
         ],
         history: [],
+        rowWindowById: {},
         archived: [],
         waitingIds: [],
         messagesById: {

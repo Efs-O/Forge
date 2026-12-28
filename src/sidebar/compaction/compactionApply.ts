@@ -9,6 +9,7 @@
  * conversation changes only once the candidate is known to be better.
  */
 
+import { bumpTranscriptEpoch } from '../conversation/transcriptTail';
 import * as vscode from 'vscode';
 import type { ConversationRuntime } from '../conversation/sessionTypes';
 import type { CompactionAttempt } from './compactionAttemptState';
@@ -199,6 +200,8 @@ function commitReplacement(
     generation: replacement.generation,
     dividers: replacement.dividers,
   };
+  // A divider moved into the middle of the transcript: the panel's held rows are stale.
+  bumpTranscriptEpoch(conv);
   resetContextTrimState(conv);
   conv.updatedAt = Date.now();
   // Before invalidateExactTokenBudget below: that deletes the very counters

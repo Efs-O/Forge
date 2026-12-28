@@ -18,8 +18,11 @@ import type {
   CompactionDividerMessage,
   SessionHistoryMeta,
   SessionTabMeta,
+  SyncedTranscriptRow,
+  TranscriptRowWindow,
 } from '../messageBridge';
 import type { CompactionDivider, CompactionState } from '../compaction/compactionTypes';
+import { transcriptEpochOf, transcriptTailStart } from './transcriptTail';
 import type {
   ConversationDisplayDiff,
   ConversationDisplayNotice,
@@ -30,6 +33,12 @@ import type {
 } from './sessionTypes';
 
 export type DisplayTranscriptRow = DisplayPersistMessage | CompactionDividerMessage;
+
+/** A display row and the host message index it came from (a marker at the end is `messages.length`). */
+export interface IndexedTranscriptRow {
+  row: DisplayTranscriptRow;
+  msgIndex: number;
+}
 
 /**
  * The text a transcript row carries, from either shape it can be stored in.
@@ -53,8 +62,8 @@ export function displayPersistMessages(
   messages: ChatMessage[],
   displayDiffs: ConversationDisplayDiff[] = [],
 ): DisplayPersistMessage[] {
-  return buildDisplayTranscriptRows(messages, displayDiffs, []).filter(
-    (row): row is DisplayPersistMessage => row.role !== 'compaction',
+  return buildDisplayTranscriptRows(messages, displayDiffs, []).flatMap(({ row }) =>
+    row.role === 'compaction' ? [] : [row],
   );
 }
 
@@ -66,12 +75,38 @@ export function displayTranscriptRows(
   questionRecords: ConversationDisplayQuestionRecord[] = [],
   notices: ConversationDisplayNotice[] = [],
 ): DisplayTranscriptRow[] {
-  const dividers = compaction?.dividers?.length
-    ? compaction.dividers
-    : compaction
-      ? [{ generation: compaction.generation ?? 1, fromIndex: compaction.fromIndex }]
-      : [];
-  return buildDisplayTranscriptRows(messages, displayDiffs, dividers, questionRecords, notices);
+  return buildDisplayTranscriptRows(
+    messages,
+    displayDiffs,
+    dividersOf(compaction),
+    questionRecords,
+    notices,
+  ).map(({ row }) => row);
+}
+
+function dividersOf(
+  compaction: Pick<CompactionState, 'fromIndex' | 'generation' | 'dividers'> | undefined,
+): CompactionDivider[] {
+  if (compaction?.dividers?.length) return compaction.dividers;
+  return compaction
+    ? [{ generation: compaction.generation ?? 1, fromIndex: compaction.fromIndex }]
+    : [];
+}
+
+/** The transcript rows of one chat, each tagged with its host message index. */
+export function indexedTranscriptRowsOf(
+  conv: Pick<
+    ConversationRuntime,
+    'messages' | 'displayDiffs' | 'compaction' | 'displayQuestionRecords' | 'displayNotices'
+  >,
+): IndexedTranscriptRow[] {
+  return buildDisplayTranscriptRows(
+    conv.messages,
+    conv.displayDiffs ?? [],
+    dividersOf(conv.compaction),
+    conv.displayQuestionRecords ?? [],
+    conv.displayNotices ?? [],
+  );
 }
 
 function groupByClampedIndex<T>(
@@ -214,8 +249,8 @@ function buildDisplayTranscriptRows(
   dividers: CompactionDivider[],
   questionRecords: ConversationDisplayQuestionRecord[] = [],
   notices: ConversationDisplayNotice[] = [],
-): DisplayTranscriptRow[] {
-  const out: DisplayTranscriptRow[] = [];
+): IndexedTranscriptRow[] {
+  const out: IndexedTranscriptRow[] = [];
   const toolDetailsByCall = new Map<string, string>();
   const { dividersByIndex, noticesByIndex } = indexDisplayArtifacts(
     messages.length,
@@ -229,32 +264,51 @@ function buildDisplayTranscriptRows(
     questionRecords,
   );
   for (let index = 0; index <= messages.length; index++) {
-    appendIndexMarkers(out, noticesByIndex.get(index) ?? [], dividersByIndex.get(index) ?? []);
-    if (index === messages.length) break;
-    const m = messages[index];
-    if (m.internal) continue;
-    if (m.role === 'assistant') {
-      for (const call of m.tool_calls ?? []) {
-        const detail = extractToolDetail(call.function.arguments);
-        if (detail) toolDetailsByCall.set(call.id, detail);
-      }
-    }
-    const toolText = m.role === 'tool' ? textContent(m.content) : null;
-    if (m.role === 'tool' && toolText !== null) {
-      appendToolRowAndDiffs(
-        out,
-        m,
-        toolText,
+    // Each message's rows, and the markers that attach before it, take its index.
+    const rows: DisplayTranscriptRow[] = [];
+    appendIndexMarkers(rows, noticesByIndex.get(index) ?? [], dividersByIndex.get(index) ?? []);
+    if (index < messages.length) {
+      appendMessageRows(
+        rows,
+        messages[index],
         toolDetailsByCall,
         questionByRow.get(index),
         diffsByRow.get(index) ?? [],
       );
-      continue;
     }
-    const turn = extractRenderableChatTurn(m);
-    if (turn) appendChatTurnRows(out, m, turn);
+    for (const row of rows) out.push({ row, msgIndex: index });
   }
   return out;
+}
+
+function appendMessageRows(
+  out: DisplayTranscriptRow[],
+  m: ChatMessage,
+  toolDetailsByCall: Map<string, string>,
+  questionRecord: ConversationDisplayQuestionRecord['record'] | undefined,
+  diffs: ConversationDisplayDiff[],
+): void {
+  if (m.internal) return;
+  if (m.role === 'assistant') {
+    for (const call of m.tool_calls ?? []) {
+      const detail = extractToolDetail(call.function.arguments);
+      if (detail) toolDetailsByCall.set(call.id, detail);
+    }
+  }
+  const toolText = m.role === 'tool' ? textContent(m.content) : null;
+  if (m.role === 'tool' && toolText !== null) {
+    appendToolRowAndDiffs(
+      out,
+      m,
+      toolText,
+      toolDetailsByCall,
+      questionRecord,
+      diffs,
+    );
+    return;
+  }
+  const turn = extractRenderableChatTurn(m);
+  if (turn) appendChatTurnRows(out, m, turn);
 }
 
 /**
@@ -346,25 +400,30 @@ export function historyMetasFromSession(session: SidebarRuntime): SessionHistory
     });
 }
 
-/** Build display transcripts only for ids the webview can render: active and streaming tabs.
- * Request other transcripts by id when they become renderable.
+/**
+ * Rows for the chats the webview can render (active and streaming tabs), limited to the
+ * tail: rows of host messages `[firstMsg, totalMsgs)`, each tagged with `msgIndex`.
+ * Older rows are fetched with `loadOlderRows`.
  */
-export function displayTranscriptRowsById(
+export function displayTranscriptWindowById(
   session: SidebarRuntime,
   ids: ReadonlySet<string>,
-): Record<string, DisplayTranscriptRow[]> {
-  const out: Record<string, DisplayTranscriptRow[]> = {};
+): {
+  messagesById: Record<string, SyncedTranscriptRow[]>;
+  rowWindowById: Record<string, TranscriptRowWindow>;
+} {
+  const messagesById: Record<string, SyncedTranscriptRow[]> = {};
+  const rowWindowById: Record<string, TranscriptRowWindow> = {};
   for (const c of [...session.conversations, ...session.history]) {
     if (!ids.has(c.id)) continue;
-    out[c.id] = displayTranscriptRows(
-      c.messages,
-      c.displayDiffs,
-      c.compaction,
-      c.displayQuestionRecords,
-      c.displayNotices,
-    );
+    const totalMsgs = c.messages.length;
+    const firstMsg = transcriptTailStart(totalMsgs);
+    messagesById[c.id] = indexedTranscriptRowsOf(c)
+      .filter(({ msgIndex }) => msgIndex >= firstMsg)
+      .map(({ row, msgIndex }) => ({ ...row, msgIndex }));
+    rowWindowById[c.id] = { firstMsg, totalMsgs, epoch: transcriptEpochOf(c) };
   }
-  return out;
+  return { messagesById, rowWindowById };
 }
 
 /** One prompt and what the agent finally said back to it. */

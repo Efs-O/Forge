@@ -15,6 +15,7 @@ const msgWith = (messagesById: SessionSyncMsg['messagesById']): SessionSyncMsg =
     history: [],
     archived: [],
     waitingIds: [],
+    rowWindowById: {},
     messagesById,
   }) as SessionSyncMsg;
 

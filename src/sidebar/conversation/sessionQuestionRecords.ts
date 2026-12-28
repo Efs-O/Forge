@@ -1,4 +1,5 @@
 import type { ConversationPersisted, ConversationRuntime } from './sessionTypes';
+import { bumpTranscriptEpoch } from './transcriptTail';
 import { questionAnswerRecord } from '../../util/questionAnswers';
 import type { QuestionAnswerRecord } from '../../util/questionAnswers';
 
@@ -24,4 +25,6 @@ export function rememberQuestionRecord(
     ...records.filter((existing) => existing.toolCallId !== toolCallId),
     { toolCallId, record: questionAnswerRecord(record.specs, record.answer) },
   ];
+  // The record attaches to its tool row, which may sit before later messages.
+  bumpTranscriptEpoch(conversation);
 }

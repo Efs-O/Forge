@@ -38,6 +38,7 @@ function sync(): HostToWebview {
     history: [{ id: 'old-1', title: 'archived', createdAt: 1, updatedAt: 2, messageCount: 4 }],
     archived: [],
     waitingIds: [],
+    rowWindowById: {},
     messagesById: { 'tab-1': [], 'tab-2': [] },
   };
 }
@@ -191,6 +192,7 @@ describe('sessions panel — jobs section', () => {
         history: [],
         archived: [],
         waitingIds: [],
+        rowWindowById: {},
         messagesById: {},
       });
     });
