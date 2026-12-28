@@ -1,12 +1,13 @@
 #!/bin/sh
 # Copies the gitignored rule files into a new worktree (git reads hooks from .githooks, core.hooksPath).
-# CLAUDE.md and AGENTS.md are gitignored, so a new `git worktree add` folder
-# starts without them. Copy them in from the main checkout when missing.
-# Codex reads AGENTS.md, Claude Code reads CLAUDE.md.
+# CLAUDE.md, AGENTS.md, GEMINI.md and FORGE.md are gitignored, so a new
+# `git worktree add` folder starts without them. Copy them in from the main
+# checkout when missing. Claude Code reads CLAUDE.md, Codex AGENTS.md,
+# Antigravity GEMINI.md, and Forge injects FORGE.md into its chats.
 main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 here="$(git rev-parse --show-toplevel)"
 [ "$main" = "$here" ] && exit 0
-for f in CLAUDE.md AGENTS.md; do
+for f in CLAUDE.md AGENTS.md GEMINI.md FORGE.md; do
   if [ -f "$main/$f" ] && [ ! -e "$here/$f" ]; then
     cp "$main/$f" "$here/$f" && echo "post-checkout: copied $f from $main"
   fi
