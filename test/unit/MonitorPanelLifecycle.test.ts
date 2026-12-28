@@ -320,25 +320,21 @@ describe('MonitorPanel lifecycle', () => {
 describe('Monitor model switch order (F18)', () => {
   it('posts the models snapshot before the metrics of a switched model', async () => {
     const { context, options, signals } = setup();
-    const config = options.getConfig() as unknown as {
-      models: Array<Record<string, unknown>>;
-      active_model: string;
-    };
+    const config = options.getConfig();
     config.models.push({
       ...config.models[0],
       name: 'strata-two',
       endpoint: 'http://127.0.0.1:8092/v1',
     });
     stubMetricsFetch(signals);
-    const panel = MonitorPanel.createOrShow(context, options);
-    const pollers = (panel as unknown as { pollers: { refresh: () => void } }).pollers;
+    MonitorPanel.createOrShow(context, options);
     state.onMessage?.({ type: 'ready' });
     await vi.waitFor(() => expect(allPostedMessages(state.panel).length).toBeGreaterThan(0));
     const before = allPostedMessages(state.panel).length;
 
-    // The engine switches model on its own; the next reading must carry the new header first.
-    config.active_model = 'strata-two';
-    pollers.refresh();
+    // The owner picks the other engine: the pick refreshes the reading, and the next reading
+    // must carry the new header first.
+    state.onMessage?.({ type: 'pick', model: 'strata-two' });
 
     await vi.waitFor(() =>
       expect(

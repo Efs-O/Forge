@@ -12,6 +12,7 @@ import {
   createRequestClientClock,
   createRequestStatsReporter,
 } from '../../src/sessions/requestStats';
+import { ModelConfigSchema } from '../../src/config/modelSchema';
 import { testConfig } from '../support/configFixture';
 
 // The machine readers: a fixed CPU reading and a fixed UPS table, so the cloud document
@@ -714,6 +715,72 @@ describe('the cloud live speed', () => {
       await vi.advanceTimersByTimeAsync(1_000);
       expect(h.posts.at(-1)?.cloud).toBeTruthy();
       expect(h.posts.at(-1)?.live).toBeUndefined();
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+});
+
+describe('a local Ollama model in the Monitor (F8)', () => {
+  // No engine reader and no cloud route: the machine cards and Forge's own request rows.
+  const OLLAMA: ModelConfig = ModelConfigSchema.parse({
+    name: 'qwen-local',
+    provider: 'ollama',
+    endpoint: 'http://127.0.0.1:11434/v1',
+  });
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is shown with its machine cards, its notice and its own request rows', async () => {
+    const gpu = { index: 0, name: 'Test GPU', utilizationPercent: 12 } as GpuInfo;
+    const h = harness({ gpus: [gpu], models: [OLLAMA], confirmed: [] });
+    h.activeTurns.set('chat-1', 'qwen-local');
+    h.pollers.start();
+    try {
+      expect(h.pollers.models().shown?.name).toBe('qwen-local');
+      expect(h.pollers.models().models).toContainEqual({
+        name: 'qwen-local',
+        displayName: 'qwen-local',
+        port: 11434,
+        ready: true,
+      });
+      finishRequest('qwen-local', 'ok');
+      finishRequest('or-model', 'ok');
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => {
+        const last = h.posts.at(-1);
+        expect(last?.hardware_static?.gpu_name).toBe('Test GPU');
+        expect(last?.requests?.length).toBeGreaterThan(0);
+      });
+      // The engine reading carries the notice; the machine readings in between do not.
+      expect(h.posts.some((post) => post.notice?.includes('qwen-local'))).toBe(true);
+      const last = h.posts.at(-1);
+      expect(last?.cloud).toBeUndefined();
+      expect(
+        last?.requests?.every((row) => (row as { model?: unknown }).model === 'qwen-local'),
+      ).toBe(true);
+      // Its machine readers only: no engine answer is asked for.
+      expect(h.fetchImpl.mock.calls).toEqual([]);
+    } finally {
+      h.pollers.dispose();
+    }
+  });
+
+  it('is not shown once its last request is 15 minutes old and no turn runs on it', () => {
+    const h = harness({ models: [OLLAMA], confirmed: [] });
+    h.pollers.start();
+    try {
+      finishRequest('qwen-local', 'ok');
+      expect(h.pollers.models().shown?.name).toBe('qwen-local');
+      vi.advanceTimersByTime(CLOUD_IDLE_MS - 1);
+      expect(h.pollers.models().shown?.name).toBe('qwen-local');
+      vi.advanceTimersByTime(1);
+      expect(h.pollers.models().shown).toBeNull();
+      expect(h.pollers.models().models).toEqual([]);
     } finally {
       h.pollers.dispose();
     }

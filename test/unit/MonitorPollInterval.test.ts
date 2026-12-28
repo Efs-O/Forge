@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
 import type { MonitorPollerOptions } from '../../src/monitor/monitorPollers';
 import { createMonitorPollers } from '../../src/monitor/monitorPollers';
+import type { MetricsDocument } from '../../src/monitor/monitorTypes';
 import { testConfig } from '../support/configFixture';
 
 const strataConfig: ForgeConfig = testConfig({
@@ -35,11 +36,24 @@ interface Held {
   resolve: (response: Response) => void;
 }
 
+/** The hooks a test sets beyond the defaults: the stats read, and the picked model. */
+interface StartExtras {
+  getStats?: () => never;
+  getPickedModel?: () => string | undefined;
+}
+
 function startPollers(
   config: ForgeConfig,
   holdOpen: Held[] | undefined,
-): { pollers: ReturnType<typeof createMonitorPollers>; urls: string[]; gpuProbes: () => number } {
+  extras: StartExtras = {},
+): {
+  pollers: ReturnType<typeof createMonitorPollers>;
+  urls: string[];
+  gpuProbes: () => number;
+  posts: MetricsDocument[];
+} {
   const urls: string[] = [];
+  const posts: MetricsDocument[] = [];
   let probes = 0;
   const fetchImpl = vi.fn((url: string) => {
     urls.push(url);
@@ -58,20 +72,21 @@ function startPollers(
       modelBaseUrl: () => 'http://127.0.0.1:8080',
       refreshExternalResidency: async () => undefined,
     },
-    getStats: () => ({}) as never,
+    getStats: extras.getStats ?? (() => ({}) as never),
     getFreshStats: () => ({}) as never,
     getSecret: async () => undefined,
     probeGpus: async () => {
       probes += 1;
       return [] as never;
     },
+    getPickedModel: extras.getPickedModel,
     fetchImpl,
-    post: () => {},
+    post: (metrics: MetricsDocument) => posts.push(metrics),
   } as unknown as MonitorPollerOptions);
   // The llama.cpp and CPU readers call `fetch` themselves rather than taking the
   // injected one, so the recorder has to be the global.
   vi.stubGlobal('fetch', fetchImpl);
-  return { pollers, urls, gpuProbes: () => probes };
+  return { pollers, urls, gpuProbes: () => probes, posts };
 }
 
 describe('the Monitor refresh rate', () => {
@@ -120,6 +135,68 @@ describe('the Monitor refresh rate', () => {
       held[0]?.resolve(new Response(JSON.stringify({ live: { state: 'idle' } }), { status: 200 }));
       await vi.advanceTimersByTimeAsync(1000);
       expect(urls).toHaveLength(2);
+    } finally {
+      pollers.dispose();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('a read that throws', () => {
+  it('posts its error without the blank flag, so the page shows the error', async () => {
+    vi.useFakeTimers();
+    let broken = false;
+    const { pollers, posts } = startPollers(llamaConfig, undefined, {
+      getStats: () => {
+        if (broken) throw new Error('stats broke');
+        return {} as never;
+      },
+    });
+    pollers.start();
+    try {
+      await vi.advanceTimersByTimeAsync(500);
+      expect(posts.length).toBeGreaterThan(0);
+      broken = true;
+      await vi.advanceTimersByTimeAsync(1000);
+      const errors = posts.filter((post) => 'error' in post);
+      expect(errors).toContainEqual({ error: 'stats broke' });
+      for (const post of errors) expect(post).not.toHaveProperty('blank');
+    } finally {
+      pollers.dispose();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('the Monitor history on a pick change (F19)', () => {
+  it('starts the graphs of the newly picked model from nothing', async () => {
+    vi.useFakeTimers();
+    const config = testConfig({
+      active_model: 'nemo',
+      models: [{ name: 'nemo' }, { name: 'gemma' }],
+      monitor: { cpu: 'http://127.0.0.1:8085' },
+    });
+    let picked: string | undefined = 'nemo';
+    const { pollers, posts } = startPollers(config, undefined, {
+      getPickedModel: () => picked,
+    });
+    pollers.start();
+    const samplesOf = (post: MetricsDocument | undefined): number => {
+      const series = post?.history?.gpu_util;
+      return Array.isArray(series) ? series.length : 0;
+    };
+    try {
+      await vi.advanceTimersByTimeAsync(5000);
+      const nemoBefore = posts.filter((post) => post.engine?.model === 'nemo');
+      expect(samplesOf(nemoBefore.at(-1))).toBeGreaterThan(1);
+      picked = 'gemma';
+      pollers.refresh();
+      await vi.advanceTimersByTimeAsync(0);
+      const gemma = posts.filter((post) => post.engine?.model === 'gemma');
+      expect(gemma.length).toBeGreaterThan(0);
+      for (const post of gemma) expect(samplesOf(post)).toBeLessThanOrEqual(1);
     } finally {
       pollers.dispose();
       vi.unstubAllGlobals();
