@@ -326,6 +326,10 @@ export const FORBIDDEN_EDGES = [
         why: 'textWithImageNotes, which renders a message with a note per image for the summarizer transcript and the kept user messages',
       },
       {
+        to: 'sidebar/conversation/transcriptTail.ts',
+        why: 'bumpTranscriptEpoch, which marks the transcript as rewritten when a compaction replaces messages, so the panel drops its cached rows',
+      },
+      {
         to: 'sidebar/ContextBudgetPublisher.ts',
         why: 'DEFAULT_AUTO_COMPACT_AT, the shared auto-compact threshold the mid-turn trigger compares against',
       },
@@ -406,6 +410,10 @@ export const FORBIDDEN_EDGES = [
       {
         to: 'sidebar/toolSummary.ts',
         why: 'extractToolDetail and activityToolName, the tool-call detail and activity label a turn posts alongside its tool rows',
+      },
+      {
+        to: 'sidebar/conversation/displayDiffRecords.ts',
+        why: 'recordDisplayDiff, which stores the display diff of a file-changing tool call and bumps the transcript epoch when it lands before the last message',
       },
       {
         to: 'sidebar/transcriptMutations.ts',
