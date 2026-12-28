@@ -52,6 +52,7 @@ import {
   followedSessionMetricsFor,
   buildSessionSyncMessage,
 } from './sidebarPayloads';
+import { timeSessionSync } from './sessionSyncTiming';
 import { workspaceInfoMessageForView } from './workspaceInfo';
 import { ForgeOpening } from './forgeOpening';
 import { readHistoryPanelSize } from './historyPanelSizeStore';
@@ -443,19 +444,25 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   private postSessionSync(): void {
     this.hiddenChatAlerts.seen();
-    this.post(
-      buildSessionSyncMessage(this.sidebar, this.agentLoop.getStreamingIds(), {
-        sessionActiveMs: (conversation) => this.agentLoop.getSessionActiveMs(conversation),
-        attachmentsRoot: attachmentsRootUri({ store: this.attachmentStore, view: () => this.view }),
-        waitingIds: new Set([
-          ...this.agentLoop.pendingApprovalConversationIds(),
-          ...this.questions.pendingConversationIds(),
-        ]),
-        archived: this.historyArchive?.overflow.list(),
-        historyPanelSize: readHistoryPanelSize(this.globalState),
-        originChannelOf: (conversationId) => this.remoteOriginQuery?.(conversationId),
-      }),
-    );
+    timeSessionSync({
+      clock: () => Date.now(),
+      build: () =>
+        buildSessionSyncMessage(this.sidebar, this.agentLoop.getStreamingIds(), {
+          sessionActiveMs: (conversation) => this.agentLoop.getSessionActiveMs(conversation),
+          attachmentsRoot: attachmentsRootUri({
+            store: this.attachmentStore,
+            view: () => this.view,
+          }),
+          waitingIds: new Set([
+            ...this.agentLoop.pendingApprovalConversationIds(),
+            ...this.questions.pendingConversationIds(),
+          ]),
+          archived: this.historyArchive?.overflow.list(),
+          historyPanelSize: readHistoryPanelSize(this.globalState),
+          originChannelOf: (conversationId) => this.remoteOriginQuery?.(conversationId),
+        }),
+      post: (msg) => this.post(msg),
+    });
     this.tabs.refreshRetention();
   }
 
