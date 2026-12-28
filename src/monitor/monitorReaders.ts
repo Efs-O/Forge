@@ -9,7 +9,12 @@ import { readStrataMetrics } from './strataStats';
 import { arrayMax } from '../util/arrayMax';
 import { readLlamaStats } from './llamaServerStats';
 import { createLlamaDecodeRate, type LlamaDecodeRate } from './llamaDecodeRate';
-import { isForgeLlama, isLlamaModel, isMachineModel } from './monitorModelKinds';
+import {
+  isForgeLlama,
+  isLlamaModel,
+  isMachineModel,
+  isRequestOnlyModel,
+} from './monitorModelKinds';
 import { readLhmCpuStats } from './lhmCpuStats';
 import { readNutStats } from './nutClient';
 import { createCpuLoadSampler, describeProbeFailure, probeGpus } from '../system/systemProbes';
@@ -116,16 +121,12 @@ class MonitorSourceReaders {
       return this.strataReading(model, model.endpoint, signal);
     }
     if (!isLlamaModel(model)) {
-      if (isManagedExternalModel(model)) {
+      if (isManagedExternalModel(model))
         return { error: noStatsReaderMessage(model.name), blank: true };
-      }
       if (!isMachineModel(this.sources.getConfig(), model)) return undefined;
       // A model with no engine reader (a local Ollama model): its machine cards and Forge's
-      // request data, and the page says that is all there is.
-      return {
-        ...this.assemble(model),
-        notice: `No live engine stats for ${model.name} — machine and Forge request data only`,
-      };
+      // request data; `assemble` adds the notice that says so.
+      return this.assemble(model);
     }
     return this.llamaReading(model, signal);
   }
@@ -294,9 +295,6 @@ class MonitorSourceReaders {
       forge: this.sources.getStats(),
       history: cloud ? this.cloudHistory : this.history,
       requests: this.requests,
-      // Every non-Strata model's rows and totals are its own (F14); a Strata engine's
-      // document keeps the server's totals and rows, which this host does not shape.
-      requestModel: isStrataEngine(model) ? undefined : model.name,
     });
     if (cloud) {
       document.cloud = this.sources.cloudBlock(model);
@@ -312,6 +310,10 @@ class MonitorSourceReaders {
         };
       }
     }
+    // A request-only model has no engine stats: every reading says so, not only the engine's,
+    // or the notice would vanish on each machine tick.
+    if (isRequestOnlyModel(this.sources.getConfig(), model))
+      document.notice = `No live engine stats for ${model.name} — machine and Forge request data only`;
     return document;
   }
 
@@ -395,7 +397,6 @@ class MonitorSourceReaders {
       cpu: this.parts.cpuPercent ?? null,
       ram_used: usedMemoryBytes(),
       tok_s: this.parts.decodeTokS ?? null,
-      prefill_tok_s_mean: this.parts.prometheus?.['llamacpp:prompt_tokens_seconds'] ?? null,
       all_gpu_power: gpus.length ? sum(gpus.map((gpu) => gpu.powerDrawW)) : null,
       cpu_temp: this.freshCpu()?.tempC ?? null,
       cpu_power: this.freshCpu()?.powerW ?? null,

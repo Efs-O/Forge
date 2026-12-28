@@ -21,7 +21,7 @@ interface MonitorRequestRow {
   model: string;
   /** Seconds since the epoch, as Strata's `time`. */
   time: number;
-  /** One of Strata's table words: stop, length, cancel, disconnect, error, timeout. */
+  /** One of Strata's table words: stop, tool_calls, length, cancel, disconnect, error, timeout. */
   finish: string;
   duration_s?: number;
   prompt_tokens?: number;
@@ -67,20 +67,18 @@ export interface RecordOptions {
 
 export interface RequestRing {
   record(capture: RequestCapture, options?: RecordOptions): void;
-  /** Newest first, which is how Strata orders `requests` (its `requests[0]` is the last).
-   *  With a model name, only the rows made to that model. */
-  /** With a model name, only that model's rows made after its Clear (F4). Without one,
-   *  every kept row of every model, with no Clear applied (interim callers). */
-  rows(model?: string): MonitorRequestRow[];
-  kept(model?: string): number;
+  /** That model's rows made after its Clear (F4), newest first, which is how Strata orders
+   *  `requests` (its `requests[0]` is the last). */
+  rows(model: string): MonitorRequestRow[];
+  kept(model: string): number;
   /** The `totals` block: sums over the rows `rows(model)` returns. `since` is that model's
    *  Clear time when it was cleared, else the time this ring opened. */
-  totals(model?: string): Record<string, unknown>;
+  totals(model: string): Record<string, unknown>;
   /** The Monitor's Clear for one model: from now on that model's rows, totals and kept count
    *  start again here. Other models' rows are not touched. */
   reset(model: string): void;
   /** True once that model has been cleared, so the page can label its totals "since clear". */
-  wasReset(model?: string): boolean;
+  wasReset(model: string): boolean;
 }
 
 const round = (value: number, digits: number): number => Number(value.toFixed(digits));
@@ -118,28 +116,24 @@ export function createRequestRing(
       });
       if (rows.length > cap) rows.splice(0, rows.length - cap);
     },
-    rows(model?: string): MonitorRequestRow[] {
+    rows(model: string): MonitorRequestRow[] {
       const copy = visibleRows(model);
       copy.reverse();
       return copy;
     },
-    kept: (model?: string) => visibleRows(model).length,
-    totals(model?: string): Record<string, unknown> {
+    kept: (model: string) => visibleRows(model).length,
+    totals(model: string): Record<string, unknown> {
       const kept = visibleRows(model);
       const sum = (list: MonitorRequestRow[], value: (row: MonitorRequestRow) => number): number =>
         list.reduce((total, row) => total + (value(row) || 0), 0);
       // The run average pairs a row's output with its decode time, so only a row whose decode_ms
-      // is counted adds to either sum. Without a model the rows are every model's, so a cloud
-      // row's client-clock decode time is left out; a single model's rows all count when timed.
-      const timed = kept.filter(
-        (row) =>
-          row.decode_ms !== undefined && (model !== undefined || row.decode_source !== 'client'),
-      );
+      // is counted adds to either sum.
+      const timed = kept.filter((row) => row.decode_ms !== undefined);
       // Prefill average pairs its numerator with its denominator: only a row that has a
       // prompt_ms adds its uncached prompt tokens (prompt − reused) and that time.
       const prefilled = kept.filter((row) => row.prompt_ms !== undefined);
       return {
-        since: model === undefined ? sinceSeconds : (clearedAt.get(model) ?? sinceSeconds),
+        since: clearedAt.get(model) ?? sinceSeconds,
         requests: kept.length,
         prompt_tokens: sum(kept, (row) => row.prompt_tokens ?? 0),
         reused: sum(kept, (row) => row.reused ?? 0),
@@ -157,13 +151,12 @@ export function createRequestRing(
     reset(model: string): void {
       clearedAt.set(model, now() / 1000);
     },
-    wasReset: (model?: string) => model !== undefined && clearedAt.has(model),
+    wasReset: (model: string) => clearedAt.has(model),
   };
 
-  /** The kept rows: every model's without a name; with one, that model's rows made after its
-   *  Clear (rows are kept, only hidden, so another model's Clear never touches them). */
-  function visibleRows(model?: string): MonitorRequestRow[] {
-    if (model === undefined) return [...rows];
+  /** That model's rows made after its Clear (rows are kept, only hidden, so another model's
+   *  Clear never touches them). */
+  function visibleRows(model: string): MonitorRequestRow[] {
     const cutoff = clearedAt.get(model);
     return rows.filter((row) => row.model === model && (cutoff === undefined || row.time > cutoff));
   }

@@ -124,9 +124,8 @@ export interface LlamaMetricsInput {
   ups?: UpsStats | null | undefined;
   forge?: ControlStats | Record<string, unknown> | undefined;
   history?: MetricsHistory | undefined;
+  /** The request ring; its rows and totals are `model`'s own (a cloud model's view too). */
   requests?: RequestRing | undefined;
-  /** Show only this model's request rows and totals (a cloud model's view). */
-  requestModel?: string | undefined;
 }
 
 /** The `ups` block of a metrics document: `{error}` when the UPS read failed (the page shows
@@ -170,19 +169,19 @@ export function buildLlamaMetrics(input: LlamaMetricsInput): MetricsDocument {
   }
 
   if (input.requests) {
-    const model = input.requestModel;
-    metrics.requests = input.requests.rows(model);
-    metrics.requests_kept = input.requests.kept(model);
-    metrics.totals = input.requests.totals(model);
-    metrics.monitor_totals_reset = input.requests.wasReset(model);
+    const { requests, model } = input;
+    metrics.requests = requests.rows(model);
+    metrics.requests_kept = requests.kept(model);
+    metrics.totals = requests.totals(model);
+    metrics.monitor_totals_reset = requests.wasReset(model);
   }
 
   return metrics;
 }
 
 /**
- * The `hardware` block: the cards and their aggregate, the CPU package sensors, the
- * RAM, and the two throughput counters the engine reported.
+ * The `hardware` block: the cards and their aggregate, the CPU package sensors and the RAM.
+ * Throughput is not here: the page reads it from `live` and the request rows.
  * `disk_read_mb`, `disk_write_mb` and `measured_power` have no source here, so the disk
  * card stays hidden rather than claiming the machine reads nothing.
  */
@@ -213,8 +212,6 @@ function hardwareBlock(
   put(hardware, 'cpu_temp', input.cpu?.tempC);
   put(hardware, 'cpu_power', input.cpu?.powerW);
   put(hardware, 'cpu_clock', input.cpu?.clockMhz);
-  put(hardware, 'tok_s', input.prometheus?.['llamacpp:predicted_tokens_seconds']);
-  put(hardware, 'prefill_tok_s_mean', input.prometheus?.['llamacpp:prompt_tokens_seconds']);
   return hardware;
 }
 

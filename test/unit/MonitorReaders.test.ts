@@ -633,6 +633,10 @@ describe('Monitor readers: host data for lane B (F7, F8, F13, F19)', () => {
     expect(engine?.error).toBeUndefined();
     const hardware = await readers.hardwareReading(signal);
     expect(hardware?.hardware).toHaveProperty('gpus');
+    // The notice rides on every reading, so a machine tick does not clear it.
+    expect(hardware?.notice).toBe(
+      'No live engine stats for qwen-local — machine and Forge request data only',
+    );
   });
 
   it('shows no cards for a CLI agent model, which has no machine to read', async () => {

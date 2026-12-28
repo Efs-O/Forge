@@ -32,7 +32,6 @@ interface HistorySample {
   ram_used?: Numeric | undefined;
   disk_read_mb?: Numeric | undefined;
   tok_s?: Numeric | undefined;
-  prefill_tok_s_mean?: Numeric | undefined;
   all_gpu_power?: Numeric | undefined;
   cpu_temp?: Numeric | undefined;
   cpu_power?: Numeric | undefined;
@@ -60,7 +59,6 @@ const SERIES_KEYS = [
   'ram_used',
   'disk_read_mb',
   'tok_s',
-  'prefill_tok_s_mean',
   'all_gpu_power',
   'cpu_temp',
   'cpu_power',

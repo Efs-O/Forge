@@ -38,12 +38,9 @@ describe('monitorRequestRing: per-model Clear', () => {
     expect(ring.kept('A')).toBe(0);
     expect(ring.rows('B')).toHaveLength(1);
     expect(ring.kept('B')).toBe(1);
-    // Without a model name every kept row is still there: a Clear hides, it does not delete.
-    expect(ring.rows()).toHaveLength(2);
-
+    // A Clear hides, it does not delete: A's row is still kept for the ring, out of A's view.
     expect(ring.wasReset('A')).toBe(true);
     expect(ring.wasReset('B')).toBe(false);
-    expect(ring.wasReset()).toBe(false);
   });
 
   it("A's totals start at the reset time; B's keep the ring's open time", () => {
