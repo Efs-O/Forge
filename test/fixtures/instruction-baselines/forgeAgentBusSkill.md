@@ -179,7 +179,7 @@ while :; do
   fi
   s=$(bash "__FORGE_BUS_DIR__/forge.sh" status <your-name> --to "$ID" 2>&1)
   case "$s" in
-    *"last turn ended"*) echo "$s" | head -3; exit 0 ;;
+    *"State: idle"*|*"last turn ended"*) echo "$s" | head -3; exit 0 ;;
     *'"error"'*) echo "$s" | head -3; exit 1 ;;
   esac
   sleep 15
