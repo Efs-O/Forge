@@ -384,6 +384,7 @@ describe('the wiring', () => {
       elapsedTimeNote: new ElapsedTimeNote(() => undefined),
       post,
       fileChangeReminderEnabled,
+      onTellConsumed: () => undefined,
     });
     return { tellDrain, post };
   }

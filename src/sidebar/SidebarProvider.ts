@@ -53,6 +53,7 @@ import {
   buildSessionSyncMessage,
 } from './sidebarPayloads';
 import { timeSessionSync } from './sessionSyncTiming';
+import { SessionSyncRowTracker, recordingSessionSyncPost } from './sessionSyncRowTracker';
 import { workspaceInfoMessageForView } from './workspaceInfo';
 import { ForgeOpening } from './forgeOpening';
 import { readHistoryPanelSize } from './historyPanelSizeStore';
@@ -253,6 +254,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       post: (msg) => this.post(msg),
       postModels: () => this.postModels(),
       postSessionSync: () => this.postSessionSync(),
+      markTellConsumed: (conversationId) => this.sessionRows.markTellConsumed(conversationId),
       postTokenBudget: () => this.postTokenBudget(),
       postWorkspaceInfo: () => this.postWorkspaceInfo(),
       openingReady: () => this.opening.ready(),
@@ -308,6 +310,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     webviewView.onDidDispose(() => {
       if (this.view === webviewView) {
         this.view = undefined;
+        this.sessionRows.reset();
         this.webviewQueue.viewDisposed();
         this.tabs.refreshRetention();
         // The Jobs panel's view is gone: its store listener, watchers and pending publish go too.
@@ -431,6 +434,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     paired: false,
   };
   private readonly webviewQueue = new WebviewQueueState();
+  /** Rows the panel holds per chat; a sync leaves out the ones it already has. */
+  private readonly sessionRows = new SessionSyncRowTracker();
   private post(msg: HostToWebview): void {
     void this.view?.webview.postMessage(msg);
     const row = statusRowProgress(msg, (id) => this.agentLoop.isStreamingConv(id));
@@ -444,10 +449,18 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   private postSessionSync(): void {
     this.hiddenChatAlerts.seen();
+    const streamingIds = this.agentLoop.getStreamingIds();
+    const openIds = new Set([
+      ...this.sidebar.conversations.map((c) => c.id),
+      this.sidebar.activeConversationId,
+    ]);
+    this.sessionRows.retainOpen(openIds);
     timeSessionSync({
       clock: () => Date.now(),
       build: () =>
-        buildSessionSyncMessage(this.sidebar, this.agentLoop.getStreamingIds(), {
+        buildSessionSyncMessage(this.sidebar, streamingIds, {
+          rowsHeld: (conversationId) =>
+            this.sessionRows.omitsRows(conversationId, streamingIds, openIds),
           sessionActiveMs: (conversation) => this.agentLoop.getSessionActiveMs(conversation),
           attachmentsRoot: attachmentsRootUri({
             store: this.attachmentStore,
@@ -461,7 +474,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
           historyPanelSize: readHistoryPanelSize(this.globalState),
           originChannelOf: (conversationId) => this.remoteOriginQuery?.(conversationId),
         }),
-      post: (msg) => this.post(msg),
+      post: recordingSessionSyncPost(
+        this.sessionRows,
+        () => this.view !== undefined,
+        (msg) => this.post(msg),
+      ),
     });
     this.tabs.refreshRetention();
   }
@@ -515,6 +532,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private handleMessage(msg: WebviewToHost): void {
+    // A reloaded webview holds no rows: the sync its ready message asks for sends them all.
+    if (msg.type === 'webviewReady') this.sessionRows.reset();
     routeWebviewMessage(this.webviewActions, msg);
   }
 

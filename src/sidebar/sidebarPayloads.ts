@@ -134,6 +134,8 @@ export interface SessionSyncOptions {
   historyPanelSize?: HistoryPanelSize | undefined;
   /** Which remote chat each conversation id is bound to, for the phone badge. */
   originChannelOf?: (conversationId: string) => string | undefined;
+  /** True when the panel already holds this chat's rows, so they are left out. */
+  rowsHeld?: (conversationId: string) => boolean;
 }
 
 /** Build the webview payload from the active tab and streaming conversations only.
@@ -151,8 +153,10 @@ export function buildSessionSyncMessage(
     archived = [],
     historyPanelSize,
     originChannelOf,
+    rowsHeld,
   } = options;
   const wanted = new Set<string>([sidebar.activeConversationId, ...streamingIds]);
+  const sendRows = new Set([...wanted].filter((id) => !rowsHeld?.(id)));
   // A row can briefly duplicate a chat that was just restored; the open/recent copy wins.
   const overflowRows = archived
     .filter(
@@ -200,7 +204,7 @@ export function buildSessionSyncMessage(
     history: withOriginChannel(historyMetasFromSession(sidebar), originChannelOf),
     archived: withOriginChannel(overflowRows, originChannelOf),
     waitingIds: [...waitingIds].filter(Boolean),
-    messagesById: displayTranscriptRowsById(sidebar, wanted),
+    messagesById: displayTranscriptRowsById(sidebar, sendRows),
     ...(attachmentsRoot ? { attachmentsRoot } : {}),
     // Read from `globalState` by the caller: this file projects, it does not own
     // the store the size lives in.

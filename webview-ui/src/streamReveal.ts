@@ -373,9 +373,9 @@ export function applyStreamRevealForAction(
       store.flush(resolveConvId(state, action.convId));
       return;
     case 'SESSION_SYNC': {
-      // Replaced messages never carry a reveal queue.
+      // Replaced messages never carry a reveal queue. A streaming chat the host
+      // left out of this sync keeps its live rows and its queue.
       for (const synced of Object.keys(action.messagesById)) store.drop(synced);
-      store.drop(action.activeId);
       return;
     }
   }

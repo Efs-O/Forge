@@ -31,6 +31,8 @@ export interface SidebarProviderAccess {
   post: (msg: HostToWebview) => void;
   postModels: () => void;
   postSessionSync: () => void;
+  /** A mid-turn tell went into the turn: the panel must get that chat's rows next sync. */
+  markTellConsumed: (conversationId: string) => void;
   postTokenBudget: () => void;
   postWorkspaceInfo: () => void;
   openingReady: () => void;
@@ -102,6 +104,7 @@ export function wireProviderRuntime(
       post: access.post,
       postModels: access.postModels,
       postSessionSync: access.postSessionSync,
+      markTellConsumed: access.markTellConsumed,
       postTokenBudget: access.postTokenBudget,
       persistSession: access.persistSession,
       persistSidebar: (next) =>

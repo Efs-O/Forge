@@ -17,6 +17,7 @@ overlaps with an existing owner, extend the owner instead.
 | Webview message routing                              | `src/sidebar/webviewMessageRouter.ts`    |
 | Outbound webview payloads + status metrics           | `src/sidebar/sidebarPayloads.ts`         |
 | Session sync timing: slow/large sync warn line (local log only) | `src/sidebar/sessionSyncTiming.ts` |
+| Rows the sidebar panel already holds per chat (in-memory; sync leaves them out) | `src/sidebar/sessionSyncRowTracker.ts` |
 | Transcript view setting parse + validation           | `src/sidebar/activityViewSetting.ts`     |
 | Active workspace root + folder-change watch          | `src/sidebar/workspaceInfo.ts`           |
 | Once-a-day FORGE opening: when it plays, the day it played | `src/sidebar/forgeOpening.ts`      |

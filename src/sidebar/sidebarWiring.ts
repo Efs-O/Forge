@@ -69,6 +69,7 @@ export interface SidebarHost {
   post: (msg: HostToWebview) => void;
   postModels: () => void;
   postSessionSync: () => void;
+  markTellConsumed: (conversationId: string) => void;
   postTokenBudget: () => void;
   persistSession: (changedId?: string) => void | Promise<boolean>;
   persistSidebar: (next: SidebarRuntime) => Promise<boolean>;
@@ -169,6 +170,7 @@ export function wireSidebar(host: SidebarHost, parts: SidebarParts): SidebarRunt
     elapsedTimeNote,
     post: host.post,
     fileChangeReminderEnabled,
+    onTellConsumed: host.markTellConsumed,
   });
 
   // Each step below takes only the collaborators its own module reads. The

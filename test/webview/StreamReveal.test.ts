@@ -249,6 +249,28 @@ describe('stream reveal buffer', () => {
     expect(store.revealedText('c1', 'content', 'streamed words')).toBe('streamed words');
   });
 
+  it('keeps the queue of a streaming chat that a sync leaves out of messagesById', () => {
+    const clock = new FakeClock();
+    const store = new StreamRevealStore(clock);
+    store.enqueue('c1', 'content', 'streamed words', '');
+    clock.frame();
+    const before = store.revealedText('c1', 'content', 'streamed words');
+    applyStreamRevealForAction(
+      {
+        type: 'SESSION_SYNC',
+        activeId: 'c1',
+        tabs: [],
+        history: [],
+        archived: [],
+        messagesById: {},
+      },
+      initialState,
+      store,
+    );
+    expect(store.revealedText('c1', 'content', 'streamed words')).toBe(before);
+    expect(before).not.toBe('streamed words');
+  });
+
   it('advances the running state ref across two batched dispatches in one tick', () => {
     const clock = new FakeClock();
     const store = new StreamRevealStore(clock);

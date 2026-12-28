@@ -13,8 +13,17 @@ export function wireMidTurnTells(options: {
   post: (message: HostToWebview) => void;
   /** The wiring's live read of the file-change reminder setting. */
   fileChangeReminderEnabled: () => boolean;
+  /** A tell was drawn into the turn: the panel's held rows for that chat are stale. */
+  onTellConsumed: (conversationId: string) => void;
 }): MidTurnTellServices {
-  const { tellDrain, midTurnInbox, elapsedTimeNote, post, fileChangeReminderEnabled } = options;
+  const {
+    tellDrain,
+    midTurnInbox,
+    elapsedTimeNote,
+    post,
+    fileChangeReminderEnabled,
+    onTellConsumed,
+  } = options;
   // One composer for every door. The sidebar inbox registers first so its tells
   // drain ahead of any remote claim; the agent-bus source registers in
   // agentMessagingSetup.ts, and the remote source is added by extension.ts once
@@ -47,6 +56,7 @@ export function wireMidTurnTells(options: {
       for (const tell of drained.messages) {
         if (typeof tell.content !== 'string') continue;
         if (tell.internal) continue;
+        onTellConsumed(conversationId);
         post({
           type: 'userPrompt',
           text: tell.content,
