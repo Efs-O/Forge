@@ -303,13 +303,19 @@ describe('AgentLoop', () => {
     // The label is built from the conversation this turn is running, not from
     // anything module-wide: two chats turning at once cannot cross-label.
     expect(titled.title).toBe('Forge Monitor lane');
-    expect(streamModelChatCompletion.mock.calls.at(-1)?.[6]).toBe('Forge Monitor lane');
+    // The label adds the last 6 of the conversation id, so two chats with one title
+    // still get two Strata lanes.
+    expect(streamModelChatCompletion.mock.calls.at(-1)?.[6]).toBe(
+      `Forge Monitor lane #${titled.id.slice(-6)}`,
+    );
 
     // A chat named by the line it opens with: the name it just took, not its id.
     const fresh = makeConversation();
     await loop.runTurn(fresh, config.models[0]!, 'Names this chat');
     expect(fresh.title).toBe('Names this chat');
-    expect(streamModelChatCompletion.mock.calls.at(-1)?.[6]).toBe('Names this chat');
+    expect(streamModelChatCompletion.mock.calls.at(-1)?.[6]).toBe(
+      `Names this chat #${fresh.id.slice(-6)}`,
+    );
   });
 
   it('announces the turn on the progress bus before anything it says (audit F4)', async () => {
