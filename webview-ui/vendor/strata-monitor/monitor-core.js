@@ -169,7 +169,7 @@ $("reset-card-order").addEventListener("click", () => {
   if (ctxCard) ctxCard.hidden = false;   // Forge (2026-12-17): Reset layout unhides Context fill too
   updateResetCardOrder();
   postLayout();   // Forge (F3)
-  if (lastMetrics) render(lastMetrics);
+  if (lastMetrics) paint(lastMetrics);   // Forge (F3): repaints with the cutoff the page holds; never re-syncs the since, so a Clear holds
 });
 const cardPositionLive = $("card-position-live");
 let cardDrag = null;
@@ -303,7 +303,7 @@ document.addEventListener("click", (event) => {
 
 // `fit`: scale to the series' own range (at least 10 units) instead of from 0, so a temperature moving between
 // 25 and 30 degrees is visible rather than a flat line near the top.
-// Forge: a `null` sample is a gap (no reading): the line breaks there and each run of readings is its own segment, so a
+// Forge (F10): a `null` sample is a gap (no reading): the line breaks there and each run of readings is its own segment, so a
 // missing sample never draws a dip to zero.
 function spark(id, values, max, fit) {
   const svg = $(id);
@@ -312,12 +312,14 @@ function spark(id, values, max, fit) {
   // Upstream 6a7c6f82 raised the axis floor from 1e-9 to 1 so an idle counter
   // stops drawing a full-amplitude square wave; keep that floor and add our
   // fit= auto-range, which is what makes cpu-temp readable.
+  // Forge (F10): the axis ignores the gaps; a null is never drawn as a zero.
   let bottom = 0, top = Math.max(max || 0, ...raw.filter((x) => x != null), 1);
   const known = fit ? raw.filter((x) => x != null) : [];
   if (known.length) {
     bottom = Math.max(0, Math.min(...known) - 2);
     top = Math.max(Math.max(...known) + 2, bottom + 10);
   }
+  // Forge (F10): each run of readings between two gaps is its own segment.
   const runs = [];
   let run = [];
   raw.forEach((x, i) => {
@@ -375,6 +377,7 @@ function setStat(key, value, unit, sub, values, max, options = {}) {
   }
 }
 const pct = (part, whole) => Number.isFinite(part) && Number.isFinite(whole) && whole > 0 ? 100 * part / whole : null;
+// Forge (F16): the copy branch is gone; a pair with no value is left out, as before.
 function facts(el, rows) {
   el.innerHTML = rows.filter((r) => r[1] != null && r[1] !== "").map(([k, v]) =>
     `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");

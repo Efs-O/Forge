@@ -27,6 +27,7 @@ const upsDuration = (s) => { const m = Math.round(s / 60);
 function renderStats(eng, hw, st, h, requests, totals, forge, ups, totalsReset, batchDrafts) {
   const cpuTempMissing = hw.cpu_temp == null;
   const cpuTempNotice = cpuTempMissing && st.os === "windows";
+  // Forge (F11): the hint names monitor.cpu, the Forge setting that supplies the CPU temperature.
   const cpuTempHint = "Run LibreHardwareMonitor with its web server on (Options > Remote Web Server, port 8085), or set monitor.cpu in .forge/config.yaml.";
   setStat("cpu-temp", cpuTempMissing ? null : fmt(hw.cpu_temp), "°C",
     cpuTempMissing ? "" : st.cpu_name || "", h.cpu_temp, 100,
@@ -177,7 +178,7 @@ function renderStats(eng, hw, st, h, requests, totals, forge, ups, totalsReset, 
     upsVars["driver.version.usb"] || "",
     ups.stale ? "stale" : "",
   ].filter(Boolean).join(" · ") : "";
-  // Forge: a UPS read that failed arrives as `{error}` (upsBlock): the card says so, with the message as its hint.
+  // Forge (F9): a UPS read that failed arrives as `{error}` (upsBlock): the card says so, with the message as its hint.
   if (ups && ups.error) {
     const upsError = String(ups.error);
     setStat("ups", "Error", "", upsError, undefined, undefined, {hidden: false, tone: "warn", cardTitle: upsError});
@@ -207,16 +208,18 @@ function renderStats(eng, hw, st, h, requests, totals, forge, ups, totalsReset, 
     (Number(forgeToday.compaction_attempts_failed) > 0 ? ` (${fmt(forgeToday.compaction_attempts_failed)} failed)` : "") +
     ` · ${fmt(tools)} tools, ${failedPct}% failed · in ${compact(forgeToday.input_tokens)} / out ${compact(forgeToday.output_tokens)} tokens`;
   if (Number(forgeToday.turn_errors) > 0) forgeSub += ` · ${fmt(forgeToday.turn_errors)} errors`;
-  // Forge: the card shows the newest run on any model, so when that run's model is not the one the Monitor
-  // shows, the label says so. The run's model is `session.model`, else the newest request's model; a Forge
-  // without a `session` block keeps today's label.
-  const runModel = hasSession && forgeChat ? (forgeChat.model || (forgeLast && forgeLast.model) || "") : "";
+  // Forge (F12): the card shows the newest run on any model, so when that run's model is not the one the Monitor
+  // shows, the label says so. The run's model is the newest request's model (`session.last_request`); a Forge
+  // without a `session` block keeps today's label. The label leads the visible sub-text and the card's tooltip.
+  const runModel = hasSession && forgeLast ? (forgeLast.model || "") : "";
   const runLabel = runModel ? `${runModel}${lastShownModelName && runModel !== lastShownModelName ? " (other model)" : ""}` : "";
+  if (runLabel) forgeSub = `${runLabel} · ${forgeSub}`;
   let forgeTitle = "";
   if (forgeLast) {
     const input = fmt(forgeLast.input_tokens);
     const limit = Number(forgeLast.context_limit);
-    const context = forgeLast.context_limit == null ? " tokens"
+    // Forge (F16): the context text no longer checks input === "?"; fmt answers a dash, not a question mark.
+  const context = forgeLast.context_limit == null ? " tokens"
       : ` / ${fmt(limit)} tokens${limit > 0 ? ` (${fmt(100 * forgeLast.input_tokens / limit, 1)}%)` : ""}`;
     forgeTitle = `${runLabel || forgeLast.model || "Forge"} · last request ${input}${context}`;
   }

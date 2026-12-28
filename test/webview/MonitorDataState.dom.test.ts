@@ -143,6 +143,87 @@ describe('the Clear cutoff survives a reload and stale documents (F4)', () => {
     expect(rowCount()).toBe(1);
   });
 
+  it('a llama-shaped document keeps the cleared rows hidden across a reload (totals.since, no monitor_totals)', () => {
+    const llamaDocument = (rows: Record<string, unknown>[], since: number): MetricsDocument => ({
+      engine: { model: 'llama', max_context: 262144 },
+      live: { state: 'idle', queued: 0 },
+      requests: rows,
+      totals: { since, requests: 0, prompt_tokens: 0, reused: 0, output_tokens: 0 },
+      monitor_totals_reset: true,
+    });
+    const T = 1795519000;
+    const rows = [row(T - 50), row(T), row(T + 50)];
+    const first = loadPage();
+    first.run(llamaDocument(rows, T));
+    expect(rowCount()).toBe(1);
+    first.dispose();
+    const second = loadPage();
+    second.run(llamaDocument(rows, T));
+    expect(rowCount()).toBe(1);
+    second.run(llamaDocument([...rows, row(T + 100)], T));
+    expect(rowCount()).toBe(2);
+  });
+
+  describe('a repaint after the Clear keeps the cleared rows hidden (F4, finding 3)', () => {
+    const twoGpus = {
+      hardware: {
+        gpu_temp: 49,
+        gpus: [
+          {
+            index: 0,
+            util: 10,
+            mem_used: 1000,
+            mem_total: 16311,
+            temp: 49,
+            power: 65,
+            power_limit: 153,
+          },
+          {
+            index: 1,
+            util: 20,
+            mem_used: 2000,
+            mem_total: 16311,
+            temp: 70,
+            power: 90,
+            power_limit: 153,
+          },
+        ],
+      },
+    };
+    /** A refused Clear: the document carries clear_error, so a page that re-synced it would drop the Clear. */
+    const refusedDocument = (rows: Record<string, unknown>[]): MetricsDocument => ({
+      ...strataDocument(rows),
+      ...twoGpus,
+      clear_error: 'the engine did not reset its totals',
+    });
+
+    it('the GPU picker keeps the Clear the page asked for', () => {
+      const page = loadPage();
+      page.run(refusedDocument([row(1000), row(1001)]));
+      expect(rowCount()).toBe(2);
+      (document.getElementById('req-clear') as HTMLElement).click();
+      expect(rowCount()).toBe(0);
+      (document.querySelector('#gpu-seg [role="radio"]') as HTMLElement).click();
+      expect(rowCount()).toBe(0);
+    });
+
+    it('a monitorLayout message (the host restoring the layout) keeps the Clear the page asked for', () => {
+      const page = loadPage();
+      page.run(refusedDocument([row(1000), row(1001)]));
+      (document.getElementById('req-clear') as HTMLElement).click();
+      page.message({ type: 'monitorLayout', layout: { gpu: 'all' } });
+      expect(rowCount()).toBe(0);
+    });
+
+    it('Reset layout keeps the Clear the page asked for', () => {
+      const page = loadPage();
+      page.run(refusedDocument([row(1000), row(1001)]));
+      (document.getElementById('req-clear') as HTMLElement).click();
+      (document.getElementById('reset-card-order') as HTMLElement).click();
+      expect(rowCount()).toBe(0);
+    });
+  });
+
   it('the rows vanish on the Clear click, before any new document', () => {
     const page = loadPage();
     page.run(strataDocument([row(1000), row(1001)]));
@@ -300,6 +381,13 @@ describe('blank and transient states (F7)', () => {
     expect(text('state-label')).toBe('showing last reading — Strata did not answer');
     expect(text('ctx-pct')).toBe('38%');
     expect(rowCount()).toBe(1);
+  });
+
+  it('a transient error after a blank reading says only the error, not "showing last reading"', () => {
+    const page = loadPage();
+    page.run({ blank: true });
+    page.message({ type: 'monitorMetrics', metrics: { error: 'x' } });
+    expect(text('state-label')).toBe('x');
   });
 
   it('a blank reading empties the cards, the sparklines and the table', () => {

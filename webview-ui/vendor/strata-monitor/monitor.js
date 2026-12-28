@@ -11,7 +11,7 @@
 // MCP tick are not part of this page, so they are gone.
 let lastMetrics = null;
 let reqShowAll = false;   // the Monitor's request table: the last 12, or every one the server keeps (issue #35)
-// The one Clear cutoff: rows at or before it are hidden. Set by render() from the document
+// Forge (F4): the one Clear cutoff: rows at or before it are hidden. Set by render() from the document
 // (its monitor_totals.since after a reset) and by the Clear click (pendingClear). The row filters read only this.
 let reqClearedAfter = null;
 // Forge (F4): the Clear the page asked for, as a time, until the host's document confirms it. A Clear
@@ -34,23 +34,25 @@ function syncClearCutoff(m) {
   else reqClearedAfter = Math.max(docSince ?? -Infinity, pendingClear ?? -Infinity);
 }
 
-// A new document: its cutoff, then the page. A transient error keeps the cards and the cutoff as they were.
+// Forge (F4, F7): a new document: its cutoff, then the page. A transient error keeps the cards and the cutoff as they were.
 function render(m) {
   if (isTransientError(m)) {
-    $("state-label").textContent = lastMetrics ? `showing last reading — ${m.error}` : m.error;
+    // Forge (F7): lastMetrics is the previous document (the message handler skips transient errors), so a
+    // blank one before this error has no reading to show.
+    $("state-label").textContent = lastMetrics && !lastMetrics.blank ? `showing last reading — ${m.error}` : m.error;
     return;
   }
   syncClearCutoff(m);
   paint(m);
 }
 
-// Paints the page from a document with the cutoff already set. A blank document (nothing to read)
+// Forge (F7): paints the page from a document with the cutoff already set. A blank document (nothing to read)
 // paints as an empty page: no values, no sparklines, no rows.
 function paint(m) {
   const d = m.blank ? {} : m;
   const live = d.live || {}, hw = d.hardware || {}, st = d.hardware_static || {}, eng = d.engine || {}, h = d.history || {};
   const requests = d.requests || [];
-  // F5: the newest row the Clear has not hidden is the "last request" for every card and line.
+  // Forge (F5): the newest row the Clear has not hidden is the "last request" for every card and line.
   const shownRows = reqClearedAfter == null ? requests : requests.filter((r) => r.time > reqClearedAfter);
   const last = shownRows[0];
   // Forge: the chats ("lanes") the client named in X-Strata-Lane, as /metrics lists
@@ -80,6 +82,7 @@ window.addEventListener("message", (event) => {
   const data = event.data;
   if (!data) return;
   if (data.type === "monitorMetrics" && data.metrics) {
+    // Forge (F7): a transient error is not a reading, so the last document stays the one a repaint uses.
     if (!isTransientError(data.metrics)) lastMetrics = data.metrics;
     render(data.metrics);
   } else if (data.type === "monitorLayout") {
@@ -168,7 +171,7 @@ function rowPrefillTokS(r) {
 // against its own context. Null when the reading sends no slots, which keeps the single-engine path.
 function fullestSlot(slots, fallbackCtx) {
   if (!Array.isArray(slots) || slots.length === 0) return null;
-  let best = null;
+  let best = null;   // Forge (F3): the highest share of its own context wins.
   for (const slot of slots) {
     const ctx = Number(slot.n_ctx) || fallbackCtx;
     const used = (Number(slot.prompt_tokens) || 0) + (Number(slot.generated) || 0);
@@ -343,7 +346,7 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   }
   spark("sp-disk", h.disk_read_mb);
 
-  // context fill: with live.slots (Strata, and the llama shape) the fullest slot against its own n_ctx;
+  // Forge (F3): context fill: with live.slots (Strata, and the llama shape) the fullest slot against its own n_ctx;
   // without slots, the running request, else the last one, against the engine's context
   // Forge (F3): summing the running slots against one slot's context pegged the gauge at 100%.
   const slot = fullestSlot(live.slots, eng.max_context || 0);
@@ -366,6 +369,7 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
     $("slots-text").textContent = `${fmt(expertSlots)} / ${fmt(expertTotal)} experts${cacheText}`;
     $("slots-bar").style.width = `${Math.min(100, (100 * expertSlots) / expertTotal)}%`;
   } else {
+    // Forge (F22): a dense model (no experts) shows a dash and an empty bar.
     $("slots-text").textContent = "–";
     $("slots-bar").style.width = "0%";
   }
@@ -429,7 +433,7 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
         <td class="num"${hitTitle ? ` title="${hitTitle}"` : ""}>${hit}</td><td class="num">${fmt(r.duration_s, 1)} s</td></tr>`;
     }).join("");
   }
-  renderLaneLine();   // Forge: the per-chat line above the table, hidden below two chats
+  renderLaneLine();   // Forge (F2): the per-chat line above the table, shown from one chat
   const all = $("req-all");
   kept = reqClearedAfter == null ? (kept == null ? requests.length : kept) : visibleRequests.length;
   all.hidden = kept <= 12;
@@ -443,8 +447,8 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   renderStats(eng, hw, st, h, visibleRequests, totals, forge, ups, totalsReset, batchDrafts);
 }
 
-// The buttons repaint the last document with the cutoff the page already holds: no document is
-// synced here, so a Clear that the last document refused (clear_error) still hides its rows.
+// Forge (F4): the buttons repaint the last document with the cutoff the page already holds; they never
+// re-read a document's since, so a Clear the last document refused (clear_error) does not bring rows back.
 $("req-all").addEventListener("click", () => { reqShowAll = !reqShowAll; if (lastMetrics) paint(lastMetrics); });
 // Forge: Strata's Clear hides the rows already shown and POSTs metrics/reset so the
 // totals start again (our patch db4d3018c). This panel has no server of its own, so the

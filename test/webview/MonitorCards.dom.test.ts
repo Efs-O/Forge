@@ -115,16 +115,42 @@ describe('the Forge card model', () => {
   it('names the run model and says "(other model)" when it differs from the shown model', () => {
     const page = loadPage();
     showModel(page, 'shown-model');
-    page.run(forgeDoc({ model: 'run-model', turns: 1, last_request: SESSION_LAST }));
+    page.run(forgeDoc({ turns: 1, last_request: { ...SESSION_LAST, model: 'run-model' } }));
     expect(card('forge').title).toContain('run-model (other model) · last request');
+    expect(text('ss-forge')).toMatch(/^run-model \(other model\) · /);
   });
 
   it('names the run model without "(other model)" when it is the shown model', () => {
     const page = loadPage();
     showModel(page, 'run-model');
-    page.run(forgeDoc({ model: 'run-model', turns: 1, last_request: SESSION_LAST }));
+    page.run(forgeDoc({ turns: 1, last_request: { ...SESSION_LAST, model: 'run-model' } }));
     expect(card('forge').title).toContain('run-model · last request');
     expect(card('forge').title).not.toContain('other model');
+    expect(text('ss-forge')).toMatch(/^run-model · /);
+    expect(text('ss-forge')).not.toContain('other model');
+  });
+
+  it('takes the run model from last_request only, not from a session.model field', () => {
+    const page = loadPage();
+    showModel(page, 'run-model');
+    page.run(
+      forgeDoc({
+        model: 'session-model',
+        turns: 1,
+        last_request: { ...SESSION_LAST, model: 'run-model' },
+      }),
+    );
+    expect(card('forge').title).toContain('run-model · last request');
+    expect(text('ss-forge')).toMatch(/^run-model · /);
+    expect(text('ss-forge')).not.toContain('session-model');
+  });
+
+  it('adds no run label to the visible sub-text when the session has no last request', () => {
+    const page = loadPage();
+    showModel(page, 'shown-model');
+    page.run(forgeDoc({ model: 'session-model', turns: 1 }));
+    expect(text('ss-forge')).not.toContain('session-model');
+    expect(text('ss-forge')).not.toContain('other model');
   });
 
   it("keeps today's label for a Forge without a session block", () => {
@@ -135,5 +161,6 @@ describe('the Forge card model', () => {
     });
     expect(card('forge').title).toContain('legacy-model · last request');
     expect(card('forge').title).not.toContain('other model');
+    expect(text('ss-forge')).not.toContain('legacy-model'); // the sub-text keeps its own figures, no run label
   });
 });

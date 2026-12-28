@@ -71,7 +71,7 @@ function setGpuSelection(value, refocus = false) {
   gpuSelection = value;
   store.set("monitor.gpu", gpuSelection);
   postLayout();   // Forge (F3)
-  if (lastMetrics) render(lastMetrics);
+  if (lastMetrics) paint(lastMetrics);   // Forge (F3): repaints with the cutoff the page holds; never re-syncs the since, so a Clear holds
   if (refocus) {
     const button = [...$("gpu-seg").querySelectorAll('[role="radio"]')]
       .find((el) => el.dataset.value === gpuSelection);
@@ -127,7 +127,7 @@ function applyLayout(layout) {
   gpuSelection = typeof layout.gpu === "string" ? layout.gpu : "all";
   store.set("monitor.gpu", gpuSelection);
   updateResetCardOrder();
-  if (lastMetrics) render(lastMetrics);
+  if (lastMetrics) paint(lastMetrics);   // Forge (F3): repaints with the cutoff the page holds; never re-syncs the since, so a Clear holds
 }
 
 // Forge (F4, 2026-12-15): the header names the model and port the panel is showing,

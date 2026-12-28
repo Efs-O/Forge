@@ -109,7 +109,7 @@ function assignLaneLetters() {
 // generating, each entry carries that chat's own speed too. Every entry also shows the
 // chat's average decode speed over its finished requests (when the server sent one), and
 // its tooltip gives the request count, tokens written and that average. Shown whenever one
-// or more chats are current (F2: a single chat's average is worth the line). Only the letter and fmt's numbers go into the HTML, all made here, so
+// or more chats are current. Forge (F2): a single chat's average is worth the line. Only the letter and fmt's numbers go into the HTML, all made here, so
 // nothing the server sent is written unescaped.
 function laneAvgPart(lane) {
   const avg = Number(lane.decode_tok_s);
@@ -132,6 +132,7 @@ function renderLaneLine() {
     + (generating >= 2 && lane.state === "generating" && lane.tok_s != null ? ` · ${fmt(lane.tok_s, 1)} t/s` : "")
     + laneAvgPart(lane)
     + "</span>");
+  // Forge (F2): one chat is enough to show the line.
   if (current.length >= 1 && parts.length > 0) {
     line.hidden = false;
     line.innerHTML = parts.join("");
@@ -140,6 +141,7 @@ function renderLaneLine() {
   // Forge (F1, 2026-12-15): one or more chats current but none offered drafts — the line
   // shows the letters with "—" for the % instead of hiding itself and letting the table
   // fall back to "parallel". With draft counts the line stays exactly as today.
+  // Forge (F2): a chat with no drafts yet still shows its letter.
   if (current.length >= 1) {
     line.hidden = false;
     line.innerHTML = current.map(({lane, letter}) =>
