@@ -152,10 +152,11 @@ export class MonitorModelSelection {
 
   /** The model the panel shows, or undefined when nothing loaded can be read.
    *  The owner's pick holds while its model is a loaded monitorable entry — ready or not —
-   *  or a cloud model with a live entry; it is ignored once that model is gone.
+   *  or a cloud or request-only model with a live entry; it is ignored once that model is gone.
    *  Follow active picks a busy model first (a cloud model is busy while a chat runs on
    *  it), preferring the ones that worked in the last FOLLOW_HOLD_MS (see `followedBusy`),
-   *  then the local fallback; a cloud model is never the idle fallback. */
+   *  then a loaded local engine, then the newest live cloud or request-only model, then
+   *  `shownModel`. */
   shown(): ModelConfig | undefined {
     const config = this.options.getConfig();
     const monitorable = this.loadedMonitorableModels();

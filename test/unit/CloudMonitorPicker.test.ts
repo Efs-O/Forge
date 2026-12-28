@@ -756,8 +756,10 @@ describe('a local Ollama model in the Monitor (F8)', () => {
         expect(last?.hardware_static?.gpu_name).toBe('Test GPU');
         expect(last?.requests?.length).toBeGreaterThan(0);
       });
-      // The engine reading carries the notice; the machine readings in between do not.
-      expect(h.posts.some((post) => post.notice?.includes('qwen-local'))).toBe(true);
+      // Every reading carries the notice, so a machine tick never clears it.
+      const readings = h.posts.filter((post) => !('error' in post));
+      expect(readings.length).toBeGreaterThan(0);
+      expect(readings.every((post) => post.notice?.includes('qwen-local'))).toBe(true);
       const last = h.posts.at(-1);
       expect(last?.cloud).toBeUndefined();
       expect(

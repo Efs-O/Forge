@@ -219,7 +219,7 @@ function renderStats(eng, hw, st, h, requests, totals, forge, ups, totalsReset, 
     const input = fmt(forgeLast.input_tokens);
     const limit = Number(forgeLast.context_limit);
     // Forge (F16): the context text no longer checks input === "?"; fmt answers a dash, not a question mark.
-  const context = forgeLast.context_limit == null ? " tokens"
+    const context = forgeLast.context_limit == null ? " tokens"
       : ` / ${fmt(limit)} tokens${limit > 0 ? ` (${fmt(100 * forgeLast.input_tokens / limit, 1)}%)` : ""}`;
     forgeTitle = `${runLabel || forgeLast.model || "Forge"} · last request ${input}${context}`;
   }
