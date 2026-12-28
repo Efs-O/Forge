@@ -239,12 +239,19 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
   const speedApprox = live.state === "generating" && live.estimated && speed != null ? "≈ " : "";
   setMetric("speed", speed == null ? null : `${speedApprox}${fmt(speed, 1)}`, "t/s",
             live.state === "generating" ? "Decode now" : avgDecode != null ? "Decode · run average" : last ? "Decode last request" : "Decode");
-  // Forge (F21): the Prefill value is the newest shown row's own prefill speed, and its sparkline the same over
-  // every shown row. Strata's live prefill_tok_s_mean counts reused tokens, so this card never reads it.
+  // Forge (F21): while actively reading a prompt, show live prefill_tok_s_mean as "Prefill now"
+  // so cold first-request prefills aren't blank; once idle/generating, show the newest shown
+  // row's own prefill speed as "Prefill last request" (never reading live.prefill_tok_s_mean).
   // The rows are the Clear-filtered ones (F5), oldest first in the graph.
   const visibleRequests = reqClearedAfter == null ? requests : requests.filter((r) => r.time > reqClearedAfter);
-  const prefill = rowPrefillTokS(last);
-  setMetric("prefill", prefill == null ? null : fmt(prefill), "t/s", "Prefill last request");
+  const livePrefill = live.state === "reading"
+    && typeof live.prefill_tok_s_mean === "number"
+    && Number.isFinite(live.prefill_tok_s_mean)
+    && live.prefill_tok_s_mean > 0
+    ? live.prefill_tok_s_mean : null;
+  const prefill = livePrefill != null ? livePrefill : rowPrefillTokS(last);
+  setMetric("prefill", prefill == null ? null : fmt(prefill), "t/s",
+            livePrefill != null ? "Prefill now" : "Prefill last request");
   spark("sp-speed", h.tok_s);
   spark("sp-prefill", visibleRequests.slice().reverse().map(rowPrefillTokS));
   // Forge (cloud Monitor): a cloud model has no prefill, so the Speed card's Prefill value and graph go.

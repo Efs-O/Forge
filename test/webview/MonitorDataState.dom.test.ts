@@ -293,6 +293,40 @@ describe('the Speed card prefill is the last request, not the engine mean (F21, 
     expect(text('mv-prefill')).not.toContain('1,218,701');
   });
 
+  it('shows live prefill_tok_s_mean labelled "Prefill now" while reading (even with no prior requests)', () => {
+    const page = loadPage();
+    page.run({
+      engine: { model: 'strata', max_context: 262144 },
+      live: {
+        state: 'reading',
+        queued: 0,
+        prompt_read: 22154,
+        prompt_total: 192084,
+        prefill_tok_s_mean: 1559.3,
+      },
+      requests: [],
+    });
+    expect(text('mv-prefill')).toBe(`${n(1559)}t/s`);
+    expect(text('ms-prefill')).toBe('Prefill now');
+  });
+
+  it('shows a dash labelled "Prefill last request" while reading when live prefill is 0 or absent', () => {
+    const page = loadPage();
+    page.run({
+      engine: { model: 'strata', max_context: 262144 },
+      live: {
+        state: 'reading',
+        queued: 0,
+        prompt_read: 0,
+        prompt_total: 192084,
+        prefill_tok_s_mean: 0,
+      },
+      requests: [],
+    });
+    expect(text('mv-prefill')).toBe('–');
+    expect(text('ms-prefill')).toBe('Prefill last request');
+  });
+
   it('shows a dash when the newest row has no prompt time or a zero one', () => {
     const page = loadPage();
     page.run(idle([row(1000, { prompt_ms: undefined })]));

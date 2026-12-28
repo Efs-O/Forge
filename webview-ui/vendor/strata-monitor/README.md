@@ -162,9 +162,10 @@ its place in the file:
     - Speed card, state line and context use only rows after the cutoff.
     - Context fill: with `live.slots`, the fullest slot against its own `n_ctx` (the sum of
       all slots pegged 100%).
-    - Prefill: from the newest row, `(prompt_tokens - reused) / prompt_ms`, labelled
-      "Prefill last request"; `live.prefill_tok_s_mean` is no longer read (it counts reused
-      tokens). The prefill average reads `totals.prefill_tokens / prefill_ms` when present.
+    - Prefill: while `live.state === "reading"` with a positive `live.prefill_tok_s_mean`,
+      shows the live prefill speed labelled "Prefill now"; otherwise shows the newest row's
+      `(prompt_tokens - reused) / prompt_ms`, labelled "Prefill last request". The prefill
+      average reads `totals.prefill_tokens / prefill_ms` when present.
     - Lane line shows with one lane; `tool_calls` finish badge "tool calls".
     - `blank: true` empties the cards; a transient error keeps them ("showing last
       reading"); `notice` shows in `#state-detail`.
