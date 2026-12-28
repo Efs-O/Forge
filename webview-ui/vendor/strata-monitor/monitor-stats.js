@@ -27,7 +27,7 @@ const upsDuration = (s) => { const m = Math.round(s / 60);
 function renderStats(eng, hw, st, h, requests, totals, forge, ups, totalsReset, batchDrafts) {
   const cpuTempMissing = hw.cpu_temp == null;
   const cpuTempNotice = cpuTempMissing && st.os === "windows";
-  const cpuTempHint = "Run LibreHardwareMonitor with its web server on (Options > Remote Web Server, port 8085), or set STRATA_LHM_URL.";
+  const cpuTempHint = "Run LibreHardwareMonitor with its web server on (Options > Remote Web Server, port 8085), or set monitor.cpu in .forge/config.yaml.";
   setStat("cpu-temp", cpuTempMissing ? null : fmt(hw.cpu_temp), "°C",
     cpuTempMissing ? "" : st.cpu_name || "", h.cpu_temp, 100,
     {tone: "warn", hidden: cpuTempMissing && !cpuTempNotice,
@@ -177,8 +177,14 @@ function renderStats(eng, hw, st, h, requests, totals, forge, ups, totalsReset, 
     upsVars["driver.version.usb"] || "",
     ups.stale ? "stale" : "",
   ].filter(Boolean).join(" · ") : "";
-  setStat("ups", ups ? upsState.word : null, "", upsSub, undefined, undefined,
-    {hidden: !ups, tone: upsTone, cardTitle: upsTitle});
+  // Forge: a UPS read that failed arrives as `{error}` (upsBlock): the card says so, with the message as its hint.
+  if (ups && ups.error) {
+    const upsError = String(ups.error);
+    setStat("ups", "Error", "", upsError, undefined, undefined, {hidden: false, tone: "warn", cardTitle: upsError});
+  } else {
+    setStat("ups", ups ? upsState.word : null, "", upsSub, undefined, undefined,
+      {hidden: !ups, tone: upsTone, cardTitle: upsTitle});
+  }
 
   // Forge's `session` block is the run that made today's newest request (null: none today). A Forge without the field
   // predates it; its day-wide totals are shown, labelled as such.
@@ -201,13 +207,18 @@ function renderStats(eng, hw, st, h, requests, totals, forge, ups, totalsReset, 
     (Number(forgeToday.compaction_attempts_failed) > 0 ? ` (${fmt(forgeToday.compaction_attempts_failed)} failed)` : "") +
     ` · ${fmt(tools)} tools, ${failedPct}% failed · in ${compact(forgeToday.input_tokens)} / out ${compact(forgeToday.output_tokens)} tokens`;
   if (Number(forgeToday.turn_errors) > 0) forgeSub += ` · ${fmt(forgeToday.turn_errors)} errors`;
+  // Forge: the card shows the newest run on any model, so when that run's model is not the one the Monitor
+  // shows, the label says so. The run's model is `session.model`, else the newest request's model; a Forge
+  // without a `session` block keeps today's label.
+  const runModel = hasSession && forgeChat ? (forgeChat.model || (forgeLast && forgeLast.model) || "") : "";
+  const runLabel = runModel ? `${runModel}${lastShownModelName && runModel !== lastShownModelName ? " (other model)" : ""}` : "";
   let forgeTitle = "";
   if (forgeLast) {
     const input = fmt(forgeLast.input_tokens);
     const limit = Number(forgeLast.context_limit);
-    const context = forgeLast.context_limit == null ? (input === "?" ? "" : " tokens")
+    const context = forgeLast.context_limit == null ? " tokens"
       : ` / ${fmt(limit)} tokens${limit > 0 ? ` (${fmt(100 * forgeLast.input_tokens / limit, 1)}%)` : ""}`;
-    forgeTitle = `${forgeLast.model || "Forge"} · last request ${input}${context}`;
+    forgeTitle = `${runLabel || forgeLast.model || "Forge"} · last request ${input}${context}`;
   }
   if (forge && forge.stale) forgeTitle += `${forgeTitle ? " · " : ""}stale`;
   if (hasSession && !forgeChat) {

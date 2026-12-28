@@ -299,28 +299,40 @@ document.addEventListener("click", (event) => {
   const next = order.slice(index + 1).find((candidate) => !candidate.hidden)
     || order.slice(0, index).reverse().find((candidate) => !candidate.hidden);
   if (next) next.querySelector("[data-hide-card]").focus();
-  else document.querySelector('.st-tab[data-tab="monitor"]')?.focus();
 });
 
 // `fit`: scale to the series' own range (at least 10 units) instead of from 0, so a temperature moving between
 // 25 and 30 degrees is visible rather than a flat line near the top.
+// Forge: a `null` sample is a gap (no reading): the line breaks there and each run of readings is its own segment, so a
+// missing sample never draws a dip to zero.
 function spark(id, values, max, fit) {
   const svg = $(id);
-  const v = (values || []).map((x) => (x == null ? 0 : x));
-  if (v.length < 2) { svg.querySelector(".line").setAttribute("d", ""); svg.querySelector(".area").setAttribute("d", ""); return; }
+  const raw = values || [];
+  if (raw.length < 2) { svg.querySelector(".line").setAttribute("d", ""); svg.querySelector(".area").setAttribute("d", ""); return; }
   // Upstream 6a7c6f82 raised the axis floor from 1e-9 to 1 so an idle counter
   // stops drawing a full-amplitude square wave; keep that floor and add our
   // fit= auto-range, which is what makes cpu-temp readable.
-  let bottom = 0, top = Math.max(max || 0, ...v, 1);
-  const known = fit ? (values || []).filter((x) => x != null) : [];
+  let bottom = 0, top = Math.max(max || 0, ...raw.filter((x) => x != null), 1);
+  const known = fit ? raw.filter((x) => x != null) : [];
   if (known.length) {
     bottom = Math.max(0, Math.min(...known) - 2);
     top = Math.max(Math.max(...known) + 2, bottom + 10);
   }
-  const pts = v.map((x, i) => [(i / (v.length - 1)) * 100, 30 - (Math.max(0, x - bottom) / (top - bottom)) * 26]);
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(2)},${p[1].toFixed(2)}`).join("");
+  const runs = [];
+  let run = [];
+  raw.forEach((x, i) => {
+    if (x == null) { if (run.length) runs.push(run); run = []; return; }
+    run.push([(i / (raw.length - 1)) * 100, 30 - (Math.max(0, x - bottom) / (top - bottom)) * 26]);
+  });
+  if (run.length) runs.push(run);
+  const seg = (points) => points.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(2)},${p[1].toFixed(2)}`).join("");
+  const line = runs.map(seg).join("");
+  const area = runs.map((points) => {
+    const first = points[0][0].toFixed(2), last = points[points.length - 1][0].toFixed(2);
+    return `${seg(points)}L${last},32L${first},32Z`;
+  }).join("");
   svg.querySelector(".line").setAttribute("d", line);
-  svg.querySelector(".area").setAttribute("d", `${line}L100,32L0,32Z`);
+  svg.querySelector(".area").setAttribute("d", area);
 }
 function setMetric(key, value, unit, sub, options = {}) {
   $(`mv-${key}`).innerHTML = value == null ? "–" : `${esc(value)}${unit ? `<small>${esc(unit)}</small>` : ""}`;
@@ -364,7 +376,7 @@ function setStat(key, value, unit, sub, values, max, options = {}) {
 }
 const pct = (part, whole) => Number.isFinite(part) && Number.isFinite(whole) && whole > 0 ? 100 * part / whole : null;
 function facts(el, rows) {
-  el.innerHTML = rows.filter((r) => r[1] != null && r[1] !== "").map(([k, v, copy]) =>
-    `<dt>${esc(k)}</dt><dd>${copy ? `<code>${esc(v)}</code><button class="st-btn st-btn--icon" data-copy="${esc(v)}" aria-label="Copy">${icon("copy")}</button>` : esc(v)}</dd>`).join("");
+  el.innerHTML = rows.filter((r) => r[1] != null && r[1] !== "").map(([k, v]) =>
+    `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
 }
 
