@@ -24,11 +24,20 @@ vi.mock('vscode', () => ({
 const recordWrites = vi.hoisted(() => ({
   failWith: undefined as Error | undefined,
   ids: [] as string[],
+  /** The ids of the queued-state writes alone: the ones `accept` makes. */
+  queued: [] as string[],
+  /** Hold the queued write until `gate` settles, so a create can be interrupted
+   *  between its folders and its record. */
+  holdQueued: false,
+  gate: undefined as Promise<void> | undefined,
 }));
 vi.mock('../../src/media/remoteMediaJobStore', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/media/remoteMediaJobStore')>();
   const writeFileRecord = (async (dir: string, record: JobRecord) => {
     recordWrites.ids.push(record.id);
+    if (record.state !== 'queued') return actual.writeFileRecord(dir, record);
+    recordWrites.queued.push(record.id);
+    if (recordWrites.holdQueued && recordWrites.gate) await recordWrites.gate;
     if (recordWrites.failWith !== undefined) throw recordWrites.failWith;
     return actual.writeFileRecord(dir, record);
   }) as typeof actual.writeFileRecord;
@@ -273,6 +282,9 @@ afterEach(async () => {
   jobs = undefined;
   recordWrites.failWith = undefined;
   recordWrites.ids = [];
+  recordWrites.queued = [];
+  recordWrites.holdQueued = false;
+  recordWrites.gate = undefined;
   mkdirFault.suffix = undefined;
   // Retries: a cancelled job's child can still hold its store folder for a moment,
   // and Windows answers EBUSY until it lets go (seen in a full CI run).
@@ -376,6 +388,28 @@ describe('remote media jobs: the ledger sweep', () => {
     clock += 60_000;
     expect(await runner.runSweep()).toEqual({ deleted: 2, failed: 0 });
     expect(fs.existsSync(dir)).toBe(false);
+  });
+
+  it('leaves a folder whose create is still writing its record alone', async () => {
+    let release!: () => void;
+    const recordGate = new Promise<void>((resolve) => (release = resolve));
+    recordWrites.holdQueued = true;
+    recordWrites.gate = recordGate;
+    const { jobs: runner, directory } = rig({ image_backends: ['grok-imagine'] });
+    const created = runner.create(request({ tool: 'generate_image', args: { prompt: 'a cat' } }));
+    await until(
+      async () => recordWrites.queued.length === 1,
+      'the create to reach its record write',
+    );
+    const id = recordWrites.ids[0]!;
+    // The folders are on disk and `job.json` is not yet: the sweep read this as
+    // a corrupt job and deleted the folder, turning the create into an error.
+    expect(fs.existsSync(path.join(directory, id))).toBe(true);
+    expect(await runner.runSweep()).toEqual({ deleted: 0, failed: 0 });
+    expect(fs.existsSync(path.join(directory, id))).toBe(true);
+    release();
+    expect((await created).status).toBe(202);
+    await until(async () => (await stateOf(runner, id)).state === 'done', 'the job to finish');
   });
 
   it('fails a queued job whose owner pid was recycled by another process', async () => {
@@ -822,6 +856,52 @@ describe('remote media jobs: accepting a job that cannot be written', () => {
     expect(fs.existsSync(directory)).toBe(true);
     expect(await fs.promises.readdir(directory)).toEqual([]);
   });
+
+  it('never starts a job whose record write then fails', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    let releaseRecord!: () => void;
+    const recordGate = new Promise<void>((resolve) => (releaseRecord = resolve));
+    const {
+      jobs: runner,
+      generate,
+      directory,
+    } = rig(
+      { image_backends: ['grok-imagine'], queue_limit: 2 },
+      { generate: heldRender(pending) },
+    );
+    const first = await runner.create(request({ tool: 'generate_image', args: { prompt: 'one' } }));
+    const firstId = (await bodyOf(first)).id as string;
+    await until(
+      async () => (await stateOf(runner, firstId)).state === 'running',
+      'the first job to start',
+    );
+    recordWrites.failWith = Object.assign(new Error('EPERM: operation not permitted'), {
+      code: 'EPERM',
+    });
+    recordWrites.holdQueued = true;
+    recordWrites.gate = recordGate;
+    const second = runner.create(request({ tool: 'generate_image', args: { prompt: 'two' } }));
+    await until(
+      async () => recordWrites.queued.length === 2,
+      'the second create to reach its record write',
+    );
+    // The job ahead of it finishes while the second create's record is still in
+    // flight, so `pump` runs here. The second job was claimed in memory before
+    // the write, so it was started now — and the failed write then removed its
+    // folder from under a job that was already rendering.
+    release();
+    await until(
+      async () => (await stateOf(runner, firstId)).state === 'done',
+      'the first job to finish',
+    );
+    releaseRecord();
+    await expect(second).rejects.toThrow('EPERM');
+    // The job with no record was never started: its render was not called, and
+    // only the finished job's folder is left.
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(await fs.promises.readdir(directory)).toEqual([firstId]);
+  });
 });
 
 describe('remote media jobs: capabilities', () => {
@@ -849,5 +929,42 @@ describe('remote media jobs: capabilities', () => {
       },
     ]);
     expect(capabilities.max_body_bytes).toBe(32 * 1024 * 1024);
+  });
+});
+
+describe('remote media jobs: a window that is closing', () => {
+  it('refuses a create once the runner is disposed', async () => {
+    const { jobs: runner, directory } = rig({ image_backends: ['grok-imagine'] });
+    // Nothing will pump a job handed to a disposed runner, so one accepted here
+    // would sit queued forever with its folder on disk.
+    runner.dispose();
+    const refused = await runner.create(
+      request({ tool: 'generate_image', args: { prompt: 'a cat' } }),
+    );
+    expect(refused.status).toBe(503);
+    expect(await errorOf(refused)).toBe('the desktop window is closing');
+    expect(recordWrites.queued).toEqual([]);
+    expect(fs.existsSync(directory)).toBe(false);
+  });
+
+  it('takes a create caught mid-write back out when the window closes', async () => {
+    let release!: () => void;
+    const recordGate = new Promise<void>((resolve) => (release = resolve));
+    recordWrites.holdQueued = true;
+    recordWrites.gate = recordGate;
+    const { jobs: runner, directory } = rig({ image_backends: ['grok-imagine'] });
+    const created = runner.create(request({ tool: 'generate_image', args: { prompt: 'a cat' } }));
+    await until(
+      async () => recordWrites.queued.length === 1,
+      'the create to reach its record write',
+    );
+    const id = recordWrites.ids[0]!;
+    runner.dispose();
+    release();
+    // The window closed while the record was in flight: the job is claimed for
+    // one moment and then taken back out, the same path a failed write takes.
+    await expect(created).rejects.toThrow('the desktop window is closing');
+    expect((await runner.status(id)).status).toBe(404);
+    expect(fs.existsSync(path.join(directory, id))).toBe(false);
   });
 });

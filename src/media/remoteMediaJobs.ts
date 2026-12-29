@@ -58,6 +58,10 @@ const SERVED_TOOLS: readonly RemoteMediaTool[] = ['generate_image', 'upscale_ima
 /** The contract's `result` ceiling; a longer tool answer is cut, not refused. */
 const MAX_RESULT_CHARS = 20_000;
 
+/** What a create answers once this window has torn the runner down: nothing
+ *  will pump a job it is handed, so one accepted here would sit queued forever. */
+const DISPOSED = 'the desktop window is closing';
+
 export interface RemoteMediaJobsDeps {
   getConfig: () => ForgeConfig;
   /** `<globalStorage>/remote-media`; every job owns one folder inside it. */
@@ -152,6 +156,7 @@ export class RemoteMediaJobs implements RemoteMediaPort {
   }
 
   async create(request: RemoteMediaJobRequest): Promise<MediaReply> {
+    if (this.disposed) return jsonReply(503, { error: DISPOSED });
     const media = this.deps.getConfig().cloud_relay?.media;
     if (!media?.enabled) return jsonReply(404, { error: REMOTE_MEDIA_TEXT.off });
     if (!SERVED_TOOLS.includes(request.tool)) {
@@ -269,12 +274,20 @@ export class RemoteMediaJobs implements RemoteMediaPort {
           Buffer.from(input.base64, 'base64'),
         );
       }
+      await writeFileRecord(job.dir, recordOf(job));
+      // The job is claimed only once its record is on disk: the job ahead of it
+      // can finish during the write above, and `pump` would then start this one
+      // before it has a record — and the failed write below removes its folder
+      // from under a job that is already running. The slot is held until here,
+      // so the cap still counts this job exactly once.
       this.active.set(job.id, job);
       this.waiting.push(job);
-      // From here the job is counted in `waiting`, so its held slot is released:
-      // counting it twice would refuse a create that still has room.
       this.queueSlots.delete(job.id);
-      await writeFileRecord(job.dir, recordOf(job));
+      if (this.disposed) {
+        // The window closed while the folders and the record were being written:
+        // nothing will pump this job, so it takes the failed write's path.
+        throw new Error(DISPOSED);
+      }
     } catch (error) {
       // A job whose folders or record never landed is not a job: the sweep reads
       // a folder with no `job.json` as corrupt and deletes it, and this window
@@ -460,6 +473,10 @@ export class RemoteMediaJobs implements RemoteMediaPort {
     }
     for (const entry of entries) {
       const dir = path.join(this.deps.root, entry);
+      // A `create` still in flight has made its folders but not its record: this
+      // folder is unfinished, not corrupt, and deleting it would turn that
+      // create into an error. Its id is a held queue slot until the record lands.
+      if (this.queueSlots.has(entry)) continue;
       const record = await readRecord(dir);
       if (!record) {
         await fs.rm(dir, { recursive: true, force: true });
