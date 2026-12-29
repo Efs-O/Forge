@@ -77,10 +77,10 @@ describe('Telegram inline card Close row', () => {
         store: {
           binding: () => ({ conversationId: 'c1' }),
           queued: () => [],
-          outboxHealth: () => ({ pending: 0, abandoned: 0 }),
+          outboxHealth: () => ({ pending: 5, abandoned: 0 }),
           requestHealthForConversation: () => ({ unknown: 0 }),
           abandonedForChat: () => 0,
-          pendingForChat: () => 0,
+          pendingForChat: () => 2,
         },
         host: {
           status: () => ({
@@ -110,6 +110,11 @@ describe('Telegram inline card Close row', () => {
         modelEntries: [],
         workspaceAliases: {},
       } as unknown as RemoteCommandContext;
+
+      // The card counts this chat's pending replies (2), not the outbox-wide pending (5).
+      await handleRemoteSessionCommand('/status', undefined, event('/status'), context);
+      expect(channel.inlineKeyboards.at(-1)?.text).toContain('2 notifications pending');
+      expect(channel.inlineKeyboards.at(-1)?.text).not.toContain('5 notifications pending');
 
       for (const [command, handler] of [
         [

@@ -4,6 +4,7 @@ import { ForgeConfigSchema } from '../../src/config/schema';
 import { RemoteConfigSchema } from '../../src/config/remoteSchema';
 import { buildRemoteControllerOptions } from '../../src/remote/remoteControllerOptions';
 import { testRemoteControllerOptionsDeps } from '../support/remoteControllerOptions';
+import { createLatestRequestMemory } from '../../src/sessions/latestRequestStats';
 
 function config(remote: Record<string, unknown>) {
   return ForgeConfigSchema.parse({
@@ -55,5 +56,37 @@ describe('remote.unlock_backlog_max', () => {
     expect(options.getApprovalPolicyLines?.()).toEqual([
       'Always in this project: messages to other chats  (cross_chat)',
     ]);
+  });
+});
+
+describe('getLatestModelSpeed resolves aliases through the live config', () => {
+  it('reads a request recorded under an alias target when asked by the alias', async () => {
+    // Fails if the alias step is removed: the request is recorded under the target, so only an
+    // alias-resolving lookup for `coder` finds it.
+    const target = 'strata-qwen4-ista-iq3xxs-multi';
+    const withAlias = ForgeConfigSchema.parse({
+      models: [{ name: target, provider: 'openai-compatible', endpoint: 'http://127.0.0.1:8091' }],
+      aliases: { coder: target },
+      remote: { enabled: true },
+    });
+    const latestRequests = createLatestRequestMemory();
+    latestRequests.record({
+      body: '{}',
+      url: 'http://127.0.0.1:8091/v1/chat/completions',
+      model: target,
+      sentAtMs: 1_800_000_000_000,
+      stats: {
+        outcome: 'ok',
+        finishReason: 'stop',
+        client: { total_ms: 12_000, chunks: 200 },
+        timings: { prompt_n: 517, prompt_ms: 3_668.7, predicted_n: 370, predicted_ms: 8_989.4 },
+      },
+    });
+    const options = buildRemoteControllerOptions(
+      withAlias,
+      testRemoteControllerOptionsDeps({ latestRequests }),
+    );
+    const reading = await options.getLatestModelSpeed?.('coder');
+    expect(reading?.kind).toBe('measured');
   });
 });
