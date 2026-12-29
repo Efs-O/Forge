@@ -1,23 +1,31 @@
 import * as path from 'path';
-import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import { EmbeddingBackend } from '../backend/EmbeddingBackend';
 import { EmbeddingClient } from './EmbeddingClient';
 import { ServerTokenCounter } from './TokenCounter';
-import { buildChunkSeeds } from './chunking';
 import { cosineSimilarity } from './semanticMath';
-import { DEFAULT_PROMPT_STYLE, type EmbeddingPromptStyle } from './embeddingPrompts';
-import { DEFAULT_EMBEDDING_WINDOW } from './embeddingBudget';
-import { SEARCH_INDEX_FILE_NAME, SEARCH_INDEX_VERSION } from './types';
+import { SEARCH_INDEX_VERSION } from './types';
 import type { SearchChunk, SearchHit, SearchIndexFile, SearchResultSummary } from './types';
 import { loadIndexOffMainThread, saveIndexOffMainThread } from './indexStorage';
 import {
   findScopedPaths,
   findWorkspaceFiles,
-  openEligibleDocument,
   statWorkspaceFiles,
   toWorkspaceRelative,
 } from './workspaceFiles';
+import { buildChunksForPaths, type ChunkBuildContext } from './chunkBuilder';
+import {
+  embeddingTokenBudget,
+  ensureEmbeddingsEnabled,
+  excludeGlobs,
+  excludePattern,
+  includeGlobs,
+  indexPath,
+  maxFileSizeKb,
+  modelPath,
+  promptStyle,
+  workspaceRoot,
+} from './indexSettings';
 import { describeError } from '../util/describeError';
 import { getLogger } from '../util/logger';
 
@@ -34,16 +42,6 @@ import { getLogger } from '../util/logger';
 // one-time rebuild is required. (v4 measured the formatted text with the
 // estimate; v3 added the char-split fallback for over-long single lines.)
 const INDEX_VERSION = SEARCH_INDEX_VERSION;
-const DEFAULT_INCLUDE_GLOBS = ['**/*'];
-const DEFAULT_EXCLUDE_GLOBS = [
-  '**/node_modules/**',
-  '**/dist/**',
-  '**/out/**',
-  '**/.git/**',
-  '**/.forge/**',
-];
-const DEFAULT_MAX_FILE_SIZE_KB = 256;
-const EMBEDDING_BATCH_SIZE = 24;
 /** Maximum dirty files updated inline during search_codebase; beyond this, a
  *  background reindex runs so one search call never blocks on a whole-repo build. */
 const MAX_INCREMENTAL_DIRTY_FILES = 20;
@@ -103,8 +101,8 @@ export class IndexManager {
     });
     this.client = new EmbeddingClient(
       () => this.backend.baseUrl(),
-      () => this.promptStyle(),
-      () => this.embeddingTokenBudget(),
+      () => promptStyle(this.config),
+      () => embeddingTokenBudget(this.config),
       () => this.tokenCounter,
     );
   }
@@ -132,13 +130,13 @@ export class IndexManager {
   }
 
   markDirty(fsPath: string): void {
-    const normalized = this.toWorkspaceRelative(fsPath);
+    const normalized = toWorkspaceRelative(workspaceRoot(), fsPath);
     if (!normalized) return;
     this.dirtyPaths.add(normalized);
   }
 
   removePath(fsPath: string): void {
-    const normalized = this.toWorkspaceRelative(fsPath);
+    const normalized = toWorkspaceRelative(workspaceRoot(), fsPath);
     if (!normalized) return;
     this.dirtyPaths.delete(normalized);
     if (!this.index) return;
@@ -222,7 +220,7 @@ export class IndexManager {
   private async runReindex(options?: ReindexOptions): Promise<SearchResultSummary> {
     const signal = options?.signal;
     signal?.throwIfAborted();
-    this.ensureEmbeddingsEnabled();
+    ensureEmbeddingsEnabled(this.config);
     await startBackendWithTimeout(this.backend, signal, options?.startTimeoutMs);
     return this.backend.withActivity(async () => {
       // Every file is rebuilt, but one saved during the build may have been
@@ -232,7 +230,7 @@ export class IndexManager {
       let files: SearchIndexFile['files'];
       try {
         const paths = await this.findWorkspaceFiles(signal);
-        files = await statWorkspaceFiles(this.workspaceRoot(), paths, signal);
+        files = await statWorkspaceFiles(workspaceRoot(), paths, signal);
         chunks = await this.buildChunksForPaths(paths, ...(options ? [options] : []));
       } catch (error) {
         this.restoreDirtyPaths(covered);
@@ -240,12 +238,12 @@ export class IndexManager {
       }
       this.index = {
         version: INDEX_VERSION,
-        workspaceRoot: this.workspaceRoot(),
-        modelPath: this.modelPath(),
-        includeGlobs: this.includeGlobs(),
-        excludeGlobs: this.excludeGlobs(),
-        maxFileSizeKb: this.maxFileSizeKb(),
-        promptStyle: this.promptStyle(),
+        workspaceRoot: workspaceRoot(),
+        modelPath: modelPath(this.config),
+        includeGlobs: includeGlobs(this.config),
+        excludeGlobs: excludeGlobs(this.config),
+        maxFileSizeKb: maxFileSizeKb(this.config),
+        promptStyle: promptStyle(this.config),
         builtAt: Date.now(),
         files,
         chunks,
@@ -280,7 +278,7 @@ export class IndexManager {
     this.ensureNotDisposed();
     const signal = options?.signal;
     signal?.throwIfAborted();
-    this.ensureEmbeddingsEnabled();
+    ensureEmbeddingsEnabled(this.config);
     if (!this.indexLoaded) {
       this.index = await this.loadIndex(signal);
       this.indexLoaded = true;
@@ -308,7 +306,7 @@ export class IndexManager {
 
       const queryEmbedding = await this.client.embedQuery(query, signal);
       const scopedPaths = scopeGlob
-        ? await findScopedPaths(this.workspaceRoot(), scopeGlob, this.excludePattern(), signal)
+        ? await findScopedPaths(workspaceRoot(), scopeGlob, excludePattern(this.config), signal)
         : null;
       const hits = this.index.chunks
         .filter((chunk) => scopedPaths === null || scopedPaths.has(chunk.path))
@@ -359,7 +357,7 @@ export class IndexManager {
     let replacements: SearchChunk[];
     let fileMetadata: SearchIndexFile['files'];
     try {
-      fileMetadata = await statWorkspaceFiles(this.workspaceRoot(), dirty, signal);
+      fileMetadata = await statWorkspaceFiles(workspaceRoot(), dirty, signal);
       replacements = await this.buildChunksForPaths(dirty, ...(signal ? [{ signal }] : []));
     } catch (error) {
       this.restoreDirtyPaths(dirty);
@@ -401,19 +399,19 @@ export class IndexManager {
     ]);
 
     for (const relPath of tracked) {
-      if (!listed.has(relPath)) this.removePath(path.join(this.workspaceRoot(), relPath));
+      if (!listed.has(relPath)) this.removePath(path.join(workspaceRoot(), relPath));
     }
 
-    const metadata = await statWorkspaceFiles(this.workspaceRoot(), paths, signal);
+    const metadata = await statWorkspaceFiles(workspaceRoot(), paths, signal);
     for (const relPath of paths) {
       const current = metadata[relPath];
       if (!current) {
-        this.removePath(path.join(this.workspaceRoot(), relPath));
+        this.removePath(path.join(workspaceRoot(), relPath));
         continue;
       }
       const previous = files[relPath];
       if (!previous || previous.mtimeMs !== current.mtimeMs || previous.size !== current.size) {
-        this.markDirty(path.join(this.workspaceRoot(), relPath));
+        this.markDirty(path.join(workspaceRoot(), relPath));
       }
     }
   }
@@ -430,81 +428,42 @@ export class IndexManager {
     for (const relPath of paths) this.dirtyPaths.add(relPath);
   }
 
+  /** Hands the chunk builder exactly the state it reads, so no private field widens. */
   private async buildChunksForPaths(
     relativePaths: string[],
     options?: ReindexOptions,
   ): Promise<SearchChunk[]> {
-    const signal = options?.signal;
-    const onProgress = options?.onProgress;
-    const chunks: SearchChunk[] = [];
-    for (let fileIndex = 0; fileIndex < relativePaths.length; fileIndex++) {
-      signal?.throwIfAborted();
-      const relPath = relativePaths[fileIndex];
-      if (!relPath) continue;
-      const doc = await openEligibleDocument(this.workspaceRoot(), relPath, this.maxFileSizeKb());
-      if (doc) {
-        const seeds = await buildChunkSeeds(
-          doc,
-          relPath,
-          this.embeddingTokenBudget(),
-          this.promptStyle(),
-          this.tokenCounter,
-          ...(signal ? [signal] : []),
-        );
-        for (let offset = 0; offset < seeds.length; offset += EMBEDDING_BATCH_SIZE) {
-          signal?.throwIfAborted();
-          const batch = seeds.slice(offset, offset + EMBEDDING_BATCH_SIZE);
-          const embeddings = await this.client.embedDocuments(
-            batch.map((seed) => seed.text),
-            signal,
-          );
-          const dims = embeddings[0]?.length ?? 0;
-          const packed = new Float32Array(batch.length * dims);
-          batch.forEach((seed, index) => {
-            const raw = embeddings[index];
-            if (!raw) return;
-            const target = packed.subarray(index * dims, (index + 1) * dims);
-            target.set(raw);
-            chunks.push({
-              id: seed.id,
-              path: seed.path,
-              languageId: seed.languageId,
-              startLine: seed.startLine,
-              endLine: seed.endLine,
-              hash: seed.hash,
-              text: seed.text,
-              embedding: target,
-              ...(seed.symbolName ? { symbolName: seed.symbolName } : {}),
-            });
-          });
-        }
-      }
-      onProgress?.({ completedFiles: fileIndex + 1, totalFiles: relativePaths.length });
-      await new Promise<void>((resolve) => setImmediate(resolve));
-    }
-    return chunks;
+    const context: ChunkBuildContext = {
+      workspaceRoot: workspaceRoot(),
+      maxFileSizeKb: maxFileSizeKb(this.config),
+      tokenBudget: embeddingTokenBudget(this.config),
+      promptStyle: promptStyle(this.config),
+      tokenCounter: this.tokenCounter,
+      embedDocuments: (texts, signal) => this.client.embedDocuments(texts, signal),
+    };
+    return buildChunksForPaths(relativePaths, context, options);
   }
 
   private async findWorkspaceFiles(signal?: AbortSignal): Promise<string[]> {
     return findWorkspaceFiles(
-      this.workspaceRoot(),
-      this.includeGlobs(),
-      this.excludePattern(),
+      workspaceRoot(),
+      includeGlobs(this.config),
+      excludePattern(this.config),
       signal,
     );
   }
 
   private async loadIndex(signal?: AbortSignal): Promise<SearchIndexFile | null> {
     return loadIndexOffMainThread(
-      this.indexPath(),
+      indexPath(workspaceRoot()),
       {
         version: INDEX_VERSION,
-        workspaceRoot: this.workspaceRoot(),
-        modelPath: this.modelPath(),
-        includeGlobs: this.includeGlobs(),
-        excludeGlobs: this.excludeGlobs(),
-        maxFileSizeKb: this.maxFileSizeKb(),
-        promptStyle: this.promptStyle(),
+        workspaceRoot: workspaceRoot(),
+        modelPath: modelPath(this.config),
+        includeGlobs: includeGlobs(this.config),
+        excludeGlobs: excludeGlobs(this.config),
+        maxFileSizeKb: maxFileSizeKb(this.config),
+        promptStyle: promptStyle(this.config),
       },
       signal,
     );
@@ -513,71 +472,11 @@ export class IndexManager {
   private async saveIndex(signal?: AbortSignal): Promise<void> {
     this.ensureNotDisposed();
     if (!this.index) return;
-    await saveIndexOffMainThread(this.indexPath(), this.index, signal);
+    await saveIndexOffMainThread(indexPath(workspaceRoot()), this.index, signal);
     this.pendingSave = false;
   }
 
   private ensureNotDisposed(): void {
     if (this.disposed) throw new Error('Forge: IndexManager has been disposed.');
-  }
-
-  /**
-   * The embedding server's physical batch, in tokens. composeEmbeddingServerArgs
-   * pins --ubatch-size to embeddings.n_ctx, and llama.cpp requires the whole
-   * combined request to fit it — so the client must never pack more than this
-   * many tokens into one /v1/embeddings call.
-   */
-  private embeddingTokenBudget(): number {
-    return this.config.embeddings?.n_ctx ?? DEFAULT_EMBEDDING_WINDOW;
-  }
-
-  private promptStyle(): EmbeddingPromptStyle {
-    return this.config.embeddings?.prompt_style ?? DEFAULT_PROMPT_STYLE;
-  }
-
-  private ensureEmbeddingsEnabled(): void {
-    if (!this.config.embeddings?.enabled)
-      throw new Error(
-        'Forge: embeddings are disabled. Enable the embeddings block in config.yaml first.',
-      );
-    if (!this.config.embeddings.model_path)
-      throw new Error('Forge: embeddings.model_path is required.');
-  }
-
-  private includeGlobs(): string[] {
-    const configured = this.config.embeddings?.include_globs;
-    return configured && configured.length > 0 ? configured : DEFAULT_INCLUDE_GLOBS;
-  }
-
-  private excludeGlobs(): string[] {
-    const configured = this.config.embeddings?.exclude_globs;
-    return configured && configured.length > 0 ? configured : DEFAULT_EXCLUDE_GLOBS;
-  }
-
-  private excludePattern(): string | undefined {
-    const exclude = this.excludeGlobs();
-    return exclude.length === 0 ? undefined : `{${exclude.join(',')}}`;
-  }
-
-  private maxFileSizeKb(): number {
-    return this.config.embeddings?.max_file_size_kb ?? DEFAULT_MAX_FILE_SIZE_KB;
-  }
-
-  private modelPath(): string {
-    return path.resolve(this.config.embeddings?.model_path ?? '');
-  }
-
-  private indexPath(): string {
-    return path.join(this.workspaceRoot(), '.forge', SEARCH_INDEX_FILE_NAME);
-  }
-
-  private workspaceRoot(): string {
-    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    if (!root) throw new Error('Forge: no workspace folder open.');
-    return root;
-  }
-
-  private toWorkspaceRelative(fsPath: string): string | null {
-    return toWorkspaceRelative(this.workspaceRoot(), fsPath);
   }
 }

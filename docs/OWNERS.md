@@ -733,6 +733,8 @@ overlaps with an existing owner, extend the owner instead.
 | Finished-turn mirroring to remote chats      | `src/sidebar/turnMirrorWiring.ts`            |
 | Streaming Ollama native client               | `src/llm/OllamaNativeClient.ts`              |
 | Ollama response-frame schema, safe body and usage normalization | `src/llm/ollamaResponse.ts` |
+| Ollama-native stream tool-call accumulation: slot reuse, whole vs fragment arguments | `src/llm/ollamaToolCallAccumulator.ts` |
+| OpenAI-compat request transport: header watchdog, non-2xx classification, reader hand-off | `src/llm/openAiRequestTransport.ts` |
 | Request normalization (per-provider)         | `src/llm/RequestNormalizer.ts`               |
 | llama-server media-marker neutralization     | `src/llm/mediaMarkerGuard.ts`                |
 | Sampling parameter merge                     | `src/llm/SamplingMerge.ts`                   |
@@ -977,6 +979,8 @@ overlaps with an existing owner, extend the owner instead.
 | Concern                                  | Owner                            |
 | ---------------------------------------- | -------------------------------- |
 | Index build/update + query orchestration | `src/search/IndexManager.ts`     |
+| Chunk build: file paths to embedded, batch-sized chunks (narrow context, no private widening) | `src/search/chunkBuilder.ts` |
+| Search-index config defaults and derived paths: embeddings globs, token budget, model path | `src/search/indexSettings.ts` |
 | Single-flight background reindex join    | `src/search/backgroundReindex.ts` |
 | Off-main-thread binary index load/save   | `src/search/indexStorage.ts`     |
 | Worker scripts for binary index load/save | `src/search/indexStorageWorkers.ts` |
