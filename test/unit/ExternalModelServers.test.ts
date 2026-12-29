@@ -1896,3 +1896,48 @@ describe('ExternalModelServers stopOnExit and remote leases', () => {
     expect((caught as ExternalBusyError).message).toMatch(/a turn is running on it/);
   });
 });
+
+describe('runningNames: only a loaded engine excuses VRAM', () => {
+  const idleStatus = (): Response =>
+    new Response(JSON.stringify({ busy: false, generated: 0, slots: [] }));
+
+  // Answers /v1/models with `modelsBody` and /v1/status with `status`, for every endpoint.
+  function probeServers(modelsBody: unknown, status: () => Response) {
+    const config = makeConfig();
+    const strata = config.models.find((model) => model.name === 'strata');
+    if (strata) strata.gpus = [2];
+    const fetchImpl = vi.fn<typeof fetch>(async (input) =>
+      String(input).endsWith('/v1/models') ? new Response(JSON.stringify(modelsBody)) : status(),
+    );
+    const servers = new ExternalModelServers(
+      () => config,
+      async () => 'token',
+      fetchImpl,
+    );
+    return { servers, fetchImpl };
+  }
+
+  it('does not count an engine that is up with no model loaded (unloaded)', async () => {
+    const { servers } = probeServers({ data: [] }, idleStatus);
+    await expect(servers.runningNames()).resolves.toEqual([]);
+  });
+
+  it('counts an engine whose /v1/models reports a loaded model', async () => {
+    const { servers } = probeServers(
+      { data: [{ id: 'strata-model', status: { value: 'loaded' } }] },
+      idleStatus,
+    );
+    await expect(servers.runningNames()).resolves.toContain('strata');
+  });
+
+  it('passes the caller signal to every residency read, so an abort cuts them short', async () => {
+    const { servers, fetchImpl } = probeServers({ data: [] }, idleStatus);
+    const controller = new AbortController();
+    controller.abort();
+    await servers.runningNames(controller.signal);
+    expect(fetchImpl.mock.calls.length).toBeGreaterThan(0);
+    for (const [, init] of fetchImpl.mock.calls) {
+      expect(init?.signal?.aborted).toBe(true);
+    }
+  });
+});

@@ -73,9 +73,9 @@ function buildSharedJobRunnerDeps(
           return model ? [model] : [];
         });
       },
-      runningEngines: async () => {
+      runningEngines: async (signal?: AbortSignal) => {
         const config = getConfig();
-        const names = (await pool?.runningExternalNames()) ?? [];
+        const names = (await pool?.runningExternalNames(signal)) ?? [];
         return names.flatMap((name) => {
           const model = modelForGpuGate(config, name);
           return model ? [model] : [];

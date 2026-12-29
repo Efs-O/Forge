@@ -399,8 +399,8 @@ export class BackendPool implements IBackendPool {
 
   /** Managed external servers that answer a probe now, whether or not this window
    *  owns them: the engines that can hold VRAM for Forge (`ExternalModelServers.runningNames`). */
-  async runningExternalNames(): Promise<string[]> {
-    return (await this.external?.runningNames()) ?? [];
+  async runningExternalNames(signal?: AbortSignal): Promise<string[]> {
+    return (await this.external?.runningNames(signal)) ?? [];
   }
 
   loadedModelsExcept(modelName: string): string[] {

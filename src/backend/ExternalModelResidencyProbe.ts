@@ -60,10 +60,11 @@ export async function probeExternalModelResidency(
   modelId: string | undefined,
   token: string | undefined,
   fetchImpl: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<ExternalModelResidencyProbeResult> {
   const base = endpoint.replace(/\/+$/, '');
   const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-  const models = await readJson(`${base}/v1/models`, headers, fetchImpl);
+  const models = await readJson(`${base}/v1/models`, headers, fetchImpl, undefined, signal);
   if (models.state !== 'ok') return models;
 
   const parsedModels = ModelsSchema.safeParse(models.body);
@@ -80,7 +81,7 @@ export async function probeExternalModelResidency(
     };
   }
 
-  const status = await readJson(`${base}/v1/status`, headers, fetchImpl);
+  const status = await readJson(`${base}/v1/status`, headers, fetchImpl, undefined, signal);
   if (status.state !== 'ok') return status;
   const parsedStatus = ResidencyStatusSchema.safeParse(status.body);
   if (!parsedStatus.success) return { state: 'unknown' };
@@ -130,11 +131,13 @@ export async function readServedModelIds(
   return typeof claimed === 'string' && claimed.length > 0 ? [claimed] : undefined;
 }
 
-/** Probe distinct managed endpoints in parallel, using the first entry's credentials. */
+/** Probe distinct managed endpoints in parallel, using the first entry's credentials.
+ *  `signal` cuts every pending read short; an aborted read reads `unknown`. */
 export async function probeExternalResidencyEndpoints(
   candidates: readonly ExternalResidencyCandidate[],
   secret: (key: string) => Promise<string | undefined>,
   fetchImpl: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<ExternalResidencyEndpointResult[]> {
   const endpoints = new Map<
     string,
@@ -163,7 +166,13 @@ export async function probeExternalResidencyEndpoints(
         const token = group.apiKeySecret ? await secret(group.apiKeySecret) : undefined;
         return {
           names: group.names,
-          result: await probeExternalModelResidency(group.endpoint, undefined, token, fetchImpl),
+          result: await probeExternalModelResidency(
+            group.endpoint,
+            undefined,
+            token,
+            fetchImpl,
+            signal,
+          ),
         };
       } catch {
         return { names: group.names, result: { state: 'unknown' as const } };
@@ -177,13 +186,15 @@ async function readJson(
   headers: Record<string, string>,
   fetchImpl: typeof fetch,
   timeoutMs = 2_000,
+  signal?: AbortSignal,
 ): Promise<JsonReadResult> {
   let response: Response;
+  const timeout = AbortSignal.timeout(timeoutMs);
   try {
     response = await fetchImpl(url, {
       method: 'GET',
       headers,
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch (error) {
     return isConnectionRefused(error) ? { state: 'connection-refused' } : { state: 'unknown' };

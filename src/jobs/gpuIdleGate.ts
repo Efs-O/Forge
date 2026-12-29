@@ -22,7 +22,7 @@ interface GpuIdleGateOptions {
   model: ModelConfig | undefined;
   gpuGate: GpuGateConfig | undefined;
   loadedModels: () => readonly ModelConfig[];
-  runningEngines?: () => Promise<readonly ModelConfig[]>;
+  runningEngines?: (signal?: AbortSignal) => Promise<readonly ModelConfig[]>;
   signal?: AbortSignal;
   now?: () => number;
   probe?: (signal?: AbortSignal) => Promise<GpuInfo[]>;
@@ -146,6 +146,35 @@ function abortReason(err: unknown, signal?: AbortSignal): string {
     : describeProbeFailure(err);
 }
 
+interface CardCheck {
+  index: number;
+  gpus: readonly GpuInfo[];
+  config: GpuGateConfig;
+  loaded: readonly ModelConfig[];
+  engineRunsOn: (index: number) => Promise<boolean>;
+  signal: AbortSignal | undefined;
+}
+
+/** Why card `index` defers the job on this sample, or `undefined` when it may run. */
+async function cardProblem(check: CardCheck): Promise<string | undefined> {
+  const { index, config, loaded, engineRunsOn, signal } = check;
+  const gpu = check.gpus.find((entry) => entry.index === index);
+  if (!gpu) return `nvidia-smi returned no row for GPU ${index}`;
+  if (gpu.utilizationPercent === null) return `nvidia-smi returned no utilization for GPU ${index}`;
+  if (gpu.utilizationPercent > config.max_util_percent) {
+    return `GPU ${index} at ${gpu.utilizationPercent}% (limit ${config.max_util_percent}%)`;
+  }
+  // VRAM is excused per card: a loaded local model or a running engine that
+  // includes this GPU. A card with no such owner must be idle, or it defers.
+  if (loaded.some((model) => gpusOverlap([index], model.gpus))) return undefined;
+  if (gpu.memoryUsedMb === null) return `nvidia-smi returned no VRAM usage for GPU ${index}`;
+  if (gpu.memoryUsedMb <= config.max_idle_vram_mb || (await engineRunsOn(index))) return undefined;
+  // An aborted engine read answers "no engine"; say the probe was aborted, not
+  // that another process holds the card.
+  if (signal?.aborted) return 'GPU probe aborted';
+  return `GPU ${index} has ${gpu.memoryUsedMb} MiB in use by another process (limit ${config.max_idle_vram_mb})`;
+}
+
 async function probeGate(
   options: GpuIdleGateOptions,
   listed: readonly number[],
@@ -158,9 +187,10 @@ async function probeGate(
   // One reachability read per admission, made only when a card is over its VRAM
   // limit: an engine that answers now and covers that card holds the VRAM for Forge.
   let engines: Promise<readonly ModelConfig[]> | undefined;
+  // Same local-GPU filter as `loaded`: a remote engine never holds this box's VRAM.
   const engineRunsOn = async (index: number): Promise<boolean> => {
-    engines ??= options.runningEngines?.() ?? Promise.resolve([]);
-    return (await engines).some((model) => gpusOverlap([index], model.gpus));
+    engines ??= options.runningEngines?.(options.signal) ?? Promise.resolve([]);
+    return (await engines).filter(usesLocalGpu).some((model) => gpusOverlap([index], model.gpus));
   };
   for (let sample = 0; sample < config.sample_seconds; sample++) {
     if (options.signal?.aborted) return 'GPU probe aborted';
@@ -172,22 +202,15 @@ async function probeGate(
     }
     if (options.signal?.aborted) return 'GPU probe aborted';
     for (const index of listed) {
-      const gpu = gpus.find((entry) => entry.index === index);
-      if (!gpu) return `nvidia-smi returned no row for GPU ${index}`;
-      if (gpu.utilizationPercent === null) {
-        return `nvidia-smi returned no utilization for GPU ${index}`;
-      }
-      if (gpu.utilizationPercent > config.max_util_percent) {
-        return `GPU ${index} at ${gpu.utilizationPercent}% (limit ${config.max_util_percent}%)`;
-      }
-      // VRAM is excused per card: a loaded local model or a running engine that
-      // includes this GPU. A card with no such owner must be idle, or it defers.
-      if (!loaded.some((model) => gpusOverlap([index], model.gpus))) {
-        if (gpu.memoryUsedMb === null) return `nvidia-smi returned no VRAM usage for GPU ${index}`;
-        if (gpu.memoryUsedMb > config.max_idle_vram_mb && !(await engineRunsOn(index))) {
-          return `GPU ${index} has ${gpu.memoryUsedMb} MiB in use by another process (limit ${config.max_idle_vram_mb})`;
-        }
-      }
+      const problem = await cardProblem({
+        index,
+        gpus,
+        config,
+        loaded,
+        engineRunsOn,
+        signal: options.signal,
+      });
+      if (problem) return problem;
     }
     if (sample + 1 < config.sample_seconds) {
       try {

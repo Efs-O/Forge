@@ -63,9 +63,9 @@ export interface IBackendPool {
    *  local models and the managed servers sharing a GPU with it count
    *  (`BackendPoolExternal.modelsToFreeFor`); otherwise every other model. */
   loadedModelsExcept(modelName: string): string[];
-  /** Managed external servers (Strata) whose endpoint answers a residency probe now,
-   *  owned by this window or not. Read-only: it starts and loads nothing. */
-  runningExternalNames(): Promise<string[]>;
+  /** Managed external servers (Strata) that report a model loaded right now, owned by
+   *  this window or not. Read-only: it starts and loads nothing. `signal` cuts the probe short. */
+  runningExternalNames(signal?: AbortSignal): Promise<string[]>;
   /** Whether the model currently has a live backend (llama.cpp slot OR ollama).
    *  Residency, not readiness — see `isAnyReady`. */
   isLoaded(modelName: string): boolean;

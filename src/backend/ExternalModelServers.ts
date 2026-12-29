@@ -186,10 +186,13 @@ export class ExternalModelServers {
       .filter((name) => this.isLoaded(name));
   }
 
-  /** Managed servers whose endpoint answers a residency probe right now, loaded or
-   *  not. A refused or unparseable answer is not running, so it excuses no VRAM.
-   *  The same read `reconcileForFree` uses; it never loads or starts a server. */
-  async runningNames(): Promise<string[]> {
+  /** Managed servers that answer a residency probe with a model loaded right now.
+   *  Only `loaded` counts: an engine that is up with nothing resident (`unloaded`),
+   *  a stale claim, a refusal or an unparseable answer holds no VRAM for Forge, so
+   *  it must not excuse a foreign process's VRAM on its card. The same read
+   *  `reconcileForFree` uses; it never loads or starts a server. `signal` cuts the
+   *  reads short, so an admission that is cancelled does not wait out the 2 s timeouts. */
+  async runningNames(signal?: AbortSignal): Promise<string[]> {
     const candidates: ExternalResidencyCandidate[] = [];
     for (const name of this.managedNames()) {
       const model = this.managed(name);
@@ -197,10 +200,13 @@ export class ExternalModelServers {
         candidates.push({ name, endpoint: model.endpoint, apiKeySecret: model.api_key_secret });
       }
     }
-    const results = await probeExternalResidencyEndpoints(candidates, this.secret, this.fetchImpl);
-    return results
-      .filter(({ result }) => result.state !== 'connection-refused' && result.state !== 'unknown')
-      .flatMap(({ names }) => names);
+    const results = await probeExternalResidencyEndpoints(
+      candidates,
+      this.secret,
+      this.fetchImpl,
+      signal,
+    );
+    return results.filter(({ result }) => result.state === 'loaded').flatMap(({ names }) => names);
   }
 
   /** A request is about to go to `name`; the server will load its model. */

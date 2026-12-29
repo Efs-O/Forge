@@ -561,6 +561,26 @@ describe('VRAM held by a configured engine', () => {
     await expect(gpuGateReason(gate({ runningEngines }), idle)).resolves.toBe(otherProcess);
   });
 
+  it('does not let a remote engine excuse a local card, even when it names that card', async () => {
+    const remote = { ...strata3060, endpoint: 'http://192.168.1.20:8092' };
+    await expect(gpuGateReason(gate({ runningEngines: async () => [remote] }), idle)).resolves.toBe(
+      otherProcess,
+    );
+  });
+
+  it('passes the abort signal to the engine read and reports an abort, not another process', async () => {
+    const controller = new AbortController();
+    const runningEngines = vi.fn(async (signal?: AbortSignal) => {
+      expect(signal).toBe(controller.signal);
+      controller.abort();
+      return [];
+    });
+    await expect(
+      gpuGateReason(gate({ signal: controller.signal, runningEngines }), idle),
+    ).resolves.toBe('GPU probe aborted');
+    expect(runningEngines).toHaveBeenCalledTimes(1);
+  });
+
   it('still defers a busy card even when its own engine is running', async () => {
     const runningEngines = async () => [strata3060];
     await expect(

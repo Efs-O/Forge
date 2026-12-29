@@ -78,9 +78,9 @@ export interface AgentTaskDeps {
     config: () => GpuGateConfig | undefined;
     model: (name: string) => ModelConfig | undefined;
     loadedModels: () => readonly ModelConfig[];
-    /** Managed engines that answer a probe now, loaded by any window or not. A GPU's
-     *  VRAM is Forge's when one of them covers that card; see `probeGate`. */
-    runningEngines?: () => Promise<readonly ModelConfig[]>;
+    /** Managed engines that report a model loaded now, by any window. A GPU's VRAM is
+     *  Forge's when one of them covers that card; see `probeGate`. */
+    runningEngines?: (signal?: AbortSignal) => Promise<readonly ModelConfig[]>;
     /** The model a chat that pins none runs on (`config.active_model`): the
      *  slot check needs it to work out which model server each running chat is
      *  on, so a job on one engine does not wait for chats on another. */
