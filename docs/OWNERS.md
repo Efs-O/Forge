@@ -507,6 +507,8 @@ overlaps with an existing owner, extend the owner instead.
 | Age pruning and the request/outbox record caps  | `src/remote/remoteStateRetention.ts`            |
 | Host outbox notification draft mutation        | `src/remote/remoteOutboxDraft.ts`               |
 | Pure request and outbox health queries        | `src/remote/remoteStoreQueries.ts`              |
+| Outbox delivery loop: retry, backlog coalescing, Telegram/media dispatch | `src/remote/RemoteOutboxDelivery.ts` |
+| Backlog coalescing and summary text for held outbox items | `src/remote/outboxBacklog.ts` |
 | Remote owner command behavior                 | `src/remote/RemoteCommandHandler.ts`            |
 | Command argument → id, and miss messages      | `src/remote/remoteCommandSelectors.ts`          |
 | `/workspace <n>` switch preflight             | `src/remote/remoteWorkspaceCommand.ts`          |
@@ -767,6 +769,7 @@ overlaps with an existing owner, extend the owner instead.
 | search_code capped result rendering        | `src/tools/searchCodeOutput.ts`        |
 | Config-to-tool permission resolution       | `src/tools/PermissionResolver.ts`     |
 | Tool registration entry point              | `src/tools/registerAllTools.ts`       |
+| Agent messaging family registration | `src/tools/registerAgentMessagingTools.ts` |
 | What the tool set is wired from, and the guards derived once per registration | `src/tools/registerAllToolsContext.ts` |
 | Tool-audit registry snapshot              | `scripts/tool-audit-registry.ts`       |
 | Built-in tools + active-editor access      | `src/tools/builtinTools.ts`           |

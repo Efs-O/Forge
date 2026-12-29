@@ -37,17 +37,13 @@ import { makeLoadToolGroupTool } from './toolGroupTools';
 import { freeingForCall, type MediaFreeingWiring, type MediaToolDeps } from './media/mediaToolDeps';
 import type { MediaGpuFreeingResult } from './media/mediaGpuFreeing';
 import { makeManageJobsTool } from './jobTools';
-import { makeAskAgentTool } from './askAgentTool';
-import { makeListAgentTargetsTool } from './listAgentTargetsTool';
-import { makeMessageChatTool } from './messageChatTool';
-import { peerContextFor } from './messageChatPeers';
+import { registerAgentMessagingTools } from './registerAgentMessagingTools';
 import { makeReadToolResultTool } from './toolResultTools';
 import { makeUpdatePlanTool } from './planTools';
 import { makeGitReadTool } from './gitReadTool';
 import { makeBranchTool, makeStageTool, makeCommitTool, makeRestoreFileTool } from './gitTools';
 import { makeSearchCodebaseTool } from './semanticSearchTool';
 import { makeApplyLineEditsTool } from './structuredEditTool';
-import { windowWorkspaceRoot } from '../util/WorkspacePaths';
 import { currentWorkFolder, WORK_FOLDER_EXCLUDED_TOOLS } from '../util/workFolderScope';
 import { makeViewImageTool } from './imageTool';
 import { makeExportDocumentTool } from './exportDocumentTool';
@@ -66,16 +62,6 @@ import { makeImageSearchTool } from './imageSearch/imageSearchTool';
 import { makeBrowserTools } from './browser/browserTools';
 import { makeDesktopTools } from './desktop/desktopTools';
 import { makeExecutionTool } from './backgroundExecutionTools';
-import { deliverBoardCliNotice, makeAgentBoardTools } from './agentBoardTools';
-import {
-  createBoardCliWaker,
-  findRecordedSessionInFacade,
-} from '../agentMesh/board/agentBoardCliWake';
-import { makeAskAgentRuntime } from '../agentMesh/links/askAgentRuntime';
-import { AgentBoardStore, agentBoardKey } from '../agentMesh/board/agentBoardStore';
-import { busPaths } from '../agentMesh/bus/agentBus';
-import { makeNotifyOwner } from '../backend/agentNotifyRoute';
-import { defaultOutboxDir } from '../jobs/JobOutbox';
 
 import { makeAllowCliAgents } from '../jobs/cliAgentGate';
 import { logDetachedRejection } from '../util/detachedPromise';
@@ -371,80 +357,6 @@ function registerJobTools(ctx: ToolRegistrationSteps): void {
         getConfig,
         ...(jobs.hostFacade ? { hostFacade: jobs.hostFacade } : {}),
         ...(jobs.configPath ? { allowCliAgents: makeAllowCliAgents(jobs.configPath) } : {}),
-      }),
-    );
-  }
-}
-
-/** Agent messaging: `message_chat`, the agent-board tools that wake through
- *  its send path, `list_agent_targets` and `ask_agent`. */
-function registerAgentMessagingTools(ctx: ToolRegistrationSteps): void {
-  const { registry, messageChatSidebar, getConfig, getBackendPool, getSelfWindow, exfilTaint } =
-    ctx;
-  // Self-suppressing until `agent_bus.enabled`, so a config
-  // without it keeps the tool list unchanged. The board wake shares its send
-  // path and per-sender counters instead of maintaining another chat map.
-  const messageChatTool = makeMessageChatTool({
-    getSidebar: messageChatSidebar ?? (() => undefined),
-    ...(getConfig ? { getConfig } : {}),
-    ...(getBackendPool ? { getBackendPool } : {}),
-    // This window's bus address, gated on `agent_bus.enabled` exactly as the
-    // tool's own fallback was: nothing published here, or the config off,
-    // leaves every peer branch closed.
-    getPeerContext: () => peerContextFor(getConfig, getSelfWindow?.()),
-    exfilTaint,
-  });
-  registry.register(messageChatTool);
-  if (getConfig) {
-    let boardStore: Promise<AgentBoardStore> | undefined;
-    const boardCliWaker = createBoardCliWaker({
-      runtime: makeAskAgentRuntime({ getConfig }),
-      getConfig,
-      getWorkspaceRoot: windowWorkspaceRoot,
-      findRecordedSession: (agent, sessionId) =>
-        findRecordedSessionInFacade(messageChatSidebar?.()?.getHostFacade(), agent, sessionId),
-    });
-    for (const boardTool of makeAgentBoardTools({
-      getConfig,
-      getStore: () => {
-        boardStore ??= (async () => {
-          const root = windowWorkspaceRoot();
-          if (!root) throw new Error('No workspace folder open for the agent board.');
-          return new AgentBoardStore({ root: busPaths().root, board: await agentBoardKey(root) });
-        })().catch((error: unknown) => {
-          boardStore = undefined;
-          throw error;
-        });
-        return boardStore;
-      },
-      wake: (target, text, context) =>
-        context?.conversationId
-          ? messageChatTool.boardWake(target, text, context.conversationId, context.abortSignal)
-          : Promise.resolve('Error: board_post requires an active chat turn.'),
-      wakeCli: (store, senderConversationId) =>
-        boardCliWaker({
-          store,
-          onNotice: (notice) =>
-            deliverBoardCliNotice(() => messageChatSidebar?.(), senderConversationId, notice),
-        }),
-      getChatTitle: (conversationId) =>
-        messageChatSidebar?.()
-          ?.getHostFacade()
-          .status()
-          .conversations.find((conversation) => conversation.id === conversationId)?.title,
-      ...(getConfig
-        ? {
-            notifyOwner: async (text: string) =>
-              makeNotifyOwner(getConfig, defaultOutboxDir())('agent-board', text),
-          }
-        : {}),
-    }))
-      registry.register(boardTool);
-    registry.register(makeListAgentTargetsTool(getConfig));
-    registry.register(
-      makeAskAgentTool({
-        getConfig,
-        getStarter: () => messageChatSidebar?.()?.startAgentAsk,
       }),
     );
   }

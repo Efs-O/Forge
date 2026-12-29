@@ -46,7 +46,6 @@
   "src/remote/RemoteContactStore.ts",
   "src/remote/RemoteModelProfileSelection.ts",
   "src/remote/RemoteNotificationFanout.ts",
-  "src/remote/RemoteOutboxDelivery.ts",
   "src/remote/RemoteQuestionMessages.ts",
   "src/remote/RemoteRateLimiter.ts",
   "src/remote/RemoteReplyIdentity.ts",
