@@ -234,6 +234,49 @@ describe('batch settlement of claimed inbound replies', () => {
       ).toBe('Shared answer for all of them.\n');
   });
 
+  it('settles the groups behind one whose snapshot was refused, and still rejects', async () => {
+    const root = tempRoot('group-isolation');
+    const state = fixture(root);
+    const refused = await accept(root, state.pending, 2, sender, CHAT);
+    const settled = await accept(root, state.pending, 2, otherSender, CHAT_B);
+    // One group's durable snapshot is refused. The group behind it is its own
+    // settlement, so it has to land anyway; the batch still rejects so the
+    // caller re-queues the turn.
+    const original = ReplyCohorts.prototype.create;
+    const create = vi.spyOn(ReplyCohorts.prototype, 'create').mockImplementation(function (
+      this: ReplyCohorts,
+      input,
+    ) {
+      if (input.members[0]?.conversationId === CHAT) throw new Error('snapshot refused');
+      return original.call(this, input);
+    });
+    let failure = '';
+    try {
+      failure = await state.lifecycle
+        .onAgentTurnsFinished([...turnsFor(refused), ...turnsFor(settled)], completed)
+        .then(
+          () => '',
+          (error: unknown) => String(error),
+        );
+    } finally {
+      create.mockRestore();
+    }
+    expect(failure).toContain('could not settle every reply group');
+    for (const record of refused) expect(failure).toContain(record.exchangeId);
+    // The group behind the failure landed: one cohort, one send, both answers.
+    expect(state.sendLive).toHaveBeenCalledTimes(1);
+    expect(cohortFiles(root)).toEqual([]);
+    for (const record of settled)
+      expect(
+        readVerdictArtifact(verdictPaths(root), record.exchangeId, 'claude', otherSender.sessionId),
+      ).toBe('Shared answer for all of them.\n');
+    // The refused group is still pending, and the retry finishes it alone.
+    expect(state.pending.list()).toHaveLength(2);
+    await state.lifecycle.onAgentTurnsFinished(turnsFor(refused), completed);
+    expect(state.sendLive).toHaveBeenCalledTimes(2);
+    expect(state.pending.list()).toEqual([]);
+  });
+
   it('records transport success when activity presentation throws', async () => {
     const root = tempRoot('activity-throws');
     const state = fixture(root, { activityError: true });
@@ -851,7 +894,7 @@ describe('batch settlement of claimed inbound replies', () => {
     expect(cohortFiles(root)).toHaveLength(1);
   });
 
-  it('warns and carries on when a cohort file cannot be read at all', async () => {
+  it('quarantines a cohort file it cannot read and recovers the replies beside it', async () => {
     const root = tempRoot('unreadable-cohort');
     const pending = new PendingAgentReplies(root, () => 10_000, 90_001);
     const records = await accept(root, pending, 2);
@@ -868,20 +911,33 @@ describe('batch settlement of claimed inbound replies', () => {
     const state = fixture(root, { isOwnerAlive: () => false });
     await state.lifecycle.recover();
 
-    expect(state.warnings.join('\n')).toContain('could not read the reply cohorts');
-    // Uncertain ownership blocks ordinary recovery for the whole workspace,
-    // including a valid cohort beside the corrupt one.
-    const validRecords = await accept(root, pending, 2);
-    const valid = new ReplyCohorts(root, () => 10_000, 90_001).create({
-      members: validRecords,
-      chatTitle: 'Review chat',
-      end: completed,
-    });
+    // The unreadable snapshot is moved aside and named, so its members are no
+    // longer claimed by a cohort and ordinary recovery answers them.
+    expect(state.warnings.join('\n')).toContain('unreadable reply cohort');
+    expect(fs.readdirSync(path.join(root, 'reply-cohorts'))).toHaveLength(1);
+    expect(fs.readdirSync(path.join(root, 'reply-cohorts'))[0]).toMatch(/\.corrupt-/u);
+    expect(state.sendLive).toHaveBeenCalledTimes(2);
+    expect(state.warnings).toHaveLength(1);
+    expect(pending.list()).toEqual([]);
+  });
+
+  it('leaves every pending reply untouched when cohort ownership cannot be established', async () => {
+    const root = tempRoot('ownership-unknown');
+    const state = fixture(root, { isOwnerAlive: () => false });
+    const records = await accept(root, state.pending, 2);
+    // The cohort directory itself is a file, so nothing can be listed: this
+    // window cannot tell a cohort member from an ordinary pending reply, and
+    // rewriting one as "Forge restarted before answering" would throw away the
+    // answer its snapshot already holds. The stop stays — but it says so.
+    fs.writeFileSync(path.join(root, 'reply-cohorts'), 'blocked');
+
     await state.lifecycle.recover();
-    expect(fs.existsSync(path.join(root, 'reply-cohorts', `${valid.cohortId}.json`))).toBe(true);
+
+    expect(state.warnings.join('\n')).toContain('could not read the reply cohorts');
+    expect(state.warnings.join('\n')).toContain('left untouched');
     expect(state.sendLive).not.toHaveBeenCalled();
-    expect(pending.list()).toHaveLength(4);
-    expect(state.notices.join('\n')).not.toContain('Forge restarted before answering.');
+    expect(state.pending.list()).toHaveLength(records.length);
+    expect(state.notices.join('\n')).not.toContain('Forge restarted');
   });
 });
 

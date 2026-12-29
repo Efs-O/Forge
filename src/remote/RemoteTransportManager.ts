@@ -180,6 +180,16 @@ export class RemoteTransportManager {
         );
       },
     });
+    // The lease is ours now, so an item still marked `sending` belongs to a
+    // window that died mid-send: start-up reconciliation is the only other place
+    // those are reset, and a window taking over a live lease never runs it. This
+    // must not happen before the acquire — another live window may be sending
+    // this channel's items right now. Scoped to the lease's channel.
+    const requeued = await this.store.requeueSendingOutbox(channelName);
+    if (requeued > 0)
+      getLogger().warn(
+        `[remote] re-queued ${String(requeued)} ${channelName} outbox item(s) a window left in "sending"`,
+      );
     await clearOwnReloadReservation(leaseDirectory, channelName, this.options.workspaceId).catch(
       (err: unknown) => {
         getLogger().warn(
@@ -379,14 +389,21 @@ export class RemoteTransportManager {
     this.onTransportStopped(transport.controller);
     transport.jobOutboxWatcher?.stop();
     transport.abort.abort();
-    await transport.voice?.dispose();
+    // Every step below runs even when an earlier one rejects: the lease has to
+    // be released and the claim owner cleared, or the next window waits out the
+    // stale horizon for a transport that is already gone. A voice-dispose
+    // rejection is thrown after that cleanup instead of skipping it.
     try {
       await transport.controller.stop(reason);
     } finally {
       try {
-        await transport.lease.release();
+        await transport.voice?.dispose();
       } finally {
-        this.store.setClaimOwner(name, undefined);
+        try {
+          await transport.lease.release();
+        } finally {
+          this.store.setClaimOwner(name, undefined);
+        }
       }
     }
   }

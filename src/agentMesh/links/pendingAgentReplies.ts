@@ -7,6 +7,8 @@ import { parseJsonValue } from '../../util/jsonInput';
 import type { AgentSenderMetadata, AgentLink } from './chatAgentLinks';
 import { agentSenderMetadataSchema } from './chatAgentLinks';
 import { errorCode } from '../../util/errorCode';
+import { errorMessage } from '../../util/describeError';
+import { getLogger } from '../../util/logger';
 
 export const PENDING_AGENT_REPLY_TTL_MS = 24 * 60 * 60_000;
 
@@ -151,6 +153,47 @@ export function senderLink(record: {
   };
 }
 
+/** What a store does with a record file it can no longer trust. The window
+ *  wires this to its warning toast; the log line is written either way, so a
+ *  caller that wires nothing still hears about it. */
+export type CorruptRecordReporter = (message: string) => void;
+
+/**
+ * Move one durable record file aside when its bytes, its shape or its name
+ * cannot be trusted, so `list()` stops matching it (the aside does not end in
+ * `.json`) and the bytes stay readable for forensics. Never deletes: renaming
+ * the aside back restores the record. Shared by the pending-reply and
+ * reply-cohort stores, which quarantine the same way.
+ *
+ * `what` names the record kind in the sentence the owner reads.
+ */
+export function quarantineRecordFile(
+  directory: string,
+  name: string,
+  what: string,
+  reason: string,
+  report: CorruptRecordReporter,
+): void {
+  const aside = `${name}.corrupt-${Date.now()}`;
+  try {
+    fs.renameSync(path.join(directory, name), path.join(directory, aside));
+    report(`Forge moved the unreadable ${what} ${name} aside to ${aside}: ${reason}`);
+  } catch (error) {
+    report(
+      `Forge could not read ${what} ${name} and could not move it aside: ${reason}; ${errorMessage(error)}`,
+    );
+  }
+}
+
+/**
+ * Whether a failure came from the filesystem rather than from the bytes we
+ * read. Those say nothing about whether the file is corrupt — a window holding
+ * it, or a disk that is busy, is a reason to try again, not to quarantine.
+ */
+export function isFileSystemFailure(error: unknown): boolean {
+  return errorCode(error) !== undefined;
+}
+
 export class PendingAgentReplies {
   private readonly directory: string;
 
@@ -158,6 +201,7 @@ export class PendingAgentReplies {
     root: string,
     private readonly now: () => number = Date.now,
     private readonly pid: number = process.pid,
+    private readonly reportCorrupt: CorruptRecordReporter | undefined = undefined,
   ) {
     this.directory = path.join(root, 'pending-replies');
   }
@@ -195,6 +239,12 @@ export class PendingAgentReplies {
     this.removeFile(this.file(exchangeId));
   }
 
+  /**
+   * Every record on disk. One bad file is that file's problem, never the whole
+   * list's: its bytes are quarantined aside and the reason is reported, and the
+   * records beside it still come back. A file the OS will not hand us stays
+   * where it is for the next pass — nothing here proves it is corrupt.
+   */
   list(): PendingAgentReply[] {
     let names: string[];
     try {
@@ -203,14 +253,38 @@ export class PendingAgentReplies {
       if (errorCode(error) === 'ENOENT') return [];
       throw error;
     }
-    return names.map((name) => {
-      const record = pendingSchema.parse(
-        parseJsonValue(fs.readFileSync(path.join(this.directory, name), 'utf8')),
-      );
-      if (path.basename(name) !== `${record.exchangeId}.json`)
-        throw new Error(`Pending reply filename does not match exchange ${record.exchangeId}.`);
-      return record;
-    });
+    const records: PendingAgentReply[] = [];
+    for (const name of names) {
+      try {
+        records.push(this.read(name));
+      } catch (error) {
+        // Gone between the directory read and this one: that is a settlement
+        // finishing, not a fault, so it is skipped without a word.
+        if (errorCode(error) === 'ENOENT') continue;
+        const reason = errorMessage(error);
+        if (isFileSystemFailure(error)) {
+          this.report(`Forge could not read pending reply ${name} and left it in place: ${reason}`);
+          continue;
+        }
+        quarantineRecordFile(this.directory, name, 'pending reply', reason, (message) =>
+          this.report(message),
+        );
+      }
+    }
+    return records;
+  }
+
+  private read(name: string): PendingAgentReply {
+    const target = path.join(this.directory, name);
+    const record = pendingSchema.parse(parseJsonValue(fs.readFileSync(target, 'utf8')));
+    if (path.basename(name) !== `${record.exchangeId}.json`)
+      throw new Error(`Pending reply filename does not match exchange ${record.exchangeId}.`);
+    return record;
+  }
+
+  private report(message: string): void {
+    getLogger().warn(message);
+    this.reportCorrupt?.(message);
   }
 
   expired(record: Pick<PendingAgentReply, 'createdAt'>): boolean {

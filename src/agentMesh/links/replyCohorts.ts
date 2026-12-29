@@ -5,11 +5,19 @@ import { z } from 'zod';
 import type { BusTurnEnd } from '../bus/agentInboxPrompt';
 import { writeFileAtomicSync } from '../../util/atomicWrite';
 import { parseJsonValue } from '../../util/jsonInput';
-import { pendingSchema, type PendingAgentReply } from './pendingAgentReplies';
+import {
+  isFileSystemFailure,
+  pendingSchema,
+  quarantineRecordFile,
+  type CorruptRecordReporter,
+  type PendingAgentReply,
+} from './pendingAgentReplies';
 import { acquireLock, releaseLock } from '../state/lock';
 import { getHostIdentity, isHostAlive } from '../state/hostIdentity';
 import { processIsAlive } from '../bus/windowEndpoints';
 import { errorCode } from '../../util/errorCode';
+import { errorMessage } from '../../util/describeError';
+import { getLogger } from '../../util/logger';
 
 const activeRecoveries = new Set<string>();
 
@@ -115,6 +123,7 @@ export class ReplyCohorts {
     root: string,
     private readonly now: () => number = Date.now,
     private readonly pid: number = process.pid,
+    private readonly reportCorrupt: CorruptRecordReporter | undefined = undefined,
   ) {
     this.directory = path.join(root, REPLY_COHORT_DIR_NAME);
   }
@@ -150,6 +159,12 @@ export class ReplyCohorts {
     return cohort;
   }
 
+  /**
+   * Every cohort on disk. One bad file is that file's problem, never the whole
+   * list's: its bytes are quarantined aside and the reason is reported, and the
+   * cohorts beside it still come back. A file the OS will not hand us stays
+   * where it is for the next pass — nothing here proves it is corrupt.
+   */
   list(): ReplyCohort[] {
     let names: string[];
     try {
@@ -158,16 +173,38 @@ export class ReplyCohorts {
       if (errorCode(error) === 'ENOENT') return [];
       throw error;
     }
-    return names.map((name) => {
-      const cohort = assertReplyCohort(
-        parseJsonValue(fs.readFileSync(path.join(this.directory, name), 'utf8')),
-      );
-      if (path.basename(name) !== `${cohort.cohortId}.json`)
-        throw new Error(
-          `Reply cohort filename does not match cohort ${cohort.cohortId} (${name}).`,
+    const cohorts: ReplyCohort[] = [];
+    for (const name of names) {
+      try {
+        cohorts.push(this.read(name));
+      } catch (error) {
+        // Gone between the directory read and this one: a settlement finishing
+        // its cleanup, not a fault, so it is skipped without a word.
+        if (errorCode(error) === 'ENOENT') continue;
+        const reason = errorMessage(error);
+        if (isFileSystemFailure(error)) {
+          this.report(`Forge could not read reply cohort ${name} and left it in place: ${reason}`);
+          continue;
+        }
+        quarantineRecordFile(this.directory, name, 'reply cohort', reason, (message) =>
+          this.report(message),
         );
-      return cohort;
-    });
+      }
+    }
+    return cohorts;
+  }
+
+  private read(name: string): ReplyCohort {
+    const target = path.join(this.directory, name);
+    const cohort = assertReplyCohort(parseJsonValue(fs.readFileSync(target, 'utf8')));
+    if (path.basename(name) !== `${cohort.cohortId}.json`)
+      throw new Error(`Reply cohort filename does not match cohort ${cohort.cohortId} (${name}).`);
+    return cohort;
+  }
+
+  private report(message: string): void {
+    getLogger().warn(message);
+    this.reportCorrupt?.(message);
   }
 
   /** Claim under a short machine-wide lock, then keep ownership across awaits. */

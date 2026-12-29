@@ -332,6 +332,27 @@ export class RemoteRequestStore {
     await this.mutate((draft) => recoverDeadClaims(draft, this.filePath));
   }
 
+  /**
+   * Re-queue one channel's outbox items still marked `sending`, under the state
+   * lock, and report how many. Only a window that already holds that channel's
+   * lease may call it: `sending` means somebody is mid-send, and start-up
+   * reconciliation is the only other place those are reset — so a window taking
+   * the lease over from one that died there would otherwise never resend them.
+   * Scoped to the channel, because another live window may be sending its own.
+   */
+  async requeueSendingOutbox(channel: RemoteOutboxRecord['channel']): Promise<number> {
+    let requeued = 0;
+    await this.mutate((draft) => {
+      for (const item of draft.outbox) {
+        if (item.channel !== channel || item.state !== 'sending') continue;
+        item.state = 'pending';
+        item.updatedAt = Date.now();
+        requeued += 1;
+      }
+    });
+    return requeued;
+  }
+
   async requeue(id: string): Promise<void> {
     await this.mutate((draft) => setRequestStateInDraft(draft.requests, id, 'queued'));
   }

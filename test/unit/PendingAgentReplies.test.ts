@@ -77,6 +77,67 @@ describe('pending inbound agent replies', () => {
     }
   });
 
+  it('quarantines one unreadable pending reply and still returns every good record', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-pending-corrupt-'));
+    try {
+      const warnings: string[] = [];
+      const pending = new PendingAgentReplies(
+        root,
+        () => 100,
+        325,
+        (message) => warnings.push(message),
+      );
+      const good = pending.create(sender, 'conversation-good', '/workspace');
+      const directory = path.join(root, 'pending-replies');
+      // Bad bytes under a name that is a valid exchange id.
+      fs.writeFileSync(
+        path.join(directory, '00000000-0000-4000-8000-000000000091.json'),
+        '{ not json',
+      );
+      // Valid bytes whose record names a different exchange than its file does.
+      fs.writeFileSync(
+        path.join(directory, '00000000-0000-4000-8000-000000000092.json'),
+        `${JSON.stringify({ ...good, exchangeId: '00000000-0000-4000-8000-000000000093' })}\n`,
+      );
+
+      expect(pending.list()).toEqual([good]);
+      const aside = fs.readdirSync(directory).filter((name) => name.includes('.corrupt-'));
+      expect(aside).toHaveLength(2);
+      expect(fs.existsSync(path.join(directory, `${good.exchangeId}.json`))).toBe(true);
+      expect(warnings).toHaveLength(2);
+      expect(warnings.join('\n')).toContain('00000000-0000-4000-8000-000000000091.json');
+      expect(warnings.join('\n')).toContain('filename does not match exchange');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves a pending reply the OS will not hand us in place, and says so', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-pending-busy-'));
+    try {
+      const warnings: string[] = [];
+      const pending = new PendingAgentReplies(
+        root,
+        () => 100,
+        326,
+        (message) => warnings.push(message),
+      );
+      const good = pending.create(sender, 'conversation-busy', '/workspace');
+      // A directory under a record's own name: the read fails with a filesystem
+      // code, which says nothing about whether the bytes are corrupt, so this
+      // pass leaves it where it is instead of quarantining it.
+      const busy = path.join(root, 'pending-replies', '00000000-0000-4000-8000-000000000094.json');
+      fs.mkdirSync(busy);
+
+      expect(pending.list()).toEqual([good]);
+      expect(fs.existsSync(busy)).toBe(true);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain('left it in place');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('expires a record at 24 hours and ignores an interrupted temporary write', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-pending-ttl-'));
     try {

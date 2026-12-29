@@ -23,6 +23,7 @@ import { deliverAgentReply } from './askAgentService';
 import { agentDisplayName, agentKindSchema } from './chatAgentLinks';
 import type { AgentAnsweredTurn } from './agentTurnReplyEvents';
 import { getLogger } from '../../util/logger';
+import { errorMessage } from '../../util/describeError';
 
 const log = getLogger();
 
@@ -53,8 +54,14 @@ export async function recoverPendingReplies(parts: RecoveryParts): Promise<void>
   let cohortOwned: Set<string>;
   try {
     cohortOwned = new Set(await parts.recoverCohorts());
-  } catch {
-    return; // Ownership could not be established; leave pending outcomes intact.
+  } catch (error) {
+    // Ownership could not be established; leave pending outcomes intact. The
+    // stop stays, but it is not silent: a quiet return reads as "nothing to
+    // recover", and the owner deserves to know the pass was skipped.
+    parts.showWarning(
+      `Forge could not establish which replies the durable cohorts own, so pending replies are left untouched and will be retried at the next start-up: ${errorMessage(error)}`,
+    );
+    return;
   }
   for (const record of parts.pending.list().sort((a, b) => a.createdAt - b.createdAt)) {
     if (record.workspace !== parts.workspaceRoot) continue;

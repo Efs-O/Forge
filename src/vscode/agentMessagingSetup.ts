@@ -217,7 +217,17 @@ function mountReplyLifecycle(
   getConfig: () => ForgeConfig,
   workspaceRoot: string,
 ) {
-  const pendingReplies = new PendingAgentReplies(busPaths().root);
+  const showWarning = (message: string): void => {
+    void vscode.window.showWarningMessage(message);
+  };
+  // A pending reply file this build can no longer read is quarantined aside and
+  // named here, so the owner hears why one exchange stopped being recovered.
+  const pendingReplies = new PendingAgentReplies(
+    busPaths().root,
+    Date.now,
+    process.pid,
+    showWarning,
+  );
   const askRuntime: AskAgentRuntime = makeAskAgentRuntime({ getConfig });
   const wakeSender = mountSenderWake(context, getSidebar, {
     getConfig,
@@ -237,9 +247,7 @@ function mountReplyLifecycle(
     hasRunningBackgroundJobBefore: jobStartedBefore,
     hasPendingBackgroundExit: (conversationId) =>
       getSidebar().hasPendingBackgroundExit?.(conversationId) ?? false,
-    showWarning: (message) => {
-      void vscode.window.showWarningMessage(message);
-    },
+    showWarning,
   });
   return { pendingReplies, askRuntime, wakeSender, replyLifecycle };
 }

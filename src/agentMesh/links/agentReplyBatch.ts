@@ -143,6 +143,11 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
         );
       }
     }
+    // One group whose chat vanished, or whose snapshot could not be written,
+    // must not skip the groups behind it: each is its own settlement, and the
+    // ones that landed are already durable cohorts the retry skips. The caller
+    // still sees a throw, so it re-queues the whole turn.
+    const failedGroups: string[] = [];
     for (const group of groups) {
       if (group.length === 1) {
         // One exchange already has one authoritative record — its own pending
@@ -156,8 +161,16 @@ export function makeAgentReplyBatch(deps: AgentReplyBatchDeps) {
         }
         continue;
       }
-      await settleGroup(group, end);
+      try {
+        await settleGroup(group, end);
+      } catch (error) {
+        failedGroups.push(
+          `${group.map((record) => record.exchangeId).join(', ')}: ${errorMessage(error)}`,
+        );
+      }
     }
+    if (failedGroups.length > 0)
+      throw new Error(`Forge could not settle every reply group: ${failedGroups.join('; ')}`);
   }
 
   return {

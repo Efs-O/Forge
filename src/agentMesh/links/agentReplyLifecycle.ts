@@ -273,7 +273,9 @@ export function makeAgentReplyLifecycle(options: {
     logPaths,
     workspaceRoot: options.workspaceRoot,
     pending: options.pending,
-    cohorts: new ReplyCohorts(options.root),
+    // A cohort file this build can no longer read is quarantined aside and
+    // named here, so the owner hears why one settlement stopped replaying.
+    cohorts: new ReplyCohorts(options.root, Date.now, process.pid, options.showWarning),
     runtime: options.runtime,
     getFacade: options.getFacade,
     isOwnerAlive: options.isOwnerAlive,

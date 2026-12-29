@@ -32,7 +32,24 @@ function record(exchangeId: string, change: Partial<PendingAgentReply> = {}): Pe
 
 function store(root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-reply-cohorts-'))) {
   temporaryRoots.push(root);
-  return { root, cohorts: new ReplyCohorts(root, () => 10_000, 90_001) };
+  const warnings: string[] = [];
+  return {
+    root,
+    warnings,
+    cohorts: new ReplyCohorts(
+      root,
+      () => 10_000,
+      90_001,
+      (message) => warnings.push(message),
+    ),
+  };
+}
+
+/** The quarantined asides in a store's directory; `list()` no longer matches them. */
+function asides(root: string): string[] {
+  return fs
+    .readdirSync(path.join(root, 'reply-cohorts'))
+    .filter((name) => name.includes('.corrupt-'));
 }
 
 const end = { kind: 'completed' as const, finalText: 'an answer' };
@@ -113,37 +130,59 @@ describe('the reply-cohort store', () => {
     );
   });
 
-  it('refuses a snapshot whose filename is not its cohort id', () => {
-    const { root, cohorts } = store();
+  it('moves a snapshot whose filename is not its cohort id aside, and keeps the rest', () => {
+    const { root, cohorts, warnings } = store();
+    const kept = cohorts.create({ members: [record(idB)], chatTitle: 'Review chat', end });
     const cohort = cohorts.create({ members: [record(idA)], chatTitle: 'Review chat', end });
     fs.renameSync(
       path.join(root, 'reply-cohorts', `${cohort.cohortId}.json`),
       path.join(root, 'reply-cohorts', '00000000-0000-4000-8000-00000000000c.json'),
     );
 
-    expect(() => cohorts.list()).toThrow('filename does not match cohort');
+    expect(cohorts.list()).toEqual([kept]);
+    expect(warnings.join('\n')).toContain('filename does not match cohort');
+    expect(asides(root)).toHaveLength(1);
   });
 
-  it('refuses a member whose record names another exchange', () => {
-    const { root, cohorts } = store();
+  it('moves a member that names another exchange aside, beside a good cohort', () => {
+    const { root, cohorts, warnings } = store();
+    const kept = cohorts.create({ members: [record(idB)], chatTitle: 'Review chat', end });
     const cohort = cohorts.create({ members: [record(idA)], chatTitle: 'Review chat', end });
     const file = path.join(root, 'reply-cohorts', `${cohort.cohortId}.json`);
     const broken = JSON.parse(fs.readFileSync(file, 'utf8'));
     broken.members[0].pending.exchangeId = idB;
     fs.writeFileSync(file, `${JSON.stringify(broken)}\n`);
 
-    expect(() => cohorts.list()).toThrow('carries exchange');
+    expect(cohorts.list()).toEqual([kept]);
+    expect(warnings.join('\n')).toContain('carries exchange');
+    expect(asides(root)).toHaveLength(1);
   });
 
-  it('refuses a snapshot that lists the same member twice', () => {
-    const { root, cohorts } = store();
+  it('moves a snapshot that lists the same member twice aside', () => {
+    const { root, cohorts, warnings } = store();
     const cohort = cohorts.create({ members: [record(idA)], chatTitle: 'Review chat', end });
     const file = path.join(root, 'reply-cohorts', `${cohort.cohortId}.json`);
     const duplicated = JSON.parse(fs.readFileSync(file, 'utf8'));
     duplicated.members.push(duplicated.members[0]);
     fs.writeFileSync(file, `${JSON.stringify(duplicated)}\n`);
 
-    expect(() => cohorts.list()).toThrow('lists member');
+    expect(cohorts.list()).toEqual([]);
+    expect(warnings.join('\n')).toContain('lists member');
+  });
+
+  it('leaves a cohort the OS will not hand us in place, and says so', () => {
+    const { root, cohorts, warnings } = store();
+    const kept = cohorts.create({ members: [record(idA)], chatTitle: 'Review chat', end });
+    // A directory under a cohort's own name: the read fails with a filesystem
+    // code, which says nothing about whether the bytes are corrupt, so this pass
+    // leaves it where it is instead of quarantining it.
+    const busy = path.join(root, 'reply-cohorts', '00000000-0000-4000-8000-00000000000e.json');
+    fs.mkdirSync(busy);
+
+    expect(cohorts.list()).toEqual([kept]);
+    expect(fs.existsSync(busy)).toBe(true);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('left it in place');
   });
 
   it.each([
