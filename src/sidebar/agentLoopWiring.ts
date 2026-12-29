@@ -10,6 +10,7 @@
 import { AgentLoop } from './AgentLoop';
 import { makeAgentLoopTurnDependencies } from './turn/turnServicesAssembly';
 import { findConversation } from './conversation/sessionTypes';
+import { TranscriptSaveCoalescer } from './conversation/transcriptSaveCoalescer';
 import { logDetachedRejection } from '../util/detachedPromise';
 import { compactMidTurn } from './compaction/midTurnCompaction';
 import { runMidTurnCompaction } from './compaction/CompactionService';
@@ -28,8 +29,13 @@ export function wireSidebarAgentLoop(options: {
   fileChangeReminderEnabled: () => boolean;
 }): AgentLoop {
   const { host, parts, refs, midTurnTells, turnSpeeds, fileChangeReminderEnabled } = options;
+  // Streamed mutations save through here, one debounced save per chat (see the module).
+  const transcriptSaves = new TranscriptSaveCoalescer((convId) =>
+    logDetachedRejection(host.persistSession(convId), 'save chat state'),
+  );
   const { pool, checkpoints, toolRegistry, failureTracker, events } = parts;
   return new AgentLoop({
+    flushTranscriptSaves: () => transcriptSaves.flushAll(),
     pool,
     getConfig: host.getConfig,
     toolRegistry,
@@ -74,9 +80,10 @@ export function wireSidebarAgentLoop(options: {
         signal,
       ),
     // Flushed per round too: a mesh run is one turn that can last an hour, and
-    // a log written only at turn end showed nothing of it while it ran.
+    // a log written only at turn end showed nothing of it while it ran. The body
+    // save is coalesced; the session log and the webview sync stay immediate.
     onTranscriptChanged: (convId) => {
-      logDetachedRejection(host.persistSession(convId), 'save chat state');
+      transcriptSaves.schedule(convId);
       host.postSessionSync();
       requireRef(refs.send, 'send').sessionLogs.flushSessionLog(convId, true);
     },

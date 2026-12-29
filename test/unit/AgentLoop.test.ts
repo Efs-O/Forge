@@ -1280,3 +1280,14 @@ describe("an unattended run refuses the gate in the gate's own words", () => {
     expect(toolRow).toContain('denied by policy');
   }, 20_000);
 });
+
+describe('transcript saves still waiting on their debounce are flushed on dispose', () => {
+  it('calls flushTranscriptSaves before the loop tears down', async () => {
+    const flush = vi.fn();
+    const loop = makeLoop(makePool(), makeConfig(), undefined, undefined, undefined, undefined, {
+      flushTranscriptSaves: flush,
+    });
+    await loop.dispose();
+    expect(flush).toHaveBeenCalledTimes(1);
+  });
+});

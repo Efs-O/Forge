@@ -89,6 +89,8 @@ export interface AgentLoopOptions {
   midTurnTells?: MidTurnTellServices | undefined;
   /** Snapshots transcript mutations while a turn is still in progress. */
   onTranscriptChanged?: ((convId: string) => void) | undefined;
+  /** Saves any transcript snapshot still waiting on its debounce; run first on dispose. */
+  flushTranscriptSaves?: (() => void) | undefined;
   /** Reports the tool set offered to the model for session-log telemetry. */
   onToolsOffered?: TurnServices['onToolsOffered'] | undefined;
   /** Reports text-form tool calls detected in model output for session-log telemetry. */
@@ -117,6 +119,7 @@ export class AgentLoop {
   private readonly conversationLookup: ((id: string) => ConversationRuntime | undefined) | null;
   private readonly midTurnTells: MidTurnTellServices | undefined;
   private readonly onTranscriptChanged: ((convId: string) => void) | undefined;
+  private readonly flushTranscriptSaves: (() => void) | undefined;
   private readonly progress = new AgentProgressBus();
 
   /** Total active agent time in ms for a conversation (including in-progress). */
@@ -167,6 +170,7 @@ export class AgentLoop {
     this.conversationLookup = options.conversationLookup ?? null;
     this.midTurnTells = options.midTurnTells;
     this.onTranscriptChanged = options.onTranscriptChanged;
+    this.flushTranscriptSaves = options.flushTranscriptSaves;
     this.workspaceRoot = options.workspaceRoot ?? options.forgeLoader?.root ?? '';
     this.cliSessions =
       options.turnDeps?.cliSessions ?? cliSessionRegistryFromConfig(options.getConfig());
@@ -301,6 +305,7 @@ export class AgentLoop {
   }
 
   dispose(): Promise<void> {
+    this.flushTranscriptSaves?.();
     this.approvals.dispose();
     clearTrashRefusals();
     this.sessionTimer.dispose();
