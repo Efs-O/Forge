@@ -350,6 +350,8 @@ export class ControlStatsBuilder {
   private readonly listing: SessionFileSnapshot;
   private cachedReply: ControlStats | undefined;
   private cachedAtMs = 0;
+  /** The listing revision the cached reply was built from; a new append makes it stale at once. */
+  private cachedRevision = -1;
   private readonly normaliseModel: (model: string) => string;
 
   constructor(private readonly options: ControlStatsOptions) {
@@ -376,6 +378,7 @@ export class ControlStatsBuilder {
     const day = localDay(nowMs);
     if (
       this.cachedReply?.day === day &&
+      this.cachedRevision === this.listing.revision &&
       nowMs >= this.cachedAtMs &&
       nowMs - this.cachedAtMs < 3_000
     ) {
@@ -458,6 +461,7 @@ export class ControlStatsBuilder {
       result.session = this.sessionFor(lastRequestFile.path, lastRequestFile.rows);
 
     this.cachedAtMs = nowMs;
+    this.cachedRevision = this.listing.revision;
     this.cachedReply = controlStatsSchema.parse(result);
     return this.cachedReply;
   }

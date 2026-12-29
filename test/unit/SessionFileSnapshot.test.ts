@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  noteSessionLogAppended,
   SESSION_FILE_SNAPSHOT_MAX_AGE_MS,
   SessionFileSnapshot,
 } from '../../src/backend/sessionFileSnapshot';
@@ -112,5 +113,44 @@ describe('SessionFileSnapshot', () => {
     expect(listing.files()).toEqual([]);
     await vi.waitFor(() => expect(readdir).toHaveBeenCalledTimes(1));
     expect(listing.files()).toEqual([]);
+  });
+
+  it('a refresh that fails with a real error keeps the previous listing, then a later one lands', async () => {
+    write('a.jsonl');
+    const listing = snapshot();
+    listing.files();
+    write('b.jsonl');
+    const readdir = vi
+      .spyOn(fs.promises, 'readdir')
+      .mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }));
+
+    clock += SESSION_FILE_SNAPSHOT_MAX_AGE_MS;
+    expect(names(listing.files())).toEqual(['a.jsonl']);
+    await vi.waitFor(() => expect(readdir).toHaveBeenCalledTimes(1));
+    // A failed scan is not an empty folder: the old listing stays, and the next stale read retries.
+    await vi.waitFor(() => {
+      expect(names(listing.files())).toEqual(['a.jsonl', 'b.jsonl']);
+    });
+  });
+
+  it('noteAppended re-stats the appended file at once, with no refresh', () => {
+    write('a.jsonl');
+    const listing = snapshot();
+    listing.files();
+    const readdir = vi.spyOn(fs.promises, 'readdir');
+
+    fs.appendFileSync(path.join(dir, 'a.jsonl'), 'x\n');
+    listing.noteAppended(path.join(dir, 'a.jsonl'));
+    expect(listing.files().map((entry) => entry.size)).toEqual([5]);
+    expect(readdir).not.toHaveBeenCalled();
+  });
+
+  it('noteSessionLogAppended adds a new log to a live listing of its folder, and ignores other folders', () => {
+    const listing = snapshot();
+    expect(listing.files()).toEqual([]);
+    write('new.jsonl');
+    noteSessionLogAppended(path.join(dir, 'new.jsonl'));
+    noteSessionLogAppended(path.join(os.tmpdir(), 'elsewhere-not-ours.jsonl'));
+    expect(names(listing.files())).toEqual(['new.jsonl']);
   });
 });

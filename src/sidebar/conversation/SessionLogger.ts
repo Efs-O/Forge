@@ -20,6 +20,7 @@ import { retryContendedSync } from '../../util/atomicWrite';
 import { getLogger } from '../../util/logger';
 import { parseJsonValue } from '../../util/jsonInput';
 import { describeError } from '../../util/describeError';
+import { noteSessionLogAppended } from '../../backend/sessionFileSnapshot';
 
 const log = getLogger();
 
@@ -182,6 +183,7 @@ export class SessionLogger {
       }) + '\n',
       'utf8',
     );
+    noteSessionLogAppended(this.filePath);
   }
 
   /** Record the model-facing tools only when this run's advertised set changes. */
@@ -436,6 +438,7 @@ export class SessionLogger {
         this.filePath,
         `append the session cursor to ${this.filePath}`,
       );
+      noteSessionLogAppended(this.filePath);
     } catch (err) {
       log.error(`[SessionLogger] session log cursor append failed: ${describeError(err)}`);
     }
@@ -485,6 +488,7 @@ export class SessionLogger {
   private append(obj: Record<string, unknown>): void {
     try {
       fs.appendFileSync(this.filePath, JSON.stringify(obj) + '\n', 'utf8');
+      noteSessionLogAppended(this.filePath);
     } catch (err) {
       // The row is gone: this append is the only record of the turn, the gate
       // card, or the usage that failed to land.

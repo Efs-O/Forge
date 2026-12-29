@@ -9,9 +9,18 @@
  * most one refresh is in flight. The first read with no snapshot scans
  * synchronously, so the first answer is never empty.
  *
+ * A session-log writer calls `noteSessionLogAppended` after each append, which
+ * re-stats that one file in place, so a `/stats` build right after a write sees
+ * it without waiting for the refresh. `revision` changes on every such change, so
+ * a reader that caches its result can drop the cache at once.
+ *
+ * Failures: a folder that cannot be read keeps the previous listing (an error is
+ * not an empty folder); a file that cannot be stat'ed keeps its previous entry.
+ * Only ENOENT means "gone". Each failure is logged with its path.
+ *
  * There are no timers: a refresh only starts when a read finds the snapshot
  * stale, so nothing is left running at dispose. `rescanSync` is for callers that
- * must see a file written a moment ago (see `ControlStatsBuilder.buildFresh`).
+ * must see every file at once (see `ControlStatsBuilder.buildFresh`).
  */
 
 import * as fs from 'fs';
@@ -36,9 +45,12 @@ export interface SessionFileEntry {
 export interface SessionFileSnapshotOptions {
   sessionsDir: string;
   now: () => number;
-  /** Sync stat reader for the synchronous scan; injectable so a disappearing candidate can be tested. */
+  /** Sync stat reader; injectable so a disappearing or unreadable candidate can be tested. */
   statSync?: ((filePath: string) => fs.Stats) | undefined;
 }
+
+/** Every live listing, so a writer can reach the one that covers its folder. Weak: a dropped listing is not kept alive here. */
+const liveListings = new Set<WeakRef<SessionFileSnapshot>>();
 
 export class SessionFileSnapshot {
   private entries: SessionFileEntry[] | undefined;
@@ -48,8 +60,16 @@ export class SessionFileSnapshot {
   private scanSeq = 0;
   private appliedSeq = 0;
   private refreshing: Promise<void> | undefined;
+  private revisionCount = 0;
 
-  constructor(private readonly options: SessionFileSnapshotOptions) {}
+  constructor(private readonly options: SessionFileSnapshotOptions) {
+    liveListings.add(new WeakRef(this));
+  }
+
+  /** Bumped on every change to the listing, so a reader that caches a result can tell it is stale. */
+  get revision(): number {
+    return this.revisionCount;
+  }
 
   /** The listing now. Cold → a synchronous scan; stale → one background refresh, and the old listing. */
   files(): readonly SessionFileEntry[] {
@@ -67,10 +87,36 @@ export class SessionFileSnapshot {
     return this.entries ?? [];
   }
 
+  /** `filePath` was appended to: re-stat that one entry now. No-op before the first scan or for another folder. */
+  noteAppended(filePath: string): void {
+    if (this.entries === undefined) return;
+    if (path.resolve(path.dirname(filePath)) !== path.resolve(this.options.sessionsDir)) return;
+    let fresh = this.previousEntry(filePath);
+    try {
+      const stat = this.statSyncOne(filePath);
+      fresh = stat.isFile()
+        ? { path: filePath, size: stat.size, mtimeMs: stat.mtimeMs }
+        : undefined;
+    } catch (err) {
+      if (errorCode(err) === 'ENOENT') fresh = undefined;
+      else warnStat(filePath, err);
+    }
+    this.entries = [
+      ...this.entries.filter((entry) => entry.path !== filePath),
+      ...(fresh ? [fresh] : []),
+    ];
+    this.revisionCount++;
+  }
+
+  private previousEntry(filePath: string): SessionFileEntry | undefined {
+    return this.entries?.find((entry) => entry.path === filePath);
+  }
+
   private applySync(): void {
     const seq = ++this.scanSeq;
     const started = this.options.now();
-    this.land(seq, started, this.scanSync());
+    const entries = this.scanSync();
+    if (entries) this.land(seq, started, entries);
   }
 
   private startRefresh(): void {
@@ -80,6 +126,7 @@ export class SessionFileSnapshot {
     this.refreshing = this.scanAsync()
       .then((entries) => this.land(seq, started, entries))
       .catch((error: unknown) => {
+        // The previous listing stays: a failed scan is not an empty folder.
         log.error(`[controlStats] session listing refresh failed: ${describeError(error)}`);
       })
       .finally(() => {
@@ -93,24 +140,31 @@ export class SessionFileSnapshot {
     this.appliedSeq = seq;
     this.entries = entries;
     this.takenAt = started;
+    this.revisionCount++;
   }
 
-  private scanSync(): SessionFileEntry[] {
+  /** undefined = the folder could not be read (logged): the caller keeps the previous listing. */
+  private scanSync(): SessionFileEntry[] | undefined {
     let names: string[];
     try {
       names = fs.readdirSync(this.options.sessionsDir);
-    } catch {
-      return [];
+    } catch (err) {
+      if (errorCode(err) === 'ENOENT') return [];
+      warnListing(this.options.sessionsDir, err);
+      return undefined;
     }
     const entries: SessionFileEntry[] = [];
     for (const name of names) {
       if (!name.endsWith('.jsonl')) continue;
       const filePath = path.join(this.options.sessionsDir, name);
       try {
-        const stat = this.options.statSync?.(filePath) ?? fs.statSync(filePath);
+        const stat = this.statSyncOne(filePath);
         if (stat.isFile()) entries.push({ path: filePath, size: stat.size, mtimeMs: stat.mtimeMs });
       } catch (err) {
+        if (errorCode(err) === 'ENOENT') continue;
         warnStat(filePath, err);
+        const kept = this.previousEntry(filePath);
+        if (kept) entries.push(kept);
       }
     }
     return entries;
@@ -120,8 +174,9 @@ export class SessionFileSnapshot {
     let names: string[];
     try {
       names = await fs.promises.readdir(this.options.sessionsDir);
-    } catch {
-      return [];
+    } catch (err) {
+      if (errorCode(err) === 'ENOENT') return [];
+      throw new Error(`read ${this.options.sessionsDir}: ${describeError(err)}`);
     }
     const logs = names.filter((name) => name.endsWith('.jsonl'));
     const entries: SessionFileEntry[] = [];
@@ -135,14 +190,29 @@ export class SessionFileSnapshot {
     return entries;
   }
 
+  /** A candidate that vanished is no longer counted; another failure keeps its previous entry. */
   private async statAsync(filePath: string): Promise<SessionFileEntry | undefined> {
     try {
       const stat = await fs.promises.stat(filePath);
       return stat.isFile() ? { path: filePath, size: stat.size, mtimeMs: stat.mtimeMs } : undefined;
     } catch (err) {
+      if (errorCode(err) === 'ENOENT') return undefined;
       warnStat(filePath, err);
-      return undefined;
+      return this.previousEntry(filePath);
     }
+  }
+
+  private statSyncOne(filePath: string): fs.Stats {
+    return this.options.statSync?.(filePath) ?? fs.statSync(filePath);
+  }
+}
+
+/** Tell every live listing of this folder that `filePath` was appended to. Called by the session-log writer. */
+export function noteSessionLogAppended(filePath: string): void {
+  for (const ref of liveListings) {
+    const listing = ref.deref();
+    if (listing === undefined) liveListings.delete(ref);
+    else listing.noteAppended(filePath);
   }
 }
 
@@ -152,8 +222,9 @@ function isStale(ageMs: number): boolean {
 }
 
 function warnStat(filePath: string, err: unknown): void {
-  // ENOENT means the candidate disappeared before it could be read; it is no longer counted.
-  if (errorCode(err) !== 'ENOENT') {
-    log.warn(`[controlStats] could not stat session log ${filePath}: ${describeError(err)}`);
-  }
+  log.warn(`[controlStats] could not stat session log ${filePath}: ${describeError(err)}`);
+}
+
+function warnListing(dir: string, err: unknown): void {
+  log.warn(`[controlStats] could not read session folder ${dir}: ${describeError(err)}`);
 }

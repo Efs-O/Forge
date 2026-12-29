@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createControlStatsBuilder, controlStatsSchema } from '../../src/backend/controlStats';
+import { noteSessionLogAppended } from '../../src/backend/sessionFileSnapshot';
 import { getLogger } from '../../src/util/logger';
 
 const FIXED_NOW = new Date(2026, 9, 5, 12).getTime();
@@ -377,6 +378,20 @@ describe('control stats', () => {
     expect(result.skipped_files).toBe(0);
   });
 
+  it('build reports an append the session-log writer announced, on the very next call', () => {
+    const env = setup();
+    const file = env.write('session.jsonl', [
+      { type: 'session_start', timestamp_ms: FIXED_NOW },
+      { role: 'user', timestamp_ms: FIXED_NOW },
+    ]);
+    const stats = builder(env.dir, env.now);
+    expect(stats.build().today.turns).toBe(1);
+    fs.appendFileSync(file, JSON.stringify({ role: 'user', timestamp_ms: FIXED_NOW + 1 }) + '\n');
+    fs.utimesSync(file, FIXED_NOW / 1_000, FIXED_NOW / 1_000);
+    noteSessionLogAppended(file);
+    expect(stats.build().today.turns).toBe(2);
+  });
+
   it('drops old-day file cache entries when the injected local day rolls over', () => {
     const env = setup();
     const file = env.write('session.jsonl', [
@@ -405,7 +420,8 @@ describe('control stats', () => {
       FIXED_NOW + 86_400_000,
     );
     env.setNow(FIXED_NOW + 86_400_000);
-    // buildFresh: this test is about the file cache's day rollover, not the listing's 3 s age.
+    // buildFresh: this test is about the file cache's day rollover. The listing's 3 s age is
+    // covered by SessionFileSnapshot.test.ts and by the announced-append test below.
     expect(stats.buildFresh().today.turns).toBe(1);
     env.setNow(today.getTime());
     expect(stats.buildFresh().today.turns).toBe(2);
