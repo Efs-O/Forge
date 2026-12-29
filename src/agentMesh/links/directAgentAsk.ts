@@ -20,23 +20,22 @@ import { directAskPrompt } from '../bus/busContent';
 import { appendEvent, type ExchangeLogPaths } from '../state/exchangeLog';
 import { waitForAntigravityIdeIdle, type IdeIdleProbe } from './antigravityIdeIdleCheck';
 import { acquireAskSlot, releaseAskSlot } from './askAgentService';
-import { agentDisplayName, type AgentLink, type AgentSender } from './chatAgentLinks';
+import { agentDisplayName, type AgentLink } from './chatAgentLinks';
 import {
   checkDirectAskPreconditions,
-  makeAdHocLink,
   prepareDirectStart,
-  resolveSenderCwd,
   type DirectAskEnvironment,
   type DirectAskSender,
   type DirectAskTarget,
 } from './directAgentTarget';
-import { releaseHeadlessSession } from './headlessSessionGuard';
 import {
-  deliverAgentReply,
-  type AskAgentOrigin,
-  type AskAgentRunResult,
-  type AskAgentRuntime,
-} from './liveSessionDelivery';
+  deliverDirectMessageToSender,
+  recordCancelled,
+  recordDirectFailure,
+  recordDirectStart,
+} from './directAskRecords';
+import { releaseHeadlessSession } from './headlessSessionGuard';
+import type { AskAgentOrigin, AskAgentRunResult, AskAgentRuntime } from './liveSessionDelivery';
 import { retainRecordAndDeliverVerdict, type RelayVerdictIdentity } from './relayVerdict';
 import { repliedText, type SenderWake, type SenderWakeRequest } from './senderWakeRequest';
 
@@ -78,33 +77,6 @@ export type DirectAskStartResult =
   | { ok: true; exchangeId: string; deliveredTo: string; note: string }
   /** `retryable`: the session or the CLI capacity is busy and frees itself. */
   | { ok: false; error: string; retryable?: true };
-
-async function deliverDirectMessageToSender(
-  deps: DirectAskHost,
-  config: ForgeConfig,
-  sender: AgentSender,
-  text: string,
-  signal: AbortSignal,
-  now: number,
-): Promise<'delivered' | 'not-live' | 'failed'> {
-  const cwd = await resolveSenderCwd(deps, config, sender);
-  const senderLink = makeAdHocLink(
-    sender.kind,
-    sender.sessionId,
-    cwd,
-    `${agentDisplayName(sender.kind)} session`,
-    now,
-  );
-  try {
-    const delivered = await deliverAgentReply(deps.runtime, sender.kind, senderLink, text, signal);
-    return delivered ? 'delivered' : 'not-live';
-  } catch (error) {
-    if (!signal.aborted) {
-      log.warn(`[directAgentAsk] live sender delivery failed: ${describeError(error)}`);
-    }
-    return 'failed';
-  }
-}
 
 async function executeDirectTurn(options: {
   runtime: AskAgentRuntime;
@@ -174,82 +146,6 @@ async function executeDirectTurn(options: {
     );
   }
   return run;
-}
-
-async function recordCancelled(
-  logPaths: ExchangeLogPaths,
-  common: RelayVerdictIdentity,
-  ts: number,
-): Promise<void> {
-  try {
-    await appendEvent(logPaths, {
-      ...common,
-      eventId: `withdrawn-${common.exchangeId}`,
-      ts,
-      state: 'cancelled',
-      detail: 'the direct ask was aborted before it answered (the window that ran it closed)',
-    });
-  } catch (error) {
-    log.warn(
-      `[directAgentAsk] cancelled row failed for ${common.exchangeId}: ${describeError(error)}`,
-    );
-  }
-}
-
-async function recordDirectFailure(options: {
-  deps: DirectAskHost;
-  config: ForgeConfig;
-  sender: DirectAskSender;
-  target: DirectAskTarget;
-  exchangeId: string;
-  collect: boolean;
-  onFailed?: (exchangeId: string) => void;
-  logPaths: ExchangeLogPaths;
-  common: RelayVerdictIdentity;
-  error: unknown;
-  signal: AbortSignal;
-  now: () => number;
-}): Promise<void> {
-  const {
-    deps,
-    config,
-    sender,
-    target,
-    exchangeId,
-    collect,
-    logPaths,
-    common,
-    error,
-    signal,
-    now,
-  } = options;
-  if (signal.aborted) {
-    await recordCancelled(logPaths, common, now());
-    options.onFailed?.(exchangeId);
-    return;
-  }
-  const detail = describeError(error);
-  try {
-    await appendEvent(logPaths, {
-      ...common,
-      eventId: `crashed-${exchangeId}`,
-      ts: now(),
-      state: 'crashed',
-      detail,
-    });
-  } catch (logError) {
-    log.warn(`[directAgentAsk] crashed row failed for ${exchangeId}: ${describeError(logError)}`);
-  }
-  options.onFailed?.(exchangeId);
-  if (collect || sender.kind === 'forge') return;
-  await deliverDirectMessageToSender(
-    deps,
-    config,
-    sender,
-    `Direct message to ${target.agent}:${target.sessionId} failed (exchange ${exchangeId}): ${detail}`,
-    signal,
-    now(),
-  );
 }
 
 /** Retain and record the answer, deliver it live, and name the wake it still
@@ -382,55 +278,6 @@ async function completeDirectAsk(options: CompleteDirectAsk): Promise<void> {
   }
   // After the slot is free: the wake is a direct ask of its own.
   if (wake) await deps.wakeSender?.(wake);
-}
-
-async function recordRejectedAfterCreated(
-  logPaths: ExchangeLogPaths,
-  common: RelayVerdictIdentity,
-  ts: number,
-  detail: string,
-): Promise<void> {
-  try {
-    await appendEvent(logPaths, {
-      ...common,
-      eventId: `rejected-${common.exchangeId}`,
-      ts,
-      state: 'rejected',
-      detail,
-    });
-  } catch (logError) {
-    log.warn(
-      `[directAgentAsk] rejected row failed for ${common.exchangeId}: ${describeError(logError)}`,
-    );
-  }
-}
-
-/** The `created` and `accepted` rows. A created exchange that cannot be
- *  accepted is closed as rejected before the error goes to the caller. */
-async function recordDirectStart(
-  logPaths: ExchangeLogPaths,
-  common: RelayVerdictIdentity,
-  now: () => number,
-  originConversation: string | undefined,
-): Promise<void> {
-  await appendEvent(logPaths, {
-    ...common,
-    eventId: common.exchangeId,
-    ts: now(),
-    state: 'created',
-    ...(originConversation ? { originConversation } : {}),
-  });
-  try {
-    await appendEvent(logPaths, {
-      ...common,
-      eventId: `accepted-${common.exchangeId}`,
-      ts: now(),
-      state: 'accepted',
-    });
-  } catch (error) {
-    await recordRejectedAfterCreated(logPaths, common, now(), describeError(error));
-    throw error;
-  }
 }
 
 /** Validate, record, and start a direct message to one named agent session. */

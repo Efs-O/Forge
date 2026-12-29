@@ -214,11 +214,13 @@ overlaps with an existing owner, extend the owner instead.
 | Explicit session delivery (`session_id` and `existing_session` `target_id`) | `src/agentMesh/links/explicitSessionDelivery.ts` |
 | Linked-agent ask lifecycle and delivery policy | `src/agentMesh/links/askAgentService.ts` |
 | The four routes one linked-agent ask takes: live session, panel, headless resume, fresh session | `src/agentMesh/links/askAgentSessionRoutes.ts` |
+| The transport half of the ask ladder: live send, panel attempt, headless resume, unlink-and-replace | `src/agentMesh/links/askLinkedTransport.ts` |
 | Linked-session liveness: Claude registry + transcript store answer live/stale/missing before the chat asks (threshold `LINKED_SESSION_STALE_MS`) | `src/agentMesh/links/linkedSessionLiveness.ts` |
 | The ask_agent route that writes into a linked Antigravity IDE chat: which store to point `agy` at, one writer per chat, and never unlinking an IDE link | `src/agentMesh/links/antigravityIdeAsk.ts` |
 | Mid-turn and unfinished-exchange guard before a headless write into an Antigravity IDE conversation | `src/agentMesh/links/antigravityIdeIdleCheck.ts` |
 | Process-wide in-flight guard for headless runs keyed by `<agent>:<sessionId>` | `src/agentMesh/links/headlessSessionGuard.ts` |
 | Direct session-to-session ask lifecycle (`to_session`) without a Forge chat or link | `src/agentMesh/links/directAgentAsk.ts` |
+| Exchange-log rows and live sender delivery the outcomes of one direct ask record | `src/agentMesh/links/directAskRecords.ts` |
 | Direct ask target resolution, pre-202 claiming, and sender folder lookup | `src/agentMesh/links/directAgentTarget.ts` |
 | Wake a CLI sender that is no longer live with its answer: one-hop headless resume, the retry while it is busy, the superseding verdict row | `src/agentMesh/links/senderWake.ts` |
 | What an answer path hands the sender wake (`SenderWakeRequest`), and the answer's first line | `src/agentMesh/links/senderWakeRequest.ts` |
@@ -546,6 +548,7 @@ overlaps with an existing owner, extend the owner instead.
 | Telegram `/media`, `/video`, `/music` dispatch | `src/remote/RemoteMediaCommands.ts`             |
 | Telegram group-contact workflow (link, /owner) | `src/remote/TelegramGroupContacts.ts`          |
 | Owner-approved contact records (who may speak, group links, thread, outbound) | `src/remote/remoteContactRecords.ts` |
+| Group-link lifecycle on the contact draft: create, confirm, verify, unbind | `src/remote/remoteContactGroupLinks.ts` |
 | Telegram command-text parsing helpers         | `src/remote/telegramContactText.ts`             |
 | Telegram outbound sends, edits, and media | `src/remote/TelegramOutbound.ts`                   |
 | Telegram status-bubble ⏹ Stop button (inline markup, U+2800 widening, callback codec, legacy key label) | `src/remote/TelegramStopButton.ts` |
@@ -694,6 +697,7 @@ overlaps with an existing owner, extend the owner instead.
 | Cloud relay provider forwarding, header filtering and stream scrubbing | `src/llm/CloudRelayForward.ts` |
 | Local/cloud route classification             | `src/llm/ModelRouteClassifier.ts`            |
 | Shared native/fallback tool-calling loop     | `src/agent/ToolCallingLoop.ts`               |
+| One round's stream state: the strippers, the quote-split guard and the handlers the round writes through | `src/agent/roundStreamState.ts` |
 | Per-turn context budget: the round's measurement, mid-turn compaction, the exhaustion refusal | `src/agent/RoundContextPlan.ts` |
 | One round's tool calls: dispatch, repetition guard, tell drain | `src/agent/RoundToolDispatch.ts` |
 | Mid-turn tell inbox                          | `src/agent/MidTurnInbox.ts`                  |
