@@ -86,13 +86,12 @@ type ShutdownFailure = { step: string; error: unknown };
  * the steps behind it are what a reader is missing.
  */
 function reportShutdownFailures(name: RemoteChannelName, failed: readonly ShutdownFailure[]): void {
-  const [only] = failed;
   if (failed.length === 0) return;
-  if (only && failed.length === 1) throw only.error;
+  if (failed.length === 1) throw failed[0].error;
   const detail = failed.map((item) => `${item.step}: ${errorMessage(item.error)}`).join('; ');
   throw new Error(
     `Forge remote ${name} shutdown failed in ${String(failed.length)} steps: ${detail}`,
-    { cause: only?.error },
+    { cause: failed[0].error },
   );
 }
 

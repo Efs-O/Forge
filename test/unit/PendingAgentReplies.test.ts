@@ -14,14 +14,21 @@ import {
  * Lets one file's read fail with a chosen `code`. `vi.spyOn(fs, …)` cannot do it
  * here — the namespace is not configurable in this project — so the module is
  * wrapped instead and every other read goes straight to the real function. Only
- * the code case below sets a fault; the rest of this file reads normally.
+ * the two tests below set a fault; the rest of this file reads normally.
  */
-const readFault = vi.hoisted(() => ({ file: undefined as string | undefined, code: 'WIDGET' }));
+const readFault = vi.hoisted(() => ({
+  file: undefined as string | undefined,
+  code: undefined as string | undefined,
+}));
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
   const readFileSync = ((file: fs.PathOrFileDescriptor, options?: unknown) => {
-    if (readFault.file !== undefined && String(file) === readFault.file)
-      throw Object.assign(new Error(`injected ${readFault.code} failure`), {
+    const faulted =
+      readFault.file !== undefined &&
+      readFault.code !== undefined &&
+      String(file) === readFault.file;
+    if (faulted)
+      throw Object.assign(new Error(`injected ${String(readFault.code)} failure`), {
         code: readFault.code,
       });
     return actual.readFileSync(file, options as BufferEncoding);
@@ -142,16 +149,60 @@ describe('pending inbound agent replies', () => {
         (message) => warnings.push(message),
       );
       const good = pending.create(sender, 'conversation-busy', '/workspace');
-      // A directory under a record's own name: the read fails with a filesystem
-      // code, which says nothing about whether the bytes are corrupt, so this
-      // pass leaves it where it is instead of quarantining it.
+      // A read that fails with a code the filesystem uses for "not right now":
+      // nothing is said about the bytes, so the record stays where it is.
       const busy = path.join(root, 'pending-replies', '00000000-0000-4000-8000-000000000094.json');
+      fs.writeFileSync(
+        busy,
+        `${JSON.stringify({ ...good, exchangeId: '00000000-0000-4000-8000-000000000094' })}\n`,
+      );
+      readFault.file = busy;
+      readFault.code = 'EBUSY';
+      try {
+        expect(pending.list()).toEqual([good]);
+        expect(fs.existsSync(busy)).toBe(true);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain('left it in place');
+      } finally {
+        readFault.file = undefined;
+        readFault.code = undefined;
+      }
+      // Left in place means the next pass reads it, and the record comes back.
+      expect(pending.list()).toHaveLength(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('moves a directory named like a pending reply aside once', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-pending-directory-'));
+    try {
+      const warnings: string[] = [];
+      const pending = new PendingAgentReplies(
+        root,
+        () => 100,
+        328,
+        (message) => warnings.push(message),
+      );
+      const good = pending.create(sender, 'conversation-directory', '/workspace');
+      // A directory under a record's name never fixes itself, so leaving it in
+      // place would warn on every pass forever. It is quarantined once, and the
+      // rename moves the directory with it.
+      const busy = path.join(root, 'pending-replies', '00000000-0000-4000-8000-000000000096.json');
       fs.mkdirSync(busy);
 
       expect(pending.list()).toEqual([good]);
-      expect(fs.existsSync(busy)).toBe(true);
+      expect(fs.existsSync(busy)).toBe(false);
+      const aside = fs
+        .readdirSync(path.join(root, 'pending-replies'))
+        .filter((name) => name.includes('.corrupt-'));
+      expect(aside).toHaveLength(1);
+      expect(fs.statSync(path.join(root, 'pending-replies', aside[0])).isDirectory()).toBe(true);
       expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toContain('left it in place');
+      expect(warnings[0]).toContain('moved the unreadable pending reply');
+      // A second pass finds nothing to quarantine, so the warning is not repeated.
+      expect(pending.list()).toEqual([good]);
+      expect(warnings).toHaveLength(1);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -175,10 +226,12 @@ describe('pending inbound agent replies', () => {
       );
       fs.writeFileSync(faulted, '{}');
       readFault.file = faulted;
+      readFault.code = 'WIDGET';
       try {
         expect(pending.list()).toEqual([good]);
       } finally {
         readFault.file = undefined;
+        readFault.code = undefined;
       }
       // A code from another subsystem says nothing about the bytes either way, so
       // the file is quarantined rather than left for a next pass that would fail

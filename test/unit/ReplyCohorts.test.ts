@@ -1,13 +1,39 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ReplyCohorts,
   assertReplyCohort,
   REPLY_COHORT_VERSION,
 } from '../../src/agentMesh/links/replyCohorts';
 import type { PendingAgentReply } from '../../src/agentMesh/links/pendingAgentReplies';
+
+/**
+ * Lets one file's read fail with a chosen `code`, the same way the pending-reply
+ * store's tests do: `vi.spyOn(fs, …)` cannot redefine the namespace here, so the
+ * module is wrapped and every other read goes straight to the real function.
+ * Only the transient-code test below sets a fault; the rest read normally.
+ */
+const readFault = vi.hoisted(() => ({
+  file: undefined as string | undefined,
+  code: undefined as string | undefined,
+}));
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  const readFileSync = ((file: fs.PathOrFileDescriptor, options?: unknown) => {
+    const faulted =
+      readFault.file !== undefined &&
+      readFault.code !== undefined &&
+      String(file) === readFault.file;
+    if (faulted)
+      throw Object.assign(new Error(`injected ${String(readFault.code)} failure`), {
+        code: readFault.code,
+      });
+    return actual.readFileSync(file, options as BufferEncoding);
+  }) as typeof actual.readFileSync;
+  return { ...actual, readFileSync };
+});
 
 const temporaryRoots: string[] = [];
 afterEach(() => {
@@ -173,16 +199,48 @@ describe('the reply-cohort store', () => {
   it('leaves a cohort the OS will not hand us in place, and says so', () => {
     const { root, cohorts, warnings } = store();
     const kept = cohorts.create({ members: [record(idA)], chatTitle: 'Review chat', end });
-    // A directory under a cohort's own name: the read fails with a filesystem
-    // code, which says nothing about whether the bytes are corrupt, so this pass
-    // leaves it where it is instead of quarantining it.
-    const busy = path.join(root, 'reply-cohorts', '00000000-0000-4000-8000-00000000000e.json');
+    // A read that fails with a code the filesystem uses for "not right now":
+    // nothing is said about the bytes, so the cohort stays where it is.
+    const held = cohorts.create({ members: [record(idB)], chatTitle: 'Review chat', end });
+    const file = path.join(root, 'reply-cohorts', `${held.cohortId}.json`);
+    readFault.file = file;
+    readFault.code = 'EBUSY';
+    try {
+      expect(cohorts.list()).toEqual([kept]);
+      expect(fs.existsSync(file)).toBe(true);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain('left it in place');
+    } finally {
+      readFault.file = undefined;
+      readFault.code = undefined;
+    }
+    // Left in place means the next pass reads it, and both cohorts come back.
+    const ids = cohorts
+      .list()
+      .map((cohort) => cohort.cohortId)
+      .sort();
+    expect(ids).toEqual([kept.cohortId, held.cohortId].sort());
+    expect(warnings).toHaveLength(1);
+  });
+
+  it('moves a directory named like a reply cohort aside once', () => {
+    const { root, cohorts, warnings } = store();
+    const kept = cohorts.create({ members: [record(idA)], chatTitle: 'Review chat', end });
+    // A directory under a cohort's name never fixes itself, so leaving it in
+    // place would warn on every pass forever. It is quarantined once, and the
+    // rename moves the directory with it.
+    const busy = path.join(root, 'reply-cohorts', '00000000-0000-4000-8000-00000000000f.json');
     fs.mkdirSync(busy);
 
     expect(cohorts.list()).toEqual([kept]);
-    expect(fs.existsSync(busy)).toBe(true);
+    expect(fs.existsSync(busy)).toBe(false);
+    expect(asides(root)).toHaveLength(1);
+    expect(fs.statSync(path.join(root, 'reply-cohorts', asides(root)[0])).isDirectory()).toBe(true);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain('left it in place');
+    expect(warnings[0]).toContain('moved the unreadable reply cohort');
+    // A second pass finds nothing to quarantine, so the warning is not repeated.
+    expect(cohorts.list()).toEqual([kept]);
+    expect(warnings).toHaveLength(1);
   });
 
   it.each([

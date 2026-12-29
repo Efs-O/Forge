@@ -99,24 +99,31 @@ function managerFor(store: RemoteRequestStore, directory: string) {
 }
 
 /** The order a stopping transport runs its steps in; pinned by these tests. */
-const STOP_ORDER = ['subscriptions.dispose', 'outbox.stop', 'controller.stop', 'lease.release'];
+const STOP_ORDER = [
+  'subscriptions.dispose',
+  'outbox.stop',
+  'controller.stop',
+  'voice.dispose',
+  'lease.release',
+];
 
 /**
  * A transport whose every step records that it ran, with the two steps that can
- * reject given a reason here. The lease release always succeeds: what these
- * tests are about is the steps behind a rejection, and the cleanups behind all
- * of them.
+ * reject given the error to reject with — the identity matters, because one
+ * failure has to reach the caller as the very error it was rejected with. The
+ * lease release always succeeds: what these tests are about is the steps behind
+ * a rejection, and the cleanups behind all of them.
  */
 function transportFor(
   order: string[],
-  failures: { controller?: string; voice?: string } = {},
+  failures: { controller?: Error; voice?: Error } = {},
 ): ActiveTransport {
   return {
     channel: {} as RemoteChannel,
     controller: {
       stop: vi.fn(async () => {
         order.push('controller.stop');
-        if (failures.controller !== undefined) throw new Error(failures.controller);
+        if (failures.controller !== undefined) throw failures.controller;
       }),
     } as unknown as RemoteController,
     lease: {
@@ -137,7 +144,8 @@ function transportFor(
     } as unknown as JobOutboxWatcher,
     voice: {
       dispose: async () => {
-        if (failures.voice !== undefined) throw new Error(failures.voice);
+        order.push('voice.dispose');
+        if (failures.voice !== undefined) throw failures.voice;
       },
     } as unknown as VoiceBridgeBundle,
   };
@@ -194,14 +202,16 @@ describe('lease handover durability', () => {
     const { directory, store } = await fixture();
     const order: string[] = [];
     const { instance, setClaimOwner } = managerFor(store, directory);
-    start(instance, transportFor(order, { voice: 'voice bridge would not close' }));
+    const voiceFailure = new Error('voice bridge would not close');
+    start(instance, transportFor(order, { voice: voiceFailure }));
 
-    // One failed step is rethrown unchanged, so its caller keeps the error.
-    await expect(instance.stopTransport('telegram')).rejects.toThrow(
-      'voice bridge would not close',
-    );
-    // The pinned order — subscriptions disposed before the controller stops —
-    // plus the two steps a rejecting dispose used to skip.
+    // One failed step is rethrown unchanged: the caller gets the very error the
+    // step rejected with, not a copy of its message.
+    const thrown = await instance.stopTransport('telegram').catch((error: unknown) => error);
+    expect(thrown).toBe(voiceFailure);
+    // The pinned order — subscriptions disposed before the controller stops, the
+    // voice bridge closed before the lease is released — plus the two cleanups a
+    // rejecting dispose used to skip.
     expect(order).toEqual(STOP_ORDER);
     expect(setClaimOwner).toHaveBeenLastCalledWith('telegram', undefined);
     expect(instance.has('telegram')).toBe(false);
@@ -214,8 +224,8 @@ describe('lease handover durability', () => {
     start(
       instance,
       transportFor(order, {
-        controller: 'controller would not stop',
-        voice: 'voice bridge would not close',
+        controller: new Error('controller would not stop'),
+        voice: new Error('voice bridge would not close'),
       }),
     );
 
