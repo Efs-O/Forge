@@ -100,10 +100,10 @@ describe('background registry reads a cached pid start time again before it cond
     expect(entryFiles()).toHaveLength(1);
   });
 
-  it('a dead owner whose child pid now belongs to another process is not killed', async () => {
-    // The cache holds an earlier process on the child pid; the OS now reports a process
-    // that started an hour after the record, so the fresh read still differs.
-    mocks.startByPid.set(CHILD_PID, START - HOUR);
+  it('a dead owner whose child pid was reused inside the cache TTL is not killed', async () => {
+    // The cache still holds the recorded start, so a cached read would match the record.
+    // The OS now reports a different process on the child pid that started an hour later.
+    mocks.startByPid.set(CHILD_PID, START);
     await osProcessStartMsAsync(CHILD_PID);
     mocks.startByPid.set(CHILD_PID, START + HOUR);
 

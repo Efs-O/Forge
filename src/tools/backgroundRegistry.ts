@@ -5,6 +5,7 @@ import * as path from 'path';
 import { promisify } from 'util';
 import { z } from 'zod';
 import {
+  forgetProcessStartMs,
   osProcessStartMsAsync,
   processStartMatchesAsync,
   type HostId,
@@ -122,6 +123,9 @@ export class BackgroundRegistry {
       }
       if (await this.ownerIsAlive(entry)) continue;
       if (this.deps.isAlive(entry.pid)) {
+        // A kill rests on a fresh OS reading: a cached match may belong to an earlier
+        // process that held this pid within the cache TTL.
+        forgetProcessStartMs(entry.pid);
         const sameProcess =
           entry.processStartedAt !== undefined &&
           (await processStartMatchesAsync(
