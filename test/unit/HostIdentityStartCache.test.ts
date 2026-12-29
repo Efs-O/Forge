@@ -174,3 +174,20 @@ describe('processStartMatches re-reads only a cached reading', () => {
     expect(mocks.asyncRead).not.toHaveBeenCalled();
   });
 });
+
+describe('Windows start time: the cache TTL runs from when the read began', () => {
+  it('a reading expires TTL after its spawn started, not after it finished', async () => {
+    mocks.startByPid.set(PID, START);
+    // The spawn takes 4.9 s, so it finishes well inside the TTL measured from its start.
+    mocks.asyncRead.mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(PROCESS_START_CACHE_TTL_MS - 100);
+      return { stdout: `${START}\r\n`, stderr: '' };
+    });
+    await osProcessStartMsAsync(PID);
+    // 5.1 s after the read began, but only 0.2 s after it finished.
+    vi.advanceTimersByTime(200);
+    await osProcessStartMsAsync(PID);
+
+    expect(mocks.asyncRead).toHaveBeenCalledTimes(2);
+  });
+});

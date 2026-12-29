@@ -74,8 +74,9 @@ const WINDOWS_START_TIMEOUT_ASYNC_MS = 15_000;
  * changes, but its pid can be reused once the first process exits. A reading
  * that mismatches a recorded identity is re-read once before it condemns the
  * host (see {@link processStartMatches}), so a reused pid is seen as recycled
- * on the next check. The residual window is this TTL: a pid that was recycled
- * within the last 5 s of a cached reading can still read as its old owner.
+ * on the next check. The residual window is this TTL, counted from when the read
+ * started (not when it finished): a pid recycled within 5 s of that point can still
+ * read as its old owner.
  * Kept short so the window stays small; the cache still stops the PowerShell
  * spawn from repeating on every lock poll.
  */
@@ -98,8 +99,8 @@ function cachedStartMs(pid: number): number | undefined {
   return hit.startMs;
 }
 
-function rememberStartMs(pid: number, startMs: number): void {
-  startMsByPid.set(pid, { startMs, readAt: Date.now() });
+function rememberStartMs(pid: number, startMs: number, readAt: number): void {
+  startMsByPid.set(pid, { startMs, readAt });
 }
 
 /** Drop the cached start time of `pid`, so its next reading is taken from the OS. */
@@ -119,13 +120,14 @@ async function readStartAsync(pid: number): Promise<StartReading> {
   if (process.platform !== 'win32') return { startMs: posixProcessStartMs(pid), cached: false };
   const known = cachedStartMs(pid);
   if (known !== undefined) return { startMs: known, cached: true };
+  const readAt = Date.now();
   try {
     const { stdout } = await execFileAsync('powershell', windowsProcessStartArgs(pid), {
       timeout: WINDOWS_START_TIMEOUT_ASYNC_MS,
       encoding: 'utf8',
       windowsHide: true,
     });
-    return { startMs: rememberedParse(pid, stdout), cached: false };
+    return { startMs: rememberedParse(pid, stdout, readAt), cached: false };
   } catch {
     return { startMs: undefined, cached: false };
   }
@@ -166,22 +168,26 @@ function posixProcessStartMs(pid: number): number | undefined {
 function windowsProcessStartMs(pid: number): StartReading {
   const known = cachedStartMs(pid);
   if (known !== undefined) return { startMs: known, cached: true };
+  const readAt = Date.now();
   try {
     const out = execFileSync('powershell', windowsProcessStartArgs(pid), {
       timeout: WINDOWS_START_TIMEOUT_SYNC_MS,
       encoding: 'utf8',
       windowsHide: true,
     });
-    return { startMs: rememberedParse(pid, out), cached: false };
+    return { startMs: rememberedParse(pid, out, readAt), cached: false };
   } catch {
     return { startMs: undefined, cached: false };
   }
 }
 
-/** Parse a PowerShell reading, keeping it for `pid` when it is a real start time. */
-function rememberedParse(pid: number, output: string): number | undefined {
+/**
+ * Parse a PowerShell reading, keeping it for `pid` when it is a real start time.
+ * `readAt` is when the spawn started, so the TTL runs from the start of the read.
+ */
+function rememberedParse(pid: number, output: string, readAt: number): number | undefined {
   const startMs = parseProcessStartMs(output);
-  if (startMs !== undefined) rememberStartMs(pid, startMs);
+  if (startMs !== undefined) rememberStartMs(pid, startMs, readAt);
   return startMs;
 }
 
