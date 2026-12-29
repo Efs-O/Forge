@@ -164,6 +164,13 @@ export class ReplyCohorts {
    * list's: its bytes are quarantined aside and the reason is reported, and the
    * cohorts beside it still come back. A file the OS will not hand us stays
    * where it is for the next pass — nothing here proves it is corrupt.
+   *
+   * What quarantining a cohort costs: its members stop being claimed by it and
+   * fall back to ordinary pending recovery. One whose cohort had already
+   * delivered can be answered a second time (at least once, at most one extra);
+   * one that died before expansion reads "Forge restarted before answering",
+   * because its real end now lives only in the `.corrupt` copy; in the cleaning
+   * phase only the unseen wake can be lost.
    */
   list(): ReplyCohort[] {
     let names: string[];

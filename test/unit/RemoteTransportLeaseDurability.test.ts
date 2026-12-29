@@ -98,6 +98,59 @@ function managerFor(store: RemoteRequestStore, directory: string) {
   return { instance, acquireLease, setClaimOwner };
 }
 
+/** The order a stopping transport runs its steps in; pinned by these tests. */
+const STOP_ORDER = ['subscriptions.dispose', 'outbox.stop', 'controller.stop', 'lease.release'];
+
+/**
+ * A transport whose every step records that it ran, with the two steps that can
+ * reject given a reason here. The lease release always succeeds: what these
+ * tests are about is the steps behind a rejection, and the cleanups behind all
+ * of them.
+ */
+function transportFor(
+  order: string[],
+  failures: { controller?: string; voice?: string } = {},
+): ActiveTransport {
+  return {
+    channel: {} as RemoteChannel,
+    controller: {
+      stop: vi.fn(async () => {
+        order.push('controller.stop');
+        if (failures.controller !== undefined) throw new Error(failures.controller);
+      }),
+    } as unknown as RemoteController,
+    lease: {
+      release: vi.fn(async () => {
+        order.push('lease.release');
+      }),
+    } as unknown as RemoteTransportLease,
+    subscriptions: {
+      dispose: vi.fn(() => {
+        order.push('subscriptions.dispose');
+      }),
+    } as unknown as HostSubscriptions,
+    abort: new AbortController(),
+    jobOutboxWatcher: {
+      stop: vi.fn(() => {
+        order.push('outbox.stop');
+      }),
+    } as unknown as JobOutboxWatcher,
+    voice: {
+      dispose: async () => {
+        if (failures.voice !== undefined) throw new Error(failures.voice);
+      },
+    } as unknown as VoiceBridgeBundle,
+  };
+}
+
+/** Put a transport in the manager's active map, the way a started one is. */
+function start(manager: RemoteTransportManager, transport: ActiveTransport): void {
+  (manager as unknown as { active: Map<string, ActiveTransport> }).active.set(
+    'telegram',
+    transport,
+  );
+}
+
 describe('lease handover durability', () => {
   it('re-queues the sending items of the channel it just took the lease for', async () => {
     const { directory, store } = await fixture();
@@ -141,51 +194,43 @@ describe('lease handover durability', () => {
     const { directory, store } = await fixture();
     const order: string[] = [];
     const { instance, setClaimOwner } = managerFor(store, directory);
-    const transport = {
-      channel: {} as RemoteChannel,
-      controller: {
-        stop: vi.fn(async () => {
-          order.push('controller.stop');
-        }),
-      } as unknown as RemoteController,
-      lease: {
-        release: vi.fn(async () => {
-          order.push('lease.release');
-        }),
-      } as unknown as RemoteTransportLease,
-      subscriptions: {
-        dispose: vi.fn(() => {
-          order.push('subscriptions.dispose');
-        }),
-      } as unknown as HostSubscriptions,
-      abort: new AbortController(),
-      jobOutboxWatcher: {
-        stop: vi.fn(() => {
-          order.push('outbox.stop');
-        }),
-      } as unknown as JobOutboxWatcher,
-      voice: {
-        dispose: async () => {
-          throw new Error('voice bridge would not close');
-        },
-      } as unknown as VoiceBridgeBundle,
-    };
-    (instance as unknown as { active: Map<string, ActiveTransport> }).active.set(
-      'telegram',
-      transport as ActiveTransport,
-    );
+    start(instance, transportFor(order, { voice: 'voice bridge would not close' }));
 
+    // One failed step is rethrown unchanged, so its caller keeps the error.
     await expect(instance.stopTransport('telegram')).rejects.toThrow(
       'voice bridge would not close',
     );
     // The pinned order — subscriptions disposed before the controller stops —
     // plus the two steps a rejecting dispose used to skip.
-    expect(order).toEqual([
-      'subscriptions.dispose',
-      'outbox.stop',
-      'controller.stop',
-      'lease.release',
-    ]);
+    expect(order).toEqual(STOP_ORDER);
+    expect(setClaimOwner).toHaveBeenLastCalledWith('telegram', undefined);
+    expect(instance.has('telegram')).toBe(false);
+  });
+
+  it('names every failed step when more than one rejects', async () => {
+    const { directory, store } = await fixture();
+    const order: string[] = [];
+    const { instance, setClaimOwner } = managerFor(store, directory);
+    start(
+      instance,
+      transportFor(order, {
+        controller: 'controller would not stop',
+        voice: 'voice bridge would not close',
+      }),
+    );
+
+    let reported = '';
+    try {
+      await instance.stopTransport('telegram');
+    } catch (error) {
+      reported = String(error);
+    }
+    // A nested finally surfaced only the last rejection: the controller's failure
+    // was hidden behind the voice one.
+    expect(reported).toContain('controller stop: controller would not stop');
+    expect(reported).toContain('voice dispose: voice bridge would not close');
+    // Both ran, and so did the two cleanups behind them.
+    expect(order).toEqual(STOP_ORDER);
     expect(setClaimOwner).toHaveBeenLastCalledWith('telegram', undefined);
     expect(instance.has('telegram')).toBe(false);
   });

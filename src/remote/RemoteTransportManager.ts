@@ -76,6 +76,26 @@ function lastTakeoverFailure(last: unknown): RemoteLeaseError {
   );
 }
 
+/** One shutdown step that rejected, named so the report can say which one. */
+type ShutdownFailure = { step: string; error: unknown };
+
+/**
+ * Report how a transport's shutdown went. One failed step is rethrown unchanged,
+ * so its caller keeps the error it has always seen; several are named together
+ * in one message, because a nested finally surfaces only the last rejection and
+ * the steps behind it are what a reader is missing.
+ */
+function reportShutdownFailures(name: RemoteChannelName, failed: readonly ShutdownFailure[]): void {
+  const [only] = failed;
+  if (failed.length === 0) return;
+  if (only && failed.length === 1) throw only.error;
+  const detail = failed.map((item) => `${item.step}: ${errorMessage(item.error)}`).join('; ');
+  throw new Error(
+    `Forge remote ${name} shutdown failed in ${String(failed.length)} steps: ${detail}`,
+    { cause: only?.error },
+  );
+}
+
 /** Everything a transport manager is built from: the runtime's options, the
  *  durable stores it writes through, and the callbacks it reports up through. */
 export interface RemoteTransportManagerDeps {
@@ -391,21 +411,24 @@ export class RemoteTransportManager {
     transport.abort.abort();
     // Every step below runs even when an earlier one rejects: the lease has to
     // be released and the claim owner cleared, or the next window waits out the
-    // stale horizon for a transport that is already gone. A voice-dispose
-    // rejection is thrown after that cleanup instead of skipping it.
-    try {
-      await transport.controller.stop(reason);
-    } finally {
+    // stale horizon for a transport that is already gone. Nothing is swallowed —
+    // each rejection is kept, and all of them are reported once the four steps
+    // have run, in this order.
+    const failed: ShutdownFailure[] = [];
+    const step = async (what: string, action: () => Promise<unknown>): Promise<void> => {
       try {
-        await transport.voice?.dispose();
-      } finally {
-        try {
-          await transport.lease.release();
-        } finally {
-          this.store.setClaimOwner(name, undefined);
-        }
+        await action();
+      } catch (error) {
+        failed.push({ step: what, error });
       }
-    }
+    };
+    await step('controller stop', () => transport.controller.stop(reason));
+    await step('voice dispose', async () => {
+      await transport.voice?.dispose();
+    });
+    await step('lease release', () => transport.lease.release());
+    this.store.setClaimOwner(name, undefined);
+    reportShutdownFailures(name, failed);
   }
 
   async stopActive(reason?: string): Promise<void> {

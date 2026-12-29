@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   PendingAgentReplies,
   PENDING_AGENT_REPLY_TTL_MS,
@@ -9,6 +9,25 @@ import {
   recoveryReplyRouteSchema,
   senderLink,
 } from '../../src/agentMesh/links/pendingAgentReplies';
+
+/**
+ * Lets one file's read fail with a chosen `code`. `vi.spyOn(fs, …)` cannot do it
+ * here — the namespace is not configurable in this project — so the module is
+ * wrapped instead and every other read goes straight to the real function. Only
+ * the code case below sets a fault; the rest of this file reads normally.
+ */
+const readFault = vi.hoisted(() => ({ file: undefined as string | undefined, code: 'WIDGET' }));
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  const readFileSync = ((file: fs.PathOrFileDescriptor, options?: unknown) => {
+    if (readFault.file !== undefined && String(file) === readFault.file)
+      throw Object.assign(new Error(`injected ${readFault.code} failure`), {
+        code: readFault.code,
+      });
+    return actual.readFileSync(file, options as BufferEncoding);
+  }) as typeof actual.readFileSync;
+  return { ...actual, readFileSync };
+});
 
 const sender = {
   kind: 'claude' as const,
@@ -133,6 +152,40 @@ describe('pending inbound agent replies', () => {
       expect(fs.existsSync(busy)).toBe(true);
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain('left it in place');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('quarantines a failure that carries a code the filesystem does not use', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-pending-code-'));
+    try {
+      const warnings: string[] = [];
+      const pending = new PendingAgentReplies(
+        root,
+        () => 100,
+        327,
+        (message) => warnings.push(message),
+      );
+      const good = pending.create(sender, 'conversation-code', '/workspace');
+      const faulted = path.join(
+        root,
+        'pending-replies',
+        '00000000-0000-4000-8000-000000000095.json',
+      );
+      fs.writeFileSync(faulted, '{}');
+      readFault.file = faulted;
+      try {
+        expect(pending.list()).toEqual([good]);
+      } finally {
+        readFault.file = undefined;
+      }
+      // A code from another subsystem says nothing about the bytes either way, so
+      // the file is quarantined rather than left for a next pass that would fail
+      // the same way and warn again.
+      expect(fs.existsSync(faulted)).toBe(false);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain('moved the unreadable pending reply');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

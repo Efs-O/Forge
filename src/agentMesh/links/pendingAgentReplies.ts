@@ -186,12 +186,27 @@ export function quarantineRecordFile(
 }
 
 /**
- * Whether a failure came from the filesystem rather than from the bytes we
- * read. Those say nothing about whether the file is corrupt — a window holding
- * it, or a disk that is busy, is a reason to try again, not to quarantine.
+ * The filesystem codes that say nothing about whether the bytes are corrupt: the
+ * file is there, but this process cannot have it right now, or what sits at the
+ * path is not a plain file. Those stay where they are for the next pass. Every
+ * other failure — a code from some other subsystem, or no code at all — is a
+ * record this build cannot trust, and is quarantined. `ENOENT` never reaches
+ * here: the caller handles it first, because the file was removed and that is
+ * normal.
  */
+const LEAVE_IN_PLACE_CODES = new Set([
+  'EPERM',
+  'EBUSY',
+  'EACCES',
+  'EISDIR',
+  'EMFILE',
+  'ENFILE',
+  'EAGAIN',
+]);
+
 export function isFileSystemFailure(error: unknown): boolean {
-  return errorCode(error) !== undefined;
+  const code = errorCode(error);
+  return code !== undefined && LEAVE_IN_PLACE_CODES.has(code);
 }
 
 export class PendingAgentReplies {
