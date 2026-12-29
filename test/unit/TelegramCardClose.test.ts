@@ -80,6 +80,7 @@ describe('Telegram inline card Close row', () => {
           outboxHealth: () => ({ pending: 0, abandoned: 0 }),
           requestHealthForConversation: () => ({ unknown: 0 }),
           abandonedForChat: () => 0,
+          pendingForChat: () => 0,
         },
         host: {
           status: () => ({

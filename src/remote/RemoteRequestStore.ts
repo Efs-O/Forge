@@ -48,6 +48,7 @@ import { recoverDeadClaims, recoverInterruptedRemoteState } from './remoteClaimL
 import {
   abandonedForChat as queryAbandonedForChat,
   outboxHealth as queryOutboxHealth,
+  pendingForChat as queryPendingForChat,
   pendingOutbox as queryPendingOutbox,
   requestHealth as queryRequestHealth,
   requestHealthForConversation as queryRequestHealthForConversation,
@@ -146,6 +147,11 @@ export class RemoteRequestStore {
 
   requestHealthForConversation(conversationId: string) {
     return queryRequestHealthForConversation(this.state, conversationId);
+  }
+
+  /** One chat's replies still waiting to be delivered; other chats are not counted. */
+  pendingForChat(channel: RemoteOutboxRecord['channel'], chatId: string): number {
+    return queryPendingForChat(this.state, channel, chatId);
   }
 
   /** One chat's abandoned replies in the last `ABANDONED_WINDOW_MS`; other chats are not counted. */

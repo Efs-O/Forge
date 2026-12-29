@@ -175,6 +175,20 @@ describe('finish notification ephemerality', () => {
   });
 });
 
+describe('pendingForChat (the /status notifications pending count)', () => {
+  it("counts only this chat's undelivered replies", async () => {
+    const store = await newStore();
+    await store.notifyOutbox('fake', 'chat-1', 'first reply for chat 1');
+    await store.notifyOutbox('fake', 'chat-1', 'second reply for chat 1');
+    await store.notifyOutbox('fake', 'chat-2', 'reply for chat 2');
+
+    expect(store.pendingForChat('fake', 'chat-1')).toBe(2);
+    expect(store.pendingForChat('fake', 'chat-2')).toBe(1);
+    expect(store.pendingForChat('fake', 'chat-3')).toBe(0);
+    expect(store.outboxHealth().pending).toBe(3);
+  });
+});
+
 describe('abandonedForChat (the /status abandoned count)', () => {
   it("counts only this chat's abandoned replies, and only inside the window", async () => {
     const store = await newStore();

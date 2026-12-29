@@ -65,6 +65,23 @@ export function abandonedForChat(
   ).length;
 }
 
+/**
+ * Replies to one chat that are still waiting to be delivered. Scoped like `abandonedForChat`,
+ * so the `/status` card for a chat counts only that chat's notifications.
+ */
+export function pendingForChat(
+  state: RemoteStoreState,
+  channel: RemoteOutboxRecord['channel'],
+  chatId: string,
+): number {
+  return state.outbox.filter(
+    (item) =>
+      OUTBOX_STATE_ROLE[item.state] === 'deliverable' &&
+      item.channel === channel &&
+      item.chatId === chatId,
+  ).length;
+}
+
 export function requestHealthForConversation(
   state: RemoteStoreState,
   conversationId: string,

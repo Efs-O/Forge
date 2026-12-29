@@ -97,7 +97,7 @@ export async function handleRemoteStatusReportCommand(
     const status = context.host.status();
     const binding = context.store.binding(event.channel, event.chatId);
     const queued = binding ? remoteQueueForChat(event, context, binding.conversationId).length : 0;
-    const outbox = context.store.outboxHealth();
+    const pending = context.store.pendingForChat(event.channel, event.chatId);
     const abandoned = binding ? context.store.abandonedForChat(event.channel, event.chatId) : 0;
     const conversation = status.conversations.find((item) => item.id === binding?.conversationId);
     const crashUnknown = binding
@@ -111,7 +111,7 @@ export async function handleRemoteStatusReportCommand(
       queued,
       streaming: status.streamingConversationIds.length,
       ...(crashUnknown === undefined ? {} : { crashUnknown }),
-      notificationsPending: outbox.pending,
+      notificationsPending: pending,
       abandoned,
       context: binding ? context.host.contextBudget(binding.conversationId) : undefined,
       clanker: binding ? context.host.clankerMode(binding.conversationId) : false,
