@@ -4,10 +4,10 @@ import { z } from 'zod';
  * `tools:` — settings the tool layer reads at call time, not at registration.
  * Split out of `schema.ts` the way `fetchSchema.ts` and `jobsSchema.ts` were,
  * so the file that holds the whole config shape does not grow past its own
- * 500-line cap (the rule `tools.file_length_warning` exists to enforce).
+ * 450-line cap (the rule `tools.file_length_warning` exists to enforce).
  *
  * Every block here is OFF when absent: a tool result must not change for a
- * workspace that never asked for it. The 500-line file cap is this repo's
+ * workspace that never asked for it. The 450-line file cap is this repo's
  * convention, not a universal one, so there is no built-in default to fall
  * back on — `elapsed_time_note` uses the same "absent means off" shape.
  */

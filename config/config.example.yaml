@@ -1253,7 +1253,7 @@ elapsed_time_note:
 # tools:
 #   file_length_warning:
 #     warn_at: 350
-#     max: 500
+#     max: 450
 #   # The "new problems after this edit" note a write result carries: the file's
 #   # diagnostics are snapshotted before the write and only what the write
 #   # introduced is named after it — errors and warnings, capped, with the count

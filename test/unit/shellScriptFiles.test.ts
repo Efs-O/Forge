@@ -333,10 +333,10 @@ describe('shell scripts are classified from their file contents', () => {
     expect(ordinaryResult).not.toContain('This started an elevated process');
   });
 
-  it('keeps shellPolicy.ts under ESLint’s 500-line limit', async () => {
+  it('keeps shellPolicy.ts under ESLint’s 450-line limit', async () => {
     const source = fs.readFileSync(path.resolve('src/tools/shellPolicy.ts'), 'utf8');
     expect(source.split(/\r?\n/u).filter((line) => line.length > 0).length).toBeLessThanOrEqual(
-      500,
+      450,
     );
   });
 });
