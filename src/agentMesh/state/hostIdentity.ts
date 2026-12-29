@@ -292,7 +292,13 @@ export function getHostIdentity(deps: HostLivenessDeps = {}): HostId {
  * A reading that came from the per-pid cache may belong to an earlier process
  * that held this pid, so a mismatch on a cached reading is re-read from the OS
  * before it is trusted. An uncached reading is already fresh and is not
- * re-read (no double spawn). An injected `read` is always treated as uncached.
+ * re-read (no double spawn).
+ *
+ * An injected `read` is always treated as uncached: it is taken to be a fresh
+ * OS reading, so a mismatch from it is final and is not re-read. Pass only a
+ * reader that bypasses the per-pid cache. `osProcessStartMs` reads the cache, so
+ * injecting it would bring back the cached false "recycled" answer (a live
+ * process condemned). Production callers inject nothing.
  */
 export function processStartMatches(
   pid: number,
@@ -309,7 +315,10 @@ export function processStartMatches(
   return sameStart(fresh, recordedMs);
 }
 
-/** {@link processStartMatches} for a caller that must not block on PowerShell. */
+/**
+ * {@link processStartMatches} for a caller that must not block on PowerShell.
+ * An injected `read` is treated as uncached, for the same reason; see there.
+ */
 export async function processStartMatchesAsync(
   pid: number,
   recordedMs: number,
