@@ -460,7 +460,7 @@ describe('one-time provenance repair', () => {
 
   it('the activation call site hands the pass the workspace state and patches the loaded chats', () => {
     const source = fs.readFileSync(
-      path.join(repoRoot, 'src', 'vscode', 'extensionActivation.ts'),
+      path.join(repoRoot, 'src', 'vscode', 'sidebarActivation.ts'),
       'utf8',
     );
     // A global flag would mark every other folder done after the first workspace was

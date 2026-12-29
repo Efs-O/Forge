@@ -447,7 +447,7 @@ describe('deactivate ordering (AC11, Claude M1)', () => {
 
   it('the activation file registers ONE order-independent voice disposer', async () => {
     const source = await fs.readFile(
-      path.resolve(__dirname, '../../src/vscode/extensionActivation.ts'),
+      path.resolve(__dirname, '../../src/vscode/sidebarActivation.ts'),
       'utf8',
     );
     expect(
