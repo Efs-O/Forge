@@ -119,14 +119,16 @@ afterEach(async () => {
 describe('GET /agent/sessions and Copilot store listing (B1)', () => {
   it('collects Copilot sessions for a folder and survives one malformed workspace.yaml', async () => {
     const home = tempDir('forge-copilot-list-');
-    const folder = 'N:/ws/repo';
+    const windows = process.platform === 'win32';
+    const folder = windows ? 'N:/ws/repo' : '/ws/repo';
+    const cwdLine = windows ? 'n:\\\\ws\\\\repo\\\\' : '/ws/repo/';
     const goodDir = path.join(home, '.copilot', 'session-state', COPILOT_ID_1);
     const badDir = path.join(home, '.copilot', 'session-state', COPILOT_ID_2);
     fs.mkdirSync(goodDir, { recursive: true });
     fs.mkdirSync(badDir, { recursive: true });
     fs.writeFileSync(
       path.join(goodDir, 'workspace.yaml'),
-      `id: ${COPILOT_ID_1}\ncwd: "n:\\\\ws\\\\repo\\\\"\nname: "Good session"\nupdated_at: "2026-12-24T20:00:00Z"\n`,
+      `id: ${COPILOT_ID_1}\ncwd: "${cwdLine}"\nname: "Good session"\nupdated_at: "2026-12-24T20:00:00Z"\n`,
       'utf8',
     );
     fs.writeFileSync(path.join(badDir, 'workspace.yaml'), 'not: [valid: yaml', 'utf8');
@@ -591,7 +593,10 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
       expect(sayRes.stderr).toContain(`folder does not exist: ${missing}`);
     }
 
-    const forms = [spaced.replace(/\//g, '\\'), spaced.replace(/\\/g, '/'), path.basename(spaced)];
+    const forms =
+      process.platform === 'win32'
+        ? [spaced.replace(/\//g, '\\'), spaced.replace(/\\/g, '/'), path.basename(spaced)]
+        : [spaced, `${spaced}/`, path.basename(spaced)];
     for (const form of forms) {
       const ok = await runBash(paths.script, ['sessions', 'claude', '--folder', form], {
         cwd: path.dirname(spaced),
