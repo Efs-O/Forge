@@ -154,6 +154,53 @@ describe('push hygiene gate', () => {
     expect(run.stderr).toContain('wip: not finished');
   });
 
+  it('accepts a standalone-app push and checks the whole history when the remote branch is new', () => {
+    repoWith(good);
+    const sha = git(['rev-parse', 'HEAD']);
+    const stdin = `refs/heads/loc ${sha} refs/heads/standalone-app ${'0'.repeat(40)}\n`;
+    const run = gate(['--pre-push'], stdin);
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain('is clean (2 commits');
+  });
+
+  it('floors a new-branch push at origin/main when the remote already carries the history', () => {
+    repoWith(good);
+    git(['update-ref', 'refs/remotes/origin/main', 'HEAD~1']);
+    const sha = git(['rev-parse', 'HEAD']);
+    const stdin = `refs/heads/loc ${sha} refs/heads/standalone-app ${'0'.repeat(40)}\n`;
+    const run = gate(['--pre-push'], stdin);
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain('is clean (1 commit');
+  });
+
+  it('refuses a non-fast-forward standalone-app push', () => {
+    repoWith(good);
+    const mainSha = git(['rev-parse', 'HEAD']);
+    git(['checkout', '-q', '-b', 'side', 'HEAD~1']);
+    fs.writeFileSync(path.join(root!, 'b.txt'), 'side\n');
+    git(['add', 'b.txt']);
+    git([
+      'commit',
+      '-q',
+      '-m',
+      'feat(side): a side file\n\nCo-Authored-By: Forge <forge@evolvlabs.dev>',
+    ]);
+    const sideSha = git(['rev-parse', 'HEAD']);
+    const stdin = `refs/heads/side ${sideSha} refs/heads/standalone-app ${mainSha}\n`;
+    const run = gate(['--pre-push'], stdin);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('is not a fast-forward');
+  });
+
+  it('still refuses a ref that is neither main, standalone-app nor a v tag', () => {
+    repoWith(good);
+    const sha = git(['rev-parse', 'HEAD']);
+    const stdin = `refs/heads/loc ${sha} refs/heads/experiment ${'0'.repeat(40)}\n`;
+    const run = gate(['--pre-push'], stdin);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('only main, standalone-app and v* tags');
+  });
+
   /**
    * The Fix-level rule (CLAUDE.md § "Tool errors: fix the cause"): a
    * `fix(tools)` or `fix(prompt)` commit must name the level that removed the

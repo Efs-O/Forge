@@ -3,7 +3,7 @@
  * The push gate. Refuses a push whose range does not read as a professional
  * repository to a stranger: message shape, process-noise subjects, release
  * commits that are only releases, a tag for every version, no merge commits,
- * only `main`/`v*` refs, no non-fast-forward of `main`, no machine identity in
+ * only `main`/`standalone-app`/`v*` refs, no non-fast-forward of a long-lived branch, no machine identity in
  * the pushed text, and a recorded green CI for the exact tree being pushed.
  *
  * Nothing here is grandfathered: a commit that predates the rule gets a real
@@ -47,7 +47,10 @@ const BANNED = [
   [/^fixup!/i, 'fixup! subject — fold it with `git rebase --autosquash` before pushing'],
   [/^squash!/i, 'squash! subject — fold it before pushing'],
   [/\bwip\b/i, 'work-in-progress subject — say what the commit does'],
-  [/\breview fix(es)?\b/i, 'a review-fix subject names the process, not the change — name the defect'],
+  [
+    /\breview fix(es)?\b/i,
+    'a review-fix subject names the process, not the change — name the defect',
+  ],
   [/\baddress(es)? review\b/i, 'a review-response subject names the process, not the change'],
 ];
 const CO_AUTHOR = /^Co-Authored-By: Forge <forge@evolvlabs\.dev>$/u;
@@ -60,7 +63,9 @@ const recordCi = args.includes('--record-ci');
 const rangeArg = args.find((a) => a.includes('..'));
 
 function git(...cmd) {
-  return execFileSync('git', cmd, { encoding: 'utf8' });
+  // A first push of standalone-app checks its whole history: the record for
+  // 3555 commits is over 2 MB, past execFileSync's 1 MB default buffer.
+  return execFileSync('git', cmd, { encoding: 'utf8', maxBuffer: 200 * 1024 * 1024 });
 }
 
 // --- The Fix-level rule (CLAUDE.md § "Tool errors: fix the cause") ---
@@ -154,6 +159,21 @@ if (commitMsg) {
   process.exit(0);
 }
 
+/**
+ * A new remote branch only adds what the remote does not already carry. Floor
+ * the check at origin/main: re-auditing 3500 already-accepted commits would
+ * fail hundreds of pre-rule messages a second time, and their log record alone
+ * overflows the default buffer. With no origin/main yet the whole history is
+ * new and gets checked in full.
+ */
+function newBranchRange(localSha) {
+  try {
+    return `${git('rev-parse', 'origin/main').trim()}..${localSha}`;
+  } catch {
+    return localSha;
+  }
+}
+
 // The pre-push hook tells us on stdin exactly what is being pushed:
 // "<local_ref> <local_sha> <remote_ref> <remote_sha>" per line. Checking the
 // pushed commits themselves, and not HEAD's upstream, is what makes
@@ -163,23 +183,29 @@ function prePushTargets() {
   const targets = [];
   for (const line of input.split('\n').filter(Boolean)) {
     const [, localSha, remoteRef, remoteSha] = line.split(/\s+/);
-    if (!/^refs\/(heads\/main|tags\/v.+)/u.test(remoteRef)) {
-      targets.push({ remoteRef, error: `refusing to push ${remoteRef} — only main and v* tags go to the remote` });
+    if (!/^refs\/(heads\/(main|standalone-app)|tags\/v.+)/u.test(remoteRef)) {
+      targets.push({
+        remoteRef,
+        error: `refusing to push ${remoteRef} — only main, standalone-app and v* tags go to the remote`,
+      });
       continue;
     }
     const absent = !remoteSha || /^0+$/u.test(remoteSha);
-    if (remoteRef === 'refs/heads/main' && !absent) {
+    if (!absent) {
       try {
         git('merge-base', '--is-ancestor', remoteSha, localSha);
       } catch {
-        targets.push({ remoteRef, error: `${remoteRef} is not a fast-forward — pull or rebase, do not force` });
+        targets.push({
+          remoteRef,
+          error: `${remoteRef} is not a fast-forward — pull or rebase, do not force`,
+        });
         continue;
       }
     }
     targets.push({
       remoteRef,
       localSha,
-      range: absent ? localSha : `${remoteSha}..${localSha}`,
+      range: absent ? newBranchRange(localSha) : `${remoteSha}..${localSha}`,
     });
   }
   return targets;
@@ -187,7 +213,8 @@ function prePushTargets() {
 
 const targets = prePush ? prePushTargets() : [];
 const mainTarget = targets.find((t) => t.remoteRef === 'refs/heads/main' && !t.error);
-const pushSha = mainTarget ? mainTarget.localSha : git('rev-parse', 'HEAD').trim();
+const activeTarget = mainTarget ?? targets.find((t) => !t.error);
+const pushSha = activeTarget ? activeTarget.localSha : git('rev-parse', 'HEAD').trim();
 const treeHash = git('rev-parse', `${pushSha}^{tree}`).trim();
 const markerDir = join('.forge', 'ci-pass');
 
@@ -220,8 +247,12 @@ function upstreamRange() {
 const problems = [];
 const warnings = [];
 
-const range = rangeArg ?? (mainTarget ? mainTarget.range : upstreamRange());
+const range = rangeArg ?? (activeTarget ? activeTarget.range : upstreamRange());
 if (!range) {
+  if (targets.length > 0 && targets.every((t) => t.error)) {
+    for (const t of targets) console.error(`check-push: ${t.error}`);
+    process.exit(1);
+  }
   console.error('check-push: no upstream configured; pass a range, e.g. origin/main..HEAD');
   process.exit(1);
 }
@@ -258,7 +289,9 @@ try {
 for (const { sha, subject, body, author } of records) {
   const short = sha.slice(0, 8);
   if (HISTORICAL_EXEMPT.has(sha)) {
-    warnings.push(`${short}: message checks skipped by historical exemption — ${HISTORICAL_EXEMPT.get(sha)}`);
+    warnings.push(
+      `${short}: message checks skipped by historical exemption — ${HISTORICAL_EXEMPT.get(sha)}`,
+    );
     continue;
   }
   const isRelease = RELEASE_RE.test(subject);
@@ -281,7 +314,10 @@ for (const { sha, subject, body, author } of records) {
   }
   // The owner's rule: every commit message ends with exactly one Forge
   // co-author trailer, on its own after a blank line.
-  const lines = body.split('\n').map((l) => l.trim()).filter(Boolean);
+  const lines = body
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
   const trailers = lines.filter((l) => CO_AUTHOR.test(l));
   if (trailers.length !== 1) {
     problems.push(
@@ -305,7 +341,8 @@ for (const { sha, subject, body, author } of records) {
 
 // 2. Merge commits.
 const merges = git('rev-list', '--merges', '--count', range).trim();
-if (merges !== '0') problems.push(`${merges} merge commit(s) in ${range} — rebase instead of merging`);
+if (merges !== '0')
+  problems.push(`${merges} merge commit(s) in ${range} — rebase instead of merging`);
 
 // 3. Every commit that changes the version must be a clean release commit.
 const versionCommits = git('log', '--format=%H %s', `-G"version": "`, range, '--', VERSION_FILE)
@@ -322,7 +359,9 @@ for (const entry of versionCommits) {
   const exempt = /Push-Hygiene-Exempt:\s*(.+)/u.exec(body);
   if (exempt) {
     if (exempt[1].trim().length < 10) {
-      problems.push(`${sha.slice(0, 8)}: Push-Hygiene-Exempt needs a reason of at least 10 characters`);
+      problems.push(
+        `${sha.slice(0, 8)}: Push-Hygiene-Exempt needs a reason of at least 10 characters`,
+      );
     }
     warnings.push(
       `${sha.slice(0, 8)}: release-shape check skipped by exemption — ${exempt[1].trim()}`,
@@ -330,13 +369,12 @@ for (const entry of versionCommits) {
     continue;
   }
   if (!RELEASE_RE.test(subject)) {
-    problems.push(`${sha.slice(0, 8)}: changes the version but is not \`chore(release): vX.Y.Z\` — "${subject}"`);
+    problems.push(
+      `${sha.slice(0, 8)}: changes the version but is not \`chore(release): vX.Y.Z\` — "${subject}"`,
+    );
     continue;
   }
-  const files = git('show', '--name-only', '--format=', sha)
-    .trim()
-    .split('\n')
-    .filter(Boolean);
+  const files = git('show', '--name-only', '--format=', sha).trim().split('\n').filter(Boolean);
   const extra = files.filter((f) => !RELEASE_FILES.has(f));
   if (extra.length) {
     const shown = extra.slice(0, 5).join(', ');
@@ -393,7 +431,10 @@ if (existsSync(SCRIB_FILE)) {
         problems.push(`${SCRIB_FILE}: bad pattern "${p}"`);
         continue;
       }
-      if (re.test(text)) problems.push(`the pushed text still contains a match for "${p}" — scrub it before pushing`);
+      if (re.test(text))
+        problems.push(
+          `the pushed text still contains a match for "${p}" — scrub it before pushing`,
+        );
     }
   }
 } else {
@@ -408,7 +449,11 @@ for (const t of targets) {
 for (const w of warnings) console.warn(`check-push: warn: ${w}`);
 if (problems.length) {
   for (const p of problems) console.error(`check-push: ${p}`);
-  console.error(`check-push: ${problems.length} problem(s) in ${range} (${commits.length} commits)`);
+  console.error(
+    `check-push: ${problems.length} problem(s) in ${range} (${commits.length} commits)`,
+  );
   process.exit(1);
 }
-console.log(`check-push: ${range} is clean (${commits.length} commits, tree ${treeHash.slice(0, 12)})`);
+console.log(
+  `check-push: ${range} is clean (${commits.length} commits, tree ${treeHash.slice(0, 12)})`,
+);
