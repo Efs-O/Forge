@@ -414,10 +414,11 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
       // Forge (F5): Strata answers a null hit rate when the request made no expert-cache
       // lookups at all; with every expert resident in VRAM that means 100%, not "no data".
       // Any other null keeps the dash; a number keeps today's text and PCIe part.
-      // Forge (Task B): a parallel-batch row whose hit rate is null is "not reported": the engine
-      // does not give a batch slot its own expert-cache count (the counts are a window shared by
-      // every slot running at once), so a dash would read as "no data for this request" and
-      // hide that. A batch row with a number carries a note for the same reason.
+      // Forge (Task B): a parallel-batch row whose hit rate is null is "not reported" when the engine
+      // gave that row no expert-cache count of its own. Lean batch slots get exact per-row counts
+      // (expert_attributed on the row); only the old Python server lacks them, and its only count is
+      // a window shared by every slot running at once. A dash would read as "no data for this
+      // request" and hide that. A batch row with a number and no flag carries a note for the same reason.
       const batchHit = !!r.batch_slot;
       // Forge: a batch row carries expert_attributed when Strata credited its expert counts to its
       // own slot. Such a row has no other request's lookups in it, and a null hit rate on it means

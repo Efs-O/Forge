@@ -423,20 +423,41 @@ describe('the vendored Monitor page', () => {
     expect(hitCell?.getAttribute('title')).toContain('may include another request');
   });
 
-  it('drops the caveat only for a batch row Strata marked as attributed', () => {
+  // A Lean /metrics request row: exactly the keys Strata's metrics_store writes. `batch_slot` is
+  // always a boolean now; `expert_attributed` is added only when Strata credited the row's own counts.
+  const LEAN_ROW = {
+    id: 1,
+    time: 1795519920,
+    lane: null,
+    prompt_tokens: 1000,
+    reused: 800,
+    output_tokens: 200,
+    prompt_ms: 400,
+    decode_ms: 4800,
+    duration_s: 5,
+    decode_tok_s: 41.7,
+    drafts_offered: 40,
+    drafts_accepted: 30,
+    hit_rate: 0.8,
+    pcie_share: null,
+    finish: 'stop',
+    cancelled: false,
+  };
+
+  function hitCellsFor(rows: Record<string, unknown>[]): (Element | null)[] {
     fixClock();
-    const page = loadPage();
-    const base = STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>;
-    page.run({
-      ...ONE_LANE,
-      requests: [
-        { ...base, hit_rate: 0.9, batch_slot: true, expert_attributed: true },
-        { ...base, hit_rate: 0.9, batch_slot: true },
-      ],
-    });
-    const hitCells = [...document.querySelectorAll('#req-body tr')].map((row) =>
+    loadPage().run({ ...ONE_LANE, requests: rows });
+    return [...document.querySelectorAll('#req-body tr')].map((row) =>
       row.querySelector('td:nth-child(9)'),
     );
+  }
+
+  it('drops the caveat only for a batch row Strata marked as attributed', () => {
+    const hitCells = hitCellsFor([
+      { ...LEAN_ROW, hit_rate: 0.9, batch_slot: true, expert_attributed: true },
+      // The old Python server: batch_slot set, no flag.
+      { ...LEAN_ROW, hit_rate: 0.9, batch_slot: true },
+    ]);
     expect(hitCells[0]?.textContent).toBe('90.0%');
     expect(hitCells[0]?.hasAttribute('title')).toBe(false);
     expect(hitCells[1]?.textContent).toBe('90.0%');
@@ -444,20 +465,12 @@ describe('the vendored Monitor page', () => {
   });
 
   it('shows a batch row with no hit rate like a solo row only when it is marked attributed', () => {
-    fixClock();
-    const page = loadPage();
-    const base = STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>;
-    page.run({
-      ...ONE_LANE,
-      requests: [
-        { ...base, hit_rate: null, batch_slot: true, expert_attributed: true },
-        { ...base, hit_rate: null, batch_slot: true },
-        { ...base, hit_rate: null, batch_slot: false },
-      ],
-    });
-    const hitCells = [...document.querySelectorAll('#req-body tr')].map((row) =>
-      row.querySelector('td:nth-child(9)'),
-    );
+    const hitCells = hitCellsFor([
+      { ...LEAN_ROW, hit_rate: null, batch_slot: true, expert_attributed: true },
+      // The old Python server: batch_slot set, no flag.
+      { ...LEAN_ROW, hit_rate: null, batch_slot: true },
+      { ...LEAN_ROW, hit_rate: null, batch_slot: false },
+    ]);
     expect(hitCells[0]?.textContent).toBe('–');
     expect(hitCells[0]?.hasAttribute('title')).toBe(false);
     expect(hitCells[1]?.textContent).toBe('not reported');
@@ -466,6 +479,17 @@ describe('the vendored Monitor page', () => {
     );
     expect(hitCells[2]?.textContent).toBe('–');
     expect(hitCells[2]?.hasAttribute('title')).toBe(false);
+  });
+
+  it('renders a row with the attribution flag and no batch_slot as a plain solo row', () => {
+    const hitCells = hitCellsFor([
+      { ...LEAN_ROW, hit_rate: null, expert_attributed: true },
+      { ...LEAN_ROW, hit_rate: 0.9, batch_slot: false, expert_attributed: true },
+    ]);
+    expect(hitCells[0]?.textContent).toBe('–');
+    expect(hitCells[0]?.hasAttribute('title')).toBe(false);
+    expect(hitCells[1]?.textContent).toBe('90.0%');
+    expect(hitCells[1]?.hasAttribute('title')).toBe(false);
   });
 
   it('never shows a chat title, only its letter', () => {
