@@ -499,3 +499,83 @@ describe('pending GPU reason and TTL', () => {
     expect((await store.load(definition.id))!.state.task_pending_reason).toBeNull();
   });
 });
+
+describe('VRAM held by a configured engine', () => {
+  const strata3060: ModelConfig = {
+    name: 'strata-3060',
+    provider: 'openai-compatible',
+    endpoint: 'http://127.0.0.1:8092',
+    model: 'qwen4-3060',
+    unload_path: '/unload',
+    gpus: [2],
+  };
+  const gpu2Gate: GpuGateConfig = {
+    gpus: [2],
+    max_util_percent: 1,
+    max_idle_vram_mb: 2048,
+    sample_seconds: 1,
+  };
+  // The engine's /v1/status cannot be read, as when its status call fails.
+  const statusDown = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('fetch failed'));
+  const card2 =
+    (memoryUsedMb: number, utilizationPercent = 0) =>
+    async (): Promise<GpuInfo[]> => [gpu({ index: 2, memoryUsedMb, utilizationPercent })];
+  const idle = async (): Promise<undefined> => undefined;
+  const otherProcess = 'GPU 2 has 11276 MiB in use by another process (limit 2048)';
+
+  function gate(overrides: Partial<Parameters<typeof gpuGateReason>[0]> = {}) {
+    return options({
+      model: strata3060,
+      gpuGate: gpu2Gate,
+      fetchImpl: statusDown,
+      probe: card2(11276),
+      ...overrides,
+    });
+  }
+
+  it("admits when the job's own engine holds the VRAM of its card", async () => {
+    const runningEngines = vi.fn(async () => [strata3060]);
+    await expect(gpuGateReason(gate({ runningEngines }), idle)).resolves.toBeUndefined();
+    expect(runningEngines).toHaveBeenCalledTimes(1);
+  });
+
+  it('admits when a running engine on that card holds it, started by another window', async () => {
+    const runningEngines = async () => [strata3060];
+    await expect(
+      gpuGateReason(gate({ model: localModel, runningEngines }), idle),
+    ).resolves.toBeUndefined();
+  });
+
+  it('still defers VRAM held by a non-Forge process on that card', async () => {
+    await expect(gpuGateReason(gate({ runningEngines: async () => [] }), idle)).resolves.toBe(
+      otherProcess,
+    );
+  });
+
+  it('does not let an engine on other cards excuse this card', async () => {
+    const runningEngines = async () => [{ ...strata3060, gpus: [0, 1] }];
+    await expect(gpuGateReason(gate({ runningEngines }), idle)).resolves.toBe(otherProcess);
+  });
+
+  it('still defers a busy card even when its own engine is running', async () => {
+    const runningEngines = async () => [strata3060];
+    await expect(
+      gpuGateReason(gate({ probe: card2(11276, 60), runningEngines }), idle),
+    ).resolves.toBe('GPU 2 at 60% (limit 1%)');
+  });
+
+  it('reads no engine while the card is under its VRAM limit', async () => {
+    const runningEngines = vi.fn(async () => [strata3060]);
+    await expect(
+      gpuGateReason(gate({ probe: card2(100), runningEngines }), idle),
+    ).resolves.toBeUndefined();
+    expect(runningEngines).not.toHaveBeenCalled();
+  });
+
+  it('lets a loaded local model excuse only the cards it uses', async () => {
+    const loaded = { ...strata3060, gpus: [0, 1] };
+    await expect(gpuGateReason(gate({ loadedModels: () => [loaded] }), idle)).resolves.toBe(
+      otherProcess,
+    );
+  });
+});

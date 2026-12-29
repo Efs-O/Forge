@@ -29,6 +29,7 @@ const pool: IBackendPool = {
   loadedModelNames: () => [],
   isBusy: () => false,
   loadedModelsExcept: () => [],
+  runningExternalNames: async () => [],
   isLoaded: () => false,
   isConfirmedLoaded: () => false,
 };

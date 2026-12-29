@@ -113,6 +113,7 @@ function setup(loaded = true) {
     loadedModelNames: () => (loaded ? ['strata-demo'] : []),
     isBusy: () => false,
     loadedModelsExcept: () => [],
+    runningExternalNames: async () => [],
     isLoaded: () => loaded,
     isConfirmedLoaded: () => loaded,
     isModelReady: () => loaded,

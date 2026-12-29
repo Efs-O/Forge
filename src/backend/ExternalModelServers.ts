@@ -186,6 +186,23 @@ export class ExternalModelServers {
       .filter((name) => this.isLoaded(name));
   }
 
+  /** Managed servers whose endpoint answers a residency probe right now, loaded or
+   *  not. A refused or unparseable answer is not running, so it excuses no VRAM.
+   *  The same read `reconcileForFree` uses; it never loads or starts a server. */
+  async runningNames(): Promise<string[]> {
+    const candidates: ExternalResidencyCandidate[] = [];
+    for (const name of this.managedNames()) {
+      const model = this.managed(name);
+      if (model?.endpoint) {
+        candidates.push({ name, endpoint: model.endpoint, apiKeySecret: model.api_key_secret });
+      }
+    }
+    const results = await probeExternalResidencyEndpoints(candidates, this.secret, this.fetchImpl);
+    return results
+      .filter(({ result }) => result.state !== 'connection-refused' && result.state !== 'unknown')
+      .flatMap(({ names }) => names);
+  }
+
   /** A request is about to go to `name`; the server will load its model. */
   markInUse(name: string): void {
     if (!this.isManaged(name)) return;

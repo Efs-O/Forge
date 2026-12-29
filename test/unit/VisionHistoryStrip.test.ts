@@ -103,6 +103,7 @@ function makePool(): IBackendPool {
     modelBaseUrl: () => null,
     isBusy: () => false,
     loadedModelsExcept: () => [],
+    runningExternalNames: async () => [],
     isModelReady: () => false,
     backendProcesses: () => [],
     residencySignature: () => '',

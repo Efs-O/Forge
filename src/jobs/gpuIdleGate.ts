@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { z } from 'zod';
 import { usesLocalGpu } from '../backend/ModelHeuristics';
+import { gpusOverlap } from '../backend/poolAcquisition';
 import { sharedModelSlots, type SharedModelSlots } from '../backend/strataStatus';
 import { describeProbeFailure, probeGpus, type GpuInfo } from '../system/systemProbes';
 import type { GpuGateConfig, ModelConfig } from '../config/types';
@@ -21,6 +22,7 @@ interface GpuIdleGateOptions {
   model: ModelConfig | undefined;
   gpuGate: GpuGateConfig | undefined;
   loadedModels: () => readonly ModelConfig[];
+  runningEngines?: () => Promise<readonly ModelConfig[]>;
   signal?: AbortSignal;
   now?: () => number;
   probe?: (signal?: AbortSignal) => Promise<GpuInfo[]>;
@@ -152,7 +154,14 @@ async function probeGate(
   if (!config) return undefined;
   const probe = options.probe ?? probeGpus;
   const wait = options.wait ?? waitOneSecond;
-  const localModelLoaded = options.loadedModels().some(usesLocalGpu);
+  const loaded = options.loadedModels().filter(usesLocalGpu);
+  // One reachability read per admission, made only when a card is over its VRAM
+  // limit: an engine that answers now and covers that card holds the VRAM for Forge.
+  let engines: Promise<readonly ModelConfig[]> | undefined;
+  const engineRunsOn = async (index: number): Promise<boolean> => {
+    engines ??= options.runningEngines?.() ?? Promise.resolve([]);
+    return (await engines).some((model) => gpusOverlap([index], model.gpus));
+  };
   for (let sample = 0; sample < config.sample_seconds; sample++) {
     if (options.signal?.aborted) return 'GPU probe aborted';
     let gpus: GpuInfo[];
@@ -171,9 +180,11 @@ async function probeGate(
       if (gpu.utilizationPercent > config.max_util_percent) {
         return `GPU ${index} at ${gpu.utilizationPercent}% (limit ${config.max_util_percent}%)`;
       }
-      if (!localModelLoaded) {
+      // VRAM is excused per card: a loaded local model or a running engine that
+      // includes this GPU. A card with no such owner must be idle, or it defers.
+      if (!loaded.some((model) => gpusOverlap([index], model.gpus))) {
         if (gpu.memoryUsedMb === null) return `nvidia-smi returned no VRAM usage for GPU ${index}`;
-        if (gpu.memoryUsedMb > config.max_idle_vram_mb) {
+        if (gpu.memoryUsedMb > config.max_idle_vram_mb && !(await engineRunsOn(index))) {
           return `GPU ${index} has ${gpu.memoryUsedMb} MiB in use by another process (limit ${config.max_idle_vram_mb})`;
         }
       }

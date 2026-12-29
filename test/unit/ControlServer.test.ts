@@ -97,6 +97,9 @@ class FakePool implements IBackendPool {
   loadedModelsExcept(name: string): string[] {
     return this.loadedModelNames().filter((loaded) => loaded !== name);
   }
+  async runningExternalNames(): Promise<string[]> {
+    return [];
+  }
   isModelReady(name: string): boolean {
     return this.loaded.has(name) || this.preparedExternal.has(name);
   }

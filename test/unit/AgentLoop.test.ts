@@ -136,6 +136,7 @@ function makePool(
     isAnyReady: () => false,
     loadedModelNames: () => [],
     loadedModelsExcept: () => [],
+    runningExternalNames: async () => [],
     isLoaded: () => false,
     isConfirmedLoaded: () => false,
     isModelReady: () => modelReady,

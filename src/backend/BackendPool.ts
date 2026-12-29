@@ -397,6 +397,12 @@ export class BackendPool implements IBackendPool {
     return [...this.slots.keys(), ...this.sharedSlots.keys()];
   }
 
+  /** Managed external servers that answer a probe now, whether or not this window
+   *  owns them: the engines that can hold VRAM for Forge (`ExternalModelServers.runningNames`). */
+  async runningExternalNames(): Promise<string[]> {
+    return (await this.external?.runningNames()) ?? [];
+  }
+
   loadedModelsExcept(modelName: string): string[] {
     const key = this.poolKey(modelName);
     const external = this.external?.loadedNames() ?? [];

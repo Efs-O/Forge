@@ -73,6 +73,14 @@ function buildSharedJobRunnerDeps(
           return model ? [model] : [];
         });
       },
+      runningEngines: async () => {
+        const config = getConfig();
+        const names = (await pool?.runningExternalNames()) ?? [];
+        return names.flatMap((name) => {
+          const model = modelForGpuGate(config, name);
+          return model ? [model] : [];
+        });
+      },
       activeModel: () => getConfig().active_model ?? undefined,
     },
     cliAgentSkip: (model: string, at: number, late: boolean) =>

@@ -326,6 +326,7 @@ export async function admitAndClaimRun(
       model: gpuModel,
       gpuGate: gpu?.config(),
       loadedModels: gpu?.loadedModels ?? (() => []),
+      ...(gpu?.runningEngines ? { runningEngines: gpu.runningEngines } : {}),
       now: deps.now,
       ...(gpu?.signal ? { signal: gpu.signal() } : {}),
       ...(gpu?.probe ? { probe: gpu.probe } : {}),
