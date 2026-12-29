@@ -11,7 +11,8 @@ import type { HostActivityEvent } from '../../src/sidebar/HostActivity';
 import type { ConversationRuntime } from '../../src/sidebar/conversation/sessionTypes';
 import type { RequestCapture } from '../../src/sessions/requestStats';
 
-const LINE = 'Speed: 535 tokens at 21.1 tok/s · read 19,160 at 725.4 tok/s';
+const LINE =
+  'Speed: this turn (1 request): 535 tokens generated at 21.1 tok/s · 19,160 prompt tokens processed at 725.4 tok/s';
 
 /** The gap every Telegram bubble opens with; see `telegramBubbleGap.ts`. */
 const GAP = '\u2800\n';

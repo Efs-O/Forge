@@ -61,7 +61,8 @@ const totals = (
   generatedMs: number,
   readTokens: number,
   readMs: number,
-): TurnSpeedTotals => ({ generatedTokens, generatedMs, readTokens, readMs });
+  requests = 1,
+): TurnSpeedTotals => ({ requests, generatedTokens, generatedMs, readTokens, readMs });
 
 describe("one turn's server timings summed into its speed line", () => {
   it('sums the requests that reported timings and ignores the one that did not', () => {
@@ -81,8 +82,9 @@ describe("one turn's server timings summed into its speed line", () => {
     );
 
     // 535 generated over 25,390.6 ms, and 19,160 newly read over 26,412.1 ms.
+    // Three requests were summed; the one with no timings is counted as a request too.
     expect(ledger.finishTurn('c1')).toBe(
-      'Speed: 535 tokens at 21.1 tok/s · read 19,160 at 725.4 tok/s',
+      'Speed: this turn (3 requests): 535 tokens generated at 21.1 tok/s · 19,160 prompt tokens processed at 725.4 tok/s',
     );
   });
 
@@ -104,7 +106,7 @@ describe("one turn's server timings summed into its speed line", () => {
       }),
     );
     expect(ledger.finishTurn('c1')).toBe(
-      'Speed: 150 tokens at 42.9 tok/s · read 1,200 at 600.0 tok/s',
+      'Speed: this turn (1 request): 150 tokens generated at 42.9 tok/s · 1,200 prompt tokens processed at 600.0 tok/s',
     );
   });
 
@@ -120,11 +122,17 @@ describe("one turn's server timings summed into its speed line", () => {
   });
 
   it('says only what was measured', () => {
-    expect(formatSpeedLine(totals(1_830, 44_000, 0, 0))).toBe('Speed: 1,830 tokens at 41.6 tok/s');
-    expect(formatSpeedLine(totals(0, 0, 12_400, 15_122))).toBe('Speed: read 12,400 at 820.0 tok/s');
+    expect(formatSpeedLine(totals(1_830, 44_000, 0, 0, 4))).toBe(
+      'Speed: this turn (4 requests): 1,830 tokens generated at 41.6 tok/s',
+    );
+    expect(formatSpeedLine(totals(0, 0, 12_400, 15_122, 2))).toBe(
+      'Speed: this turn (2 requests): 12,400 prompt tokens processed at 820.0 tok/s',
+    );
     // A reported count with no time behind it is not a rate.
-    expect(formatSpeedLine(totals(500, 0, 900, 1_000))).toBe('Speed: read 900 at 900.0 tok/s');
-    expect(formatSpeedLine(totals(0, 0, 0, 0))).toBeUndefined();
+    expect(formatSpeedLine(totals(500, 0, 900, 1_000, 2))).toBe(
+      'Speed: this turn (2 requests): 900 prompt tokens processed at 900.0 tok/s',
+    );
+    expect(formatSpeedLine(totals(0, 0, 0, 0, 3))).toBeUndefined();
   });
 
   it("keeps one turn's sums apart from another conversation's", () => {
@@ -133,7 +141,9 @@ describe("one turn's server timings summed into its speed line", () => {
     ledger.beginTurn('c2');
     ledger.record('c1', capture({ timings: STRATA_FIRST }));
     expect(ledger.finishTurn('c2')).toBeUndefined();
-    expect(ledger.finishTurn('c1')).toContain('Speed: 230 tokens at 33.3 tok/s');
+    expect(ledger.finishTurn('c1')).toContain(
+      'Speed: this turn (1 request): 230 tokens generated at 33.3 tok/s',
+    );
   });
 
   it('hands the line out once, so a turn cannot put its speed on two messages', () => {
@@ -162,7 +172,7 @@ describe("one turn's server timings summed into its speed line", () => {
     ledger.beginTurn('c1');
     ledger.record('c1', capture({ timings: STRATA_SECOND }));
     expect(ledger.finishTurn('c1')).toBe(
-      'Speed: 305 tokens at 16.5 tok/s · read 878 at 171.6 tok/s',
+      'Speed: this turn (1 request): 305 tokens generated at 16.5 tok/s · 878 prompt tokens processed at 171.6 tok/s',
     );
   });
 });

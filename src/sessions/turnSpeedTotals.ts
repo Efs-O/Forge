@@ -1,8 +1,12 @@
 import type { RequestCapture } from './requestStats';
 import { requestStatsRow } from './requestStats';
 
-/** One turn's server-reported totals, summed over only the requests that reported them. */
+/**
+ * One turn's server-reported totals. Every settled request of the turn is counted in
+ * `requests`; the token and time sums take only the requests that reported timings.
+ */
 export interface TurnSpeedTotals {
+  requests: number;
   generatedTokens: number;
   generatedMs: number;
   readTokens: number;
@@ -31,26 +35,34 @@ export interface TurnSpeedLedger {
   takeLine(conversationId: string): string | undefined;
 }
 
-/** Formats reported server timings only; omit unavailable sides rather than estimating from wall-clock time. */
+/**
+ * Formats reported server timings only; omit unavailable sides rather than estimating from
+ * wall-clock time. The line names its scope: this turn, and how many model requests it sums.
+ */
 export function formatSpeedLine(totals: TurnSpeedTotals): string | undefined {
   const parts: string[] = [];
   const generated = generationPart(totals);
   if (generated) parts.push(generated);
-  const read = readPart(totals);
-  if (read) parts.push(read);
-  return parts.length ? `Speed: ${parts.join(' · ')}` : undefined;
+  const processed = promptPart(totals);
+  if (processed) parts.push(processed);
+  if (parts.length === 0) return undefined;
+  const requests = `${count(totals.requests)} ${totals.requests === 1 ? 'request' : 'requests'}`;
+  return `Speed: this turn (${requests}): ${parts.join(' · ')}`;
 }
 
 function generationPart(totals: TurnSpeedTotals): string | undefined {
   const rate = tokensPerSecond(totals.generatedTokens, totals.generatedMs);
   return rate === undefined
     ? undefined
-    : `${count(totals.generatedTokens)} tokens at ${rate} tok/s`;
+    : `${count(totals.generatedTokens)} tokens generated at ${rate} tok/s`;
 }
 
-function readPart(totals: TurnSpeedTotals): string | undefined {
+/** Prompt tokens the engine processed this turn; a cached prefix is not in this count. */
+function promptPart(totals: TurnSpeedTotals): string | undefined {
   const rate = tokensPerSecond(totals.readTokens, totals.readMs);
-  return rate === undefined ? undefined : `read ${count(totals.readTokens)} at ${rate} tok/s`;
+  return rate === undefined
+    ? undefined
+    : `${count(totals.readTokens)} prompt tokens processed at ${rate} tok/s`;
 }
 
 /** Tokens per second, one decimal, undefined when either number or a positive time is missing. */
@@ -58,6 +70,10 @@ function tokensPerSecond(tokens: number, milliseconds: number): string | undefin
   if (!Number.isFinite(tokens) || !Number.isFinite(milliseconds)) return undefined;
   if (tokens <= 0 || milliseconds <= 0) return undefined;
   return ((tokens / milliseconds) * 1_000).toFixed(1);
+}
+
+function emptyTotals(): TurnSpeedTotals {
+  return { requests: 0, generatedTokens: 0, generatedMs: 0, readTokens: 0, readMs: 0 };
 }
 
 const thousands = new Intl.NumberFormat('en-US');
@@ -84,7 +100,7 @@ export function createTurnSpeedLedger(): TurnSpeedLedger {
     const existing = turns.get(conversationId);
     if (existing) return existing;
     const fresh: TurnState = {
-      totals: { generatedTokens: 0, generatedMs: 0, readTokens: 0, readMs: 0 },
+      totals: emptyTotals(),
     };
     turns.set(conversationId, fresh);
     return fresh;
@@ -102,7 +118,7 @@ export function createTurnSpeedLedger(): TurnSpeedLedger {
       const line = state ? formatSpeedLine(state.totals) : undefined;
       if (!state) return undefined;
       state.line = line;
-      state.totals = { generatedTokens: 0, generatedMs: 0, readTokens: 0, readMs: 0 };
+      state.totals = emptyTotals();
       return line;
     },
     abandonTurn: (conversationId) => {
@@ -136,6 +152,7 @@ export function createTurnSpeedLedger(): TurnSpeedLedger {
 function addRequest(state: { totals: TurnSpeedTotals }, capture: RequestCapture): void {
   const row = requestStatsRow(capture.stats, capture.model, capture.sentAtMs);
   const totals = state.totals;
+  totals.requests += 1;
   const server = row.server;
   if (server) {
     if (typeof server.predicted_n === 'number' && typeof server.predicted_ms === 'number') {
