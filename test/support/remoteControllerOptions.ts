@@ -1,3 +1,4 @@
+import { createLatestRequestMemory } from '../../src/sessions/latestRequestStats';
 import type {
   RemoteControllerOptions,
   RemoteControllerOptionsDeps,
@@ -35,6 +36,7 @@ export function testRemoteControllerOptionsDeps(
     workspaceId: 'workspace',
     onError: () => undefined,
     voiceOutputEnabled: () => false,
+    latestRequests: createLatestRequestMemory(),
     setVoiceOutput: async () => undefined,
     hasConfigPath: false,
     switchWorkspace: async () => async () => undefined,

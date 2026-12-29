@@ -10,6 +10,7 @@ import type { RemoteCommandContext } from './RemoteCommandHandler';
 import { telegramCommandButton } from './TelegramCommandButtons';
 import { telegramCloseButton } from './TelegramHelpButtons';
 import { runChatModeCommand } from '../config/ChatMode';
+import type { ModelSpeedReading } from './remoteModelSpeed';
 
 type TextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
 
@@ -104,12 +105,25 @@ async function handleSpeedCommand(
     );
     return { kind: 'handled' };
   }
-  const metrics = await context.getLatestModelSpeed?.(modelName, context.signal);
-  const text = metrics
-    ? `Forge: latest completed model request (model-global) for ${metrics.model}: ${metrics.predictedN} output tokens at ${metrics.predictedPerSecond.toFixed(1)} tok/s; ${metrics.promptN} prompt tokens at ${metrics.promptPerSecond.toFixed(1)} tok/s. Measured at ${metrics.at}.`
-    : `Forge: latest completed model request speed is unavailable for ${modelName}.`;
-  await context.channel.send(event.chatId, text, { signal: context.signal });
+  const reading = context.getLatestModelSpeed
+    ? await context.getLatestModelSpeed(modelName)
+    : { kind: 'unavailable' as const, reason: 'no speed reader is wired into this window' };
+  await context.channel.send(event.chatId, formatSpeedReply(modelName, reading), {
+    signal: context.signal,
+  });
   return { kind: 'handled' };
+}
+
+function formatSpeedReply(modelName: string, reading: ModelSpeedReading): string {
+  if (reading.kind === 'unavailable') {
+    return `Forge: latest completed model request speed is unavailable for ${modelName}: ${reading.reason}.`;
+  }
+  const { snapshot } = reading;
+  const prompt =
+    snapshot.promptPerSecond === undefined
+      ? `${snapshot.promptN} prompt tokens (no prompt rate: no prompt was processed)`
+      : `${snapshot.promptN} prompt tokens at ${snapshot.promptPerSecond.toFixed(1)} tok/s`;
+  return `Forge: latest completed model request (model-global) for ${snapshot.model}: ${snapshot.predictedN} output tokens at ${snapshot.predictedPerSecond.toFixed(1)} tok/s; ${prompt}. Sent at ${snapshot.sentAt}.`;
 }
 
 async function handleModelPinCommand(

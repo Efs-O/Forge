@@ -12,6 +12,11 @@ import { RemoteAuditLog } from './RemoteAuditLog';
 import { RemoteAttachmentStore } from './RemoteAttachmentStore';
 import { RemoteTransportManager } from './RemoteTransportManager';
 import { type RemoteControllerOptionsDeps } from './remoteControllerOptions';
+import {
+  createLatestRequestMemory,
+  type LatestRequestMemory,
+} from '../sessions/latestRequestStats';
+import { subscribeRequestCaptures } from '../sessions/requestStats';
 import type { RemoteHandoffCoordinator } from './RemoteHandoffCoordinator';
 import { RemoteCompactionNoticeBuffers } from './compactionNoticeBuffer';
 import {
@@ -54,6 +59,8 @@ export class RemoteRuntime {
   private readonly audit: RemoteAuditLog;
   private readonly manager: RemoteTransportManager;
   private readonly deps: RemoteControllerOptionsDeps;
+  private readonly latestRequests: LatestRequestMemory = createLatestRequestMemory();
+  private readonly unsubscribeRequests: () => void;
   private readonly coordinator: RemoteHandoffCoordinator;
   private readonly compactionBuffers: RemoteCompactionNoticeBuffers;
   private lifecycleTail: Promise<void> = Promise.resolve();
@@ -94,6 +101,9 @@ export class RemoteRuntime {
     );
     this.compactionBuffers = new RemoteCompactionNoticeBuffers((message) =>
       options.notifyLocal(`Forge remote compaction notification failed: ${message}`),
+    );
+    this.unsubscribeRequests = subscribeRequestCaptures((capture) =>
+      this.latestRequests.record(capture),
     );
     this.deps = this.controllerOptionsDeps();
     this.manager = new RemoteTransportManager({
@@ -287,6 +297,7 @@ export class RemoteRuntime {
     // Abort first: a still-looping lease retry starts transports on the way out.
     this.lifecycleAbort.abort();
     this.windowWatch.dispose();
+    this.unsubscribeRequests();
     this.coordinator.dispose();
     await this.applySerializedStop();
   }
@@ -461,6 +472,7 @@ export class RemoteRuntime {
       reloadWindow: this.options.reloadWindow,
       onError: this.options.notifyLocal,
       voiceOutputEnabled: () => this.appliedConfig?.voice?.output?.enabled === true,
+      latestRequests: this.latestRequests,
       setVoiceOutput: (on: boolean) => this.setVoiceOutput(on),
       hasConfigPath: this.options.configPath !== undefined,
       switchWorkspace: (config, alias, channel, chatId, mode) =>

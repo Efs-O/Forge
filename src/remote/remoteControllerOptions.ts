@@ -9,6 +9,7 @@ import { resolveWorkspaceAliases, type WorkspaceAliasTarget } from './RemoteWork
 import { workspaceIdFor } from './RemoteWorkspaceHandoff';
 import type { RemoteChannelName, WorkspaceSwitchModeChoice } from './types';
 import { createRemoteModelSpeedReader } from './remoteModelSpeed';
+import type { LatestRequestMemory } from '../sessions/latestRequestStats';
 import { approvalEnvFor } from '../approval/chatApprovalRules';
 import { approvalPolicyLinesForWorkspace } from '../approval/approvalPolicyRules';
 import { checkMediaSetup } from '../media/mediaSetupCheck';
@@ -142,6 +143,8 @@ export interface RemoteControllerOptionsDeps {
   onError: (message: string) => void;
   /** Live read of the applied config's voice output flag. */
   voiceOutputEnabled: () => boolean;
+  /** Newest finished request per model, fed from the capture bus since this process started (`/speed`). */
+  latestRequests: LatestRequestMemory;
   setVoiceOutput: (on: boolean) => Promise<void>;
   /** True when a config path is wired; enables the persisted /voice toggle. */
   hasConfigPath: boolean;
@@ -205,7 +208,7 @@ export function buildRemoteControllerOptions(
         return profiles.length > 0 ? { profiles } : {};
       })(),
     })),
-    getLatestModelSpeed: createRemoteModelSpeedReader(config),
+    getLatestModelSpeed: createRemoteModelSpeedReader(deps.latestRequests),
     ...(deps.configPath ? { configPath: deps.configPath } : {}),
     getApprovalPolicyLines: () =>
       approvalPolicyLinesForWorkspace(config.approvals, deps.workspaceRoot, approvalContext),

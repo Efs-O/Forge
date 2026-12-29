@@ -332,6 +332,7 @@ overlaps with an existing owner, extend the owner instead.
 | Per-model day totals of `request_stats` rows (`/stats` `today.by_model`: requests and cost, folded by base model) | `src/sessions/requestStatsDayTotals.ts` |
 | Recovering the session-log write cursor after a window reload | `src/sessions/sessionCursor.ts` |
 | Per-turn server timings summed into one speed line, and the rule that a turn with no server timings gets no line | `src/sessions/turnSpeedTotals.ts` |
+| Newest finished request per model kept in memory from the capture bus (`/speed`): its server timings, or why there are none | `src/sessions/latestRequestStats.ts` |
 | Opt-in request-body dump writes, pruning and conversation deletion | `src/sessions/requestDump.ts` |
 | Tool visibility and shell-workaround audit (daily files in ~/.forge/tool-usage/) | `src/sessions/toolUsage.ts` |
 | Tool-call argument summary labels                    | `src/sidebar/toolSummary.ts`             |

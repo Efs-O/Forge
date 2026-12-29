@@ -1,119 +1,50 @@
-import { isIP } from 'node:net';
-import { mergeGroupsIntoModel, resolveRequestModel } from '../config/ConfigResolver';
-import type { ForgeConfig } from '../config/types';
-import { isJsonObject, readResponseJson } from '../util/jsonInput';
+import type { LatestRequestMemory, LatestServerRequest } from '../sessions/latestRequestStats';
 
-const STATUS_TIMEOUT_MS = 2_500;
-
-export interface ModelSpeedSnapshot {
+interface ModelSpeedSnapshot {
   model: string;
-  at: string;
+  /** When the measured request was sent, ISO time. */
+  sentAt: string;
   predictedPerSecond: number;
-  promptPerSecond: number;
+  /** Undefined when the request processed no prompt tokens, so there is no prompt rate. */
+  promptPerSecond: number | undefined;
   predictedN: number;
   promptN: number;
 }
 
-type SpeedFetch = (url: string, init: RequestInit) => Promise<Response>;
+export type ModelSpeedReading =
+  | { kind: 'measured'; snapshot: ModelSpeedSnapshot }
+  | { kind: 'unavailable'; reason: string };
 
 /**
- * Read the endpoint's completed-request snapshot once when /speed is requested.
- * Only a configured, loopback OpenAI-compatible endpoint exposing the expected
- * status shape is supported; this never contacts a cloud provider.
+ * Reads the speed of the newest finished request for a model from the in-memory request memory
+ * that `RemoteRuntime` feeds from the capture bus. Rates are derived from the reported counts and
+ * times. Nothing is read from disk or contacted over HTTP, and a refusal always names the reason
+ * it has no reading.
  */
 export function createRemoteModelSpeedReader(
-  config: ForgeConfig,
-  fetchImpl: SpeedFetch = (url, init) => fetch(url, init),
-): (modelName: string, signal: AbortSignal) => Promise<ModelSpeedSnapshot | undefined> {
-  return async (modelName, parentSignal) => {
-    let endpoint: URL;
-    let expectedModel: string;
-    try {
-      const model = mergeGroupsIntoModel(config, resolveRequestModel(config, modelName));
-      if (model.provider !== 'openai-compatible' || !model.endpoint) return undefined;
-      endpoint = new URL(model.endpoint);
-      if (
-        endpoint.protocol !== 'http:' ||
-        endpoint.username.length > 0 ||
-        endpoint.password.length > 0 ||
-        !isLoopback(endpoint.hostname)
-      ) {
-        return undefined;
-      }
-      expectedModel = model.model ?? model.name;
-    } catch {
-      return undefined;
-    }
-
-    const controller = new AbortController();
-    const onAbort = (): void => controller.abort();
-    parentSignal.addEventListener('abort', onAbort, { once: true });
-    if (parentSignal.aborted) controller.abort();
-    const timeout = setTimeout(() => controller.abort(), STATUS_TIMEOUT_MS);
-    try {
-      const statusUrl = new URL('/v1/status', endpoint.origin).toString();
-      const response = await fetchImpl(statusUrl, {
-        method: 'GET',
-        signal: controller.signal,
-      });
-      if (!response.ok) return undefined;
-      return parseSpeedSnapshot(await readResponseJson(response), expectedModel);
-    } catch {
-      return undefined;
-    } finally {
-      clearTimeout(timeout);
-      parentSignal.removeEventListener('abort', onAbort);
-    }
+  memory: LatestRequestMemory,
+): (modelName: string) => Promise<ModelSpeedReading> {
+  return async (modelName) => {
+    const result = memory.latest(modelName);
+    if (result.kind === 'none') return { kind: 'unavailable', reason: NONE_REASON[result.reason] };
+    return { kind: 'measured', snapshot: snapshotOf(modelName, result.request) };
   };
 }
 
-function parseSpeedSnapshot(value: unknown, expectedModel: string): ModelSpeedSnapshot | undefined {
-  if (!isJsonObject(value)) return undefined;
-  if (value['model'] !== expectedModel) return undefined;
-  const timings = value['last_timings'];
-  if (!isJsonObject(timings)) return undefined;
-  // Read the measurement time from `last_timings`; Strata does not send a
-  // top-level `at`. (see 249415a4)
-  const at = normalizeTimestamp(timings['at']);
-  if (at === undefined) return undefined;
-  const predictedPerSecond = positiveFinite(timings['predicted_per_second']);
-  const promptPerSecond = positiveFinite(timings['prompt_per_second']);
-  const predictedN = nonNegativeInteger(timings['predicted_n']);
-  const promptN = nonNegativeInteger(timings['prompt_n']);
-  if (
-    predictedPerSecond === undefined ||
-    promptPerSecond === undefined ||
-    predictedN === undefined ||
-    promptN === undefined
-  ) {
-    return undefined;
-  }
-  return { model: expectedModel, at, predictedPerSecond, promptPerSecond, predictedN, promptN };
-}
+const NONE_REASON: Record<'no-finished-request' | 'no-engine-timings', string> = {
+  'no-finished-request': 'no finished request for this model since Forge started',
+  'no-engine-timings':
+    'the newest finished request reported no engine timings (a cloud or non-llama engine, or no decode time)',
+};
 
-function positiveFinite(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
-}
-
-function nonNegativeInteger(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
-}
-
-function normalizeTimestamp(value: unknown): string | undefined {
-  let timestamp: number;
-  if (typeof value === 'string') {
-    timestamp = Date.parse(value);
-  } else if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-    timestamp = value < 100_000_000_000 ? value * 1_000 : value;
-  } else {
-    return undefined;
-  }
-  if (!Number.isFinite(timestamp)) return undefined;
-  const date = new Date(timestamp);
-  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
-}
-
-function isLoopback(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/gu, '');
-  return host === 'localhost' || host === '::1' || (isIP(host) === 4 && host.startsWith('127.'));
+function snapshotOf(model: string, request: LatestServerRequest): ModelSpeedSnapshot {
+  return {
+    model,
+    sentAt: new Date(request.sentAtMs).toISOString(),
+    predictedPerSecond: (request.predictedN * 1_000) / request.predictedMs,
+    promptPerSecond:
+      request.promptMs > 0 ? (request.promptN * 1_000) / request.promptMs : undefined,
+    predictedN: request.predictedN,
+    promptN: request.promptN,
+  };
 }

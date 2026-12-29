@@ -12,7 +12,7 @@ import type {
   RemoteInboundEvent,
   WorkspaceSwitchModeChoice,
 } from './types';
-import type { ModelSpeedSnapshot } from './remoteModelSpeed';
+import type { ModelSpeedReading } from './remoteModelSpeed';
 import { QUEUED_ACK_DELETE_SECONDS } from './TelegramAcknowledgement';
 import type { ModelPickerDescriptor } from '../chat/modelPicker';
 import { PowerControl } from '../system/PowerControl';
@@ -46,10 +46,8 @@ export interface RemoteCommandContext {
   /** Current `remote.rate_limit_per_minute`, so `/ratelimit` can report it. */
   rateLimitPerMinute: number;
   modelEntries: readonly ModelPickerDescriptor[];
-  /** One-shot latest completed request metrics for a configured local model. */
-  getLatestModelSpeed?:
-    | ((modelName: string, signal: AbortSignal) => Promise<ModelSpeedSnapshot | undefined>)
-    | undefined;
+  /** Latest completed request speed for a model, or the reason there is none. */
+  getLatestModelSpeed?: ((modelName: string) => Promise<ModelSpeedReading>) | undefined;
   /** Absolute config path for comment-preserving window-level config commands. */
   configPath?: string | undefined;
   /** Live backend residency from the owning window's BackendPool. */
