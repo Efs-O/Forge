@@ -424,13 +424,16 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
       // every slot running at once), so a dash would read as "no data for this request" and
       // hide that. A batch row with a number carries a note for the same reason.
       const batchHit = !!r.batch_slot;
+      // Forge: without per-slot counts the engine gives a batch row no count of its own, so a null
+      // hit rate there is "not reported". With per-slot counts a null means no lookups: a solo row.
+      const batchNotReported = batchHit && !perSlotCounts;
       const hit = r.hit_rate == null
-        ? (allExpertsResident ? "100% (all resident)" : batchHit ? `<span class="muted">not reported</span>` : "–")
+        ? (allExpertsResident ? "100% (all resident)" : batchNotReported ? `<span class="muted">not reported</span>` : "–")
         : `${(r.hit_rate * 100).toFixed(1)}%` +
           (r.pcie_share ? ` <span class="muted" title="routed experts the GPU read over PCIe (--pcie-frac) or another GPU computed">+${(r.pcie_share * 100).toFixed(1)}% PCIe</span>` : "");
       const hitTitle = r.hit_rate == null && allExpertsResident
         ? "Every expert is in VRAM, so no expert-cache lookups happen"
-        : r.hit_rate == null && batchHit
+        : r.hit_rate == null && batchNotReported
           ? "Strata sent no expert-cache count for this parallel-batch request"
           : batchHit && r.hit_rate != null && !perSlotCounts
             ? "Parallel batch: Strata counts expert lookups over a window shared by the running requests, so this may include another request's lookups"

@@ -445,6 +445,37 @@ describe('the vendored Monitor page', () => {
     expect(hitCell?.hasAttribute('title')).toBe(false);
   });
 
+  it('shows a batch row with no hit rate like a solo row when the engine counts per slot', () => {
+    fixClock();
+    const page = loadPage();
+    const batchNull = {
+      ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>),
+      hit_rate: null,
+      batch_slot: true,
+    };
+    const soloNull = {
+      ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>),
+      hit_rate: null,
+      batch_slot: false,
+    };
+    const liveWithSlotCounts = {
+      ...STRATA_DOCUMENT.live,
+      slots: [{ id: 0, expert_hits: 0, expert_lookups: 0 }],
+    };
+    page.run({
+      ...ONE_LANE,
+      live: liveWithSlotCounts,
+      requests: [batchNull, soloNull],
+    } as typeof STRATA_DOCUMENT);
+    const hitCells = [...document.querySelectorAll('#req-body tr')].map((row) =>
+      row.querySelector('td:nth-child(9)'),
+    );
+    expect(hitCells[0]?.textContent).toBe('–');
+    expect(hitCells[0]?.hasAttribute('title')).toBe(false);
+    expect(hitCells[1]?.textContent).toBe('–');
+    expect(hitCells[1]?.hasAttribute('title')).toBe(false);
+  });
+
   it('never shows a chat title, only its letter', () => {
     fixClock();
     const page = loadPage();
