@@ -359,6 +359,7 @@ export class ControlStatsBuilder {
     this.listing = new SessionFileSnapshot({
       sessionsDir: options.sessionsDir,
       now: options.now,
+      dayOf: localDay,
       statSync: options.statSync,
     });
   }
@@ -492,7 +493,7 @@ export class ControlStatsBuilder {
   private filesForDay(day: string): Array<{ path: string; size: number; mtimeMs: number }> {
     return this.listing
       .files()
-      .filter((file) => localDay(file.mtimeMs) === day)
+      .filter((file) => file.day === day)
       .map((file) => ({ path: file.path, size: file.size, mtimeMs: file.mtimeMs }));
   }
 
