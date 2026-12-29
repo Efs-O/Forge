@@ -266,6 +266,50 @@ describe('SessionFileSnapshot', () => {
     expect(names(listing.files())).toEqual(['a.jsonl', 'new.jsonl']);
   });
 
+  it('a refresh that started before a failed sync read does not land after it, so no false "readable again"', async () => {
+    write('a.jsonl');
+    const listing = snapshot();
+    listing.files();
+    const info = vi.spyOn(getLogger(), 'info');
+    const moved = `${dir}-moved`;
+    try {
+      // The refresh lists the folder, then its stat of a.jsonl waits until released.
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let statCalled = false;
+      let statDone = false;
+      vi.spyOn(fs.promises, 'stat').mockImplementationOnce(async (_filePath: fs.PathLike) => {
+        statCalled = true;
+        await gate;
+        const stat = fs.statSync(path.join(moved, 'a.jsonl'));
+        statDone = true;
+        return stat;
+      });
+      clock += SESSION_FILE_SNAPSHOT_MAX_AGE_MS;
+      listing.files();
+      await vi.waitFor(() => {
+        expect(statCalled).toBe(true);
+      }, WAIT);
+
+      // The folder turns into a file, so a newer sync read of it fails (ENOTDIR).
+      fs.renameSync(dir, moved);
+      fs.writeFileSync(dir, 'not a folder\n');
+      listing.rescanSync();
+
+      release();
+      await vi.waitFor(() => {
+        expect(statDone).toBe(true);
+      }, WAIT);
+      await settle();
+      expect(info).not.toHaveBeenCalledWith(expect.stringContaining('readable again'));
+    } finally {
+      fs.rmSync(dir, { force: true });
+      if (fs.existsSync(moved)) fs.renameSync(moved, dir);
+    }
+  });
+
   it('noteAppended re-stats the appended file at once, with no refresh', () => {
     write('a.jsonl');
     const listing = snapshot();

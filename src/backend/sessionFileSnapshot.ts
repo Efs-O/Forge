@@ -121,12 +121,16 @@ export class SessionFileSnapshot {
     if (this.entries === undefined) return;
     const target = path.resolve(filePath);
     if (path.dirname(target) !== path.resolve(this.options.sessionsDir)) return;
-    const entry = this.statOne(target);
+    // One pass resolves each entry's path once: it finds the file's previous entry and keeps the rest.
+    const kept: SessionFileEntry[] = [];
+    let previous: SessionFileEntry | undefined;
+    for (const existing of this.entries) {
+      if (path.resolve(existing.path) === target) previous = existing;
+      else kept.push(existing);
+    }
+    const entry = this.statOne(target, previous);
     this.noted.set(target, { entry, at: this.options.now() });
-    this.entries = [
-      ...this.entries.filter((existing) => path.resolve(existing.path) !== target),
-      ...(entry ? [entry] : []),
-    ];
+    this.entries = entry ? [...kept, entry] : kept;
     this.revisionCount++;
   }
 
@@ -186,6 +190,7 @@ export class SessionFileSnapshot {
    */
   private folderFailed(seq: number, started: number, error: unknown): void {
     if (seq < this.appliedSeq) return;
+    this.appliedSeq = seq;
     const text = describeError(error);
     if (text !== this.folderFailure) {
       this.folderFailure = text;
@@ -264,8 +269,10 @@ export class SessionFileSnapshot {
   }
 
   /** One file's entry now, for a noted append. A failure other than a missing file keeps the previous entry. */
-  private statOne(filePath: string): SessionFileEntry | undefined {
-    const previous = this.entries?.find((entry) => path.resolve(entry.path) === filePath);
+  private statOne(
+    filePath: string,
+    previous: SessionFileEntry | undefined,
+  ): SessionFileEntry | undefined {
     try {
       const stat = this.statSyncOne(filePath);
       return stat.isFile() ? toEntry(filePath, stat, previous, this.options.dayOf) : undefined;
