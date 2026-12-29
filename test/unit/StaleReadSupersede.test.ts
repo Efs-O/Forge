@@ -196,4 +196,39 @@ describe('annotateRereads', () => {
     ];
     expect(annotateRereads(messages)).toBe(messages);
   });
+
+  it('pairs results with their own turn when the engine reuses call ids every reply', () => {
+    // Strata numbers calls per reply (call_0, call_1 in every turn). A
+    // conversation-wide id map let the latest call_1 read note every earlier
+    // call_1 result as "replaces your earlier read of <latest file>", and the
+    // note moved each round, so an early message changed every turn.
+    const shell = (id: string): ChatMessage => ({
+      role: 'assistant',
+      content: null,
+      tool_calls: [
+        { id, type: 'function', function: { name: 'shell', arguments: '{"command":"rg x"}' } },
+      ],
+    });
+    const turns: ChatMessage[] = [
+      read('call_1', 'src/a.ts'),
+      result('call_1', 'a v1'),
+      shell('call_1'),
+      result('call_1', 'rg output'),
+      read('call_1', 'src/b.ts'),
+      result('call_1', 'b v1'),
+    ];
+    const out = annotateRereads(turns);
+    expect(out).toBe(turns);
+
+    const later = [...turns, read('call_1', 'src/c.ts'), result('call_1', 'c v1')];
+    const outLater = annotateRereads(later);
+    expect(outLater).toBe(later);
+    // the early messages are the same bytes whatever is read later: the prompt prefix holds
+    expect(outLater.slice(0, turns.length)).toEqual(out);
+
+    const reread = [...later, read('call_1', 'src/a.ts'), result('call_1', 'a v2')];
+    const outReread = annotateRereads(reread);
+    expect(outReread[3]?.content).toBe('rg output');
+    expect(outReread[9]?.content).toContain('[Forge: this replaces your earlier read of src/a.ts.');
+  });
 });

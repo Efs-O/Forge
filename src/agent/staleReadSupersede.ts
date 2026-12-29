@@ -41,27 +41,42 @@ function readFilePath(argumentsJson: string): string | undefined {
   return path.replace(/\\/g, '/');
 }
 
-export function annotateRereads(messages: ChatMessage[]): ChatMessage[] {
-  // Pair by tool_call_id, never positionally: in-process every tool row
-  // carries its id, so the mapping is exact. (The session LOG drops tool
-  // names, which is why the offline analyzer must pair by position — that
-  // constraint does not apply here.)
-  const readPathById = new Map<string, string>();
-  for (const message of messages) {
-    if (message.role !== 'assistant' || !message.tool_calls) continue;
-    for (const call of message.tool_calls) {
-      if (call.function.name !== 'read_file') continue;
-      const path = readFilePath(call.function.arguments);
-      if (path !== undefined) readPathById.set(call.id, path);
-    }
+/** The read_file paths of one assistant message's calls, by tool_call_id. */
+function readPathsOf(message: ChatMessage): Map<string, string> {
+  const paths = new Map<string, string>();
+  for (const call of message.tool_calls ?? []) {
+    if (call.function.name !== 'read_file') continue;
+    const path = readFilePath(call.function.arguments);
+    if (path !== undefined) paths.set(call.id, path);
   }
-  if (readPathById.size === 0) return messages;
+  return paths;
+}
+
+export function annotateRereads(messages: ChatMessage[]): ChatMessage[] {
+  // Pair by tool_call_id within the assistant message the result answers, never
+  // across the conversation: engines number calls per reply (Strata sends
+  // call_0, call_1 in every turn), so a conversation-wide map let the latest
+  // call_1 read stamp "replaces your earlier read of <latest file>" onto every
+  // earlier call_1 result - a false note, rewritten each round, which also
+  // changed an early message every turn and made the engine re-read the prompt.
+  if (
+    !messages.some(
+      (m) => m.role === 'assistant' && m.tool_calls?.some((c) => c.function.name === 'read_file'),
+    )
+  ) {
+    return messages;
+  }
 
   // Track which paths have already been completely read.
   const seenPaths = new Set<string>();
+  let readPathById = new Map<string, string>();
 
   let changed = false;
   const result = messages.map((message) => {
+    if (message.role === 'assistant') {
+      readPathById = readPathsOf(message);
+      return message;
+    }
     if (message.role !== 'tool' || message.tool_call_id === undefined) return message;
     if (typeof message.content !== 'string' || !isCompleteRead(message.content)) return message;
     const path = readPathById.get(message.tool_call_id);
