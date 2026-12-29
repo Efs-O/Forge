@@ -1,4 +1,6 @@
 import * as childProcess from 'child_process';
+import type { SpawnSyncReturns } from 'child_process';
+import * as fs from 'fs';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -14,16 +16,31 @@ vi.mock('child_process', async (importOriginal) => {
   return { ...actual, spawnSync: vi.fn() };
 });
 
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  return { ...actual, existsSync: vi.fn(actual.existsSync) };
+});
+
 const spawnSync = vi.mocked(childProcess.spawnSync);
+const existsSync = vi.mocked(fs.existsSync);
 
 /** What `where.exe` prints: the matches, or nothing when the program is absent. */
 function whereAnswers(stdout: string): void {
-  spawnSync.mockReturnValue({ stdout } as unknown as ReturnType<typeof childProcess.spawnSync>);
+  const result: SpawnSyncReturns<string> = {
+    pid: 0,
+    output: [],
+    stdout,
+    stderr: '',
+    status: 0,
+    signal: null,
+  };
+  spawnSync.mockReturnValue(result);
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
   spawnSync.mockReset();
+  existsSync.mockReturnValue(true);
   clearProgramLookups();
 });
 
@@ -61,6 +78,25 @@ describe('whereProgram: PATH lookups are answered from memory', () => {
     whereAnswers('C:\\new\\git.exe\r\n');
     expect(whereProgram('git.exe', 'C:\\none')).toEqual(['C:\\new\\git.exe']);
     expect(spawnSync).toHaveBeenCalledTimes(2);
+  });
+
+  it('a cached hit whose file is gone is searched again', () => {
+    whereAnswers('C:\\a\\node.exe\r\n');
+    expect(whereProgram('node.exe', 'C:\\a')).toEqual(['C:\\a\\node.exe']);
+
+    existsSync.mockReturnValue(false);
+    whereAnswers('C:\\b\\node.exe\r\n');
+    expect(whereProgram('node.exe', 'C:\\a')).toEqual(['C:\\b\\node.exe']);
+    expect(spawnSync).toHaveBeenCalledTimes(2);
+  });
+
+  it('a cached hit keeps only the paths that still exist, without a new spawn', () => {
+    whereAnswers('C:\\a\\node.exe\r\nC:\\b\\node.exe\r\n');
+    whereProgram('node.exe', 'C:\\a;C:\\b');
+
+    existsSync.mockImplementation((candidate) => candidate !== 'C:\\a\\node.exe');
+    expect(whereProgram('node.exe', 'C:\\a;C:\\b')).toEqual(['C:\\b\\node.exe']);
+    expect(spawnSync).toHaveBeenCalledTimes(1);
   });
 
   it('INFO: diagnostics are not returned as paths', () => {

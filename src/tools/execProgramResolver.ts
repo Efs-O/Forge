@@ -40,12 +40,18 @@ function runWhere(program: string, pathValue: string | undefined): string[] {
 }
 
 /** `where.exe` for `program`, answered from memory while the same PATH is searched.
- *  Each miss is a synchronous spawn, so a per-call lookup stalled the extension host. */
+ *  Each miss is a synchronous spawn, so a per-call lookup stalled the extension host.
+ *  A hit keeps only the paths that still exist (a stat, not a spawn); when none do,
+ *  the program was moved or removed, so the lookup runs again. */
 export function whereProgram(program: string, pathValue?: string): string[] {
   const key = `${program}\0${pathValue ?? process.env.PATH ?? ''}`;
   const now = Date.now();
   const hit = programLookups.get(key);
-  if (hit && (hit.found.length > 0 || now - hit.at < PROGRAM_MISS_TTL_MS)) return hit.found;
+  if (hit) {
+    const live = hit.found.filter((found) => fs.existsSync(found));
+    if (live.length > 0) return live;
+    if (hit.found.length === 0 && now - hit.at < PROGRAM_MISS_TTL_MS) return hit.found;
+  }
   const found = runWhere(program, pathValue);
   programLookups.set(key, { found, at: now });
   return found;

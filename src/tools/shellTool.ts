@@ -264,9 +264,11 @@ export function makeShellTool(options: ShellToolOptions = {}): RegisteredTool {
   const bashProbe = options.bashProbe ?? systemProbe();
   // Git Bash is looked up once per tool instance, not on every bash call: each
   // lookup is a synchronous `where.exe` spawn. Only a found bash.exe is cached; it
-  // is checked again on each call and looked up again once that file is gone. A
-  // lookup that found nothing is not cached, so Git installed mid-session works
-  // on the next call without a reload.
+  // is checked again on each call and looked up again once that file is gone. Git
+  // in a standard install folder is found on the next call after it appears (a
+  // plain existence check). Git that is only on PATH is searched by `where.exe`,
+  // whose miss is trusted for PROGRAM_MISS_TTL_MS (30 s), so it shows up within
+  // that window, not necessarily on the next call.
   let bashExe: string | undefined;
   const gitBashExe = (): string | undefined => {
     if (options.bashPath) return options.bashPath;
