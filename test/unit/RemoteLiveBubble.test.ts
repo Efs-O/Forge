@@ -15,6 +15,8 @@ function rig(
   controller = new AbortController(),
 ) {
   const report = vi.fn();
+  const reportLive = vi.fn();
+  const delivered = vi.fn();
   const bubble = new RemoteLiveBubble(
     {
       channel,
@@ -24,11 +26,11 @@ function rig(
       maxChars: () => maxChars,
       footer: () => FOOTER,
       intervalMs: 1_000,
-      report,
+      reports: { report, reportLive, delivered },
     },
     'm0',
   );
-  return { channel, bubble, report, controller };
+  return { channel, bubble, report, reportLive, delivered, controller };
 }
 
 /** Every text each message id was ever shown, sends and edits alike, in order. */
@@ -94,6 +96,48 @@ describe('RemoteLiveBubble', () => {
     for (const text of seen.get('1') ?? []) expect(text).not.toContain('old words');
     expect(seen.get('1')?.at(-1)).toBe(`new words\n\n${FOOTER}`);
     expect(seen.get('m0')?.at(-1)).toBe('old words');
+  });
+
+  it('signals delivered only after a flush lands, never after a failed one', async () => {
+    vi.useFakeTimers();
+    const channel = new FakeRemoteChannel();
+    const edit = channel.editMessage!.bind(channel);
+    let failNext = true;
+    channel.editMessage = async (chatId, messageId, text, options) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error('fetch failed');
+      }
+      return edit(chatId, messageId, text, options);
+    };
+    const { bubble, reportLive, report, delivered } = rig(channel);
+
+    bubble.append('one');
+    await vi.advanceTimersByTimeAsync(1_000); // refused by the network
+    expect(reportLive).toHaveBeenCalledTimes(1);
+    expect(delivered).not.toHaveBeenCalled();
+
+    bubble.append(' two');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(channel.edits).toHaveLength(1);
+    expect(delivered).toHaveBeenCalledTimes(1);
+    expect(reportLive).toHaveBeenCalledTimes(1);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('does not signal delivered for a refresh that sends nothing new', async () => {
+    vi.useFakeTimers();
+    const { channel, bubble, delivered } = rig();
+
+    bubble.append('one');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(channel.edits).toHaveLength(1);
+    expect(delivered).toHaveBeenCalledTimes(1);
+
+    bubble.request(); // same words, same footer: the flush has nothing to send
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(channel.edits).toHaveLength(1);
+    expect(delivered).toHaveBeenCalledTimes(1);
   });
 
   it('re-sends the newest text after a 429, never the refused snapshot', async () => {

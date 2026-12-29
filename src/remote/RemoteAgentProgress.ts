@@ -5,6 +5,7 @@ import { DEFAULT_STATUS, renderProgressFooter } from './remoteProgressRender';
 import { keepTail, sanitize, sanitizeToolName } from './remoteProgressText';
 import { RemoteLiveBubble } from './RemoteLiveBubble';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { getLogger } from '../util/logger';
 
 /** Telegram allows about one edit per second per chat. */
 const DEFAULT_EDIT_INTERVAL_MS = 1_000;
@@ -21,8 +22,14 @@ const MAX_HEADLINE_CHARS = 160;
  * could resurface, which is the pre-fix behaviour, not a regression.
  */
 const MAX_SEEN_NARRATIONS = 32;
+/** Live-bubble edit failures in a row before the owner sees a notice (one blip is not news). */
+const EDIT_FAILURE_NOTICE_AFTER = 3;
 
 type CanDeliver = (chatId: string) => boolean | Promise<boolean>;
+
+function describeProgressError(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 /** Footer controls for hiding progress while a bridge waits for the owner. */
 export type RemoteWaitFooter = Pick<RemoteAgentProgress, 'suspendFooter' | 'resumeFooter'>;
@@ -58,6 +65,8 @@ interface ActiveProgress {
    * screen and only replaces its own words. Cleared by `begin`.
    */
   narrations: string[];
+  /** Live-bubble edits that failed in a row; a landed edit resets it. Per turn, so two chats never share a streak. */
+  editFailures: number;
   startedAt: number;
   lastActivityAt: number;
   toolCalls: number;
@@ -134,6 +143,7 @@ export class RemoteAgentProgress {
       chatId,
       warnings: [],
       narrations: [],
+      editFailures: 0,
       startedAt: now,
       lastActivityAt: now,
       toolCalls: 0,
@@ -158,7 +168,13 @@ export class RemoteAgentProgress {
           );
         },
         intervalMs: this.editIntervalMs,
-        report: (err) => this.report(err),
+        reports: {
+          report: (err) => this.report(err),
+          reportLive: (err) => this.reportEdit(state, err),
+          delivered: () => {
+            state.editFailures = 0;
+          },
+        },
       },
       messageId,
     );
@@ -506,9 +522,20 @@ export class RemoteAgentProgress {
   }
 
   private report(err: unknown): void {
-    this.onError?.(
-      `Forge remote progress update failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    this.onError?.(`Forge remote progress update failed: ${describeProgressError(err)}`);
+  }
+
+  /** A live-bubble edit failure: always logged, noticed only once per streak. */
+  private reportEdit(state: ActiveProgress, err: unknown): void {
+    getLogger().warn(`[remote] live progress update failed: ${describeProgressError(err)}`);
+    // A dropped or finished turn has nothing left to notice about.
+    if (state.closed) return;
+    state.editFailures += 1;
+    if (state.editFailures === EDIT_FAILURE_NOTICE_AFTER) {
+      this.onError?.(
+        `Forge remote progress update failed ${EDIT_FAILURE_NOTICE_AFTER} times in a row: ${describeProgressError(err)}`,
+      );
+    }
   }
 
   private async safeCanDeliver(chatId: string, conversationId?: string): Promise<boolean> {

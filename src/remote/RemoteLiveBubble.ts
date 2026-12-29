@@ -16,7 +16,18 @@ export interface LiveBubbleDeps {
   footer: (maximum: number) => string;
   /** Minimum gap between two refreshes: Telegram allows ~1 edit/s per chat. */
   intervalMs: number;
-  report: (err: unknown) => void;
+  /**
+   * Where failures and landed sends go. `report` is an immediate notice (close,
+   * the final-answer edit); `reportLive` is a failed live refresh, which the
+   * caller may hold back until it repeats. `delivered` runs after a send or edit
+   * lands, so the caller can reset its failure streak. Grouped to keep the bag
+   * within its ratchet (test/fixtures/deps-bag-ceiling.json).
+   */
+  reports: {
+    report: (err: unknown) => void;
+    reportLive: (err: unknown) => void;
+    delivered?: () => void;
+  };
 }
 
 interface Bubble {
@@ -193,7 +204,7 @@ export class RemoteLiveBubble {
       if (queued >= 0) this.retiring.splice(queued, 1);
       if (bubble.id && replyIds?.has(bubble.id)) continue;
       bubble.text = '';
-      await this.settle(bubble).catch((err) => this.deps.report(err));
+      await this.settle(bubble).catch((err) => this.deps.reports.report(err));
     }
     if (this.current.id && replyIds?.has(this.current.id)) this.current.gone = true;
     this.current.text = '';
@@ -208,17 +219,17 @@ export class RemoteLiveBubble {
     if (!(await this.deps.canDeliver())) return this.statusOnlyIds();
     await this.retireStreamingOverflow(replyIds);
     for (const bubble of this.retiring.splice(0)) {
-      await this.settle(bubble).catch((err) => this.deps.report(err));
+      await this.settle(bubble).catch((err) => this.deps.reports.report(err));
     }
     const last = this.current;
     if (terminalText === undefined) {
       // The answer landed, so the last bubble is either the agent's own last
       // paragraph (kept, footer off) or a working line worth nothing (deleted).
-      await this.settle(last).catch((err) => this.deps.report(err));
+      await this.settle(last).catch((err) => this.deps.reports.report(err));
       return [];
     }
     if (last.text.trim()) {
-      await this.settle(last).catch((err) => this.deps.report(err));
+      await this.settle(last).catch((err) => this.deps.reports.report(err));
       return [];
     }
     const outcome = terminalText.slice(0, this.deps.maxChars());
@@ -228,7 +239,7 @@ export class RemoteLiveBubble {
           signal: this.deps.signal,
         });
       } catch (err) {
-        this.deps.report(err);
+        this.deps.reports.report(err);
       }
       return [last.id];
     }
@@ -239,7 +250,7 @@ export class RemoteLiveBubble {
     // not be edited or deleted a second time.
     if (!this.deps.channel.sendProgress) return [];
     const outcomeBubble: Bubble = { text: '' };
-    await this.show(outcomeBubble, outcome, false).catch((err) => this.deps.report(err));
+    await this.show(outcomeBubble, outcome, false).catch((err) => this.deps.reports.report(err));
     return outcomeBubble.id === undefined ? [] : [outcomeBubble.id];
   }
 
@@ -342,7 +353,7 @@ export class RemoteLiveBubble {
       } catch (err) {
         const wait = retryAfterMs(err);
         if (wait === undefined) {
-          this.deps.report(err);
+          this.deps.reports.reportLive(err);
         } else {
           // Throttled: wait as told, then render the newest state, never the
           // snapshot that was refused.
@@ -362,7 +373,7 @@ export class RemoteLiveBubble {
         await this.settle(this.retiring[0]);
       } catch (err) {
         if (retryAfterMs(err) !== undefined) throw err;
-        this.deps.report(err);
+        this.deps.reports.reportLive(err);
       }
       this.retiring.shift();
     }
@@ -448,6 +459,7 @@ export class RemoteLiveBubble {
       if (!channel.editMessage) return;
       await channel.editMessage(chatId, bubble.id, text, options);
     }
+    this.deps.reports.delivered?.();
     bubble.shown = text;
     bubble.stopShown = stopButton;
   }
