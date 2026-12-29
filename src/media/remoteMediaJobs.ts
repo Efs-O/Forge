@@ -62,6 +62,12 @@ const MAX_RESULT_CHARS = 20_000;
  *  will pump a job it is handed, so one accepted here would sit queued forever. */
 const DISPOSED = 'the desktop window is closing';
 
+/** How young a record-less folder may be and still belong to a `create` still
+ *  writing it. The media root is shared by every window and the held-slot check
+ *  in the sweep only knows this window's creates; a folder younger than this is
+ *  in flight, and an older one is the corrupt leftover the sweep removes. */
+const RECORDLESS_GRACE_MS = 2 * 60_000;
+
 export interface RemoteMediaJobsDeps {
   getConfig: () => ForgeConfig;
   /** `<globalStorage>/remote-media`; every job owns one folder inside it. */
@@ -184,8 +190,8 @@ export class RemoteMediaJobs implements RemoteMediaPort {
           error: REMOTE_MEDIA_TEXT.notListed(consent.detail, consent.name, consent.list),
         });
       }
-      await this.accept(job, request);
-      return jsonReply(202, { id: job.id });
+      const refused = await this.accept(job, request);
+      return refused ?? jsonReply(202, { id: job.id });
     } finally {
       // Every exit gives the slot back: a refusal, a 403, a failed write, or a
       // job `accept` queued — which is counted in `waiting` from then on.
@@ -260,8 +266,9 @@ export class RemoteMediaJobs implements RemoteMediaPort {
 
   // ── Accepting and running one job ─────────────────────────────────────────
 
-  /** Write the job's folders, its inputs and its `job.json`, then queue it. */
-  private async accept(job: Job, request: RemoteMediaJobRequest): Promise<void> {
+  /** Write the job's folders, its inputs and its `job.json`, then queue it; a
+   *  media block switched off during the write answers 404 instead of queueing. */
+  private async accept(job: Job, request: RemoteMediaJobRequest): Promise<MediaReply | undefined> {
     // Both folders are made inside the guard: a failure on either one must leave
     // nothing of this job behind, and the first folder is already on disk when
     // the second is attempted.
@@ -288,21 +295,33 @@ export class RemoteMediaJobs implements RemoteMediaPort {
         // nothing will pump this job, so it takes the failed write's path.
         throw new Error(DISPOSED);
       }
+      if (!this.deps.getConfig().cloud_relay?.media?.enabled) {
+        // The block was switched off during the write: the job is claimed for
+        // one moment and then taken back out, and the laptop gets the answer a
+        // create arriving after the switch would.
+        await this.release(job);
+        return jsonReply(404, { error: REMOTE_MEDIA_TEXT.off });
+      }
     } catch (error) {
-      // A job whose folders or record never landed is not a job: the sweep reads
-      // a folder with no `job.json` as corrupt and deletes it, and this window
-      // would go on claiming an id in `active` that never runs. Take it back out
-      // and leave no folder behind, so the refusal is as clean as a 403.
-      this.active.delete(job.id);
-      this.waiting = this.waiting.filter((entry) => entry !== job);
-      await fs
-        .rm(job.dir, { recursive: true, force: true })
-        .catch((err: unknown) =>
-          log.warn(`remote media job ${job.id}: removing its folder failed: ${errText(err)}`),
-        );
+      await this.release(job);
       throw error;
     }
     this.pump();
+    return undefined;
+  }
+
+  /** Take a claimed job back out. A job whose folders or record never landed is
+   *  not a job: the sweep reads a folder with no `job.json` as corrupt, and this
+   *  window would go on claiming an id in `active` that never runs. The claim
+   *  goes and the folder goes with it, so the refusal is as clean as a 403. */
+  private release(job: Job): Promise<void> {
+    this.active.delete(job.id);
+    this.waiting = this.waiting.filter((entry) => entry !== job);
+    return fs
+      .rm(job.dir, { recursive: true, force: true })
+      .catch((err: unknown) =>
+        log.warn(`remote media job ${job.id}: removing its folder failed: ${errText(err)}`),
+      );
   }
 
   private pump(): void {
@@ -479,6 +498,11 @@ export class RemoteMediaJobs implements RemoteMediaPort {
       if (this.queueSlots.has(entry)) continue;
       const record = await readRecord(dir);
       if (!record) {
+        // Another window's `create` may be writing this folder right now, and
+        // the held-slot check above only knows this window's creates. A folder
+        // younger than the grace period is in flight, not a corrupt leftover.
+        const stat = await fs.stat(dir).catch(() => undefined);
+        if (stat && now - stat.mtimeMs < RECORDLESS_GRACE_MS) continue;
         await fs.rm(dir, { recursive: true, force: true });
         deleted += 1;
         continue;

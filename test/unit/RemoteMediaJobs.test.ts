@@ -296,10 +296,17 @@ describe('remote media jobs: the ledger sweep', () => {
     const now = 1_700_000_000_000;
     const { jobs: runner, directory } = rig({}, { now: () => now });
     await fs.promises.mkdir(directory, { recursive: true });
+    // Aged past the grace period: these folders stand for leftovers an earlier
+    // window left behind, not for a create this window is still writing.
+    const aged = async (dir: string): Promise<void> => {
+      const stamp = new Date(now - 5 * 60_000);
+      await fs.promises.utimes(dir, stamp, stamp);
+    };
     const write = async (id: string, text: string): Promise<string> => {
       const dir = path.join(directory, id);
       await fs.promises.mkdir(dir, { recursive: true });
       await fs.promises.writeFile(path.join(dir, 'job.json'), text);
+      await aged(dir);
       return dir;
     };
     const record = (id: string, state: string, extra: Record<string, unknown>): string =>
@@ -317,6 +324,7 @@ describe('remote media jobs: the ledger sweep', () => {
     const missing = path.join(directory, 'missing00000');
     await fs.promises.mkdir(missing, { recursive: true });
     await fs.promises.writeFile(path.join(missing, 'stray.png'), 'x');
+    await aged(missing);
     const finished = await write(
       'finished00',
       record('finished00', 'done', { ended_at: now - 61 * 60_000, files: [] }),
@@ -402,14 +410,40 @@ describe('remote media jobs: the ledger sweep', () => {
       'the create to reach its record write',
     );
     const id = recordWrites.ids[0]!;
-    // The folders are on disk and `job.json` is not yet: the sweep read this as
-    // a corrupt job and deleted the folder, turning the create into an error.
+    // The folders are on disk and `job.json` is not yet, and they are aged past
+    // the grace period so only the held-slot check can save them: a folder this
+    // window is still writing must survive a sweep of its own window.
+    const stale = new Date(Date.now() - 5 * 60_000);
+    await fs.promises.utimes(path.join(directory, id), stale, stale);
     expect(fs.existsSync(path.join(directory, id))).toBe(true);
     expect(await runner.runSweep()).toEqual({ deleted: 0, failed: 0 });
     expect(fs.existsSync(path.join(directory, id))).toBe(true);
     release();
     expect((await created).status).toBe(202);
     await until(async () => (await stateOf(runner, id)).state === 'done', 'the job to finish');
+  });
+
+  it('spares a record-less folder another window is still writing', async () => {
+    const now = 1_700_000_000_000;
+    const { jobs: runner, directory } = rig({}, { now: () => now });
+    await fs.promises.mkdir(directory, { recursive: true });
+    const folder = async (id: string, ageMs: number): Promise<string> => {
+      const dir = path.join(directory, id);
+      await fs.promises.mkdir(dir, { recursive: true });
+      await fs.promises.writeFile(path.join(dir, 'stray.png'), 'x');
+      const stamp = new Date(now - ageMs);
+      await fs.promises.utimes(dir, stamp, stamp);
+      return dir;
+    };
+    const young = await folder('young0000', 0);
+    const old = await folder('old000000', 5 * 60_000);
+    // The media root is shared by every window, so a different window's create
+    // can be writing `young` right now: it has no `job.json` yet and this
+    // window holds no queue slot for it. An older folder is still a corrupt
+    // leftover, and the sweep removes it as it always has.
+    expect(await runner.runSweep()).toEqual({ deleted: 1, failed: 0 });
+    expect(fs.existsSync(young)).toBe(true);
+    expect(fs.existsSync(old)).toBe(false);
   });
 
   it('fails a queued job whose owner pid was recycled by another process', async () => {
@@ -901,6 +935,31 @@ describe('remote media jobs: accepting a job that cannot be written', () => {
     // only the finished job's folder is left.
     expect(generate).toHaveBeenCalledTimes(1);
     expect(await fs.promises.readdir(directory)).toEqual([firstId]);
+  });
+
+  it('refuses a create whose media block was switched off mid-write', async () => {
+    let release!: () => void;
+    const recordGate = new Promise<void>((resolve) => (release = resolve));
+    recordWrites.holdQueued = true;
+    recordWrites.gate = recordGate;
+    const media = { image_backends: ['grok-imagine'], enabled: true };
+    const { jobs: runner, generate, directory } = rig(media);
+    const created = runner.create(request({ tool: 'generate_image', args: { prompt: 'a cat' } }));
+    await until(
+      async () => recordWrites.queued.length === 1,
+      'the create to reach its record write',
+    );
+    // `create` checked the block was on before the consent call and the folder
+    // writes, so it is past that check now: accepting the job here would run a
+    // render the owner has just switched off.
+    media.enabled = false;
+    runner.applyConfig();
+    release();
+    const reply = await created;
+    expect(reply.status).toBe(404);
+    expect(await errorOf(reply)).toBe(REMOTE_MEDIA_TEXT.off);
+    expect(generate).not.toHaveBeenCalled();
+    expect(await fs.promises.readdir(directory)).toEqual([]);
   });
 });
 
