@@ -44,7 +44,7 @@ export function useHostMessageListener(options: HostMessageListenerOptions): voi
   }, []);
 }
 
-function processHostMessage(msg: HostToWebview, options: HostMessageListenerOptions): void {
+export function processHostMessage(msg: HostToWebview, options: HostMessageListenerOptions): void {
   webviewDiagnostics.recordHostMessage(msg);
   if (options.dialogs.handleHostMessage(msg)) return;
   if (msg.type === 'userPrompt') {
@@ -96,6 +96,9 @@ function processHostMessage(msg: HostToWebview, options: HostMessageListenerOpti
         rowWindowById: msg.rowWindowById,
         attachmentsRoot: msg.attachmentsRoot,
       });
+      break;
+    case 'olderRows':
+      options.dispatch({ type: 'OLDER_ROWS', reply: msg });
       break;
     case 'tokenBudget':
       options.setTokenBudget(msg.used, msg.max, msg.compactAt);
