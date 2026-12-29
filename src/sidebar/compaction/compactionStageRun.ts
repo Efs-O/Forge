@@ -21,6 +21,7 @@ import { compactionFailureCategory } from './compactionFailure';
 import { getLogger } from '../../util/logger';
 import { compactionRefusalNotice } from './compactionRefusal';
 import { errorMessage } from '../../util/describeError';
+import { strataLaneLabel } from '../../llm/strataLane';
 
 const log = getLogger();
 
@@ -86,8 +87,11 @@ export async function runSummarizeStage(
       repoState,
       runPrompt: async (text: string, id: string, promptOptions: PromptRunOptions) => {
         try {
+          // The summary is made for this chat, so the local Strata engine files it
+          // under the chat's letter, like the chat's own turns.
           return await deps.runPromptToMarkdown(text, id, {
             ...promptOptions,
+            laneLabel: strataLaneLabel(conv),
             ...(input.signal ? { signal: input.signal } : {}),
           });
         } catch (err) {

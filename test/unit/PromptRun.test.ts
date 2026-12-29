@@ -332,6 +332,23 @@ describe('runPromptToMarkdown options', () => {
     expect(sent.reasoning_effort).toBe('xhigh');
   });
 
+  it('hands the chat label to the client for a run made for a chat, and none otherwise', async () => {
+    const strata: PromptRunContext = {
+      ...ctx(),
+      secrets: { get: async () => 'test-key' } as never,
+    };
+    streamModelChatCompletion.mockClear();
+    await runPromptToMarkdown(strata, 'summarize', 'c1', {
+      modelName: 'strata',
+      laneLabel: 'App UI #43a7c9',
+    });
+    expect(streamModelChatCompletion.mock.calls[0]?.[6]).toBe('App UI #43a7c9');
+
+    streamModelChatCompletion.mockClear();
+    await runPromptToMarkdown(strata, 'summarize', undefined, { modelName: 'strata' });
+    expect(streamModelChatCompletion.mock.calls[0]?.[6]).toBeUndefined();
+  });
+
   it('overrides Strata to low for one isolated compaction request', async () => {
     const strata: PromptRunContext = {
       ...ctx(),

@@ -74,6 +74,10 @@ const FINISH_BADGE = {stop: ["", "Done"], tool_calls: ["", "tool calls"], length
 // Forge: the chats ("lanes") the client named in X-Strata-Lane, newest first, one
 // object per chat. `render` fills it from each reading.
 let monitorLanes = [];
+// Forge: whether the server sent a `lanes` list at all. Only a server that reports chats can
+// tell a request with no chat from one it simply does not label, so the neutral marker is shown
+// only then; an older server's rows stay as they were.
+let lanesReported = false;
 // Forge: a chat is shown by a letter, never by its title: the titles are long, and
 // listing every chat the server has ever seen under a card read as clutter. A, B ...
 // in the order the page first sees a chat, then A2, B2 ... A chat keeps its letter

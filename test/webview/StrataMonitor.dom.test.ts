@@ -368,6 +368,21 @@ describe('the vendored Monitor page', () => {
     expect(document.querySelectorAll('#req-body tr')[0]?.querySelectorAll('td')).toHaveLength(10);
   });
 
+  it('marks a request that carries no chat with a neutral dot, not a blank', () => {
+    fixClock();
+    const page = loadPage();
+    // A request made with no chat behind it reaches the engine with no lane name.
+    const untagged = { ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>), lane: null };
+    page.run({
+      ...ONE_LANE,
+      requests: [untagged, TWO_LANES.requests?.[1] as Record<string, unknown>],
+    });
+    // The chat row keeps its letter; the untagged row gets the neutral marker and says why.
+    expect(laneTags()).toEqual(['·', 'A']);
+    const neutral = document.querySelector('#req-body .lane-tag');
+    expect(neutral?.getAttribute('title')).toBe('Not from a chat: no chat label was sent');
+  });
+
   it('never shows a chat title, only its letter', () => {
     fixClock();
     const page = loadPage();

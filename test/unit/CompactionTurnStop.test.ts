@@ -286,4 +286,30 @@ describe('compaction failure and Stop before the first model round', () => {
     await expect(compactionPromise).rejects.toThrow();
     expect(posted.some((m) => m.type === 'error')).toBe(false);
   });
+
+  it('(d) names the chat on the compaction summary request, so Strata files it under its letter', async () => {
+    const conv = makeConversation('conv-signal');
+    let observedLabel: string | undefined;
+    const deps: CompactionDeps = {
+      post: () => undefined,
+      getConversation: () => conv,
+      persistSession: () => undefined,
+      postSessionSync: () => undefined,
+      invalidateExactTokenBudget: () => undefined,
+      postTokenBudget: () => undefined,
+      isStreaming: () => true,
+      beginCompaction: () => () => undefined,
+      currentLocalTime: () => '2026-12-06 09:00',
+      runPromptToMarkdown: async (_text, _convId, options) => {
+        observedLabel = options?.laneLabel;
+        // Ends the summary here: only the request's label is under test.
+        throw new Error('stop after the request was made');
+      },
+    };
+
+    await runMidTurnCompaction(deps, conv.id, 7000).catch(() => undefined);
+
+    // `strataLaneLabel`: the title, then the last six characters of the conversation id.
+    expect(observedLabel).toBe('Test chat #signal');
+  });
 });

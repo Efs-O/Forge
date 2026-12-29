@@ -95,6 +95,10 @@ export interface PromptRunOptions {
   maxContactToolRounds?: number;
   /** Optional caller abort signal; aborting it cancels this prompt run alongside Stop. */
   signal?: AbortSignal;
+  /** The chat this run is made for, as `strataLaneLabel` names it. Sent only to a local
+   *  Strata engine (`ChatClient` gates it), so the Monitor shows the run under that chat's
+   *  letter. Absent for a run with no chat behind it. */
+  laneLabel?: string;
 }
 
 export class PromptIncompleteError extends Error {
@@ -275,6 +279,7 @@ async function streamPromptRound(
   selectedModel: ModelConfig,
   ctrl: AbortController,
   conversationId: string | undefined,
+  laneLabel: string | undefined,
 ): Promise<PromptRoundResult> {
   let content = '';
   let reasoningChars = 0;
@@ -308,6 +313,7 @@ async function streamPromptRound(
         },
         ctrl.signal,
         target.apiKey,
+        laneLabel,
       ),
     ).catch(reject);
   });
@@ -452,6 +458,7 @@ export async function runPromptToMarkdown(
         selectedModel,
         ctrl,
         conversationId,
+        options.laneLabel,
       );
       // PromptRun has no conversation outcome; the stream resolved successfully.
       ctx.events.onGenerationFinished?.(target.loadedModel, undefined, undefined, 'completed');

@@ -60,6 +60,7 @@ function paint(m) {
   // page then stays exactly as it was. Letters go out first, so every part of this
   // reading that shows a chat shows the same one.
   monitorLanes = Array.isArray(d.lanes) ? d.lanes : [];
+  lanesReported = Array.isArray(d.lanes);
   assignLaneLetters();
   // Forge (cloud Monitor): the cloud block decides the view before the cards are filled,
   // so the llama-only cards are hidden in the same pass that would otherwise show them.
@@ -428,10 +429,13 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
         ? "Drafts in parallel runs are counted per run, not per request: see the Speculation card."
         : drafts === "–" ? "No draft tokens offered"
         : `${fmt(r.drafts_accepted)} accepted / ${fmt(r.drafts_offered)} offered`;
-      // Forge: the chat's letter, as a small coloured tag before the figure. A row whose
-      // chat is not current (or that the server gave no chat for) shows the figure alone.
+      // Forge: the chat's letter, as a small coloured tag before the figure. A row the server
+      // gave no chat name (a request made with no chat behind it) gets a neutral dot, so it
+      // is not mistaken for a blank. A row whose chat is no longer current shows the figure alone.
       const letter = laneLetterFor(r.lane);
-      const laneTag = letter ? `<span class="${laneTagClass(letter)}">${letter}</span> ` : "";
+      const laneTag = letter ? `<span class="${laneTagClass(letter)}">${letter}</span> `
+        : lanesReported && (typeof r.lane !== "string" || !r.lane) ? `<span class="lane-tag" title="Not from a chat: no chat label was sent">·</span> `
+        : "";
       return `<tr><td>${esc(t)}</td><td><span class="st-badge ${cls}">${esc(text)}</span>${proj}</td><td class="num">${fmt(r.prompt_tokens)}</td>
         <td class="num">${fmt(r.reused)}</td>
         <td class="num" title="time spent reading the new prompt tokens">${prefill}</td>
