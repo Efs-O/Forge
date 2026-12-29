@@ -11,6 +11,7 @@ import {
   type ViewportSize,
 } from './browserActionGuards';
 import { typeIntoLocator, typeIntoTarget } from './browserTextInput';
+import { browserSessionLostError } from './browserSessionLost';
 import type { BrowserChannel, BrowserScreenshot } from './browserPrimitives';
 // Re-exported so existing import sites — `renderEngine`, `renderHtmlToImageTool`,
 // `browserTools`, and the `vi.mock` seam the render tests use on THIS module —
@@ -209,26 +210,6 @@ export class BrowserSessionManager {
     });
   }
 
-  /** The exact text every page call answers once the connection closed. */
-  private lostText(): string {
-    const base =
-      'browser session ended (the Chrome connection closed). Call browser_open to start a new one; ' +
-      'if the old Chrome window is still open, close it by hand — Forge can no longer drive it.';
-    return this.lastCloseError === null
-      ? base
-      : `${base} (cleaning up the old profile also failed: ${this.lastCloseError})`;
-  }
-
-  /**
-   * What a call answers with no live session: the loss text when Chrome's
-   * connection closed, the old expired text after a deliberate close.
-   */
-  private sessionLostError(): Error {
-    return this.lostReason === null
-      ? new Error('browser session expired; call browser_open again')
-      : new Error(this.lostText());
-  }
-
   /**
    * Run a page action. Playwright's "has been closed" failure means the
    * session is gone: recover it and answer the loss text, not the raw error.
@@ -240,7 +221,7 @@ export class BrowserSessionManager {
       const msg = err instanceof Error ? err.message : String(err);
       if (!/Target page, context or browser has been closed/.test(msg)) throw err;
       if (this.session) this.onContextLost(this.session);
-      throw this.sessionLostError();
+      throw browserSessionLostError(this.lostReason, this.lastCloseError);
     }
   }
 
@@ -275,7 +256,7 @@ export class BrowserSessionManager {
 
   /** Resolve the target page: the named tab, or the active one. */
   private async resolvePage(tabId?: string): Promise<Page> {
-    if (!this.context) throw this.sessionLostError();
+    if (!this.context) throw browserSessionLostError(this.lostReason, this.lastCloseError);
     if (tabId) {
       const page = this.pageById(tabId);
       if (!page) throw new Error(`browser: no tab "${tabId}" (see browser_tabs)`);
@@ -302,7 +283,7 @@ export class BrowserSessionManager {
 
   /** Create a new tab (and navigate if a url is given). Returns the tab. */
   async newPage(url?: string): Promise<BrowserTab> {
-    if (!this.context) throw this.sessionLostError();
+    if (!this.context) throw browserSessionLostError(this.lostReason, this.lastCloseError);
     const context = this.context;
     const page = await this.guardClosed(() => context.newPage());
     this.adoptPage(page);
@@ -327,7 +308,7 @@ export class BrowserSessionManager {
    * then reports the failures together with the first message, never silently.
    */
   async setViewport(size: ViewportSize): Promise<void> {
-    if (!this.context) throw this.sessionLostError();
+    if (!this.context) throw browserSessionLostError(this.lostReason, this.lastCloseError);
     this.sessionViewport = { ...size };
     const failed: Array<{ id: string; message: string }> = [];
     for (const [page, id] of this.tabIds) {

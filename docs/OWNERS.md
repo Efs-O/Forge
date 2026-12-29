@@ -810,12 +810,14 @@ overlaps with an existing owner, extend the owner instead.
 | `shell`: the mechanical CI-lock wait before a heavy command — the matcher, the lock read, the liveness proof, the foreground wait and the background wrapper's spawn | `src/tools/shellCiWait.ts` |
 | The detached wrapper's own program text: waits for the CI lock, then spawns the command and enforces its timeout after the wait | `src/tools/ciWaitWrapperSource.ts` |
 | Which program each shell segment runs — the reading the heavy-command matcher and stop check S1 must agree on | `src/tools/shellProgramPosition.ts` |
+| Regex-pattern layer of the gate-status detection: the capture-group source for an echo/printf printing a saved shell status | `src/tools/shellSavedStatusPattern.ts` |
 | Shell call classification cache and attended Clanker refusal release | `src/tools/shellToolCallGate.ts` |
 | Shell `timeout_ms` hint text and argument check | `src/tools/shellToolTimeout.ts` |
 | Hints appended to a command's result (PowerShell vs POSIX syntax, missing git identity) | `src/tools/commandHints.ts` |
 | Background-execution registry (~/.forge/background-execs/, reaped after a killed host) | `src/tools/backgroundRegistry.ts` |
 | Background-execution ledger (~/.forge/executions/, the lost report a new window shows after a reload) | `src/tools/backgroundExecutionLedger.ts` |
 | Background-execution read-only views (job outcome + output between cursors) | `src/tools/backgroundExecutionSnapshot.ts` |
+| Child-process event wiring for one execution: timeout kill, output pipes, error/close mapping, inherited-child drain | `src/tools/backgroundExecutionHandlers.ts` |
 | Shell command classification (read-only/normal/dangerous/refused) | `src/tools/shellPolicy.ts` |
 | Shell verdict assembly: the per-statement scan, the two secret questions, the rewrites, the record the gates read | `src/tools/shellPolicyVerdict.ts` |
 | Shell grouping syntax scanned for nested commands: command substitution, backticks, brace and paren blocks | `src/tools/shellNestedBlocks.ts` |
@@ -858,6 +860,7 @@ overlaps with an existing owner, extend the owner instead.
 | Clipboard tools (copy/read_clipboard)      | `src/tools/clipboardTools.ts`         |
 | Power tools (sleep, wake timer, WoL info)  | `src/tools/powerTools.ts`             |
 | Denylist (dangerous command filter)        | `src/tools/DenyList.ts`               |
+| Whole-tree git add / commit sweep detection the Denylist's one sweep rule reads | `src/tools/shellGitSweepRules.ts` |
 | The git checkout/restore discard predicates the Denylist reads               | `src/tools/shellGitCheckoutRules.ts` |
 | The recursive-delete approval key: which folder an owner may allow once for an `rdelete:` rule | `src/tools/shellRdeleteKey.ts` |
 | The plain-push approval key: which remote refs an owner may allow once for a `gitpush:` rule | `src/tools/shellGitPushKey.ts` |
@@ -900,6 +903,7 @@ overlaps with an existing owner, extend the owner instead.
 | `render_html_to_image` shader_check mode (isolated software-adapter compile, diagnostics with file locations) | `src/tools/renderHtml/shaderCheck.ts` |
 | Code-point length counting (schema/Telegram char limits) | `src/util/codePoints.ts` |
 | `generate_image` tool + save/deliver       | `src/tools/imageGeneration/generateImageTool.ts` |
+| Local multi-variation render: dependency build, reference-collision guard, PNG probe, variation result text | `src/tools/imageGeneration/generateImageToolVariations.ts` |
 | Cloud `/v1/images/generations` backend     | `src/tools/imageGeneration/cloudImageBackend.ts` |
 | Local `/sdapi/v1/txt2img` backend          | `src/tools/imageGeneration/sdcppImageBackend.ts` |
 | VRAM gate shared by local generation and `upscale_image` | `src/tools/imageGeneration/sdcppVramGate.ts` |
@@ -922,6 +926,7 @@ overlaps with an existing owner, extend the owner instead.
 | `generate_video` stage runner               | `src/tools/media/generateVideoRunner.ts` |
 | `generate_music` tool                       | `src/tools/media/generateMusicTool.ts`  |
 | `generate_music` stage runner               | `src/tools/media/generateMusicRunner.ts` |
+| generate_music result text: header, execution notice, edit-source line, assembled result | `src/tools/media/generateMusicResult.ts` |
 | Media source-file copies and accepted audio extensions | `src/tools/media/mediaInputFiles.ts` |
 | Telegram media previews and workspace-relative paths | `src/tools/media/mediaDelivery.ts` |
 | Finished-run delivery report: how many chats got the file, or the one reason it did not | `src/tools/media/mediaRunDelivery.ts` |
@@ -943,6 +948,7 @@ overlaps with an existing owner, extend the owner instead.
 | ffmpeg probe + frame extraction            | `src/tools/videoExtract.ts`           |
 | ffmpeg/ffprobe executable discovery        | `src/tools/ffmpegLocate.ts`           |
 | Browser session lifecycle (system channel, lazy playwright-core) | `src/tools/browser/BrowserSessionManager.ts` |
+| The browser session-lost error text: what a tool call answers when no live session exists | `src/tools/browser/browserSessionLost.ts` |
 | Throwaway Chromium profile + per-channel blank-password seed (`%LOCALAPPDATA%\forge-llm\browser-seed\<channel>.json`) | `src/tools/browser/seededBrowser.ts` |
 | Browser input-action guards (coordinate bounds, locator timeout, failure naming) | `src/tools/browser/browserActionGuards.ts` |
 | Browser text-input mode for an inspected node (fill vs dropdown option) | `src/tools/browser/browserTextInput.ts` |
