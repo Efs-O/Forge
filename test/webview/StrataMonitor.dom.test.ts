@@ -423,57 +423,49 @@ describe('the vendored Monitor page', () => {
     expect(hitCell?.getAttribute('title')).toContain('may include another request');
   });
 
-  it('drops that caveat when the engine sends its own expert counts per slot', () => {
+  it('drops the caveat only for a batch row Strata marked as attributed', () => {
     fixClock();
     const page = loadPage();
-    const batchNumber = {
-      ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>),
-      hit_rate: 0.9,
-      batch_slot: true,
-    };
-    const liveWithSlotCounts = {
-      ...STRATA_DOCUMENT.live,
-      slots: [{ id: 0, expert_hits: 9, expert_lookups: 10 }],
-    };
+    const base = STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>;
     page.run({
       ...ONE_LANE,
-      live: liveWithSlotCounts,
-      requests: [batchNumber],
-    } as typeof STRATA_DOCUMENT);
-    const hitCell = document.querySelector('#req-body tr td:nth-child(9)');
-    expect(hitCell?.textContent).toBe('90.0%');
-    expect(hitCell?.hasAttribute('title')).toBe(false);
+      requests: [
+        { ...base, hit_rate: 0.9, batch_slot: true, expert_attributed: true },
+        { ...base, hit_rate: 0.9, batch_slot: true },
+      ],
+    });
+    const hitCells = [...document.querySelectorAll('#req-body tr')].map((row) =>
+      row.querySelector('td:nth-child(9)'),
+    );
+    expect(hitCells[0]?.textContent).toBe('90.0%');
+    expect(hitCells[0]?.hasAttribute('title')).toBe(false);
+    expect(hitCells[1]?.textContent).toBe('90.0%');
+    expect(hitCells[1]?.getAttribute('title')).toContain('may include another request');
   });
 
-  it('shows a batch row with no hit rate like a solo row when the engine counts per slot', () => {
+  it('shows a batch row with no hit rate like a solo row only when it is marked attributed', () => {
     fixClock();
     const page = loadPage();
-    const batchNull = {
-      ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>),
-      hit_rate: null,
-      batch_slot: true,
-    };
-    const soloNull = {
-      ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>),
-      hit_rate: null,
-      batch_slot: false,
-    };
-    const liveWithSlotCounts = {
-      ...STRATA_DOCUMENT.live,
-      slots: [{ id: 0, expert_hits: 0, expert_lookups: 0 }],
-    };
+    const base = STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>;
     page.run({
       ...ONE_LANE,
-      live: liveWithSlotCounts,
-      requests: [batchNull, soloNull],
-    } as typeof STRATA_DOCUMENT);
+      requests: [
+        { ...base, hit_rate: null, batch_slot: true, expert_attributed: true },
+        { ...base, hit_rate: null, batch_slot: true },
+        { ...base, hit_rate: null, batch_slot: false },
+      ],
+    });
     const hitCells = [...document.querySelectorAll('#req-body tr')].map((row) =>
       row.querySelector('td:nth-child(9)'),
     );
     expect(hitCells[0]?.textContent).toBe('–');
     expect(hitCells[0]?.hasAttribute('title')).toBe(false);
-    expect(hitCells[1]?.textContent).toBe('–');
-    expect(hitCells[1]?.hasAttribute('title')).toBe(false);
+    expect(hitCells[1]?.textContent).toBe('not reported');
+    expect(hitCells[1]?.getAttribute('title')).toBe(
+      'Strata sent no expert-cache count for this parallel-batch request',
+    );
+    expect(hitCells[2]?.textContent).toBe('–');
+    expect(hitCells[2]?.hasAttribute('title')).toBe(false);
   });
 
   it('never shows a chat title, only its letter', () => {
