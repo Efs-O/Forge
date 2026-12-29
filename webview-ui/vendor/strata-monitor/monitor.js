@@ -405,6 +405,11 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
     const allExpertsResident = expertSlots != null && Number.isFinite(expertSlots) &&
       expertTotal != null && Number.isFinite(expertTotal) &&
       expertTotal > 0 && expertSlots >= expertTotal;
+    // Forge: the parallel-batch caveat is for an engine whose batch slots share one lookup window.
+    // An engine that sends its own expert counts per slot on /v1/status (expert_hits or
+    // expert_lookups) has split the window, so its batch hit rates hold no other request's lookups.
+    const perSlotCounts = Array.isArray(live.slots) && live.slots.some((s) =>
+      s != null && (s.expert_hits != null || s.expert_lookups != null));
     body.innerHTML = visibleRequests.slice(0, reqShowAll ? visibleRequests.length : 12).map((r) => {
       if (cloudView) return cloudRowMarkup(r);   // Forge (cloud Monitor): the cloud view's own columns
       const [cls, text] = FINISH_BADGE[r.finish] || ["", r.finish || "–"];
@@ -427,7 +432,7 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept, forge
         ? "Every expert is in VRAM, so no expert-cache lookups happen"
         : r.hit_rate == null && batchHit
           ? "Strata sent no expert-cache count for this parallel-batch request"
-          : batchHit && r.hit_rate != null
+          : batchHit && r.hit_rate != null && !perSlotCounts
             ? "Parallel batch: Strata counts expert lookups over a window shared by the running requests, so this may include another request's lookups"
             : "";
       const prefill = r.prompt_ms == null ? "–" : `${fmt(r.prompt_ms / 1000, 1)} s`;

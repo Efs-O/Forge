@@ -423,6 +423,28 @@ describe('the vendored Monitor page', () => {
     expect(hitCell?.getAttribute('title')).toContain('may include another request');
   });
 
+  it('drops that caveat when the engine sends its own expert counts per slot', () => {
+    fixClock();
+    const page = loadPage();
+    const batchNumber = {
+      ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>),
+      hit_rate: 0.9,
+      batch_slot: true,
+    };
+    const liveWithSlotCounts = {
+      ...STRATA_DOCUMENT.live,
+      slots: [{ id: 0, expert_hits: 9, expert_lookups: 10 }],
+    };
+    page.run({
+      ...ONE_LANE,
+      live: liveWithSlotCounts,
+      requests: [batchNumber],
+    } as typeof STRATA_DOCUMENT);
+    const hitCell = document.querySelector('#req-body tr td:nth-child(9)');
+    expect(hitCell?.textContent).toBe('90.0%');
+    expect(hitCell?.hasAttribute('title')).toBe(false);
+  });
+
   it('never shows a chat title, only its letter', () => {
     fixClock();
     const page = loadPage();
