@@ -416,3 +416,53 @@ describe('commandRanGateWithVisibleExit — a status echo ended by `;`', () => {
     ).toBe(false);
   });
 });
+
+/**
+ * BL-114: the saved status sits after another placeholder. Every conversion
+ * counts toward the argument position — flags, width and precision included —
+ * and `%%` is a literal percent that consumes no argument, so a `%s` before
+ * the `%d` no longer shifts the target away from the status.
+ */
+describe('commandRanGateWithVisibleExit — placeholders before the saved status', () => {
+  it('counts the gate when a %s placeholder precedes the %d that carries the status', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "tsc %s, exit %d\\n" "ok" "$tc"',
+        'npm run ci',
+        'tsc ok, exit 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('counts a zero-padded %05d status', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "exit %05d\\n" "$tc"',
+        'npm run ci',
+        'exit 00000',
+      ),
+    ).toBe(true);
+  });
+
+  it('does not read %%d as a placeholder for the status', () => {
+    // `%%` prints a literal percent and takes no argument, so the saved
+    // status is the only argument and sits at position 0.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "%% exit %d\\n" "$tc"',
+        'npm run ci',
+        '% exit 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('does not credit a failed gate behind a %s placeholder', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "tsc %s, exit %d\\n" "ok" "$tc"',
+        'npm run ci',
+        'tsc ok, exit 1',
+      ),
+    ).toBe(false);
+  });
+});
