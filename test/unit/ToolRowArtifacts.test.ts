@@ -160,3 +160,65 @@ describe('tool rows with repeated call ids, no row that could write the file', (
     expect(countDisplayMessages(messages, [diff('call_0', 'src/a.ts')])).toBe(1);
   });
 });
+
+describe('a tool row without text', () => {
+  it('draws no diff for it and leaves the badge count in step', () => {
+    const messages: ChatMessage[] = [
+      { role: 'user', content: 'edit' },
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [call('call_x', 'edit_file', { path: 'src/a.ts' })],
+      },
+      { role: 'tool', name: 'edit_file', tool_call_id: 'call_x', content: null },
+    ];
+    const diffs = [diff('call_x', 'src/a.ts')];
+    const rows = displayPersistMessages(messages, diffs);
+    expect(rows.some((row) => row.role === 'diff')).toBe(false);
+    expect(countDisplayMessages(messages, diffs)).toBe(
+      rows.filter((row) => row.role !== 'tool').length,
+    );
+  });
+});
+
+describe('a repeated id with one row without text', () => {
+  function chat(): ChatMessage[] {
+    return [
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [call('call_0', 'edit_file', { path: 'src/a.ts' })],
+      },
+      { role: 'tool', name: 'edit_file', tool_call_id: 'call_0', content: null },
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [call('call_0', 'edit_file', { path: 'src/a.ts' })],
+      },
+      { role: 'tool', name: 'edit_file', tool_call_id: 'call_0', content: 'ok' },
+    ];
+  }
+
+  it('shows the diff under the drawn sibling, not the undrawn row', () => {
+    const diffs = [diff('call_0', 'src/a.ts')];
+    const rows = displayPersistMessages(chat(), diffs);
+    expect(rows.map((row) => row.role)).toEqual(['tool', 'diff']);
+    expect(countDisplayMessages(chat(), diffs)).toBe(1);
+  });
+
+  it('gives a question record to the drawn ask_user row', () => {
+    const messages: ChatMessage[] = [
+      { role: 'assistant', content: null, tool_calls: [call('call_0', 'ask_user', {})] },
+      { role: 'tool', name: 'ask_user', tool_call_id: 'call_0', content: 'first' },
+      { role: 'assistant', content: null, tool_calls: [call('call_0', 'ask_user', {})] },
+      { role: 'tool', name: 'ask_user', tool_call_id: 'call_0', content: null },
+    ];
+    const record: ConversationDisplayQuestionRecord = {
+      toolCallId: 'call_0',
+      record: { specs: [], answer: { answers: [] } },
+    };
+    const rows = displayTranscriptRows(messages, [], undefined, [record]);
+    const withRecord = rows.filter((row) => row.role === 'tool' && row.questionRecord);
+    expect(withRecord).toHaveLength(1);
+  });
+});

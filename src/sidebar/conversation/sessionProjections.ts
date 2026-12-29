@@ -321,14 +321,7 @@ function appendMessageRows(
   noteToolDetails(m, toolDetailsByCall);
   const toolText = m.role === 'tool' ? textContent(m.content) : null;
   if (m.role === 'tool' && toolText !== null) {
-    appendToolRowAndDiffs(
-      out,
-      m,
-      toolText,
-      toolDetailsByCall,
-      questionRecord,
-      diffs,
-    );
+    appendToolRowAndDiffs(out, m, toolText, toolDetailsByCall, questionRecord, diffs);
     return;
   }
   const turn = extractRenderableChatTurn(m);
@@ -354,8 +347,8 @@ export function countDisplayMessages(
     if (m.internal) continue;
     if (m.role === 'tool') {
       // The tool row itself is excluded from the badge; the diff rows it drags
-      // along are not.
-      count += diffsByRow.get(index)?.length ?? 0;
+      // along are not, unless the row has no text and is not drawn.
+      if (toolRowText(m) !== null) count += diffsByRow.get(index)?.length ?? 0;
       continue;
     }
     const turn = extractRenderableChatTurn(m);

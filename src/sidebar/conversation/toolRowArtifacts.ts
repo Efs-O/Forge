@@ -29,7 +29,9 @@ interface ToolRow {
   name: string;
   /** The single file the call names, normalised; undefined for multi-file tools. */
   path: string | undefined;
-  /** False for a row that cannot have written a file: a read, or a failed call. */
+  /** False for a row without text: it is not drawn, so nothing attached to it shows. */
+  drawn: boolean;
+  /** False for a row that cannot show a diff: undrawn, a read, or a failed call. */
   canDiff: boolean;
 }
 
@@ -55,15 +57,18 @@ interface RowSlot {
 }
 
 /**
- * The rendered tool rows (not internal, with text) grouped by call id, in
- * order. The badge count runs this for every conversation on every sync, so
- * call arguments are parsed only when some id repeats, which a chat recorded
- * after `makeCallIdsUnique` never does.
+ * The tool rows (not internal) grouped by call id, in order. The badge count
+ * runs this for every conversation on every sync, so call arguments are parsed
+ * only when some id repeats, which a chat recorded after `makeCallIdsUnique`
+ * never does. Nor is a unique id's row content read, so a range build does not
+ * touch the messages outside its range; rows of a repeated id are read (their
+ * text and call arguments) to tell them apart. A unique-id row without text
+ * keeps its slot and is not drawn, so what attaches to it is not drawn either.
  */
 function toolRowsById(messages: ChatMessage[], textOf: (m: ChatMessage) => string | null) {
   const slotsById = new Map<string, RowSlot[]>();
   messages.forEach((m, index) => {
-    if (m.internal || m.role !== 'tool' || textOf(m) === null) return;
+    if (m.internal || m.role !== 'tool') return;
     const id = m.tool_call_id ?? '';
     const slots = slotsById.get(id);
     if (slots) slots.push({ index });
@@ -96,8 +101,10 @@ function describeRepeatedRows(
     if (slot?.index !== index) return;
     nextSlot.set(id, at + 1);
     const name = m.name ?? 'tool';
-    const canDiff = name !== 'read_file' && !isFailureResult(textOf(m) ?? '');
-    slot.detail = { name, path: pathById.get(id), canDiff };
+    const text = textOf(m);
+    const drawn = text !== null;
+    const canDiff = drawn && name !== 'read_file' && !isFailureResult(text);
+    slot.detail = { name, path: pathById.get(id), drawn, canDiff };
   });
 }
 
@@ -159,7 +166,9 @@ export function assignToolRowArtifacts(
     // One record per id is kept (the latest answer), so it belongs to the
     // latest question row carrying that id.
     const slot =
-      slots.length === 1 ? slots[0] : slots.filter((s) => s.detail?.name === 'ask_user').at(-1);
+      slots.length === 1
+        ? slots[0]
+        : slots.filter((s) => s.detail?.name === 'ask_user' && s.detail.drawn).at(-1);
     if (slot) questionByRow.set(slot.index, record);
   }
   return { diffsByRow, questionByRow };
