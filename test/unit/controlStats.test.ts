@@ -405,9 +405,10 @@ describe('control stats', () => {
       FIXED_NOW + 86_400_000,
     );
     env.setNow(FIXED_NOW + 86_400_000);
-    expect(stats.build().today.turns).toBe(1);
+    // buildFresh: this test is about the file cache's day rollover, not the listing's 3 s age.
+    expect(stats.buildFresh().today.turns).toBe(1);
     env.setNow(today.getTime());
-    expect(stats.build().today.turns).toBe(2);
+    expect(stats.buildFresh().today.turns).toBe(2);
   });
 
   it('keeps only today files in the file cache across day rollover', () => {
@@ -428,7 +429,7 @@ describe('control stats', () => {
       FIXED_NOW + 86_400_000,
     );
     env.setNow(FIXED_NOW + 86_400_000);
-    expect(stats.build().today.turns).toBe(1);
+    expect(stats.buildFresh().today.turns).toBe(1);
     const fileCache = (stats as unknown as { fileCache: Map<string, unknown> }).fileCache;
     expect([...fileCache.keys()]).toEqual([todayFile]);
   });

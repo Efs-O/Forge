@@ -18,11 +18,7 @@ import {
 } from '../sessions/requestStatsDayTotals';
 import { perSlotContext } from '../util/contextBudget';
 import { sessionsDirectory } from '../sidebar/conversation/SessionLogger';
-import { getLogger } from '../util/logger';
-import { describeError } from '../util/describeError';
-import { errorCode } from '../util/errorCode';
-
-const log = getLogger();
+import { SessionFileSnapshot } from './sessionFileSnapshot';
 
 export const controlStatsSchema = z.object({
   forge_version: z.string(),
@@ -350,12 +346,19 @@ function usageDelta(previous: UsageTotals, current: UsageTotals): UsageTotals {
  * share its types. */
 export class ControlStatsBuilder {
   private readonly fileCache = new Map<string, FileCacheEntry>();
+  /** The sessions folder's listing; `build()` reads it without a stat per log on the hot path. */
+  private readonly listing: SessionFileSnapshot;
   private cachedReply: ControlStats | undefined;
   private cachedAtMs = 0;
   private readonly normaliseModel: (model: string) => string;
 
   constructor(private readonly options: ControlStatsOptions) {
     this.normaliseModel = options.normaliseModel ?? ((model) => splitModelProfile(model).base);
+    this.listing = new SessionFileSnapshot({
+      sessionsDir: options.sessionsDir,
+      now: options.now,
+      statSync: options.statSync,
+    });
   }
 
   /** The same snapshot with the 3-second reply cache skipped. Each file is still read
@@ -364,6 +367,7 @@ export class ControlStatsBuilder {
    *  count (the Monitor's cloud day base), not for the page's own polls. */
   buildFresh(): ControlStats {
     this.cachedReply = undefined;
+    this.listing.rescanSync();
     return this.build();
   }
 
@@ -480,29 +484,12 @@ export class ControlStatsBuilder {
     };
   }
 
+  /** Today's logs, read from the listing: no stat per log on the hot path (see `SessionFileSnapshot`). */
   private filesForDay(day: string): Array<{ path: string; size: number; mtimeMs: number }> {
-    let names: string[];
-    try {
-      names = fs.readdirSync(this.options.sessionsDir);
-    } catch {
-      return [];
-    }
-    const files: Array<{ path: string; size: number; mtimeMs: number }> = [];
-    for (const name of names) {
-      if (!name.endsWith('.jsonl')) continue;
-      const filePath = path.join(this.options.sessionsDir, name);
-      try {
-        const stat = this.options.statSync?.(filePath) ?? fs.statSync(filePath);
-        if (!stat.isFile() || localDay(stat.mtimeMs) !== day) continue;
-        files.push({ path: filePath, size: stat.size, mtimeMs: stat.mtimeMs });
-      } catch (err) {
-        if (errorCode(err) !== 'ENOENT') {
-          log.warn(`[controlStats] could not stat session log ${filePath}: ${describeError(err)}`);
-        }
-        // ENOENT means the candidate disappeared before it could be read; it is no longer counted.
-      }
-    }
-    return files;
+    return this.listing
+      .files()
+      .filter((file) => localDay(file.mtimeMs) === day)
+      .map((file) => ({ path: file.path, size: file.size, mtimeMs: file.mtimeMs }));
   }
 
   private rowsForFile(

@@ -652,6 +652,7 @@ overlaps with an existing owner, extend the owner instead.
 | Localhost model-control HTTP API                  | `src/backend/ControlServer.ts`         |
 | Retry binding the control server's configured port after EADDRINUSE | `src/backend/controlPortReclaim.ts` |
 | Localhost control-server session statistics (`GET /stats`) | `src/backend/controlStats.ts`          |
+| In-memory listing of the session-log folder for `/stats` (background refresh, sync rescan for `buildFresh`) | `src/backend/sessionFileSnapshot.ts` |
 | Control-server load/capacity/unload               | `src/backend/ControlModelLifecycle.ts` |
 | Control-server HTTP/serialization helpers         | `src/backend/controlHttp.ts`           |
 | `/agent/message` option, origin-chat and peer-writer id validation | `src/backend/agentMessageOptions.ts`    |
