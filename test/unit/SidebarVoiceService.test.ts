@@ -10,6 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
+import { removeTreeWhenFree } from '../support/removeTempTree';
 
 const registered = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>());
 vi.mock('../../src/monitor/MonitorPanel', () => ({ MonitorPanel: { createOrShow: vi.fn() } }));
@@ -197,8 +198,11 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.useRealTimers();
   Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
-  await fs.rm(baseDir, { recursive: true, force: true });
-  await fs.rm(lastDir, { recursive: true, force: true });
+  // On a loaded runner the transcript child can still list a recording
+  // directory as its working directory when teardown runs; Windows answers
+  // EPERM, and the single throw used to skip the second directory too, so the
+  // temp guard reported four leaked entries. Poll until the handles are gone.
+  await Promise.all([removeTreeWhenFree(baseDir), removeTreeWhenFree(lastDir)]);
 });
 
 describe('AC1: a start/stop pair produces one transcript and one terminal audit row', () => {
