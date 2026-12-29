@@ -17,7 +17,7 @@ import { HiddenChatAlerts } from './hiddenChatAlerts';
 import { createSidebarAgentAsk } from './sidebarAgentAsk';
 import type { WebviewQueueState } from './evictionGate';
 import { createCheckpointActions, type CheckpointActions } from './checkpointActions';
-import type { SidebarProviderOptions } from './SidebarProvider';
+import type { SidebarProviderOptions } from './sidebarProviderOptions';
 import type { SidebarVoiceService } from './voice/SidebarVoiceService';
 
 /** Callbacks into `SidebarProvider` state and methods used during constructor wiring. */

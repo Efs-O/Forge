@@ -14,6 +14,8 @@ overlaps with an existing owner, extend the owner instead.
 | Activation phase helpers (environment, memories, sidebar, runtime, config watcher) | `src/vscode/extensionActivation.ts` |
 | Webview lifecycle + message bridge entry             | `src/sidebar/SidebarProvider.ts`         |
 | SidebarProvider constructor service & panel wiring   | `src/sidebar/sidebarProviderWiring.ts`   |
+| SidebarProvider construction options type            | `src/sidebar/sidebarProviderOptions.ts`  |
+| Sidebar panel view wiring (options, html, listeners) | `src/sidebar/sidebarViewWire.ts`         |
 | Webview message routing                              | `src/sidebar/webviewMessageRouter.ts`    |
 | Outbound webview payloads + status metrics           | `src/sidebar/sidebarPayloads.ts`         |
 | Session sync timing: slow/large sync warn line (local log only) | `src/sidebar/sessionSyncTiming.ts` |
@@ -100,6 +102,7 @@ overlaps with an existing owner, extend the owner instead.
 | Per-conversation streaming/cancel state              | `src/sidebar/turn/TurnLifecycle.ts`           |
 | Provider question wait suspension and resumption     | `src/sidebar/turn/providerQuestionWait.ts`     |
 | Model-endpoint turn: preflight + request             | `src/sidebar/turn/ModelTurn.ts`               |
+| Cloud-or-local dispatch for one provider turn, with the cancelled turn's stop reason | `src/sidebar/turn/providerTurnDispatch.ts` |
 | A finished turn's outcome: incomplete marks and the owner-facing notices | `src/sidebar/turn/turnOutcomeReporting.ts` |
 | The once-per-turn prompt-head snapshot (Layer C, its side effects in order) | `src/sidebar/turn/turnPromptSnapshot.ts` |
 | A turn's live output: stream callbacks, meters and progress | `src/sidebar/turn/turnStreamHandlers.ts` |
@@ -161,6 +164,7 @@ overlaps with an existing owner, extend the owner instead.
 | Who must approve a call, direct or redirected: chat rules first, then the queue | `src/sidebar/toolDispatch/callApproval.ts` |
 | The notes a finished run carries back with its result (path/JSON repairs, the approval wait) | `src/sidebar/toolDispatch/toolCallRunNotes.ts` |
 | A finished call's webview row: label, capped text, touched file, auto-open | `src/sidebar/toolDispatch/toolResultPosting.ts` |
+| What a call that ran leaves in the trackers: streak reset, untrusted mark, file-change reminder | `src/sidebar/toolDispatch/toolCallEffects.ts` |
 | Approval gate inputs and verdict for one tool call (shared by serial dispatch and parallel-read preflight) | `src/sidebar/approval/toolApprovalEvaluation.ts` |
 | Tool dispatch context and result-message types/helpers | `src/sidebar/toolDispatch/toolDispatchTypes.ts`       |
 | Ordered batching of independent read-only tool calls | `src/sidebar/toolDispatch/ToolDispatchParallel.ts`     |

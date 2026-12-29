@@ -3,7 +3,6 @@ import type { IBackendPool } from '../backend/BackendPool';
 import type { ForgeConfig, ModelConfig } from '../config/types';
 import type { HostToWebview } from './messageBridge';
 import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';
-import { isCloudProvider } from '../llm/CloudProviders';
 import type { AttachmentData } from './messageBridge';
 import { appendUserPrompt, type UserPromptOptions } from './transcriptMutations';
 import type { TemplateEngine } from '../llm/TemplateEngine';
@@ -17,7 +16,6 @@ import { SessionTimer } from './conversation/SessionTimer';
 import { LiveStreamMeter, type LiveStreamEstimate } from './LiveStreamMeter';
 import { wireSessionTimer } from './conversation/sessionTimerWiring';
 import type { SidebarProviderEvents } from './providerEvents';
-import { getLogger } from '../util/logger';
 import { CapabilityCache } from './CapabilityCache';
 import { ToolDispatch, type OpenFileOptions } from './toolDispatch/ToolDispatch';
 import { TurnLifecycle } from './turn/TurnLifecycle';
@@ -29,8 +27,7 @@ import type {
 } from './turn/turnServices';
 import { buildTurnServices } from './turn/turnServicesAssembly';
 import { runPromptToMarkdown, type PromptRunOptions } from './PromptRun';
-import { runLocalProviderTurn } from './turn/ProviderTurn';
-import { runCloudProviderTurn } from './turn/cloudProviderTurn';
+import { dispatchModelProviderTurn } from './turn/providerTurnDispatch';
 import type { ForgeTurnOutcome } from './turn/turnOutcome';
 import type { DiffDecorations } from './DiffDecorations';
 import { ToolApprovalService } from './approval/ToolApprovalService';
@@ -41,7 +38,6 @@ import { clearTrashRefusals } from '../tools/trashRefusal';
 import { disposeAgentConversation } from './agentConversationDisposal';
 import type { ApprovalAnswerSource, ApprovalDecision } from './approval/approvalMessages';
 import type { ToolApprovalSink, ToolApprovalRequestEvent } from './approval/ToolApprovalService';
-import { recordModelUsage } from './modelManager/usageTracker';
 import type { AgentProgressEvent, AgentProgressListener } from './turn/AgentProgress';
 import { CliAgentDriver } from '../cliAgents/CliAgentDriver';
 import { CliSessionRegistry, cliSessionRegistryFromConfig } from '../cliAgents/CliSessionRegistry';
@@ -50,8 +46,6 @@ import { AgentProgressBus } from './AgentProgressBus';
 import { runInWorkFolder } from '../util/workFolderScope';
 import { windowWorkspaceRoot } from '../util/WorkspacePaths';
 import { validateWorkFolder } from '../util/workFolderValidation';
-import { isPathInside } from '../util/pathContainment';
-const log = getLogger();
 
 export type { SidebarProviderEvents } from './providerEvents';
 
@@ -464,7 +458,7 @@ export class AgentLoop {
     return this.runModelProviderTurn(conv, model, text, attachments, promptOptions, postC);
   }
 
-  private async runModelProviderTurn(
+  private runModelProviderTurn(
     conv: ConversationRuntime,
     model: ModelConfig,
     text: string,
@@ -472,44 +466,17 @@ export class AgentLoop {
     promptOptions: UserPromptOptions | undefined,
     postC: (msg: HostToWebview) => void,
   ): Promise<ForgeTurnOutcome> {
-    const convId = conv.id;
-    const ctrl = new AbortController();
-    this.lifecycle.register(convId, ctrl);
-    // conv.active_model is set by the caller (SidebarProvider) to the full
-    // selection id, incl. any @profile — don't clobber it with the base name (F6).
-    conv.active_model ??= model.name;
-    conv.updatedAt = Date.now();
-
-    const editorFile = vscode.window.activeTextEditor?.document.uri.fsPath;
-    const activeFile =
-      conv.workFolder && editorFile && !isPathInside(conv.workFolder, editorFile)
-        ? undefined
-        : editorFile;
-    log.debug(`[AgentLoop] runTurn model=${model.name} conv=${convId}`);
-    // Usage tracking (F7/2.3): single choke point for every provider.
-    const configPath = this.getConfigPath?.();
-    if (configPath) recordModelUsage(configPath, model.name);
-
-    const request = {
+    return dispatchModelProviderTurn({
+      services: this.services,
+      lifecycle: this.lifecycle,
+      getConfigPath: this.getConfigPath,
       conv,
       model,
       text,
       attachments,
-      ...(promptOptions ? { promptOptions } : {}),
-      activeFile,
-      ctrl,
+      promptOptions,
       postC,
-    };
-    const outcome = await (isCloudProvider(model.provider)
-      ? runCloudProviderTurn(this.services, request)
-      : runLocalProviderTurn(this.services, request));
-    if (
-      (outcome.kind === 'cancelled' || outcome.kind === 'interrupted') &&
-      ctrl.signal.reason instanceof Error
-    ) {
-      return { ...outcome, stopReason: ctrl.signal.reason.message };
-    }
-    return outcome;
+    });
   }
   private commitUserPrompt(
     conv: ConversationRuntime,

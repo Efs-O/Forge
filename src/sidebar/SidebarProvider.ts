@@ -6,7 +6,6 @@ import type { ForgeConfig } from '../config/types';
 import { expandAlias, splitModelProfile } from '../config/ConfigResolver';
 import type { HostToWebview, WebviewToHost, AttachmentData } from './messageBridge';
 import type { ConversationRuntime, SidebarRuntime } from './conversation/sessionTypes';
-import type { CliSessionRegistry } from '../cliAgents/CliSessionRegistry';
 import type { HistoryArchive } from './conversation/HistoryArchive';
 import {
   loadSidebarSession,
@@ -15,13 +14,9 @@ import {
 } from './conversation/sessionTypes';
 import { logDetachedRejection } from '../util/detachedPromise';
 import { CheckpointStack } from '../checkpoint/CheckpointStack';
-import { ToolRegistry } from '../tools/ToolRegistry';
-import type { KeepUndoCodeLensProvider } from './KeepUndoCodeLens';
-import type { DiffDecorations } from './DiffDecorations';
+
 import { CheckpointReview } from './CheckpointReview';
 import { ToolFailureTracker } from '../tools/StripTools';
-import type { TemplateEngine } from '../llm/TemplateEngine';
-import type { ForgeInstructionsLoader } from '../llm/ForgeInstructionsLoader';
 import type { AgentLoop, SidebarProviderEvents } from './AgentLoop';
 import type { PromptRunOptions } from './PromptRun';
 import type { ChatAttachmentStore } from './ChatAttachmentStore';
@@ -32,6 +27,8 @@ import {
   wireProviderWebviewActions,
   type SidebarProviderAccess,
 } from './sidebarProviderWiring';
+import type { SidebarProviderOptions } from './sidebarProviderOptions';
+import { wireSidebarView } from './sidebarViewWire';
 import type { SidebarRuntimeParts } from './sidebarWiring';
 import type { MidTurnInbox } from '../agent/MidTurnInbox';
 import { reindexCodebase } from './reindexCommand';
@@ -39,14 +36,11 @@ import type { ContextBudgetPublisher } from './ContextBudgetPublisher';
 import type { ConversationTabs } from './conversation/ConversationTabs';
 import type { SendPipeline } from './SendPipeline';
 import { routeWebviewMessage } from './webviewMessageRouter';
-import { webviewToHostSchema } from './webviewMessageSchema';
-import { parseWebviewMessage } from '../util/webviewMessageBoundary';
 import type { createProviderWebviewActions } from './providerWebviewActions';
 import type { JobsPanelBridge } from './jobPanelUpdates';
 import type { SessionContentSearch } from './conversation/sessionContentSearch';
 import { stampLoadedProvenance } from './conversation/loadedProvenance';
 import type { ProvenanceStamp } from './conversation/provenanceRepair';
-import type { JobStore } from '../jobs/JobStore';
 import {
   modelsMessageFor,
   followedSessionMetricsFor,
@@ -63,7 +57,6 @@ import {
 import { workspaceInfoMessageForView } from './workspaceInfo';
 import { ForgeOpening } from './forgeOpening';
 import { readHistoryPanelSize } from './historyPanelSizeStore';
-import { buildWebviewHtml, webviewResourceRoots } from './WebviewBuilder';
 import type { IndexManager } from '../search/IndexManager';
 import type { ForgeHostFacade } from './ForgeHostFacade';
 import { bridgeConversationWriter, bridgeReplySender } from './bridgeSidebarHooks';
@@ -71,7 +64,6 @@ import { armNewChatClanker, clankerNewChatsFor } from './chatClanker';
 import { statusRowProgress } from './turnMirrorWiring';
 import { ResidencyPoller } from './ResidencyPoller';
 import type { UserQuestionService } from './UserQuestionService';
-import type { UserNotificationService } from './UserNotificationService';
 import type { createSidebarAgentAsk } from './sidebarAgentAsk';
 import type { StartAgentAsk } from '../agentMesh/links/pendingAgentAsks';
 import type { MidTurnTellDrain } from '../agent/MidTurnTellDrain';
@@ -81,48 +73,12 @@ import { attachmentsRootUri } from './attachmentAccess';
 import { listMemoryKeys } from '../tools/memoryTools';
 import { retainSessionMemoryKeys } from './memorySnapshotLifecycle';
 import { WebviewQueueState } from './evictionGate';
-import { watchActivityViewConfiguration } from './activityViewSetting';
 import { liveConversationIds } from './liveConversationIds';
 import type { CheckpointActions } from './checkpointActions';
 import { SidebarVoiceService } from './voice/SidebarVoiceService';
-import type { SharedWhisperRunnerService } from '../voice/SharedWhisperRunner';
 
 export type { SidebarProviderEvents };
 const RESIDENCY_POLL_MS = 1500;
-
-/** Construction options for `SidebarProvider`. */
-export interface SidebarProviderOptions {
-  // ── Core required services ───────────────────────────────────────────────
-  extensionUri: vscode.Uri;
-  pool: IBackendPool;
-  config: ForgeConfig;
-  checkpoints: CheckpointStack;
-  toolRegistry: ToolRegistry;
-  indexManager: IndexManager;
-  questions: UserQuestionService;
-  notifications: UserNotificationService;
-  workspaceState: vscode.Memento;
-  codeLens: KeepUndoCodeLensProvider;
-  diffDecorations: DiffDecorations;
-  sharedWhisperRunner: SharedWhisperRunnerService;
-
-  // ── Optional services & lifecycle hooks ──────────────────────────────────
-  templateEngine?: TemplateEngine | undefined;
-  events?: SidebarProviderEvents | undefined;
-  forgeLoader?: ForgeInstructionsLoader | undefined;
-  secrets?: vscode.SecretStorage | undefined;
-  workspaceRoot?: string | undefined;
-  getConfigPath?: (() => string) | undefined;
-  cliSessions?: CliSessionRegistry | undefined;
-  attachmentStore?: ChatAttachmentStore | undefined;
-  historyArchive?: HistoryArchive | undefined;
-  jobsStore?: JobStore | undefined;
-  /** The store the history panel's saved size lives in; see `HistoryPanelSize.ts`. */
-  globalState?: vscode.Memento | undefined;
-  /** The registry following each configured `server_log` into its own output
-   *  channel, handed to `/logs` through the slash handler. */
-  modelLogFollowers?: ModelLogFollowers | undefined;
-}
 
 export class SidebarProvider implements vscode.WebviewViewProvider {
   public static readonly viewId = 'forge.sidebar';
@@ -305,37 +261,23 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     _context: vscode.WebviewViewResolveContext,
     _token: vscode.CancellationToken,
   ): void {
-    this.view = webviewView;
-    this.webviewQueue.viewResolved();
-    this.tabs.refreshRetention();
-    webviewView.webview.options = {
-      enableScripts: true,
-      localResourceRoots: webviewResourceRoots(this.extensionUri, this.attachmentStore?.rootPath),
-    };
-    webviewView.webview.html = buildWebviewHtml(this.extensionUri, webviewView.webview);
-    webviewView.webview.onDidReceiveMessage((raw: unknown) => {
-      const message = parseWebviewMessage('sidebar', raw, webviewToHostSchema);
-      if (message === undefined) return;
-      this.handleMessage(message);
+    wireSidebarView(webviewView, {
+      extensionUri: this.extensionUri,
+      attachmentRoot: this.attachmentStore?.rootPath,
+      queue: this.webviewQueue,
+      tabs: this.tabs,
+      residency: this.residency,
+      hiddenChatAlerts: this.hiddenChatAlerts,
+      opening: this.opening,
+      jobsBridge: () => this.jobsBridge,
+      handleMessage: (msg) => this.handleMessage(msg),
+      post: (msg) => this.post(msg),
+      setView: (view) => {
+        this.view = view;
+      },
+      getView: () => this.view,
+      onViewDisposed: () => this.sessionRows.reset(),
     });
-    watchActivityViewConfiguration(webviewView, (message) => this.post(message));
-    webviewView.onDidChangeVisibility(() => {
-      this.residency.sync(this.view?.visible ?? false);
-      this.hiddenChatAlerts.seen();
-      this.opening.seen();
-    });
-    webviewView.onDidDispose(() => {
-      if (this.view === webviewView) {
-        this.view = undefined;
-        this.sessionRows.reset();
-        this.webviewQueue.viewDisposed();
-        this.tabs.refreshRetention();
-        // The Jobs panel's view is gone: its store listener, watchers and pending publish go too.
-        this.jobsBridge?.dispose();
-      }
-      this.residency.stop();
-    });
-    this.residency.sync(this.view?.visible ?? false);
   }
 
   // ── Public API ────────────────────────────────────────────────────────────

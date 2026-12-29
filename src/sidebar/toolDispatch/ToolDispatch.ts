@@ -6,7 +6,7 @@ import type { ChatMessage, ToolCall } from '../../llm/types';
 import type { CheckpointSession } from '../../checkpoint/CheckpointStack';
 import type { KeepUndoCodeLensProvider } from '../KeepUndoCodeLens';
 import type { RegisteredTool, ToolHandlerResult } from '../../tools/ToolRegistry';
-import { ToolApprovalRefusal, isMutatingTool } from '../../tools/toolContract';
+import { ToolApprovalRefusal } from '../../tools/toolContract';
 import { ToolRegistry } from '../../tools/ToolRegistry';
 import { repairTrailingPathSpace } from '../../tools/pathArgTrim';
 import type { JsonArgumentRepairReport } from '../../tools/jsonArgumentRepair';
@@ -15,7 +15,6 @@ import type { DiffDecorations } from '../DiffDecorations';
 import { resolveWorkspacePath } from '../../util/WorkspacePaths';
 import { runWithApprovedOutsidePaths } from '../../util/approvedOutsideScope';
 import { rememberQuestionRecord } from '../conversation/sessionQuestionRecords';
-import { isFailureResult } from '../../tools/toolResultView';
 import type { QuestionAnswerRecord } from '../../util/questionAnswers';
 import type { ChatRuleApproval } from '../approval/chatRuleApproval';
 import { getLogger } from '../../util/logger';
@@ -26,7 +25,6 @@ import {
   type ToolApprovalOutcome,
 } from '../approval/toolApprovalOutcome';
 import { toolErrorText } from '../../tools/toolErrorText';
-import { noteToolCall } from '../../agent/fileChangeReminder';
 import { unattendedConversations } from '../../chat/unattendedConversations';
 import {
   dispatchWithParallelReads,
@@ -50,6 +48,7 @@ import {
   type CallApprovalRoute,
 } from './callApproval';
 import { postToolResult } from './toolResultPosting';
+import { recordCallEffects } from './toolCallEffects';
 
 const log = getLogger();
 export const resolveToolPath = resolveWorkspacePath;
@@ -375,15 +374,17 @@ export class ToolDispatch {
     if (reg.mutation) {
       this.renderMutationEffects(reg, mutationPaths, round.checkpoint, callBase, tc, round);
     }
-    this.recordCallEffects(
+    recordCallEffects({
+      toolRegistry: this.toolRegistry,
+      fileChangeReminderEnabled: this.fileChangeReminderEnabled,
       reg,
       tc,
-      handlerArgs,
+      args: handlerArgs,
       result,
       context,
-      [...mutationPaths, ...reportedMutationPaths],
-      params.effects,
-    );
+      touchedPaths: [...mutationPaths, ...reportedMutationPaths],
+      effects: params.effects,
+    });
     return result;
   }
 
@@ -484,70 +485,6 @@ export class ToolDispatch {
         log.error(`[ToolDispatch] diff render failed for ${resolved}: ${String(err)}`);
       }
     }
-  }
-
-  /** What a call that ran leaves in the trackers: the streak it cleared, the
-   *  untrusted-content mark it earned, and the reminder it wrote. */
-  private recordCallEffects(
-    reg: RegisteredTool,
-    tc: ToolCall,
-    args: Record<string, unknown>,
-    result: ToolHandlerResult,
-    context: ToolDispatchRoundContext,
-    touchedPaths: string[],
-    effects: ToolDispatchEffects,
-  ): void {
-    const { convId } = context;
-    // The stop checks' evidence (plan §1C): every path this turn's mutating
-    // calls touched, from the evaluation's `mutationPaths` and the paths the
-    // handler reported at run time. Only a call that ran is recorded: a
-    // declined or refused call wrote nothing.
-    context.turnEvidence?.recordMutation(touchedPaths);
-    // The mutation signal (plan 2026-12-15): one seam for "this round changed
-    // something". The elapsed-time note slides its due only on a real edit, and
-    // the round's `mutatingSucceeded` flag feeds the thinking-loop guard. A
-    // declined call never reaches here; a failed result does not count.
-    if (isMutatingTool(reg) && !isFailureResult(toolResultText(result))) {
-      context.modelContext?.onMutationSucceeded?.();
-    }
-    // A call that ran clears this conversation's streak. The tracker counts
-    // CONSECUTIVE failures: without this a model that recovered after nine
-    // bad calls was still one call from losing its tools for the rest of
-    // the chat. Refusals and declines are not successes and do not reset.
-    if (!isFailureResult(toolResultText(result))) effects.failureTracker.reset(convId);
-    /* The flag this chat now carries: `untrustedResult` means the tool brought
-     * content in from outside, and a model can be told what to do by the text it
-     * is reading. Marked after the handler ran, and only for a result that is not
-     * a failure: a declined call produced no content to flag with.
-     */
-    if (
-      reg.untrustedResult === true &&
-      convId !== undefined &&
-      !isFailureResult(toolResultText(result))
-    ) {
-      this.toolRegistry.exfilTaint?.markConversationReadUntrusted(
-        convId,
-        Date.now(),
-        context.modelContext?.conversation,
-      );
-    }
-    // What this call did to the files this chat has read, for the "changed on
-    // disk since you read it" reminder (`fileChangeReminder.ts`). Only a call
-    // that ran is reported: a declined or refused call wrote nothing, and a
-    // reminder that is wrong is worse than none.
-    if (convId !== undefined)
-      noteToolCall(
-        convId,
-        {
-          toolName: tc.function.name,
-          permission: reg.permission,
-          hasMutation: reg.mutation !== undefined,
-          args,
-          resultFailed: isFailureResult(toolResultText(result)),
-          touchedPaths,
-        },
-        this.fileChangeReminderEnabled,
-      );
   }
 
   async openFile(filePath: string, options?: OpenFileOptions): Promise<void> {
