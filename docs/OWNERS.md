@@ -72,6 +72,7 @@ overlaps with an existing owner, extend the owner instead.
 | Ctx bar, HalluMeter bridge, thresholds               | `src/sidebar/ContextBudgetPublisher.ts`  |
 | Per-request usage effects (token bar, output budget, cache stats) | `src/sidebar/turn/requestUsageReporting.ts` |
 | Chat create/switch/close/restore and capacity behavior | `src/sidebar/conversation/ConversationTabs.ts` |
+| Tab-action contracts: the deps bag, the active-switch listener and the switch relay | `src/sidebar/conversation/conversationTabsContracts.ts` |
 | Resetting approval rules on open or archived conversation tabs | `src/sidebar/approval/ConversationTabApprovals.ts` |
 | Reposting a pending checkpoint affordance when a tab returns | `src/sidebar/conversation/ConversationTabCheckpoints.ts` |
 | Checkpoint actions (Review, Undo, Keep) and what Undo tells the model | `src/sidebar/checkpointActions.ts` |
@@ -289,6 +290,7 @@ overlaps with an existing owner, extend the owner instead.
 | Image content parts: count/strip/age out             | `src/sidebar/imageParts.ts`              |
 | Missing-image notices to the user                    | `src/sidebar/turn/imageNotices.ts`            |
 | Session load/save/migrate (workspaceState; open-chat v2 delegated to `openConversationsPersistence`) | `src/sidebar/conversation/sessionPersistence.ts` |
+| The field-by-field copies between a persisted conversation and its runtime object | `src/sidebar/conversation/sessionPersistenceCopies.ts` |
 | Open-chat v2 memento, v1 merge/shrink, inline fallbacks, commit/prune ordering, `persistMemento` | `src/sidebar/conversation/openConversationsPersistence.ts` |
 | Atomic per-id conversation body files (load/quarantine, signatures, deferred removal) | `src/sidebar/conversation/ConversationBodyStore.ts` |
 | History legacy-list migration + overflow wiring (bodies via `ConversationBodyStore`) | `src/sidebar/conversation/HistoryArchive.ts` |

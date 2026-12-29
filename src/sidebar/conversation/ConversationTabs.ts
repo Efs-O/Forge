@@ -7,14 +7,7 @@
  */
 
 import * as vscode from 'vscode';
-import type { ForgeConfig } from '../../config/types';
-import type { HostToWebview } from '../messageBridge';
 import type { SidebarRuntime } from './sessionTypes';
-import type { CheckpointStack } from '../../checkpoint/CheckpointStack';
-import type { IBackendPool } from '../../backend/BackendPool';
-import type { ToolFailureTracker } from '../../tools/StripTools';
-import type { AgentLoop, SidebarProviderEvents } from '../AgentLoop';
-import type { RequestChainLifecycle } from '../RequestChainLifecycle';
 import { conversationModelName } from '../../chat/conversationModel';
 import {
   opClearMessages,
@@ -38,80 +31,25 @@ import {
 } from './sessionTypes';
 import { getLogger } from '../../util/logger';
 import { logDetachedRejection } from '../../util/detachedPromise';
-import type { ArchivedSessions } from './ArchivedSessions';
-import type { ConversationRetentionScheduler } from './ConversationRetentionScheduler';
 import { persistedToRuntime } from './sessionPersistence';
 import { TabModelRelease } from './TabModelRelease';
 import { archiveExpiredConversation } from './ConversationTabRetention';
 import { retainLiveMemoryKeys } from '../compaction/compactionWindow';
-import type { ToolRegistry } from '../../tools/ToolRegistry';
 import { forgetConversation, forgetIfDropped } from '../../agentMesh/links/chatAgentLinks';
 import { deleteRequestDumps } from '../../sessions/requestDump';
 import { confirmDraftClose, confirmDraftDeletion } from './conversationDraftDisposition';
 import { resetConversationTabApprovals } from '../approval/ConversationTabApprovals';
 import { repostPendingCheckpoint } from './ConversationTabCheckpoints';
+import {
+  ConversationSwitchRelay,
+  type ActiveConversationListener,
+  type ConversationTabsDeps,
+} from './conversationTabsContracts';
+
+export { ConversationSwitchRelay };
+export type { ActiveConversationListener, ConversationTabsDeps };
 
 const log = getLogger();
-
-export interface ConversationTabsDeps {
-  /** True while any conversation is streaming — clearing then would race it. */
-  isStreaming: () => boolean;
-  getConfig: () => ForgeConfig;
-  getSidebar: () => SidebarRuntime;
-  setSidebar: (next: SidebarRuntime) => void;
-  setActiveModel: (name: string | null) => void;
-  persistSession: () => void | Promise<boolean>;
-  persistSidebar: (next: SidebarRuntime) => Promise<boolean>;
-  postModels: () => void;
-  postSessionSync: () => void;
-  pool: IBackendPool;
-  agentLoop: AgentLoop;
-  requestChains: RequestChainLifecycle;
-  checkpoints: CheckpointStack;
-  failureTracker: ToolFailureTracker;
-  toolRegistry: ToolRegistry;
-  events: SidebarProviderEvents;
-  post: (msg: HostToWebview) => void;
-  baseOf: (id: string | null | undefined) => string | null;
-  /**
-   * Republishes models, session, and the context budget after a tab or model change.
-   *
-   * `pointerOnly` says the transcripts are untouched and only the active id
-   * moved, so the session can be persisted as a single string instead of a
-   * full 16 MB rebuild on the extension host.
-   */
-  refreshUi: (options?: { pointerOnly?: boolean; sessionPersisted?: boolean }) => void;
-  isConversationEvictable: (id: string) => boolean;
-  /**
-   * The labels for what blocks archiving `id`, empty when nothing does.
-   * Same source as `isConversationEvictable`, so a refusal names real reasons.
-   */
-  evictionBlockers: (id: string) => string[];
-  isConversationDrafted: (id: string) => boolean | undefined;
-  retention: ConversationRetentionScheduler;
-  archivedSessions?: ArchivedSessions;
-  liveMemoryKeys?: () => readonly string[];
-}
-
-type ActiveConversationListener = (conversationId: string) => void;
-
-/** Lightweight subscriber relay for active-conversation changes; avoids adding to any `*Deps` bag. */
-export class ConversationSwitchRelay {
-  private readonly listeners = new Set<ActiveConversationListener>();
-
-  subscribe(listener: ActiveConversationListener): { dispose(): void } {
-    this.listeners.add(listener);
-    return {
-      dispose: () => {
-        this.listeners.delete(listener);
-      },
-    };
-  }
-
-  emit(conversationId: string): void {
-    for (const listener of this.listeners) listener(conversationId);
-  }
-}
 
 export class ConversationTabs {
   private readonly release: TabModelRelease;
