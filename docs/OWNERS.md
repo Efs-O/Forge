@@ -1085,6 +1085,9 @@ overlaps with an existing owner, extend the owner instead.
 | Which VS Code remote kinds mean this window is hosted on another computer's behalf (`tunnel`, `ssh-remote`) | `src/vscode/remoteWindowKind.ts` |
 | Workspace bootstrap (session migration, FORGE.md, the agent note, the four desktop-bridge commands) | `src/vscode/workspaceBootstrap.ts` |
 | Index file watchers (save/create/delete/rename) | `src/vscode/indexWatchers.ts` |
+| Sidebar lifecycle wiring and tracking (moved out of activation) | `src/vscode/sidebarActivation.ts` |
+| Agent route report builders (chats and peer view) | `src/vscode/agentRouteReports.ts` |
+| Bridge target discovery helpers (local, receiving, workspace) | `src/vscode/bridgeTargets.ts` |
 
 ## Checkpoints
 

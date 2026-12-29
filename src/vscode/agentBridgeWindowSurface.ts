@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { deliverBridgeReply } from './agentBridgeReplyDelivery';
 import type { AgentSender } from '../agentMesh/links/chatAgentLinks';
-import { discoverAgentTargets } from '../agentMesh/links/agentTargets';
+import { localTargets, receivingTargets, requireBridgeWorkspace } from './bridgeTargets';
 import type { SidebarProvider } from '../sidebar/SidebarProvider';
 import type { ForgeConfig } from '../config/types';
 import type { AgentBridgeConfig } from '../config/agentBridgeSchema';
@@ -15,9 +15,7 @@ import {
   BridgeError,
   BridgeSendSchema,
   type BridgePairing,
-  type BridgeTargetInfoSchema,
 } from '../agentMesh/bridge/agentBridgeProtocol';
-import type { z } from 'zod';
 import { handleAgentPeerRoute } from '../backend/agentPeerRoutes';
 import type { createBridgeWindowRuntime } from './agentBridgeWindowRuntime';
 
@@ -74,14 +72,6 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
     }
     return core;
   }
-  /** The workspace the bridge is paired to. `requireCore` proved the core exists,
-   *  and a core without a workspace is that same fault, so this names it instead
-   *  of asserting the field. */
-  private requireWorkspace(core: WindowBridgeCore): NonNullable<AgentBridgeConfig['workspace']> {
-    const workspace = core.config.workspace;
-    if (!workspace) throw new Error('Bridge pairing has no workspace.');
-    return workspace;
-  }
   /** The peer machine a request routes to, from the same pairing. */
   private peerMachine(core: WindowBridgeCore): NonNullable<AgentBridgeConfig['peer']>['machine'] {
     const peer = core.config.peer;
@@ -119,7 +109,7 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
     const core = this.requireCore();
     if (!this.options.sidebar.getHostFacade().getConversation(id))
       throw new Error('Bridge caller chat is unavailable.');
-    return { kind: 'chat', id, workspace_id: this.requireWorkspace(core).id };
+    return { kind: 'chat', id, workspace_id: requireBridgeWorkspace(core).id };
   }
   sourceForCli(sender: AgentSender): BridgeSource {
     const core = this.requireCore();
@@ -137,7 +127,7 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
     return {
       kind: sender.kind,
       id: sender.sessionId,
-      workspace_id: this.requireWorkspace(core).id,
+      workspace_id: requireBridgeWorkspace(core).id,
     };
   }
   assertOwnerAction(sender: AgentSender | undefined, _action: string): void {
@@ -227,7 +217,7 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
     if (machine && machine !== this.peerMachine(core))
       throw new Error('Machine is not this bridge peer.');
     const targets = local
-      ? await this.localTargets(core, signal)
+      ? await localTargets(core, this.options.getConfig, signal)
       : (await core.client.who(signal)).targets;
     const destination = local ? this.localMachine(core) : this.peerMachine(core);
     const listed = targets
@@ -263,62 +253,8 @@ export class AgentBridgeWindowSurface implements BridgeSurface {
         'Pass machine, agent and target_id to ask_agent. Acceptance is not completion; do not replay uncertain sends.',
     });
   }
-  private async localTargets(
-    core: WindowBridgeCore,
-    signal?: AbortSignal,
-  ): Promise<z.infer<typeof BridgeTargetInfoSchema>[]> {
-    const selected = core.config.codex_target;
-    if (!core.config.allow_unrestricted_cli || !core.config.expose.includes('codex') || !selected)
-      return [
-        {
-          id: 'codex' as const,
-          available: false,
-          authority: 'unrestricted_cli' as const,
-          reason: 'Receiving policy has not enabled an explicit unrestricted Codex task.',
-        },
-      ];
-    const result = await discoverAgentTargets(
-      this.options.getConfig(),
-      this.requireWorkspace(core).root,
-      signal,
-      'new_task',
-    );
-    const found = result.targets.some(
-      (t) =>
-        t.kind === 'new_task' &&
-        t.agent === 'codex' &&
-        t.model === selected.model &&
-        t.effort === selected.effort,
-    );
-    return [
-      {
-        id: 'codex' as const,
-        available: found,
-        authority: 'unrestricted_cli' as const,
-        ...selected,
-        ...(!found ? { reason: 'Configured Codex model/effort is unavailable.' } : {}),
-      },
-    ];
-  }
   async receivingTargets(core: WindowBridgeCore) {
-    const forge = core.config.expose.includes('forge')
-      ? [
-          {
-            id: 'forge' as const,
-            available: core.runtime.nativeAvailable(),
-            authority: 'native_policy' as const,
-            ...(!core.runtime.nativeAvailable()
-              ? { reason: 'Select a native Forge model on this machine.' }
-              : {}),
-          },
-        ]
-      : [];
-    return [
-      ...forge,
-      ...(core.config.expose.includes('codex')
-        ? await this.localTargets(core, core.controller.signal)
-        : []),
-    ];
+    return receivingTargets(core, this.options.getConfig);
   }
   async ask(
     conversationId: string,
