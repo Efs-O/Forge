@@ -145,12 +145,19 @@ describe('agent-to-agent links', () => {
         ).toBe('Codex reply\n'),
       { timeout: 10_000 },
     );
-    expect(runtime.sendLive).toHaveBeenCalledWith(
-      'claude',
-      senderLink,
-      'Forge (chat "Review") replied:\n\nCodex reply',
-      expect.any(AbortSignal),
-      'reply',
+    // The artifact lands before the verdict row append that precedes the live
+    // delivery, so a loaded runner can reach this point with sendLive still
+    // uncalled; wait for the delivery itself instead of assuming the artifact.
+    await vi.waitFor(
+      () =>
+        expect(runtime.sendLive).toHaveBeenCalledWith(
+          'claude',
+          senderLink,
+          'Forge (chat "Review") replied:\n\nCodex reply',
+          expect.any(AbortSignal),
+          'reply',
+        ),
+      { timeout: 10_000 },
     );
     expect(askAgent).toHaveBeenCalledWith(
       'chat-1',
