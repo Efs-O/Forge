@@ -48,6 +48,8 @@ interface Harness {
   pipeline: SendPipeline;
   posted: HostToWebview[];
   runTurn: ReturnType<typeof vi.fn>;
+  coverTranscriptSave: ReturnType<typeof vi.fn>;
+  persistSession: ReturnType<typeof vi.fn>;
   deps: SendPipelineDeps;
   conv: ConversationRuntime;
   requestChains: RequestChainLifecycle;
@@ -71,6 +73,8 @@ function harness(
     finishReason: 'stop',
   });
   let waited = false;
+  const coverTranscriptSave = vi.fn();
+  const persistSession = vi.fn();
 
   const config = {
     active_model: 'qwen',
@@ -87,7 +91,7 @@ function harness(
     getSidebar: () => sidebar,
     getActive: () => conv,
     agentLoop: {
-      coverTranscriptSave: () => undefined,
+      coverTranscriptSave,
       isStreamingConv: () =>
         waited ? (options.streamingAfterWait ?? false) : (options.streaming ?? false),
       isCancellationPending: () => options.cancellationPending ?? false,
@@ -99,7 +103,7 @@ function harness(
     requestChains,
     events: { onBackendError: vi.fn() },
     post: (msg) => posted.push(msg),
-    persistSession: vi.fn(),
+    persistSession,
     postSessionSync: vi.fn(),
     evaluateAfterTurn: vi.fn(async () => undefined),
     resetContextWarning: vi.fn(),
@@ -110,6 +114,8 @@ function harness(
     pipeline: new SendPipeline(deps),
     posted,
     runTurn,
+    coverTranscriptSave,
+    persistSession,
     deps,
     conv,
     requestChains,
@@ -820,6 +826,16 @@ describe('SendPipeline.send', () => {
 
     // Not the base name: a tab switch has to restore the profile too (F6).
     expect(h.conv.active_model).toBe('qwen@fast');
+  });
+
+  it('cancels the chat coalesced transcript save before the turn-end full save', async () => {
+    const h = harness();
+    await h.pipeline.send('hello');
+    expect(h.coverTranscriptSave).toHaveBeenCalledExactlyOnceWith('conv-1');
+    expect(h.persistSession).toHaveBeenCalledOnce();
+    expect(h.coverTranscriptSave.mock.invocationCallOrder[0]).toBeLessThan(
+      h.persistSession.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
   });
 
   it('still refreshes and persists when the turn throws', async () => {
