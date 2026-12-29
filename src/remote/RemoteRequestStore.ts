@@ -46,6 +46,7 @@ import { finishRequestInDraft, type RemoteRequestFinishPayload } from './remoteR
 import { appendHostNotification, updateOutboxStates } from './remoteOutboxDraft';
 import { recoverDeadClaims, recoverInterruptedRemoteState } from './remoteClaimLiveness';
 import {
+  abandonedForChat as queryAbandonedForChat,
   outboxHealth as queryOutboxHealth,
   pendingOutbox as queryPendingOutbox,
   requestHealth as queryRequestHealth,
@@ -145,6 +146,15 @@ export class RemoteRequestStore {
 
   requestHealthForConversation(conversationId: string) {
     return queryRequestHealthForConversation(this.state, conversationId);
+  }
+
+  /** One chat's abandoned replies in the last `ABANDONED_WINDOW_MS`; other chats are not counted. */
+  abandonedForChat(
+    channel: RemoteOutboxRecord['channel'],
+    chatId: string,
+    now: number = Date.now(),
+  ): number {
+    return queryAbandonedForChat(this.state, channel, chatId, now);
   }
 
   binding(channel: string, chatId: string): RemoteBinding | undefined {

@@ -42,6 +42,29 @@ export function requestHealth(state: RemoteStoreState): {
   };
 }
 
+/** How far back `/status` counts a chat's abandoned replies. Older rows are kept but not shown. */
+export const ABANDONED_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Replies to one chat that were given up on inside the window. Scoped to the chat the card
+ * is for (channel and chat id), so another chat's abandoned rows never appear on it.
+ */
+export function abandonedForChat(
+  state: RemoteStoreState,
+  channel: RemoteOutboxRecord['channel'],
+  chatId: string,
+  now: number,
+): number {
+  const since = now - ABANDONED_WINDOW_MS;
+  return state.outbox.filter(
+    (item) =>
+      item.state === 'abandoned' &&
+      item.channel === channel &&
+      item.chatId === chatId &&
+      item.updatedAt >= since,
+  ).length;
+}
+
 export function requestHealthForConversation(
   state: RemoteStoreState,
   conversationId: string,

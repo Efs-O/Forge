@@ -303,3 +303,36 @@ describe('Telegram readable report formatters', () => {
     ).toEqual(['r', 'p', 'c', 'd', 'l', undefined]);
   });
 });
+
+describe('the /status problem counts', () => {
+  const quiet = {
+    running: 0,
+    queued: 0,
+    streaming: 0,
+    notificationsPending: 0,
+    abandoned: 0,
+    clanker: false,
+    exchanges: 'Exchanges: none',
+  };
+
+  it('pluralises only the words that take an s, and names the abandoned window', () => {
+    const report = renderRemoteStatusReport({
+      ...quiet,
+      crashUnknown: 2,
+      notificationsPending: 1,
+      abandoned: 2,
+    });
+    expect(report.plain).toContain(
+      '2 crash-unknown · 1 notification pending · 2 abandoned in the last 24 h',
+    );
+    expect(report.plain).not.toContain('crash-unknowns');
+    expect(report.plain).not.toContain('abandoneds');
+  });
+
+  it('uses the singular for one abandoned reply and omits zero counts', () => {
+    const report = renderRemoteStatusReport({ ...quiet, running: 1, abandoned: 1 });
+    expect(report.plain).toContain('1 abandoned in the last 24 h');
+    expect(report.plain).not.toContain('crash-unknown');
+    expect(report.plain).not.toContain('notification');
+  });
+});

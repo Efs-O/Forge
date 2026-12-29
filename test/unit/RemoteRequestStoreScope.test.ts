@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { RemoteRequestStore, remoteDedupKey } from '../../src/remote/RemoteRequestStore';
+import { ABANDONED_WINDOW_MS } from '../../src/remote/remoteStoreQueries';
 import type { RemoteRequestRecord } from '../../src/remote/types';
 
 const tempDirs: string[] = [];
@@ -171,5 +172,21 @@ describe('finish notification ephemerality', () => {
     const outbox = store.pendingOutbox('fake');
     expect(outbox.find((item) => item.requestId === 'seen')?.ephemeral).toBe(true);
     expect(outbox.find((item) => item.requestId === 'done')).not.toHaveProperty('ephemeral');
+  });
+});
+
+describe('abandonedForChat (the /status abandoned count)', () => {
+  it("counts only this chat's abandoned replies, and only inside the window", async () => {
+    const store = await newStore();
+    await store.notifyOutbox('fake', 'chat-1', 'first reply for chat 1');
+    await store.notifyOutbox('fake', 'chat-1', 'second reply for chat 1');
+    await store.notifyOutbox('fake', 'chat-2', 'reply for chat 2');
+    for (const item of store.pendingOutbox('fake')) await store.markOutbox(item.id, 'abandoned');
+
+    expect(store.abandonedForChat('fake', 'chat-1')).toBe(2);
+    expect(store.abandonedForChat('fake', 'chat-2')).toBe(1);
+    expect(store.abandonedForChat('fake', 'chat-3')).toBe(0);
+    // Past the window the same rows are no longer counted for the chat.
+    expect(store.abandonedForChat('fake', 'chat-1', Date.now() + ABANDONED_WINDOW_MS + 1)).toBe(0);
   });
 });

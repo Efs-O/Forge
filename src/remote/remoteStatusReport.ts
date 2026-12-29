@@ -6,6 +6,9 @@ import { telegramCommandButton } from './TelegramCommandButtons';
 import { telegramCloseButton } from './TelegramHelpButtons';
 import { getBoardContext } from '../agentMesh/state/meshContext';
 import { readEvents, type ExchangeEvent } from '../agentMesh/state/exchangeLog';
+import { ABANDONED_WINDOW_MS } from './remoteStoreQueries';
+
+const ABANDONED_WINDOW_HOURS = ABANDONED_WINDOW_MS / 3_600_000;
 
 type TextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
 
@@ -28,6 +31,7 @@ export interface RemoteStatusReportInput {
   streaming: number;
   crashUnknown?: number | undefined;
   notificationsPending: number;
+  /** This chat's abandoned replies in the last `ABANDONED_WINDOW_MS`, never the store's total. */
   abandoned: number;
   context?: { used: number; max: number } | undefined;
   clanker: boolean;
@@ -94,6 +98,7 @@ export async function handleRemoteStatusReportCommand(
     const binding = context.store.binding(event.channel, event.chatId);
     const queued = binding ? remoteQueueForChat(event, context, binding.conversationId).length : 0;
     const outbox = context.store.outboxHealth();
+    const abandoned = binding ? context.store.abandonedForChat(event.channel, event.chatId) : 0;
     const conversation = status.conversations.find((item) => item.id === binding?.conversationId);
     const crashUnknown = binding
       ? context.store.requestHealthForConversation(binding.conversationId).unknown
@@ -107,7 +112,7 @@ export async function handleRemoteStatusReportCommand(
       streaming: status.streamingConversationIds.length,
       ...(crashUnknown === undefined ? {} : { crashUnknown }),
       notificationsPending: outbox.pending,
-      abandoned: outbox.abandoned,
+      abandoned,
       context: binding ? context.host.contextBudget(binding.conversationId) : undefined,
       clanker: binding ? context.host.clankerMode(binding.conversationId) : false,
       exchanges: describeAgentBoard(binding?.conversationId) ?? 'Exchanges: none',
@@ -155,19 +160,21 @@ function describeAgentBoard(conversation: string | undefined): string | undefine
     : `Exchanges: ${rows.map((row) => `${row.from}${row.to ? `→${row.to}` : ''} ${row.state}`).join(', ')}`;
 }
 
+const abandonedLabel = `abandoned in the last ${ABANDONED_WINDOW_HOURS} h`;
+
 function formatStatusActivity(input: RemoteStatusReportInput): {
   now: string;
   problemLine: string | undefined;
 } {
   const activity = [
-    part(input.running, 'running'),
-    part(input.queued, 'queued here'),
-    part(input.streaming, 'streaming'),
+    part(input.running, 'running', 'running'),
+    part(input.queued, 'queued here', 'queued here'),
+    part(input.streaming, 'streaming', 'streaming'),
   ].filter((value): value is string => value !== undefined);
   const problems = [
-    input.crashUnknown ? part(input.crashUnknown, 'crash-unknown') : undefined,
-    part(input.notificationsPending, 'notifications pending'),
-    part(input.abandoned, 'abandoned'),
+    part(input.crashUnknown ?? 0, 'crash-unknown', 'crash-unknown'),
+    part(input.notificationsPending, 'notification pending', 'notifications pending'),
+    part(input.abandoned, abandonedLabel, abandonedLabel),
   ].filter((value): value is string => value !== undefined);
   const now =
     activity.length === 0 && problems.length === 0
@@ -290,10 +297,17 @@ function formatWork(conversation: RemoteStatusReportInput['conversation']): stri
   return values.join(' · ');
 }
 
-function part(count: number, label: string): string | undefined {
-  return count > 0
-    ? `${count} ${label}${count === 1 || label.endsWith('here') || label.endsWith('ing') ? '' : 's'}`
-    : undefined;
+/**
+ * `count` with its label: the singular for one, the plural otherwise. The plural defaults to
+ * the label with an "s"; a label that does not pluralise that way (`abandoned`, `running`)
+ * is given its plural explicitly, so no word gets a suffix it does not take.
+ */
+function part(
+  count: number,
+  singular: string,
+  plural: string = `${singular}s`,
+): string | undefined {
+  return count > 0 ? `${count} ${count === 1 ? singular : plural}` : undefined;
 }
 
 function formatDuration(milliseconds: number): string {
