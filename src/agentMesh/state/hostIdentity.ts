@@ -49,9 +49,19 @@ export interface HostLivenessDeps {
  * startup recovery.
  */
 export function osProcessStartMs(pid: number): number | undefined {
+  return readStartSync(pid).startMs;
+}
+
+/** A start-time reading, and whether the Windows cache answered it rather than the OS. */
+interface StartReading {
+  startMs: number | undefined;
+  cached: boolean;
+}
+
+function readStartSync(pid: number): StartReading {
   if (process.platform === 'win32') return windowsProcessStartMs(pid);
-  if (process.platform === 'darwin') return darwinProcessStartMs(pid);
-  return posixProcessStartMs(pid);
+  if (process.platform === 'darwin') return { startMs: darwinProcessStartMs(pid), cached: false };
+  return { startMs: posixProcessStartMs(pid), cached: false };
 }
 
 /** The sync reader runs on the extension host at lock/startup, so its timeout stays 5 s. */
@@ -61,12 +71,15 @@ const WINDOWS_START_TIMEOUT_ASYNC_MS = 15_000;
 
 /**
  * How long a Windows start-time reading is trusted. A process's start time never
- * changes, but its pid can be reused by a new process once the first one exits,
- * so a reading is re-taken after this long; a mismatch against a recorded
- * identity is re-read at once (see `isHostAlive`). Without the TTL a reused pid
- * could read as the old process for as long as the cache lived.
+ * changes, but its pid can be reused once the first process exits. A reading
+ * that mismatches a recorded identity is re-read once before it condemns the
+ * host (see {@link processStartMatches}), so a reused pid is seen as recycled
+ * on the next check. The residual window is this TTL: a pid that was recycled
+ * within the last 5 s of a cached reading can still read as its old owner.
+ * Kept short so the window stays small; the cache still stops the PowerShell
+ * spawn from repeating on every lock poll.
  */
-export const PROCESS_START_CACHE_TTL_MS = 60_000;
+export const PROCESS_START_CACHE_TTL_MS = 5_000;
 
 interface CachedStart {
   startMs: number;
@@ -96,19 +109,25 @@ export function forgetProcessStartMs(pid: number): void {
 
 /** Nonblocking identity lookup for background execution registration and reaping. */
 export async function osProcessStartMsAsync(pid: number): Promise<number | undefined> {
-  if (process.platform === 'darwin') return darwinProcessStartMsAsync(pid);
-  if (process.platform !== 'win32') return posixProcessStartMs(pid);
+  return (await readStartAsync(pid)).startMs;
+}
+
+async function readStartAsync(pid: number): Promise<StartReading> {
+  if (process.platform === 'darwin') {
+    return { startMs: await darwinProcessStartMsAsync(pid), cached: false };
+  }
+  if (process.platform !== 'win32') return { startMs: posixProcessStartMs(pid), cached: false };
   const known = cachedStartMs(pid);
-  if (known !== undefined) return known;
+  if (known !== undefined) return { startMs: known, cached: true };
   try {
     const { stdout } = await execFileAsync('powershell', windowsProcessStartArgs(pid), {
       timeout: WINDOWS_START_TIMEOUT_ASYNC_MS,
       encoding: 'utf8',
       windowsHide: true,
     });
-    return rememberedParse(pid, stdout);
+    return { startMs: rememberedParse(pid, stdout), cached: false };
   } catch {
-    return undefined;
+    return { startMs: undefined, cached: false };
   }
 }
 
@@ -144,18 +163,18 @@ function posixProcessStartMs(pid: number): number | undefined {
   return btime * 1000 + (starttimeTicks * 1000) / HZ;
 }
 
-function windowsProcessStartMs(pid: number): number | undefined {
+function windowsProcessStartMs(pid: number): StartReading {
   const known = cachedStartMs(pid);
-  if (known !== undefined) return known;
+  if (known !== undefined) return { startMs: known, cached: true };
   try {
     const out = execFileSync('powershell', windowsProcessStartArgs(pid), {
       timeout: WINDOWS_START_TIMEOUT_SYNC_MS,
       encoding: 'utf8',
       windowsHide: true,
     });
-    return rememberedParse(pid, out);
+    return { startMs: rememberedParse(pid, out), cached: false };
   } catch {
-    return undefined;
+    return { startMs: undefined, cached: false };
   }
 }
 
@@ -264,40 +283,74 @@ export function getHostIdentity(deps: HostLivenessDeps = {}): HostId {
 }
 
 /**
+ * Does the OS start time of `pid` still match a recorded start time?
+ *
+ * - `true`: the reading is within tolerance of `recordedMs`.
+ * - `false`: a fresh OS reading differs, so the pid now belongs to another process.
+ * - `undefined`: the start time cannot be read, so the answer is unknown.
+ *
+ * A reading that came from the per-pid cache may belong to an earlier process
+ * that held this pid, so a mismatch on a cached reading is re-read from the OS
+ * before it is trusted. An uncached reading is already fresh and is not
+ * re-read (no double spawn). An injected `read` is always treated as uncached.
+ */
+export function processStartMatches(
+  pid: number,
+  recordedMs: number,
+  read?: (pid: number) => number | undefined,
+): boolean | undefined {
+  const first: StartReading = read ? { startMs: read(pid), cached: false } : readStartSync(pid);
+  if (first.startMs === undefined) return undefined;
+  if (sameStart(first.startMs, recordedMs)) return true;
+  if (!first.cached) return false;
+  forgetProcessStartMs(pid);
+  const fresh = read ? read(pid) : readStartSync(pid).startMs;
+  if (fresh === undefined) return undefined;
+  return sameStart(fresh, recordedMs);
+}
+
+/** {@link processStartMatches} for a caller that must not block on PowerShell. */
+export async function processStartMatchesAsync(
+  pid: number,
+  recordedMs: number,
+  read?: (pid: number) => Promise<number | undefined>,
+): Promise<boolean | undefined> {
+  const first: StartReading = read
+    ? { startMs: await read(pid), cached: false }
+    : await readStartAsync(pid);
+  if (first.startMs === undefined) return undefined;
+  if (sameStart(first.startMs, recordedMs)) return true;
+  if (!first.cached) return false;
+  forgetProcessStartMs(pid);
+  const fresh = read ? await read(pid) : (await readStartAsync(pid)).startMs;
+  if (fresh === undefined) return undefined;
+  return sameStart(fresh, recordedMs);
+}
+
+/**
  * Is the host named by `recorded` still the one that wrote it?
  *
  * - pid dead → false (definitive).
  * - pid is this host → true (it is us, by definition alive).
- * - pid alive, start time known and within tolerance → true.
- * - pid alive, start time recorded as unknown (`START_TIME_UNKNOWN`) → true.
- * - pid alive, start time unknown → true (unprovable death is treated as
- *   alive: safe for ownership, and a lock holder we cannot prove dead is
- *   waited on rather than stolen — M1).
+ * - recorded as unknown (`START_TIME_UNKNOWN`) → true (unprovable death).
+ * - start time unreadable → true (a lock holder we cannot prove dead is waited
+ *   on rather than stolen — M1).
+ * - start time matches (see {@link processStartMatches}) → true; otherwise false.
  */
 export function isHostAlive(recorded: HostId, deps: HostLivenessDeps = {}): boolean {
   const isAlive = deps.isAlive ?? isProcessAlive;
-  const startMs = deps.processStartMs ?? osProcessStartMs;
   const selfPid = deps.selfPid ?? process.pid;
   if (!isAlive(recorded.pid)) {
     forgetProcessStartMs(recorded.pid);
     return false;
   }
   if (recorded.pid === selfPid) return true;
-  let live = startMs(recorded.pid);
-  if (live === undefined) return true;
   if (recorded.startedAt <= 0) return true; // recorded as START_TIME_UNKNOWN: unprovable
-  if (!sameStart(live, recorded)) {
-    // A cached reading may belong to an earlier process that held this pid:
-    // read the OS again before calling this host recycled.
-    forgetProcessStartMs(recorded.pid);
-    live = startMs(recorded.pid);
-    if (live === undefined) return true;
-  }
-  return sameStart(live, recorded);
+  return processStartMatches(recorded.pid, recorded.startedAt, deps.processStartMs) !== false;
 }
 
-function sameStart(live: number, recorded: HostId): boolean {
-  return Math.abs(live - recorded.startedAt) <= START_TIME_TOLERANCE_MS;
+function sameStart(live: number, recordedMs: number): boolean {
+  return Math.abs(live - recordedMs) <= START_TIME_TOLERANCE_MS;
 }
 
 /**
@@ -314,20 +367,17 @@ export async function isHostAliveAsync(
   } = {},
 ): Promise<boolean> {
   const isAlive = deps.isAlive ?? isProcessAlive;
-  const startMs = deps.processStartMsAsync ?? osProcessStartMsAsync;
   const selfPid = deps.selfPid ?? process.pid;
   if (!isAlive(recorded.pid)) {
     forgetProcessStartMs(recorded.pid);
     return false;
   }
   if (recorded.pid === selfPid) return true;
-  let live = await startMs(recorded.pid);
-  if (live === undefined) return true;
   if (recorded.startedAt <= 0) return true; // recorded as START_TIME_UNKNOWN: unprovable
-  if (!sameStart(live, recorded)) {
-    forgetProcessStartMs(recorded.pid); // as in isHostAlive: never condemn on a cached reading
-    live = await startMs(recorded.pid);
-    if (live === undefined) return true;
-  }
-  return sameStart(live, recorded);
+  const matches = await processStartMatchesAsync(
+    recorded.pid,
+    recorded.startedAt,
+    deps.processStartMsAsync,
+  );
+  return matches !== false;
 }

@@ -6,7 +6,7 @@ import { promisify } from 'util';
 import { z } from 'zod';
 import {
   osProcessStartMsAsync,
-  START_TIME_TOLERANCE_MS,
+  processStartMatchesAsync,
   type HostId,
 } from '../agentMesh/state/hostIdentity';
 import { isProcessAlive } from '../util/processLiveness';
@@ -30,7 +30,8 @@ export type BackgroundRegistryEntry = z.infer<typeof EntrySchema>;
 
 export interface BackgroundRegistryDeps {
   isAlive(pid: number): boolean;
-  processStartMsAsync(pid: number): Promise<number | undefined>;
+  /** Injected by tests; omitted in production so the cache-aware OS reader is used. */
+  processStartMsAsync?: ((pid: number) => Promise<number | undefined>) | undefined;
   killTree(pid: number): Promise<void>;
   owner: HostId | (() => Promise<HostId | undefined>);
   error(message: string): void;
@@ -53,7 +54,8 @@ export class BackgroundRegistry {
   ): Promise<void> {
     try {
       const [processStartedAt, owner] = await Promise.all([
-        entry.processStartedAt ?? this.deps.processStartMsAsync(entry.pid),
+        entry.processStartedAt ??
+          (this.deps.processStartMsAsync ?? osProcessStartMsAsync)(entry.pid),
         typeof this.deps.owner === 'function' ? this.deps.owner() : this.deps.owner,
       ]);
       if (!isStillRunning()) return;
@@ -120,8 +122,14 @@ export class BackgroundRegistry {
       }
       if (await this.ownerIsAlive(entry)) continue;
       if (this.deps.isAlive(entry.pid)) {
-        const currentStart = await this.deps.processStartMsAsync(entry.pid);
-        if (currentStart !== undefined && currentStart === entry.processStartedAt) {
+        const sameProcess =
+          entry.processStartedAt !== undefined &&
+          (await processStartMatchesAsync(
+            entry.pid,
+            entry.processStartedAt,
+            this.deps.processStartMsAsync,
+          )) === true;
+        if (sameProcess) {
           try {
             await this.deps.killTree(entry.pid);
             this.deps.info(
@@ -144,11 +152,13 @@ export class BackgroundRegistry {
 
   private async ownerIsAlive(entry: BackgroundRegistryEntry): Promise<boolean> {
     if (!this.deps.isAlive(entry.ownerPid)) return false;
-    const currentStart = await this.deps.processStartMsAsync(entry.ownerPid);
     // Unknown identity is conservatively alive: an unverifiable owner must never be raced.
     return (
-      currentStart === undefined ||
-      Math.abs(currentStart - entry.ownerStartedAt) <= START_TIME_TOLERANCE_MS
+      (await processStartMatchesAsync(
+        entry.ownerPid,
+        entry.ownerStartedAt,
+        this.deps.processStartMsAsync,
+      )) !== false
     );
   }
 
@@ -161,7 +171,6 @@ function defaultDeps(): BackgroundRegistryDeps {
   let ownerStart: number | undefined;
   return {
     isAlive: isProcessAlive,
-    processStartMsAsync: osProcessStartMsAsync,
     owner: async () => {
       ownerStart ??= await osProcessStartMsAsync(process.pid);
       return ownerStart === undefined ? undefined : { pid: process.pid, startedAt: ownerStart };

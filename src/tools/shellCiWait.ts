@@ -22,7 +22,7 @@
 import { readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { osProcessStartMsAsync, START_TIME_TOLERANCE_MS } from '../agentMesh/state/hostIdentity';
+import { processStartMatchesAsync } from '../agentMesh/state/hostIdentity';
 import { sleepOrThrow } from '../util/abortableSleep';
 import { errorCode } from '../util/errorCode';
 import { isJsonObject, parseJson } from '../util/jsonInput';
@@ -127,7 +127,7 @@ export async function ciLockHolderIsLive(
   probe: CiLockProbe = {},
 ): Promise<boolean> {
   const isAlive = probe.isAlive ?? isProcessAlive;
-  const startMs = probe.processStartMsAsync ?? osProcessStartMsAsync;
+  const read = probe.processStartMsAsync;
   const pid = typeof lock.pid === 'number' ? lock.pid : undefined;
   const childPid = typeof lock.childPid === 'number' ? lock.childPid : undefined;
   // The child's number is recycled too: a dead run's childPid once belonged to
@@ -135,23 +135,23 @@ export async function ciLockHolderIsLive(
   const childAlive =
     childPid !== undefined &&
     isAlive(childPid) &&
-    !(await startTimeMoved(childPid, lock.childStartedAt, startMs));
+    !(await startTimeMoved(childPid, lock.childStartedAt, read));
   if (pid === undefined || !isAlive(pid)) return childAlive;
   // Recycled pid: the writer is gone; only a live child still holds it.
-  if (await startTimeMoved(pid, lock.startedAt, startMs)) return childAlive;
+  if (await startTimeMoved(pid, lock.startedAt, read)) return childAlive;
   return true;
 }
 
 /** True when `pid`'s OS start time is readable and differs from the recorded
- *  one: some other process took the number. Unrecorded or unreadable is false. */
+ *  one: some other process took the number. Unrecorded or unreadable is false.
+ *  A cached reading that disagrees is re-read first (see processStartMatchesAsync). */
 async function startTimeMoved(
   pid: number,
   recorded: number | null | undefined,
-  startMs: (pid: number) => Promise<number | undefined>,
+  read: ((pid: number) => Promise<number | undefined>) | undefined,
 ): Promise<boolean> {
   if (typeof recorded !== 'number' || recorded <= 0) return false;
-  const live = await startMs(pid);
-  return live !== undefined && Math.abs(live - recorded) > START_TIME_TOLERANCE_MS;
+  return (await processStartMatchesAsync(pid, recorded, read)) === false;
 }
 
 function describeCiLockHolder(lock: CiLockRecord): string {

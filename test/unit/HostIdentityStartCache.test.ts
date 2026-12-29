@@ -6,6 +6,8 @@ import {
   osProcessStartMs,
   osProcessStartMsAsync,
   PROCESS_START_CACHE_TTL_MS,
+  processStartMatches,
+  processStartMatchesAsync,
   START_TIME_TOLERANCE_MS,
 } from '../../src/agentMesh/state/hostIdentity';
 
@@ -144,5 +146,31 @@ describe('isHostAlive never condemns a host on a cached reading', () => {
       true,
     );
     expect(mocks.asyncRead).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('processStartMatches re-reads only a cached reading', () => {
+  it('an uncached mismatch is a real answer: one spawn, no re-read', () => {
+    mocks.startByPid.set(PID, START - 5 * START_TIME_TOLERANCE_MS);
+    expect(processStartMatches(PID, START)).toBe(false);
+    expect(mocks.execFileSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('a cached mismatch is re-read, and an unreadable re-read is unknown', () => {
+    mocks.startByPid.set(PID, START - 5 * START_TIME_TOLERANCE_MS);
+    osProcessStartMs(PID);
+    mocks.startByPid.delete(PID);
+    expect(processStartMatches(PID, START)).toBeUndefined();
+    expect(mocks.execFileSync).toHaveBeenCalledTimes(2);
+  });
+
+  it('an injected reader is treated as uncached: no second read', async () => {
+    const read = vi.fn((_pid: number) => START - 5 * START_TIME_TOLERANCE_MS);
+    expect(processStartMatches(PID, START, read)).toBe(false);
+    expect(read).toHaveBeenCalledTimes(1);
+    await expect(
+      processStartMatchesAsync(PID, START, async () => START - 5 * START_TIME_TOLERANCE_MS),
+    ).resolves.toBe(false);
+    expect(mocks.asyncRead).not.toHaveBeenCalled();
   });
 });
