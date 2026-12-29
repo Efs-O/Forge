@@ -248,6 +248,7 @@ overlaps with an existing owner, extend the owner instead.
 | Agent endpoint publication lifecycle | `src/backend/agentWindowEndpointRegistry.ts` |
 | Inbound agent message routing/admission | `src/backend/agentInboundAdmission.ts` |
 | Agent relay routing between linked chats | `src/backend/agentRelayDispatch.ts` |
+| Relay HTTP surface: verdict collection and Claude reopen persistence | `src/backend/agentRelayRoute.ts` |
 | Direct session-to-session route validation and response (`to_session`) | `src/backend/agentDirectSendRoute.ts` |
 | Agent sessions listing route (`GET /agent/sessions`) and parallel collector | `src/backend/agentSessionsRoute.ts` |
 | Inbound session identity validation (agent senders and plain bus sender names) | `src/backend/agentSenderParsing.ts` |
@@ -999,6 +1000,8 @@ overlaps with an existing owner, extend the owner instead.
 | Concern                                                 | Owner                                |
 | ------------------------------------------------------- | ------------------------------------ |
 | `config.yaml` schema (Zod)                              | `src/config/schema.ts`               |
+| MCP server block (Zod) and its tool-permission enum      | `src/config/mcpServerSchema.ts`      |
+| Search block (Zod) and the removed-Brave tombstone refine | `src/config/searchSchema.ts`        |
 | Top-level monitor UPS configuration schema             | `src/config/monitorSchema.ts`        |
 | Top-level video configuration schema                   | `src/config/videoSchema.ts`          |
 | Runtime CLI target discovery and expiring chat-scoped target ids | `src/agentMesh/links/agentTargets.ts` |
@@ -1182,6 +1185,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | `retitle` action: which chats may be renamed (pure filter)          | `src/jobs/retitleCandidates.ts`                                  |
 | `retitle` action: reading this workspace's chats off disk            | `src/jobs/retitleRecords.ts`                                     |
 | `retitle` action: gates, model ask, host apply, run row             | `src/jobs/retitleRun.ts`                                          |
+| `retitle` slot admission: GPU gate, shared slots, quiet check        | `src/jobs/retitleAdmission.ts`                                    |
 | `agent_task` report (outcome mapping, report text)                 | `src/jobs/agentTaskReport.ts`                                    |
 | A stopped run the owner closed by finishing it in the job's chat    | `src/jobs/resumedRun.ts` (wired at `src/sidebar/sendPipelineWiring.ts`) |
 | `llamacpp_update` action (stages 6-8, switch, rollback)    | `src/jobs/actions/llamacppUpdate.ts`                           |

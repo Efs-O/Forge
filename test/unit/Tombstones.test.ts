@@ -63,7 +63,7 @@ const TOMBSTONES: readonly TombstoneRow[] = [
   {
     key: 'brave',
     kind: 'refuse',
-    site: 'src/config/schema.ts',
+    site: 'src/config/searchSchema.ts',
     removedIn: '0.17.132',
     deleteAfter: '1.0.0',
   },

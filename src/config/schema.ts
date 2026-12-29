@@ -28,25 +28,11 @@ import {
 import { RemoteConfigSchema } from './remoteSchema';
 import { ToolsConfigSchema, SkillsConfigSchema } from './toolsSchema';
 import { NATIVE_LAZY_GROUP_NAMES } from './toolGroupNames';
+import { McpServerConfigSchema } from './mcpServerSchema';
+import { SearchConfigSchema } from './searchSchema';
 
-const ToolPermissionSchema = z.enum(
-  [
-    'read',
-    'write',
-    'delete',
-    'terminal',
-    'headless',
-    'search',
-    'fetch',
-    'git-read',
-    'git-write',
-    'delegate',
-  ],
-  {
-    error:
-      'MCP tool permission must be one of: read, write, delete, terminal, headless, search, fetch, git-read, git-write, delegate',
-  },
-);
+export { McpServerConfigSchema, SearchConfigSchema };
+
 /** `control_server.port` when the block names none; mirrors ControlServer's DEFAULT_PORT. */
 const DEFAULT_CONTROL_SERVER_PORT = 8799;
 
@@ -88,34 +74,6 @@ export const LlamaServerConfigSchema = z.object({
 
 /** Opt-in machine-wide reuse for compatible direct llama.cpp servers. */
 const SharedRuntimeSchema = z.object({ enabled: z.boolean() }).optional();
-
-/**
- * `brave` remains in the enum so the refine can name the removed provider and
- * give an actionable replacement; otherwise Zod rejects it with a generic enum
- * error first.
- */
-// Tombstone: delete after 1.0.0 (test/unit/Tombstones.test.ts).
-export const SearchConfigSchema = z
-  .object({
-    provider: z.enum(['duckduckgo', 'tavily', 'brave']),
-    fallback: z.enum(['tavily', 'brave']).optional(),
-    secret_key_name: z.string().min(1).optional(),
-    max_results: z.number().int().positive().optional(),
-  })
-  .superRefine((search, ctx) => {
-    for (const field of ['provider', 'fallback'] as const) {
-      if (search[field] !== 'brave') continue;
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [field],
-        message:
-          'Brave was removed from Forge on 2026-11-05. ' +
-          (field === 'provider'
-            ? 'Set search.provider to "duckduckgo" (no key) or "tavily" (needs a key).'
-            : 'Set search.fallback to "tavily", or delete the line.'),
-      });
-    }
-  });
 
 /** `embeddings:` — the local embedding server the code search index uses. */
 const EmbeddingsConfigSchema = z
@@ -182,37 +140,6 @@ const ApprovalsConfigSchema = z
   })
   .strict()
   .optional();
-
-/**
- * One external MCP stdio server to spawn and bridge tools from. Named so
- * `types.ts` can derive `McpServerConfig` from it instead of restating the shape.
- */
-export const McpServerConfigSchema = z.object({
-  /** Display name, used as a log/warning label. Does not prefix tool names. */
-  name: z.string().min(1),
-  /** Executable to spawn (absolute path recommended). */
-  command: z.string().min(1),
-  /** Command-line arguments passed to the executable. */
-  args: z.array(z.string()).optional(),
-  /**
-   * Cap on each tool result's length in chars before it enters the
-   * conversation; oversized results are truncated with a visible marker.
-   * Defaults to DEFAULT_MAX_RESULT_CHARS in mcpBridge.
-   */
-  max_result_chars: z.number().int().positive().optional(),
-  /**
-   * Per-tool capability classification; unlisted MCP tools default to read.
-   * Narrower than `ToolPermission`: the two desktop/browser permissions are
-   * Forge-internal tiers an MCP tool cannot be given.
-   */
-  tool_permissions: z.record(z.string(), ToolPermissionSchema).optional(),
-  /**
-   * Advertise this server's tools on every request instead of holding them
-   * behind `load_tool_group`. Defaults to false to avoid paying schema cost for
-   * tools that are not used.
-   */
-  eager: z.boolean().optional(),
-});
 
 /** One gate, or the list of commands that may each satisfy it. A workspace that
  *  lets `npm run ci` stand for its tests says so with a list, because matching

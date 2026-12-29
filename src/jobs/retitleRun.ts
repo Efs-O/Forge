@@ -2,25 +2,13 @@ import { TITLE_MAX_UNITS } from '../chat/conversationTitle';
 import { getLogger } from '../util/logger';
 import { nextDue } from './schedule';
 import { nextDueWithBackoff } from './backoff';
-import {
-  CLEAR_PENDING,
-  deferBusyTask,
-  userQuietGate,
-  USER_QUIET_MS,
-  type ModelJobAdmission,
-} from './agentTaskAdmission';
-import { gpuGateReason } from './gpuIdleGate';
+import { CLEAR_PENDING, deferBusyTask, type ModelJobAdmission } from './agentTaskAdmission';
 import { JobDelivery } from './JobDelivery';
 import type { HostActivity, HostConversations } from '../sidebar/hostFacadeRoles';
 import type { Action, JobFile, RunRow } from './jobSchema';
-import type { GpuGateConfig, ModelConfig } from '../config/types';
-import type { GpuInfo } from '../system/systemProbes';
 import type { JobStore } from './JobStore';
 import type { IBackendPool } from '../backend/poolTypes';
 import type { ExternalTurnHold } from '../backend/SharedRuntimeRegistry';
-import { supportsSharedModelSlots } from '../backend/strataStatus';
-import { modelDemandOnSameServer } from '../agentMesh/bus/laneCap';
-import { canStartNow, jobHoldRule } from './agentTaskAdmission';
 import {
   buildRetitleRequest,
   normalizeTitleKey,
@@ -30,6 +18,12 @@ import {
   type RetitleConversation,
 } from './retitleCandidates';
 import { readRetitleRecords, type RetitleDirs } from './retitleRecords';
+import {
+  jobConversationIds,
+  retitleAdmissionReason,
+  type RetitleAdmissionContext,
+  type RetitleGpuGate,
+} from './retitleAdmission';
 
 /** Retitle eligible chats from stored records; the host applies the model's plain-string title.
  * Read stored data and use the sidebar title path so archive and in-memory state stay consistent.
@@ -60,18 +54,7 @@ export interface RetitleDeps {
   cliAgentSkip?: (model: string, at: number, late: boolean) => RunRow | undefined;
   /** The "this window runs an older build than the installed one" sentence. */
   staleWindow?: () => string | undefined;
-  gpuGate?: {
-    config: () => GpuGateConfig | undefined;
-    model: (name: string) => ModelConfig | undefined;
-    loadedModels: () => readonly ModelConfig[];
-    /** The model a chat that pins none runs on (`config.active_model`): scopes
-     *  the slot check to this model's server. */
-    activeModel?: () => string | undefined;
-    signal?: () => AbortSignal;
-    probe?: (signal?: AbortSignal) => Promise<GpuInfo[]>;
-    wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
-    fetchImpl?: typeof fetch;
-  };
+  gpuGate?: RetitleGpuGate;
 }
 
 interface TitleProposal {
@@ -292,17 +275,6 @@ export class RetitleRunner {
     return true;
   }
 
-  /** The conversations every job owns, so no pass renames a chat a job is using. */
-  private async jobConversationIds(): Promise<Set<string>> {
-    return new Set(
-      (await this.deps.store.loadAll()).flatMap((jf) =>
-        [jf.state.conversation_id, jf.state.task_run?.conversation_id].filter(
-          (id): id is string => typeof id === 'string' && id.length > 0,
-        ),
-      ),
-    );
-  }
-
   /** The chats this pass may rename: idle long enough, not streaming, not a job's own
    *  conversation, and within the action's cap. */
   private async pickCandidates(
@@ -313,7 +285,7 @@ export class RetitleRunner {
     reassessIds: ReadonlySet<string>,
   ): Promise<RetitleCandidate[]> {
     const streaming = new Set(host.status().streamingConversationIds);
-    const jobConversationIds = await this.jobConversationIds();
+    const owned = await jobConversationIds(() => this.deps.store.loadAll());
     return pickRetitleCandidates(
       records.map((record) => ({
         ...record,
@@ -323,7 +295,7 @@ export class RetitleRunner {
         now: startedAt,
         minIdleMs: (action.min_idle_minutes ?? 60) * 60_000,
         limit: action.max_chats,
-        jobConversationIds,
+        jobConversationIds: owned,
         reassessIds,
       },
     );
@@ -470,69 +442,24 @@ export class RetitleRunner {
   }
 
   /** Reuses agent-task slot admission before the pass and every API request. */
+  private admissionContext(): RetitleAdmissionContext {
+    return {
+      host: this.deps.host,
+      pool: this.deps.pool,
+      gpuGate: this.deps.gpuGate,
+      jobsRoot: this.deps.store.root,
+      now: this.deps.now,
+      externalTurnHolds: this.deps.externalTurnHolds,
+      loadAll: () => this.deps.store.loadAll(),
+    };
+  }
+
   private async admissionReason(
     model: string,
     startedAt: number,
     checkQuiet: boolean,
   ): Promise<string | undefined> {
-    const host = this.deps.host();
-    const pool = this.deps.pool();
-    if (!host) return 'the sidebar host is unavailable';
-    if (!pool) return 'the backend pool is unavailable';
-    const gpu = this.deps.gpuGate;
-    const gpuModel = gpu?.model(model);
-    return gpuGateReason(
-      {
-        jobsRoot: this.deps.store.root,
-        model: gpuModel,
-        gpuGate: gpu?.config(),
-        loadedModels: gpu?.loadedModels ?? ((): readonly ModelConfig[] => []),
-        now: this.deps.now,
-        ...(gpu?.signal ? { signal: gpu.signal() } : {}),
-        ...(gpu?.probe ? { probe: gpu.probe } : {}),
-        ...(gpu?.wait ? { wait: gpu.wait } : {}),
-        ...(gpu?.fetchImpl ? { fetchImpl: gpu.fetchImpl } : {}),
-      },
-      async (slots) => {
-        const status = host.status();
-        // The slot count is per model server, exactly as the agent-task runner
-        // scopes it: chats running on another engine leave this pass alone.
-        const gate = this.deps.gpuGate;
-        const sameServerDemand = gate
-          ? modelDemandOnSameServer({
-              resolveModel: gate.model,
-              conversations: status.conversations,
-              ids: status.modelDemandConversationIds,
-              model,
-              defaultModel: gate.activeModel?.(),
-            })
-          : status.modelDemandConversationIds;
-        const admission = canStartNow({
-          jobModel: model,
-          ownConversationId: null,
-          pool,
-          streamingConversationIds: status.streamingConversationIds,
-          sharedSlots: slots,
-          externalHolds: this.deps.externalTurnHolds(),
-          modelDemandConversationIds: status.modelDemandConversationIds,
-          sameServerModelDemandConversationIds: sameServerDemand,
-          requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
-          holdRule: jobHoldRule(gpuModel, gate?.model),
-        });
-        if (!admission.start) return admission.reason;
-        if (!checkQuiet || slots) return undefined;
-        const recent = status.conversations.filter((c) => startedAt - c.updatedAt < USER_QUIET_MS);
-        if (recent.length === 0) return undefined;
-        const jobConversationIds = new Set(
-          (await this.deps.store.loadAll()).flatMap((jf) =>
-            [jf.state.conversation_id, jf.state.task_run?.conversation_id].filter(
-              (id): id is string => typeof id === 'string' && id.length > 0,
-            ),
-          ),
-        );
-        return userQuietGate(recent, jobConversationIds, startedAt);
-      },
-    );
+    return retitleAdmissionReason(this.admissionContext(), model, startedAt, checkQuiet);
   }
 
   private async finish(

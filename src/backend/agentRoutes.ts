@@ -1,7 +1,6 @@
 import type * as http from 'http';
 import { bridgeSurface } from '../agentMesh/bridge/agentBridgeRegistry';
 import { BridgeError } from '../agentMesh/bridge/agentBridgeProtocol';
-import { MAX_INBOUND_CHARS } from '../agentMesh/bus/busContent';
 import { sendJson, sendText, bearerTokenMatches } from './controlHttp';
 import { formatWhoText } from './agentWhoText';
 import { handleAgentSessionsRoute } from './agentSessionsRoute';
@@ -14,11 +13,10 @@ import { isKnownAgentRoute } from './agentKnownRoutes';
 import {
   AgentRouteHttpError as HttpError,
   readAgentRouteFields as readFields,
-  requireText,
 } from './agentRouteFields';
-import { parseAgentMessageOptions, parseOriginConversation } from './agentMessageOptions';
+import { parseAgentMessageOptions } from './agentMessageOptions';
 import { getLogger } from '../util/logger';
-import { dispatchAgentRelay } from './agentRelayDispatch';
+import { handleRelayRoute, persistClaudeReopen } from './agentRelayRoute';
 import { handleDirectSendRoute } from './agentDirectSendRoute';
 import { isClaudeSessionId } from '../agentMesh/bus/claudeReopen';
 import { handleAgentRemoteSessionRoute } from './agentRemoteSessionRoute';
@@ -33,7 +31,6 @@ import {
   parseOptionalAgentSender,
   validateBusSenderName,
 } from './agentSenderParsing';
-import { noticesForSender, sendJsonWithWaitingVerdicts } from './agentWaitingVerdicts';
 
 const log = getLogger();
 
@@ -274,7 +271,7 @@ export class AgentRoutes {
       );
     }
     if (to && to.toLowerCase() !== 'forge') {
-      return await this.handleRelayRoute(res, from, to, declaredSender, fields);
+      return await handleRelayRoute(res, from, to, declaredSender, fields, this.deps);
     }
     if (fields['to_session'] !== undefined) {
       const isSteer =
@@ -418,7 +415,7 @@ export class AgentRoutes {
     const result = await prepareReload(from, options.conversationId, rawForce === 'true');
     if (!result.ok) return sendText(res, result.status, result.error);
     if (rawClaudeSessionId !== undefined) {
-      const remembered = await this.persistClaudeReopen(res, rawClaudeSessionId);
+      const remembered = await persistClaudeReopen(res, rawClaudeSessionId, this.deps);
       if (!remembered) return;
     }
     const message = rawClaudeSessionId
@@ -434,95 +431,6 @@ export class AgentRoutes {
       });
     });
     return sendText(res, 200, message);
-  }
-
-  private async persistClaudeReopen(
-    res: http.ServerResponse,
-    rawClaudeSessionId: string,
-  ): Promise<boolean> {
-    try {
-      if (!this.deps.rememberClaudeReopen) {
-        throw new Error('rememberClaudeReopen is not wired');
-      }
-      await this.deps.rememberClaudeReopen(rawClaudeSessionId);
-      return true;
-    } catch (error) {
-      log.error('[agentRoutes] Could not persist the pending Claude reopen request', error);
-      sendText(
-        res,
-        500,
-        `Could not remember Claude Code session ${rawClaudeSessionId} for reload.`,
-      );
-      return false;
-    }
-  }
-
-  private async handleRelayRoute(
-    res: http.ServerResponse,
-    from: string,
-    to: string,
-    declaredSender: ReturnType<typeof parseOptionalAgentSender>,
-    fields: Record<string, unknown>,
-  ): Promise<void> {
-    // M6: an inbound message addressed to another agent (to != forge) is
-    // relayed by the host through the recipient's adapter, with zero Forge
-    // model turns. The model never decides whether to relay. A non-Forge `to`
-    // with no relay installed is rejected, not silently delivered to the
-    // Forge inbox (which would treat a message meant for another agent as a
-    // prompt for itself).
-    if (fields['conversation_id'] !== undefined || fields['to_running'] !== undefined) {
-      throw new HttpError(400, 'Forge chat targeting requires to=forge');
-    }
-    const text = requireText(fields, MAX_INBOUND_CHARS);
-    // F-06: a `priority=steer` message interrupts the recipient's active
-    // turn and runs the steer next, instead of queuing behind it.
-    const isSteer =
-      (typeof fields['priority'] === 'string' ? fields['priority'] : '').trim().toLowerCase() ===
-      'steer';
-    if (fields['to_session'] !== undefined) {
-      return await handleDirectSendRoute(res, {
-        to,
-        toSession: fields['to_session'],
-        declaredSender,
-        isSteer,
-        fields,
-        deps: this.deps,
-      });
-    }
-    if (isSteer && fields['origin_conversation'] !== undefined) {
-      throw new HttpError(400, 'origin_conversation is only valid for relay sends');
-    }
-    const relayOrigin = isSteer ? undefined : parseOriginConversation(fields);
-    const result = await dispatchAgentRelay({
-      ...(declaredSender ? { sender: declaredSender } : {}),
-      from,
-      to,
-      text,
-      isSteer,
-      ...(relayOrigin ? { originConversation: relayOrigin } : {}),
-      ...(fields['collect'] === true ? { collect: true } : {}),
-      deps: this.deps,
-    });
-    if (!result.ok) throw new HttpError(400, result.error);
-    return sendJsonWithWaitingVerdicts(
-      res,
-      202,
-      {
-        relayed: true,
-        ...(result.exchangeId ? { exchangeId: result.exchangeId } : {}),
-        ...(!isSteer
-          ? {
-              message:
-                `Sent as exchange ${result.exchangeId}. The verdict wakes the sending Forge chat ` +
-                'when it is open (when the send came from a Forge chat). Use `wait` and then ' +
-                '`read-verdict` for the full response.',
-            }
-          : {}),
-        ...(result.deliveredTo ? { delivered_to: result.deliveredTo } : {}),
-        ...(result.note ? { note: result.note } : {}),
-      },
-      noticesForSender(this.deps.waitingVerdicts, declaredSender?.sessionId),
-    );
   }
 
   private authorized(header: string | undefined): boolean {
