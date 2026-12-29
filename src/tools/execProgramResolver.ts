@@ -14,21 +14,52 @@ export interface RunnerProbe {
   exists(candidate: string): boolean;
 }
 
+/** How long a lookup that found nothing is trusted. A tool installed mid-session
+ *  is found once this lapses; a hit is never expired, because its key already
+ *  changes whenever PATH does. */
+export const PROGRAM_MISS_TTL_MS = 30_000;
+
+interface CachedProgramLookup {
+  found: string[];
+  at: number;
+}
+/** Keyed by program and the PATH it was searched on, so a refreshed PATH misses. */
+const programLookups = new Map<string, CachedProgramLookup>();
+
+function runWhere(program: string, pathValue: string | undefined): string[] {
+  const lookup = childProcess.spawnSync('where.exe', [program], {
+    encoding: 'utf8',
+    ...(pathValue === undefined ? {} : { env: withWindowsPath(process.env, pathValue) }),
+    maxBuffer: 1024 * 1024,
+    windowsHide: true,
+  });
+  return (lookup.stdout ?? '')
+    .split(/\r?\n/u)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0 && !/^INFO:/iu.test(entry));
+}
+
+/** `where.exe` for `program`, answered from memory while the same PATH is searched.
+ *  Each miss is a synchronous spawn, so a per-call lookup stalled the extension host. */
+export function whereProgram(program: string, pathValue?: string): string[] {
+  const key = `${program}\0${pathValue ?? process.env.PATH ?? ''}`;
+  const now = Date.now();
+  const hit = programLookups.get(key);
+  if (hit && (hit.found.length > 0 || now - hit.at < PROGRAM_MISS_TTL_MS)) return hit.found;
+  const found = runWhere(program, pathValue);
+  programLookups.set(key, { found, at: now });
+  return found;
+}
+
+/** Forget every cached program lookup; tests use it, production never needs it. */
+export function clearProgramLookups(): void {
+  programLookups.clear();
+}
+
 /** Shared synchronous `where.exe` probe; filters its stdout `INFO:` diagnostics so they are not mistaken for executable paths. */
 export function systemProbe(): RunnerProbe {
   return {
-    which: (program, pathValue) => {
-      const lookup = childProcess.spawnSync('where.exe', [program], {
-        encoding: 'utf8',
-        ...(pathValue === undefined ? {} : { env: withWindowsPath(process.env, pathValue) }),
-        maxBuffer: 1024 * 1024,
-        windowsHide: true,
-      });
-      return (lookup.stdout ?? '')
-        .split(/\r?\n/u)
-        .map((entry) => entry.trim())
-        .filter((entry) => entry.length > 0 && !/^INFO:/iu.test(entry));
-    },
+    which: (program, pathValue) => whereProgram(program, pathValue),
     exists: fs.existsSync,
   };
 }
@@ -46,8 +77,13 @@ export function findGitBash(
     .filter((dir): dir is string => Boolean(dir))
     .map((dir) => path.win32.join(dir, 'Git'));
   if (env.LOCALAPPDATA) roots.push(path.win32.join(env.LOCALAPPDATA, 'Programs', 'Git'));
-  for (const git of probe.which('git.exe')) roots.push(path.win32.dirname(path.win32.dirname(git)));
-  return roots.map((root) => path.win32.join(root, 'bin', 'bash.exe')).find(probe.exists);
+  const bashIn = (gitRoots: string[]): string | undefined =>
+    gitRoots.map((root) => path.win32.join(root, 'bin', 'bash.exe')).find(probe.exists);
+  // The standard folders first: a PATH search (a `where.exe` spawn) only when they
+  // miss. The first existing candidate is the same one the single list gave.
+  const standard = bashIn(roots);
+  if (standard) return standard;
+  return bashIn(probe.which('git.exe').map((git) => path.win32.dirname(path.win32.dirname(git))));
 }
 
 export function resolveGitBash(

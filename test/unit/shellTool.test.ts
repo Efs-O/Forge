@@ -496,8 +496,16 @@ describe.skipIf(!TEST_BASH || process.platform !== 'win32')(
         which,
         exists: (candidate) => installed && !bashGone && fs.existsSync(candidate),
       };
+      // No standard Git folder in this env: the Git on this machine's Program Files
+      // would be found without a probe, and the count below is the PATH probe's.
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        ProgramW6432: '',
+        ProgramFiles: '',
+        LOCALAPPDATA: '',
+      };
       try {
-        const tool = makeShellTool({ bashProbe });
+        const tool = makeShellTool({ bashProbe, env });
         // Git not installed yet: the failed probe is not cached.
         await expect(tool.handler(bashArgs('printf "none"'), context())).rejects.toThrow(
           'Git Bash was not found',
