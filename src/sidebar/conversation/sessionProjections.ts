@@ -12,6 +12,7 @@ import { messagedChatsByConversation } from '../../chat/chatMessageText';
 import { capDisplayText } from '../../tools/resultCap';
 import { isFailureResult, resultLabel } from '../../tools/toolResultView';
 import { extractToolDetail } from '../toolSummary';
+import { assignToolRowArtifacts } from './toolRowArtifacts';
 import { displayTitle } from '../../chat/conversationTitle';
 import type {
   CompactionDividerMessage,
@@ -88,28 +89,22 @@ function groupByClampedIndex<T>(
   return byIndex;
 }
 
+/** A tool message renders a row only when it carries text. */
+function toolRowText(m: ChatMessage): string | null {
+  return textContent(m.content);
+}
+
 function indexDisplayArtifacts(
   messageCount: number,
-  displayDiffs: ConversationDisplayDiff[],
   dividers: CompactionDivider[],
-  questionRecords: ConversationDisplayQuestionRecord[],
   notices: ConversationDisplayNotice[],
 ) {
-  const diffsByToolCall = new Map<string, ConversationDisplayDiff[]>();
-  for (const diff of displayDiffs) {
-    const current = diffsByToolCall.get(diff.toolCallId);
-    if (current) current.push(diff);
-    else diffsByToolCall.set(diff.toolCallId, [diff]);
-  }
   const dividersByIndex = groupByClampedIndex(dividers, messageCount, (d) => d.fromIndex);
   for (const atIndex of dividersByIndex.values()) {
     atIndex.sort((a, b) => a.generation - b.generation);
   }
   const noticesByIndex = groupByClampedIndex(notices, messageCount, (n) => n.messageIndex);
-  const questionRecordsByCall = new Map(
-    questionRecords.map(({ toolCallId, record }) => [toolCallId, record]),
-  );
-  return { diffsByToolCall, dividersByIndex, noticesByIndex, questionRecordsByCall };
+  return { dividersByIndex, noticesByIndex };
 }
 
 function appendIndexMarkers(
@@ -135,14 +130,13 @@ function appendToolRowAndDiffs(
   m: ChatMessage,
   toolText: string,
   toolDetailsByCall: Map<string, string>,
-  questionRecordsByCall: Map<string, ConversationDisplayQuestionRecord['record']>,
-  diffsByToolCall: Map<string, ConversationDisplayDiff[]>,
+  questionRecord: ConversationDisplayQuestionRecord['record'] | undefined,
+  diffs: readonly ConversationDisplayDiff[],
 ): void {
   const toolName = m.name ?? 'tool';
   const { text: toolResult, totalChars: toolResultTotal } = capDisplayText(toolText);
   const toolCallId = m.tool_call_id ?? '';
   const toolTarget = toolDetailsByCall.get(toolCallId);
-  const questionRecord = questionRecordsByCall.get(toolCallId);
   out.push({
     role: 'tool',
     content: `${toolName} → ${resultLabel(toolName, toolText, null)}`,
@@ -155,7 +149,7 @@ function appendToolRowAndDiffs(
     ...(isFailureResult(toolText) ? { toolIsError: true } : {}),
     ...(typeof m.toolMs === 'number' ? { toolMs: m.toolMs } : {}),
   });
-  for (const diff of diffsByToolCall.get(toolCallId) ?? []) {
+  for (const diff of diffs) {
     out.push({
       role: 'diff',
       content: diff.filePath,
@@ -223,8 +217,17 @@ function buildDisplayTranscriptRows(
 ): DisplayTranscriptRow[] {
   const out: DisplayTranscriptRow[] = [];
   const toolDetailsByCall = new Map<string, string>();
-  const { diffsByToolCall, dividersByIndex, noticesByIndex, questionRecordsByCall } =
-    indexDisplayArtifacts(messages.length, displayDiffs, dividers, questionRecords, notices);
+  const { dividersByIndex, noticesByIndex } = indexDisplayArtifacts(
+    messages.length,
+    dividers,
+    notices,
+  );
+  const { diffsByRow, questionByRow } = assignToolRowArtifacts(
+    messages,
+    toolRowText,
+    displayDiffs,
+    questionRecords,
+  );
   for (let index = 0; index <= messages.length; index++) {
     appendIndexMarkers(out, noticesByIndex.get(index) ?? [], dividersByIndex.get(index) ?? []);
     if (index === messages.length) break;
@@ -243,8 +246,8 @@ function buildDisplayTranscriptRows(
         m,
         toolText,
         toolDetailsByCall,
-        questionRecordsByCall,
-        diffsByToolCall,
+        questionByRow.get(index),
+        diffsByRow.get(index) ?? [],
       );
       continue;
     }
@@ -267,17 +270,14 @@ export function countDisplayMessages(
   messages: ChatMessage[],
   displayDiffs: ConversationDisplayDiff[] = [],
 ): number {
-  const diffsByToolCall = new Map<string, number>();
-  for (const diff of displayDiffs) {
-    diffsByToolCall.set(diff.toolCallId, (diffsByToolCall.get(diff.toolCallId) ?? 0) + 1);
-  }
+  const { diffsByRow } = assignToolRowArtifacts(messages, toolRowText, displayDiffs);
   let count = 0;
-  for (const m of messages) {
+  for (const [index, m] of messages.entries()) {
     if (m.internal) continue;
     if (m.role === 'tool') {
       // The tool row itself is excluded from the badge; the diff rows it drags
       // along are not.
-      if (textContent(m.content) !== null) count += diffsByToolCall.get(m.tool_call_id ?? '') ?? 0;
+      count += diffsByRow.get(index)?.length ?? 0;
       continue;
     }
     const turn = extractRenderableChatTurn(m);

@@ -285,6 +285,7 @@ overlaps with an existing owner, extend the owner instead.
 | Shipped helper scripts for hand or agent use (`tools/user/`) | `tools/user/README.md` lists each; downloads **Forge** itself makes stay owned by `src/jobs/jobsFetch.ts` |
 | Starter `FORGE.md` text written into a new workspace | `src/llm/ForgeInstructionsLoader.ts` (`STARTER_CONTENT`), `resources/instructions/FORGE.starter.md` |
 | Session -> webview projections (rows, metas, counts) | `src/sidebar/conversation/sessionProjections.ts`      |
+| Which tool row each diff / question record renders under (repeated call ids) | `src/sidebar/conversation/toolRowArtifacts.ts` |
 | First-run setup wizard                               | `src/sidebar/FirstRunWizard.ts`          |
 | First-run wizard llama-server binary name/help checks | `src/sidebar/llamaBinaryCheck.ts`        |
 | Wizard Q6 extras (web search, Telegram, other computer) and the blocks they write | `src/sidebar/wizardExtras.ts`            |

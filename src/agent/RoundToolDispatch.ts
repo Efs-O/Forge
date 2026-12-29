@@ -1,4 +1,5 @@
-import type { ToolCall } from '../llm/types';
+import { randomUUID } from 'node:crypto';
+import type { ChatMessage, ToolCall } from '../llm/types';
 import type { StreamedAssistantTurn } from './StreamedAssistantTurn';
 import {
   loopRecoveryNudge,
@@ -41,6 +42,7 @@ export class RoundToolDispatch {
     // commentary has already streamed into the sidebar, so retain it on the
     // protocol turn as well; otherwise the next session sync replaces the
     // live row with `content: null` and the visible text disappears.
+    makeCallIdsUnique(calls, this.options.messages);
     streamedAssistant.completeToolCall(calls, assistantContent, assistantReasoning);
     this.options.onMessagesChanged?.();
     // A question is the boundary of this round. Keep any pre-question
@@ -119,5 +121,24 @@ export class RoundToolDispatch {
     if (!nudge) return;
     this.options.messages.push({ role: 'user', content: nudge, internal: true });
     this.options.onMessagesChanged?.();
+  }
+}
+
+/**
+ * Give every call an id no earlier call in the conversation used. Some engines
+ * number calls per reply (Strata-Lean `call_0`, Ollama `call_ollama_0`), while
+ * Forge pairs results, stale-read notes, diffs and questions by id across the
+ * whole conversation. Runs before the turn is stored or dispatched, so the
+ * transcript, the cards and the results all carry the new id, and it never
+ * changes again (the engine's prompt cache sees a stable history).
+ */
+export function makeCallIdsUnique(calls: ToolCall[], messages: ChatMessage[]): void {
+  const used = new Set<string>();
+  for (const message of messages) {
+    for (const call of message.tool_calls ?? []) used.add(call.id);
+  }
+  for (const call of calls) {
+    if (!call.id || used.has(call.id)) call.id = `call_${randomUUID()}`;
+    used.add(call.id);
   }
 }
