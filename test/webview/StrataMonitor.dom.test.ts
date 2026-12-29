@@ -383,6 +383,46 @@ describe('the vendored Monitor page', () => {
     expect(neutral?.getAttribute('title')).toBe('Not from a chat: no chat label was sent');
   });
 
+  it('says "not reported" for a parallel-batch request with no hit rate, not a dash', () => {
+    fixClock();
+    const page = loadPage();
+    // Batch slots get no per-request expert count from the engine; a solo request keeps the dash.
+    const batchNull = {
+      ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>),
+      hit_rate: null,
+      batch_slot: true,
+    };
+    const soloNull = {
+      ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>),
+      hit_rate: null,
+      batch_slot: false,
+    };
+    page.run({ ...ONE_LANE, requests: [batchNull, soloNull] });
+    const hitCells = [...document.querySelectorAll('#req-body tr')].map((row) =>
+      row.querySelector('td:nth-child(9)'),
+    );
+    expect(hitCells[0]?.textContent).toBe('not reported');
+    expect(hitCells[0]?.getAttribute('title')).toBe(
+      'Strata sent no expert-cache count for this parallel-batch request',
+    );
+    expect(hitCells[1]?.textContent).toBe('–');
+    expect(hitCells[1]?.hasAttribute('title')).toBe(false);
+  });
+
+  it("notes that a parallel-batch hit rate may include other requests' lookups", () => {
+    fixClock();
+    const page = loadPage();
+    const batchNumber = {
+      ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>),
+      hit_rate: 0.9,
+      batch_slot: true,
+    };
+    page.run({ ...ONE_LANE, requests: [batchNumber] });
+    const hitCell = document.querySelector('#req-body tr td:nth-child(9)');
+    expect(hitCell?.textContent).toBe('90.0%');
+    expect(hitCell?.getAttribute('title')).toContain('may include another request');
+  });
+
   it('never shows a chat title, only its letter', () => {
     fixClock();
     const page = loadPage();
