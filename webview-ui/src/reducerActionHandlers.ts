@@ -1,7 +1,6 @@
 import { findPendingToolRow, mkId } from './messageOps';
 import { withoutCall, withoutConversation, withProgress } from './pendingToolCalls';
 import type { Action, State } from './appState';
-import { applySessionSync } from './sessionSyncReducer';
 import { applyNextSuggestion, withoutNextSuggestion } from './nextSuggestionState';
 import {
   appendToConv,
@@ -487,32 +486,4 @@ export function reduceClankerChanged(
     else flags.delete(action.conversationId);
     return { ...state, clankerByConversationId: flags };
   }
-}
-
-export function reduceRemoteStatus(
-  state: State,
-  action: Extract<Action, { type: 'REMOTE_STATUS' }>,
-): State {
-  return { ...state, remote: { transports: action.transports, paired: action.paired } };
-}
-
-export function reduceActivityView(
-  state: State,
-  action: Extract<Action, { type: 'ACTIVITY_VIEW' }>,
-): State {
-  return state.activityView === action.mode ? state : { ...state, activityView: action.mode };
-}
-
-export function reduceThinkingDisplay(
-  state: State,
-  action: Extract<Action, { type: 'THINKING_DISPLAY' }>,
-): State {
-  return state.thinkingDisplay === action.mode ? state : { ...state, thinkingDisplay: action.mode };
-}
-
-export function reduceSessionSync(
-  state: State,
-  action: Extract<Action, { type: 'SESSION_SYNC' }>,
-): State {
-  return applySessionSync(state, action);
 }

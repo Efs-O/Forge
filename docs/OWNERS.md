@@ -345,10 +345,12 @@ overlaps with an existing owner, extend the owner instead.
 | ----------------------------------------------- | ----------------------------------------------- |
 | Streamed assistant turn finalization            | `src/agent/StreamedAssistantTurn.ts`            |
 | Webview state reducer facade + action-family dispatch + per-action handlers | `webview-ui/src/reducer.ts` + `webview-ui/src/reducerActions.ts` + `webview-ui/src/reducerActionHandlers.ts` + `webview-ui/src/reducerActionHelpers.ts` |
+| Reducer handlers for state-only actions (remote status, activity view, thinking display, session sync) | `webview-ui/src/reducerStateHandlers.ts` |
 | Session snapshot reconciliation and transcript cache lifecycle | `webview-ui/src/sessionSyncReducer.ts`          |
 | Pending prompts, queue flush, and mid-turn tells | `webview-ui/src/usePendingPrompts.ts`           |
 | Fire-and-forget webview→host commands           | `webview-ui/src/hostCommands.ts`                |
 | Host message → reducer action mapping           | `webview-ui/src/hostActions.ts`                 |
+| Host message listener and processor for webview-ready, user prompts, session sync | `webview-ui/src/hostMessageHandler.ts` |
 | Webview window message payload guard (`isTypedMessage`) | `webview-ui/src/messageGuard.ts` |
 | Approval + per-question state and drafts | `webview-ui/src/useAgentDialogs.ts` |
 | Agent question shell, tabs and keyboard | `webview-ui/src/components/QuestionDialog.tsx` |
@@ -359,6 +361,7 @@ overlaps with an existing owner, extend the owner instead.
 | Escape rule for the docked agent dialogs        | `webview-ui/src/components/ConfirmationDialog.tsx` (question: `components/QuestionDialog.tsx`) |
 | Transcript row folding (diff / thinking runs)   | `webview-ui/src/components/MessageList.tsx`     |
 | Transcript scroll listeners, observers, and follow behavior | `webview-ui/src/components/messageListScroll.ts` |
+| Scroll event listeners and handlers (wheel, keyboard, touch, pointer, load) | `webview-ui/src/components/scrollListeners.ts` |
 | Streaming follow glide: the per-frame travel to the new bottom while streaming | `webview-ui/src/components/followGlide.ts` |
 | Display-only reveal buffer: streamed text queues and shows a few characters per frame | `webview-ui/src/streamReveal.ts` |
 | Reveal buffer: burst pacing, backlog cap, flush triggers, stored text stays whole | `test/webview/StreamReveal.test.ts` |

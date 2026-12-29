@@ -24,11 +24,13 @@ import {
   reduceCheckpointReady,
   reduceCheckpointDismissed,
   reduceClankerChanged,
+} from './reducerActionHandlers';
+import {
   reduceRemoteStatus,
   reduceActivityView,
   reduceThinkingDisplay,
   reduceSessionSync,
-} from './reducerActionHandlers';
+} from './reducerStateHandlers';
 export function reducer(state: State, action: Action): State {
   const result =
     dispatchTurnSetup(state, action) ??
