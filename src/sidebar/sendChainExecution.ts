@@ -155,6 +155,8 @@ async function runSingleTurnInChain(
       inputs.options,
     );
   } finally {
+    // The full save below writes this chat too, so its coalesced save is not needed.
+    deps.agentLoop.coverTranscriptSave(conv.id);
     logDetachedRejection(deps.persistSession(), 'save chat state');
     deps.postSessionSync();
     sessionLogs.flushSessionLog(conv.id);

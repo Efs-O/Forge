@@ -293,7 +293,7 @@ overlaps with an existing owner, extend the owner instead.
 | The field-by-field copies between a persisted conversation and its runtime object | `src/sidebar/conversation/sessionPersistenceCopies.ts` |
 | Open-chat v2 memento, v1 merge/shrink, inline fallbacks, commit/prune ordering, `persistMemento` | `src/sidebar/conversation/openConversationsPersistence.ts` |
 | Atomic per-id conversation body files (load/quarantine, signatures, deferred removal) | `src/sidebar/conversation/ConversationBodyStore.ts` |
-| Per-chat coalescing of streamed transcript body saves (trailing debounce, max wait, flush on turn end and dispose) | `src/sidebar/conversation/transcriptSaveCoalescer.ts` |
+| Per-chat coalescing of streamed transcript body saves (trailing debounce, max wait, cancel on turn-end save, dispose on loop dispose) | `src/sidebar/conversation/transcriptSaveCoalescer.ts` |
 | History legacy-list migration + overflow wiring (bodies via `ConversationBodyStore`) | `src/sidebar/conversation/HistoryArchive.ts` |
 | Overflow archived-session bodies and index           | `src/sidebar/conversation/ArchivedSessions.ts`        |
 | Body validation that keeps a chat whose only bad field is `compaction` | `src/sidebar/conversation/conversationBodyParse.ts` |

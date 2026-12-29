@@ -48,6 +48,7 @@ function pipeline(
     getSidebar: () => ({ activeConversationId: c.id, conversations: [c] }) as SidebarRuntime,
     getActive: () => c,
     agentLoop: {
+      coverTranscriptSave: () => undefined,
       isStreamingConv: () => false,
       isCancellationPending: () => false,
       waitForCancelledTurns: async () => undefined,

@@ -87,6 +87,7 @@ function harness(
     getSidebar: () => sidebar,
     getActive: () => conv,
     agentLoop: {
+      coverTranscriptSave: () => undefined,
       isStreamingConv: () =>
         waited ? (options.streamingAfterWait ?? false) : (options.streaming ?? false),
       isCancellationPending: () => options.cancellationPending ?? false,

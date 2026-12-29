@@ -35,7 +35,7 @@ export function wireSidebarAgentLoop(options: {
   );
   const { pool, checkpoints, toolRegistry, failureTracker, events } = parts;
   return new AgentLoop({
-    flushTranscriptSaves: () => transcriptSaves.flushAll(),
+    transcriptSaves,
     pool,
     getConfig: host.getConfig,
     toolRegistry,

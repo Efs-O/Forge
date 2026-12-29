@@ -110,6 +110,7 @@ function harness(busy = false, provider: ModelConfig['provider'] = 'llama.cpp') 
       isStreamingConv: () => false,
       isCancellationPending: () => false,
       waitForCancelledTurns: async () => {},
+      coverTranscriptSave: () => undefined,
       runTurn,
     } as unknown as SendPipelineDeps['agentLoop'],
     requestChains: new RequestChainLifecycle(),

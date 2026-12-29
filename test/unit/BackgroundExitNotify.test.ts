@@ -552,6 +552,7 @@ describe('background shell exit notification', () => {
         ({ activeConversationId: conv.id, conversations: [conv] }) as unknown as SidebarRuntime,
       getActive: () => conv,
       agentLoop: {
+        coverTranscriptSave: () => undefined,
         isStreamingConv: () => false,
         isCancellationPending: () => false,
         waitForCancelledTurns: async () => undefined,

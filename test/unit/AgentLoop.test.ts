@@ -1,4 +1,5 @@
 import { createTestToolRegistry } from '../support/testToolRegistry';
+import { TranscriptSaveCoalescer } from '../../src/sidebar/conversation/transcriptSaveCoalescer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as os from 'os';
 import * as vscode from 'vscode';
@@ -1282,12 +1283,31 @@ describe("an unattended run refuses the gate in the gate's own words", () => {
 });
 
 describe('transcript saves still waiting on their debounce are flushed on dispose', () => {
-  it('calls flushTranscriptSaves before the loop tears down', async () => {
-    const flush = vi.fn();
+  it('disposes the coalescer before the loop tears down', async () => {
+    const save = vi.fn();
+    const transcriptSaves = new TranscriptSaveCoalescer(save);
+    const disposeSpy = vi.spyOn(transcriptSaves, 'dispose');
     const loop = makeLoop(makePool(), makeConfig(), undefined, undefined, undefined, undefined, {
-      flushTranscriptSaves: flush,
+      transcriptSaves,
     });
     await loop.dispose();
-    expect(flush).toHaveBeenCalledTimes(1);
+    expect(disposeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('coverTranscriptSave drops the chat pending save, since the turn-end save writes it', () => {
+    vi.useFakeTimers();
+    try {
+      const save = vi.fn();
+      const transcriptSaves = new TranscriptSaveCoalescer(save);
+      const loop = makeLoop(makePool(), makeConfig(), undefined, undefined, undefined, undefined, {
+        transcriptSaves,
+      });
+      transcriptSaves.schedule('chat-a');
+      loop.coverTranscriptSave('chat-a');
+      vi.advanceTimersByTime(5_000);
+      expect(save).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

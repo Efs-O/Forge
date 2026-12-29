@@ -50,53 +50,61 @@ describe('TranscriptSaveCoalescer', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it('flushAll with nothing pending does not save', () => {
+  it('dispose with nothing pending does not save', () => {
     const save = vi.fn();
-    new TranscriptSaveCoalescer(save).flushAll();
+    new TranscriptSaveCoalescer(save).dispose();
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('flushAll cancels the pending timers, so nothing saves twice', () => {
-    const save = vi.fn();
-    const coalescer = new TranscriptSaveCoalescer(save);
-    coalescer.schedule('chat-a');
-    coalescer.flushAll();
-    expect(save).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(TRANSCRIPT_SAVE_MAX_WAIT_MS * 2);
-    expect(save).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps each chat on its own window', () => {
-    const save = vi.fn();
-    const coalescer = new TranscriptSaveCoalescer(save);
-    coalescer.schedule('chat-a');
-    vi.advanceTimersByTime(100);
-    coalescer.schedule('chat-b');
-    vi.advanceTimersByTime(TRANSCRIPT_SAVE_DEBOUNCE_MS - 100);
-    expect(save.mock.calls).toEqual([['chat-a']]);
-    vi.advanceTimersByTime(100);
-    expect(save.mock.calls).toEqual([['chat-a'], ['chat-b']]);
-  });
-
-  it('flushAll saves every pending chat at once, for dispose', () => {
+  it('dispose saves every pending chat at once and cancels their timers', () => {
     const save = vi.fn();
     const coalescer = new TranscriptSaveCoalescer(save);
     coalescer.schedule('chat-a');
     coalescer.schedule('chat-b');
-    coalescer.flushAll();
+    coalescer.dispose();
     expect(save.mock.calls.map(([id]) => id).sort()).toEqual(['chat-a', 'chat-b']);
     vi.advanceTimersByTime(TRANSCRIPT_SAVE_MAX_WAIT_MS * 2);
     expect(save).toHaveBeenCalledTimes(2);
   });
 
-  it('a save after a flushAll starts a fresh window', () => {
+  it('a schedule after dispose saves at once and leaves no timer behind', () => {
+    // A CLI turn can report its transcript change after the loop is disposed.
+    const save = vi.fn();
+    const coalescer = new TranscriptSaveCoalescer(save);
+    coalescer.dispose();
+    coalescer.schedule('chat-a');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancel drops a pending save without writing it', () => {
     const save = vi.fn();
     const coalescer = new TranscriptSaveCoalescer(save);
     coalescer.schedule('chat-a');
-    coalescer.flushAll();
+    coalescer.cancel('chat-a');
+    vi.advanceTimersByTime(TRANSCRIPT_SAVE_MAX_WAIT_MS * 2);
+    expect(save).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancel leaves other chats pending', () => {
+    const save = vi.fn();
+    const coalescer = new TranscriptSaveCoalescer(save);
+    coalescer.schedule('chat-a');
+    coalescer.schedule('chat-b');
+    coalescer.cancel('chat-a');
+    vi.advanceTimersByTime(TRANSCRIPT_SAVE_DEBOUNCE_MS);
+    expect(save.mock.calls).toEqual([['chat-b']]);
+  });
+
+  it('a schedule after cancel starts a fresh window', () => {
+    const save = vi.fn();
+    const coalescer = new TranscriptSaveCoalescer(save);
+    coalescer.schedule('chat-a');
+    coalescer.cancel('chat-a');
     coalescer.schedule('chat-a');
     vi.advanceTimersByTime(TRANSCRIPT_SAVE_DEBOUNCE_MS);
-    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it('the save reads state at fire time, so the last save carries the latest transcript', () => {
