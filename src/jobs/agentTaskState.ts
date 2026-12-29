@@ -138,6 +138,7 @@ function taskRunIsLive(state: JobState, now: number): boolean {
 
 /** Recover stale `task_run` markers with an outbox notice and failed run row; do not retry automatically.
  * Re-read each job and leave owned or heartbeating markers untouched to prevent duplicate runs.
+ * A job whose file cannot be read is skipped, never fatal to the others.
  * Return cleared ids; `jobs` reuses the tick's initial file list.
  */
 export async function recoverInterruptedRuns(
@@ -151,19 +152,29 @@ export async function recoverInterruptedRuns(
   for (const { job, state } of jobs) {
     if (!state.task_run) continue;
     if (options.isOwn?.(job.id) || taskRunIsLive(state, now())) continue;
-    // Everything above is a snapshot taken at the start of the tick. Re-read the
-    // job before acting on it: the run may have finished and cleared its marker
-    // while this loop read the other jobs, and a marker that started beating
-    // again in the meantime belongs to a window that is alive right now.
-    const fresh = await store.load(job.id);
-    const run = fresh?.state.task_run;
-    if (!fresh || !run) continue;
-    if (taskRunIsLive(fresh.state, now())) continue;
-    if (run.finished_row) {
-      if (await recoverFinishedRow(store, job, run, run.finished_row)) cleared.add(job.id);
-      continue;
+    // Everything below is one job's recovery, and one unreadable job file must
+    // not stop the rest of the tick: `store.load` throws on any read error that
+    // is not ENOENT. The marker stays where it is — leaving the job out of
+    // `cleared` is the conservative choice, and the next tick tries again.
+    try {
+      // The snapshot above was taken at the start of the tick. Re-read the job
+      // before acting on it: the run may have finished and cleared its marker
+      // while this loop read the other jobs, and a marker that started beating
+      // again in the meantime belongs to a window that is alive right now.
+      const fresh = await store.load(job.id);
+      const run = fresh?.state.task_run;
+      if (!fresh || !run) continue;
+      if (taskRunIsLive(fresh.state, now())) continue;
+      if (run.finished_row) {
+        if (await recoverFinishedRow(store, job, run, run.finished_row)) cleared.add(job.id);
+        continue;
+      }
+      if (await recoverInterrupted(store, outboxDir, now, job, fresh, run)) cleared.add(job.id);
+    } catch (error) {
+      getLogger().warn(
+        `[AgentTask] could not recover the interrupted run of "${job.name}": ${describeError(error)}`,
+      );
     }
-    if (await recoverInterrupted(store, outboxDir, now, job, fresh, run)) cleared.add(job.id);
   }
   return cleared;
 }

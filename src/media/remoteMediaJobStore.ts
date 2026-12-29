@@ -155,6 +155,10 @@ export class Job {
   files: StoredFile[] | undefined;
   /** True once the job is terminal; a late handler answer is then ignored. */
   terminal = false;
+  /** When the job reached a terminal state. The sweep's TTL counts from this,
+   *  not from `createdAt`: a job that waited in the queue must keep its files
+   *  for a whole TTL after it ended, not have them swept as it settles. */
+  endedAt: number | undefined;
   readonly createdAt = Date.now();
 
   constructor(
@@ -189,6 +193,7 @@ export function recordOf(job: Job): JobRecord {
     owner_started_at: host.startedAt,
     started_at: job.createdAt,
     created_at: job.createdAt,
+    ...(job.endedAt === undefined ? {} : { ended_at: job.endedAt }),
     ...(job.error === undefined ? {} : { error: job.error }),
     ...(job.result === undefined ? {} : { result: job.result }),
     ...(job.files === undefined ? {} : { files: job.files }),

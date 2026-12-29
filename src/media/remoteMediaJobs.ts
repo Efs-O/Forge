@@ -92,6 +92,10 @@ interface Consent {
 export class RemoteMediaJobs implements RemoteMediaPort {
   private readonly active = new Map<string, Job>();
   private waiting: Job[] = [];
+  /** The slots a `create` holds between the cap check and the push into
+   *  `waiting`. The cap counts these with `waiting`, so it holds across the
+   *  awaits in between; `accept` releases one as soon as the job is queued. */
+  private readonly queueSlots = new Set<string>();
   private running: Job | undefined;
   private timer: NodeJS.Timeout | undefined;
   private disposed = false;
@@ -156,23 +160,41 @@ export class RemoteMediaJobs implements RemoteMediaPort {
     const paths = rewritePathArgs(request);
     if (!paths.ok) return jsonReply(400, { error: paths.text });
     // A spent queue slot leaves no folder behind, so the cap is checked before
-    // anything is written, and before the approval gate reads anything.
-    if (this.waiting.length >= media.queue_limit) {
+    // anything is written, and before the approval gate reads anything. The slot
+    // is held from here until the job is queued: the consent call and the folder
+    // writes are awaits, and two creates that arrive together would otherwise
+    // both pass this check and both queue past the cap.
+    const job = new Job(randomUUID(), request.tool, request.client, paths.args, this.deps.root);
+    if (!this.takeQueueSlot(job.id, media.queue_limit)) {
       return jsonReply(429, { error: REMOTE_MEDIA_TEXT.queueFull(media.queue_limit) });
     }
-    const job = new Job(randomUUID(), request.tool, request.client, paths.args, this.deps.root);
-    const consent = await this.consentFor(
-      request.tool,
-      paths.args,
-      jobToolFor(this.deps, job, () => {}),
-    );
-    if (consent?.required && !consent.listed) {
-      return jsonReply(403, {
-        error: REMOTE_MEDIA_TEXT.notListed(consent.detail, consent.name, consent.list),
-      });
+    try {
+      const consent = await this.consentFor(
+        request.tool,
+        paths.args,
+        jobToolFor(this.deps, job, () => {}),
+      );
+      if (consent?.required && !consent.listed) {
+        return jsonReply(403, {
+          error: REMOTE_MEDIA_TEXT.notListed(consent.detail, consent.name, consent.list),
+        });
+      }
+      await this.accept(job, request);
+      return jsonReply(202, { id: job.id });
+    } finally {
+      // Every exit gives the slot back: a refusal, a 403, a failed write, or a
+      // job `accept` queued — which is counted in `waiting` from then on.
+      this.queueSlots.delete(job.id);
     }
-    await this.accept(job, request);
-    return jsonReply(202, { id: job.id });
+  }
+
+  /** Take one queue slot, or answer false when the cap is already spent. The
+   *  held slots are counted with `waiting`, so the cap cannot be crossed while
+   *  a `create` is still writing folders or asking for consent. */
+  private takeQueueSlot(jobId: string, limit: number): boolean {
+    if (this.waiting.length + this.queueSlots.size >= limit) return false;
+    this.queueSlots.add(jobId);
+    return true;
   }
 
   async status(id: string): Promise<MediaReply> {
@@ -235,14 +257,38 @@ export class RemoteMediaJobs implements RemoteMediaPort {
 
   /** Write the job's folders, its inputs and its `job.json`, then queue it. */
   private async accept(job: Job, request: RemoteMediaJobRequest): Promise<void> {
-    await fs.mkdir(job.outDir, { recursive: true });
-    await fs.mkdir(job.inputsDir, { recursive: true });
-    for (const input of request.inputs ?? []) {
-      await fs.writeFile(path.join(job.inputsDir, input.name), Buffer.from(input.base64, 'base64'));
+    // Both folders are made inside the guard: a failure on either one must leave
+    // nothing of this job behind, and the first folder is already on disk when
+    // the second is attempted.
+    try {
+      await fs.mkdir(job.outDir, { recursive: true });
+      await fs.mkdir(job.inputsDir, { recursive: true });
+      for (const input of request.inputs ?? []) {
+        await fs.writeFile(
+          path.join(job.inputsDir, input.name),
+          Buffer.from(input.base64, 'base64'),
+        );
+      }
+      this.active.set(job.id, job);
+      this.waiting.push(job);
+      // From here the job is counted in `waiting`, so its held slot is released:
+      // counting it twice would refuse a create that still has room.
+      this.queueSlots.delete(job.id);
+      await writeFileRecord(job.dir, recordOf(job));
+    } catch (error) {
+      // A job whose folders or record never landed is not a job: the sweep reads
+      // a folder with no `job.json` as corrupt and deletes it, and this window
+      // would go on claiming an id in `active` that never runs. Take it back out
+      // and leave no folder behind, so the refusal is as clean as a 403.
+      this.active.delete(job.id);
+      this.waiting = this.waiting.filter((entry) => entry !== job);
+      await fs
+        .rm(job.dir, { recursive: true, force: true })
+        .catch((err: unknown) =>
+          log.warn(`remote media job ${job.id}: removing its folder failed: ${errText(err)}`),
+        );
+      throw error;
     }
-    this.active.set(job.id, job);
-    this.waiting.push(job);
-    await writeFileRecord(job.dir, recordOf(job));
     this.pump();
   }
 
@@ -292,6 +338,11 @@ export class RemoteMediaJobs implements RemoteMediaPort {
     job.state = state;
     job.error = error;
     job.terminal = true;
+    // The TTL runs from the end, not from the start: a job that waited most of
+    // the TTL in the queue would have its files swept the moment it settled,
+    // because the record carried no `ended_at` at all (only the cancel and the
+    // dead-owner sweep stamped one).
+    job.endedAt = this.now();
     void writeFileRecord(job.dir, recordOf(job)).catch((err: unknown) =>
       log.warn(`remote media job ${job.id}: ${errText(err)}`),
     );

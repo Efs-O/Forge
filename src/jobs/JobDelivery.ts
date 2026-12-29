@@ -1,5 +1,5 @@
 import { writeOutboxItem } from './JobOutbox';
-import type { Job } from './jobSchema';
+import type { Job, JobState } from './jobSchema';
 import type { JobStore } from './JobStore';
 import { describeError, errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
@@ -174,9 +174,11 @@ export class JobDelivery {
    *
    * A paused job does no model work: its change stays pending until it is
    * resumed (audit A8). A failed attempt keeps the change pending and backs
-   * off, doubling from a minute to six hours, instead of retrying every tick;
-   * the first failure is reported once through the outbox so a phone-only
-   * user learns of it, and the eventual summary says it recovered (audit A9).
+   * off, doubling from a minute to six hours, instead of retrying every tick; a
+   * summary that was written but whose outbox write failed backs off the same
+   * way, so the model is not asked again on every idle tick. The first failure
+   * is reported once through the outbox so a phone-only user learns of it, and
+   * the eventual summary says it recovered (audit A9).
    */
   async processPendingSummaries(): Promise<void> {
     if (this.deps.busy() !== undefined) return;
@@ -231,7 +233,7 @@ export class JobDelivery {
           summary_retry_at: now + delay,
         });
         if (failures === 1) {
-          await this.deliver(
+          await this.reportFailure(
             after.job,
             `could not summarize the recorded change (${errorMessage(err)}); ` +
               'retrying with backoff.',
@@ -259,12 +261,58 @@ export class JobDelivery {
         continue;
       }
       const recovered = state.summary_failures > 0 ? 'summary (recovered): ' : '';
-      await this.deliver(afterSuccess.job, `${recovered}${summary}`);
+      await this.settleSummary(afterSuccess.job, state, `${recovered}${summary}`, now);
+    }
+  }
+
+  /**
+   * Deliver a finished summary, and settle the pending flag around it.
+   *
+   * The outbox write is a disk write like any other, and it can fail (a file
+   * another process holds, EPERM). The change is recorded either way, so a
+   * failure backs off exactly like a model failure — the next idle tick after
+   * the delay tries again — instead of leaving `summary_pending` set with no
+   * `summary_retry_at`, which made every tick ask the model again. Either way
+   * the loop reaches the next job.
+   */
+  private async settleSummary(job: Job, state: JobState, text: string, now: number): Promise<void> {
+    try {
+      await this.deliver(job, text);
+    } catch (error) {
+      const raised = state.summary_failures + 1;
+      const delay = Math.min(SUMMARY_RETRY_MAX_MS, SUMMARY_RETRY_BASE_MS * 2 ** (raised - 1));
       this.deps.store.patchState(job.id, {
-        summary_pending: false,
-        summary_failures: 0,
-        summary_retry_at: null,
+        summary_failures: raised,
+        summary_retry_at: now + delay,
       });
+      // The summary itself was already toasted — `deliver` shows it before it
+      // writes — so what is missing is the phone copy. Say that, and retry.
+      getLogger().warn(
+        `[JobDelivery] job "${job.name}": summary not delivered: ${describeError(error)}`,
+      );
+      this.deps.notifyLocal(
+        `Job "${job.name}": could not deliver the summary ` +
+          `(${errorMessage(error)}); retrying with backoff.`,
+      );
+      return;
+    }
+    this.deps.store.patchState(job.id, {
+      summary_pending: false,
+      summary_failures: 0,
+      summary_retry_at: null,
+    });
+  }
+
+  /** A failure notice for a job: said once, and never a throw — the retry time
+   *  is already written, so a notice that cannot be delivered loses nothing but
+   *  itself, and the loop still reaches the next job. */
+  private async reportFailure(job: Job, text: string): Promise<void> {
+    try {
+      await this.deliver(job, text);
+    } catch (error) {
+      getLogger().warn(
+        `[JobDelivery] job "${job.name}": failure notice not delivered: ${describeError(error)}`,
+      );
     }
   }
 

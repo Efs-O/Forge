@@ -1,10 +1,34 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { JobDelivery } from '../../src/jobs/JobDelivery';
 import { applyJobBackoff } from '../../src/jobs/jobRunLifecycle';
 import type { Job } from '../../src/jobs/jobSchema';
+
+/**
+ * The outbox write a test can make fail. A finished summary is delivered with no
+ * `try` around it, so a throw there used to escape the loop: the change stayed
+ * `summary_pending` with no `summary_retry_at`, the model was asked again on
+ * every idle tick, and the rest of the scheduler tick never ran.
+ */
+const outboxWrites = vi.hoisted(() => ({ failFor: new Set<string>() }));
+vi.mock('../../src/jobs/JobOutbox', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/jobs/JobOutbox')>();
+  const writeOutboxItem = (async (
+    dir: string,
+    jobId: string,
+    name: string,
+    text: string,
+    now: number,
+  ) => {
+    if (outboxWrites.failFor.has(jobId)) {
+      throw new Error('EPERM: the outbox file is held by another process');
+    }
+    return actual.writeOutboxItem(dir, jobId, name, text, now);
+  }) as typeof actual.writeOutboxItem;
+  return { ...actual, writeOutboxItem };
+});
 
 /**
  * A job whose check can never observe anything reports a change on every tick,
@@ -22,6 +46,7 @@ let toasts: string[];
 beforeEach(() => {
   outboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-deliver-none-'));
   toasts = [];
+  outboxWrites.failFor.clear();
 });
 afterEach(() => {
   fs.rmSync(outboxDir, { recursive: true, force: true });
@@ -247,6 +272,78 @@ describe('a chat that starts streaming between two pending summaries', () => {
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain('lane 1');
     expect(toasts).toEqual(['Job "lane 1": a finished summary']);
+  });
+});
+
+/**
+ * The summary was written, then the outbox file it goes into could not be
+ * written. The change is recorded either way, so this backs off like a model
+ * failure instead of leaving `summary_pending` set with no retry time — which
+ * made every idle tick ask the model again — and the loop still reaches the
+ * other jobs.
+ */
+describe('a summary that was written but could not be delivered', () => {
+  it('backs off, goes on to the next job, and does not ask the model again before the retry', async () => {
+    const jobA = jobOf(watchingCheck, summarizeOn);
+    const jobB = { ...jobA, id: 'lane-2', name: 'lane 2' } as unknown as Job;
+    const answers = new Map<string, { job: Job; state: Record<string, unknown> }>([
+      [jobA.id, { job: jobA, state: { ...pending } }],
+      [jobB.id, { job: jobB, state: { ...pending } }],
+    ]);
+    const patches: Array<{ id: string; patch: Record<string, unknown> }> = [];
+    const store = {
+      load: async (id: string) => answers.get(id),
+      loadAll: async () => [...answers.values()],
+      patchState: (id: string, patch: Record<string, unknown>) => {
+        patches.push({ id, patch });
+        // The real store writes the patch into the state file, so the next pass
+        // reads it back; a fake that only records it would retry at once.
+        Object.assign(answers.get(id)?.state ?? {}, patch);
+      },
+    };
+    outboxWrites.failFor.add(jobA.id);
+    const prompts: string[] = [];
+    const d = new JobDelivery({
+      store: store as never,
+      outboxDir,
+      notifyLocal: (text: string) => toasts.push(text),
+      busy: () => undefined,
+      summarize: async (prompt: string) => {
+        prompts.push(prompt);
+        return 'free space dropped again';
+      },
+      now: () => Date.parse('2026-11-13T12:00:00Z'),
+    });
+
+    await d.processPendingSummaries();
+
+    // The loop went on: both jobs were asked for, and only the second one's
+    // outbox item landed.
+    expect(prompts).toHaveLength(2);
+    expect(outboxFiles()).toEqual(['lane-2.json']);
+    expect(patches).toEqual([
+      {
+        id: 'lane-1',
+        patch: { summary_failures: 1, summary_retry_at: Date.parse('2026-11-13T12:01:00Z') },
+      },
+      {
+        id: 'lane-2',
+        patch: { summary_pending: false, summary_failures: 0, summary_retry_at: null },
+      },
+    ]);
+    // The summary itself was toasted before the write failed, so what is said
+    // next is the missing phone copy, not the fact.
+    expect(toasts).toEqual([
+      'Job "lane 1": free space dropped again',
+      'Job "lane 1": could not deliver the summary ' +
+        '(EPERM: the outbox file is held by another process); retrying with backoff.',
+      'Job "lane 2": free space dropped again',
+    ]);
+
+    // The next idle pass is still inside the backoff, so the recorded change is
+    // not summarized again.
+    await d.processPendingSummaries();
+    expect(prompts).toHaveLength(2);
   });
 });
 

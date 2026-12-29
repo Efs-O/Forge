@@ -15,6 +15,46 @@ vi.mock('vscode', () => ({
   },
 }));
 
+/**
+ * The record write a test can make fail. `accept` puts the job in `active` and
+ * `waiting` before it writes `job.json`, so a throw there used to leave this
+ * window claiming an id that had no record on disk and no folder left to read
+ * one back from.
+ */
+const recordWrites = vi.hoisted(() => ({
+  failWith: undefined as Error | undefined,
+  ids: [] as string[],
+}));
+vi.mock('../../src/media/remoteMediaJobStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/media/remoteMediaJobStore')>();
+  const writeFileRecord = (async (dir: string, record: JobRecord) => {
+    recordWrites.ids.push(record.id);
+    if (recordWrites.failWith !== undefined) throw recordWrites.failWith;
+    return actual.writeFileRecord(dir, record);
+  }) as typeof actual.writeFileRecord;
+  return { ...actual, writeFileRecord };
+});
+
+/**
+ * The folder write a test can make fail, by the name of the folder it makes.
+ * `accept` used to run both of its `mkdir` calls before the cleanup, so a
+ * failure on the second left the first one's folder on disk and the job still
+ * claimed in memory.
+ */
+const mkdirFault = vi.hoisted(() => ({ suffix: undefined as string | undefined }));
+vi.mock('fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs/promises')>();
+  const mkdir = (async (target: fs.PathLike, options?: fs.MakeDirectoryOptions | null) => {
+    if (mkdirFault.suffix !== undefined && String(target).endsWith(mkdirFault.suffix)) {
+      throw Object.assign(new Error('EPERM: operation not permitted, mkdir'), {
+        code: 'EPERM',
+      });
+    }
+    return actual.mkdir(target, options);
+  }) as typeof actual.mkdir;
+  return { ...actual, mkdir };
+});
+
 import type { ForgeConfig } from '../../src/config/types';
 import type { GpuInfo } from '../../src/system/systemProbes';
 import type { FfmpegTools } from '../../src/tools/ffmpegLocate';
@@ -22,7 +62,7 @@ import type { UpscaleRun, UpscaleRunResult } from '../../src/tools/imageGenerati
 import { makeGenerateImageTool } from '../../src/tools/imageGeneration/generateImageTool';
 import { UserNotificationService } from '../../src/sidebar/UserNotificationService';
 import { isProcessAlive } from '../../src/util/processLiveness';
-import { Job, recordOf } from '../../src/media/remoteMediaJobStore';
+import { Job, recordOf, type JobRecord } from '../../src/media/remoteMediaJobStore';
 import { getHostIdentity } from '../../src/agentMesh/state/hostIdentity';
 import { REMOTE_MEDIA_TEXT } from '../../src/media/remoteMediaContract';
 import { RemoteMediaJobs } from '../../src/media/remoteMediaJobs';
@@ -231,6 +271,9 @@ beforeEach(async () => {
 afterEach(async () => {
   jobs?.dispose();
   jobs = undefined;
+  recordWrites.failWith = undefined;
+  recordWrites.ids = [];
+  mkdirFault.suffix = undefined;
   // Retries: a cancelled job's child can still hold its store folder for a moment,
   // and Windows answers EBUSY until it lets go (seen in a full CI run).
   await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -289,6 +332,50 @@ describe('remote media jobs: the ledger sweep', () => {
     expect(JSON.parse(await fs.promises.readFile(path.join(live, 'job.json'), 'utf8')).state).toBe(
       'running',
     );
+  });
+
+  it('sweeps a finished job by the time it ended, not the time it was created', async () => {
+    // The record carried no `ended_at` for a job that settled on its own, so the
+    // TTL was measured from `created_at`: a job that waited in the queue had its
+    // folder deleted the moment it finished.
+    const base = Date.now();
+    let clock = base;
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    const { jobs: runner, directory } = rig(
+      { image_backends: ['grok-imagine'], queue_limit: 2, job_ttl_minutes: 1 },
+      { generate: heldRender(pending), now: () => clock },
+    );
+    const running = await runner.create(
+      request({ tool: 'generate_image', args: { prompt: 'one' } }),
+    );
+    const queued = await runner.create(
+      request({ tool: 'generate_image', args: { prompt: 'two' } }),
+    );
+    expect(running.status).toBe(202);
+    expect(queued.status).toBe(202);
+    const queuedId = (await bodyOf(queued)).id as string;
+    await until(async () => (await stateOf(runner, queuedId)).state === 'queued');
+    // Ninety seconds of queue wait against a one-minute TTL: past it counted
+    // from `created_at`, and only just finished counted from `ended_at`.
+    clock += 90_000;
+    release();
+    const dir = path.join(directory, queuedId);
+    const written = async (): Promise<Record<string, unknown>> => {
+      const text = (await fs.promises.readFile(path.join(dir, 'job.json'), 'utf8')) as string;
+      return JSON.parse(text) as Record<string, unknown>;
+    };
+    await until(async () => typeof (await written()).ended_at === 'number', 'the job to end');
+    expect(await runner.runSweep()).toEqual({ deleted: 0, failed: 0 });
+    expect(fs.existsSync(dir)).toBe(true);
+    // The end is the injected clock's, not `Date.now()`: this window's own clock
+    // is still at `base`, ninety seconds behind.
+    expect(await written()).toEqual(
+      expect.objectContaining({ ended_at: base + 90_000, state: 'done' }),
+    );
+    clock += 60_000;
+    expect(await runner.runSweep()).toEqual({ deleted: 2, failed: 0 });
+    expect(fs.existsSync(dir)).toBe(false);
   });
 
   it('fails a queued job whose owner pid was recycled by another process', async () => {
@@ -621,6 +708,30 @@ describe('remote media jobs: the queue and the cancel', () => {
     }
   });
 
+  it('holds the cap across two creates that arrive together', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    const { jobs: runner, directory } = rig(
+      { image_backends: ['grok-imagine'], queue_limit: 1 },
+      { generate: heldRender(pending) },
+    );
+    // The cap is checked before the consent call and the folder writes, and both
+    // are awaits: two creates started together used to both pass it and both
+    // queue, so a `queue_limit` of one admitted two renders.
+    const [first, second] = await Promise.all([
+      runner.create(request({ tool: 'generate_image', args: { prompt: 'one' } })),
+      runner.create(request({ tool: 'generate_image', args: { prompt: 'two' } })),
+    ]);
+    expect(first.status).toBe(202);
+    expect(second.status).toBe(429);
+    expect(await errorOf(second)).toBe(REMOTE_MEDIA_TEXT.queueFull(1));
+    // A refused request leaves no folder behind: only the accepted job's is there.
+    expect(await fs.promises.readdir(directory)).toHaveLength(1);
+    release();
+    const id = (await bodyOf(first)).id as string;
+    await until(async () => (await stateOf(runner, id)).state === 'done');
+  });
+
   it('cancels a running job and marks it failed: cancelled', async () => {
     let release!: () => void;
     const pending = new Promise<void>((resolve) => (release = resolve));
@@ -678,6 +789,38 @@ describe('remote media jobs: the queue and the cancel', () => {
       expect(reply.status).toBe(400);
       expect(await errorOf(reply)).toBe(`${tool} is not served yet`);
     }
+  });
+});
+
+describe('remote media jobs: accepting a job that cannot be written', () => {
+  it('claims no job and leaves no folder behind when the first write fails', async () => {
+    recordWrites.failWith = Object.assign(new Error('EPERM: operation not permitted'), {
+      code: 'EPERM',
+    });
+    const { jobs: runner, directory } = rig({ image_backends: ['grok-imagine'] });
+    // `accept` queues the job before it writes `job.json`; a throw there used to
+    // leave the job in `active` with no record on disk, and the sweep would then
+    // read its folder as corrupt and delete it out from under the queue.
+    await expect(
+      runner.create(request({ tool: 'generate_image', args: { prompt: 'a cat' } })),
+    ).rejects.toThrow('EPERM');
+    // The id the write was asked for: the job this window claimed and gave back.
+    expect(recordWrites.ids).toHaveLength(1);
+    expect((await runner.status(recordWrites.ids[0]!)).status).toBe(404);
+    expect(await fs.promises.readdir(directory)).toEqual([]);
+  });
+
+  it('leaves no folder behind when the second folder write fails', async () => {
+    // The first `mkdir` had already made the job folder and `out/` inside it, so
+    // a failure on the second one has to take that back as well.
+    mkdirFault.suffix = 'inputs';
+    const { jobs: runner, directory } = rig({ image_backends: ['grok-imagine'] });
+    await expect(
+      runner.create(request({ tool: 'generate_image', args: { prompt: 'a cat' } })),
+    ).rejects.toThrow('EPERM');
+    // Nothing of the job is left: the store folder is there and empty.
+    expect(fs.existsSync(directory)).toBe(true);
+    expect(await fs.promises.readdir(directory)).toEqual([]);
   });
 });
 

@@ -3,7 +3,12 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { JobStore } from '../../src/jobs/JobStore';
-import { configBackupPath, snapshotConfig } from '../../src/jobs/agentTaskState';
+import {
+  configBackupPath,
+  recoverInterruptedRuns,
+  snapshotConfig,
+} from '../../src/jobs/agentTaskState';
+import { JobSchema, type Job } from '../../src/jobs/jobSchema';
 
 let root: string;
 let store: JobStore;
@@ -48,5 +53,49 @@ describe('snapshotConfig (U07-02)', () => {
     await expect(snapshotConfig(store, configPath, 'job')).rejects.toThrow(
       'Could not back up config.yaml',
     );
+  });
+});
+
+describe('recoverInterruptedRuns', () => {
+  const now = Date.parse('2026-01-01T04:00:00Z');
+  /** A marker that stopped beating five minutes before `now`: stale by definition. */
+  const marker = { started_at: now - 300_000, conversation_id: 'conv-1', heartbeat_at: null };
+  const job = (id: string): Job =>
+    JobSchema.parse({
+      version: 1,
+      id,
+      name: id,
+      schedule: { kind: 'interval', minutes: 15 },
+      check: { kind: 'none' },
+      on_change: { kind: 'notify' },
+    });
+
+  it('recovers the second job when the first job’s file cannot be read', async () => {
+    await store.saveJob(job('first'));
+    await store.saveJob(job('second'));
+    store.patchState('first', { task_run: marker });
+    store.patchState('second', { task_run: marker });
+    // `store.load` throws on any read error that is not ENOENT, and one throw
+    // used to end the whole tick. A directory where the definition belongs reads
+    // as EISDIR on every platform, standing in for EPERM.
+    const snapshots = await store.loadAll();
+    await fs.promises.rm(path.join(store.root, 'first.json'));
+    await fs.promises.mkdir(path.join(store.root, 'first.json'));
+
+    const cleared = await recoverInterruptedRuns(
+      store,
+      path.join(store.root, 'outbox'),
+      () => now,
+      { jobs: snapshots, isOwn: () => false },
+    );
+
+    // The unreadable job keeps its marker — the conservative choice, and the next
+    // tick tries again — while the other one is recovered all the way through.
+    expect(cleared).toEqual(new Set(['second']));
+    expect((await store.load('second'))?.state.task_run).toBeNull();
+    const firstState = JSON.parse(
+      await fs.promises.readFile(path.join(store.root, 'state', 'first.json'), 'utf8'),
+    ) as { task_run: unknown };
+    expect(firstState.task_run).not.toBeNull();
   });
 });
