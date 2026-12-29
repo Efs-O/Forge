@@ -36,7 +36,13 @@ import type { ForgeConfig } from '../../src/config/types';
 import type { PowerControl } from '../../src/system/PowerControl';
 import { PowerControlUnsupportedError } from '../../src/system/PowerControl';
 import type { IBackendPool } from '../../src/backend/poolTypes';
-import { userQuietGate, USER_QUIET_MS, deferBusyTask } from '../../src/jobs/agentTaskAdmission';
+import {
+  chatSharesJobGpus,
+  userQuietGate,
+  USER_QUIET_MS,
+  deferBusyTask,
+} from '../../src/jobs/agentTaskAdmission';
+import type { ModelConfig } from '../../src/config/types';
 import { ChatCapacityError, type ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { chatCapMessage } from '../../src/sidebar/conversation/sessionTypes';
 import type { ForgeRequestOutcome } from '../../src/sidebar/turn/turnOutcome';
@@ -149,6 +155,57 @@ describe('userQuietGate', () => {
     const convs = [{ id: 'user', updatedAt: now - USER_QUIET_MS }];
     expect(userQuietGate(convs, new Set(), now)).toBeUndefined();
     expect(userQuietGate([], new Set(), now)).toBeUndefined();
+  });
+  it('names the most recent chat and its model in the reason', () => {
+    const convs = [
+      { id: 'older', title: 'Lane B', activeModel: 'strata-3060', updatedAt: now - 5 * 60_000 },
+      { id: 'user', title: 'Lane A', activeModel: 'strata-multi', updatedAt: now - 3 * 60_000 },
+    ];
+    expect(userQuietGate(convs, new Set(), now)).toBe(
+      `the user was active 3 min ago in chat 'Lane A' on "strata-multi"`,
+    );
+  });
+});
+
+// ── chatSharesJobGpus ────────────────────────────────────────────────────────
+
+describe('chatSharesJobGpus', () => {
+  const engine = (name: string, gpus?: number[]): ModelConfig => ({
+    name,
+    provider: 'openai-compatible',
+    endpoint: 'http://127.0.0.1:8092',
+    model: name,
+    ...(gpus ? { gpus } : {}),
+  });
+  const models = new Map<string, ModelConfig>([
+    ['multi', engine('multi', [0, 1])],
+    ['job-card', engine('job-card', [2])],
+    ['shared', engine('shared', [1, 2])],
+    ['any-card', engine('any-card')],
+  ]);
+  const gate = (defaultModel?: string) => ({
+    model: (name: string) => models.get(name),
+    activeModel: () => defaultModel,
+  });
+  const jobModel = models.get('job-card');
+
+  it('leaves out a chat provably on other cards', () => {
+    expect(chatSharesJobGpus({ activeModel: 'multi' }, jobModel, gate())).toBe(false);
+  });
+  it('counts a chat that shares a card with the job', () => {
+    expect(chatSharesJobGpus({ activeModel: 'shared' }, jobModel, gate())).toBe(true);
+  });
+  it('counts a chat whose model is unknown, or has no gpus line (every card)', () => {
+    expect(chatSharesJobGpus({ activeModel: 'mystery' }, jobModel, gate())).toBe(true);
+    expect(chatSharesJobGpus({ activeModel: 'any-card' }, jobModel, gate())).toBe(true);
+  });
+  it('uses the default model for a chat that pins none', () => {
+    expect(chatSharesJobGpus({ activeModel: null }, jobModel, gate('multi'))).toBe(false);
+    expect(chatSharesJobGpus({ activeModel: null }, jobModel, gate('job-card'))).toBe(true);
+    expect(chatSharesJobGpus({ activeModel: null }, jobModel, gate())).toBe(true);
+  });
+  it('counts every chat when the job model has no gpus line', () => {
+    expect(chatSharesJobGpus({ activeModel: 'multi' }, models.get('any-card'), gate())).toBe(true);
   });
 });
 

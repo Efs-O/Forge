@@ -6,7 +6,11 @@ import { usesLocalGpu, isLocalModel } from '../../src/backend/ModelHeuristics';
 import { JobsConfigSchema } from '../../src/config/jobsSchema';
 import type { GpuGateConfig, ModelConfig } from '../../src/config/types';
 import { AgentTaskRunner, type AgentTaskDeps } from '../../src/jobs/agentTask';
-import { deferBusyTask } from '../../src/jobs/agentTaskAdmission';
+import {
+  admitAndClaimRun,
+  deferBusyTask,
+  type AdmissionTask,
+} from '../../src/jobs/agentTaskAdmission';
 import { gpuGateReason } from '../../src/jobs/gpuIdleGate';
 import { JobScheduler } from '../../src/jobs/JobScheduler';
 import { defaultState, JobStore } from '../../src/jobs/JobStore';
@@ -577,5 +581,108 @@ describe('VRAM held by a configured engine', () => {
     await expect(gpuGateReason(gate({ loadedModels: () => [loaded] }), idle)).resolves.toBe(
       otherProcess,
     );
+  });
+});
+
+describe('user-quiet gate by GPU', () => {
+  // No unload_path: admission then makes no status read of its own (`admitAndClaimRun`
+  // has no fetch injection), so the test never reaches a real server on :8092.
+  const job3060: ModelConfig = {
+    name: 'job-3060',
+    provider: 'openai-compatible',
+    endpoint: 'http://127.0.0.1:8092',
+    model: 'qwen4-3060',
+    gpus: [2],
+  };
+  const multi: ModelConfig = {
+    name: 'strata-multi',
+    provider: 'openai-compatible',
+    endpoint: 'http://127.0.0.1:8091',
+    model: 'qwen4-multi',
+    gpus: [0, 1],
+  };
+  const anyCard: ModelConfig = {
+    name: 'strata-any',
+    provider: 'openai-compatible',
+    endpoint: 'http://127.0.0.1:8093',
+    model: 'qwen4-any',
+  };
+  const cloud: ModelConfig = {
+    name: 'cloud-model',
+    provider: 'openrouter',
+    endpoint: 'https://openrouter.ai/api/v1',
+    model: 'cloud-x',
+  };
+  const models = new Map([job3060, multi, anyCard, cloud].map((m) => [m.name, m]));
+
+  /** Admit the 3060 job while one chat was updated two minutes ago. */
+  async function admit(activeModel: string | null, defaultModel?: string) {
+    await store.saveJob(job());
+    const gpuGate = {
+      config: () => ({ ...gpu2Gate, sample_seconds: 1 }),
+      model: (name: string) => models.get(name),
+      loadedModels: () => [],
+      activeModel: () => defaultModel,
+      probe: async () => [gpu({ index: 2 })],
+      wait: async () => undefined,
+    };
+    const pool = { loadedModelsExcept: () => [], parallelCapacity: () => 1 };
+    const host = {
+      status: () => ({
+        conversations: [{ id: 'lane-a', title: 'Lane A', activeModel, updatedAt: NOW - 120_000 }],
+        streamingConversationIds: [],
+        modelDemandConversationIds: [],
+      }),
+    };
+    const task: AdmissionTask = {
+      jobFile: { job: job(), state: JobStateSchema.parse({}) },
+      jobModel: job3060.name,
+      startedAt: NOW,
+      wasLate: false,
+      pool: pool as unknown as IBackendPool,
+      host: host as unknown as AdmissionTask['host'],
+    };
+    return admitAndClaimRun(
+      { store, gpuGate, externalTurnHolds: () => [], now: () => NOW },
+      task,
+      {},
+    );
+  }
+
+  const gpu2Gate: GpuGateConfig = {
+    gpus: [2],
+    max_util_percent: 1,
+    max_idle_vram_mb: 2048,
+    sample_seconds: 1,
+  };
+
+  it('admits a job on GPU 2 while a chat on GPUs 0,1 was active', async () => {
+    await expect(admit('strata-multi')).resolves.not.toBeUndefined();
+  });
+
+  it('admits a job on GPU 2 while a recent cloud-model chat was active', async () => {
+    await expect(admit('cloud-model')).resolves.not.toBeUndefined();
+  });
+
+  it('still defers for a chat whose model cannot be resolved', async () => {
+    await expect(admit('unknown-model')).resolves.toBeUndefined();
+  });
+
+  it('defers while a chat on the same card was active, naming that chat', async () => {
+    await expect(admit('job-3060')).resolves.toBeUndefined();
+    const reason = (await store.load('gpu-task'))!.state.task_pending_reason;
+    expect(reason).toBe(`the user was active 2 min ago in chat 'Lane A' on "job-3060"`);
+  });
+
+  it('defers while a chat on a model with no gpus line was active', async () => {
+    await expect(admit('strata-any')).resolves.toBeUndefined();
+  });
+
+  it('admits while a chat with no pinned model runs on the default card elsewhere', async () => {
+    await expect(admit(null, 'strata-multi')).resolves.not.toBeUndefined();
+  });
+
+  it('defers while a chat with no pinned model runs on the job default card', async () => {
+    await expect(admit(null, 'job-3060')).resolves.toBeUndefined();
   });
 });

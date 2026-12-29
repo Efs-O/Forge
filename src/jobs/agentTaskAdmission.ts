@@ -6,6 +6,7 @@ import type { SharedModelSlots } from '../backend/strataStatus';
 import { supportsSharedModelSlots } from '../backend/strataStatus';
 import { isManagedExternalModel } from '../backend/ExternalModelServers';
 import { gpusOverlap } from '../backend/poolAcquisition';
+import { usesLocalGpu } from '../backend/ModelHeuristics';
 import type { ExternalTurnHold } from '../backend/SharedRuntimeRegistry';
 import type { ModelConfig } from '../config/types';
 import type { HostActivity } from '../sidebar/hostFacadeRoles';
@@ -196,19 +197,52 @@ export const USER_QUIET_MS = 10 * 60_000;
 /**
  * The reason to wait when a conversation that is not a job's own was updated
  * within `USER_QUIET_MS`, or undefined when the user has been quiet long enough.
+ * The reason names the most recent such chat and its model, when known.
  */
 export function userQuietGate(
-  conversations: readonly { id: string; updatedAt: number }[],
+  conversations: readonly QuietChat[],
   jobConversationIds: ReadonlySet<string>,
   now: number,
 ): string | undefined {
-  let last = 0;
+  let latest: QuietChat | undefined;
   for (const c of conversations) {
-    if (!jobConversationIds.has(c.id) && c.updatedAt > last) last = c.updatedAt;
+    if (jobConversationIds.has(c.id)) continue;
+    if (latest === undefined || c.updatedAt > latest.updatedAt) latest = c;
   }
-  const ago = now - last;
+  if (latest === undefined) return undefined;
+  const ago = now - latest.updatedAt;
   if (ago >= USER_QUIET_MS) return undefined;
-  return `the user was active ${Math.floor(ago / 60_000)} min ago`;
+  const chat = latest.title ? ` in chat '${latest.title}'` : '';
+  const model = latest.activeModel ? ` on "${latest.activeModel}"` : '';
+  return `the user was active ${Math.floor(ago / 60_000)} min ago${chat}${model}`;
+}
+
+/** A chat as the quiet gate reads it: when it was last updated, and what it is. */
+interface QuietChat {
+  id: string;
+  updatedAt: number;
+  title?: string;
+  activeModel?: string | null;
+}
+
+/**
+ * Whether a chat's model can hold the job's GPUs. A chat that pins no model
+ * takes the window's default; one whose model cannot be resolved, or a model
+ * with no `gpus` line (every card), still counts, as `gpusOverlap` reads it.
+ * Only a chat provably on other cards is left out of the quiet gate.
+ */
+export function chatSharesJobGpus(
+  chat: { activeModel: string | null },
+  jobModel: ModelConfig | undefined,
+  gate: Pick<NonNullable<AgentTaskDeps['gpuGate']>, 'model' | 'activeModel'> | undefined,
+): boolean {
+  const name = chat.activeModel ?? gate?.activeModel?.();
+  if (!name || !gate) return true;
+  const model = gate.model(name);
+  // A resolved model that uses no local GPU (a cloud provider) cannot touch the
+  // job's VRAM. An unresolved name is not a cloud model, so it still counts.
+  if (model && !usesLocalGpu(model)) return false;
+  return gpusOverlap(jobModel?.gpus, model?.gpus);
 }
 
 /** The nominal period between ticks (ms) — the `task_pending` TTL bound. */
@@ -390,9 +424,12 @@ async function capacitySlotReason(
     requireVerifiedSharedSlots: supportsSharedModelSlots(gpuModel),
     holdRule: jobHoldRule(gpuModel, gate?.model),
   });
-  // Only a recent conversation can hold the job back; read which ones are
-  // the jobs' own (they must not) only when there is one.
-  const recent = status.conversations.filter((c) => task.startedAt - c.updatedAt < USER_QUIET_MS);
+  // Only a recent chat on the job's GPUs can hold the job back (a chat on other
+  // cards does not touch its VRAM); read which ones are the jobs' own (they must
+  // not) only when there is one.
+  const recent = status.conversations.filter(
+    (c) => task.startedAt - c.updatedAt < USER_QUIET_MS && chatSharesJobGpus(c, gpuModel, gate),
+  );
   const quiet =
     slots || recent.length === 0
       ? undefined
