@@ -84,7 +84,11 @@ export class SessionFileSnapshot {
   /** The error text of the folder read that is failing; undefined while the folder reads. */
   private folderFailure: string | undefined;
 
+  /** The sessions folder, resolved once: every entry path is built under it, so paths compare raw. */
+  private readonly root: string;
+
   constructor(private readonly options: SessionFileSnapshotOptions) {
+    this.root = path.resolve(options.sessionsDir);
     liveListings.add(new WeakRef(this));
   }
 
@@ -120,12 +124,12 @@ export class SessionFileSnapshot {
   noteAppended(filePath: string): void {
     if (this.entries === undefined) return;
     const target = path.resolve(filePath);
-    if (path.dirname(target) !== path.resolve(this.options.sessionsDir)) return;
-    // One pass resolves each entry's path once: it finds the file's previous entry and keeps the rest.
+    if (path.dirname(target) !== this.root) return;
+    // One pass: finds the file's previous entry and keeps the rest.
     const kept: SessionFileEntry[] = [];
     let previous: SessionFileEntry | undefined;
     for (const existing of this.entries) {
-      if (path.resolve(existing.path) === target) previous = existing;
+      if (existing.path === target) previous = existing;
       else kept.push(existing);
     }
     const entry = this.statOne(target, previous);
@@ -171,8 +175,7 @@ export class SessionFileSnapshot {
       if (note.at >= started) newer.set(target, note.entry);
       else this.noted.delete(target);
     }
-    const merged =
-      newer.size === 0 ? scanned : scanned.filter((entry) => !newer.has(path.resolve(entry.path)));
+    const merged = newer.size === 0 ? scanned : scanned.filter((entry) => !newer.has(entry.path));
     for (const entry of newer.values()) if (entry) merged.push(entry);
     this.entries = merged;
     this.takenAt = started;
@@ -213,7 +216,7 @@ export class SessionFileSnapshot {
     const entries: SessionFileEntry[] = [];
     for (const name of names) {
       if (!name.endsWith('.jsonl')) continue;
-      const filePath = path.join(this.options.sessionsDir, name);
+      const filePath = path.join(this.root, name);
       try {
         const stat = this.statSyncOne(filePath);
         if (stat.isFile()) {
@@ -244,7 +247,7 @@ export class SessionFileSnapshot {
     for (let i = 0; i < logs.length; i += STAT_BATCH_SIZE) {
       const batch = logs.slice(i, i + STAT_BATCH_SIZE);
       const found = await Promise.all(
-        batch.map((name) => this.statAsync(path.join(this.options.sessionsDir, name), previous)),
+        batch.map((name) => this.statAsync(path.join(this.root, name), previous)),
       );
       for (const entry of found) if (entry) entries.push(entry);
     }
