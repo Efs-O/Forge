@@ -3,6 +3,8 @@ import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { handleRemoteModelCommand } from '../../src/remote/remoteModelCommands';
 import { createRemoteModelSpeedReader } from '../../src/remote/remoteModelSpeed';
 import { createLatestRequestMemory } from '../../src/sessions/latestRequestStats';
+import { ForgeConfigSchema } from '../../src/config/schema';
+import { expandAlias, splitModelProfile } from '../../src/config/ConfigResolver';
 import type { RequestCapture } from '../../src/sessions/requestStats';
 import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
 import type { RemoteInboundEvent } from '../../src/remote/types';
@@ -29,15 +31,31 @@ function finished(
   };
 }
 
-function context(memory: ReturnType<typeof createLatestRequestMemory>, channel: FakeRemoteChannel) {
+// The same resolution `remoteControllerOptions` wires in: alias expansion, then `@profile`.
+const aliasConfig = ForgeConfigSchema.parse({
+  models: [{ name: engineModel, provider: 'openai-compatible', endpoint: 'http://127.0.0.1:8091' }],
+  aliases: { coder: engineModel },
+  llama_server: { binary: 'llama-server' },
+});
+const resolveAliasBase = (name: string): string =>
+  splitModelProfile(expandAlias(aliasConfig, name)).base;
+
+function context(
+  memory: ReturnType<typeof createLatestRequestMemory>,
+  channel: FakeRemoteChannel,
+  options: { activeModel?: string; resolveBase?: (name: string) => string } = {},
+) {
+  const activeModel = options.activeModel ?? engineModel;
   return {
     channel,
     store: { binding: () => ({ conversationId: 'conversation-1' }) },
     host: {
-      status: () => ({ conversations: [{ id: 'conversation-1', activeModel: engineModel }] }),
+      status: () => ({ conversations: [{ id: 'conversation-1', activeModel }] }),
     },
     signal: new AbortController().signal,
-    getLatestModelSpeed: vi.fn(createRemoteModelSpeedReader(memory)),
+    getLatestModelSpeed: vi.fn(
+      createRemoteModelSpeedReader(memory, options.resolveBase ?? ((name) => name)),
+    ),
   } as unknown as RemoteCommandContext;
 }
 
@@ -54,9 +72,10 @@ const speedEvent: Extract<RemoteInboundEvent, { kind: 'text' }> = {
 
 async function speedReply(
   memory: ReturnType<typeof createLatestRequestMemory>,
+  options: { activeModel?: string; resolveBase?: (name: string) => string } = {},
 ): Promise<string | undefined> {
   const channel = new FakeRemoteChannel('telegram');
-  const ctx = context(memory, channel);
+  const ctx = context(memory, channel, options);
   await expect(handleRemoteModelCommand('/speed', undefined, speedEvent, ctx)).resolves.toEqual({
     kind: 'handled',
   });
@@ -69,6 +88,21 @@ describe('/speed reads the newest finished request from the in-memory request me
     memory.record(finished());
     expect(await speedReply(memory)).toBe(
       `Forge: latest completed model request (model-global) for ${engineModel}: 370 output tokens at 41.2 tok/s; 517 prompt tokens at 140.9 tok/s. Sent at ${new Date(sentAtMs).toISOString()}.`,
+    );
+  });
+
+  it('reads an aliased chat through the target its requests were recorded under', async () => {
+    const memory = createLatestRequestMemory();
+    memory.record(finished());
+    const reply = await speedReply(memory, { activeModel: 'coder', resolveBase: resolveAliasBase });
+    expect(reply).toContain(`for coder: 370 output tokens at 41.2 tok/s`);
+  });
+
+  it('finds no requests for an alias when the lookup skips alias resolution', async () => {
+    const memory = createLatestRequestMemory();
+    memory.record(finished());
+    expect(await speedReply(memory, { activeModel: 'coder' })).toContain(
+      'no finished request for this model',
     );
   });
 

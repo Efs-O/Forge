@@ -20,12 +20,17 @@ export type ModelSpeedReading =
  * that `RemoteRuntime` feeds from the capture bus. Rates are derived from the reported counts and
  * times. Nothing is read from disk or contacted over HTTP, and a refusal always names the reason
  * it has no reading.
+ *
+ * The memory is keyed by the resolved target model, but a chat stores whatever name it was
+ * given, which may be an alias. `baseModelName` maps the chat's name to that key first; pass the
+ * same resolution `modelForGpuGate` uses (alias expansion, then `@profile` folding).
  */
 export function createRemoteModelSpeedReader(
   memory: LatestRequestMemory,
+  baseModelName: (modelName: string) => string,
 ): (modelName: string) => Promise<ModelSpeedReading> {
   return async (modelName) => {
-    const result = memory.latest(modelName);
+    const result = memory.latest(baseModelName(modelName));
     if (result.kind === 'none') return { kind: 'unavailable', reason: NONE_REASON[result.reason] };
     return { kind: 'measured', snapshot: snapshotOf(modelName, result.request) };
   };

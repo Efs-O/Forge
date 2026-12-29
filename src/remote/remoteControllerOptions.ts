@@ -1,7 +1,12 @@
 import * as path from 'path';
 import type { ForgeConfig } from '../config/types';
 import type { JobStore } from '../jobs/JobStore';
-import { availableProfilesFor, mergeGroupsIntoModel } from '../config/ConfigResolver';
+import {
+  availableProfilesFor,
+  expandAlias,
+  mergeGroupsIntoModel,
+  splitModelProfile,
+} from '../config/ConfigResolver';
 import { describeModelPickerModel } from '../chat/modelPicker';
 import { RemoteAttachmentStore } from './RemoteAttachmentStore';
 import type { ModelPickerDescriptor } from '../chat/modelPicker';
@@ -208,7 +213,10 @@ export function buildRemoteControllerOptions(
         return profiles.length > 0 ? { profiles } : {};
       })(),
     })),
-    getLatestModelSpeed: createRemoteModelSpeedReader(deps.latestRequests),
+    getLatestModelSpeed: createRemoteModelSpeedReader(
+      deps.latestRequests,
+      (modelName) => splitModelProfile(expandAlias(config, modelName)).base,
+    ),
     ...(deps.configPath ? { configPath: deps.configPath } : {}),
     getApprovalPolicyLines: () =>
       approvalPolicyLinesForWorkspace(config.approvals, deps.workspaceRoot, approvalContext),
