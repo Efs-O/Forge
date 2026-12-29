@@ -37,7 +37,7 @@ export function createRemoteModelSpeedReader(
 }
 
 const NONE_REASON: Record<'no-finished-request' | 'no-engine-timings', string> = {
-  'no-finished-request': 'no finished request for this model since Forge started',
+  'no-finished-request': 'no finished request for this model in this window since it started',
   'no-engine-timings':
     'the newest finished request reported no engine timings (a cloud or non-llama engine, or no decode time)',
 };

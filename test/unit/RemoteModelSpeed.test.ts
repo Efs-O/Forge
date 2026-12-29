@@ -87,7 +87,7 @@ describe('/speed reads the newest finished request from the in-memory request me
     const memory = createLatestRequestMemory();
     memory.record(finished());
     expect(await speedReply(memory)).toBe(
-      `Forge: latest completed model request (model-global) for ${engineModel}: 370 output tokens at 41.2 tok/s; 517 prompt tokens at 140.9 tok/s. Sent at ${new Date(sentAtMs).toISOString()}.`,
+      `Forge: latest completed model request in this window for ${engineModel}: 370 output tokens at 41.2 tok/s; 517 prompt tokens at 140.9 tok/s. Sent at ${new Date(sentAtMs).toISOString()}.`,
     );
   });
 
@@ -116,12 +116,12 @@ describe('/speed reads the newest finished request from the in-memory request me
     );
   });
 
-  it('says why there is no reading: no finished request since Forge started', async () => {
+  it('says why there is no reading: no finished request in this window since it started', async () => {
     const memory = createLatestRequestMemory();
     memory.record(finished({ outcome: 'error' }));
     memory.record(finished({}, 'some-other-model'));
     expect(await speedReply(memory)).toBe(
-      `Forge: latest completed model request speed is unavailable for ${engineModel}: no finished request for this model since Forge started.`,
+      `Forge: latest completed model request speed is unavailable for ${engineModel}: no finished request for this model in this window since it started.`,
     );
   });
 

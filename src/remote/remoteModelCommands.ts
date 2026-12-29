@@ -123,7 +123,7 @@ function formatSpeedReply(modelName: string, reading: ModelSpeedReading): string
     snapshot.promptPerSecond === undefined
       ? `${snapshot.promptN} prompt tokens (no prompt rate: no prompt was processed)`
       : `${snapshot.promptN} prompt tokens at ${snapshot.promptPerSecond.toFixed(1)} tok/s`;
-  return `Forge: latest completed model request (model-global) for ${snapshot.model}: ${snapshot.predictedN} output tokens at ${snapshot.predictedPerSecond.toFixed(1)} tok/s; ${prompt}. Sent at ${snapshot.sentAt}.`;
+  return `Forge: latest completed model request in this window for ${snapshot.model}: ${snapshot.predictedN} output tokens at ${snapshot.predictedPerSecond.toFixed(1)} tok/s; ${prompt}. Sent at ${snapshot.sentAt}.`;
 }
 
 async function handleModelPinCommand(
