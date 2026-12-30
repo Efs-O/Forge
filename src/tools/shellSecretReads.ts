@@ -25,7 +25,7 @@ import {
 } from './secretPaths';
 import { globSecretPattern, isGlobToken, revPathOf } from './secretReadTargets';
 import type { ForgeConfig } from '../config/types';
-import { baseProgram, type ShellKind } from './shellCommandTokens';
+import { baseProgram, colonBoundValue, type ShellKind } from './shellCommandTokens';
 import { isMetadataOnlyRead } from './shellReadOnlyRules';
 
 const PATTERN_PROGRAMS = new Set(['grep', 'egrep', 'fgrep', 'rg']);
@@ -343,7 +343,7 @@ function tokenSecretMatch(
     cwd?: string;
   },
 ): { pattern: string; candidate: string; glob: boolean } | undefined {
-  const carriedValue = /^-[A-Za-z]\w*:(.+)$/u.exec(token)?.[1];
+  const carriedValue = colonBoundValue(token);
   const rev =
     program === 'git' && token.includes(':') && !/^[A-Za-z]:/u.test(token)
       ? revPathOf(token)
