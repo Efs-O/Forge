@@ -15,6 +15,7 @@ import {
 import { commandMentionsCdpath, firstOwnerOnlyRedirect } from './ownerPathsShell';
 import { ownerOnlySetForGuard } from './shellOwnerRule';
 import { commandStartsElevation, scriptNestedCommands } from './shellScriptFiles';
+import { redirectReachesHost } from './shellNetworkPrograms';
 import { nestedShellCommands } from './shellNestedBlocks';
 import {
   applyPolicyRewrites,
@@ -375,7 +376,8 @@ function classifyShellCommandAtDepth(
     strongest,
   });
   strongest = scan.strongest;
-  const networkSeen = nestedFold.networkSeen || scan.networkSeen;
+  const networkSeen =
+    nestedFold.networkSeen || scan.networkSeen || redirectReachesHost(parsed.redirects);
   const secretReads = secretReadsFor({
     statements,
     separators: parsed.separators,
