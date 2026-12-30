@@ -4,6 +4,7 @@ import { runToolCallingLoop } from '../agent/ToolCallingLoop';
 import { injectSystemPrompt } from '../llm/SystemPromptInjector';
 import { TemplateEngine } from '../llm/TemplateEngine';
 import { mergeSampling } from '../llm/SamplingMerge';
+import { withoutEffortWhenThinkingOff } from '../llm/RequestNormalizer';
 import type { ChatMessage, ToolCall, ToolDefinition } from '../llm/types';
 import { CliAgentDriver } from '../cliAgents/CliAgentDriver';
 import type { CliAgentName, CliAgentRunStatus } from '../cliAgents/types';
@@ -128,20 +129,23 @@ async function minimalCompletion(
     allowPreserveThinking: true,
   });
   const reasoningEffort = requestModel?.reasoning_effort ?? 'low';
+  // The same rule the normalizer applies to every body: thinking off sends no
+  // effort (Strata answers the pair with HTTP 400), so the helper strips it.
+  const requestBody = withoutEffortWhenThinkingOff({
+    ...request,
+    // Keep the neutral arm's loop and prompt minimal, but match the Forge
+    // arm's configured Qwen reasoning level for this controlled comparison.
+    chat_template_kwargs: {
+      ...request.chat_template_kwargs,
+      enable_thinking: requestModel?.think !== false,
+      reasoning_effort: reasoningEffort,
+    },
+  });
   const response = await fetch(`${endpoint}/v1/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      ...request,
-      stream: false,
-      // Keep the neutral arm's loop and prompt minimal, but match the Forge
-      // arm's configured Qwen reasoning level for this controlled comparison.
-      chat_template_kwargs: {
-        ...request.chat_template_kwargs,
-        enable_thinking: requestModel?.think !== false,
-        reasoning_effort: reasoningEffort,
-      },
-    }),
+    // Non-streaming: the arm reads one JSON completion.
+    body: JSON.stringify({ ...requestBody, stream: false }),
     signal,
   });
   const body = await response.text();

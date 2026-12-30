@@ -343,3 +343,24 @@ export function validateRemoteStartEntry(
     }
   }
 }
+
+/** `think: true` with `reasoning_effort: none` asks for thinking and for none of it at
+ *  once. Strata answers that pair with HTTP 400 "enable_thinking=true with
+ *  reasoning_effort=off", on every round, so the entry is refused at load. Only the
+ *  entry's own fields are checked: a pair inherited from `defaults` or a profile is
+ *  resolved later, at request time. */
+export function validateThinkingEffortPair(
+  model: { name: string; think?: boolean | undefined; reasoning_effort?: string | undefined },
+  path: [string, number],
+  ctx: z.RefinementCtx,
+): void {
+  if (model.think !== true || model.reasoning_effort !== 'none') return;
+  ctx.addIssue({
+    code: z.ZodIssueCode.custom,
+    path: [...path, 'reasoning_effort'],
+    message:
+      `model "${model.name}" sets think: true with reasoning_effort: none, which the engine ` +
+      'refuses (HTTP 400 "enable_thinking=true with reasoning_effort=off"). Drop one of the ' +
+      'two settings: keep think: true with a real effort, or drop reasoning_effort: none.',
+  });
+}

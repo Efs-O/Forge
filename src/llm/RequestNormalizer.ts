@@ -24,7 +24,7 @@ function turnsThinkingOff(request: ChatCompletionRequest): boolean {
  * it (a recovery round, a summary step). Strata answers the pair with HTTP 400
  * "Conflicting thinking settings: enable_thinking=false with reasoning_effort=xhigh".
  */
-function withoutEffortWhenThinkingOff(body: ChatCompletionRequest): ChatCompletionRequest {
+export function withoutEffortWhenThinkingOff(body: ChatCompletionRequest): ChatCompletionRequest {
   if (!turnsThinkingOff(body)) return body;
   const out: ChatCompletionRequest = { ...body };
   delete out.reasoning_effort;
@@ -128,7 +128,7 @@ function normalizeOllamaRequest(
     ...(request.repeat_penalty !== undefined ? { repeat_penalty: request.repeat_penalty } : {}),
     ...(request.repeat_last_n !== undefined ? { repeat_last_n: request.repeat_last_n } : {}),
     ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
-    ...(request.chat_template_kwargs?.['enable_thinking'] === false ? { think: false } : {}),
+    ...(turnsThinkingOff(request) ? { think: false } : {}),
     ...(request.stop ? { stop: request.stop } : {}),
     ...(request.tools ? { tools: request.tools } : {}),
   };

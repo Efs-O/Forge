@@ -24,6 +24,7 @@ import {
   ModelConfigSchema,
   effectiveGroupField,
   validateRemoteStartEntry,
+  validateThinkingEffortPair,
 } from './modelSchema';
 import { RemoteConfigSchema } from './remoteSchema';
 import { ToolsConfigSchema, SkillsConfigSchema } from './toolsSchema';
@@ -535,6 +536,7 @@ function validateModelConfigEntry(
   // with the field itself, in modelSchema.ts; `provider` and `endpoint` are
   // passed in because either may be inherited from a referenced group.
   validateRemoteStartEntry(model, provider, endpoint, ['models', index], ctx);
+  validateThinkingEffortPair(model, ['models', index], ctx);
   if (
     // openai-compatible may omit it: local servers usually take no key.
     (provider === 'openrouter' || provider === 'openai') &&
