@@ -388,12 +388,16 @@ function registerBrowserAndDesktopTools(ctx: ToolRegistrationSteps): void {
     // `advertise: isWin` (B7) filter advertisement and dispatch.
     for (const tool of makeDesktopTools(getConfig)) registry.register(tool);
     // Anthropic-shaped desktop actions (plan phase 2, rev 2 §R1): registered
-    // ONLY while `permissions.desktop.anthropic_actions` is true at startup, the
-    // same gate shape as the shipped media tools below. With the key false or
-    // absent nothing is registered, so `lazyGroupNames()`, the
-    // `load_tool_group` description and the default catalog stay byte-identical;
-    // toggling takes effect on the next window reload.
-    if (getConfig().permissions?.desktop?.anthropic_actions === true) {
+    // ONLY while `permissions.desktop.enabled` AND
+    // `permissions.desktop.anthropic_actions` are true at startup, the same
+    // gate shape as the shipped media tools below. The opt-in key has no effect
+    // while the desktop permission is off — that permission gates the whole
+    // family. With either key false or absent nothing is registered, so
+    // `lazyGroupNames()`, the `load_tool_group` description and the default
+    // catalog stay byte-identical; toggling takes effect on the next window
+    // reload.
+    const desktopPerms = getConfig().permissions?.desktop;
+    if (desktopPerms?.enabled === true && desktopPerms?.anthropic_actions === true) {
       for (const tool of makeDesktopAnthropicTools(getConfig)) registry.register(tool);
     }
   }

@@ -49,6 +49,7 @@ import type { ToolCall } from '../../src/llm/types';
 import { ToolFailureTracker } from '../../src/tools/StripTools';
 import type { RegisteredTool, ToolHandlerResult } from '../../src/tools/toolContract';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
+import type { DesktopClickResult } from '../../src/tools/desktop/DesktopDriver';
 import {
   makeDesktopAnthropicActionTools,
   type AnthropicDesktopDriver,
@@ -86,6 +87,8 @@ type FakeDriver = AnthropicDesktopDriver & {
   calls: string[];
   /** Method names whose next call throws, for the error paths. */
   failNext: Set<string>;
+  /** The result `click` and `clickAtCursor` answer with; tests set it per case. */
+  clickResult: DesktopClickResult;
 };
 
 function makeFakeDriver(): FakeDriver {
@@ -95,9 +98,10 @@ function makeFakeDriver(): FakeDriver {
     calls.push(line);
     if (failNext.delete(name)) throw new Error(`${name} failed`);
   };
-  return {
+  const driver: FakeDriver = {
     calls,
     failNext,
+    clickResult: QUIET_CLICK,
     press: async (keys, opts) => {
       step('press', `press ${keys.join('+')}${opts?.repeat ? ` x${opts.repeat}` : ''}`);
     },
@@ -117,7 +121,7 @@ function makeFakeDriver(): FakeDriver {
         `click ${x},${y} ${opts.button ?? 'left'} x${opts.clicks ?? 1} ` +
           `[${opts.modifiers?.join('+') ?? ''}] ${capId} ${space ?? '-'}`,
       );
-      return QUIET_CLICK;
+      return driver.clickResult;
     },
     drag: async (from, to, capId, space, opts) => {
       step(
@@ -139,7 +143,7 @@ function makeFakeDriver(): FakeDriver {
         `clickAtCursor ${opts.button ?? 'left'} x${opts.clicks ?? 1} ` +
           `[${opts.modifiers?.join('+') ?? ''}]`,
       );
-      return QUIET_CLICK;
+      return driver.clickResult;
     },
     scrollAtCursor: async (delta, opts) => {
       step(
@@ -176,6 +180,7 @@ function makeFakeDriver(): FakeDriver {
     approvedTarget: () => undefined,
     captureTarget: () => undefined,
   };
+  return driver;
 }
 
 function makeTools(): { tools: RegisteredTool[]; driver: FakeDriver } {
@@ -425,6 +430,52 @@ describe('modifiers', () => {
       'drag 1,2->3,4 c1 image_px [shift]',
       'scrollAtCursor 0,1 [ctrl]',
     ]);
+  });
+
+  it('right-side modifiers reach the driver with their side', async () => {
+    // keepSides: AltGr is ralt (VK_RMENU on non-US layouts) and Control_R is
+    // rctrl, so the driver sends the side-specific virtual keys instead of the
+    // left ones (plan R2/R5).
+    const { tools, driver } = makeTools();
+    await toolNamed(tools, 'desktop_key').handler({ text: 'AltGr+e' });
+    await toolNamed(tools, 'desktop_hold_key').handler({ text: 'Control_R' });
+    await toolNamed(tools, 'desktop_left_click').handler({ text: 'Alt_R' });
+    await toolNamed(tools, 'desktop_left_click').handler({ text: 'Control_R' });
+    expect(driver.calls).toEqual([
+      'press ralt+e',
+      'hold rctrl 1000ms signal=none',
+      'clickAtCursor left x1 [ralt]',
+      'clickAtCursor left x1 [rctrl]',
+    ]);
+  });
+});
+
+describe('the cursor-click focus lines', () => {
+  it('names the focus when it could not be read before the click', async () => {
+    const { tools, driver } = makeTools();
+    driver.clickResult = { focusBefore: '', focusAfter: 'Edit' };
+    const out = await toolNamed(tools, 'desktop_left_click').handler({});
+    expect(resultText(out)).toBe(
+      'Clicked (left, 1×) at the current cursor.\n' +
+        'Keyboard focus is now Edit (it could not be read before the click).',
+    );
+  });
+
+  it('names a move between two controls of the same class by HWND', async () => {
+    // Two fields in one dialog share the class `Edit`; only the HWND tells them
+    // apart, so the move must not read as "did not move".
+    const { tools, driver } = makeTools();
+    driver.clickResult = {
+      focusBefore: 'Edit',
+      focusAfter: 'Edit',
+      focusBeforeHwnd: '1111',
+      focusAfterHwnd: '2222',
+    };
+    const out = await toolNamed(tools, 'desktop_left_click').handler({});
+    expect(resultText(out)).toBe(
+      'Clicked (left, 1×) at the current cursor.\n' +
+        'Keyboard focus moved to another control of the same kind (still Edit).',
+    );
   });
 });
 

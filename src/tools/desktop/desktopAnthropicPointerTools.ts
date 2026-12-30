@@ -13,14 +13,19 @@ import {
   type DesktopClickResult,
   type DesktopPoint,
 } from './DesktopDriver';
-import { clickResultLines } from './clickResultText';
+import { clickResultLines, focusLine } from './clickResultText';
 import { captureTargetProperties, coordSpace, num, str } from './desktopToolArgs';
 import type { AnthropicDesktopDriver, AnthropicToolApprovals } from './desktopAnthropicTools';
 
 type ToolApproval = NonNullable<RegisteredTool['approval']>;
 
-/** Modifier keys a `text` may hold; aliases are folded by lane 1's normalizeChordKeys (R2). */
-const MODIFIER_KEYS = new Set(['shift', 'ctrl', 'alt', 'win']);
+/**
+ * Modifier keys a `text` may hold. Lane 1's normalizeChordKeys folds every
+ * left-side alias to the bare name and keeps the right-side names
+ * (rctrl/ralt/rshift/rwin) so the driver sends the side-specific virtual key
+ * (AltGr is ralt on non-US layouts, plan R2/R5).
+ */
+const MODIFIER_KEYS = new Set(['shift', 'ctrl', 'alt', 'win', 'rshift', 'rctrl', 'ralt', 'rwin']);
 
 /** The vision refusal every coordinate action shares, naming the tool that asked. */
 function requireVisionModel(toolName: string, isVisionModel: boolean | undefined): void {
@@ -44,8 +49,10 @@ function parseCoordinate(value: unknown, toolName: string, key: string): Desktop
 
 /**
  * The `text` modifiers a click holds: `+`-joined, normalized through lane 1's
- * table, and restricted to modifier keys — a bare key in `text` is refused here
- * rather than reach the driver as a modifier it does not hold down.
+ * table with sides kept (`keepSides`), and restricted to modifier keys — a bare
+ * key in `text` is refused here rather than reach the driver as a modifier it
+ * does not hold down. Right-side names survive: `text: "AltGr"` holds `ralt`,
+ * the virtual key the driver sends on non-US layouts.
  */
 function modifiersOf(
   args: Record<string, unknown>,
@@ -53,11 +60,12 @@ function modifiersOf(
 ): readonly string[] | undefined {
   const text = str(args, 'text');
   if (text === undefined) return undefined;
-  const keys = normalizeChordKeys([text]);
+  const keys = normalizeChordKeys([text], true);
   for (const key of keys) {
     if (!MODIFIER_KEYS.has(key))
       throw new Error(
         `${toolName}: text may only hold the modifiers shift, ctrl, alt or win ` +
+          `(or their right-side forms rshift, rctrl, ralt, rwin) ` +
           `(got "${key}" in "${text}")`,
       );
   }
@@ -74,30 +82,14 @@ function captureIdForCoordinate(args: Record<string, unknown>, toolName: string)
 
 /**
  * Return lines for a click at the current cursor: no named point to quote, so
- * the first line says where the click went by button and count, then what the
- * focus did. `clickResultLines` stays untouched — its aim is a point in a
- * capture space, which a cursor click does not have.
+ * the first line says where the click went by button and count, then the shared
+ * `focusLine` reports what the focus did — the same text the coordinate route
+ * prints, by HWND when the driver could read it. `clickResultLines` stays
+ * untouched — its aim is a point in a capture space, which a cursor click does
+ * not have.
  */
 function cursorClickLines(result: DesktopClickResult, button: string, clicks: number): string[] {
-  const lines = [`Clicked (${button}, ${clicks}×) at the current cursor.`];
-  if (!result.focusAfter) {
-    const why = result.focusReason ? ` (${result.focusReason})` : '';
-    lines.push(
-      `Keyboard focus could not be read${why} — do not assume the click focused anything.`,
-    );
-  } else if (result.focusBefore && result.focusBefore !== result.focusAfter) {
-    lines.push(`Keyboard focus moved: ${result.focusBefore} → ${result.focusAfter}.`);
-  } else if (result.focusBefore === result.focusAfter) {
-    lines.push(
-      `Keyboard focus did not move (still ${result.focusAfter}) — a click on a label or a ` +
-        "control's border does not focus a field.",
-    );
-  } else {
-    lines.push(
-      `Keyboard focus moved to another control of the same kind (still ${result.focusAfter}).`,
-    );
-  }
-  return lines;
+  return [`Clicked (${button}, ${clicks}×) at the current cursor.`, focusLine(result)];
 }
 
 const COORDINATE_PROPERTY = {

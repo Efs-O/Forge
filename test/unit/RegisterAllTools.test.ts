@@ -148,6 +148,8 @@ function makeRegistry(
     wired?: boolean;
     /** Opt in to the Anthropic-shaped group: `permissions.desktop.anthropic_actions`. */
     anthropicDesktop?: boolean;
+    /** With `anthropicDesktop`: leave `permissions.desktop.enabled` false — the opt-in key has no effect while the desktop permission is off. */
+    desktopDisabled?: boolean;
     images?: boolean;
     agentBus?: boolean;
     /** Only meaningful with `images`: adds the optional `image_generation.upscale` block. */
@@ -176,7 +178,13 @@ function makeRegistry(
     ],
     ...(options.anthropicDesktop
       ? {
-          permissions: { desktop: { enabled: true, allow_vscode: false, anthropic_actions: true } },
+          permissions: {
+            desktop: {
+              enabled: !options.desktopDisabled,
+              allow_vscode: false,
+              anthropic_actions: true,
+            },
+          },
         }
       : {}),
     ...(options.extraRoots ? { extra_file_roots: options.extraRoots } : {}),
@@ -533,12 +541,72 @@ describe('the opt-in desktop_actions group (permissions.desktop.anthropic_action
     'desktop_cursor_position',
   ];
 
+  // The offer `load_tool_group` prints with the opt-in key off, pinned byte for
+  // byte (plan R1 / AC 2 / AC 11): every available group with its purpose and
+  // sorted members, and the same names as the `group` enum.
+  const DEFAULT_GROUP_OFFER_ENUM = [
+    'agents',
+    'background',
+    'code_intel',
+    'computer_use',
+    'editor_ui',
+    'files',
+    'git',
+    'media',
+    'memory',
+    'notebook',
+    'system',
+  ];
+
+  const DEFAULT_GROUP_OFFER_DESCRIPTION = [
+    'Load a tool group; the result says how to call its tools. Available groups:',
+    'agents: ask agents, jobs, notify the user, message chats, check in, and the agent board (board_post, board_read) (board_post, board_read)',
+    'background: watch, stop or list a job, timed wait (execution, wait)',
+    'code_intel: rename symbols, apply code actions, format files, semantic search (apply_code_action, format_file, rename_symbol, search_codebase)',
+    'computer_use: drive a browser or the desktop (screenshots need vision) (browser_click, browser_close, browser_drag, browser_hover, browser_inspect, browser_navigate, browser_open, browser_press, browser_screenshot, browser_scroll, browser_tabs, browser_type, desktop_capture, desktop_click, desktop_drag, desktop_focus_window, desktop_move_mouse, desktop_press, desktop_scroll, desktop_type, desktop_windows)',
+    "editor_ui: the user's open editor, selection, clipboard, diffs (copy_to_clipboard, get_editor_context, open_file, open_url_in_browser, read_clipboard, show_diff, show_notification)",
+    'files: search contents with grep_search(query, include, output), find files with find_files(pattern), list a folder, move/rename, line edits, restore from commit (apply_line_edits, find_files, grep_search, list_directory, move_file, restore_file)',
+    'git: git status, log, diff, blame, show, plus stage, commit, branch (the shell runs git too) (branch, commit, git_read, stage)',
+    'media: view images (including a picture of a page, chart or scene you rendered, to check your own visual work), generate and upscale images, reverse image search, generate videos and music, inspect video stills, render HTML to a PNG or preview (headless, opens no browser window), export documents, send files (export_document, generate_image, image_search, render_html_to_image, send_file, view_image, view_video)',
+    'memory: remember, recall, forget notes kept across conversations (forget, list_memories, recall, remember)',
+    'notebook: Jupyter notebook cells (edit_notebook_cell, read_notebook)',
+    'system: this PC: power, sleep/wake, status (get_power_info, get_system_status, schedule_wake, sleep_computer)',
+  ].join('\n');
+
+  // The one line the key adds, sorted between `computer_use` and `editor_ui`.
+  const DESKTOP_ACTIONS_LINE =
+    'desktop_actions: one tool per Anthropic computer-use action on Windows: clicks and click-drag with modifiers, ' +
+    'mouse down/up, wheel scroll, key and hold-key chords, region zoom, cursor position; ' +
+    'desktop_capture, desktop_focus_window, desktop_type and desktop_move_mouse stay in computer_use ' +
+    '(desktop_cursor_position, desktop_double_click, desktop_hold_key, desktop_key, desktop_left_click, ' +
+    'desktop_left_click_drag, desktop_left_mouse_down, desktop_left_mouse_up, desktop_middle_click, ' +
+    'desktop_right_click, desktop_scroll_wheel, desktop_triple_click, desktop_zoom)';
+
+  /** The offer `load_tool_group` prints: the group list in its description and the same names in its `group` enum. */
+  function loadToolGroupOffer(registry: ToolRegistry): { description: string; enum: string[] } {
+    const def = registry.get('load_tool_group')?.describe?.();
+    if (!def) throw new Error('load_tool_group has no runtime description');
+    const params = def.function.parameters as { properties: { group: { enum?: string[] } } };
+    return { description: def.function.description, enum: params.properties.group.enum ?? [] };
+  }
+
   afterEach(() => resetLazyToolGroups());
 
   it('registers none of them when the key is off or absent', () => {
     const registry = makeRegistry({ wired: true });
     expect(registry.names().filter((name) => ANTHROPIC_R7.includes(name))).toEqual([]);
     expect(isLazyGroupAvailable('desktop_actions')).toBe(false);
+  });
+
+  it('registers none of them when the opt-in key is on but the desktop permission is off', () => {
+    // Plan R1: the key has no effect while `permissions.desktop.enabled` is
+    // false — that permission gates the whole family, registration included.
+    const registry = makeRegistry({ wired: true, anthropicDesktop: true, desktopDisabled: true });
+    expect(registry.names().filter((name) => ANTHROPIC_R7.includes(name))).toEqual([]);
+    expect(isLazyGroupAvailable('desktop_actions')).toBe(false);
+    // The classic desktop family is registered regardless: the permission gates
+    // advertisement and dispatch, not registration.
+    expect(registry.names()).toContain('desktop_capture');
   });
 
   it('lists exactly the R7 tools when the key is on', () => {
@@ -551,5 +619,49 @@ describe('the opt-in desktop_actions group (permissions.desktop.anthropic_action
     for (const name of ANTHROPIC_R7) {
       expect(registry.get(name)?.permission).toBe('desktop');
     }
+  });
+
+  it('pins the load_tool_group description and enum with the key off', () => {
+    const offer = loadToolGroupOffer(makeRegistry({ wired: true }));
+    expect(offer.enum).toEqual(DEFAULT_GROUP_OFFER_ENUM);
+    expect(offer.description).toBe(DEFAULT_GROUP_OFFER_DESCRIPTION);
+    expect(offer.description).not.toContain('desktop_actions');
+  });
+
+  it('keeps that offer byte-identical when the key is on but desktop is disabled', () => {
+    // Plan R1: the opt-in key has no effect while `permissions.desktop.enabled`
+    // is false — the offer must not gain the group or lose anything else.
+    const off = loadToolGroupOffer(makeRegistry({ wired: true }));
+    const disabled = loadToolGroupOffer(
+      makeRegistry({ wired: true, anthropicDesktop: true, desktopDisabled: true }),
+    );
+    expect(disabled).toEqual(off);
+    expect(disabled.enum).not.toContain('desktop_actions');
+    expect(disabled.description).not.toContain('desktop_actions');
+  });
+
+  it('advertises desktop_actions in the offer when the key is on and desktop is enabled', () => {
+    const offer = loadToolGroupOffer(makeRegistry({ wired: true, anthropicDesktop: true }));
+    expect(offer.enum).toEqual([
+      'agents',
+      'background',
+      'code_intel',
+      'computer_use',
+      'desktop_actions',
+      'editor_ui',
+      'files',
+      'git',
+      'media',
+      'memory',
+      'notebook',
+      'system',
+    ]);
+    // Exactly one line added to the key-off offer: the group's own purpose and
+    // sorted member list, in its sorted position. Every other line is untouched.
+    expect(offer.description.split('\n')).toEqual(
+      DEFAULT_GROUP_OFFER_DESCRIPTION.split('\n').flatMap((line) =>
+        line.startsWith('computer_use: ') ? [line, DESKTOP_ACTIONS_LINE] : [line],
+      ),
+    );
   });
 });

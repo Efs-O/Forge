@@ -8,7 +8,12 @@ function focusMoved(result: DesktopClickResult): boolean {
   return result.focusBefore !== result.focusAfter;
 }
 
-function focusLine(result: DesktopClickResult): string {
+/**
+ * The focus line a click result reports. Shared by `clickResultLines` (a named
+ * point) and the cursor-click route, so both answer focus changes the same way,
+ * by HWND when the driver could read it.
+ */
+export function focusLine(result: DesktopClickResult): string {
   if (!result.focusAfter) {
     const why = result.focusReason ? ` (${result.focusReason})` : '';
     return `Keyboard focus could not be read${why} — do not assume the click focused anything.`;

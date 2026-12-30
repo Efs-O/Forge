@@ -11,11 +11,15 @@ import type { AnthropicDesktopDriver, AnthropicToolApprovals } from './desktopAn
 
 type ToolApproval = NonNullable<RegisteredTool['approval']>;
 
-/** The chord a `text` argument names: split and normalized by lane 1's table. */
+/**
+ * The chord a `text` argument names: split and normalized by lane 1's table.
+ * `keepSides` preserves rctrl/ralt/rshift/rwin so the driver sends the
+ * side-specific virtual keys (AltGr is ralt on non-US layouts, plan R2/R5).
+ */
 function chordOf(args: Record<string, unknown>, toolName: string): string[] {
   const text = str(args, 'text');
   if (text === undefined) throw new Error(`${toolName}: text is required`);
-  return normalizeChordKeys([text]);
+  return normalizeChordKeys([text], true);
 }
 
 /** `desktop_key`: press a chord, optionally repeated; the driver puts every key down and up. */
