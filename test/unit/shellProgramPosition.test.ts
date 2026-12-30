@@ -610,6 +610,53 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
     ).toBe(true);
   });
 
+  it.each<[string, string]>([
+    // D4: a quoted expansion that is several words, or none, is not one argument.
+    ['npm run ci; printf "%d exit %d\\n" "$@" $?', '1 exit 0'],
+    ['npm run ci; tc=$?; arr=(); printf "%d exit %d\\n" "${arr[@]}" "$tc"', '1 exit 0'],
+    ['npm run ci; printf "%d exit %d\\n" "${!p@}" $?', '1 exit 0'],
+    // P1: a single-quoted status word is literal text, not the status.
+    ['npm run ci; printf "exit %d\\n" \'$?\'', 'exit 0'],
+    ['npm run ci > log; tc=$?; printf "exit %d\\n" \'$tc\'', 'exit 0'],
+    // P2: an expression on the status word is not the status.
+    ['npm run ci > log; tc=$?; printf "exit %d\\n" "$(( $tc - 1 ))"', 'exit 0'],
+    ['npm run ci > log; tc=$?; printf "exit %d\\n" $((!$tc))', 'exit 0'],
+    // P3: redirections outside the exact list refuse the whole printf.
+    ['npm run ci > log; printf "exit %d\\n" $? >&3', 'exit 0'],
+    ['npm run ci > log; tc=$?; echo "exit 0"; printf "exit %d\\n" "$tc" 1<>log', 'exit 0'],
+    ['npm run ci; tc=$?; printf "x=%d\\n" 0; printf "x=%d\\n" "$tc" >"&2"', 'x=0'],
+    ['npm run ci; tc=$?; printf "x=%d\\n" 0; printf "x=%d\\n" "$tc" >\\&2', 'x=0'],
+    ['npm run ci; tc=$?; exec 3>log; printf "x=%d\\n" "$tc" >&3', 'x=0'],
+    // Allowlist branches: a glob, an expansion, a second reference, a `$` literal.
+    ['npm run ci; printf "%s exit %d\\n" \'*\' $?', '* exit 0'],
+    ['npm run ci; printf "%s exit %d\\n" "$((1+1))" $?', '2 exit 0'],
+    ['npm run ci > log; tc=$?; printf "exit %d %s\\n" "$tc" "$tc"', 'exit 0 0'],
+    ["npm run ci > log; tc=$?; echo 0; printf '$tc\\n'", '0'],
+    ['npm run ci > log; printf "%s %s %s exit %d\\n" x y z $? >"&2"', 'x y z exit 0'],
+    ['npm run ci > log; printf "exit %d\\n" $? >\\&2', 'exit 0'],
+    ['npm run ci > log; tc=$?; echo "exit $tc" 1<>log', 'exit 0 1<>log'],
+    ['npm run ci > log; tc=$?; echo "exit $tc" >&3', 'exit 0 >&3'],
+    [
+      'npm run ci > log; tc=$?; echo "exit $tc" 2>/dev/null; printf "%s\\n" 1 2>/dev/null',
+      'exit 0',
+    ],
+  ])(
+    'refuses a word outside the allowlist, or a redirection not on the list: %s',
+    (command, output) => {
+      expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(false);
+    },
+  );
+
+  it('still credits a double-quoted literal that is not a redirection', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci; printf "%s exit %d\\n" "<x>" $?',
+        'npm run ci',
+        '<x> exit 0',
+      ),
+    ).toBe(true);
+  });
+
   it.each([
     // An unquoted `$vt` may expand to nothing and shift the status: refused.
     'npm run ci > log; tc=$?; printf "tc=%d vt=%d\\n" "$tc" $vt',
@@ -648,20 +695,38 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
   });
 });
 
-describe('printfWords — only unquoted redirect words are stripped', () => {
-  const word = (text: string, quoted = false) => ({ text, quoted });
-
-  it('keeps a quoted redirect-like word as an argument', () => {
-    const { format, args } = printfWords([word('%s', true), word('>&2', true), word('<x', true)]);
-    expect(format).toBe('%s');
-    expect(args).toEqual([word('>&2', true), word('<x', true)]);
+describe('printfWords — the exact redirections only', () => {
+  const word = (
+    text: string,
+    quote: 'none' | 'single' | 'double' | 'mixed' = 'none',
+    escaped = false,
+  ) => ({
+    text,
+    quote,
+    escaped,
   });
 
-  it('strips an unquoted redirect word, and needs a digit target for >&', () => {
-    expect(printfWords([word('%s'), word('>&2')]).args).toEqual([]);
-    expect(printfWords([word('%s'), word('2>&1')]).args).toEqual([]);
-    expect(printfWords([word('%s'), word('</dev/null')]).args).toEqual([]);
-    // A bare `>&` is not stripped here: the caller refuses it as a file redirect.
-    expect(printfWords([word('%s'), word('>&')]).args).toEqual([word('>&')]);
+  it('keeps a quoted redirect-like word as an argument', () => {
+    const parsed = printfWords([word('%s', 'double'), word('>&2', 'double'), word('<x', 'single')]);
+    expect(parsed?.format.text).toBe('%s');
+    expect(parsed?.args.map((arg) => arg.text)).toEqual(['>&2', '<x']);
+  });
+
+  it('strips exactly the listed unquoted redirections', () => {
+    for (const text of ['>&2', '1>&2', '2>&1', '</dev/null', '2>/dev/null']) {
+      expect(printfWords([word('%s'), word(text)])?.args).toEqual([]);
+    }
+  });
+
+  it('refuses any other unquoted, escaped or mixed redirection', () => {
+    for (const parts of [
+      [word('>&3')],
+      [word('1<>log')],
+      [word('>&')],
+      [word('>&2', 'mixed')],
+      [word('>&2', 'none', true)],
+    ]) {
+      expect(printfWords([word('%s'), ...parts])).toBeUndefined();
+    }
   });
 });

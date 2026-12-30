@@ -1,9 +1,13 @@
-/** A word as bash reads it: its text with the quotes removed, and whether every
- *  character came from quotes. A fully quoted word is never expanded, split or
- *  globbed, so `"$tc"` is one argument; `"$tc"$vt` is not fully quoted. */
+/** How a word's characters were quoted: `none` (bare), `single` ('…'),
+ *  `double` ("…"), or `mixed` (bare with quotes, or both kinds). */
+export type QuoteKind = 'none' | 'single' | 'double' | 'mixed';
+
+/** A word as bash reads it: its text with the quotes removed, how it was
+ *  quoted, and whether a backslash escaped one of its characters. */
 export interface ShellWord {
   text: string;
-  quoted: boolean;
+  quote: QuoteKind;
+  escaped: boolean;
 }
 
 /**
@@ -56,41 +60,100 @@ function substituteSavedRefs(text: string, varName: string): string {
 /** The pattern for `printf` printing the saved status: inside the format it
  *  prints through the same substitution; as an argument it maps to the
  *  `pos`-th conversion of the format (which must be `%d`/`%i`) and every
- *  other placeholder is `[^\n]*?`. */
+ *  other placeholder is `[^\n]*?`. Undefined outside the allowlist below. */
 export function printfSavedPattern(words: ShellWord[], varName: string): string | undefined {
-  const { format, args } = printfWords(words);
-  const body = format.replace(/\\n$/u, '');
-  if (countSavedRefs(body, varName) === 1) return substituteSavedRefs(body, varName);
-  const pos = args.findIndex((arg) => countSavedRefs(arg.text, varName) === 1);
-  if (pos < 0 || !onlyStatusExpands(args, pos)) return undefined;
+  const parsed = printfWords(words);
+  if (parsed === undefined || !formatIsSound(parsed.format, varName)) return undefined;
+  const { format, args } = parsed;
+  const body = format.text.replace(/\\n$/u, '');
+  if (countSavedRefs(body, varName) === 1) {
+    return onlyStatusExpands(args, -1, varName) ? substituteSavedRefs(body, varName) : undefined;
+  }
+  const pos = args.findIndex((arg) => isStatusWord(arg, varName));
+  if (pos < 0 || !onlyStatusExpands(args, pos, varName)) return undefined;
   return positionalPrintfPattern(body, pos, args.length);
 }
 
-/** A word bash reads as a redirection, not a printf argument: `>&2`, `2>&1`,
- *  `1>&2`, `<&0`, and `<file` (`</dev/null`). Only an UNQUOTED word is one:
- *  `">&2"` is a literal. A duplicate needs its target, so a bare `>&` is not
- *  stripped here and the caller refuses it as a file redirect. */
-const REDIRECT_WORD = /^(?:[0-9]*[<>]&(?:[0-9]+-?|-)|[0-9]*<.*)$/u;
+/** The only unquoted redirect words printf may carry: a duplicate onto stdout
+ *  or stderr, and stdin from or to /dev/null. Nothing else is stripped. */
+const EXACT_REDIRECTS = new Set(['>&2', '1>&2', '2>&1', '</dev/null', '2>/dev/null']);
 
-/** The words printf is given, minus its unquoted redirections, split into the
- *  format and the arguments: the positions counted over them are bash's. */
-export function printfWords(words: ShellWord[]): { format: string; args: ShellWord[] } {
-  const kept = words.filter((word) => word.quoted || !REDIRECT_WORD.test(word.text));
-  const [first, ...args] = kept;
-  return { format: first?.text ?? '', args };
+/** The only words that expand to exactly one word of known text: a literal
+ *  with no expansion, backtick, backslash, glob, brace or `@`, and a
+ *  double-quoted `"$NAME"` or `"${NAME}"` with an identifier name. */
+const SPECIAL_LITERAL = /[$`\\*?[{}@]/u;
+const QUOTED_IDENT = /^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})$/u;
+
+/** Whether bash reads a `<`, `>` or `&` in the word as a redirection: one
+ *  outside quotes, or one escaped with a backslash. */
+function holdsBareRedirect(word: ShellWord): boolean {
+  if (!/[<>&]/u.test(word.text)) return false;
+  return word.escaped || (word.quote !== 'single' && word.quote !== 'double');
 }
 
-/** A word bash may expand, split or glob: `$`, a backtick, `*` `?` `[`, a
- *  brace. A fully quoted word is exempt: quotes stop the split and the glob,
- *  and `"$name"` is one word whatever it expands to. */
-const EXPANDING_WORD = /[$`*?[{}]/u;
+/** The printf words with the exact redirections removed, split into the format
+ *  and the arguments: the positions counted over them are bash's positions.
+ *  Undefined when a word holds another redirection, or there is no format. */
+export function printfWords(
+  words: ShellWord[],
+): { format: ShellWord; args: ShellWord[] } | undefined {
+  const kept: ShellWord[] = [];
+  for (const word of words) {
+    if (word.quote === 'none' && !word.escaped && EXACT_REDIRECTS.has(word.text)) continue;
+    if (holdsBareRedirect(word)) return undefined;
+    kept.push(word);
+  }
+  const [format, ...args] = kept;
+  return format === undefined ? undefined : { format, args };
+}
 
-/** Whether every argument except the status one at `statusIndex` is one word
- *  bash keeps whole, so the positions counted over the words are its positions. */
-export function onlyStatusExpands(args: ShellWord[], statusIndex: number): boolean {
+/** The text of a status word, exactly: `$?` for a direct status, `$NAME` or
+ *  `${NAME}` for the saved one, bare or in double quotes. A single-quoted or
+ *  escaped word is literal, and extra text (`$tc - 1`, `$((…))`) is an
+ *  expression: none of those is the status. */
+export function isStatusWord(word: ShellWord, varName: string | undefined): boolean {
+  if (word.escaped || (word.quote !== 'none' && word.quote !== 'double')) return false;
+  if (varName === undefined) return word.text === '$?';
+  return word.text === `$${varName}` || word.text === `\${${varName}}`;
+}
+
+/** Whether an argument is one of the plain forms: a literal from the list
+ *  above, or `"$NAME"` / `"${NAME}"` in double quotes. `"$@"`, `"${arr[@]}"`,
+ *  `"${!p@}"`, positional and special parameters, unquoted `$x` and `$((…))`
+ *  are refused. */
+function isPlainArgument(word: ShellWord): boolean {
+  if (word.quote === 'double' && !word.escaped && QUOTED_IDENT.test(word.text)) return true;
+  return !SPECIAL_LITERAL.test(word.text);
+}
+
+/** Whether every argument except the one at `statusIndex` (-1: none) is a
+ *  plain argument, and none of them carries the saved variable: the positions
+ *  counted over the words are bash's positions. */
+export function onlyStatusExpands(
+  args: ShellWord[],
+  statusIndex: number,
+  varName?: string,
+): boolean {
   return args.every(
-    (arg, index) => index === statusIndex || arg.quoted || !EXPANDING_WORD.test(arg.text),
+    (arg, index) =>
+      index === statusIndex ||
+      (isPlainArgument(arg) && (varName === undefined || countSavedRefs(arg.text, varName) === 0)),
   );
+}
+
+/** Whether the format prints only text the pattern models. Its status
+ *  references (`$?`, and the saved `$NAME` / `${NAME}`) are taken out; any `$`
+ *  or backtick left, or an unquoted glob or brace, refuses it. A single-quoted
+ *  format keeps every `$` literal, so none of them is a reference. */
+export function formatIsSound(format: ShellWord, varName: string | undefined): boolean {
+  const refs =
+    varName === undefined
+      ? /\$\?/gu
+      : new RegExp(`\\$\\?|\\$\\{${varName}\\}|\\$${varName}(?![A-Za-z0-9_])`, 'gu');
+  const residual = format.quote === 'single' ? format.text : format.text.replace(refs, '');
+  if (/[$`]/u.test(residual)) return false;
+  const bare = format.quote === 'none' || format.quote === 'mixed';
+  return !(bare && /[*?[{}]/u.test(residual));
 }
 
 /** One printf conversion: `%%` (a literal percent, consuming no argument) or
@@ -141,3 +204,28 @@ export function positionalPrintfPattern(
 }
 
 export { countSavedRefs, substituteSavedRefs };
+
+/** What quoted or escaped the word a tokenizer is reading. */
+export interface WordFlags {
+  single: boolean;
+  double: boolean;
+  bare: boolean;
+  escaped: boolean;
+}
+
+export function freshWordFlags(): WordFlags {
+  return { single: false, double: false, bare: false, escaped: false };
+}
+
+/** Record which quote opened a quoted run of the word being read. */
+export function markQuote(flags: WordFlags, quote: string): void {
+  if (quote === "'") flags.single = true;
+  else flags.double = true;
+}
+
+/** The quote kind of a finished word. */
+export function quoteKind(flags: WordFlags): QuoteKind {
+  if (!flags.single && !flags.double) return 'none';
+  if (flags.bare || (flags.single && flags.double)) return 'mixed';
+  return flags.single ? 'single' : 'double';
+}

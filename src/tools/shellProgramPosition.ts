@@ -25,9 +25,12 @@
  */
 
 import type { ShellWord } from './shellSavedStatusPattern';
+import { freshWordFlags, markQuote, quoteKind } from './shellSavedStatusPattern';
 import {
   countSavedRefs,
   escapeRegExp,
+  formatIsSound,
+  isStatusWord,
   onlyStatusExpands,
   positionalPrintfPattern,
   printfSavedPattern,
@@ -90,17 +93,15 @@ function commandParts(command: string): CommandPart[] {
   const parts: CommandPart[] = [];
   let words: ShellWord[] = [];
   let current = '';
-  // A quoted word stays a word even when empty: `""` is an argument bash passes.
-  let sawQuote = false;
-  // Any unquoted character makes the word not fully quoted.
-  let sawBare = false;
+  // What quoted or escaped the word being read; reset at each word end.
+  let flags = freshWordFlags();
   const endToken = (): void => {
-    if (current !== '' || sawQuote) {
-      words.push({ text: current, quoted: sawQuote && !sawBare });
+    // A quoted word stays a word even when empty: `""` is an argument bash passes.
+    if (current !== '' || flags.single || flags.double) {
+      words.push({ text: current, quote: quoteKind(flags), escaped: flags.escaped });
     }
     current = '';
-    sawQuote = false;
-    sawBare = false;
+    flags = freshWordFlags();
   };
   const endPart = (sep: string): void => {
     endToken();
@@ -113,7 +114,7 @@ function commandParts(command: string): CommandPart[] {
     if (char === "'" || char === '"') {
       const [text, after] = readQuoted(command, index + 1, char);
       current += text;
-      sawQuote = true;
+      markQuote(flags, char);
       index = after - 1;
       continue;
     }
@@ -123,7 +124,8 @@ function commandParts(command: string): CommandPart[] {
     // so `.\node_modules\.bin\vitest` still reduces to `vitest` below.
     if (char === '\\' && next !== undefined && /[\s'"|;&\\]/u.test(next)) {
       current += next;
-      sawBare = true;
+      flags.bare = true;
+      flags.escaped = true;
       index += 1;
       continue;
     }
@@ -153,7 +155,7 @@ function commandParts(command: string): CommandPart[] {
       continue;
     }
     current += char;
-    sawBare = true;
+    flags.bare = true;
   }
   endPart('');
   return parts;
@@ -272,9 +274,10 @@ function exitStatusIsReported(parts: CommandPart[], index: number): boolean {
  *  the digit-prefixed forms. `2>&1` duplicates stderr into stdout, so it is not
  *  one — the output still reaches the tool result. */
 function isFileRedirect(token: string): boolean {
-  if (!/^(?:[0-9]*>>?|&>)/u.test(token)) return false;
-  // A bare `>&` has no digit target, so it is a file redirect: `>& log`.
-  return !/^[0-9]*>&[0-9]+-?$/u.test(token);
+  if (!/^(?:[0-9]*>>?|&>|[0-9]*<>)/u.test(token)) return false;
+  // Only a duplicate of stdout or stderr stays on the output (`2>&1`, `>&2-`).
+  // A bare `>&`, `>&3` or `1<>` names a file or another fd, so it is refused.
+  return !/^[0-9]*>&[12]-?$/u.test(token);
 }
 
 /** The words a segment passes to its program, without leading flags (`-n`,
@@ -483,22 +486,22 @@ function savedPrintedStatus(
  *  status as capture group 1; undefined when the shape carries no status. */
 function statusPattern(program: SegmentProgram, argWords: ShellWord[]): string | undefined {
   if (program.program === 'printf') {
-    const { format, args } = printfWords(argWords);
+    const parsed = printfWords(argWords);
+    if (parsed === undefined || !formatIsSound(parsed.format, undefined)) return undefined;
+    const { format, args } = parsed;
     // printf prints its own format: a trailing `\n` (backslash + n) is the
     // newline the whole-line pattern already supplies — strip it BEFORE
     // escaping, or the doubled backslash leaves a stray one in the pattern —
     // and `%d`/`%i` prints the argument that follows.
-    const body = format.replace(/\\n$/u, '');
-    if (format.includes('$?')) {
+    const body = format.text.replace(/\\n$/u, '');
+    if (format.text.includes('$?')) {
+      if (!onlyStatusExpands(args, -1)) return undefined;
       return escapeRegExp(body).replaceAll('\\$\\?', '(\\d+)');
     }
     // A `$?` argument prints through the same positional parser as a saved
-    // variable. Only one is handled: bash expands every `$?` to the same
-    // status, so a second one would be correct too, just not yet covered.
-    const statusArgs = args.filter((arg) => arg.text === '$?');
-    if (statusArgs.length !== 1) return undefined;
-    const pos = args.findIndex((arg) => arg.text === '$?');
-    if (!onlyStatusExpands(args, pos)) return undefined;
+    // variable: exactly the status word, and every other argument plain.
+    const pos = args.findIndex((arg) => isStatusWord(arg, undefined));
+    if (pos < 0 || !onlyStatusExpands(args, pos)) return undefined;
     return positionalPrintfPattern(body, pos, args.length);
   }
   const words = echoedText(program);
