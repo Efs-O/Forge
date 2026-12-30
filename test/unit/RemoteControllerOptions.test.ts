@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { RemoteConfigSchema } from '../../src/config/remoteSchema';
-import { buildRemoteControllerOptions } from '../../src/remote/remoteControllerOptions';
+import {
+  buildRemoteControllerOptions,
+  speedReaderFor,
+} from '../../src/remote/remoteControllerOptions';
 import { testRemoteControllerOptionsDeps } from '../support/remoteControllerOptions';
 import { createLatestRequestMemory } from '../../src/sessions/latestRequestStats';
 
@@ -88,5 +91,33 @@ describe('getLatestModelSpeed resolves aliases through the live config', () => {
     );
     const reading = await options.getLatestModelSpeed?.('coder');
     expect(reading?.kind).toBe('measured');
+  });
+});
+
+describe('speedReaderFor takes the /speed role alone', () => {
+  it('resolves an alias through the live config with only the request memory supplied', async () => {
+    // Fails if the alias step is dropped from speedReaderFor: the request is recorded under the
+    // target, and the reader is handed nothing but { latestRequests }.
+    const target = 'strata-qwen4-ista-iq3xxs-multi';
+    const withAlias = ForgeConfigSchema.parse({
+      models: [{ name: target, provider: 'openai-compatible', endpoint: 'http://127.0.0.1:8091' }],
+      aliases: { coder: target },
+      remote: { enabled: true },
+    });
+    const latestRequests = createLatestRequestMemory();
+    latestRequests.record({
+      body: '{}',
+      url: 'http://127.0.0.1:8091/v1/chat/completions',
+      model: target,
+      sentAtMs: 1_800_000_000_000,
+      stats: {
+        outcome: 'ok',
+        finishReason: 'stop',
+        client: { total_ms: 12_000, chunks: 200 },
+        timings: { prompt_n: 517, prompt_ms: 3_668.7, predicted_n: 370, predicted_ms: 8_989.4 },
+      },
+    });
+    const reader = speedReaderFor({ latestRequests }, withAlias);
+    expect((await reader('coder')).kind).toBe('measured');
   });
 });

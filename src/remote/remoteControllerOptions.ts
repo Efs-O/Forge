@@ -149,6 +149,20 @@ export interface RemoteModelSpeedDeps {
  * the voice toggle, the handoff path) rather than a config snapshot, so a value
  * like `voice.output.enabled` is read at call time, not frozen at build time.
  */
+/**
+ * The `/speed` reader, typed against its role alone. It reads the request memory and the live
+ * config's alias table; nothing else from the options bag reaches it.
+ */
+export function speedReaderFor(
+  deps: RemoteModelSpeedDeps,
+  config: ForgeConfig,
+): ReturnType<typeof createRemoteModelSpeedReader> {
+  return createRemoteModelSpeedReader(
+    deps.latestRequests,
+    (modelName) => splitModelProfile(expandAlias(config, modelName)).base,
+  );
+}
+
 export interface RemoteControllerOptionsDeps extends RemoteModelSpeedDeps {
   workspaceId: string;
   workspaceRoot?: string | undefined;
@@ -223,10 +237,7 @@ export function buildRemoteControllerOptions(
         return profiles.length > 0 ? { profiles } : {};
       })(),
     })),
-    getLatestModelSpeed: createRemoteModelSpeedReader(
-      deps.latestRequests,
-      (modelName) => splitModelProfile(expandAlias(config, modelName)).base,
-    ),
+    getLatestModelSpeed: speedReaderFor(deps, config),
     ...(deps.configPath ? { configPath: deps.configPath } : {}),
     getApprovalPolicyLines: () =>
       approvalPolicyLinesForWorkspace(config.approvals, deps.workspaceRoot, approvalContext),
