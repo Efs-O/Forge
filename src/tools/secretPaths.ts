@@ -306,13 +306,34 @@ export function matchesSecretPattern(
     const resolved = fromResolver ? absoluteForMatch(fromResolver, home, platform) : undefined;
     if (resolved && resolved !== normalized && allowed.includes(resolved)) return undefined;
   }
-  const base = normalized.split('/').at(-1) ?? '';
-  if (SECRET_TEMPLATE_EXCEPTIONS.includes(base)) return undefined;
-  for (const pattern of patterns) {
-    const regex = globToRegExp(normalizePathForMatch(expandUserTokens(pattern, home), platform));
-    if (regex.test(normalized)) return pattern;
-  }
-  return undefined;
+  return secretPatternMatcher(patterns, { home, platform })(candidate);
+}
+
+/**
+ * The same pattern test as `matchesSecretPattern` with nothing allowed, with the
+ * patterns compiled once. A walk over a whole tree calls the matcher per file; the
+ * one-call form would re-expand and re-compile every pattern for every file.
+ */
+export function secretPatternMatcher(
+  patterns: readonly string[],
+  options: { home: string; platform: NodeJS.Platform },
+): (candidate: string) => string | undefined {
+  const compiled = patterns.map((pattern) => ({
+    pattern,
+    regex: globToRegExp(
+      normalizePathForMatch(expandUserTokens(pattern, options.home), options.platform),
+    ),
+  }));
+  return (candidate) => {
+    const normalized = normalizePathForMatch(
+      expandUserTokens(candidate, options.home),
+      options.platform,
+    );
+    if (!normalized) return undefined;
+    const base = normalized.split('/').at(-1) ?? '';
+    if (SECRET_TEMPLATE_EXCEPTIONS.includes(base)) return undefined;
+    return compiled.find(({ regex }) => regex.test(normalized))?.pattern;
+  };
 }
 
 /**

@@ -4,6 +4,8 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import type { ShellSecretCheck } from '../../src/tools/shellPolicy';
+import { TOO_LARGE, recursiveSearchTaint } from '../../src/tools/recursiveSecretSearch';
+import { secretPatternsFor } from '../../src/tools/secretPaths';
 
 /**
  * Recursive searches (`grep -r KEY .`, `rg -uu KEY`, `findstr /s`, `Select-String`
@@ -29,6 +31,9 @@ beforeAll(() => {
     pem: ['key.pem', 'readme.md'],
     dotenv: ['.env', 'readme.md'],
     nested: ['src/app.ts', 'src/config/.env'],
+    // A secret only inside a dependency folder: the walk never descends into it.
+    modules: ['node_modules/pkg/.env', 'readme.md'],
+    wide: ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt'],
   };
   for (const [name, files] of Object.entries(layout)) {
     for (const file of files) {
@@ -68,6 +73,11 @@ const rows: readonly (readonly [string, 'bash' | 'pwsh', string, boolean])[] = [
   ['grep foo src/a.ts', 'bash', 'pem', false],
   ['grep -r KEY nosuch', 'bash', 'dotenv', false],
   ['Get-ChildItem -Recurse', 'pwsh', 'dotenv', false],
+  // node_modules is skipped when the walk starts at the root…
+  ['grep -r KEY .', 'bash', 'modules', false],
+  ['Get-ChildItem -Recurse | Select-String KEY', 'pwsh', 'modules', false],
+  // …but a search whose root names it is walked.
+  ['grep -r KEY node_modules', 'bash', 'modules', true],
 ];
 
 describe('a recursive search taints the chat only for a secret it would read', () => {
@@ -77,6 +87,45 @@ describe('a recursive search taints the chat only for a secret it would read', (
     expect(result.approvalKey).toBeUndefined();
     if (taints) expect(result.readSecretIgnoringAllowList).toBeDefined();
     else expect(result.readSecretIgnoringAllowList).toBeUndefined();
+  });
+
+  it('a tree the entry budget cannot finish taints (fail closed)', () => {
+    // Five files, a budget of three entries: the walk cannot finish, so it taints.
+    const hit = recursiveSearchTaint([['grep', '-r', 'KEY', '.']], [], {
+      patterns: secretPatternsFor(undefined),
+      home: HOME,
+      platform: process.platform,
+      cwd: folder('wide'),
+      limits: { entries: 3, millis: 60_000 },
+    });
+    expect(hit).toBe(TOO_LARGE);
+  });
+
+  it('a walk that runs out of time taints (fail closed)', () => {
+    // A negative budget is exceeded by any elapsed time, so the time path is taken
+    // on the first folder without depending on how fast the disk is.
+    const hit = recursiveSearchTaint([['grep', '-r', 'KEY', '.']], [], {
+      patterns: secretPatternsFor(undefined),
+      home: HOME,
+      platform: process.platform,
+      cwd: folder('plain'),
+      limits: { entries: 5000, millis: -1 },
+    });
+    expect(hit).toBe(TOO_LARGE);
+  });
+
+  it('grep -r from the worktree root never takes the overflow path', () => {
+    // The worktree root holds node_modules and .git (skipped) and about 3,000 other
+    // entries, under the shipped entry cap. The time budget is set generously here so
+    // the row asserts the entry path and cannot flake on a loaded machine.
+    const hit = recursiveSearchTaint([['grep', '-r', 'foo', '.']], [], {
+      patterns: secretPatternsFor(undefined),
+      home: HOME,
+      platform: process.platform,
+      cwd: process.cwd(),
+      limits: { entries: 5000, millis: 60_000 },
+    });
+    expect(hit).not.toBe(TOO_LARGE);
   });
 
   it('with no folder to list, a recursive search never taints', () => {

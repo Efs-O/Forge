@@ -6,19 +6,45 @@
  * `rg` without `--hidden`/`-uu` skips dotfiles, while grep, findstr and
  * `Get-ChildItem -Recurse` reach them. Without a folder to list, nothing taints.
  *
- * The walk is bounded. A tree larger than `WALK_LIMIT` entries cannot be checked, so
- * it taints (fail closed) rather than pass for clean.
+ * The walk is bounded and skips folders no owner keeps secrets in (`.git`,
+ * `node_modules`, build output). A tree the walk cannot finish within its entry or
+ * time budget cannot be checked, so it taints (fail closed) rather than pass for clean.
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { matchesSecretPattern } from './secretPaths';
+import { performance } from 'perf_hooks';
+import { secretPatternMatcher } from './secretPaths';
 import { isPowerShellRecurseSwitch } from './shellCatastrophicRules';
 import { baseProgram } from './shellCommandTokens';
 
+/** Folders the walk never descends into, unless the search root itself is one of them. */
+const SKIPPED_DIRS: ReadonlySet<string> = new Set([
+  '.git',
+  'node_modules',
+  'dist',
+  'out',
+  'build',
+  'target',
+  '.venv',
+  'venv',
+  '__pycache__',
+  '.next',
+  'coverage',
+]);
 /** Entries read before the walk gives up and taints. */
-const WALK_LIMIT = 20000;
+const WALK_LIMIT_ENTRIES = 5000;
+/** Wall-clock milliseconds before the walk gives up and taints. The walk is synchronous
+ *  on the extension host, so this bounds the stall. Measured on this repo (about 2,900
+ *  files): 240–300 ms, nearly all in the per-file pattern tests, so 500 ms leaves
+ *  headroom. */
+const WALK_LIMIT_MILLIS = 500;
 /** The taint pattern for a tree the walk could not finish. */
-const TOO_LARGE = 'recursive search of a tree too large to check';
+export const TOO_LARGE = 'recursive search of a tree too large to check';
+
+interface WalkLimits {
+  entries: number;
+  millis: number;
+}
 
 const GREP_PROGRAMS: ReadonlySet<string> = new Set(['grep', 'egrep', 'fgrep']);
 const GCI_PROGRAMS: ReadonlySet<string> = new Set(['gci', 'get-childitem']);
@@ -122,12 +148,14 @@ function isDirectory(abs: string): boolean {
 function secretUnder(
   root: string,
   skipHidden: boolean,
-  patterns: readonly string[],
-  options: { home: string; platform: NodeJS.Platform },
+  matchSecret: (candidate: string) => string | undefined,
+  options: { limits: WalkLimits },
 ): string | undefined {
+  const started = performance.now();
   const stack = [root];
   let seen = 0;
   for (let dir = stack.pop(); dir !== undefined; dir = stack.pop()) {
+    if (performance.now() - started > options.limits.millis) return TOO_LARGE;
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -136,12 +164,13 @@ function secretUnder(
     }
     for (const entry of entries) {
       if (skipHidden && entry.name.startsWith('.')) continue;
+      if (entry.isDirectory() && SKIPPED_DIRS.has(entry.name)) continue;
       seen += 1;
-      if (seen > WALK_LIMIT) return TOO_LARGE;
+      if (seen > options.limits.entries) return TOO_LARGE;
       const abs = path.join(dir, entry.name);
       if (entry.isDirectory()) stack.push(abs);
       else if (entry.isFile()) {
-        const hit = matchesSecretPattern(abs, patterns, { ...options, allow: [] });
+        const hit = matchSecret(abs);
         if (hit) return hit;
       }
     }
@@ -162,10 +191,17 @@ export function recursiveSearchTaint(
     home: string;
     platform: NodeJS.Platform;
     cwd?: string;
+    /** Budget override; the defaults are the shipped limits (tests inject small ones). */
+    limits?: WalkLimits;
   },
 ): string | undefined {
   const { cwd } = options;
   if (!cwd) return undefined;
+  const limits = options.limits ?? { entries: WALK_LIMIT_ENTRIES, millis: WALK_LIMIT_MILLIS };
+  const matchSecret = secretPatternMatcher(options.patterns, {
+    home: options.home,
+    platform: options.platform,
+  });
   for (const [index, tokens] of statements.entries()) {
     const piped =
       separators[index] === 'pipe' &&
@@ -173,7 +209,7 @@ export function recursiveSearchTaint(
     const spec = searchSpecOf(tokens, piped);
     if (!spec) continue;
     for (const root of searchRoots(spec.paths, cwd)) {
-      const hit = secretUnder(root, spec.skipHidden, options.patterns, options);
+      const hit = secretUnder(root, spec.skipHidden, matchSecret, { limits });
       if (hit) return hit;
     }
   }
