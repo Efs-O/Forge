@@ -14,6 +14,7 @@ import type {
 import { createTelegramSelectionPages } from './TelegramSelectionPagination';
 import { postTelegram, TelegramChatQueue } from './telegramSendQueue';
 import { TelegramOutbound } from './TelegramOutbound';
+import { TelegramReactionReceipts } from './telegramReactions';
 import { TelegramSendNowReceipts } from './TelegramSendNowButton';
 import { telegramCommandRegistrations, telegramOwnerChatDelete } from './telegramCommandMenu';
 
@@ -60,6 +61,8 @@ export class TelegramChannel implements RemoteChannel {
    */
   private readonly outbound: TelegramOutbound;
   private readonly sendNowReceipts: TelegramSendNowReceipts;
+  /** Reactions left on the sender's own message, and the chats that refuse them. */
+  private readonly reactions: TelegramReactionReceipts;
   /** Serializes every chat-addressed call so sends cannot overtake each other. */
   private readonly sendQueue = new TelegramChatQueue();
   private readonly albumCoordinator: TelegramAlbumCoordinator;
@@ -87,6 +90,15 @@ export class TelegramChannel implements RemoteChannel {
         this.outbound.sendInlineKeyboard(chatId, text, buttons, sendOptions),
       (chatId, messageId) => this.outbound.deleteMessage(chatId, messageId),
       (chatId, messageId) => this.outbound.clearInlineKeyboard(chatId, messageId),
+      options.onError,
+    );
+    this.reactions = new TelegramReactionReceipts(
+      (chatId, messageId, emoji, signal) =>
+        this.call(
+          'setMessageReaction',
+          { chat_id: chatId, message_id: messageId, reaction: emoji },
+          signal,
+        ).then(() => undefined),
       options.onError,
     );
     this.acknowledgement = new TelegramAcknowledgement(
@@ -200,6 +212,15 @@ export class TelegramChannel implements RemoteChannel {
   }
   retireQueuedReceipt(requestId: string): Promise<void> {
     return this.sendNowReceipts.retire(requestId);
+  }
+  /** The receipt a prompt leaves on its own message; see `telegramReactions.ts`. */
+  setReaction(
+    chatId: string,
+    providerMessageId: string,
+    emoji: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<void> {
+    return this.reactions.react(chatId, providerMessageId, emoji, options?.signal);
   }
   retireTappedQueuedReceipt(requestId: string, chatId: string, messageId: string): Promise<void> {
     return this.sendNowReceipts.retireTapped(requestId, chatId, messageId);

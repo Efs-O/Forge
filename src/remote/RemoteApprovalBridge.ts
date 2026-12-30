@@ -315,6 +315,9 @@ export class RemoteApprovalBridge {
           correlationId: pending.actionId,
           ...(pending.event.allowForChat ? { approvalAllowChat: true } : {}),
           ...(pending.event.alwaysInProject ? { approvalAlwaysInProject: true } : {}),
+          ...(pending.event.command === undefined
+            ? {}
+            : { approvalCommand: pending.event.command }),
           signal: this.signal,
           ...(this.channel.parseMode ? { parseMode: this.channel.parseMode } : {}),
         },

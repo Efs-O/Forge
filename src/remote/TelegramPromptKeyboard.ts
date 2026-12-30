@@ -1,6 +1,7 @@
 /** Track bounded prompt message ids so resolved approval keyboards can be disabled. */
 import { describeError } from '../util/describeError';
 import { resolvedApprovalButton, telegramApprovalKeyboard } from './telegramApprovalKeyboard';
+import { inlineKeyboardMarkup } from './telegramInlineKeyboard';
 import type { ApprovalDecision } from '../sidebar/approval/approvalMessages';
 
 /**
@@ -25,14 +26,15 @@ export class TelegramPromptKeyboard {
   /** The buttons to attach to the first chunk of a gate, in its own row layout. */
   keyboardFor(
     correlationId: string,
-    options: { allowChat?: boolean; alwaysInProject?: boolean },
-  ): { inline_keyboard: ReturnType<typeof telegramApprovalKeyboard> } {
-    return {
-      inline_keyboard: telegramApprovalKeyboard(correlationId, {
+    options: { allowChat?: boolean; alwaysInProject?: boolean; command?: string },
+  ): ReturnType<typeof inlineKeyboardMarkup> {
+    return inlineKeyboardMarkup(
+      telegramApprovalKeyboard(correlationId, {
         ...(options.allowChat ? { allowChat: true } : {}),
         ...(options.alwaysInProject ? { alwaysInProject: true } : {}),
+        ...(options.command === undefined ? {} : { command: options.command }),
       }),
-    };
+    );
   }
 
   remember(correlationId: string, messageId: number): void {

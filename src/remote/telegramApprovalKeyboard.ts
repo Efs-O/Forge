@@ -1,4 +1,8 @@
-import { TELEGRAM_CALLBACK_DATA_LIMIT_BYTES } from './telegramInlineKeyboard';
+import {
+  TELEGRAM_CALLBACK_DATA_LIMIT_BYTES,
+  type TelegramCopyButton,
+} from './telegramInlineKeyboard';
+import { telegramCopyCommandButton } from './telegramCopyButton';
 import type { ApprovalDecision } from '../sidebar/approval/approvalMessages';
 
 /**
@@ -20,12 +24,16 @@ const APPROVAL_CALLBACK_PREFIXES = {
 export interface TelegramApprovalOffers {
   allowChat?: boolean;
   alwaysInProject?: boolean;
+  /**
+   * The raw command the card asks about, as the caller passed it. A shell call
+   * carries it; nothing else does, so a card that re-parses its own formatted
+   * detail could never offer the same text twice.
+   */
+  command?: string;
 }
 
-export interface TelegramApprovalButton {
-  text: string;
-  callback_data: string;
-}
+/** A decision button, or the copy button a shell card adds below them. */
+export type TelegramApprovalButton = { text: string; callback_data: string } | TelegramCopyButton;
 
 /** Put Decline/Approve first, with policy offers below. Check callback data
  * against Telegram's 64-byte limit before sending; truncated data could answer
@@ -64,6 +72,10 @@ export function telegramApprovalKeyboard(
         : []),
     ]);
   }
+  // A shell card the owner may want to run somewhere else hands its command
+  // back. Its own row, so a rule offer below it never widens the button.
+  const copy = telegramCopyCommandButton(offers.command ?? '');
+  if (copy) rows.push([copy]);
   return rows;
 }
 

@@ -13,10 +13,12 @@ import type { RemoteOutboxDelivery } from './RemoteOutboxDelivery';
 import { withConversationIdentity } from './RemoteReplyIdentity';
 import { settleRemoteClaim } from './remoteClaimSettle';
 import { openProgressBubble } from './remoteProgressOpen';
+import { REACTION_ACCEPTED, REACTION_COMPLETED } from './telegramReactions';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteChannel } from './types';
 import { agentDisplayName } from '../agentMesh/links/chatAgentLinks';
 import { abortableSleep } from '../util/abortableSleep';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 const log = getLogger();
 type ProgressOutcome = 'completed' | 'cancelled' | 'failed' | 'queued';
@@ -75,6 +77,7 @@ export async function drainRemoteQueue(
     }
 
     deps.activeConversations.add(conversationId);
+    reactToPrompt(deps, next, REACTION_ACCEPTED);
     log.info(
       `[remote:${next.channel}] request ${next.id} starting on ${next.conversationId}` +
         `${next.priority === 'steer' ? ' (steer)' : ''}; context=${formatBudget(
@@ -138,6 +141,7 @@ async function runLinkedAgentRequest(
     );
     await linkedSessionWrite;
     await acceptanceNotice;
+    if (result.status === 'completed') reactToPrompt(deps, next, REACTION_COMPLETED);
     const answerText = result.status === 'completed' ? result.finalText.trim() : '';
     if (!answerText && isRequestBound(deps.store, next)) {
       await deps.channel.send(
@@ -232,6 +236,7 @@ async function runForgeTurnRequest(
       persistResult,
     });
     progressOutcome = settled.progressOutcome;
+    if (settled.progressOutcome === 'completed') reactToPrompt(deps, next, REACTION_COMPLETED);
     replyIds = settled.replyIds;
     if (settled.action === 'stop') return 'stop';
     if (settled.action === 'sleep') {
@@ -354,6 +359,21 @@ async function settleForgeTurnOutcome(params: {
     }),
   );
   return { progressOutcome: 'failed', action: persisted ? 'continue' : 'stop' };
+}
+
+/**
+ * Leave a reaction on the sender's own message: 👀 once the prompt is taken up,
+ * 👍 when its turn finishes. Deliberately not awaited — a reaction is the last
+ * thing on screen, not a step of the turn — and a refused call is reported once
+ * per chat inside `telegramReactions.ts`, so it never reaches the turn.
+ */
+function reactToPrompt(deps: RemoteQueueDrainDeps, next: ClaimedRequest, emoji: string): void {
+  logDetachedRejection(
+    deps.channel.setReaction?.(next.chatId, next.providerMessageId, emoji, {
+      signal: deps.signal,
+    }),
+    `remote: react to request ${next.id}`,
+  );
 }
 
 /** Show terminal status unless a delivered completed answer already reports the outcome. */

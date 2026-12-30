@@ -40,6 +40,12 @@ export interface ToolApprovalRequestEvent {
   allowForChat?: ApprovalOffer;
   /** Owner-clicked project-wide policy offer, separate from chat storage. */
   alwaysInProject?: ApprovalOffer;
+  /**
+   * The raw command a shell call is asking about, exactly as the caller passed
+   * it. Set only where the gate holds the argument itself, so a surface that
+   * offers to copy it copies the command and not the card's formatted detail.
+   */
+  command?: string;
 }
 
 /** The one host-to-webview representation used for live and re-posted approvals. */

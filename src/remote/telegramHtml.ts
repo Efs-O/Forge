@@ -42,6 +42,21 @@ export function markupTelegramLines(
   return escapeTelegramHtml(text).split('\n').map(decorate).join('\n');
 }
 
+/**
+ * The inverse of `escapeTelegramHtml`, for text a copy button hands back: what
+ * the chat renders is the entity decoded, so what lands on the clipboard has to
+ * be the same characters. `&amp;` is decoded last, or `&amp;lt;` would become
+ * `<lt;` instead of `&lt;`.
+ */
+export function unescapeTelegramHtml(text: string): string {
+  return text
+    .replace(/&lt;/gu, '<')
+    .replace(/&gt;/gu, '>')
+    .replace(/&quot;/gu, '"')
+    .replace(/&#39;/gu, "'")
+    .replace(/&amp;/gu, '&');
+}
+
 /** Bolds `Label:` at the head of a line, leaving the value it introduces plain. */
 export function boldLineLabel(line: string, labels: ReadonlySet<string>): string {
   const match = /^([^:]+):(.*)$/u.exec(line);

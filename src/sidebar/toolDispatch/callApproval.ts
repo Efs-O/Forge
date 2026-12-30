@@ -180,6 +180,13 @@ async function requestCallApproval(
     exitInput.reachesOut,
   );
   callOptions.grant = grant;
+  // A shell card is the one card whose subject is a command the owner may want
+  // elsewhere. The argument is what carries it: the detail below is formatted,
+  // clipped and may carry a prefix, so copying it back would copy the wrong text.
+  if (tc.function.name === 'shell') {
+    const command = args.command;
+    if (typeof command === 'string') callOptions.command = command;
+  }
   const outcome = await route.requestApproval(
     tc.function.name,
     detail,

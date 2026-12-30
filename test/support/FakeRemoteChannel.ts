@@ -68,6 +68,10 @@ export class FakeRemoteChannel implements RemoteChannel {
     parseMode?: 'HTML';
   }> = [];
   readonly forceReplies: Array<{ chatId: string; text: string; placeholder: string }> = [];
+  /** Reactions left on the sender's own message, in call order. */
+  readonly reactions: Array<{ chatId: string; messageId: string; emoji: string }> = [];
+  /** When set, a reaction call fails with this message. */
+  reactionError?: string;
   readonly selectionPageSends: Array<{
     chatId: string;
     text: string;
@@ -191,6 +195,16 @@ export class FakeRemoteChannel implements RemoteChannel {
 
   async retractPrompt(chatId: string, correlationId: string): Promise<void> {
     this.retracted.push({ chatId, correlationId });
+  }
+
+  async setReaction(
+    chatId: string,
+    providerMessageId: string,
+    emoji: string,
+    _options?: { signal?: AbortSignal },
+  ): Promise<void> {
+    if (this.reactionError) throw new Error(this.reactionError);
+    this.reactions.push({ chatId, messageId: providerMessageId, emoji });
   }
 
   async resolvePromptKeyboard(

@@ -281,6 +281,7 @@ export class ToolApprovalService {
       ...(signal ? { signal } : {}),
       ...(ownerOnly ? { waitingForOwner: true } : {}),
       ...(options?.cardReason ? { cardReason: options.cardReason } : {}),
+      ...(options?.command === undefined ? {} : { command: options.command }),
       ...(options?.allowForChat ? { allowForChat: options.allowForChat } : {}),
       ...(options?.alwaysInProject ? { alwaysInProject: options.alwaysInProject } : {}),
       carryKey,
@@ -500,6 +501,7 @@ export class ToolApprovalService {
       ...(item.raisedAt !== undefined ? { raisedAt: item.raisedAt } : {}),
       ...(item.waitingForOwner ? { waitingForOwner: true } : {}),
       ...(item.cardReason ? { cardReason: item.cardReason } : {}),
+      ...(item.command === undefined ? {} : { command: item.command }),
       // The offer travels with every announce of the card — the first `requested`,
       // the re-announce that says only the owner may answer it, and the copy the
       // mirror keeps — so a card re-posted after a webview reload still shows the

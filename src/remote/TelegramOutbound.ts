@@ -5,10 +5,12 @@ import { sendTelegramPhoto } from './TelegramPhoto';
 import { sendTelegramAudio, sendTelegramDocument, sendTelegramVideo } from './TelegramMedia';
 import { plainTelegramText, splitTelegramText } from './TelegramText';
 import { splitTelegramHtml, telegramHtmlToPlain } from './telegramHtmlSplit';
+import { unescapeTelegramHtml } from './telegramHtml';
 import { BUBBLE_GAP_CHARS, withTelegramBubbleGap } from './telegramBubbleGap';
 import { sendTelegramVoice } from './TelegramVoice';
 import { styleTelegramNotice } from './telegramNoticeStyle';
-import { inlineKeyboardMarkup } from './telegramInlineKeyboard';
+import { inlineKeyboardMarkup, type TelegramCopyButton } from './telegramInlineKeyboard';
+import { telegramCopyButton } from './telegramCopyButton';
 import { TelegramPromptKeyboard } from './TelegramPromptKeyboard';
 import { describeError } from '../util/describeError';
 import { isTelegramParseEntitiesError, type TelegramChatQueue } from './telegramSendQueue';
@@ -91,18 +93,24 @@ export class TelegramOutbound {
       correlationId?: string;
       approvalAllowChat?: boolean;
       approvalAlwaysInProject?: boolean;
+      approvalCommand?: string;
       signal?: AbortSignal;
       parseMode?: 'HTML';
       speedLine?: string;
     },
   ): Promise<string[]> {
     const notice = options?.parseMode ? undefined : styleTelegramNotice(text);
+    // The copy rule reads the text before it is converted: `plainTelegramText`
+    // drops the fence markers and a notice wraps what is left in a blockquote.
+    // A card keeps the approval keyboard instead, so it never earns one itself.
+    const copyButton = options?.correlationId ? undefined : telegramCopyButton(text);
+    const withCopy = copyButton === undefined ? options : { ...options, copyButton };
     return notice
-      ? this.sendText(chatId, notice, options, 'HTML')
+      ? this.sendText(chatId, notice, withCopy, 'HTML')
       : this.sendText(
           chatId,
           options?.parseMode ? text : plainTelegramText(text),
-          options,
+          withCopy,
           options?.parseMode,
         );
   }
@@ -112,7 +120,10 @@ export class TelegramOutbound {
     html: string,
     options?: { signal?: AbortSignal },
   ): Promise<string[]> {
-    return this.sendText(chatId, html, options, 'HTML');
+    // An HTML send copies what the chat renders, so the copied line comes back
+    // decoded to the characters the owner sees.
+    const copyButton = telegramCopyButton(html, unescapeTelegramHtml);
+    return this.sendText(chatId, html, copyButton ? { ...options, copyButton } : options, 'HTML');
   }
 
   private async sendText(
@@ -122,6 +133,9 @@ export class TelegramOutbound {
       correlationId?: string;
       approvalAllowChat?: boolean;
       approvalAlwaysInProject?: boolean;
+      approvalCommand?: string;
+      /** Decided by the caller, from the text before it was converted. */
+      copyButton?: TelegramCopyButton;
       signal?: AbortSignal;
       speedLine?: string;
     },
@@ -145,6 +159,11 @@ export class TelegramOutbound {
       );
     }
     chunks[0] = withTelegramBubbleGap(chunks[0]);
+    // A card keeps the buttons `telegramApprovalKeyboard` builds for it. An
+    // ordinary message earns a copy button on its last chunk instead, where the
+    // fenced block it copies is.
+    const copy = options?.copyButton;
+    const lastChunk = chunks.length - 1;
     for (let index = 0; index < chunks.length; index++) {
       const correlationId = index === 0 ? options?.correlationId : undefined;
       // Only the first chunk of a send carries buttons, and their layout is
@@ -154,8 +173,11 @@ export class TelegramOutbound {
         ? this.promptKeyboard.keyboardFor(correlationId, {
             ...(options?.approvalAllowChat ? { allowChat: true } : {}),
             ...(options?.approvalAlwaysInProject ? { alwaysInProject: true } : {}),
+            ...(options?.approvalCommand ? { command: options.approvalCommand } : {}),
           })
-        : undefined;
+        : index === lastChunk && copy
+          ? inlineKeyboardMarkup([[copy]])
+          : undefined;
       const sent = await this.sendChunk(
         chatId,
         chunks[index],

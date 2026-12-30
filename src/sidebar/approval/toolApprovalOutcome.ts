@@ -286,6 +286,12 @@ export interface ToolApprovalCallOptions {
    *  tool result while the outcome stays the plain `'approved'` string every
    *  consumer already compares against — no second ledger to consult. */
   grant?: ApprovalGrantRecord;
+  /**
+   * The raw command a shell call is about, carried from the arguments so a card
+   * can offer to copy it. Only the shell route sets it; nothing re-parses the
+   * card's formatted detail to guess the command back.
+   */
+  command?: string;
 }
 
 /** What the queue reports back through `ToolApprovalCallOptions.grant`. */

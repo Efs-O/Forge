@@ -234,6 +234,10 @@ export interface RemoteChannel {
       correlationId?: string;
       approvalAllowChat?: boolean;
       approvalAlwaysInProject?: boolean;
+      /** The raw command a shell card asks about, so its keyboard can offer to
+       *  copy it. Set only where the caller holds the argument itself; a card
+       *  that re-parses its own formatted detail would copy the wrong text. */
+      approvalCommand?: string;
       signal?: AbortSignal;
       parseMode?: 'HTML';
       speedLine?: string;
@@ -340,6 +344,17 @@ export interface RemoteChannel {
   deleteMessage?(
     chatId: string,
     messageId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<void>;
+  /**
+   * Telegram-only: put a reaction on the sender's own message, as the receipt a
+   * prompt gets instead of a text line. Optional — a transport without it simply
+   * leaves the message unmarked, and a failed call must never reach the turn.
+   */
+  setReaction?(
+    chatId: string,
+    providerMessageId: string,
+    emoji: string,
     options?: { signal?: AbortSignal },
   ): Promise<void>;
   /** Registers cleanup for transport-sent queued acknowledgements and transient notices. */

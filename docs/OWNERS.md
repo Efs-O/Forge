@@ -1422,3 +1422,5 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Persisted agent links, recovery routing and bridge custody projections | `src/sidebar/conversation/sessionAgentState.ts` |
 | Telegram HTML chunk splitting, tag reopening and plain-text fallback | `src/remote/telegramHtmlSplit.ts` |
 | Telegram command menus, scopes and the Bot API calls that register them | `src/remote/telegramCommandMenu.ts` |
+| Telegram prompt reactions on the sender's message, and the chats that refuse them | `src/remote/telegramReactions.ts` |
+| The copy button a text message or shell card earns, and its 1-256 character rule | `src/remote/telegramCopyButton.ts` |
