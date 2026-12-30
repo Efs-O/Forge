@@ -307,7 +307,7 @@ async function pickDesktop(deps: DesktopConnectDeps): Promise<string | undefined
   const prompt = peers.length
     ? 'Which desktop computer has the Forge models you want?'
     : `No online Tailscale peers: type the desktop address (http://<ip>:${starterPort}).`;
-  const picked = await vscode.window.showQuickPick(items, { prompt });
+  const picked = await vscode.window.showQuickPick(items, { placeHolder: prompt });
   const typed =
     picked?.label === TYPED_ITEM_LABEL
       ? await vscode.window.showInputBox({
