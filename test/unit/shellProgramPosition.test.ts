@@ -465,4 +465,78 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
       ),
     ).toBe(false);
   });
+
+  it('does not credit a %s that carries the status', () => {
+    // The status is the argument of `%s`, which prints it as text. Only a
+    // `%d`/`%i` is read back as the status.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "exit %s\\n" "$tc"',
+        'npm run ci',
+        'exit 0',
+      ),
+    ).toBe(false);
+  });
+
+  it('counts the gate behind a left-justified %-5s placeholder', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "%-5s exit %d\\n" "ok" "$tc"',
+        'npm run ci',
+        'ok    exit 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('reads a width-padded %3d status back', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "exit %3d\\n" "$tc"',
+        'npm run ci',
+        'exit   0',
+      ),
+    ).toBe(true);
+  });
+
+  it('reads a left-justified %-5d status back', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "%-5d|\\n" "$tc"',
+        'npm run ci',
+        '0    |',
+      ),
+    ).toBe(true);
+  });
+
+  it('reads a signed %+d status back', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "exit %+d\\n" "$tc"',
+        'npm run ci',
+        'exit +0',
+      ),
+    ).toBe(true);
+  });
+
+  it('counts a %*s star width as one argument before the status', () => {
+    // `*` takes the width (3) as its own argument, so `%s` is the second
+    // argument and `%d` the third.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "%*s exit %d\\n" 3 x "$tc"',
+        'npm run ci',
+        '  x exit 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('reads a %ld status back: the length letter is skipped', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "exit %ld\\n" "$tc"',
+        'npm run ci',
+        'exit 0',
+      ),
+    ).toBe(true);
+  });
 });

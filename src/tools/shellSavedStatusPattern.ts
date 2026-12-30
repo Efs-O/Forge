@@ -61,14 +61,21 @@ export function printfSavedPattern(program: SegmentProgram, varName: string): st
 }
 
 /** One printf conversion: `%%` (a literal percent, consuming no argument) or
- *  a conversion with optional flags, width and precision (`%3d`, `%-5s`). */
-const PRINTF_SPEC = /%%|%(?:[-+ #0']*\d*(?:\.\d*)?[a-zA-Z])/gu;
+ *  `%[flags][width|*][.(prec|*)][hjlLtz]*conv`. Flags, width and precision are
+ *  optional; the length letters `hjlLtz` are skipped (`%ld` is a `d`). */
+const PRINTF_SPEC = /%%|%[-+ #0']*(?:\*|\d+)?(?:\.(?:\*|\d*))?[hjlLtz]*[a-zA-Z]/gu;
+
+/** The status slot of a `%d`/`%i`: optional padding and sign, then the digits
+ *  as capture group 1 (`exit   0`, `0    |`, `+0` all read back as `0`). */
+const TARGET_DIGITS = ' *[+ ]?(\\d+) *';
 
 /** The pattern for `printf` printing the saved status as its `pos`-th
- *  argument: that `%d`/`%i` is capture group 1 and every other placeholder
- *  `[^\n]*?`. Undefined when the format carries no `%d`/`%i` at that position.
- *  Every conversion counts toward the position — flags, width and precision
- *  included — and `%%` counts none. */
+ *  argument. Each conversion takes one argument, and each `*` width or
+ *  precision takes one more before it; `%%` takes none. The conversion at
+ *  `pos` is the target only when it is `%d`/`%i` — it becomes `TARGET_DIGITS`
+ *  (capture group 1). Every other argument is `[^\n]*?`. Undefined when no
+ *  target sits at `pos` (a `%s` carrying the status, a `*` that takes it, or
+ *  no conversion there). */
 function positionalPrintfPattern(body: string, pos: number): string | undefined {
   let ordinal = 0;
   let mapped = false;
@@ -82,10 +89,14 @@ function positionalPrintfPattern(body: string, pos: number): string | undefined 
       out += '%';
       continue;
     }
+    for (let star = spec.split('*').length - 1; star > 0; star -= 1) {
+      ordinal += 1;
+      out += '[^\\n]*?';
+    }
     const isTarget = ordinal === pos && /[di]$/u.test(spec);
     if (isTarget) mapped = true;
     ordinal += 1;
-    out += isTarget ? '(\\d+)' : '[^\\n]*?';
+    out += isTarget ? TARGET_DIGITS : '[^\\n]*?';
   }
   out += escapeRegExp(body.slice(last));
   return mapped ? out : undefined;
