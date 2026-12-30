@@ -20,7 +20,8 @@ import { readOutboxItem } from '../../src/jobs/JobOutbox';
 import { WakeReconciler, clearWakesIfUnowned } from '../../src/jobs/schedulerWakes';
 import { JobSchema, type Job } from '../../src/jobs/jobSchema';
 import { FileLease } from '../../src/util/FileLease';
-import type { PowerControl } from '../../src/system/PowerControl';
+import type { JobPowerControl } from '../../src/system/PowerControl';
+import { fakeJobPower } from '../support/fakeJobPower';
 
 /**
  * Regressions for the 2026-09-21 weekly audit: scheduler takeover (A2), the
@@ -43,12 +44,11 @@ function makeJob(overrides: Partial<Job> = {}): Job {
   });
 }
 
-function fakePower(): { calls: unknown[][]; power: PowerControl } {
-  const calls: unknown[][] = [];
-  const power = {
-    setScheduledWakes: async (wakes: unknown[]) => void calls.push(wakes),
-    holdAwake: () => ({ dispose: () => undefined }),
-  } as unknown as PowerControl;
+function fakePower(): { calls: (readonly unknown[])[]; power: JobPowerControl } {
+  const calls: (readonly unknown[])[] = [];
+  const power = fakeJobPower({
+    setScheduledWakes: async (wakes) => void calls.push(wakes),
+  });
   return { calls, power };
 }
 
@@ -198,7 +198,7 @@ describe('wake reconciliation churn (audit A4)', () => {
 });
 
 describe('wake task deletion by a jobs-disabled window (audit A7)', () => {
-  const opts = (power: PowerControl) => ({
+  const opts = (power: JobPowerControl) => ({
     power,
     directory: jobsRoot,
     workspaceId: 'ws',

@@ -3,7 +3,7 @@ import { executeScheduledJob, type ScheduledJobRunDeps } from '../../src/jobs/jo
 import { JobStateSchema, type Job, type JobFile, type RunRow } from '../../src/jobs/jobSchema';
 import type { JobStore } from '../../src/jobs/JobStore';
 import type { JobDelivery } from '../../src/jobs/JobDelivery';
-import type { PowerControl } from '../../src/system/PowerControl';
+import { fakeJobPower } from '../support/fakeJobPower';
 
 /**
  * A check is async, so the definition the run began with can be older than the
@@ -19,9 +19,7 @@ function makeDeps(
 ): ScheduledJobRunDeps {
   return {
     store,
-    power: {
-      holdAwake: () => ({ dispose: () => undefined }),
-    } as unknown as PowerControl,
+    power: fakeJobPower(),
     delivery: {
       deliverForChange: async () => ({ delivered: 0, summaryPending: false }),
       liveCheckTarget: async () => undefined,

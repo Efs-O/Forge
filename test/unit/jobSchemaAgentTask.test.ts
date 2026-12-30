@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JobScheduler } from '../../src/jobs/JobScheduler';
 import { JobStore } from '../../src/jobs/JobStore';
 import {
@@ -14,7 +14,15 @@ import {
 import { runCheck, buildCheckContext } from '../../src/jobs/checks/runCheck';
 import { jobDefaultModel } from '../../src/config/jobsSchema';
 import type { ForgeConfig } from '../../src/config/types';
-import { PowerControl } from '../../src/system/PowerControl';
+import { fakeJobPower } from '../support/fakeJobPower';
+
+// A jobs test must never reach schtasks: a real call deletes the owner's wake task.
+vi.mock('../../src/util/processSpawn', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/util/processSpawn')>()),
+  spawnAndWait: async () => {
+    throw new Error('unexpected process spawn in a jobs test');
+  },
+}));
 
 let jobsRoot: string | undefined;
 let scheduler: JobScheduler | undefined;
@@ -99,7 +107,7 @@ describe('agent task phase 1 check and scheduler guard', () => {
     const toasts: string[] = [];
     scheduler = new JobScheduler({
       store,
-      power: new PowerControl(),
+      power: fakeJobPower(),
       getConfig: () => ({ allowedHosts: [], maxConcurrent: 1 }),
       workspaceId: 'workspace',
       instanceId: 'instance',

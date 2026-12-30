@@ -33,8 +33,9 @@ import {
 import { JobSchema, JobStateSchema, type Job, type JobFile } from '../../src/jobs/jobSchema';
 import { jobDefaultModel } from '../../src/config/jobsSchema';
 import type { ForgeConfig } from '../../src/config/types';
-import type { PowerControl } from '../../src/system/PowerControl';
+import type { JobPowerControl } from '../../src/system/PowerControl';
 import { PowerControlUnsupportedError } from '../../src/system/PowerControl';
+import { fakeJobPower } from '../support/fakeJobPower';
 import type { IBackendPool } from '../../src/backend/poolTypes';
 import {
   chatSharesJobGpus,
@@ -57,11 +58,8 @@ import { makeAskUserTool } from '../../src/tools/askUserTool';
 
 // ── Fakes ────────────────────────────────────────────────────────────────────
 
-function fakePower(): PowerControl {
-  return {
-    holdAwake: () => ({ dispose: () => undefined }),
-    setScheduledWakes: async () => undefined,
-  } as unknown as PowerControl;
+function fakePower(): JobPowerControl {
+  return fakeJobPower();
 }
 
 function fakePool(loaded: string[], capacity = 1): IBackendPool {
@@ -1639,12 +1637,11 @@ describe('AgentTaskRunner', () => {
     await store.saveJob(job);
     const runner = new AgentTaskRunner(
       makeDeps({
-        power: {
+        power: fakeJobPower({
           holdAwake: () => {
             throw new PowerControlUnsupportedError();
           },
-          setScheduledWakes: async () => undefined,
-        } as unknown as PowerControl,
+        }),
       }),
     );
 

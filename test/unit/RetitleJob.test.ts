@@ -23,7 +23,15 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobStore } from '../../src/jobs/JobStore';
 import { JobScheduler } from '../../src/jobs/JobScheduler';
-import { PowerControl } from '../../src/system/PowerControl';
+import { fakeJobPower } from '../support/fakeJobPower';
+
+// A jobs test must never reach schtasks: a real call deletes the owner's wake task.
+vi.mock('../../src/util/processSpawn', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/util/processSpawn')>()),
+  spawnAndWait: async () => {
+    throw new Error('unexpected process spawn in a jobs test');
+  },
+}));
 import { JobSchema, JobStateSchema, type JobFile } from '../../src/jobs/jobSchema';
 import { RetitleRunner, type RetitleDeps } from '../../src/jobs/retitleRun';
 import { readRetitleRecords } from '../../src/jobs/retitleRecords';
@@ -718,7 +726,7 @@ describe('RetitleRunner', () => {
     await savedJobFile();
     const scheduler = new JobScheduler({
       store,
-      power: new PowerControl(),
+      power: fakeJobPower(),
       getConfig: () => ({ allowedHosts: [], maxConcurrent: 1 }),
       workspaceId: 'workspace',
       instanceId: 'instance',
