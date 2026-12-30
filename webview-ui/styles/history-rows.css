@@ -220,6 +220,10 @@
   border-radius: var(--forge-radius-lg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
 }
+body.vscode-high-contrast .history-item-menu,
+body.vscode-high-contrast-light .history-item-menu {
+  border-color: var(--vscode-contrastBorder);
+}
 
 .history-menu-item {
   display: flex;

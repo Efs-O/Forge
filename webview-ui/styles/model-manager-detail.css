@@ -45,6 +45,11 @@
 /* ── Modals (scan / groups editor / purge confirm) ──────────────────── */
 .mm-modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 100; }
 .mm-modal { background: var(--forge-surface-1); border: 1px solid var(--forge-border); border-radius: var(--forge-radius-lg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45); padding: var(--forge-space-4); max-width: 480px; width: 90%; max-height: 80vh; overflow-y: auto; }
+body.vscode-high-contrast .mm-modal,
+body.vscode-high-contrast-light .mm-modal {
+  border-color: var(--vscode-contrastBorder);
+}
+
 .mm-modal--wide { max-width: 720px; }
 .mm-modal h3 { margin-bottom: var(--forge-space-2); }
 .mm-modal p { margin-bottom: var(--forge-space-2); opacity: 0.85; }

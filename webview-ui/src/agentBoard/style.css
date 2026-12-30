@@ -94,6 +94,7 @@ button.ab-chip-more { background: transparent; }
 .ab-picker-trigger { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; text-align: left; }
 .ab-picker-trigger .ab-picker-label, .ab-picker-option .ab-picker-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ab-picker-menu { position: absolute; bottom: calc(100% + 4px); left: 0; max-width: 100%; max-height: 240px; overflow-y: auto; z-index: 20; background: var(--vscode-dropdown-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-panel-border); border-radius: 14px; padding: 4px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45); }
+body.vscode-high-contrast .ab-picker-menu, body.vscode-high-contrast-light .ab-picker-menu { border-color: var(--vscode-contrastBorder); }
 .ab-picker-group { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; opacity: .6; padding: 5px 8px 2px; }
 .ab-picker-option { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: inherit; padding: 5px 8px; border-radius: 8px; text-align: left; }
 .ab-picker-option:hover, .ab-picker-option.ab-active { background: var(--vscode-list-hoverBackground, var(--vscode-list-activeSelectionBackground)); }

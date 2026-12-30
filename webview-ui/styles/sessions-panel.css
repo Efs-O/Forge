@@ -44,6 +44,10 @@
   border-radius: var(--forge-radius-lg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
 }
+body.vscode-high-contrast #history-panel,
+body.vscode-high-contrast-light #history-panel {
+  border-color: var(--vscode-contrastBorder);
+}
 /* `display: flex` above outranks the UA sheet's `[hidden] { display: none }`.
    0.17.99 shipped without this: the panel drew at startup, full width and
    unsized, and no close (row pick, Escape, outside click) could hide it. */

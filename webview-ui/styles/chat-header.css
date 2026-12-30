@@ -240,6 +240,10 @@ button#chat-header-title:hover {
   background: var(--vscode-sideBar-background);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
 }
+body.vscode-high-contrast #forge-chip-overflow-menu,
+body.vscode-high-contrast-light #forge-chip-overflow-menu {
+  border-color: var(--vscode-contrastBorder);
+}
 
 #forge-chip-overflow-menu button {
   display: block;
