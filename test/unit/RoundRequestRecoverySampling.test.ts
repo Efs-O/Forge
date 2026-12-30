@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildRoundRequest } from '../../src/agent/buildRoundRequest';
+import { RoundContextPlan } from '../../src/agent/RoundContextPlan';
 import type { ModelConfig } from '../../src/config/types';
 import type { ChatMessage, ToolDefinition } from '../../src/llm/types';
 
@@ -68,22 +69,6 @@ describe('buildRoundRequest recovery request', () => {
     expect(built.fallbackRequest.chat_template_kwargs).toEqual(built.request.chat_template_kwargs);
   });
 
-  // A cloud entry has no thinking kwargs, so its off-switch is the configured
-  // `thinking_off_effort`. A recovery round must send it; a normal round keeps the
-  // entry's own effort.
-  it('sends the configured off-effort on a recovery round and the normal effort otherwise', () => {
-    const deepseek: ModelConfig = {
-      name: 'deepseek',
-      provider: 'openrouter',
-      reasoning_effort: 'high',
-      thinking_off_effort: 'none',
-    };
-    const recovery = build(deepseek, true, false);
-    expect(recovery.request.reasoning_effort).toBe('none');
-    expect(recovery.fallbackRequest.reasoning_effort).toBe('none');
-    expect(build(deepseek, false, false).request.reasoning_effort).toBe('high');
-  });
-
   // A Strata body that turns thinking off carries kwargs `enable_thinking: false`,
   // and the normalizer strips the off-effort from it: Strata rejects the pair.
   it('sends no effort on a Strata recovery round even with thinking_off_effort set', () => {
@@ -98,5 +83,77 @@ describe('buildRoundRequest recovery request', () => {
       expect(request.chat_template_kwargs).toMatchObject({ enable_thinking: false });
       expect(JSON.stringify(request)).not.toContain('reasoning_effort');
     }
+  });
+});
+
+// Drives the real preflight: a recovery round is `preflight(1, 1)` (the
+// reasoning-stop retry), a normal round is `preflight(1, 0)`.
+function planFor(model: ModelConfig, canUseThinkingKwargs: boolean, recovering: boolean) {
+  const plan = new RoundContextPlan({
+    model,
+    messages: [...MESSAGES],
+    getToolDefinitions: () => TOOLS,
+    resolveBaseUrl: async () => 'http://127.0.0.1:1',
+    dispatchToolCalls: async () => undefined,
+    signal: new AbortController().signal,
+    maxRounds: 1,
+    nativeTools: true,
+    canUseThinkingKwargs,
+  });
+  return plan.preflight(1, recovering ? 1 : 0);
+}
+
+describe('RoundContextPlan recovery thinking-off effort', () => {
+  // A cloud entry has no thinking kwargs, so its off-switch is the configured
+  // `thinking_off_effort`. The recovery round sends it; a normal round keeps the
+  // entry's own effort.
+  const openrouter: ModelConfig = {
+    name: 'deepseek',
+    provider: 'openrouter',
+    reasoning_effort: 'high',
+    thinking_off_effort: 'none',
+  };
+
+  it('sends the configured off-effort on a recovery round and the entry effort otherwise', async () => {
+    const recovery = await planFor(openrouter, false, true);
+    expect(recovery.request.reasoning_effort).toBe('none');
+    expect(recovery.built.fallbackRequest.reasoning_effort).toBe('none');
+    expect((await planFor(openrouter, false, false)).request.reasoning_effort).toBe('high');
+  });
+
+  // A Strata body that turns thinking off carries kwargs `enable_thinking: false`,
+  // and the normalizer strips the off-effort from it: Strata rejects the pair.
+  it('keeps a Strata recovery body on enable_thinking:false with no effort', async () => {
+    const strata: ModelConfig = {
+      name: 'qwen38',
+      provider: 'openai-compatible',
+      think: true,
+      reasoning_effort: 'xhigh',
+      thinking_off_effort: 'none',
+    };
+    const recovery = await planFor(strata, true, true);
+    for (const request of [recovery.request, recovery.built.fallbackRequest]) {
+      expect(request.chat_template_kwargs).toMatchObject({ enable_thinking: false });
+      expect(JSON.stringify(request)).not.toContain('reasoning_effort');
+    }
+    expect((await planFor(strata, true, false)).request.reasoning_effort).toBe('xhigh');
+  });
+
+  // The llama.cpp and Ollama paths never take the off-effort on a recovery round:
+  // the recovery body carries the same effort as a normal round.
+  it.each([
+    ['llama.cpp', undefined],
+    ['ollama', 'ollama'],
+  ] as const)('leaves the effort alone on a %s recovery round', async (_label, provider) => {
+    const model: ModelConfig = {
+      name: 'local',
+      provider,
+      reasoning_effort: 'high',
+      thinking_off_effort: 'none',
+    };
+    const recovery = await planFor(model, false, true);
+    const normal = await planFor(model, false, false);
+    expect(recovery.request.reasoning_effort).toBe(normal.request.reasoning_effort);
+    expect(recovery.request.reasoning_effort).not.toBe('none');
   });
 });

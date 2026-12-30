@@ -149,9 +149,18 @@ export class RoundContextPlan {
   async preflight(round: number, reasoningStopRetries: number): Promise<RoundPlan> {
     // A recovery round runs with thinking off, so the reasoning reserve does
     // not apply to it — see `contextExhaustionReason` and `suppressThinking`.
+    // Thinking goes off by kwargs where the engine takes them, or by the
+    // configured `thinking_off_effort` on a cloud route. llama.cpp and Ollama
+    // never take the effort on this path: llama.cpp's kwargs carry the off-switch,
+    // and sending the effort beside them is the refused pair.
+    const recovering = this.truncationRecoveries > 0 || reasoningStopRetries > 0;
+    const provider = this.options.model.provider ?? 'llama.cpp';
+    const effortOffRoute =
+      this.options.model.thinking_off_effort !== undefined &&
+      provider !== 'llama.cpp' &&
+      provider !== 'ollama';
     this.suppressesThinking =
-      (this.truncationRecoveries > 0 || reasoningStopRetries > 0) &&
-      (this.options.canUseThinkingKwargs ?? false);
+      recovering && ((this.options.canUseThinkingKwargs ?? false) || effortOffRoute);
     this.toolDefinitions = holdSchemaPropertiesUntilTruncation(
       this.options.getToolDefinitions(),
       this.options.holdUntilTruncation,
