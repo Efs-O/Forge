@@ -318,12 +318,10 @@ export function secretPatternMatcher(
   patterns: readonly string[],
   options: { home: string; platform: NodeJS.Platform },
 ): (candidate: string) => string | undefined {
-  const compiled = patterns.map((pattern) => ({
-    pattern,
-    regex: globToRegExp(
-      normalizePathForMatch(expandUserTokens(pattern, options.home), options.platform),
-    ),
-  }));
+  const compiled = patterns.map((pattern) => {
+    const glob = normalizePathForMatch(expandUserTokens(pattern, options.home), options.platform);
+    return { pattern, regex: globToRegExp(glob), runs: literalRunsOf(glob) };
+  });
   return (candidate) => {
     const normalized = normalizePathForMatch(
       expandUserTokens(candidate, options.home),
@@ -332,8 +330,26 @@ export function secretPatternMatcher(
     if (!normalized) return undefined;
     const base = normalized.split('/').at(-1) ?? '';
     if (SECRET_TEMPLATE_EXCEPTIONS.includes(base)) return undefined;
-    return compiled.find(({ regex }) => regex.test(normalized))?.pattern;
+    // The runs are a cheap necessary test: a path that lacks one cannot match, so the
+    // regex runs only on paths that contain every run.
+    return compiled.find(
+      ({ regex, runs }) => runs.every((run) => normalized.includes(run)) && regex.test(normalized),
+    )?.pattern;
   };
+}
+
+/**
+ * The literal text a normalized glob requires: every path it matches contains each
+ * returned run, so a path missing one is not a match. Wildcards, character classes
+ * and brace groups are dropped (treated as anything). Slashes split too: a double-star
+ * pattern ending in `.env` matches a bare `.env`, so the slash before it is not
+ * required. A bracket or brace
+ * the cut cannot read leaves no runs at all, so the full regex decides.
+ */
+export function literalRunsOf(glob: string): string[] {
+  const withoutGroups = glob.replace(/\[[^\]]*\]|\{[^}]*\}/gu, '*');
+  if (/[[\]{}]/u.test(withoutGroups)) return [];
+  return withoutGroups.split(/[*?,/]+/u).filter((run) => run.length > 0);
 }
 
 /**

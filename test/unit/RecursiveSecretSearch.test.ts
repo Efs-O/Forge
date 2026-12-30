@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import type { ShellSecretCheck } from '../../src/tools/shellPolicy';
 import { TOO_LARGE, recursiveSearchTaint } from '../../src/tools/recursiveSecretSearch';
@@ -116,8 +116,9 @@ describe('a recursive search taints the chat only for a secret it would read', (
 
   it('grep -r from the worktree root never takes the overflow path', () => {
     // The worktree root holds node_modules and .git (skipped) and about 3,000 other
-    // entries, under the shipped entry cap. The time budget is set generously here so
-    // the row asserts the entry path and cannot flake on a loaded machine.
+    // entries, under the shipped entry cap. The time budget is injected generously so
+    // the assertion is about the entry path only: no wall-clock assertion in the suite.
+    // The time branch is covered by the injected-budget test above.
     const hit = recursiveSearchTaint([['grep', '-r', 'foo', '.']], [], {
       patterns: secretPatternsFor(undefined),
       home: HOME,
@@ -126,6 +127,32 @@ describe('a recursive search taints the chat only for a secret it would read', (
       limits: { entries: 5000, millis: 60_000 },
     });
     expect(hit).not.toBe(TOO_LARGE);
+  });
+
+  it('a finished walk is reused for 30 s, then walked again', () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const dir = path.join(root, 'cache-walk');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'notes.txt'), '');
+      const search = () =>
+        recursiveSearchTaint([['grep', '-r', 'KEY', '.']], [], {
+          patterns: secretPatternsFor(undefined),
+          home: HOME,
+          platform: process.platform,
+          cwd: dir,
+        });
+      expect(search()).toBeUndefined();
+      fs.writeFileSync(path.join(dir, '.env'), '');
+      // Within the TTL the earlier walk answers, so the new secret is not seen yet.
+      vi.advanceTimersByTime(29_000);
+      expect(search()).toBeUndefined();
+      // Past the TTL the folder is walked again and the new secret taints the chat.
+      vi.advanceTimersByTime(2_000);
+      expect(search()).toBe('**/.env');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('with no folder to list, a recursive search never taints', () => {

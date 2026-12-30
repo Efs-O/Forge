@@ -216,6 +216,7 @@ export function secretReadsFor(input: {
         home: input.check.home ?? os.homedir(),
         platform: input.check.platform ?? process.platform,
         ...(input.check.cwd ? { cwd: input.check.cwd } : {}),
+        shell: input.shell,
       }),
   };
 }

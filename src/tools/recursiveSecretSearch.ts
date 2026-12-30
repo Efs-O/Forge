@@ -12,10 +12,9 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { performance } from 'perf_hooks';
 import { secretPatternMatcher } from './secretPaths';
 import { isPowerShellRecurseSwitch } from './shellCatastrophicRules';
-import { baseProgram } from './shellCommandTokens';
+import { baseProgram, type ShellKind } from './shellCommandTokens';
 
 /** Folders the walk never descends into, unless the search root itself is one of them. */
 const SKIPPED_DIRS: ReadonlySet<string> = new Set([
@@ -34,10 +33,12 @@ const SKIPPED_DIRS: ReadonlySet<string> = new Set([
 /** Entries read before the walk gives up and taints. */
 const WALK_LIMIT_ENTRIES = 5000;
 /** Wall-clock milliseconds before the walk gives up and taints. The walk is synchronous
- *  on the extension host, so this bounds the stall. Measured on this repo (about 2,900
- *  files): 240–300 ms, nearly all in the per-file pattern tests, so 500 ms leaves
- *  headroom. */
-const WALK_LIMIT_MILLIS = 500;
+ *  on the extension host, so this bounds the stall. */
+const WALK_LIMIT_MILLIS = 50;
+/** How long a finished walk is reused. Repeated greps in one turn cost nothing; the
+ *  cache is invalidated by this TTL only. */
+const CACHE_TTL_MILLIS = 30_000;
+const CACHE_MAX_ENTRIES = 32;
 /** The taint pattern for a tree the walk could not finish. */
 export const TOO_LARGE = 'recursive search of a tree too large to check';
 
@@ -183,6 +184,33 @@ function secretUnder(
  * when it reads none (or there is no folder to list). The caller taints the chat with
  * it; the command gets no card.
  */
+/** Finished walks by key, oldest first (Map keeps insertion order). */
+const walkCache = new Map<string, { at: number; result: string | undefined }>();
+
+/** Reuse a walk finished within the TTL; otherwise walk again and remember the result. */
+function cachedWalk(key: string, walk: () => string | undefined): string | undefined {
+  const now = performance.now();
+  const known = walkCache.get(key);
+  if (known && now - known.at < CACHE_TTL_MILLIS) return known.result;
+  walkCache.delete(key);
+  const result = walk();
+  walkCache.set(key, { at: performance.now(), result });
+  for (const oldest of walkCache.keys()) {
+    if (walkCache.size <= CACHE_MAX_ENTRIES) break;
+    walkCache.delete(oldest);
+  }
+  return result;
+}
+
+/** The folder's real path, so `.` and its absolute spelling share one cache entry. */
+function realRoot(root: string): string {
+  try {
+    return fs.realpathSync(root);
+  } catch {
+    return root;
+  }
+}
+
 export function recursiveSearchTaint(
   statements: readonly (readonly string[])[],
   separators: readonly string[],
@@ -191,6 +219,7 @@ export function recursiveSearchTaint(
     home: string;
     platform: NodeJS.Platform;
     cwd?: string;
+    shell?: ShellKind;
     /** Budget override; the defaults are the shipped limits (tests inject small ones). */
     limits?: WalkLimits;
   },
@@ -209,7 +238,20 @@ export function recursiveSearchTaint(
     const spec = searchSpecOf(tokens, piped);
     if (!spec) continue;
     for (const root of searchRoots(spec.paths, cwd)) {
-      const hit = secretUnder(root, spec.skipHidden, matchSecret, { limits });
+      // The key holds everything the walk's answer depends on, not only the folder.
+      const key = [
+        realRoot(root),
+        options.shell ?? '',
+        spec.skipHidden,
+        limits.entries,
+        limits.millis,
+        options.home,
+        options.platform,
+        options.patterns.join('\n'),
+      ].join('\0');
+      const hit = cachedWalk(key, () =>
+        secretUnder(root, spec.skipHidden, matchSecret, { limits }),
+      );
       if (hit) return hit;
     }
   }
