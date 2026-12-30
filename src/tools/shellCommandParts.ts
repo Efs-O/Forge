@@ -26,6 +26,13 @@ function readQuoted(command: string, index: number, quote: string): [string, num
   return [text, at];
 }
 
+/** A lone `&` at `index`: it backgrounds the command before it. `2>&1`, `<&0` and
+ *  `&> log` are redirections, and `&&` is handled before this check. */
+function isLoneAmpersand(command: string, index: number): boolean {
+  if (command[index] !== '&') return false;
+  return !/[<>]/u.test(command[index - 1] ?? '') && !/[<>]/u.test(command[index + 1] ?? '');
+}
+
 /** One command of a command line, with the operator that ended it. */
 export interface CommandPart {
   /** The command's words, quotes removed, a quoted space kept inside one word. */
@@ -56,6 +63,14 @@ export function commandParts(command: string): CommandPart[] {
   let current = '';
   // What quoted or escaped the word being read; reset at each word end.
   let flags = freshWordFlags();
+  // The index of an unquoted `>` read as a word character, so a `|` right after
+  // it is the noclobber redirection `>|`, not a pipe (BL-114 REREVIEW10).
+  let redirectAt = -1;
+  const trackRedirect = (char: string, index: number): void => {
+    redirectAt = char === '>' && command[index - 1] !== '\\' ? index : -1;
+  };
+  const isNoclobberBar = (char: string, index: number): boolean =>
+    char === '|' && redirectAt === index - 1;
   const endToken = (): void => {
     // A quoted word stays a word even when empty: `""` is an argument bash passes.
     if (current !== '' || flags.single || flags.double) {
@@ -90,6 +105,11 @@ export function commandParts(command: string): CommandPart[] {
       index += 1;
       continue;
     }
+    if (isNoclobberBar(char, index)) {
+      current += char;
+      flags.bare = true;
+      continue;
+    }
     if (char === '&' && next === '&') {
       endPart('&&');
       index += 1;
@@ -107,7 +127,7 @@ export function commandParts(command: string): CommandPart[] {
     // A lone `&` backgrounds the command before it, so what follows decides the
     // status the shell reports. `2>&1`, `<&0` and `&> log` are redirections,
     // not separators, and stay inside their word.
-    if (char === '&' && !/[<>]/u.test(command[index - 1] ?? '') && !/[<>]/u.test(next ?? '')) {
+    if (isLoneAmpersand(command, index)) {
       endPart('&');
       continue;
     }
@@ -117,6 +137,7 @@ export function commandParts(command: string): CommandPart[] {
     }
     current += char;
     flags.bare = true;
+    trackRedirect(char, index);
   }
   endPart('');
   return parts;

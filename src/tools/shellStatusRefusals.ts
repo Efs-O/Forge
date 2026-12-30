@@ -131,9 +131,8 @@ const LEADING_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/u;
  *  - a command word that is a reserved word or a state builtin (`trap`,
  *    `shopt`, `eval`, `alias`, `read`, ...), reached through the `time`/`(`
  *    introducers and `time`'s `--` too;
- *  - an unquoted `<` or `>` in any part from the status capture on (`2>&1 printf
- *    -v`, `printf 2>&1 -v`, `test -v>/dev/null`): the redirection moves the words
- *    the token rules read (see `redirectionAfterCaptureRefused`);
+ *  - a redirection anywhere in a part is not a word the token rules read: they
+ *    read what bash runs, with the redirections dropped (`bashCommand`);
  *  - `command -v` / `command -V`, `printf -v`, `exec` with a redirection, and
  *    `set -e` / `set -o errexit` (kept beside the builtin list: each one can
  *    follow a prefix word the command-word check does not look past);
@@ -145,19 +144,20 @@ export function chainRefused(command: string, parts: ReadonlyArray<RefusalPart>)
   if (/\r(?!\n)/u.test(command)) return true;
   if (command.includes('IFS')) return true;
   if (parts.some((part) => part.words.some((word) => word.text.includes('IFS')))) return true;
-  if (redirectionAfterCaptureRefused(parts)) return true;
   if (/\(\s*\)|[<>]\(|\$\(|`/u.test(command)) return true;
   if (/\bcommand\s+-[a-zA-Z]*[vV]/u.test(command)) return true;
   if (/\bexec\b[^\n;&|]*[<>]/u.test(command)) return true;
   if (/\bset\b[^\n;&|]*(?:\s[-+][a-zA-Z]*e|errexit)/u.test(command)) return true;
-  return parts.some(
-    (part) =>
+  return parts.some((part) => {
+    const command = bashCommand(part.words);
+    return (
       part.sep === '&' ||
-      commandWordRefused(part.tokens) ||
-      variableTestRefused(part.tokens) ||
-      printfVariableRefused(part.tokens) ||
-      part.words.some((word) => isCommentWord(word) || isSubscriptWord(word)),
-  );
+      commandWordRefused(command) ||
+      variableTestRefused(command) ||
+      printfVariableRefused(command) ||
+      command.argv.some((word) => isCommentWord(word) || isSubscriptWord(word))
+    );
+  });
 }
 
 /** Expansion and quoting forms the status pattern does not model (BL-114 REREVIEW6,
@@ -206,77 +206,50 @@ function isSubscriptWord(word: ShellWord): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*\[/u.test(word.text);
 }
 
-/** The index of a part's command word: the first token that is neither a leading
- *  `NAME=value` nor an introducer. -1 when the part has none. */
-function commandWordIndex(tokens: string[]): number {
-  return tokens.findIndex(
-    (token, at) => !LEADING_ASSIGNMENT.test(token) && !introducerAt(tokens, at),
-  );
-}
+/** The operator of a redirection word: `&>`, `<<<`, `<<`, `>>`, `>|`, `<>`,
+ *  `>&`, `<&`, or a bare `<` / `>`. */
+const REDIRECT_OP = /&>>?|<<<|<<-?|>>|>\||<>|>&|<&|[<>]/u;
 
-/** The redirection rule (BL-114 REREVIEW9): from the first part that reads `$?`
- *  (the status capture, or a direct print of it) to the end of the line, a part
- *  that redirects is refused when the redirection can move the words the token
- *  rules read. That is a `test`/`[` part with any redirection (`test -v>/dev/null`,
- *  `[ -v x ] >/dev/null`), or a `printf`/`read` part where a redirection is
- *  followed by another word (`printf 2>&1 -v tc 0`, `read tc 2>/dev/null <<< 0`).
- *  A trailing redirection on `printf "exit %d" "$tc" >&2` moves no word, and a gate
- *  (`npm run ci > log 2>&1`) is not a reader of the status, so both stay credited.
- *  Parts before the capture are the gate and keep their own redirections. */
-function redirectionAfterCaptureRefused(parts: ReadonlyArray<RefusalPart>): boolean {
-  const capture = parts.findIndex((part) => part.tokens.some((token) => token.includes('$?')));
-  if (capture < 0) return false;
-  return parts.slice(capture).some((part) => readerRedirectionRefused(part.words));
-}
+/** The fd a redirection can name before its operator: nothing, digits, or `{name}`. */
+const REDIRECT_FD = /^(?:\d+|\{[A-Za-z_][A-Za-z0-9_]*\})?$/u;
 
-/** Whether a redirection word (unquoted `<` or `>`, whole or glued). */
+/** Whether a word holds an unquoted redirection, whole or glued (`2>&1`, `>f`,
+ *  `-v>/dev/null`, `{fd}>f`). */
 function isRedirectWord(word: ShellWord): boolean {
-  return (word.quote === 'none' || word.quote === 'mixed') && /[<>]/u.test(word.text);
+  return (word.quote === 'none' || word.quote === 'mixed') && REDIRECT_OP.test(word.text);
 }
 
-/** The program a part runs and its index: the first word that is not a
- *  redirection, its operand (for a bare operator such as `>`), a leading assignment
- *  or an introducer. */
-function programAt(words: ReadonlyArray<ShellWord>): { name: string; at: number } | undefined {
+/** What bash runs from a part's words, and where its command word is (BL-114
+ *  REREVIEW10). `argv` drops every unquoted redirection with its target: an attached
+ *  one (`2>&1`, `>/dev/null`, `&>f`, `<&0`) whole, a bare one (`> f`, `>| f`,
+ *  `<<< 0`) with the next word. A plain word glued to a redirection stays
+ *  (`-v>/dev/null` gives `-v`). `program` is the index of the first word that is
+ *  neither a leading `NAME=value` nor an introducer (`time`, `-p`, `--` after
+ *  them, `(`), or -1. Every token rule reads this one argv. */
+interface BashCommand {
+  argv: ShellWord[];
+  program: number;
+}
+
+function bashCommand(words: ReadonlyArray<ShellWord>): BashCommand {
+  const argv: ShellWord[] = [];
   for (let at = 0; at < words.length; at += 1) {
     const word = words[at];
-    if (isRedirectWord(word)) {
-      if (/^[0-9]*(?:<<<|<<-?|>>|>\||[<>]&?|<>)$/u.test(word.text)) at += 1;
+    const op = isRedirectWord(word) ? REDIRECT_OP.exec(word.text) : null;
+    if (op === null) {
+      argv.push(word);
       continue;
     }
-    if (LEADING_ASSIGNMENT.test(word.text) || INTRODUCERS.test(word.text)) continue;
-    return { name: unescaped(word.text), at };
+    const prefix = word.text.slice(0, op.index);
+    const rest = word.text.slice(op.index + op[0].length);
+    if (!REDIRECT_FD.test(prefix)) argv.push({ ...word, text: prefix });
+    if (rest === '') at += 1; // a bare operator: the next word is its target
   }
-  return undefined;
-}
-
-function readerRedirectionRefused(words: ReadonlyArray<ShellWord>): boolean {
-  const first = words.findIndex(isRedirectWord);
-  if (first < 0) return false;
-  const program = programAt(words);
-  if (program === undefined || first < program.at) return true;
-  if (program.name === 'test' || program.name === '[') return true;
-  if (program.name !== 'printf' && program.name !== 'read') return false;
-  const lastPlain = plainWordIndexes(words).at(-1) ?? -1;
-  return first < lastPlain;
-}
-
-/** Words that are not a redirection and not the file of a bare output operator
- *  (`> file`): a file name cannot be an assignment or an option. An input operand
- *  (`<<< 0`) is still a word, because `read` assigns from it. */
-function plainWordIndexes(words: ReadonlyArray<ShellWord>): number[] {
-  const indexes: number[] = [];
-  words.forEach((word, at) => {
-    if (isRedirectWord(word)) return;
-    if (
-      at > 0 &&
-      isRedirectWord(words[at - 1]) &&
-      /^[0-9]*(?:>>|>\||>&?|&>)$/u.test(words[at - 1].text)
-    )
-      return;
-    indexes.push(at);
-  });
-  return indexes;
+  const texts = argv.map((word) => word.text);
+  const program = texts.findIndex(
+    (text, at) => !LEADING_ASSIGNMENT.test(text) && !introducerAt(texts, at),
+  );
+  return { argv, program };
 }
 
 /** A token with its backslashes removed: `\-v`, `p\rintf` and `t\est` read as
@@ -285,37 +258,33 @@ function unescaped(token: string): string {
   return token.replaceAll('\\', '');
 }
 
+/** The command word, or any word before it, is a refused word: a reserved word or a
+ *  state builtin, with or without a subshell `(`, or an arithmetic `((` / `[[`. */
+function commandWordRefused(command: BashCommand): boolean {
+  const last = command.program < 0 ? command.argv.length - 1 : command.program;
+  return command.argv
+    .slice(0, last + 1)
+    .some((word) => !LEADING_ASSIGNMENT.test(word.text) && isRefusedWord(word.text));
+}
+
 /** A `test` or `[` part with a `-v` or `-R` word. Bash evaluates the subscript of
  *  the name it is given (`[ -v "${x}[tc=0]" ]`, `test -v a\[tc=0]`), so the
  *  consumer is refused, whatever spelling built the name (BL-114 REREVIEW7). */
-function variableTestRefused(tokens: string[]): boolean {
-  const at = commandWordIndex(tokens);
-  if (at < 0) return false;
-  const program = unescaped(tokens[at]);
+function variableTestRefused(command: BashCommand): boolean {
+  if (command.program < 0) return false;
+  const program = unescaped(command.argv[command.program].text);
   if (program !== 'test' && program !== '[') return false;
-  return tokens.some((token) => /^-[vR]$/u.test(unescaped(token)));
+  return command.argv.some((word) => /^-[vR]$/u.test(unescaped(word.text)));
 }
 
 /** A `printf` part whose first option is `-v` (assign to a variable), read from the
- *  tokens so quoting and backslashes cannot hide it (`printf "-v" tc 0`,
- *  `p\rintf -v`). */
-function printfVariableRefused(tokens: string[]): boolean {
-  const at = commandWordIndex(tokens);
-  if (at < 0 || unescaped(tokens[at]) !== 'printf') return false;
-  const next = tokens[at + 1];
-  return next !== undefined && /^-[a-zA-Z]*v/u.test(unescaped(next));
-}
-
-/** Whether the command word of a part is refused. Leading assignments and the
- *  `time`/`(` introducers are skipped; the first other word decides. */
-function commandWordRefused(tokens: string[]): boolean {
-  for (let at = 0; at < tokens.length; at += 1) {
-    const token = tokens[at];
-    if (LEADING_ASSIGNMENT.test(token)) continue;
-    if (isRefusedWord(token)) return true;
-    if (!introducerAt(tokens, at)) return false;
-  }
-  return false;
+ *  argv so quoting, backslashes and redirections cannot hide it (`printf "-v" tc 0`,
+ *  `p\rintf -v`, `printf >/dev/null -v tc 0`). */
+function printfVariableRefused(command: BashCommand): boolean {
+  if (command.program < 0) return false;
+  if (unescaped(command.argv[command.program].text) !== 'printf') return false;
+  const next = command.argv[command.program + 1];
+  return next !== undefined && /^-[a-zA-Z]*v/u.test(unescaped(next.text));
 }
 
 /** A reserved word, a state builtin (with or without a leading subshell `(`),

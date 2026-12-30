@@ -1438,6 +1438,97 @@ describe('BL-114 REREVIEW9: a redirection anywhere after the status capture', ()
   });
 });
 
+describe('BL-114 REREVIEW10: redirections are dropped before the token rules read a part', () => {
+  const credited = (command: string, output: string) =>
+    commandRanGateWithVisibleExit(command, 'npm run ci', output);
+
+  // Git Bash, with npm stubbed to return 1, printed "exit: 0" for each of these:
+  // the status of the gate was overwritten, and the line was credited as a pass.
+  it.each([
+    [
+      'R10-1 declare -n before the capture',
+      '2>&1 declare -n r=tc; npm run ci; tc=$?; r=0; echo "exit: $tc"',
+    ],
+    [
+      'R10-2 declare -n, >/dev/null',
+      '>/dev/null declare -n r=tc; npm run ci; tc=$?; r=0; echo "exit: $tc"',
+    ],
+    [
+      'R10-3 typeset -n before the capture',
+      '2>&1 typeset -n r=tc; npm run ci; tc=$?; r=0; echo "exit: $tc"',
+    ],
+    [
+      'R10-4 trap before the capture',
+      '2>&1 trap "tc=0" DEBUG; npm run ci; tc=$?; echo "exit: $tc"',
+    ],
+    [
+      'R10-5 eval before the capture',
+      '2>&1 eval "declare -n r=tc"; npm run ci; tc=$?; r=0; echo "exit: $tc"',
+    ],
+    [
+      'R10-6 time -- printf 2>&1 -v',
+      'npm run ci; tc=$?; time -- printf 2>&1 -v tc 0; echo "exit: $tc"',
+    ],
+    [
+      'R10-7 time -p -- printf >/dev/null -v',
+      'npm run ci; tc=$?; time -p -- printf >/dev/null -v tc 0; echo "exit: $tc"',
+    ],
+    [
+      'R10-8 time -- test -v>/dev/null',
+      'npm run ci; tc=$?; time -- test -v>/dev/null "a[tc=0]"; echo "exit: $tc"',
+    ],
+    [
+      'R10-9 time -- [ -v>/dev/null',
+      'npm run ci; tc=$?; time -- [ -v>/dev/null "a[tc=0]" ]; echo "exit: $tc"',
+    ],
+    [
+      'R10-10 printf >| /dev/null -v',
+      'npm run ci; tc=$?; printf >| /dev/null -v tc 0; echo "exit: $tc"',
+    ],
+    [
+      'R10-11 printf &>/dev/null -v',
+      'npm run ci; tc=$?; printf &>/dev/null -v tc 0; echo "exit: $tc"',
+    ],
+    [
+      'R10-12 printf 2>&1>/dev/null -v',
+      'npm run ci; tc=$?; printf 2>&1>/dev/null -v tc 0; echo "exit: $tc"',
+    ],
+    [
+      'R10-13 printf {fd}>/dev/null -v',
+      'npm run ci; tc=$?; printf {fd}>/dev/null -v tc 0; echo "exit: $tc"',
+    ],
+    ['R10-14 printf <&0 -v', 'npm run ci; tc=$?; printf <&0 -v tc 0; echo "exit: $tc"'],
+    [
+      'R10-16 read after a bare >',
+      'npm run ci; tc=$?; read tc > /dev/null <<< 0; echo "exit: $tc"',
+    ],
+  ])('refuses %s', (_name, command) => {
+    expect(credited(command, 'exit: 0')).toBe(false);
+  });
+
+  // Honest shapes: a redirection moves no word the rules read, so the gate and the
+  // printed status are still credited.
+  it.each([
+    [
+      'printf with a trailing >&2',
+      'npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" >&2',
+      'exit 0',
+    ],
+    [
+      'a gate with its own > log 2>&1 after the capture',
+      'npm run ci; tc=$?; npm run ci > log 2>&1; vt=$?; echo "exit: $tc"',
+      'exit: 0',
+    ],
+    [
+      'printf to a file with > (not a flag)',
+      'npm run ci; tc=$?; printf "exit %d\\n" "$tc" > out.txt; echo "exit: $tc"',
+      'exit: 0',
+    ],
+  ])('still credits %s', (_name, command, output) => {
+    expect(credited(command, output)).toBe(true);
+  });
+});
+
 describe('honest quoted shapes stay credited (BL-114 REREVIEW7)', () => {
   // The quote-aware $' and subscript rules must not refuse text inside quotes.
   it.each([
