@@ -2,11 +2,6 @@
 
 import { execFile } from 'child_process';
 import * as path from 'path';
-import { promisify } from 'util';
-
-/** Promisified `execFile`, so the two registry reads answer as a promise and
- *  never block the extension host thread (the measured ~90 ms stall). */
-const execFileAsync = promisify(execFile);
 
 const MACHINE_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment';
 const USER_KEY = 'HKCU\\Environment';
@@ -73,20 +68,22 @@ export function withWindowsPath(env: NodeJS.ProcessEnv, value: string): NodeJS.P
 }
 
 /** Reads the logon PATH without blocking the host thread; on failure the caller
- *  keeps the startup PATH and records that source in its spawn log. */
+ *  keeps the startup PATH and records that source in its spawn log. `execFile`
+ *  is read at call time, not at import, so a module that only imports this file
+ *  never touches `child_process` until a PATH refresh actually runs. */
 function defaultExecFile(
   file: string,
   args: readonly string[],
   env: NodeJS.ProcessEnv,
 ): Promise<string | undefined> {
-  return execFileAsync(file, [...args], {
-    encoding: 'utf8',
-    env: { ...env },
-    maxBuffer: 1024 * 1024,
-    windowsHide: true,
-  })
-    .then((result) => result.stdout ?? undefined)
-    .catch(() => undefined);
+  return new Promise((resolve) => {
+    execFile(
+      file,
+      [...args],
+      { encoding: 'utf8', env: { ...env }, maxBuffer: 1024 * 1024, windowsHide: true },
+      (error, stdout) => resolve(error ? undefined : (stdout ?? undefined)),
+    );
+  });
 }
 
 /** Case-insensitive environment lookup: `process.env` on Windows matches names
