@@ -8,6 +8,7 @@ import {
   TelegramUpdateSchema,
   telegramUpdateToEvent,
 } from '../../src/remote/TelegramInboundMapping';
+import { MAX_OPEN_PENDING_REQUESTS } from '../../src/remote/TelegramContactRequests';
 import {
   approveAndBind,
   cleanupTelegramContactFixtures,
@@ -333,5 +334,85 @@ describe('Telegram contact service', () => {
     expect(value.channel.sent.at(-1)?.text).toBe(
       `Forge: pending contacts:\n- ${pending[0]!.id.slice(0, 8)} name unknown`,
     );
+  });
+
+  /**
+   * A stranger's flood used to reach the group on every message: the notice was
+   * sent per event, so one busy group could fill with the same sentence.
+   */
+  it('tells a stranger in a group once per chat per ten minutes', async () => {
+    const value = await createTelegramContactFixture();
+    const notices = () => value.channel.sent.filter((item) => item.chatId === GROUP_ID).length;
+    vi.useFakeTimers();
+    try {
+      await value.service.handleGroup(textEvent('20', 'hello', GROUP_ID));
+      expect(notices()).toBe(1);
+      // 9:59 later the window has not passed, so the notice stays withheld.
+      vi.advanceTimersByTime(9 * 60_000 + 59_000);
+      await value.service.handleGroup(textEvent('21', 'again', GROUP_ID));
+      expect(notices()).toBe(1);
+      // One second more and the same chat hears it again.
+      vi.advanceTimersByTime(1_000);
+      await value.service.handleGroup(textEvent('22', 'and again', GROUP_ID));
+      expect(notices()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /**
+   * The owner is notified once per new Telegram user. Twenty strangers later,
+   * `/contacts pending` held twenty rows and every further `/start` added a
+   * notification nobody could work through.
+   */
+  it('caps open pending requests at 20 and summarises the overflow hourly', async () => {
+    const audit = { record: vi.fn(async () => undefined) } as unknown as RemoteAuditLog;
+    const value = await createTelegramContactFixture({ audit });
+    const summaries = () =>
+      value.channel.sent.filter((item) => item.chatId === '1' && item.text.includes('dropped'));
+    vi.useFakeTimers();
+    try {
+      for (let index = 0; index < MAX_OPEN_PENDING_REQUESTS; index++) {
+        await value.service.handleNonOwner(
+          textEvent(`2${String(index).padStart(2, '0')}`, '/start'),
+        );
+      }
+      expect(value.contacts.pending()).toHaveLength(MAX_OPEN_PENDING_REQUESTS);
+      expect(summaries()).toHaveLength(0);
+
+      const dropped = await value.service.handleNonOwner(textEvent('99', '/start'));
+      expect(dropped).toMatchObject({ kind: 'rejected' });
+      expect(value.contacts.pending()).toHaveLength(MAX_OPEN_PENDING_REQUESTS);
+      expect(audit.record).toHaveBeenCalledWith(expect.anything(), 'contact_pending_dropped');
+      expect(summaries()).toHaveLength(1);
+      expect(summaries()[0]!.text).toContain('1 more contact request was dropped');
+
+      // 59:59 later the tally is still within the hour: no second summary.
+      vi.advanceTimersByTime(59 * 60_000 + 59_000);
+      await value.service.handleNonOwner(textEvent('98', '/start'));
+      expect(summaries()).toHaveLength(1);
+      expect(value.contacts.pending()).toHaveLength(MAX_OPEN_PENDING_REQUESTS);
+
+      // At the hour the tally goes out again, carrying both dropped requests.
+      vi.advanceTimersByTime(1_000);
+      await value.service.handleNonOwner(textEvent('97', '/start'));
+      expect(summaries()).toHaveLength(2);
+      expect(summaries()[1]!.text).toContain('2 more contact requests were dropped');
+      expect(value.contacts.pending()).toHaveLength(MAX_OPEN_PENDING_REQUESTS);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the cap from refusing a sender who already asked', async () => {
+    const value = await createTelegramContactFixture();
+    for (let index = 0; index < MAX_OPEN_PENDING_REQUESTS; index++) {
+      await value.service.handleNonOwner(textEvent(`2${String(index).padStart(2, '0')}`, '/start'));
+    }
+    // The same sender asking again writes no row, so the cap must not refuse it.
+    await expect(value.service.handleNonOwner(textEvent('200', '/start'))).resolves.toMatchObject({
+      kind: 'handled',
+    });
+    expect(value.contacts.pending()).toHaveLength(MAX_OPEN_PENDING_REQUESTS);
   });
 });

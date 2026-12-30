@@ -7,6 +7,8 @@ import { verifyTotp } from './RemoteTotp';
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const MAX_FAILURES = 5;
 const LOCKOUT_MS = 5 * 60_000;
+/** One step of clock skew either side, the verifier's own tolerance. */
+const TOTP_SKEW_STEPS = 1;
 
 type RemoteAuthState = 'locked' | 'awaiting_totp' | 'authenticated';
 
@@ -26,11 +28,23 @@ interface AuthSession {
   state: RemoteAuthState;
   nonce?: string;
   lastActivityAt?: number;
+  /** Set only when inactivity is what locked this session, so the challenge can say so. */
+  expiredFromInactivity?: boolean;
+}
+
+/**
+ * What outlives a chat change: the replay horizon and the failure counter.
+ *
+ * These used to sit on the session object, and `session()` replaces that object
+ * whenever the owner speaks from another chat -- which handed back a fresh
+ * replay horizon and a fresh failure count. An authenticator app that still
+ * showed the accepted step was therefore accepted again from a second chat, and
+ * five wrong codes spread across two chats never locked anything.
+ */
+interface OwnerAuthMemory {
   lastAcceptedStep?: number;
   failedAttempts: number;
   lockedOutUntil?: number;
-  /** Set only when inactivity is what locked this session, so the challenge can say so. */
-  expiredFromInactivity?: boolean;
 }
 
 export type RemoteGateResult =
@@ -69,6 +83,7 @@ const ACTIONABLE_WHEN_AUTHENTICATED = new Set<RemoteInboundEvent['kind']>([
 
 export class RemoteSessionAuth {
   private readonly sessions = new Map<string, AuthSession>();
+  private readonly ownerMemory = new Map<string, OwnerAuthMemory>();
 
   constructor(
     private readonly secrets: vscode.SecretStorage,
@@ -130,7 +145,8 @@ export class RemoteSessionAuth {
 
     const session = this.session(event.channel, ownerId, event.chatId);
     this.expire(session, now);
-    if (session.lockedOutUntil && now < session.lockedOutUntil) return { kind: 'locked_out' };
+    const memory = this.memory(event.channel, ownerId);
+    if (memory.lockedOutUntil && now < memory.lockedOutUntil) return { kind: 'locked_out' };
 
     if (session.state === 'authenticated') {
       // Every event kind an authenticated owner may act with. `voice` belongs
@@ -161,16 +177,16 @@ export class RemoteSessionAuth {
     }
     const step = verifyTotp(enrollment.secret, candidate, {
       now,
-      skewSteps: 1,
-      ...(session.lastAcceptedStep === undefined
+      skewSteps: TOTP_SKEW_STEPS,
+      ...(memory.lastAcceptedStep === undefined
         ? {}
-        : { rejectedSteps: new Set([session.lastAcceptedStep]) }),
+        : { rejectedSteps: replayedSteps(memory.lastAcceptedStep, TOTP_SKEW_STEPS) }),
     });
     if (step === undefined) {
-      session.failedAttempts += 1;
-      if (session.failedAttempts >= MAX_FAILURES) {
-        session.lockedOutUntil = now + LOCKOUT_MS;
-        session.failedAttempts = 0;
+      memory.failedAttempts += 1;
+      if (memory.failedAttempts >= MAX_FAILURES) {
+        memory.lockedOutUntil = now + LOCKOUT_MS;
+        memory.failedAttempts = 0;
         session.state = 'locked';
         return { kind: 'locked_out' };
       }
@@ -181,9 +197,9 @@ export class RemoteSessionAuth {
     session.state = 'authenticated';
     session.nonce = randomUUID();
     session.lastActivityAt = now;
-    session.lastAcceptedStep = step;
-    session.failedAttempts = 0;
-    delete session.lockedOutUntil;
+    memory.lastAcceptedStep = step;
+    memory.failedAttempts = 0;
+    delete memory.lockedOutUntil;
     delete session.expiredFromInactivity;
     return { kind: 'authorized', nonce: session.nonce, newlyAuthenticated: true };
   }
@@ -241,8 +257,9 @@ export class RemoteSessionAuth {
     existing.state = 'locked';
     delete existing.nonce;
     delete existing.lastActivityAt;
-    existing.failedAttempts = 0;
-    delete existing.lockedOutUntil;
+    const memory = this.memory(channel, ownerId);
+    memory.failedAttempts = 0;
+    delete memory.lockedOutUntil;
     // A deliberate lock is not an inactivity expiry -- do not let the next
     // challenge blame a timeout the user did not hit.
     delete existing.expiredFromInactivity;
@@ -251,6 +268,11 @@ export class RemoteSessionAuth {
   clearChannel(channel: RemoteInboundEvent['channel']): void {
     for (const key of this.sessions.keys()) {
       if (key.startsWith(`${channel}:`)) this.sessions.delete(key);
+    }
+    // An unpaired owner takes the replay horizon and the failure count with
+    // them, so neither map grows past the owners this window ever saw.
+    for (const key of this.ownerMemory.keys()) {
+      if (key.startsWith(`${channel}:`)) this.ownerMemory.delete(key);
     }
   }
 
@@ -282,9 +304,18 @@ export class RemoteSessionAuth {
       ownerId,
       chatId,
       state: 'locked',
-      failedAttempts: 0,
     };
     this.sessions.set(key, next);
+    return next;
+  }
+
+  /** The owner's replay horizon and failure count, created on first use. */
+  private memory(channel: RemoteInboundEvent['channel'], ownerId: string): OwnerAuthMemory {
+    const key = sessionKey(channel, ownerId);
+    const current = this.ownerMemory.get(key);
+    if (current) return current;
+    const next: OwnerAuthMemory = { failedAttempts: 0 };
+    this.ownerMemory.set(key, next);
     return next;
   }
 
@@ -310,6 +341,22 @@ export class RemoteSessionAuth {
 
 function sessionKey(channel: RemoteInboundEvent['channel'], ownerId: string): string {
   return `${channel}:${ownerId}`;
+}
+
+/**
+ * Every step at or below the last accepted one that the verifier can still try.
+ *
+ * `verifyTotp` rejects a named set, and naming only the accepted step left the
+ * step below it open: an authenticator app that had not rolled over yet sent the
+ * same code again and was accepted a second time. The set is bounded by the skew
+ * because that is all the verifier ever looks at around `now`.
+ */
+function replayedSteps(lastAcceptedStep: number, skewSteps: number): ReadonlySet<number> {
+  const rejected = new Set<number>();
+  for (let step = lastAcceptedStep - skewSteps; step <= lastAcceptedStep; step++) {
+    rejected.add(step);
+  }
+  return rejected;
 }
 
 /**

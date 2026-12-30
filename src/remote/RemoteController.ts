@@ -291,6 +291,11 @@ export class RemoteController {
       logLostAuditRecord('inbound', error);
     });
     if (event.chatType !== 'private') {
+      // A group event has no auth gate behind it, so the limiter is the only
+      // thing between a flood and the contact workflow.
+      if (!this.rateLimiter.allow(this.rateLimitKey(event))) {
+        return ephemeralRejection('remote rate limit exceeded');
+      }
       const groupResult = await this.contactService?.handleGroup(event);
       return groupResult ?? ephemeralRejection('private chats only');
     }
@@ -310,7 +315,7 @@ export class RemoteController {
       scheduleCommandCleanup: (commandEvent) => this.commandCleanup.schedule(commandEvent),
     });
     if (!('continue' in authGate)) return authGate;
-    if (!this.rateLimiter.allow(`${event.channel}:${event.senderId}:${event.chatId}`)) {
+    if (!this.rateLimiter.allow(this.rateLimitKey(event))) {
       return ephemeralRejection('remote rate limit exceeded');
     }
     return dispatchAuthorizedRemoteEvent(event, authGate.nonce, {
@@ -332,6 +337,10 @@ export class RemoteController {
       commandContext: (textEvent) => this.commandContext(textEvent),
       routeText: (textEvent, overrides) => this.routeText(textEvent, overrides),
     });
+  }
+  /** One sender in one chat: the key every rate-limit decision is made on. */
+  private rateLimitKey(event: RemoteInboundEvent): string {
+    return `${event.channel}:${event.senderId}:${event.chatId}`;
   }
   private routeText(
     event: Extract<RemoteInboundEvent, { kind: 'text' }>,

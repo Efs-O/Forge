@@ -30,6 +30,9 @@ type ContactTextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
 
 const log = getLogger();
 
+/** How long one chat waits before a stranger in it is told again. */
+const STRANGER_NOTICE_INTERVAL_MS = 10 * 60_000;
+
 /**
  * The inputs the group workflow needs. It is a genuine concern with its own
  * real inputs (channel, auth, store, audit, signal); `acceptContactMessage` is
@@ -52,6 +55,9 @@ export interface TelegramGroupDeps {
 
 /** Telegram group contact workflow; persistence remains owned by RemoteContactStore. */
 export class TelegramGroupContacts {
+  /** Last stranger notice per chat, in memory: a window restart clears it. */
+  private readonly strangerNotices = new Map<string, number>();
+
   constructor(private readonly deps: TelegramGroupDeps) {}
 
   async handleGroup(event: RemoteInboundEvent): Promise<RemoteInboundDisposition | undefined> {
@@ -70,13 +76,17 @@ export class TelegramGroupContacts {
       await audit?.record(event, 'contact_group_sender_rejected').catch((error: unknown) => {
         logLostAuditRecord('contact_group_sender_rejected', error);
       });
-      await channel
-        .send(event.chatId, contactGroupStrangerText(), { signal })
-        .catch((error: unknown) => {
-          log.warn(
-            `[remote] could not tell a stranger in a contact group to wait: ${describeError(error)}`,
-          );
-        });
+      // One notice per chat per 10 minutes: the rate limiter bounds the work,
+      // not the text a stranger can ask for.
+      if (this.strangerNoticeDue(event.chatId)) {
+        await channel
+          .send(event.chatId, contactGroupStrangerText(), { signal })
+          .catch((error: unknown) => {
+            log.warn(
+              `[remote] could not tell a stranger in a contact group to wait: ${describeError(error)}`,
+            );
+          });
+      }
       return { kind: 'rejected', reason: 'sender is not the contact bound to this group' };
     }
     await store.markGroupVerified(contact.id, event.chatId);
@@ -89,6 +99,17 @@ export class TelegramGroupContacts {
       return { kind: 'rejected', reason: 'contact command is not available' };
     }
     return this.deps.acceptContactMessage(event, contact);
+  }
+
+  /** True when this chat has not been told about a stranger within the interval. */
+  private strangerNoticeDue(chatId: string): boolean {
+    const now = Date.now();
+    const last = this.strangerNotices.get(chatId);
+    if (last !== undefined && now - last < STRANGER_NOTICE_INTERVAL_MS) return false;
+    // Recorded on the attempt, so a failed send cannot be retried message by
+    // message either; the warning it logs is the only report.
+    this.strangerNotices.set(chatId, now);
+    return true;
   }
 
   private async handleOwnerGroupMessage(

@@ -22,6 +22,7 @@ import type { RemoteAuth } from './RemoteAuth';
 import { RemoteContactStore } from './RemoteContactStore';
 import { TelegramContactCommands } from './TelegramContactCommands';
 import { TelegramGroupContacts } from './TelegramGroupContacts';
+import { TelegramContactRequests } from './TelegramContactRequests';
 import type {
   RemoteChannel,
   RemoteContactRecord,
@@ -69,6 +70,7 @@ export class TelegramContactService {
   private readonly ownerAlerts = new Map<string, number>();
   private readonly commands: TelegramContactCommands;
   private readonly group: TelegramGroupContacts;
+  private readonly requests: TelegramContactRequests;
   private readonly channel: RemoteChannel;
   private readonly auth: RemoteAuth;
   private readonly store: RemoteContactStore;
@@ -107,6 +109,13 @@ export class TelegramContactService {
       acceptContactMessage: (event, contact, role) =>
         this.acceptContactMessage(event, contact, role),
     });
+    this.requests = new TelegramContactRequests({
+      channel: this.channel,
+      auth: this.auth,
+      store: this.store,
+      audit: this.audit,
+      signal: this.abort.signal,
+    });
   }
 
   async handleNonOwner(event: RemoteInboundEvent): Promise<RemoteInboundDisposition | undefined> {
@@ -122,7 +131,8 @@ export class TelegramContactService {
     if (/^\/pair(?:\s|$)/i.test(event.text)) return undefined;
     // Also `/start@bot` and a deep-link `/start <payload>`: an exact match turned
     // those away with nothing recorded for the owner to approve.
-    if (/^\/start(?:@\S+)?(?:\s|$)/i.test(event.text.trim())) return this.startRequest(event);
+    if (/^\/start(?:@\S+)?(?:\s|$)/i.test(event.text.trim()))
+      return this.requests.startRequest(event);
     const contact = this.store.byTelegram(event.senderId, event.chatId);
     if (!contact || contact.status !== 'active') {
       // Private chat: acknowledgeTelegramDisposition sends the reason, once.
@@ -184,39 +194,6 @@ export class TelegramContactService {
     for (const burst of this.bursts.values()) if (burst.timer) clearTimeout(burst.timer);
     this.bursts.clear();
     this.host.cancelContactPrompts?.();
-  }
-
-  private async startRequest(event: ContactTextEvent): Promise<RemoteInboundDisposition> {
-    // The sender's own name travels with the request: the numeric id alone opens
-    // no profile that hides itself, and the owner cannot decide who to approve
-    // from it. Absent names stay absent; `createPending` mirrors what arrives.
-    const result = await this.store.createPending(event.senderId, event.chatId, {
-      firstName: event.senderFirstName,
-      lastName: event.senderLastName,
-      username: event.senderUsername,
-    });
-    const action =
-      result === 'created' ? 'contact_pending_registered' : 'contact_pending_duplicate';
-    await this.audit?.record(event, action).catch((error: unknown) => {
-      logLostAuditRecord(action, error);
-    });
-    await this.channel.send(
-      event.chatId,
-      result === 'contact'
-        ? contactGroupRequiredText()
-        : 'Forge: your request was sent to the owner for review.',
-      { signal: this.abort.signal },
-    );
-    if (result === 'created') {
-      const ownerId = await this.auth.getOwner('telegram');
-      if (ownerId) {
-        await this.notifyOwner(
-          ownerId,
-          'Forge: a new contact request is waiting. Use /contacts pending.',
-        );
-      }
-    }
-    return { kind: 'handled' };
   }
 
   private async acceptContactMessage(

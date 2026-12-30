@@ -103,11 +103,17 @@ export class RemoteContactStore {
       .slice(-Math.max(0, Math.min(limit, 20)));
   }
 
+  /**
+   * `maxOpenPending` caps how many rows may sit unanswered. The check runs
+   * inside the same mutation that writes the row, so two `/start`s arriving
+   * together cannot both squeeze past a full cap.
+   */
   async createPending(
     userId: string,
     chatId: string,
     names?: RemoteContactSenderNames,
-  ): Promise<'created' | 'existing' | 'contact'> {
+    maxOpenPending?: number,
+  ): Promise<'created' | 'existing' | 'contact' | 'capped'> {
     return this.store.contactMutate((draft) => {
       if (
         draft.contacts.some(
@@ -126,6 +132,14 @@ export class RemoteContactStore {
           existing.updatedAt = Date.now();
         }
         return 'existing';
+      }
+      // An existing contact or an existing row writes nothing, so neither is
+      // ever refused by the cap.
+      if (
+        maxOpenPending !== undefined &&
+        draft.contactPending.filter((item) => item.status === 'pending').length >= maxOpenPending
+      ) {
+        return 'capped';
       }
       const now = Date.now();
       draft.contactPending.push({

@@ -561,6 +561,7 @@ overlaps with an existing owner, extend the owner instead.
 | Telegram media multipart transport            | `src/remote/TelegramMedia.ts`                   |
 | Telegram `/media`, `/video`, `/music` dispatch | `src/remote/RemoteMediaCommands.ts`             |
 | Telegram group-contact workflow (link, /owner) | `src/remote/TelegramGroupContacts.ts`          |
+| New contact requests: the open-request cap, its audit record and the owner's hourly tally | `src/remote/TelegramContactRequests.ts` |
 | Owner-approved contact records (who may speak, group links, thread, outbound) | `src/remote/remoteContactRecords.ts` |
 | Group-link lifecycle on the contact draft: create, confirm, verify, unbind | `src/remote/remoteContactGroupLinks.ts` |
 | Telegram command-text parsing helpers         | `src/remote/telegramContactText.ts`             |

@@ -245,4 +245,65 @@ describe('RemoteSessionAuth', () => {
       reason: 'locked',
     });
   });
+
+  /** A code from a second chat: `session()` replaces the session object there,
+   *  which is what used to hand back a fresh replay horizon. */
+  function elsewhere(text: string): Extract<RemoteInboundEvent, { kind: 'text' }> {
+    return { ...event(text), chatId: 'second' };
+  }
+
+  /**
+   * The replay horizon and the failure counter lived on the session object, and
+   * a second chat replaced it: an authenticator app that had not rolled over was
+   * accepted again, and five wrong codes spread across two chats locked nothing.
+   */
+  it('refuses a step at or below the last accepted one, in another chat too', async () => {
+    const secrets = new MemorySecrets();
+    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+      inactivityTimeoutMinutes: 30,
+    });
+    const secret = auth.createEnrollmentSecret();
+    const now = 1_234_567_890_000;
+    await auth.confirmEnrollment('fake', 'owner', secret, generateTotp(secret, now).code, now);
+    const step = Math.floor(now / 30_000);
+    await auth.gate(event(generateTotp(secret, now).code), 'owner', now);
+
+    // The accepted step, and the one below it, are replays: both refused.
+    await expect(
+      auth.gate(elsewhere(generateTotp(secret, step * 30_000).code), 'owner', now),
+    ).resolves.toEqual({ kind: 'failed' });
+    await expect(
+      auth.gate(elsewhere(generateTotp(secret, (step - 1) * 30_000).code), 'owner', now),
+    ).resolves.toEqual({ kind: 'failed' });
+    // The next step is fresh and opens the second chat.
+    expect(
+      await auth.gate(elsewhere(generateTotp(secret, (step + 1) * 30_000).code), 'owner', now),
+    ).toMatchObject({ kind: 'authorized', newlyAuthenticated: true });
+  });
+
+  it('keeps the failure lockout across a session reset', async () => {
+    const secrets = new MemorySecrets();
+    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+      inactivityTimeoutMinutes: 30,
+    });
+    const secret = auth.createEnrollmentSecret();
+    const now = 1_234_567_890_000;
+    await auth.confirmEnrollment('fake', 'owner', secret, generateTotp(secret, now).code, now);
+    for (let index = 0; index < 4; index++) {
+      await expect(auth.gate(event('000000'), 'owner', now + index)).resolves.toEqual({
+        kind: 'failed',
+      });
+    }
+    await expect(auth.gate(event('000000'), 'owner', now + 4)).resolves.toEqual({
+      kind: 'locked_out',
+    });
+    // The lockout belongs to the owner, not to the chat: a second chat starts a
+    // fresh session and is still locked out, correct code and all.
+    await expect(
+      auth.gate(elsewhere(generateTotp(secret, now + 60_000).code), 'owner', now + 60_000),
+    ).resolves.toEqual({ kind: 'locked_out' });
+    await expect(auth.gate(elsewhere('do the thing'), 'owner', now + 60_001)).resolves.toEqual({
+      kind: 'locked_out',
+    });
+  });
 });
