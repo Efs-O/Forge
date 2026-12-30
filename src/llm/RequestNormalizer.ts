@@ -10,6 +10,32 @@ function ollamaReasoningEffort(
   return model.reasoning_effort;
 }
 
+/** A request that turns thinking off on purpose: a recovery round or a summary step
+ *  sends an explicit `enable_thinking: false`. */
+function turnsThinkingOff(request: ChatCompletionRequest): boolean {
+  return request.chat_template_kwargs?.enable_thinking === false;
+}
+
+/**
+ * The one rule for every OpenAI-route and llama.cpp body, applied last in
+ * `normalizeRequestForModel`: a body that turns thinking off carries no
+ * reasoning_effort, top level or in the template kwargs. The caller's explicit
+ * thinking-off wins over the model's configured effort, because the caller meant
+ * it (a recovery round, a summary step). Strata answers the pair with HTTP 400
+ * "Conflicting thinking settings: enable_thinking=false with reasoning_effort=xhigh".
+ */
+function withoutEffortWhenThinkingOff(body: ChatCompletionRequest): ChatCompletionRequest {
+  if (!turnsThinkingOff(body)) return body;
+  const out: ChatCompletionRequest = { ...body };
+  delete out.reasoning_effort;
+  if (body.chat_template_kwargs && 'reasoning_effort' in body.chat_template_kwargs) {
+    const kwargs = { ...body.chat_template_kwargs };
+    delete kwargs.reasoning_effort;
+    out.chat_template_kwargs = kwargs;
+  }
+  return out;
+}
+
 function normalizeLlamaCppRequest(
   request: ChatCompletionRequest,
   model: ModelConfig,
@@ -73,7 +99,9 @@ function normalizeOllamaRequest(
   request: ChatCompletionRequest,
   model: ModelConfig,
 ): ChatCompletionRequest & { think?: boolean } {
-  const reasoningEffort = ollamaReasoningEffort(model);
+  // Ollama's body has no template kwargs, so the thinking-off check reads the
+  // input request: a turn that switches thinking off sends no effort.
+  const reasoningEffort = turnsThinkingOff(request) ? undefined : ollamaReasoningEffort(model);
   // Ollama's native chat body is the shared request shape plus its `think` flag.
   // Building it field by field, each optional one spread only when set, is what
   // keeps that extra field honest: the old code filtered an object and asserted
@@ -116,10 +144,10 @@ export function normalizeRequestForModel(
 
   const provider = model.provider ?? 'llama.cpp';
   if (provider === 'llama.cpp') {
-    return normalizeLlamaCppRequest(request, model);
+    return withoutEffortWhenThinkingOff(normalizeLlamaCppRequest(request, model));
   }
   if (provider === 'ollama') {
     return normalizeOllamaRequest(request, model);
   }
-  return normalizeOpenAiRouteRequest(request, model);
+  return withoutEffortWhenThinkingOff(normalizeOpenAiRouteRequest(request, model));
 }

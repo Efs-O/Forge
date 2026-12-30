@@ -198,4 +198,67 @@ describe('normalizeRequestForModel', () => {
       normalizeRequestForModel(baseRequest, { ...model, think: false }).reasoning_effort,
     ).toBeUndefined();
   });
+
+  it('never sends enable_thinking:false with a reasoning_effort (the job 400)', () => {
+    // The failing shape: a Strata entry with a configured xhigh effort, and a
+    // recovery round (suppressThinking) that turns thinking off.
+    const model: ModelConfig = {
+      name: 'qwen4-35b-a3b-gsq-rco-iq3_xxs',
+      provider: 'openai-compatible',
+      endpoint: 'http://127.0.0.1:8092',
+      reasoning_effort: 'xhigh',
+    };
+    const round = (suppressThinking: boolean) =>
+      buildRoundRequest({
+        model,
+        prepared: baseRequest.messages,
+        toolDefinitions: [],
+        nativeTools: false,
+        stripAllTools: false,
+        includeUsage: false,
+        maxOutputTokens: undefined,
+        canUseThinkingKwargs: true,
+        suppressThinking,
+        outputRoom: undefined,
+      });
+
+    const recovery = round(true);
+    for (const body of [recovery.request, recovery.fallbackRequest]) {
+      expect(body.chat_template_kwargs?.enable_thinking).toBe(false);
+      expect(body.reasoning_effort).toBeUndefined();
+    }
+    // A round that keeps thinking on still carries the configured effort.
+    expect(round(false).request.reasoning_effort).toBe('xhigh');
+  });
+
+  it('drops the effort from a llama.cpp body that turns thinking off', () => {
+    const model: ModelConfig = {
+      name: 'qwen38',
+      provider: 'llama.cpp',
+      gguf_path: 'C:/models/qwen38.gguf',
+      think: true,
+      reasoning_effort: 'xhigh',
+    };
+    const normalized = normalizeRequestForModel(
+      { ...baseRequest, chat_template_kwargs: { enable_thinking: false } },
+      model,
+    );
+    expect(normalized.chat_template_kwargs).toEqual({ enable_thinking: false });
+    expect(normalized.reasoning_effort).toBeUndefined();
+  });
+
+  it('sends no effort to native Ollama when the turn turns thinking off', () => {
+    const model: ModelConfig = {
+      name: 'qwen',
+      provider: 'ollama',
+      think: true,
+      reasoning_effort: 'medium',
+    };
+    const normalized = normalizeRequestForModel(
+      { ...baseRequest, chat_template_kwargs: { enable_thinking: false } },
+      model,
+    );
+    expect(normalized).toMatchObject({ think: false });
+    expect(normalized).not.toHaveProperty('reasoning_effort');
+  });
 });
