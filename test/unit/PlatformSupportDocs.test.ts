@@ -72,6 +72,9 @@ const FEATURES: Feature[] = [
     name: 'Desktop tools',
     files: [
       { file: 'src/tools/desktop/DesktopDriver.ts', marker: /isWindowsDesktop/ },
+      { file: 'src/tools/desktop/desktopAnthropicKeyTools.ts', marker: /isWindowsDesktop/ },
+      { file: 'src/tools/desktop/desktopAnthropicPointerTools.ts', marker: /isWindowsDesktop/ },
+      { file: 'src/tools/desktop/desktopAnthropicScreenTools.ts', marker: /isWindowsDesktop/ },
       { file: 'src/tools/desktop/desktopKeyboardTools.ts', marker: /isWindowsDesktop/ },
       { file: 'src/tools/desktop/desktopPointerTools.ts', marker: /isWindowsDesktop/ },
       { file: 'src/tools/desktop/desktopScreenTools.ts', marker: /isWindowsDesktop/ },
