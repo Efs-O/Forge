@@ -84,6 +84,16 @@ export const RemoteConfigSchema = z
         relay_ip: z.string().regex(/^(?:\d{1,3}\.){3}\d{1,3}$/, 'relay_ip must be an IPv4 address'),
       })
       .optional(),
-    telegram: z.object({ enabled: z.boolean().default(false) }).default({ enabled: false }),
+    telegram: z
+      .object({
+        enabled: z.boolean().default(false),
+        /**
+         * Link preview cards under Forge's own messages and edits. Off by
+         * default: an answer to a question the owner already asked turns into a
+         * link box instead of reading as an answer.
+         */
+        link_previews: z.boolean().default(false),
+      })
+      .default({ enabled: false, link_previews: false }),
   })
   .optional();

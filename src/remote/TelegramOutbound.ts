@@ -4,12 +4,14 @@ import { TelegramHelpMessages } from './TelegramHelpMessages';
 import { sendTelegramPhoto } from './TelegramPhoto';
 import { sendTelegramAudio, sendTelegramDocument, sendTelegramVideo } from './TelegramMedia';
 import { plainTelegramText, splitTelegramText } from './TelegramText';
+import { splitTelegramHtml, telegramHtmlToPlain } from './telegramHtmlSplit';
 import { BUBBLE_GAP_CHARS, withTelegramBubbleGap } from './telegramBubbleGap';
 import { sendTelegramVoice } from './TelegramVoice';
 import { styleTelegramNotice } from './telegramNoticeStyle';
 import { inlineKeyboardMarkup } from './telegramInlineKeyboard';
 import { TelegramPromptKeyboard } from './TelegramPromptKeyboard';
-import type { TelegramChatQueue } from './telegramSendQueue';
+import { describeError } from '../util/describeError';
+import { isTelegramParseEntitiesError, type TelegramChatQueue } from './telegramSendQueue';
 import {
   telegramRemoveStopReplyKeyboard,
   telegramStopKeyboard as stopKeyboard,
@@ -34,20 +36,51 @@ function callOptions(options?: ProgressMessageOptions): { retryRateLimit?: boole
     : { retryRateLimit: options.retryRateLimit };
 }
 
+/** The two methods that accept `link_preview_options`; no other send does. */
+const PREVIEW_METHODS = new Set(['sendMessage', 'editMessageText']);
+
+/**
+ * Preview cards suppressed by default: a Forge answer answers a question the
+ * owner already asked, and a card turns every reply into a link box. The owner
+ * turns them back on with `remote.telegram.link_previews`.
+ *
+ * Applied where the call is built, so no send site can forget it.
+ */
+function withLinkPreviews(
+  method: string,
+  body: Record<string, unknown>,
+  enabled: boolean,
+): Record<string, unknown> {
+  if (enabled || !PREVIEW_METHODS.has(method)) return body;
+  return { ...body, link_preview_options: { is_disabled: true } };
+}
+
+/** The parts `text` goes out in: HTML-aware when the transport parses markup. */
+function messageChunks(text: string, parseMode: 'HTML' | undefined, reserve: number): string[] {
+  return parseMode === 'HTML' ? splitTelegramHtml(text, reserve) : splitTelegramText(text, reserve);
+}
+
 export class TelegramOutbound {
   private readonly helpMessages: TelegramHelpMessages;
+  /** Every call, with preview cards suppressed unless the owner asked for them. */
+  private readonly call: TelegramCall;
+  private readonly onError?: ((message: string) => void) | undefined;
   /** The approval keyboard a prompt bubble carries, and what becomes of it. */
   private readonly promptKeyboard = new TelegramPromptKeyboard(
     (chatId, messageId, markup, signal) => this.editReplyMarkup(chatId, messageId, markup, signal),
   );
 
   constructor(
-    private readonly call: TelegramCall,
+    call: TelegramCall,
     private readonly fetchImpl: typeof fetch,
     private readonly token: string,
     private readonly sendQueue: TelegramChatQueue,
+    private readonly linkPreviews: boolean,
     onError?: (message: string) => void,
   ) {
+    this.call = (method, body, signal, callOpts) =>
+      call(method, withLinkPreviews(method, body, this.linkPreviews), signal, callOpts);
+    this.onError = onError;
     this.helpMessages = new TelegramHelpMessages(this, onError);
   }
 
@@ -97,7 +130,7 @@ export class TelegramOutbound {
     const messageIds: string[] = [];
     // The split holds back room for the gap, and only the first part carries it:
     // a follow-on part is a continuation of the same answer, not a new bubble.
-    const chunks = splitTelegramText(text, BUBBLE_GAP_CHARS);
+    const chunks = messageChunks(text, parseMode, BUBBLE_GAP_CHARS);
     const line = options?.speedLine;
     if (line) {
       // One line, on the last part only, and never cut in half: re-splitting the
@@ -105,7 +138,11 @@ export class TelegramOutbound {
       // already filled its 4096 characters, the overflow and the line become one
       // further message, which is still the last part of the answer.
       const last = chunks.length - 1;
-      chunks.splice(last, 1, ...splitTelegramText(`${chunks[last]}\n\n${line}`, BUBBLE_GAP_CHARS));
+      chunks.splice(
+        last,
+        1,
+        ...messageChunks(`${chunks[last]}\n\n${line}`, parseMode, BUBBLE_GAP_CHARS),
+      );
     }
     chunks[0] = withTelegramBubbleGap(chunks[0]);
     for (let index = 0; index < chunks.length; index++) {
@@ -119,14 +156,11 @@ export class TelegramOutbound {
             ...(options?.approvalAlwaysInProject ? { alwaysInProject: true } : {}),
           })
         : undefined;
-      const sent = await this.call(
-        'sendMessage',
-        {
-          chat_id: chatId,
-          text: chunks[index],
-          ...(parseMode ? { parse_mode: parseMode } : {}),
-          ...(keyboard ? { reply_markup: keyboard } : {}),
-        },
+      const sent = await this.sendChunk(
+        chatId,
+        chunks[index],
+        parseMode,
+        keyboard ? { reply_markup: keyboard } : {},
         options?.signal,
       );
       const parsed = TelegramSentMessageSchema.safeParse(sent);
@@ -137,6 +171,37 @@ export class TelegramOutbound {
       }
     }
     return messageIds;
+  }
+
+  /**
+   * One part of a message.
+   *
+   * Telegram refuses a whole message whose markup it cannot parse, and that is a
+   * property of this part rather than of the chat: the same characters without
+   * their tags always go through. So a refused chunk is sent once more as plain
+   * text, and the owner hears about it instead of losing the answer.
+   */
+  private async sendChunk(
+    chatId: string,
+    text: string,
+    parseMode: 'HTML' | undefined,
+    extra: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    const body = { chat_id: chatId, text, ...extra };
+    try {
+      return await this.call(
+        'sendMessage',
+        parseMode ? { ...body, parse_mode: parseMode } : body,
+        signal,
+      );
+    } catch (err) {
+      if (!parseMode || !isTelegramParseEntitiesError(err)) throw err;
+      this.onError?.(
+        `Forge Telegram resent one message as plain text: Telegram could not parse its markup (${describeError(err)}).`,
+      );
+      return this.call('sendMessage', { ...body, text: telegramHtmlToPlain(text) }, signal);
+    }
   }
 
   async sendProgress(
@@ -193,21 +258,17 @@ export class TelegramOutbound {
     options?: { signal?: AbortSignal; parseMode?: 'HTML' },
   ): Promise<string | undefined> {
     const notice = options?.parseMode ? undefined : styleTelegramNotice(text);
-    const chunks = splitTelegramText(notice ?? text, BUBBLE_GAP_CHARS);
+    const parseMode = notice ? 'HTML' : options?.parseMode;
+    const chunks = messageChunks(notice ?? text, parseMode, BUBBLE_GAP_CHARS);
     chunks[0] = withTelegramBubbleGap(chunks[0]);
     const replyMarkup = inlineKeyboardMarkup(buttons);
     let firstMessageId: string | undefined;
     for (let index = 0; index < chunks.length; index++) {
-      const sent = await this.call(
-        'sendMessage',
-        {
-          chat_id: chatId,
-          text: chunks[index],
-          ...(notice || options?.parseMode
-            ? { parse_mode: notice ? 'HTML' : options?.parseMode }
-            : {}),
-          ...(index === 0 ? { reply_markup: replyMarkup } : {}),
-        },
+      const sent = await this.sendChunk(
+        chatId,
+        chunks[index],
+        parseMode,
+        index === 0 ? { reply_markup: replyMarkup } : {},
         options?.signal,
       );
       if (index === 0) {

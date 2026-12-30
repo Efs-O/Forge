@@ -88,6 +88,8 @@ export interface TelegramChannelOptions {
   setCursor: (key: string, value: string) => Promise<void>;
   fetch?: Fetch;
   onError?: (message: string) => void;
+  /** `remote.telegram.link_previews`: preview cards stay off unless it is true. */
+  linkPreviews?: boolean | undefined;
 }
 
 /** Telegram Bot API long polling with disposition-before-cursor ordering. */
@@ -122,6 +124,7 @@ export class TelegramChannel implements RemoteChannel {
       this.fetchImpl,
       options.token,
       this.sendQueue,
+      options.linkPreviews ?? false,
       options.onError,
     );
     this.sendNowReceipts = new TelegramSendNowReceipts(

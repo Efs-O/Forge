@@ -408,6 +408,8 @@ export interface RemoteStatus {
 interface RemoteChannelFactoryContext {
   getCursor: (key: string) => string | undefined;
   setCursor: (key: string, value: string) => Promise<void>;
+  /** `remote.telegram.link_previews`: preview cards stay off unless the owner asks. */
+  linkPreviews?: boolean | undefined;
 }
 type RemoteChannelFactory = (
   context: RemoteChannelFactoryContext,

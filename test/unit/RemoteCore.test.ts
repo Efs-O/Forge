@@ -262,7 +262,8 @@ describe('remote configuration and lease', () => {
       // Phase 3's window cap: absent means 5, and the schema is what makes an
       // out-of-range value a load error rather than a surprise at switch time.
       workspace_switch: { max_open_windows: 5 },
-      telegram: { enabled: true },
+      // Preview cards stay off unless the owner asks for them (A5).
+      telegram: { enabled: true, link_previews: false },
     });
     expect(
       ForgeConfigSchema.safeParse({

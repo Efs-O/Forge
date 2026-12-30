@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { MAX_TELEGRAM_UPDATE_RETRIES, TelegramAlbumCoordinator } from './TelegramAlbumBuffer';
 import { TelegramUpdateSchema, telegramUpdateToEvent } from './TelegramInboundMapping';
+import { TelegramApiError } from './telegramSendQueue';
 import type { RemoteInboundDisposition, RemoteInboundEvent } from './types';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
+import { logDetachedRejection } from '../util/detachedPromise';
 import { abortableSleep } from '../util/abortableSleep';
 
 const log = getLogger();
@@ -41,6 +43,140 @@ type TelegramUpdate = z.infer<typeof TelegramUpdateSchema>;
 interface UpdateRetryState {
   retryingUpdateId: number | undefined;
   retryAttempts: number;
+}
+
+/**
+ * One poller run's state, shared so a failure mid-batch leaves the cursor where
+ * the failure landed, and so a standing refusal is named once instead of on every
+ * pass.
+ */
+interface PollLoopState {
+  offset: number;
+  consecutiveFailures: number;
+  /** This batch's failure has been named; cleared when a batch completes. */
+  batchFaultNamed: boolean;
+  tokenRejected: boolean;
+  conflictNamed: boolean;
+}
+
+/** The stored cursor, or 0 when it is missing or not a usable offset. */
+function cursorOffset(cursor: string | undefined): number {
+  const offset = Number(cursor ?? '0');
+  return Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
+}
+
+const TelegramWebhookSchema = z.object({ url: z.string() });
+
+/**
+ * One diagnostic at poll start: a webhook holds this bot, so `getUpdates` answers
+ * 409 and no message arrives by polling. Forge never deletes it -- whether the
+ * webhook or the poller wins is the owner's decision.
+ */
+async function reportWebhookIfNeeded(
+  dependencies: TelegramPollingDependencies,
+  signal: AbortSignal,
+): Promise<void> {
+  if (signal.aborted) return;
+  try {
+    const parsed = TelegramWebhookSchema.safeParse(
+      await dependencies.call('getWebhookInfo', {}, signal),
+    );
+    if (!parsed.success || parsed.data.url === '') return;
+    dependencies.onError?.(
+      `Forge Telegram has a webhook set at ${parsed.data.url}; remove it to deliver messages by polling.`,
+    );
+  } catch (err) {
+    // A diagnostic that cannot be read must not cost the poller its updates.
+    log.warn(`[remote:telegram] getWebhookInfo failed: ${describeError(err)}`);
+  }
+}
+
+/**
+ * Names a refusal that will not fix itself, and answers whether polling should
+ * stop. A rejected token never starts working on its own, so retrying it forever
+ * only hides the fix; a conflicting poller or webhook may go away, so that one
+ * keeps trying on the backoff schedule.
+ */
+function nameStandingFailure(
+  err: unknown,
+  dependencies: TelegramPollingDependencies,
+  state: PollLoopState,
+): boolean {
+  if (!(err instanceof TelegramApiError)) return false;
+  if (err.status === 401) {
+    if (!state.tokenRejected) {
+      state.tokenRejected = true;
+      dependencies.onError?.(
+        'Forge Telegram polling stopped: the bot token was rejected. Set it again with "Forge: Pair Telegram".',
+      );
+    }
+    return true;
+  }
+  if (err.status === 409 && !state.conflictNamed) {
+    state.conflictNamed = true;
+    dependencies.onError?.(
+      `Forge Telegram cannot deliver updates: another poller or a webhook holds this bot (${describeError(err)}).`,
+    );
+  }
+  return false;
+}
+
+/** Waits out the existing 1 s -> 30 s schedule, from the failure count. */
+async function backOff(state: PollLoopState, signal: AbortSignal): Promise<void> {
+  const delay = Math.min(1_000 * 2 ** Math.min(state.consecutiveFailures - 1, 5), 30_000);
+  await abortableSleep(delay, signal);
+}
+
+/** One `getUpdates` call and its parse. */
+async function fetchUpdates(
+  offset: number,
+  dependencies: TelegramPollingDependencies,
+  signal: AbortSignal,
+): Promise<TelegramUpdate[]> {
+  const result = await dependencies.call(
+    'getUpdates',
+    {
+      offset,
+      // Give a photo group a short chance to deliver its next update.
+      // Telegram may split one album across long-poll responses.
+      timeout: dependencies.albumCoordinator.hasPending ? 1 : 25,
+      allowed_updates: ['message', 'callback_query'],
+    },
+    signal,
+  );
+  return z.array(TelegramUpdateSchema).parse(result);
+}
+
+/**
+ * One batch of updates, in id order. A throw leaves `state.offset` where the
+ * failure landed, so the update that threw is fetched again and the ones already
+ * handled are not replayed.
+ */
+async function runBatch(
+  updates: TelegramUpdate[],
+  state: PollLoopState,
+  dependencies: TelegramPollingDependencies,
+  retryState: UpdateRetryState,
+  signal: AbortSignal,
+): Promise<void> {
+  if (updates.length === 0 && dependencies.albumCoordinator.hasPending) {
+    await dependencies.albumCoordinator.flush(signal);
+    return;
+  }
+  for (const update of updates.sort((a, b) => a.update_id - b.update_id)) {
+    if (signal.aborted) return;
+    if (await dependencies.albumCoordinator.accept(update, signal)) {
+      state.offset = update.update_id + 1;
+      continue;
+    }
+    // A non-album update ends any album in flight before it is handled.
+    if (dependencies.albumCoordinator.hasPending) {
+      await dependencies.albumCoordinator.flush(signal);
+    }
+    const outcome = await processSingleUpdate(update, dependencies, retryState, signal);
+    if (outcome === 'retry') return;
+    state.offset = update.update_id + 1;
+  }
 }
 
 async function acknowledgeUpdateOutcome(
@@ -134,8 +270,20 @@ async function processSingleUpdate(
   await acknowledgeUpdateOutcome(update, event, disposition, dependencies, signal);
   logTelegramUpdate(update, disposition, updateLagMs);
   if (disposition.kind === 'retry') return 'retry';
+  // The cursor moves before the tail runs, so a crash between the two replays the
+  // update rather than losing its tail. A throw from `setCursor` propagates: the
+  // offset stays where it was and Telegram delivers this update again.
   await dependencies.setCursor(TELEGRAM_CURSOR_KEY, String(update.update_id + 1));
-  if (disposition.kind === 'handled') await disposition.afterHandled?.();
+  if (disposition.kind !== 'handled') return 'handled';
+  try {
+    await disposition.afterHandled?.();
+  } catch (err) {
+    // The update is handled and its cursor has moved, so replaying it would run
+    // the tail a second time. Report it once and keep polling.
+    dependencies.onError?.(
+      `Forge Telegram could not finish update ${update.update_id}: ${describeError(err)}`,
+    );
+  }
   return 'handled';
 }
 
@@ -144,54 +292,53 @@ export async function pollTelegramUpdates(
   signal: AbortSignal,
   dependencies: TelegramPollingDependencies,
 ): Promise<void> {
-  let offset = Number(dependencies.getCursor(TELEGRAM_CURSOR_KEY) ?? '0');
-  let consecutiveFailures = 0;
+  const state: PollLoopState = {
+    offset: cursorOffset(dependencies.getCursor(TELEGRAM_CURSOR_KEY)),
+    consecutiveFailures: 0,
+    batchFaultNamed: false,
+    tokenRejected: false,
+    conflictNamed: false,
+  };
   const retryState: UpdateRetryState = { retryingUpdateId: undefined, retryAttempts: 0 };
-  if (!Number.isSafeInteger(offset) || offset < 0) offset = 0;
+  // Detached on purpose: the diagnostic explains a 409 it cannot prevent, so it
+  // must never hold up the first update behind a slow or missing answer.
+  logDetachedRejection(
+    reportWebhookIfNeeded(dependencies, signal),
+    'remote: Telegram webhook diagnostic',
+  );
   while (!signal.aborted) {
     let updates: TelegramUpdate[];
     try {
-      const result = await dependencies.call(
-        'getUpdates',
-        {
-          offset,
-          // Give a photo group a short chance to deliver its next update.
-          // Telegram may split one album across long-poll responses.
-          timeout: dependencies.albumCoordinator.hasPending ? 1 : 25,
-          allowed_updates: ['message', 'callback_query'],
-        },
-        signal,
-      );
-      updates = z.array(TelegramUpdateSchema).parse(result);
-      consecutiveFailures = 0;
+      updates = await fetchUpdates(state.offset, dependencies, signal);
+      state.consecutiveFailures = 0;
     } catch (err) {
       if (signal.aborted) return;
-      consecutiveFailures += 1;
-      if (consecutiveFailures === 3) {
-        dependencies.onError?.(
-          `Forge Telegram polling is retrying: ${err instanceof Error ? err.message : String(err)}`,
-        );
+      if (nameStandingFailure(err, dependencies, state)) return;
+      // An outage repeats every second, so it is named once three have passed;
+      // the schedule below keeps retrying it either way.
+      state.consecutiveFailures += 1;
+      if (state.consecutiveFailures === 3) {
+        dependencies.onError?.(`Forge Telegram polling is retrying: ${describeError(err)}`);
       }
-      const delay = Math.min(1_000 * 2 ** Math.min(consecutiveFailures - 1, 5), 30_000);
-      await abortableSleep(delay, signal);
+      await backOff(state, signal);
       continue;
     }
-    if (updates.length === 0 && dependencies.albumCoordinator.hasPending) {
-      await dependencies.albumCoordinator.flush(signal);
-    }
-    for (const update of updates.sort((a, b) => a.update_id - b.update_id)) {
+    try {
+      await runBatch(updates, state, dependencies, retryState, signal);
+      state.batchFaultNamed = false;
+    } catch (err) {
+      // Nothing here ends the poll: the batch is retried from the cursor it
+      // reached, so one update that cannot be handled cannot stop the others.
       if (signal.aborted) return;
-      if (await dependencies.albumCoordinator.accept(update, signal)) {
-        offset = update.update_id + 1;
-        continue;
+      if (nameStandingFailure(err, dependencies, state)) return;
+      state.consecutiveFailures += 1;
+      if (!state.batchFaultNamed) {
+        state.batchFaultNamed = true;
+        dependencies.onError?.(
+          `Forge Telegram stopped mid-batch and will retry from its last good update: ${describeError(err)}`,
+        );
       }
-      // A non-album update ends any album in flight before it is handled.
-      if (dependencies.albumCoordinator.hasPending) {
-        await dependencies.albumCoordinator.flush(signal);
-      }
-      const outcome = await processSingleUpdate(update, dependencies, retryState, signal);
-      if (outcome === 'retry') break;
-      offset = update.update_id + 1;
+      await backOff(state, signal);
     }
   }
 }

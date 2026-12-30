@@ -254,6 +254,7 @@ export class RemoteTransportManager {
       const channel = await factory({
         getCursor: (key) => this.store.cursor(key),
         setCursor: (key, value) => this.store.setCursor(key, value),
+        linkPreviews: config.remote.telegram.link_previews,
       });
       voice = buildVoiceBridge(channel, config, undefined, {
         confirmServerStart: this.options.confirmWhisperServerStart,

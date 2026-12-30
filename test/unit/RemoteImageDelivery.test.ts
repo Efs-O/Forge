@@ -265,12 +265,13 @@ describe('sendTelegramPhoto', () => {
     })();
   }
 
-  it('trims an over-long emoji caption on a code-point boundary, never a lone surrogate', async () => {
-    // 1,030 emoji = 2,060 UTF-16 units: over the limit, and the cut point lands
-    // inside a pair for a UTF-16 slice.
+  it('trims an over-long emoji caption on a UTF-16 boundary, never a lone surrogate', async () => {
+    // 1,030 emoji = 2,060 UTF-16 units: over the 1,024-unit limit, and a slice by
+    // units would end inside a pair. Telegram counts units, so the caption keeps
+    // whole pairs only -- 512 of them.
     const posted = await postedCaption('\u{1F5BC}'.repeat(1_030));
-    expect(Array.from(posted)).toHaveLength(1_024);
-    expect(posted).toBe('\u{1F5BC}'.repeat(1_024));
+    expect(posted).toBe('\u{1F5BC}'.repeat(512));
+    expect(posted.length).toBe(1_024);
     for (let i = 0; i < posted.length; i += 2) {
       expect(posted.charCodeAt(i)).toBeGreaterThanOrEqual(0xd800);
       expect(posted.charCodeAt(i + 1)).toBeLessThanOrEqual(0xdfff);

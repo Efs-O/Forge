@@ -1103,6 +1103,10 @@ remote:
     relay_ip: 0.0.0.0
   telegram:
     enabled: false
+    # Link preview cards under Forge's own messages and edits. Off: an answer to
+    # a question you already asked turns into a link box instead of reading as
+    # an answer. Set true to get them back.
+    link_previews: false
   auth:
     inactivity_timeout_minutes: 500
   attachments:

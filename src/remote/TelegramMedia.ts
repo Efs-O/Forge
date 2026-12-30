@@ -1,13 +1,11 @@
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { sliceCodePoints } from '../util/codePoints';
 import { MAX_FILE_DELIVERY_BYTES } from '../util/fileDeliveryValidation';
 import type { TelegramChatQueue } from './telegramSendQueue';
+import { clipTelegramText, TELEGRAM_CAPTION_LIMIT } from './TelegramText';
 
 type Fetch = typeof fetch;
 type MediaMethod = 'sendVideo' | 'sendAudio' | 'sendDocument';
-
-const MAX_CAPTION_CHARS = 1_024;
 const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   '.aac': 'audio/aac',
   '.flac': 'audio/flac',
@@ -114,10 +112,14 @@ async function sendTelegramMedia({
   const name = path.basename(filePath);
   const type =
     MIME_BY_EXTENSION[path.extname(filePath).toLowerCase()] ?? 'application/octet-stream';
+  // Clipped once, before the queue: a caption Telegram refuses for length is
+  // refused the same way on every retry, so the document fallback sends a caption
+  // that fits instead of the one that just failed.
+  const captionText = clipTelegramText(caption, TELEGRAM_CAPTION_LIMIT);
   const post = async (target: MediaMethod): Promise<Response> => {
     const form = new FormData();
     form.append('chat_id', chatId);
-    form.append('caption', sliceCodePoints(caption, MAX_CAPTION_CHARS));
+    form.append('caption', captionText);
     const field = target === 'sendVideo' ? 'video' : target === 'sendAudio' ? 'audio' : 'document';
     form.append(field, new Blob([new Uint8Array(bytes)], { type }), name);
     return fetchImpl(`https://api.telegram.org/bot${token}/${target}`, {

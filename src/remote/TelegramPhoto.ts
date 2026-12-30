@@ -1,14 +1,12 @@
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { sliceCodePoints } from '../util/codePoints';
 import type { TelegramChatQueue } from './telegramSendQueue';
+import { clipTelegramText, TELEGRAM_CAPTION_LIMIT } from './TelegramText';
 
 type Fetch = typeof fetch;
 
 /** Bot API ceiling for `sendPhoto`; anything larger can only go as a document. */
 export const TELEGRAM_MAX_PHOTO_BYTES = 10 * 1024 * 1024;
-/** Bot API caption limit. */
-const MAX_CAPTION_CHARS = 1_024;
 
 const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   '.png': 'image/png',
@@ -45,12 +43,14 @@ export async function sendTelegramPhoto(
   // first is a guaranteed 400 and a wasted round trip on the chat queue. The
   // photo path itself is untouched for real images.
   const isImage = ext in MIME_BY_EXTENSION;
+  // Clipped once, outside the queue: the document fallback below sends a caption
+  // that fits rather than the one Telegram just refused for length. Trimming by
+  // UTF-16 units keeps an emoji whole (see 3c093fc5).
+  const captionText = clipTelegramText(caption, TELEGRAM_CAPTION_LIMIT);
   const post = async (method: 'sendPhoto' | 'sendDocument'): Promise<Response> => {
     const form = new FormData();
     form.append('chat_id', chatId);
-    // Match `send_file`'s code-point limit so trimming cannot split an emoji.
-    // (see 3c093fc5)
-    form.append('caption', sliceCodePoints(caption, MAX_CAPTION_CHARS));
+    form.append('caption', captionText);
     form.append(
       method === 'sendPhoto' ? 'photo' : 'document',
       new Blob([new Uint8Array(bytes)], { type }),

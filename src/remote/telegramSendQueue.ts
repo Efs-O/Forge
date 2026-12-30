@@ -186,6 +186,20 @@ export async function postTelegram(
 }
 
 /**
+ * True for the 400 Telegram answers when a message's markup cannot be parsed.
+ *
+ * It is a property of that chunk, not of the chat: the same text without its tags
+ * always goes through, so a caller may resend that one chunk once as plain text.
+ */
+export function isTelegramParseEntitiesError(err: unknown): boolean {
+  return (
+    err instanceof TelegramApiError &&
+    err.status === 400 &&
+    /(?:can'?t|cannot) parse entities/iu.test(err.description)
+  );
+}
+
+/**
  * A 429 the caller chose not to (or could no longer) wait out in place.
  *
  * It is a `TelegramApiError` like every other refusal, so a caller that only

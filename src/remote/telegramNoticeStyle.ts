@@ -6,9 +6,9 @@
  * plain text; this changes nothing but what the chat renders.
  */
 import { escapeTelegramHtml } from './telegramHtml';
-
-/** Telegram's per-message limit; a styled notice that would split is sent plain. */
-const TELEGRAM_MESSAGE_LIMIT = 4096;
+import { BUBBLE_GAP_CHARS } from './telegramBubbleGap';
+import { TELEGRAM_TEXT_LIMIT } from './TelegramText';
+import { telegramVisibleLength } from './telegramHtmlSplit';
 
 /** Whole-prefix match: a notice is text Forge wrote, never a reply that mentions Forge. */
 const NOTICE_PREFIX = /^(?:Forge(?:[ :]|$)|Seen by the running turn\.)/u;
@@ -32,11 +32,17 @@ export function noticeEmoji(text: string): string | undefined {
   return KINDS.find(([pattern]) => pattern.test(firstLine))?.[1] ?? DEFAULT_EMOJI;
 }
 
-/** The HTML to send instead of `text`, or undefined to send it as it is. */
+/**
+ * The HTML to send instead of `text`, or undefined to send it as it is.
+ *
+ * Measured the way the splitter measures it — visible characters, against the room
+ * a chunk has once the bubble gap is prefixed — so a notice that fits one bubble
+ * is styled, and one that does not goes out plain instead of split in two.
+ */
 export function styleTelegramNotice(text: string): string | undefined {
   const emoji = noticeEmoji(text);
   if (!emoji) return undefined;
   const displayed = text.replace(/^Forge: /u, '');
   const html = `<blockquote>${emoji} ${escapeTelegramHtml(displayed)}</blockquote>`;
-  return [...html].length <= TELEGRAM_MESSAGE_LIMIT ? html : undefined;
+  return telegramVisibleLength(html) <= TELEGRAM_TEXT_LIMIT - BUBBLE_GAP_CHARS ? html : undefined;
 }

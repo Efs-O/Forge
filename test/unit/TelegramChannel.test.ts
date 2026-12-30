@@ -449,10 +449,12 @@ describe('TelegramChannel', () => {
     expect(Buffer.byteLength(rows(1)[1]![0]!.callback_data, 'utf8')).toBeLessThanOrEqual(64);
   });
 
-  it('keeps Unicode code points intact at the Telegram message boundary', () => {
-    const chunks = splitTelegramText(`${'x'.repeat(4095)}😀tail`);
-    expect(chunks).toEqual([`${'x'.repeat(4095)}😀`, 'tail']);
-    expect(chunks.join('')).toBe(`${'x'.repeat(4095)}😀tail`);
+  it('keeps a surrogate pair whole at the UTF-16 message boundary', () => {
+    // Telegram counts UTF-16 units, so a pair cannot join 4,095 units of text: it
+    // starts the next part whole instead of losing half of itself.
+    const chunks = splitTelegramText(`${'x'.repeat(4095)}\u{1F600}tail`);
+    expect(chunks).toEqual([`${'x'.repeat(4095)}`, '\u{1F600}tail']);
+    expect(chunks.join('')).toBe(`${'x'.repeat(4095)}\u{1F600}tail`);
   });
 
   it('sends explicitly requested rich text as Telegram HTML', async () => {
