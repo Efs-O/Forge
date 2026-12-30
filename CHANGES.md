@@ -1,5 +1,11 @@
 # Forge — Recent Changes
 
+## 0.17.291
+
+**Added.** An opt-in `desktop_actions` tool group gives agents Anthropic-named computer-use tools (screenshots, clicks, typing and key presses) behind one permission, `permissions.desktop.anthropic_actions`. The desktop driver gains a scan-code key table, releases held keys at turn end, clicks and scrolls at the current cursor position, zooms, and retries window focus. The extension warns when its event loop is blocked.
+
+**Fixed.** The owner-only shell guard now refuses every shape whose printed exit status it cannot read exactly (BL-114): redirections before the command word or inside its test parts, placeholders and expansions it cannot resolve, and whole shell classes that fake the gate status, so a command is no longer credited a success it never proved. The sidebar no longer stalls mid-stream: only the active transcript tail is sent, older rows page in on demand, a chat's pending save settles at turn end, repeated tool-call ids no longer misplace diffs and answers, and late row replies reach the view. Jobs recover after failed starts and stops, summarize a delivery once even when its state write stays locked, reconcile a failed run when its chat is resumed manually, and hold the summary queue while the model is down. Thinking-off settings are sent correctly, never pairing reasoning effort with a disabled thinking flag, and cloud recovery rounds keep their off-effort. The Monitor shows live prefill speed while reading, local Ollama models with their own requests, per-slot context, and request rows labelled per chat; remote `/speed` covers this window's requests and names its reason. Corrupt reply files are quarantined instead of halting recovery, a vanished lease file is re-created rather than dropped, and a media job queues only after its record is on disk.
+
 ## 0.17.290
 
 **Added.** Monitor shows each lane's average decode speed on the lane line, and agent CLI runs can now be configured up to 12 hours.
