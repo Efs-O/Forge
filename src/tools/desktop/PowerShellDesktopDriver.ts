@@ -53,12 +53,15 @@ export class PowerShellDesktopDriver implements DesktopDriver {
   /** The currently approved control target (set by focus/capture). */
   private approved: ApprovedWindow | undefined;
   /**
-   * True while a key-down or button-down op is outstanding and no release has
-   * followed (R4). `releaseAll()` is a zero-spawn no-op when this is false, so
-   * a turn-end call on a turn that never used desktop input never spawns
-   * PowerShell (Neon note 3). Cleared by mouseUp/keyUp/releaseAll/dispose.
+   * Held inputs, tracked per input (R4 / Neon fix 3) so one keyUp or mouseUp
+   * never strands the others. `releaseAll()` is a zero-spawn no-op only while
+   * both are empty, so a turn-end call on a turn that never used desktop input
+   * never spawns PowerShell (Neon note 3). Cleared by mouseUp/keyUp/
+   * releaseAll/dispose.
    */
-  private hasHeldInput = false;
+  private readonly heldKeys = new Set<string>();
+  /** The button mouseDown put down ('' while no button is held). */
+  private heldMouseButton = '';
   /** The most recent capture_id, so `cursorPosition()` can default to it. */
   private lastCaptureId: string | undefined;
   /** Live policy source. Deny-by-default when nothing is bound (no config read here). */
@@ -305,23 +308,25 @@ export class PowerShellDesktopDriver implements DesktopDriver {
   /** R3: put a chord down and leave it there; keyUp (or releaseAll/teardown) releases it. */
   async keyDown(keys: readonly string[]): Promise<void> {
     const approved = this.requireApproved();
+    const normalized = normalizeChordKeys(keys, true);
     await this.transport.send({
       op: 'key_down',
-      keys: normalizeChordKeys(keys, true),
+      keys: normalized,
       ...identityFields(approved),
     });
-    this.hasHeldInput = true;
+    for (const key of normalized) this.heldKeys.add(key);
   }
 
   /** R3: release a held chord. No policy re-check: a revoked target must still release the keys it holds. */
   async keyUp(keys: readonly string[]): Promise<void> {
     const approved = this.approvedForRelease();
+    const normalized = normalizeChordKeys(keys, true);
     await this.transport.send({
       op: 'key_up',
-      keys: normalizeChordKeys(keys, true),
+      keys: normalized,
       ...identityFields(approved),
     });
-    this.hasHeldInput = false;
+    for (const key of normalized) this.heldKeys.delete(key);
   }
 
   /**
@@ -334,23 +339,35 @@ export class PowerShellDesktopDriver implements DesktopDriver {
     await this.keyDown(keys);
     try {
       await sleepOrThrow(ms, signal, () => new Error('desktop hold-key wait was aborted'));
-    } finally {
-      await this.keyUp(keys);
+    } catch (err) {
+      // The abort releases the chord at once (R3) and its error wins even
+      // when the release itself fails (Neon fix 5): a failed key_up must
+      // never mask why the hold ended.
+      try {
+        await this.keyUp(keys);
+      } catch {
+        // The wait's error is what the caller asked for; the release failure
+        // is noted but never replaces it.
+      }
+      throw err;
     }
+    // The wait completed normally: release the chord; a failed release
+    // surfaces here (no abort to protect).
+    await this.keyUp(keys);
   }
 
   /** R4/R7: press the left button at the CURRENT cursor and leave it down. */
   async mouseDown(): Promise<void> {
     const approved = this.requireApproved();
     await this.transport.send({ op: 'mouse_down', button: 'left', ...identityFields(approved) });
-    this.hasHeldInput = true;
+    this.heldMouseButton = 'left';
   }
 
   /** R4/R7: release the left button at the CURRENT cursor. */
   async mouseUp(): Promise<void> {
     const approved = this.approvedForRelease();
     await this.transport.send({ op: 'mouse_up', button: 'left', ...identityFields(approved) });
-    this.hasHeldInput = false;
+    this.heldMouseButton = '';
   }
 
   /**
@@ -359,8 +376,11 @@ export class PowerShellDesktopDriver implements DesktopDriver {
    * desktop input never spawns PowerShell.
    */
   async releaseAll(): Promise<void> {
-    if (!this.hasHeldInput) return;
-    this.hasHeldInput = false;
+    // Neon fix 3: only when NOTHING is held — one keyUp or mouseUp must not
+    // strand the other inputs (they stay tracked until their own release).
+    if (this.heldKeys.size === 0 && this.heldMouseButton === '') return;
+    this.heldKeys.clear();
+    this.heldMouseButton = '';
     await this.transport.send({ op: 'release_all' });
   }
 
@@ -417,6 +437,9 @@ export class PowerShellDesktopDriver implements DesktopDriver {
     if (id === undefined) {
       throw new Error('desktop_cursor_position: no capture exists; call desktop_capture first');
     }
+    // Neon fix 8: reconcile the live policy first — a capture for a target the
+    // policy now refuses is dropped, so a revoked capture can never be read.
+    this.currentPolicy();
     const record = this.captures.get(id);
     if (!record) {
       throw new Error(
@@ -456,6 +479,9 @@ export class PowerShellDesktopDriver implements DesktopDriver {
         `desktop_zoom: region must satisfy x1 > x0 and y1 > y0 (got ${x0},${y0},${x1},${y1})`,
       );
     }
+    // Neon fix 8: reconcile the live policy first — a capture for a target the
+    // policy now refuses is dropped, so a revoked capture can never be read.
+    this.currentPolicy();
     const record = this.captures.get(captureId);
     if (!record) {
       throw new Error(
@@ -520,8 +546,9 @@ export class PowerShellDesktopDriver implements DesktopDriver {
     this.approved = undefined;
     this.captures.clear();
     // The transport's dispose op released everything the ps1 still tracked;
-    // the zero-spawn flag must not claim input is held after that (R4).
-    this.hasHeldInput = false;
+    // the held state must not claim input is held after that (R4).
+    this.heldKeys.clear();
+    this.heldMouseButton = '';
     await this.transport.dispose();
   }
 }

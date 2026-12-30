@@ -44,9 +44,10 @@ describe('desktop driver release safety', () => {
 });
 
 describe('desktop driver held-input tracking (R4)', () => {
-  /** One switch-case body (the op cases are indented 8 inside the inner switch). */
-  function caseBody(name: string): string {
-    const match = driverScript.match(new RegExp(`'${name}' \\{([\\s\\S]*?)\\r?\\n {8}\\}`));
+  /** One switch-case body; the indent is the closing brace's (8 inside the
+   * inner switch, 4 for the cases above the gate since Neon fix 5). */
+  function caseBody(name: string, indent: number): string {
+    const match = driverScript.match(new RegExp(`'${name}' \\{([\\s\\S]*?)\\r?\\n {${indent}}\\}`));
     if (!match?.[1]) throw new Error(`missing op case '${name}'`);
     return match[1];
   }
@@ -69,13 +70,16 @@ describe('desktop driver held-input tracking (R4)', () => {
   });
 
   it('key_down tracks non-modifier keys only; the mouse ops track the button', () => {
-    const keyDown = caseBody('key_down');
+    const keyDown = caseBody('key_down', 8);
     expect(keyDown).toMatch(/\$MODIFIER_VKS -notcontains \$vk/);
     expect(keyDown).toMatch(/\$script:heldKeys\.Add\(\$d\)/);
-    const mouseDown = caseBody('mouse_down');
+    const mouseDown = caseBody('mouse_down', 8);
     expect(mouseDown).toMatch(/\$script:heldButton = \$btn/);
-    const mouseUp = caseBody('mouse_up');
+    // Neon fix 5: mouse_up moved above the Test-Target gate — releasing the
+    // button is a safety release, not new input injection.
+    const mouseUp = caseBody('mouse_up', 4);
     expect(mouseUp).toMatch(/if \(\$script:heldButton -eq \$btn\) \{ \$script:heldButton = '' \}/);
+    expect(mouseUp).not.toMatch(/Test-Target/);
   });
 
   it('the one-shot child receives the held key names via -HeldKeys', () => {

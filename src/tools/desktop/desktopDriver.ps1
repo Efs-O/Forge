@@ -349,6 +349,7 @@ $KEYS = @{
   # Punctuation by US Set-1 make code (scan-only, wVk=0 — R5). The name and
   # the single character both resolve to the same physical key.
   'grave'       = @{ scan = 0x29 }
+  'backquote'   = @{ scan = 0x29 }
   '`'           = @{ scan = 0x29 }
   'minus'       = @{ scan = 0x0C }
   '-'           = @{ scan = 0x0C }
@@ -558,11 +559,13 @@ function New-KeyInput($name, $up) {
 # R9: the refusal keeps the `unknown key '<k>'` prefix a model already learned
 # and adds one line naming the key families and the +-joined chord form.
 function Get-UnknownKeyReason($k) {
-  return "unknown key '$k' - supported: letters/digits; ctrl, alt, shift, win (and rctrl, ralt, rshift, rwin); enter, return, tab, esc, backspace, delete, space; arrows, home, end, insert, pageup, pagedown, prior, next; f1-f24; capslock, numlock, scrolllock, printscreen, pause, menu; numpad num0-num9, numadd, numsubtract, nummultiply, numdivide, numdecimal, numenter (or KP_0-KP_9, KP_Add, KP_Enter); punctuation by name or character (` - = [ \ ] ; ' , . / +). Send a chord as separate names, or +-joined like `"ctrl+x`"."
+  return "unknown key '$k' - supported: letters/digits; ctrl, alt, shift, win (and rctrl, ralt, rshift, rwin); enter, return, tab, esc, backspace, delete, space; arrows, home, end, insert, pageup, pagedown, prior, next; f1-f24; capslock, numlock, scrolllock, printscreen, pause, menu; numpad num0-num9, numadd, numsubtract, nummultiply, numdivide, numdecimal, numenter (or KP_0-KP_9, KP_Add, KP_Enter); punctuation by name or character (`` - = [ \ ] ; ' , . / +). Send a chord as separate names, or +-joined like `"ctrl+x`"."
 }
 function Resolve-Key([string]$name) {
-  if (-not $KEYS.ContainsKey($name)) { throw (Get-UnknownKeyReason $name) }
-  return $KEYS[$name]
+  # `$script:KEYS`, not `$KEYS`: PowerShell names are case-insensitive and
+  # dynamically scoped, so a caller's `$keys` local would shadow the table.
+  if (-not $script:KEYS.ContainsKey($name)) { throw (Get-UnknownKeyReason $name) }
+  return $script:KEYS[$name]
 }
 # Hold/release a modifier chord around an action (R10 `modifiers`): every name
 # resolves before the first send, downs go in order and ups in reverse so the
@@ -612,7 +615,11 @@ function Send-Button($down, $button) {
 # (min 8, capped at 120 — R8), ~10 ms apart, ~50 ms before the button-up.
 # Given modifiers are held across the whole gesture and released in `finally`.
 function Invoke-Drag($fx, $fy, $tx, $ty, $mods) {
-  $mods = if ($null -ne $mods) { @($mods) } else { @() }
+  # Statement-form if/else, not `if`-as-expression: an empty array emitted as
+  # statement output is unrolled to nothing, so an expression assignment
+  # captures $null — and Send-ModifierChord would send it as one blank name.
+  # The check runs before `$mods` is reassigned, so the input is never lost.
+  if ($null -ne $mods) { $mods = @($mods) } else { $mods = @() }
   foreach ($n in $mods) { $null = Resolve-Key "$n" }
   Send-AbsoluteMove $fx $fy
   Start-Sleep -Milliseconds 120
@@ -888,6 +895,29 @@ function Invoke-Op($req) {
     }
     'release_all' { Send-ReleaseAll; return @{ ok = $true } }
     'dispose' { Send-ReleaseAll; return @{ ok = $true; dispose = $true } }
+    # R3/Neon fix 5: releasing held input is a safety release, not new input
+    # injection, so key_up and mouse_up sit ABOVE the Test-Target gate: a
+    # holdKey cancelled from Forge moves focus away, and the key must still go
+    # up. The identity fields the TS wrapper sends are ignored here.
+    'key_up' {
+      # `$requested`, not `$keys`: PowerShell names are case-insensitive, so
+      # `$keys` would shadow the script-scope `$KEYS` table read in Resolve-Key.
+      $requested = @($req.keys)
+      foreach ($k in $requested) {
+        $key = "$k"
+        $d = Resolve-Key $key
+        Send-Inputs @((New-KeyInput $key $true))
+        [void]$script:heldKeys.Remove($d)
+      }
+      return @{ ok = $true } + (Get-ForegroundInfo)
+    }
+    'mouse_up' {
+      $btn = if ($req.button) { "$($req.button)" } else { 'left' }
+      if (@('left', 'right', 'middle') -notcontains $btn) { return @{ ok = $false; reason = "mouse_up: button must be left, right or middle (got '$btn')" } }
+      Send-Button $false $btn
+      if ($script:heldButton -eq $btn) { $script:heldButton = '' }
+      return @{ ok = $true } + (Get-ForegroundInfo)
+    }
     # R7: read-only position/region reads, like `capture` — no expected-target
     # gate and no identity fields. The cursor read is physical pixels; the TS
     # wrapper converts it into the capture's space with fromPhysical.
@@ -939,20 +969,28 @@ function Invoke-Op($req) {
           if (@('left', 'right', 'middle') -notcontains $btn) { return @{ ok = $false; reason = "click: button must be left, right or middle (got '$btn')" } }
           $clicks = if ($req.clicks) { [int]$req.clicks } else { 1 }
           if ($clicks -lt 1 -or $clicks -gt 3) { return @{ ok = $false; reason = "click: clicks must be 1, 2 or 3 (got $clicks)" } }
-          $mods = if ($null -ne $req.modifiers) { @($req.modifiers) } else { @() }
+          # Two statements, not `if`-as-expression: an empty array emitted as
+          # statement output is unrolled to nothing, so the assignment captures
+          # $null — and Send-ModifierChord would send it as one blank key name.
+          $mods = @()
+          if ($null -ne $req.modifiers) { $mods = @($req.modifiers) }
           foreach ($n in $mods) { $null = Resolve-Key "$n" }
           # R7: no coordinate means click at the CURRENT cursor. The cursor is
           # read before the gate, so Test-Target checks the point the click will
           # really land on, and the pre-click position is echoed as the aim so
           # the TS wrapper can still report whether the landing matched.
+          # `$cx`/`$cy`, not `$req.x`/`$req.y`: $req is a ConvertFrom-Json
+          # PSCustomObject with no x/y when at_cursor is true, and assigning a
+          # missing property throws under ErrorActionPreference Stop.
+          $cx = [int]$req.x; $cy = [int]$req.y
           $aim = $null
           if ($req.at_cursor -eq $true) {
             $preCursor = New-Object Forge.POINT
             if (-not [Forge.Win32]::GetCursorPos([ref]$preCursor)) { return @{ ok = $false; reason = 'could not read the cursor position' } }
-            $req.x = [int]$preCursor.x; $req.y = [int]$preCursor.y
-            $aim = @{ x = [int]$preCursor.x; y = [int]$preCursor.y }
+            $cx = [int]$preCursor.x; $cy = [int]$preCursor.y
+            $aim = @{ x = $cx; y = $cy }
           }
-          $chk2 = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $req.x; y = $req.y }
+          $chk2 = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $cx; y = $cy }
           if (-not $chk2.ok) { return $chk2 }
           # A click that lands on a label, a border or stale coordinates changes
           # nothing, and this op used to report ok either way. Read the focused
@@ -963,7 +1001,7 @@ function Invoke-Op($req) {
           # up after it, released even when the click throws.
           Send-ModifierChord $mods $false
           try {
-            Send-AbsoluteMove $req.x $req.y
+            Send-AbsoluteMove $cx $cy
             for ($i = 0; $i -lt $clicks; $i++) {
               Send-Button $true $btn
               Start-Sleep -Milliseconds 30
@@ -1006,17 +1044,24 @@ function Invoke-Op($req) {
           return @{ ok = $true } + $fg
         }
         'scroll' {
-          $mods = if ($null -ne $req.modifiers) { @($req.modifiers) } else { @() }
+          # Two statements, not `if`-as-expression: an empty array emitted as
+          # statement output is unrolled to nothing, so the assignment captures
+          # $null — and Send-ModifierChord would send it as one blank key name.
+          $mods = @()
+          if ($null -ne $req.modifiers) { $mods = @($req.modifiers) }
           foreach ($n in $mods) { $null = Resolve-Key "$n" }
           # R7: no coordinate means scroll at the CURRENT cursor, gated there.
+          # `$cx`/`$cy`, not `$req.x`/`$req.y`: $req is a ConvertFrom-Json
+          # PSCustomObject with no x/y when at_cursor is true (Neon fix 2).
+          $cx = [int]$req.x; $cy = [int]$req.y
           if ($req.at_cursor -eq $true) {
             $preCursor = New-Object Forge.POINT
             if (-not [Forge.Win32]::GetCursorPos([ref]$preCursor)) { return @{ ok = $false; reason = 'could not read the cursor position' } }
-            $req.x = [int]$preCursor.x; $req.y = [int]$preCursor.y
+            $cx = [int]$preCursor.x; $cy = [int]$preCursor.y
           }
-          $chk2 = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $req.x; y = $req.y }
+          $chk2 = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $cx; y = $cy }
           if (-not $chk2.ok) { return $chk2 }
-          Send-AbsoluteMove $req.x $req.y
+          Send-AbsoluteMove $cx $cy
           # R10: modifiers held only for this scroll, released even on error.
           Send-ModifierChord $mods $false
           try {
@@ -1084,7 +1129,7 @@ function Invoke-Op($req) {
           $names = New-Object System.Collections.ArrayList
           foreach ($k in $requested) {
             $key = "$k"
-            if (-not $KEYS.ContainsKey($key)) { return @{ ok = $false; reason = (Get-UnknownKeyReason $k) } }
+            if (-not $script:KEYS.ContainsKey($key)) { return @{ ok = $false; reason = (Get-UnknownKeyReason $k) } }
             [void]$names.Add($key)
           }
           for ($r = 0; $r -lt $repeat; $r++) {
@@ -1127,38 +1172,62 @@ function Invoke-Op($req) {
         # leaves the keys down; non-modifier descriptors are tracked so
         # Send-ReleaseAll (or the one-shot child) can release them after a crash.
         'key_down' {
-          $keys = @($req.keys)
+          # `$requested`, not `$keys`: PowerShell names are case-insensitive, so
+          # `$keys` would shadow the script-scope `$KEYS` table read below.
+          $requested = @($req.keys)
           $kf = Test-KeyboardFocus ([IntPtr]$exp.hwnd)
           if (-not $kf.ok) { return $kf }
-          foreach ($k in $keys) {
+          # R9/Neon fix 4: every name resolves BEFORE any input is sent, and a
+          # failed send releases the already-sent downs in reverse order, so no
+          # key is stranded down when one name or one SendInput fails.
+          $names = New-Object System.Collections.ArrayList
+          $descriptors = New-Object System.Collections.ArrayList
+          foreach ($k in $requested) {
             $key = "$k"
-            $d = Resolve-Key $key   # unknown key refuses before any input is sent
-            Send-Inputs @((New-KeyInput $key $false))
-            # R4: track NON-modifier keys only — the modifier sweep in
-            # Send-ReleaseAll already releases those via GetAsyncKeyState.
-            $vk = if ($d.Contains('vk')) { [int]$d['vk'] } else { 0 }
-            if ($MODIFIER_VKS -notcontains $vk -and -not $script:heldKeys.Contains($d)) {
-              [void]$script:heldKeys.Add($d)
+            if (-not $script:KEYS.ContainsKey($key)) { return @{ ok = $false; reason = (Get-UnknownKeyReason $k) } }
+            [void]$names.Add($key)
+            [void]$descriptors.Add($script:KEYS[$key])
+          }
+          $sentNames = New-Object System.Collections.ArrayList
+          $sentDescs = New-Object System.Collections.ArrayList
+          try {
+            for ($i = 0; $i -lt $names.Count; $i++) {
+              Send-Inputs @((New-KeyInput $names[$i] $false))
+              [void]$sentNames.Add($names[$i])
+              [void]$sentDescs.Add($descriptors[$i])
+              # R4: track NON-modifier keys only — the modifier sweep in
+              # Send-ReleaseAll already releases those via GetAsyncKeyState.
+              $d = $descriptors[$i]
+              $vk = if ($d.Contains('vk')) { [int]$d['vk'] } else { 0 }
+              if ($MODIFIER_VKS -notcontains $vk -and -not $script:heldKeys.Contains($d)) {
+                [void]$script:heldKeys.Add($d)
+              }
             }
+          } catch {
+            $origErr = $_.Exception.Message
+            $relErrors = New-Object System.Collections.ArrayList
+            for ($j = $sentNames.Count - 1; $j -ge 0; $j--) {
+              try {
+                Send-Inputs @((New-KeyInput $sentNames[$j] $true))
+              } catch {
+                [void]$relErrors.Add("key $($sentNames[$j]): $($_.Exception.Message)")
+              }
+              # A rolled-back down must not stay tracked for Send-ReleaseAll.
+              $d = $sentDescs[$j]
+              $vk = if ($d.Contains('vk')) { [int]$d['vk'] } else { 0 }
+              if ($MODIFIER_VKS -notcontains $vk) { [void]$script:heldKeys.Remove($d) }
+            }
+            if ($relErrors.Count -gt 0) {
+              throw "$origErr; also failed to release held keys: $($relErrors -join '; ')"
+            }
+            throw $origErr
           }
           return @{ ok = $true; focusClass = $kf.focusClass } + $fg
         }
-        'key_up' {
-          # Release does not re-check keyboard focus: the key must go up even
-          # when the target lost it mid-hold. Test-Target (foreground/pid) still
-          # applies from the default branch above.
-          $keys = @($req.keys)
-          foreach ($k in $keys) {
-            $key = "$k"
-            $d = Resolve-Key $key
-            Send-Inputs @((New-KeyInput $key $true))
-            [void]$script:heldKeys.Remove($d)
-          }
-          return @{ ok = $true } + $fg
-        }
-        # R7: mouse_down/mouse_up act at the CURRENT cursor — no coordinates.
-        # The gate reads the cursor first, so Test-Target checks the point the
-        # button will really press over.
+        # R7: mouse_down acts at the CURRENT cursor — no coordinates. The gate
+        # reads the cursor first, so Test-Target checks the point the button
+        # will really press over. The matching release (mouse_up) sits above
+        # the gate beside key_up and release_all (Neon fix 5).
         'mouse_down' {
           $btn = if ($req.button) { "$($req.button)" } else { 'left' }
           if (@('left', 'right', 'middle') -notcontains $btn) { return @{ ok = $false; reason = "mouse_down: button must be left, right or middle (got '$btn')" } }
@@ -1168,17 +1237,6 @@ function Invoke-Op($req) {
           if (-not $chk2.ok) { return $chk2 }
           Send-Button $true $btn
           $script:heldButton = $btn
-          return @{ ok = $true } + $fg
-        }
-        'mouse_up' {
-          $btn = if ($req.button) { "$($req.button)" } else { 'left' }
-          if (@('left', 'right', 'middle') -notcontains $btn) { return @{ ok = $false; reason = "mouse_up: button must be left, right or middle (got '$btn')" } }
-          $cursor = New-Object Forge.POINT
-          if (-not [Forge.Win32]::GetCursorPos([ref]$cursor)) { return @{ ok = $false; reason = 'could not read the cursor position' } }
-          $chk2 = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $cursor.x; y = $cursor.y }
-          if (-not $chk2.ok) { return $chk2 }
-          Send-Button $false $btn
-          if ($script:heldButton -eq $btn) { $script:heldButton = '' }
           return @{ ok = $true } + $fg
         }
         default { return @{ ok = $false; reason = "unknown op '$($req.op)'" } }

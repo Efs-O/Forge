@@ -15,6 +15,9 @@ import type { DesktopTransport } from '../../src/tools/desktop/PowerShellTranspo
 class FakeTransport implements DesktopTransport {
   sent: Record<string, unknown>[] = [];
   disposed = false;
+  /** When set, every op with this name throws this message (release-failure tests). */
+  failOp = '';
+  failMessage = 'release blocked: UIPI';
   private responses: Record<string, Record<string, unknown>> = {};
 
   /** Register a response for an op name (matched by `op` field). */
@@ -25,6 +28,7 @@ class FakeTransport implements DesktopTransport {
   async send(op: Record<string, unknown>): Promise<Record<string, unknown>> {
     this.sent.push(op);
     const opName = String(op['op'] ?? '');
+    if (this.failOp !== '' && opName === this.failOp) throw new Error(this.failMessage);
     return this.responses[opName] ?? { ok: true };
   }
 
@@ -812,6 +816,20 @@ function pressCaseBody(): string {
   return match[1];
 }
 
+/** A case inside the default branch (8-space closing brace). */
+function innerCaseBody(name: string): string {
+  const match = driverScript.match(new RegExp(`'${name}' \\{([\\s\\S]*?)\\r?\\n {8}\\}`));
+  if (!match?.[1]) throw new Error(`missing op case '${name}'`);
+  return match[1];
+}
+
+/** A case above the default branch's Test-Target gate (4-space closing brace). */
+function topCaseBody(name: string): string {
+  const match = driverScript.match(new RegExp(`'${name}' \\{([\\s\\S]*?)\\r?\\n {4}\\}`));
+  if (!match?.[1]) throw new Error(`missing top-level op case '${name}'`);
+  return match[1];
+}
+
 describe('desktopDriver.ps1 filters DWM-cloaked windows', () => {
   it('declares DwmGetWindowAttribute with DWMWA_CLOAKED in the Win32 block', () => {
     expect(driverScript).toMatch(
@@ -1010,6 +1028,222 @@ $results | ConvertTo-Json -Compress -Depth 5
   },
 );
 
+describe.skipIf(process.platform !== 'win32')(
+  'desktopDriver.ps1 held-input ops (Neon fixes 1, 4)',
+  () => {
+    it('key_down and key_up really execute: the table is read, nothing strands', () => {
+      const resolveKey = driverScript.match(
+        /function Resolve-Key\(\[string\]\$name\) \{[\s\S]*?\r?\n\}/,
+      )?.[0];
+      expect(resolveKey).toBeDefined();
+      const harness = `
+$ErrorActionPreference = 'Stop'
+$KEYS = @{ ctrl = @{ vk = 0x11 }; shift = @{ vk = 0x10 }; a = @{ vk = 0x41 }; b = @{ vk = 0x42 } }
+$MODIFIER_VKS = @(0x10, 0x11, 0x12, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)
+$script:heldKeys = New-Object System.Collections.ArrayList
+$script:log = New-Object System.Collections.ArrayList
+$script:failAt = 0
+$script:callCount = 0
+function Test-KeyboardFocus($h) { return @{ ok = $true; focusClass = 'Edit' } }
+function Get-ForegroundInfo { return @{ hwnd = '1'; pid = 1; title = 't' } }
+function Get-UnknownKeyReason($k) { return "unknown key '$k'" }
+function New-KeyInput($name, $up) { return @{ kind = 'k'; name = "$name"; up = $up } }
+function Send-Inputs($inputList) {
+  $script:callCount++
+  if ($script:failAt -gt 0 -and $script:callCount -eq $script:failAt) { throw 'SendInput blocked (sent 0 of 1)' }
+  foreach ($inp in $inputList) { [void]$script:log.Add("$($inp.kind):$($inp.name):$($inp.up)") }
+}
+${resolveKey}
+function Invoke-TestOp($req) {
+  $exp = @{ hwnd = 1; pid = 1; start_time = '0' }
+  $fg = @{ hwnd = '1'; pid = 1; title = 't' }
+  switch ($req.op) {
+    'key_down' {
+${innerCaseBody('key_down')}
+    }
+    'key_up' {
+${topCaseBody('key_up')}
+    }
+    default { return @{ ok = $false; reason = 'unknown' } }
+  }
+}
+function Run-Case($name, $req, $failAt) {
+  $script:log.Clear()
+  $script:callCount = 0
+  $script:failAt = $failAt
+  $script:heldKeys.Clear()
+  $err = $null
+  $res = $null
+  try { $res = Invoke-TestOp $req } catch { $err = $_.Exception.Message }
+  $ok = $false
+  $reason = ''
+  if ($res -and $res.ContainsKey('ok')) { $ok = $res.ok }
+  if ($res -and $res.ContainsKey('reason')) { $reason = "$($res.reason)" }
+  return @{ name = $name; err = $err; ok = $ok; reason = $reason; log = @($script:log); held = @($script:heldKeys | ForEach-Object { if ($_.Contains('vk')) { [int]$_.vk } else { -1 } }) }
+}
+$results = @(
+  (Run-Case 'key_down_chord' @{ op = 'key_down'; keys = @('ctrl', 'a') } 0),
+  (Run-Case 'key_up_chord' @{ op = 'key_up'; keys = @('ctrl', 'a') } 0),
+  (Run-Case 'key_down_unknown' @{ op = 'key_down'; keys = @('ctrl', 'bogus') } 0),
+  (Run-Case 'key_down_mid_fail' @{ op = 'key_down'; keys = @('a', 'b') } 2)
+)
+# One key released must leave the other tracked (the ps1 side of Neon fix 3).
+$script:log.Clear()
+$script:callCount = 0
+$script:failAt = 0
+$script:heldKeys.Clear()
+$null = Invoke-TestOp @{ op = 'key_down'; keys = @('a') }
+$null = Invoke-TestOp @{ op = 'key_down'; keys = @('b') }
+$null = Invoke-TestOp @{ op = 'key_up'; keys = @('a') }
+$results += @{ name = 'sequence'; err = $null; ok = $true; reason = ''; log = @($script:log); held = @($script:heldKeys | ForEach-Object { if ($_.Contains('vk')) { [int]$_.vk } else { -1 } }) }
+$results | ConvertTo-Json -Compress -Depth 5
+`;
+      const encoded = Buffer.from(harness, 'utf16le').toString('base64');
+      const cases = JSON.parse(
+        execFileSync(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+          { encoding: 'utf8', timeout: 30_000 },
+        ).trim(),
+      ) as Array<{
+        name: string;
+        err: string | null;
+        ok: boolean;
+        reason: string;
+        log: string[];
+        held: number[];
+      }>;
+      const byName = Object.fromEntries(cases.map((c) => [c.name, c]));
+
+      // Neon fix 1: key_down/key_up resolve through $script:KEYS — before the
+      // fix the `$keys` local shadowed the table and every call crashed.
+      expect(byName['key_down_chord']?.err).toBeNull();
+      expect(byName['key_down_chord']?.ok).toBe(true);
+      expect(byName['key_down_chord']?.log).toEqual(['k:ctrl:False', 'k:a:False']);
+      // R4: the modifier is not tracked; the letter is.
+      expect(byName['key_down_chord']?.held).toEqual([65]);
+      expect(byName['key_up_chord']?.err).toBeNull();
+      expect(byName['key_up_chord']?.log).toEqual(['k:ctrl:True', 'k:a:True']);
+      // Neon fix 4: every name validates before any send — nothing was sent.
+      expect(byName['key_down_unknown']?.ok).toBe(false);
+      expect(byName['key_down_unknown']?.reason).toMatch(/^unknown key 'bogus'/);
+      expect(byName['key_down_unknown']?.log).toEqual([]);
+      expect(byName['key_down_unknown']?.held).toEqual([]);
+      // Neon fix 4: the second down failed; the first was released in reverse.
+      expect(byName['key_down_mid_fail']?.err).toBe('SendInput blocked (sent 0 of 1)');
+      expect(byName['key_down_mid_fail']?.log).toEqual(['k:a:False', 'k:a:True']);
+      expect(byName['key_down_mid_fail']?.held).toEqual([]);
+      // One key released leaves the other tracked.
+      expect(byName['sequence']?.log).toEqual(['k:a:False', 'k:b:False', 'k:a:True']);
+      expect(byName['sequence']?.held).toEqual([66]);
+    });
+  },
+);
+
+describe.skipIf(process.platform !== 'win32')(
+  'desktopDriver.ps1 at-cursor ops (Neon fix 2)',
+  () => {
+    it('click and scroll at_cursor run on a ConvertFrom-Json request without x/y', () => {
+      const addType = driverScript.match(/Add-Type -TypeDefinition @'\r?\n[\s\S]*?\r?\n'@/)?.[0];
+      const clickBlock = driverScript.match(/'click' \{([\s\S]*?)\r?\n {8}\}/)?.[1];
+      const scrollBlock = driverScript.match(/'scroll' \{([\s\S]*?)\r?\n {8}\}/)?.[1];
+      expect(addType).toBeDefined();
+      expect(clickBlock).toBeDefined();
+      expect(scrollBlock).toBeDefined();
+      const harness = `
+$ErrorActionPreference = 'Stop'
+${addType}
+$script:log = New-Object System.Collections.ArrayList
+function Test-Target($h, $p, $s, $t) {
+  if ($null -eq $t) { return @{ ok = $true } }
+  [void]$script:log.Add("gate:$($t.x):$($t.y)")
+  return @{ ok = $true }
+}
+function Test-KeyboardFocus($h) { return @{ ok = $true; focusClass = 'Edit' } }
+function Send-AbsoluteMove($x, $y) { [void]$script:log.Add("move:$([int][double]$x):$([int][double]$y)") }
+function Send-Button($down, $button) { [void]$script:log.Add("btn:$($button):$down") }
+function Send-ModifierChord($mods, $up) { $n = @($mods).Count; if ($n -eq 0) { return }; [void]$script:log.Add("mods:$($n):$($up)") }
+function Resolve-Key($n) { return @{} }
+function New-MouseInput($x, $y, $flags, $data) { return @{ kind = 'm'; flags = [int]$flags; data = [int]$data } }
+function Send-Inputs($inputList) {
+  foreach ($inp in $inputList) {
+    if ($inp.kind -eq 'm') { [void]$script:log.Add("wheel:$($inp.flags):$($inp.data)") }
+    else { [void]$script:log.Add('other') }
+  }
+}
+function Start-Sleep([int]$Milliseconds = 0) { }
+$MOUSEEVENTF_HWHEEL = 0x1000
+function Invoke-TestOp($req) {
+  $exp = @{ hwnd = 1; pid = 1; start_time = '0' }
+  $fg = @{ hwnd = '1'; pid = 1; title = 't' }
+  switch ($req.op) {
+    'click' {
+${clickBlock}
+    }
+    'scroll' {
+${scrollBlock}
+    }
+    default { return @{ ok = $false; reason = 'unknown' } }
+  }
+}
+function Run-Op($json) {
+  $script:log.Clear()
+  $req = $json | ConvertFrom-Json
+  $err = $null
+  $res = $null
+  try { $res = Invoke-TestOp $req } catch { $err = $_.Exception.Message }
+  $out = @{ err = $err; log = @($script:log) }
+  if ($res) { $out.ok = $res.ok }
+  if ($res -and $res.Contains('aim_x')) { $out.aim_x = $res.aim_x; $out.aim_y = $res.aim_y }
+  return $out
+}
+$clickRes = Run-Op '{"op":"click","at_cursor":true,"button":"left","clicks":1}'
+$scrollRes = Run-Op '{"op":"scroll","at_cursor":true,"delta_x":0,"delta_y":-3}'
+@{ click = $clickRes; scroll = $scrollRes } | ConvertTo-Json -Compress -Depth 6
+`;
+      // The harness embeds the whole Add-Type block — too long for
+      // -EncodedCommand's command line; run it from a temp file instead.
+      const scriptPath = join(tmpdir(), `desk-atcursor-${process.pid}-${Date.now()}.ps1`);
+      writeFileSync(scriptPath, `\uFEFF${harness}`, 'utf8');
+      let out: string;
+      try {
+        out = execFileSync(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-File', scriptPath],
+          { encoding: 'utf8', timeout: 30_000 },
+        );
+      } finally {
+        rmSync(scriptPath, { force: true });
+      }
+      const res = JSON.parse(out.trim()) as {
+        click: { err: string | null; ok?: boolean; aim_x?: number; aim_y?: number; log: string[] };
+        scroll: { err: string | null; ok?: boolean; log: string[] };
+      };
+      // Neon fix 2: assigning $req.x on the PSCustomObject used to throw.
+      expect(res.click.err).toBeNull();
+      expect(res.click.ok).toBe(true);
+      const gate = res.click.log.find((l) => l.startsWith('gate:'));
+      expect(gate).toBeDefined();
+      // The gate and the move both used the real cursor point, and the aim
+      // echoes it; no modifier chord was sent (none given).
+      expect(res.click.log).toContain(`move:${gate!.slice(5)}`);
+      expect(res.click.aim_x).toBe(Number(gate!.slice(5).split(':')[0]));
+      expect(res.click.log[res.click.log.length - 1]).toBe('btn:left:False');
+      // No modifiers were given, so no modifier chord may be logged at all:
+      // the empty-array normalization must not produce a blank-name send.
+      expect(res.click.log.some((l) => l.startsWith('mods:'))).toBe(false);
+      expect(res.scroll.err).toBeNull();
+      expect(res.scroll.ok).toBe(true);
+      const gateS = res.scroll.log.find((l) => l.startsWith('gate:'));
+      expect(gateS).toBeDefined();
+      expect(res.scroll.log).toContain(`move:${gateS!.slice(5)}`);
+      // delta_y -3 scrolls down: WHEEL positive = away, so the driver negates.
+      expect(res.scroll.log).toContain('wheel:2048:360');
+      expect(res.scroll.log.some((l) => l.startsWith('mods:'))).toBe(false);
+    });
+  },
+);
+
 describe('PowerShellDesktopDriver held-input ops (R3/R4)', () => {
   it('keyDown/keyUp send the normalized chord with side modifiers kept', async () => {
     const transport = new FakeTransport();
@@ -1105,8 +1339,82 @@ describe('PowerShellDesktopDriver held-input ops (R3/R4)', () => {
       op: 'mouse_up',
       button: 'left',
     });
-    await driver.releaseAll(); // the flag is cleared by mouseUp: no second spawn
+    await driver.releaseAll(); // mouseUp released the button: no second spawn
     expect(transport.sent.filter((o) => o['op'] === 'release_all')).toHaveLength(1);
+  });
+
+  it('releaseAll still spawns while another key is held (Neon fix 3)', async () => {
+    const transport = new FakeTransport();
+    const driver = makeDriver(transport);
+    await driver.capture({ kind: 'window', title: 'Test Window' }, { allowNewApproval: true });
+    await driver.keyDown(['a']);
+    await driver.keyDown(['b']);
+    await driver.keyUp(['a']);
+    await driver.releaseAll();
+    expect(transport.sent.filter((o) => o['op'] === 'release_all')).toHaveLength(1);
+    await driver.releaseAll();
+    expect(transport.sent.filter((o) => o['op'] === 'release_all')).toHaveLength(1);
+  });
+
+  it('releaseAll still spawns while a key is held after mouseUp (Neon fix 3)', async () => {
+    const transport = new FakeTransport();
+    const driver = makeDriver(transport);
+    await driver.capture({ kind: 'window', title: 'Test Window' }, { allowNewApproval: true });
+    await driver.mouseDown();
+    await driver.keyDown(['a']);
+    await driver.mouseUp();
+    await driver.releaseAll();
+    expect(transport.sent.filter((o) => o['op'] === 'release_all')).toHaveLength(1);
+    await driver.releaseAll();
+    expect(transport.sent.filter((o) => o['op'] === 'release_all')).toHaveLength(1);
+  });
+
+  it('releaseAll still spawns while the button is held after a keyUp (Neon fix 3)', async () => {
+    const transport = new FakeTransport();
+    const driver = makeDriver(transport);
+    await driver.capture({ kind: 'window', title: 'Test Window' }, { allowNewApproval: true });
+    await driver.keyDown(['a']);
+    await driver.mouseDown();
+    await driver.keyUp(['a']);
+    await driver.releaseAll();
+    expect(transport.sent.filter((o) => o['op'] === 'release_all')).toHaveLength(1);
+    await driver.releaseAll();
+    expect(transport.sent.filter((o) => o['op'] === 'release_all')).toHaveLength(1);
+  });
+
+  it('holdKey reports the abort even when the release fails (Neon fix 5)', async () => {
+    const transport = new FakeTransport();
+    const driver = makeDriver(transport);
+    await driver.capture({ kind: 'window', title: 'Test Window' }, { allowNewApproval: true });
+    transport.failOp = 'key_up';
+    const holdStart = transport.sent.length;
+    const ac = new AbortController();
+    const hold = driver.holdKey(['a'], 60_000, ac.signal);
+    // One macrotask flush: the key_down op is on the wire before the abort.
+    await new Promise((resolve) => setImmediate(resolve));
+    ac.abort();
+    // The abort error wins even though the key_up itself failed.
+    await expect(hold).rejects.toThrow('desktop hold-key wait was aborted');
+    expect(transport.sent.slice(holdStart).map((o) => o['op'])).toEqual(['key_down', 'key_up']);
+  });
+
+  it('a failed release outside an abort still surfaces (holdKey)', async () => {
+    const transport = new FakeTransport();
+    const driver = makeDriver(transport);
+    await driver.capture({ kind: 'window', title: 'Test Window' }, { allowNewApproval: true });
+    transport.failOp = 'key_up';
+    vi.useFakeTimers();
+    try {
+      const hold = driver.holdKey(['a'], 5_000);
+      // Attach the rejection handler before the timers fire: the release
+      // throws while advanceTimersByTimeAsync drains microtasks, and a
+      // rejection with no handler yet surfaces as an unhandled rejection.
+      const settled = expect(hold).rejects.toThrow('release blocked: UIPI');
+      await vi.advanceTimersByTimeAsync(5_000);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -1208,6 +1516,40 @@ describe('PowerShellDesktopDriver at-cursor and read-only ops (R7)', () => {
     await expect(driver.zoom([10, 20, Number.NaN, 40], 'cap-1')).rejects.toThrow(/finite numbers/);
     expect(transport.sent.filter((o) => o['op'] === 'zoom')).toHaveLength(0);
   });
+
+  it('cursorPosition and zoom reconcile the live policy before reading captures (Neon fix 8)', async () => {
+    const transport = new FakeTransport();
+    transport.on('capture', {
+      ok: true,
+      png_base64: Buffer.from('fake').toString('base64'),
+      capture_width: 800,
+      capture_height: 600,
+      image_width: 800,
+      image_height: 600,
+      origin: { x: 100, y: 100 },
+      dpi_scale: 1.0,
+      hwnd: '0x1234',
+      pid: 9999,
+      title: 'Test Window',
+      class: 'TestWindowClass',
+      process_name: 'code',
+      process_start_time: 1700000000000,
+      rect: { x: 100, y: 100, width: 800, height: 600 },
+    });
+    transport.on('foreground', { ok: true, hwnd: '0x1234', pid: 9999, title: 'Test Window' });
+    transport.on('cursor_position', { ok: true, x: 200, y: 300 });
+    let allowVsCode = true;
+    const driver = new PowerShellDesktopDriver(transport);
+    driver.setPolicySource(() => ({ allowVsCode }));
+    await driver.capture({ kind: 'window', title: 'Test Window' }, { allowNewApproval: true });
+    // Revoking the opt-in drops the Code capture; both reads must refuse
+    // instead of using the stale record (Neon fix 8).
+    allowVsCode = false;
+    await expect(driver.cursorPosition()).rejects.toThrow(/unknown capture_id/);
+    await expect(driver.zoom([10, 20, 30, 40], 'cap-1')).rejects.toThrow(/unknown capture_id/);
+    expect(transport.sent.filter((o) => o['op'] === 'cursor_position')).toHaveLength(0);
+    expect(transport.sent.filter((o) => o['op'] === 'zoom')).toHaveLength(0);
+  });
 });
 
 describe.skipIf(process.platform !== 'win32')(
@@ -1244,6 +1586,7 @@ ${functions.join('\n')}
 $cases = @(
   @('ctrl', $false, 'ctrl_down'), @('ctrl', $true, 'ctrl_up'),
   @('\`', $false, 'grave_down'), @('grave', $true, 'grave_up'),
+  @('backquote', $false, 'backquote_down'),
   @('Return', $false, 'return_down'), @('enter', $false, 'enter_down'),
   @('numenter', $false, 'numenter_down'), @('KP_Add', $false, 'kpadd_down'),
   @('super', $false, 'super_down'), @('d', $false, 'd_down'),
@@ -1291,6 +1634,9 @@ $rows | ConvertTo-Json -Compress -Depth 5
       expect(byLabel['grave_down']!.scan).toBe(0x29);
       expect(byLabel['grave_down']!.flags).toBe(0x0008); // KEYEVENTF_SCANCODE
       expect(byLabel['grave_up']!.flags).toBe(0x0008 | 0x0002);
+      // backquote (Neon fix 6) resolves to the same scan-only grave key.
+      expect(byLabel['backquote_down']!.vk).toBe(0);
+      expect(byLabel['backquote_down']!.scan).toBe(0x29);
       expect(byLabel['minus_down']!.scan).toBe(0x0c);
       expect(byLabel['equal_down']!.scan).toBe(0x0d);
       // 'Return' resolves case-insensitively to VK 0x0D, not extended.
@@ -1496,5 +1842,42 @@ describe('desktopDriver.ps1 focus retry wiring (R6)', () => {
     // The wait counts polls on the poll interval — never a TickCount comparison,
     // so the 24.9-day clock wrap cannot fool it (R6).
     expect(driverScript).toMatch(/\$polls = \[Math\]::Max\(1, \[int\]\(\$maxMs \/ \$pollMs\)\)/);
+  });
+});
+
+describe('desktopDriver.ps1 release wiring (Neon fixes 1, 5, 6, 7)', () => {
+  it('key_up and mouse_up sit above the Test-Target gate beside release_all', () => {
+    // The gate is the default branch's Test-Target call — the only `$chk =`
+    // one ($chk2/$chkFrom/$chkTo sit inside cases below it). `switch ($req.op)`
+    // would match the OUTER switch above all the ops, not this gate.
+    const gateIndex = driverScript.indexOf('$chk = Test-Target');
+    expect(gateIndex).toBeGreaterThan(-1);
+    expect(driverScript.indexOf("'release_all' {")).toBeLessThan(
+      driverScript.indexOf("'key_up' {"),
+    );
+    expect(driverScript.indexOf("'key_up' {")).toBeLessThan(gateIndex);
+    expect(driverScript.indexOf("'mouse_up' {")).toBeLessThan(gateIndex);
+  });
+
+  it('Resolve-Key and the key cases read the table through $script:KEYS', () => {
+    expect(driverScript).toMatch(
+      /function Resolve-Key\(\[string\]\$name\) \{[\s\S]*?\$script:KEYS\.ContainsKey/,
+    );
+    // Resolve-Key, press and key_down validate through the script-scope table.
+    expect(driverScript.match(/\$script:KEYS\.ContainsKey/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('no case declares a local named $keys that would shadow $KEYS', () => {
+    // PowerShell names are case-insensitive: `$keys = @($req.keys)` inside a
+    // case shadows the script-scope $KEYS table (Neon fix 1).
+    expect(driverScript).not.toMatch(/\$keys = @\(\$req\.keys\)/);
+  });
+
+  it('the unknown-key refusal keeps a literal backtick (Neon fix 7)', () => {
+    expect(driverScript).toMatch(/character \(`` - = \[/);
+  });
+
+  it('backquote resolves to the grave scan code (Neon fix 6)', () => {
+    expect(driverScript).toMatch(/'backquote'\s*=\s*@\{ scan = 0x29 \}/);
   });
 });
