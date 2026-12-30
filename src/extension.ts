@@ -9,7 +9,7 @@ import { registerRemoteCommands } from './vscode/remoteCommands';
 import { ExfilTaintStore } from './tools/exfilTaint';
 import { LazyToolGroupState } from './tools/lazyToolGroups';
 import { registerAgentSetupCommand } from './vscode/agentSetupCommand';
-import { bootstrapWithTrust } from './vscode/configBootstrap';
+import { bootstrapAndStart, type ConfigBootstrap } from './vscode/configBootstrap';
 import {
   createWorkspaceConfigTrust,
   workspaceForgeDirOf,
@@ -68,26 +68,6 @@ async function prepareActivationEnvironment(context: vscode.ExtensionContext) {
     ),
   );
   return log;
-}
-
-async function loadActivationConfig(
-  context: vscode.ExtensionContext,
-  statusBar: BackendStatusBar,
-  storagePath: string,
-  configTrust: WorkspaceConfigTrust,
-) {
-  registerAgentSetupCommand(context);
-  // Waits in this window when every model is held for the owner's decision.
-  const bootstrapped = await bootstrapWithTrust(context, statusBar, storagePath, configTrust);
-  const pruneOptions = bootstrapped?.config.record_requests
-    ? { maxBytes: bootstrapped.config.record_requests.max_mb * 1024 * 1024 }
-    : {};
-  void pruneRequestDumps(requestDumpsDirectory(), pruneOptions).catch((error: unknown) =>
-    getLogger().warn(
-      `[requestDump] activation prune failed: ${error instanceof Error ? error.message : String(error)}`,
-    ),
-  );
-  return bootstrapped;
 }
 
 async function activateRemoteAndRetention(params: {
@@ -163,14 +143,49 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(statusBar);
 
   const configTrust = createWorkspaceConfigTrust(context, workspaceForgeDirOf());
-  const bootstrapped = await loadActivationConfig(context, statusBar, storagePath, configTrust);
-  if (!bootstrapped) return;
+  registerAgentSetupCommand(context);
+  // Resolves promptly. A held config starts Forge later, once it loads in this window.
+  await bootstrapAndStart(context, statusBar, storagePath, configTrust, (bootstrapped) => {
+    pruneRequestDumpsAtActivation(bootstrapped.config);
+    return startForge({
+      context,
+      log,
+      statusBar,
+      storagePath,
+      configTrust,
+      activeTurnModels,
+      bootstrapped,
+    });
+  });
+}
+
+/** Prunes request dumps at activation, to the window's record cap. */
+function pruneRequestDumpsAtActivation(config: ForgeConfig): void {
+  const pruneOptions = config.record_requests
+    ? { maxBytes: config.record_requests.max_mb * 1024 * 1024 }
+    : {};
+  void pruneRequestDumps(requestDumpsDirectory(), pruneOptions).catch((error: unknown) =>
+    getLogger().warn(
+      `[requestDump] activation prune failed: ${error instanceof Error ? error.message : String(error)}`,
+    ),
+  );
+}
+
+async function startForge(params: {
+  context: vscode.ExtensionContext;
+  log: ReturnType<typeof getLogger>;
+  statusBar: BackendStatusBar;
+  storagePath: string;
+  configTrust: WorkspaceConfigTrust;
+  activeTurnModels: Map<string, string>;
+  bootstrapped: ConfigBootstrap;
+}): Promise<void> {
+  const { context, log, statusBar, storagePath, configTrust, activeTurnModels, bootstrapped } =
+    params;
   const activeConfigPath = bootstrapped.configPath;
   let config: ForgeConfig = bootstrapped.config;
   const getConfig = () => config;
-  const setConfig = (next: ForgeConfig) => {
-    config = next;
-  };
+  const setConfig = (next: ForgeConfig) => (config = next);
   const templateEngine = await initializeMemoriesAndTemplates(
     context,
     activeConfigPath,

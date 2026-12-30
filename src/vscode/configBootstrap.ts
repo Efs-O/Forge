@@ -16,6 +16,10 @@ import { registerPolicyMigrationRecovery } from './policyMigrationRecovery';
 import { enterSetupMode } from '../sidebar/SetupMode';
 import type { BackendStatusBar } from './BackendStatusBar';
 import { defaultPolicyPath } from '../config/PolicyLoader';
+import { watchForgeConfigPaths } from '../config/configWatcher';
+import { SidebarProvider } from '../sidebar/SidebarProvider';
+import { escapeHtml } from '../documents/markdownToHtml';
+import { logDetachedRejection } from '../util/detachedPromise';
 
 export interface ConfigBootstrap {
   config: ForgeConfig;
@@ -23,7 +27,7 @@ export interface ConfigBootstrap {
 }
 
 /** The workspace config was found, but every model in it is held back for the owner's
- *  decision. There is nothing to start with yet; `bootstrapWithTrust` waits for it. */
+ *  decision. There is nothing to start with yet; `bootstrapAndStart` shows the reason and waits. */
 interface HeldConfigBootstrap {
   configPath: string;
   pending: PendingTrust;
@@ -115,20 +119,8 @@ export function bootstrapConfig(
   return { config, configPath };
 }
 
-/** Resolves on the next decision event: Trust, the forget command, or a grant of
- *  workspace trust. Subscribed before the prompt is shown, so an answer given during
- *  the prompt is not missed. */
-function nextDecision(configTrust: WorkspaceConfigTrust): Promise<void> {
-  return new Promise((resolve) => {
-    const subscription = configTrust.reloadRequests(() => {
-      subscription.dispose();
-      resolve();
-    });
-  });
-}
-
-/** Ask for the held items. A decline or a dismissal shows the cause once; activation
- *  keeps waiting, so a later decision still loads the config in this window. */
+/** Asks for the held items. A decline or a dismissal shows the cause; the sidebar
+ *  keeps showing it, and a later decision or edit still loads the config here. */
 function askForHeldModels(held: HeldConfigBootstrap, configTrust: WorkspaceConfigTrust): void {
   const message = heldModelsMessage(held.configPath, held.pending);
   getLogger().warn(message);
@@ -141,24 +133,103 @@ function askForHeldModels(held: HeldConfigBootstrap, configTrust: WorkspaceConfi
     );
 }
 
+/** The sidebar while the config is held or broken: the reason, and nothing to chat with. */
+class HeldConfigView implements vscode.WebviewViewProvider {
+  private view: vscode.WebviewView | undefined;
+
+  constructor(private message: string) {}
+
+  resolveWebviewView(view: vscode.WebviewView): void {
+    this.view = view;
+    view.webview.options = { enableScripts: false };
+    this.render();
+  }
+
+  show(message: string): void {
+    this.message = message;
+    this.render();
+  }
+
+  private render(): void {
+    if (!this.view) return;
+    this.view.webview.html =
+      '<!DOCTYPE html><html><body style="padding:20px;font-family:sans-serif;">' +
+      `<p>${escapeHtml(this.message)}</p></body></html>`;
+  }
+}
+
 /**
- * Activation's load. When every model is held back, it waits for the owner's decision
- * and loads again in this window: no window reload, so running chats and agent
- * sessions are not stopped. Resolves to the config once it loads.
+ * Every model is held back, so there is nothing to start with yet. Activation does not
+ * wait for the owner: it shows the reason in the sidebar and watches config.yaml. The
+ * first load that succeeds (Trust, the forget command, or an edit that removes the
+ * held model) removes the sidebar and the watcher, then calls `onLoaded` in this
+ * window. No window reload, so running chats and agent sessions are not stopped.
  */
-export async function bootstrapWithTrust(
+function enterHeldMode(
+  context: vscode.ExtensionContext,
+  statusBar: BackendStatusBar,
+  held: HeldConfigBootstrap,
+  configTrust: WorkspaceConfigTrust,
+  onLoaded: (loaded: ConfigBootstrap) => void,
+): void {
+  const folder = path.dirname(held.configPath);
+  const view = new HeldConfigView(heldModelsMessage(held.configPath, held.pending));
+  statusBar.setNoConfig();
+  const registration = vscode.window.registerWebviewViewProvider(SidebarProvider.viewId, view);
+  let stopped = false;
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    watcher.dispose();
+    registration.dispose();
+  };
+  const watcher = watchForgeConfigPaths({
+    primaryConfigYamlPath: held.configPath,
+    extraAbsolutePaths: [],
+    trust: configTrust.trust,
+    reloadRequests: configTrust.reloadRequests,
+    onReload: (config, error, pending) => {
+      if (config) {
+        stop();
+        if (pending) void configTrust.offer(folder, pending);
+        if (config.log_level) getLogger().setLevel(config.log_level);
+        onLoaded({ config, configPath: held.configPath });
+        return;
+      }
+      if (pending) {
+        view.show(heldModelsMessage(held.configPath, pending));
+        askForHeldModels({ configPath: held.configPath, pending }, configTrust);
+        return;
+      }
+      const message = error?.message ?? 'Forge: config reload failed.';
+      view.show(message);
+      void vscode.window.showErrorMessage(message);
+    },
+  });
+  context.subscriptions.push(new vscode.Disposable(stop));
+  askForHeldModels(held, configTrust);
+}
+
+/**
+ * Activation's load. A config that loads starts Forge through `start`. A held config
+ * shows its reason and starts Forge later, once the config loads in this window, so
+ * this resolves promptly in both cases.
+ */
+export async function bootstrapAndStart(
   context: vscode.ExtensionContext,
   statusBar: BackendStatusBar,
   storagePath: string,
   configTrust: WorkspaceConfigTrust,
+  start: (loaded: ConfigBootstrap) => Promise<void>,
   policyPath?: string,
-): Promise<ConfigBootstrap | undefined> {
-  let outcome = bootstrapConfig(context, statusBar, storagePath, configTrust, policyPath);
-  while (outcome && 'pending' in outcome) {
-    const decided = nextDecision(configTrust);
-    askForHeldModels(outcome, configTrust);
-    await decided;
-    outcome = bootstrapConfig(context, statusBar, storagePath, configTrust, policyPath);
+): Promise<void> {
+  const outcome = bootstrapConfig(context, statusBar, storagePath, configTrust, policyPath);
+  if (!outcome) return;
+  if ('pending' in outcome) {
+    enterHeldMode(context, statusBar, outcome, configTrust, (loaded) =>
+      logDetachedRejection(start(loaded), 'activation: start after the held config loaded'),
+    );
+    return;
   }
-  return outcome;
+  await start(outcome);
 }

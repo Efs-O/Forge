@@ -15,7 +15,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackendStatusBar } from '../../src/vscode/BackendStatusBar';
 import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as vscode from 'vscode';
-import { bootstrapConfig, bootstrapWithTrust } from '../../src/vscode/configBootstrap';
+import {
+  bootstrapAndStart,
+  bootstrapConfig,
+  type ConfigBootstrap,
+} from '../../src/vscode/configBootstrap';
 import type { PendingTrust } from '../../src/config/workspaceConfigTrust';
 import type { WorkspaceConfigTrust } from '../../src/vscode/workspaceConfigTrustPrompt';
 
@@ -51,12 +55,50 @@ const mocks = vi.hoisted(() => ({
    *  means "not a real host", which is what every other test here wants. */
   extension: undefined as { packageJSON: { version: string }; extensionPath: string } | undefined,
   enterSetupMode: vi.fn(),
+  /** Every file watcher the code under test created, and its change listeners. */
+  changeListeners: [] as Array<(uri: { fsPath: string }) => void>,
 }));
 
 vi.mock('vscode', () => ({
   workspace: {
     getConfiguration: () => ({ get: () => mocks.configFile }),
     workspaceFolders: mocks.workspaceFolders,
+    createFileSystemWatcher: () => {
+      const owned: Array<(uri: { fsPath: string }) => void> = [];
+      const listen = (listener: (uri: { fsPath: string }) => void) => {
+        owned.push(listener);
+        mocks.changeListeners.push(listener);
+        return { dispose: () => undefined };
+      };
+      return {
+        onDidChange: listen,
+        onDidCreate: listen,
+        onDidDelete: () => ({ dispose: () => undefined }),
+        dispose: () => {
+          for (const listener of owned.splice(0)) {
+            const at = mocks.changeListeners.indexOf(listener);
+            if (at >= 0) mocks.changeListeners.splice(at, 1);
+          }
+        },
+      };
+    },
+  },
+  Disposable: class {
+    constructor(private readonly fn: () => void) {}
+    dispose(): void {
+      this.fn();
+    }
+    static from(...items: Array<{ dispose(): void }>) {
+      return new this(() => {
+        for (const item of items) item.dispose();
+      });
+    }
+  },
+  RelativePattern: class {
+    constructor(
+      public readonly base: string,
+      public readonly pattern: string,
+    ) {}
   },
   window: {
     createOutputChannel: () => ({
@@ -71,9 +113,10 @@ vi.mock('vscode', () => ({
     },
     showErrorMessage: vi.fn(),
     showInformationMessage: mocks.information,
+    registerWebviewViewProvider: vi.fn(() => ({ dispose: vi.fn() })),
   },
   commands: {
-    executeCommand: vi.fn(async () => undefined),
+    executeCommand: vi.fn(async (_loaded: ConfigBootstrap) => undefined),
     registerCommand: (id: string, run: () => unknown) => {
       mocks.registered.push({ id, run });
       return { dispose: () => undefined };
@@ -349,7 +392,9 @@ active_model: m
 
   beforeEach(() => {
     mocks.configFile = undefined;
+    mocks.changeListeners.splice(0);
     vi.mocked(vscode.window.showErrorMessage).mockClear();
+    vi.mocked(vscode.window.registerWebviewViewProvider).mockClear();
     vi.mocked(vscode.commands.executeCommand).mockClear();
   });
 
@@ -405,50 +450,51 @@ active_model: m
       },
       offer,
     };
-    return { trust, offer, fire };
+    return { trust, offer, fire, listenerCount: () => listeners.length };
   }
 
-  const context = () => fakeContext() as unknown as Parameters<typeof bootstrapWithTrust>[0];
+  const context = () =>
+    fakeContext() as unknown as Parameters<typeof bootstrapAndStart>[0] & {
+      subscriptions: Array<{ dispose(): void }>;
+    };
 
-  it('shows the cause and keeps activation waiting when the owner declines', async () => {
+  /** Writes config.yaml and raises the change event the file watcher would. */
+  function editConfig(storage: string, text: string): void {
+    fs.writeFileSync(path.join(storage, 'config.yaml'), text, 'utf8');
+    for (const listener of [...mocks.changeListeners]) {
+      listener({ fsPath: path.join(storage, 'config.yaml') });
+    }
+  }
+
+  it('resolves when the owner declines, and the sidebar shows the held message', async () => {
     const { storage, policyPath } = heldFolder();
     const window = heldWindow(storage, () => Promise.resolve(false));
-    void bootstrapWithTrust(context(), statusBar(), storage, window.trust, policyPath);
-    await vi.waitFor(() =>
-      expect(vi.mocked(vscode.window.showErrorMessage)).toHaveBeenCalledWith(
-        expect.stringContaining('every model in'),
-      ),
+    const start = vi.fn(async (_loaded: ConfigBootstrap) => undefined);
+    let settled = false;
+    void bootstrapAndStart(context(), statusBar(), storage, window.trust, start, policyPath).then(
+      () => {
+        settled = true;
+      },
     );
-    const shown = String(vi.mocked(vscode.window.showErrorMessage).mock.calls[0]?.[0]);
-    expect(shown).toContain('models.example.net');
-    expect(shown).not.toContain('At least one model');
+    await vi.waitFor(() => expect(settled).toBe(true));
+    expect(start).not.toHaveBeenCalled();
+
+    const [viewId, provider] =
+      vi.mocked(vscode.window.registerWebviewViewProvider).mock.calls[0] ?? [];
+    expect(viewId).toBe('forge.sidebar');
+    const view = { webview: { options: {}, html: '' } };
+    (provider as { resolveWebviewView(view: unknown): void }).resolveWebviewView(view);
+    expect(view.webview.html).toContain('every model in');
+    expect(view.webview.html).toContain('models.example.net');
+    expect(vi.mocked(vscode.window.showErrorMessage)).toHaveBeenCalledWith(
+      expect.stringContaining('every model in'),
+    );
     expect(vi.mocked(vscode.commands.executeCommand)).not.toHaveBeenCalledWith(
       'workbench.action.reloadWindow',
     );
   });
 
-  it('trust loads the config in-process, with no window reload', async () => {
-    const { storage, policyPath } = heldFolder();
-    const window = heldWindow(storage, (_call, pending, w) => {
-      w.approve(pending);
-      w.fire();
-      return Promise.resolve(true);
-    });
-    const loaded = await bootstrapWithTrust(
-      context(),
-      statusBar(),
-      storage,
-      window.trust,
-      policyPath,
-    );
-    expect(vi.mocked(vscode.commands.executeCommand)).not.toHaveBeenCalledWith(
-      'workbench.action.reloadWindow',
-    );
-    expect(window.offer).toHaveBeenCalledTimes(1);
-    expect(loaded?.config.models.map((model) => model.name)).toEqual(['m']);
-  });
-
-  it('the forget command reloads in-process and asks again', async () => {
+  it('a later Trust loads the config in-process, with no window reload', async () => {
     const { storage, policyPath } = heldFolder();
     const window = heldWindow(storage, (call, pending, w) => {
       if (call === 1) return Promise.resolve(false);
@@ -456,14 +502,48 @@ active_model: m
       w.fire();
       return Promise.resolve(true);
     });
-    const pending = bootstrapWithTrust(context(), statusBar(), storage, window.trust, policyPath);
+    const start = vi.fn(async (_loaded: ConfigBootstrap) => undefined);
+    void bootstrapAndStart(context(), statusBar(), storage, window.trust, start, policyPath);
     await vi.waitFor(() => expect(window.offer).toHaveBeenCalledTimes(1));
     window.fire();
-    const loaded = await pending;
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
     expect(vi.mocked(vscode.commands.executeCommand)).not.toHaveBeenCalledWith(
       'workbench.action.reloadWindow',
     );
-    expect(window.offer).toHaveBeenCalledTimes(2);
-    expect(loaded?.config.models).toHaveLength(1);
+    const loaded = start.mock.calls[0]?.[0];
+    expect(loaded?.config.models.map((model) => model.name)).toEqual(['m']);
+  });
+
+  it('an edit that removes the held model loads without approval', async () => {
+    const { storage, policyPath } = heldFolder();
+    const window = heldWindow(storage, () => Promise.resolve(false));
+    const start = vi.fn(async (_loaded: ConfigBootstrap) => undefined);
+    void bootstrapAndStart(context(), statusBar(), storage, window.trust, start, policyPath);
+    await vi.waitFor(() => expect(window.offer).toHaveBeenCalledTimes(1));
+    editConfig(storage, VALID_CONFIG);
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(start.mock.calls[0]?.[0].config.models.map((model) => model.name)).toEqual(['m']);
+    // The loaded file still has a permissions prompt (read-only defaults), but the
+    // held endpoint is gone: the second offer names no endpoint.
+    expect(window.offer.mock.calls[1]?.[1].newEndpoints).toEqual([]);
+  });
+
+  it('deactivate disposes the sidebar, the watcher and the decision listener', async () => {
+    const { storage, policyPath } = heldFolder();
+    const window = heldWindow(storage, () => Promise.resolve(false));
+    const start = vi.fn(async (_loaded: ConfigBootstrap) => undefined);
+    const ctx = context();
+    void bootstrapAndStart(ctx, statusBar(), storage, window.trust, start, policyPath);
+    await vi.waitFor(() => expect(window.offer).toHaveBeenCalledTimes(1));
+    expect(window.listenerCount()).toBe(1);
+    expect(mocks.changeListeners.length).toBeGreaterThan(0);
+
+    for (const disposable of ctx.subscriptions.splice(0)) disposable.dispose();
+
+    expect(window.listenerCount()).toBe(0);
+    expect(mocks.changeListeners).toEqual([]);
+    const registration = vi.mocked(vscode.window.registerWebviewViewProvider).mock.results[0]
+      ?.value as { dispose: ReturnType<typeof vi.fn> };
+    expect(registration.dispose).toHaveBeenCalledTimes(1);
   });
 });
