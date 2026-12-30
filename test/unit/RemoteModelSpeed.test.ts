@@ -1,12 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
-import { handleSpeedCommand, type SpeedCommandContext } from '../../src/remote/remoteModelCommands';
+import {
+  handleRemoteModelCommand,
+  handleSpeedCommand,
+  type SpeedCommandContext,
+} from '../../src/remote/remoteModelCommands';
 import { createRemoteModelSpeedReader } from '../../src/remote/remoteModelSpeed';
 import { createLatestRequestMemory } from '../../src/sessions/latestRequestStats';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { expandAlias, splitModelProfile } from '../../src/config/ConfigResolver';
 import type { RequestCapture } from '../../src/sessions/requestStats';
 import type { ForgeHostStatus } from '../../src/sidebar/ForgeHostFacade';
+import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
 import type { RemoteBinding, RemoteInboundEvent } from '../../src/remote/types';
 
 const engineModel = 'strata-qwen4-ista-iq3xxs-multi';
@@ -153,5 +158,20 @@ describe('/speed reads the newest finished request from the in-memory request me
     expect(await speedReply(memory)).toContain(
       'the newest finished request reported no engine timings',
     );
+  });
+});
+
+describe('/speed is routed by the model-command router', () => {
+  it('hands /speed to the speed handler, which replies on the channel', async () => {
+    const memory = createLatestRequestMemory();
+    memory.record(finished());
+    const channel = new FakeRemoteChannel('telegram');
+    // The router takes the whole window context. Only the fields /speed reads
+    // are real here; the rest of the window is not needed to reach the handler.
+    const routed = context(memory, channel) as RemoteCommandContext;
+    await expect(
+      handleRemoteModelCommand('/speed', undefined, speedEvent, routed),
+    ).resolves.toEqual({ kind: 'handled' });
+    expect(channel.sent[0]?.text).toContain(`for ${engineModel}`);
   });
 });
