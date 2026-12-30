@@ -262,7 +262,9 @@ type GroupFieldSource = Pick<
  *  wins — matches ConfigResolver.mergeGroupsIntoModel's merge order. The value
  *  comes from a group, so it is typed as the group's field, which `GroupSchema`
  *  and `ModelConfigSchema` define from the same fragments. */
-export function effectiveGroupField<K extends 'provider' | 'endpoint' | 'token_count'>(
+export function effectiveGroupField<
+  K extends 'provider' | 'endpoint' | 'token_count' | 'think' | 'reasoning_effort',
+>(
   model: GroupFieldSource,
   groups: Record<string, z.infer<typeof GroupSchema>> | undefined,
   field: K,
@@ -344,23 +346,73 @@ export function validateRemoteStartEntry(
   }
 }
 
+type ThinkingEffort = z.infer<typeof ReasoningEffortSchema>;
+
+/** The fields a thinking pair resolves from: the entry itself, plus the two
+ *  `think`/`reasoning_effort` fields it can inherit or be offered. */
+interface ThinkingPairEntry extends GroupFieldSource {
+  think?: boolean | undefined;
+  reasoning_effort?: ThinkingEffort | undefined;
+  profiles?: string[] | undefined;
+}
+
+/** The config-level sources the pair can come from. */
+interface ThinkingPairSources {
+  groups?: Record<string, z.infer<typeof GroupSchema>> | undefined;
+  defaults?:
+    | { think?: boolean | undefined; reasoning_effort?: ThinkingEffort | undefined }
+    | undefined;
+  profiles?:
+    | Record<string, { think?: boolean | undefined; reasoning_effort?: ThinkingEffort | undefined }>
+    | undefined;
+}
+
 /** `think: true` with `reasoning_effort: none` asks for thinking and for none of it at
- *  once. Strata answers that pair with HTTP 400 "enable_thinking=true with
- *  reasoning_effort=off", on every round, so the entry is refused at load. Only the
- *  entry's own fields are checked: a pair inherited from `defaults` or a profile is
- *  resolved later, at request time. */
-export function validateThinkingEffortPair(
-  model: { name: string; think?: boolean | undefined; reasoning_effort?: string | undefined },
+ *  once. Strata refuses that pair on every round (HTTP 400 "enable_thinking=true with
+ *  reasoning_effort=off"), so an entry that resolves to it is refused at load. The
+ *  pair is resolved the way `ConfigResolver.resolveRequestModel` resolves it: a
+ *  profile over the entry (its groups folded in) over `defaults`. The entry and its
+ *  base are checked, and every profile the entry is offered, so a pair that only a
+ *  profile produces is refused too. Refuses at most once per entry. */
+export function validateThinkingEffortPairs(
+  model: ThinkingPairEntry,
+  sources: ThinkingPairSources,
   path: [string, number],
   ctx: z.RefinementCtx,
 ): void {
-  if (model.think !== true || model.reasoning_effort !== 'none') return;
+  const think =
+    model.think ?? effectiveGroupField(model, sources.groups, 'think') ?? sources.defaults?.think;
+  const effort =
+    model.reasoning_effort ??
+    effectiveGroupField(model, sources.groups, 'reasoning_effort') ??
+    sources.defaults?.reasoning_effort;
+  const contexts: {
+    profile?: string | undefined;
+    think?: boolean | undefined;
+    effort?: ThinkingEffort | undefined;
+  }[] = [{ think, effort }];
+  // An entry with no `profiles` list is offered every profile by name.
+  for (const profile of model.profiles ?? Object.keys(sources.profiles ?? {})) {
+    const found = sources.profiles?.[profile];
+    if (found) {
+      contexts.push({
+        profile,
+        think: found.think ?? think,
+        effort: found.reasoning_effort ?? effort,
+      });
+    }
+  }
+  const refused = contexts.find((c) => c.think === true && c.effort === 'none');
+  if (refused === undefined) return;
+  const where = refused.profile === undefined ? '' : ` with profile "${refused.profile}"`;
   ctx.addIssue({
     code: z.ZodIssueCode.custom,
     path: [...path, 'reasoning_effort'],
     message:
-      `model "${model.name}" sets think: true with reasoning_effort: none, which the engine ` +
-      'refuses (HTTP 400 "enable_thinking=true with reasoning_effort=off"). Drop one of the ' +
-      'two settings: keep think: true with a real effort, or drop reasoning_effort: none.',
+      `model "${model.name}"${where} resolves to think: true with reasoning_effort: none, ` +
+      'which Strata refuses (HTTP 400 "enable_thinking=true with reasoning_effort=off") and ' +
+      'which contradicts itself on any engine. The pair can come from the entry, a group, ' +
+      'defaults or a profile. Drop one of the two settings: keep think: true with a real ' +
+      'effort, or drop reasoning_effort: none.',
   });
 }

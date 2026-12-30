@@ -16,7 +16,7 @@ const TOOLS: ToolDefinition[] = [
 
 const MESSAGES: ChatMessage[] = [{ role: 'user', content: 'go' }];
 
-function build(model: ModelConfig, suppressThinking = false) {
+function build(model: ModelConfig, suppressThinking = false, canUseThinkingKwargs = true) {
   return buildRoundRequest({
     model,
     prepared: MESSAGES,
@@ -25,7 +25,7 @@ function build(model: ModelConfig, suppressThinking = false) {
     stripAllTools: undefined,
     includeUsage: true,
     maxOutputTokens: 4096,
-    canUseThinkingKwargs: true,
+    canUseThinkingKwargs,
     suppressThinking,
     outputRoom: undefined,
   });
@@ -66,5 +66,37 @@ describe('buildRoundRequest recovery request', () => {
     const built = build({ name: 'llama-ish', think: true }, true);
     expect(built.request.chat_template_kwargs).toMatchObject({ enable_thinking: false });
     expect(built.fallbackRequest.chat_template_kwargs).toEqual(built.request.chat_template_kwargs);
+  });
+
+  // A cloud entry has no thinking kwargs, so its off-switch is the configured
+  // `thinking_off_effort`. A recovery round must send it; a normal round keeps the
+  // entry's own effort.
+  it('sends the configured off-effort on a recovery round and the normal effort otherwise', () => {
+    const deepseek: ModelConfig = {
+      name: 'deepseek',
+      provider: 'openrouter',
+      reasoning_effort: 'high',
+      thinking_off_effort: 'none',
+    };
+    const recovery = build(deepseek, true, false);
+    expect(recovery.request.reasoning_effort).toBe('none');
+    expect(recovery.fallbackRequest.reasoning_effort).toBe('none');
+    expect(build(deepseek, false, false).request.reasoning_effort).toBe('high');
+  });
+
+  // A Strata body that turns thinking off carries kwargs `enable_thinking: false`,
+  // and the normalizer strips the off-effort from it: Strata rejects the pair.
+  it('sends no effort on a Strata recovery round even with thinking_off_effort set', () => {
+    const strata: ModelConfig = {
+      name: 'qwen38',
+      provider: 'openai-compatible',
+      think: true,
+      reasoning_effort: 'xhigh',
+      thinking_off_effort: 'none',
+    };
+    for (const request of [build(strata, true).request, build(strata, true).fallbackRequest]) {
+      expect(request.chat_template_kwargs).toMatchObject({ enable_thinking: false });
+      expect(JSON.stringify(request)).not.toContain('reasoning_effort');
+    }
   });
 });

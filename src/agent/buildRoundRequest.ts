@@ -50,6 +50,12 @@ export function buildRoundRequest(input: RoundRequestInput): RoundRequest {
     ...(suppressThinking && model.provider === 'ollama'
       ? { chat_template_kwargs: { enable_thinking: false } }
       : {}),
+    // A recovery round turns thinking off with the model's own configured off-effort
+    // (cloud: `none`). The normalizer still strips it from any body that carries
+    // `enable_thinking: false`, so a Strata body keeps its no-effort shape.
+    ...(suppressThinking && model.thinking_off_effort !== undefined
+      ? { reasoning_effort: model.thinking_off_effort }
+      : {}),
     ...(input.maxOutputTokens !== undefined ? { max_tokens: input.maxOutputTokens } : {}),
     ...(nativeDefinitions.length > 0 ? { tools: nativeDefinitions } : {}),
     ...(input.canUseThinkingKwargs && (model.think !== undefined || suppressThinking)
