@@ -275,7 +275,15 @@ export class JobScheduler {
    * lease has been released.
    */
   stop(): Promise<void> {
-    if (!this.stopping) this.stopping = this.runStop();
+    if (!this.stopping) {
+      const attempt = this.runStop();
+      this.stopping = attempt;
+      // A failed attempt (say the lease unlink hit a lock) is not kept: a later
+      // stop() runs runStop() again and retries the release.
+      attempt.catch(() => {
+        if (this.stopping === attempt) this.stopping = undefined;
+      });
+    }
     return this.stopping;
   }
 

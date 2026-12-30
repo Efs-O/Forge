@@ -153,4 +153,21 @@ describe('JobScheduler stop during start (lease taken after stop)', () => {
     await first;
     expect(await starting).toBe(false);
   });
+
+  it('a stop whose release failed is retried by the next stop, which then removes the lease', async () => {
+    const lease = await takeRealLease();
+    const release = vi
+      .spyOn(lease, 'release')
+      .mockRejectedValueOnce(new Error('EBUSY: lease locked'));
+    vi.spyOn(FileLease, 'acquire').mockResolvedValueOnce(lease);
+    vi.spyOn(power, 'setScheduledWakes').mockResolvedValue(undefined);
+    scheduler = makeScheduler();
+    await scheduler.start({ immediate: false });
+
+    await expect(scheduler.stop()).rejects.toThrow('EBUSY');
+    await scheduler.stop();
+
+    expect(release).toHaveBeenCalledTimes(2);
+    expect(fs.existsSync(path.join(jobsRoot, 'jobs-scheduler.lease.json'))).toBe(false);
+  });
 });
