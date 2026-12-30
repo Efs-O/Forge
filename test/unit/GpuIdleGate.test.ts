@@ -16,10 +16,19 @@ import { gpuGateReason } from '../../src/jobs/gpuIdleGate';
 import { JobScheduler } from '../../src/jobs/JobScheduler';
 import { defaultState, JobStore } from '../../src/jobs/JobStore';
 import { JobSchema, JobStateSchema, type Job } from '../../src/jobs/jobSchema';
-import type { IBackendPool } from '../../src/backend/poolTypes';
-import type { PowerControl } from '../../src/system/PowerControl';
-import type { ForgeHostFacade, ForgeHostStatus } from '../../src/sidebar/ForgeHostFacade';
+import { PowerControl } from '../../src/system/PowerControl';
+import type { ForgeHostStatus } from '../../src/sidebar/ForgeHostFacade';
+import type {
+  HostActivity,
+  HostConversations,
+  HostModels,
+  HostSending,
+} from '../../src/sidebar/hostFacadeRoles';
+import { fakeBackendPool } from '../support/fakeBackendPool';
 import type { GpuInfo } from '../../src/system/systemProbes';
+
+/** The host the runner reads: conversations, sending, model control and activity. */
+type AgentTaskHost = HostConversations & HostSending & HostModels & HostActivity;
 
 const NOW = Date.parse('2026-10-01T12:00:00Z');
 const localModel: ModelConfig = { name: 'local', gguf_path: 'local.gguf' };
@@ -331,35 +340,62 @@ describe('sampled GPU probe', () => {
 });
 
 describe('AgentTaskRunner GPU admission', () => {
+  /** A typed host with no conversations. Only `status` and `createConversation`
+   *  are read by the gates under test; the rest answer empty. */
+  function fakeHost(createConversation: HostConversations['createConversation']): AgentTaskHost {
+    const status: ForgeHostStatus = {
+      activeConversationId: '',
+      conversations: [],
+      requestChains: [],
+      streamingConversationIds: [],
+      modelDemandConversationIds: [],
+    };
+    return {
+      status: () => status,
+      createConversation,
+      send: vi.fn(),
+      restoreConversation: vi.fn(),
+      chatCapBlockers: () => [],
+      getConversation: () => undefined,
+      setConversationModel: async () => undefined,
+      recentExchanges: () => [],
+      cancel: async () => undefined,
+      interrupt: async () => undefined,
+      queueIntent: () => undefined,
+      unloadModels: async () => undefined,
+      unloadConversationModel: async () => ({ model: '', wasLoaded: false }),
+      restartModel: async () => undefined,
+      showConversationNotice: () => undefined,
+      recordConversationNotice: () => false,
+    };
+  }
+
+  /** A real `PowerControl` with every method the jobs code can reach replaced,
+   *  so no test spawns powershell. A method left unstubbed fails the test. */
+  function fakePower(): PowerControl {
+    const power = new PowerControl();
+    vi.spyOn(power, 'holdAwake').mockImplementation(() => ({
+      kill: () => undefined,
+      dispose: () => undefined,
+    }));
+    vi.spyOn(power, 'setScheduledWakes').mockResolvedValue(undefined);
+    vi.spyOn(power, 'suspend').mockRejectedValue(new Error('suspend not stubbed here'));
+    vi.spyOn(power, 'idleSinceResume').mockRejectedValue(new Error('idle not stubbed here'));
+    return power;
+  }
+
   function runnerDeps(
     probe: NonNullable<AgentTaskDeps['gpuGate']>['probe'],
     wait: NonNullable<AgentTaskDeps['gpuGate']>['wait'],
     signal: AbortSignal,
-    createConversation: ReturnType<typeof vi.fn>,
+    createConversation: HostConversations['createConversation'],
   ): AgentTaskDeps {
-    const host = {
-      status: () => ({
-        conversations: [],
-        streamingConversationIds: [],
-        modelDemandConversationIds: [],
-      }),
-      createConversation,
-      send: vi.fn(),
-    };
-    const pool = {
-      loadedModelsExcept: () => [],
-      parallelCapacity: () => 1,
-      loadedModelNames: () => [],
-      isLoaded: () => false,
-    };
+    const host = fakeHost(createConversation);
     return {
       store,
-      power: {
-        holdAwake: () => ({ dispose: () => undefined }),
-        setScheduledWakes: vi.fn(async () => undefined),
-      } as unknown as PowerControl,
-      host: () => host as unknown as ForgeHostFacade,
-      pool: () => pool as unknown as IBackendPool,
+      power: fakePower(),
+      host: () => host,
+      pool: () => fakeBackendPool(),
       defaultModel: () => 'local',
       outboxDir: store.outboxDir,
       notifyLocal: vi.fn(),
@@ -441,10 +477,7 @@ describe('AgentTaskRunner GPU admission', () => {
     const deps = runnerDeps(probe, wait, new AbortController().signal, createConversation);
     const scheduler = new JobScheduler({
       store,
-      power: {
-        holdAwake: () => ({ dispose: () => undefined }),
-        setScheduledWakes: vi.fn(async () => undefined),
-      } as unknown as PowerControl,
+      power: fakePower(),
       getConfig: () => ({ allowedHosts: [], maxConcurrent: 1, gpuGate: gateConfig }),
       workspaceId: 'workspace',
       instanceId: 'scheduler',
