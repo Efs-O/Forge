@@ -1,5 +1,3 @@
-import * as fs from 'fs/promises';
-import * as path from 'path';
 import type { RemoteRequestStore } from './RemoteRequestStore';
 import type { RemoteChannel, RemoteOutboxRecord } from './types';
 import type { RemoteAuth } from './RemoteAuth';
@@ -8,21 +6,28 @@ import type { RemoteControllerOptions } from './remoteControllerOptions';
 import type { CommandCleanupScheduler } from './CommandCleanupScheduler';
 import { recordSessionQuestionMessages } from './RemoteSessionBridge';
 import { plainTelegramText, splitTelegramText } from './TelegramText';
-import {
-  fileDeliveryRefusal,
-  validateWorkspaceFileForDelivery,
-} from '../util/fileDeliveryValidation';
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
 import { logDetachedRejection } from '../util/detachedPromise';
-import { errorCode } from '../util/errorCode';
 import { coalesceBacklog, formatBacklogSummary } from './outboxBacklog';
+import { TelegramApiError } from './telegramSendQueue';
+import { RemoteOutboxSender } from './RemoteOutboxSender';
 
 const log = getLogger();
 
 const MAX_ATTEMPTS = 10;
 type CanDeliver = (chatId: string) => boolean | Promise<boolean>;
-type SendItemResult = { kind: 'abandoned' } | { kind: 'sent'; ids: string[] | void };
+/** `retry` stops only its own chat's later items; `abandoned` is terminal. */
+type ItemOutcome = 'sent' | 'abandoned' | 'retry';
+
+/** B1: a refusal Telegram will never accept — 400 other than "not modified"
+ *  (a success in every other path), 403, 404, 413. Everything else keeps the
+ *  retry ladder. */
+function isPermanentTelegramRefusal(err: unknown): boolean {
+  if (!(err instanceof TelegramApiError)) return false;
+  if (err.status === 400) return !/message is not modified/i.test(err.description);
+  return err.status === 403 || err.status === 404 || err.status === 413;
+}
 
 export function createRemoteOutboxDelivery(input: {
   channel: RemoteChannel;
@@ -97,7 +102,7 @@ export class RemoteOutboxDelivery {
   private readonly speak?: RemoteOutboxDeliveryDeps['speak'];
   private readonly armEphemeral?: RemoteOutboxDeliveryDeps['armEphemeral'];
   private maxBacklog: number;
-  private readonly workspaceRoot?: string | undefined;
+  private readonly sender: RemoteOutboxSender;
 
   constructor(deps: RemoteOutboxDeliveryDeps) {
     this.channel = deps.channel;
@@ -110,7 +115,15 @@ export class RemoteOutboxDelivery {
     this.speak = deps.speak;
     this.armEphemeral = deps.armEphemeral;
     this.maxBacklog = deps.maxBacklog ?? 5;
-    this.workspaceRoot = deps.workspaceRoot;
+    this.sender = new RemoteOutboxSender({
+      channel: deps.channel,
+      store: deps.store,
+      signal: deps.signal,
+      maxMessageChars: () => this.maxMessageChars,
+      workspaceRoot: deps.workspaceRoot,
+      stillBound: (item) => this.stillBound(item),
+      report: (message) => this.report(message),
+    });
   }
 
   start(): void {
@@ -259,7 +272,17 @@ export class RemoteOutboxDelivery {
         }
       }
       if (fresh.length === 0) continue;
-      const deliverable = await this.coalesceChatBacklog(chatId, fresh);
+      // R-B1: the coalesce throw stops only this chat — its items stay pending
+      // for the retry pass, and no other chat waits behind it.
+      let deliverable = fresh;
+      try {
+        deliverable = await this.coalesceChatBacklog(chatId, fresh);
+      } catch (err) {
+        this.report(
+          `Forge remote notification delivery failed for chat ${chatId}: ${describeError(err)}`,
+        );
+        continue;
+      }
       for (const item of deliverable) {
         if (this.stopped) return;
         if (!(await this.canDeliver(chatId))) continue;
@@ -267,7 +290,10 @@ export class RemoteOutboxDelivery {
           await this.store.markOutbox(item.id, 'abandoned');
           continue;
         }
-        if (!(await this.deliverItem(item))) return;
+        // B1: a failed item stops only its own chat's later items — order
+        // inside one chat is kept, other chats keep flowing. An abandoned item
+        // is terminal: the chat's next item goes in the same pass.
+        if ((await this.deliverItem(item)) === 'retry') break;
       }
     }
   }
@@ -279,18 +305,18 @@ export class RemoteOutboxDelivery {
 
   private async deliverItem(
     item: ReturnType<RemoteRequestStore['pendingOutbox']>[number],
-  ): Promise<boolean> {
+  ): Promise<ItemOutcome> {
     if (!this.stillBound(item)) {
       await this.store.markOutbox(item.id, 'abandoned');
-      return true;
+      return 'abandoned';
     }
     await this.store.markOutbox(item.id, 'sending');
     let sentIds: string[] | void;
     try {
-      const result = await this.sendItem(item);
+      const result = await this.sender.send(item);
       if (result.kind === 'abandoned') {
         await this.store.markOutbox(item.id, 'abandoned');
-        return true;
+        return 'abandoned';
       }
       sentIds = result.ids;
       await this.store.markOutbox(item.id, 'delivered');
@@ -298,12 +324,19 @@ export class RemoteOutboxDelivery {
       // own errors, but the ordering has to make that impossible to get wrong
       // if it ever stops doing so.
       await this.speak?.(item.chatId, item.text).catch(() => false);
-    } catch {
-      await this.store.markOutbox(
-        item.id,
-        item.attempts + 1 >= MAX_ATTEMPTS ? 'abandoned' : 'pending',
-      );
-      return false;
+    } catch (err) {
+      // B1: a permanent refusal is terminal on the first attempt; 429 and 5xx
+      // keep the retry ladder, and every abandonment names its chat, kind and
+      // Telegram's reason.
+      if (isPermanentTelegramRefusal(err)) {
+        await this.store.markOutbox(item.id, 'abandoned');
+        this.reportAbandonment(item, err);
+        return 'abandoned';
+      }
+      const terminal = item.attempts + 1 >= MAX_ATTEMPTS;
+      await this.store.markOutbox(item.id, terminal ? 'abandoned' : 'pending');
+      if (terminal) this.reportAbandonment(item, err);
+      return terminal ? 'abandoned' : 'retry';
     }
     // Same rule: a failed record only costs reply-to-answer; /answer <id> still works.
     await recordSessionQuestionMessages(this.store, item.id, sentIds ?? []).catch((err) =>
@@ -329,115 +362,30 @@ export class RemoteOutboxDelivery {
         }
       }
     }
-    return true;
+    return 'sent';
   }
 
-  private async sendTelegramReply(
+  /** Every abandonment names the chat, the item kind and Telegram's reason;
+   *  a broken reporter must not cost the pass the rest of its flow. */
+  private reportAbandonment(
     item: ReturnType<RemoteRequestStore['pendingOutbox']>[number],
-    parts: NonNullable<RemoteOutboxRecord['telegramReply']>,
-  ): Promise<SendItemResult> {
-    const { editMessage, sendProgress } = this.channel;
-    if (!editMessage || !sendProgress) throw new Error('Telegram reply editing is unavailable.');
-    const ids: string[] = [];
-    for (const [index, part] of parts.entries()) {
-      if (!this.stillBound(item)) return { kind: 'abandoned' };
-      const options = { signal: this.signal, stopButton: false };
-      let id = part.messageId;
-      if (id) {
-        await editMessage.call(this.channel, item.chatId, id, part.text, options);
-      } else {
-        id = await sendProgress.call(this.channel, item.chatId, part.text, options);
-        if (!id) throw new Error('Telegram did not return a reply message id.');
-        await this.store.recordTelegramReplyPart(item.id, index, id);
-      }
-      ids.push(id);
-    }
-    return { kind: 'sent', ids };
-  }
-
-  private async sendItem(
-    item: ReturnType<RemoteRequestStore['pendingOutbox']>[number],
-  ): Promise<SendItemResult> {
-    if (item.telegramReply) return this.sendTelegramReply(item, item.telegramReply);
-    if (!item.media) {
-      if (!this.stillBound(item)) return { kind: 'abandoned' };
-      const ids = await this.channel.send(item.chatId, item.text.slice(0, this.maxMessageChars), {
-        signal: this.signal,
-        ...(item.speedLine ? { speedLine: item.speedLine } : {}),
-      });
-      return { kind: 'sent', ids };
-    }
-    const original = await validateWorkspaceFileForDelivery(
-      item.media.workspacePath,
-      this.workspaceRoot,
+    err: unknown,
+  ): void {
+    const kind = item.telegramReply ? 'reply' : item.media ? 'media' : 'text';
+    const reason =
+      err instanceof TelegramApiError ? err.description || err.message : describeError(err);
+    this.report(
+      `Forge remote ${kind} notification for chat ${item.chatId} was not delivered: ${reason}`,
     );
-    let chosen = original.ok ? original : undefined;
-    let preview = false;
-    if (!original.ok && original.reason === 'too-large' && item.media.previewPath) {
-      const candidate = await validateWorkspaceFileForDelivery(
-        item.media.previewPath,
-        this.workspaceRoot,
-      );
-      if (candidate.ok) {
-        chosen = candidate;
-        preview = true;
-      }
-    }
-    if (!this.stillBound(item)) return { kind: 'abandoned' };
-    if (!chosen) {
-      const detail = !original.ok ? ` (${fileDeliveryRefusal(original)})` : '';
-      const note = `Forge: the media file could not be attached${detail}. Full file: ${item.media.workspacePath}`;
-      const ids = await this.channel.send(item.chatId, note.slice(0, this.maxMessageChars), {
-        signal: this.signal,
-      });
-      return { kind: 'sent', ids };
-    }
-    const caption = preview
-      ? `${item.text}\nPreview; full file: ${item.media.workspacePath}`
-      : item.text;
-    const native = item.media.kind === 'video' ? this.channel.sendVideo : this.channel.sendAudio;
-    const send = native ?? this.channel.sendDocument;
-    if (!send) {
-      const ids = await this.channel.send(
-        item.chatId,
-        `Forge: this transport cannot send ${item.media.kind} files. Full file: ${item.media.workspacePath}`,
-        { signal: this.signal },
-      );
-      return { kind: 'sent', ids };
-    }
-    await send.call(this.channel, item.chatId, chosen.absolutePath, caption, this.signal);
-    // Only now: a throw above keeps the preview for the retry, and the render
-    // that went out is the one the owner still has on disk.
-    await this.deleteTelegramPreview(item.media.previewPath);
-    return { kind: 'sent', ids: undefined };
   }
 
-  /**
-   * Delete the `.telegram-preview` copy beside a media render once the send has
-   * landed. Nothing archives these: a preview survived even when the original
-   * was small enough to send whole, so every oversized render left one behind
-   * for good. The path comes out of a persisted store, so it is treated as data
-   * — only a workspace-relative file whose own name carries the preview marker
-   * is removed — and a failure here never requeues an already-delivered item.
-   */
-  private async deleteTelegramPreview(previewPath: string | undefined): Promise<void> {
-    if (!previewPath || !this.workspaceRoot) return;
-    const absolute = path.resolve(this.workspaceRoot, previewPath);
-    const relative = path.relative(this.workspaceRoot, absolute);
-    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return;
-    if (!/\.telegram-preview\.[a-z0-9]+$/i.test(path.basename(absolute))) return;
+  private report(message: string): void {
     try {
-      await fs.rm(absolute);
+      this.onError?.(message);
     } catch (err) {
-      if (errorCode(err) !== 'ENOENT') {
-        try {
-          this.onError?.(`Forge could not delete a Telegram preview: ${String(err)}`);
-        } catch (err) {
-          // A broken reporter hides that the preview file is still on disk; this
-          // log line is the only place it can still be seen.
-          log.warn(`[RemoteOutboxDelivery] preview-delete report failed: ${describeError(err)}`);
-        }
-      }
+      // A broken reporter hides the notice; this log line is the only place it
+      // can still be seen.
+      log.warn(`[RemoteOutboxDelivery] failure report failed: ${describeError(err)}`);
     }
   }
 

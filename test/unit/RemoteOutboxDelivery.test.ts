@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteOutboxDelivery } from '../../src/remote/RemoteOutboxDelivery';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
+import { TelegramApiError } from '../../src/remote/telegramSendQueue';
 
 const tempDirs: string[] = [];
 /** Every outbox this file started, so a timed-out wait cannot leak one. */
@@ -473,5 +474,172 @@ describe('RemoteOutboxDelivery kick during a pass', () => {
       'message 1\nsecond line',
       'message 2\nsecond line',
     ]);
+  });
+});
+
+describe('RemoteOutboxDelivery per-chat isolation', () => {
+  it("does not let one chat's failing item delay another chat's items", async () => {
+    const state = await store();
+    const channel = new FakeRemoteChannel();
+    const onError = vi.fn();
+    await state.notifyOutbox('fake', 'chat-a', 'a first\nsecond line');
+    await state.notifyOutbox('fake', 'chat-a', 'a second\nsecond line');
+    await state.notifyOutbox('fake', 'chat-b', 'b first\nsecond line');
+    // chat-a's first send fails with a transient 5xx; every other send lands.
+    const send = channel.send.bind(channel);
+    let failA = true;
+    channel.send = async (chatId, text, options) => {
+      if (chatId === 'chat-a' && failA) {
+        failA = false;
+        throw new TelegramApiError(500, 'Bad Gateway');
+      }
+      return send(chatId, text, options);
+    };
+    const outbox = delivery(channel, state, 5, onError);
+
+    outbox.start();
+    await vi.waitFor(
+      () => expect(channel.sent.map((message) => message.chatId)).toContain('chat-b'),
+      { timeout: 10_000 },
+    );
+    await outbox.stop();
+
+    // chat-b landed in the same pass; chat-a's failed item went back to
+    // pending and its later item waited behind it, in order.
+    expect(channel.sent.map((message) => message.chatId)).toEqual(['chat-b']);
+    const records = state.contactRead((snapshot) =>
+      snapshot.outbox.map((item) => ({ chatId: item.chatId, state: item.state })),
+    );
+    expect(records).toEqual([
+      { chatId: 'chat-a', state: 'pending' },
+      { chatId: 'chat-a', state: 'pending' },
+      { chatId: 'chat-b', state: 'delivered' },
+    ]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('abandons a permanent refusal on the first attempt, reports it, and tries the next item', async () => {
+    const state = await store();
+    const channel = new FakeRemoteChannel();
+    const onError = vi.fn();
+    await state.notifyOutbox('fake', 'chat-1', 'item one\nsecond line');
+    await state.notifyOutbox('fake', 'chat-1', 'item two\nsecond line');
+    await state.notifyOutbox('fake', 'chat-b', 'b item\nsecond line');
+    let sendCalls = 0;
+    let refuse = true;
+    const send = channel.send.bind(channel);
+    channel.send = async (chatId, text, options) => {
+      sendCalls += 1;
+      if (refuse) {
+        refuse = false;
+        throw new TelegramApiError(403, 'Forbidden: bot was blocked by the user');
+      }
+      return send(chatId, text, options);
+    };
+    const outbox = delivery(channel, state, 5, onError);
+
+    outbox.start();
+    await vi.waitFor(() => expect(channel.sent).toHaveLength(2), { timeout: 10_000 });
+    await outbox.stop();
+
+    // The 403 item was refused once and never retried; the chat's next item
+    // went in the same pass.
+    expect(sendCalls).toBe(3);
+    expect(channel.sent.map((message) => message.text)).toEqual([
+      'item two\nsecond line',
+      'b item\nsecond line',
+    ]);
+    const records = state.contactRead((snapshot) =>
+      snapshot.outbox.map((item) => ({ text: item.text, state: item.state })),
+    );
+    expect(records).toEqual([
+      { text: 'item one\nsecond line', state: 'abandoned' },
+      { text: 'item two\nsecond line', state: 'delivered' },
+      { text: 'b item\nsecond line', state: 'delivered' },
+    ]);
+    // The abandonment names the chat, the item kind and Telegram's reason.
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]?.[0]).toContain('chat-1');
+    expect(onError.mock.calls[0]?.[0]).toContain('text');
+    expect(onError.mock.calls[0]?.[0]).toContain('bot was blocked by the user');
+  });
+
+  it('keeps retrying a 429 instead of abandoning it', async () => {
+    const state = await store();
+    const channel = new FakeRemoteChannel();
+    const onError = vi.fn();
+    await state.notifyOutbox('fake', 'chat-1', 'rate limited');
+    channel.send = async (): Promise<string[]> => {
+      throw new TelegramApiError(429, 'Too Many Requests: retry after 3');
+    };
+    const outbox = delivery(channel, state, 5, onError);
+
+    outbox.start();
+    await vi.waitFor(() => expect(state.pendingOutbox('fake')[0]?.attempts).toBe(1), {
+      timeout: 10_000,
+    });
+    await outbox.stop();
+
+    expect(state.contactRead((snapshot) => snapshot.outbox[0]?.state)).toBe('pending');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('does not abandon a 400 "message is not modified"', async () => {
+    const state = await store();
+    const channel = new FakeRemoteChannel();
+    const onError = vi.fn();
+    await state.notifyOutbox('fake', 'chat-1', 'already on screen');
+    channel.send = async (): Promise<string[]> => {
+      throw new TelegramApiError(400, 'Bad Request: message is not modified');
+    };
+    const outbox = delivery(channel, state, 5, onError);
+
+    outbox.start();
+    await vi.waitFor(() => expect(state.pendingOutbox('fake')[0]?.attempts).toBe(1), {
+      timeout: 10_000,
+    });
+    await outbox.stop();
+
+    // Retryable like any other non-permanent refusal: still pending, and no
+    // abandonment was reported.
+    expect(state.contactRead((snapshot) => snapshot.outbox[0]?.state)).toBe('pending');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('stops only its own chat when a backlog summary fails', async () => {
+    const state = await store();
+    const channel = new FakeRemoteChannel();
+    const onError = vi.fn();
+    for (let index = 1; index <= 7; index += 1) {
+      await state.notifyOutbox('fake', 'chat-a', `a ${String(index)}\nsecond line`);
+    }
+    await state.notifyOutbox('fake', 'chat-b', 'b item\nsecond line');
+    const send = channel.send.bind(channel);
+    channel.send = async (chatId, text, options) => {
+      if (chatId === 'chat-a') throw new Error('summary failed');
+      return send(chatId, text, options);
+    };
+    const outbox = delivery(channel, state, 5, onError);
+
+    outbox.start();
+    await vi.waitFor(
+      () => expect(channel.sent.map((message) => message.chatId)).toContain('chat-b'),
+      { timeout: 10_000 },
+    );
+    await outbox.stop();
+
+    // chat-a's coalesced records were rolled back to pending, and only that
+    // chat was delayed; chat-b landed in the same pass.
+    const records = state.contactRead((snapshot) =>
+      snapshot.outbox.map((item) => ({ chatId: item.chatId, state: item.state })),
+    );
+    expect(
+      records
+        .filter((record) => record.chatId === 'chat-a')
+        .every((record) => record.state === 'pending'),
+    ).toBe(true);
+    expect(records.find((record) => record.chatId === 'chat-b')?.state).toBe('delivered');
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]?.[0]).toContain('chat-a');
   });
 });

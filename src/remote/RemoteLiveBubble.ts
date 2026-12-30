@@ -32,11 +32,11 @@ export interface LiveBubbleDeps {
 
 interface Bubble {
   /** Undefined until the send that creates it lands. */
-  id?: string;
+  id?: string | undefined;
   /** The words this bubble carries, without the footer. */
   text: string;
   /** What the chat last showed for it, footer included. */
-  shown?: string;
+  shown?: string | undefined;
   /**
    * Whether that message currently shows the inline Stop keyboard.
    *
@@ -44,7 +44,7 @@ interface Bubble {
    * text alone does not say what is on screen: a suspended footer has the same
    * words as a settled one and a different keyboard.
    */
-  stopShown?: boolean;
+  stopShown?: boolean | undefined;
   /** Deleted from the chat: nothing left to edit, and nothing to delete again. */
   gone?: boolean;
 }
@@ -238,10 +238,16 @@ export class RemoteLiveBubble {
         await this.deps.channel.editMessage(this.deps.chatId, last.id, outcome, {
           signal: this.deps.signal,
         });
+        return [last.id];
       } catch (err) {
-        this.deps.reports.report(err);
+        if (!messageGone(err)) {
+          this.deps.reports.report(err);
+          return [last.id];
+        }
+        // R-B5: the message the outcome would edit is gone; the fall-through
+        // below sends the outcome as its own message instead.
+        last.gone = true;
       }
-      return [last.id];
     }
     // Nothing left to edit: the working line was hidden under a question board
     // and went with the bubble that carried it. The outcome still has to reach
@@ -448,6 +454,21 @@ export class RemoteLiveBubble {
       stopButton,
       retryRateLimit: false,
     };
+    if (bubble.id !== undefined) {
+      if (!channel.editMessage) return;
+      try {
+        await channel.editMessage(chatId, bubble.id, text, options);
+      } catch (err) {
+        if (!messageGone(err)) throw err;
+        // B5: the message is gone — deleted or no longer editable. Forget the
+        // id so nothing edits it again, and let the send below land the words
+        // on a fresh bubble instead.
+        bubble.id = undefined;
+        bubble.shown = undefined;
+        bubble.stopShown = undefined;
+        if (!sendProgress) return;
+      }
+    }
     if (bubble.id === undefined) {
       if (!sendProgress) return;
       const id = await sendProgress(chatId, text, options);
@@ -455,9 +476,6 @@ export class RemoteLiveBubble {
         bubble.id = id;
         this.ids.add(id);
       }
-    } else {
-      if (!channel.editMessage) return;
-      await channel.editMessage(chatId, bubble.id, text, options);
     }
     this.deps.reports.delivered?.();
     bubble.shown = text;
@@ -472,6 +490,19 @@ function cutPoint(text: string, room: number): number {
   if (lineBreak > room / 2) return lineBreak;
   const space = head.lastIndexOf(' ');
   return space > room / 2 ? space : room;
+}
+
+/**
+ * Telegram's refusals that mean the message itself is gone — deleted from the
+ * chat or no longer editable. Read structurally like `retryAfterMs`: this
+ * owner is transport-neutral, and `TelegramApiError` carries both fields.
+ */
+function messageGone(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null || !('status' in err) || !('description' in err)) {
+    return false;
+  }
+  if (err.status !== 400 || typeof err.description !== 'string') return false;
+  return /message to edit not found|message can't be edited/i.test(err.description);
 }
 
 /** `TelegramRateLimitError.retryAfterMs`, read structurally: this owner is transport-neutral. */

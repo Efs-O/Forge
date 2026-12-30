@@ -514,6 +514,7 @@ overlaps with an existing owner, extend the owner instead.
 | Pure request and outbox health queries        | `src/remote/remoteStoreQueries.ts`              |
 | Outbox delivery loop: retry, backlog coalescing, Telegram/media dispatch | `src/remote/RemoteOutboxDelivery.ts` |
 | Backlog coalescing and summary text for held outbox items | `src/remote/outboxBacklog.ts` |
+| One outbox item on the wire: reply edits, text, media with preview fallback | `src/remote/RemoteOutboxSender.ts` |
 | Remote owner command behavior                 | `src/remote/RemoteCommandHandler.ts`            |
 | Command argument → id, and miss messages      | `src/remote/remoteCommandSelectors.ts`          |
 | `/workspace <n>` switch preflight             | `src/remote/remoteWorkspaceCommand.ts`          |

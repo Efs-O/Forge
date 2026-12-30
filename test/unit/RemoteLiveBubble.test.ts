@@ -408,4 +408,54 @@ describe('RemoteLiveBubble', () => {
     expect(channel.edits.at(-1)?.text).toBe('Paused here.');
     expect(live(channel)).toEqual([]);
   });
+
+  it('re-sends the newest words as a new bubble when their message is gone', async () => {
+    vi.useFakeTimers();
+    const channel = new FakeRemoteChannel();
+    const edit = channel.editMessage!.bind(channel);
+    let gone = true;
+    channel.editMessage = async (chatId, messageId, text, options) => {
+      if (gone && messageId === 'm0') {
+        gone = false;
+        throw Object.assign(new Error('Bad Request: message to edit not found'), {
+          status: 400,
+          description: 'Bad Request: message to edit not found',
+        });
+      }
+      return edit(chatId, messageId, text, options);
+    };
+    const { bubble, reportLive } = rig(channel);
+
+    bubble.append('one');
+    await vi.advanceTimersByTimeAsync(1_000);
+    // The words land on a fresh bubble below, not into the dead message.
+    expect(channel.progress.map((sent) => sent.text)).toEqual([`one\n\n${FOOTER}`]);
+    expect(bubble.owns('m0') && bubble.owns('1')).toBe(true);
+
+    // And the old id is never edited again: the next update goes to the new one.
+    bubble.append(' two');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(channel.edits.map((entry) => entry.messageId)).toEqual(['1']);
+    expect(channel.edits.at(-1)?.text).toBe(`one two\n\n${FOOTER}`);
+    expect(reportLive).not.toHaveBeenCalled();
+  });
+
+  it('sends the outcome as its own message when close finds the bubble gone', async () => {
+    vi.useFakeTimers();
+    const channel = new FakeRemoteChannel();
+    channel.editMessage = async () => {
+      throw Object.assign(new Error("Bad Request: message can't be edited"), {
+        status: 400,
+        description: "Bad Request: message can't be edited",
+      });
+    };
+    const { bubble } = rig(channel);
+
+    // 'm0' carries no words: close would edit the outcome into it, and the
+    // refusal below makes that message fall through to a new one.
+    const statusOnly = await bubble.close('Forge: completed.');
+    expect(statusOnly).toEqual(['1']);
+    expect(channel.progress.at(-1)?.text).toBe('Forge: completed.');
+    expect(channel.edits).toEqual([]);
+  });
 });
