@@ -290,9 +290,10 @@ async function completeDirectAsk(options: CompleteDirectAsk): Promise<void> {
       now,
     });
   } finally {
-    // The guard release is the one step that can throw (its lock file is real
-    // I/O); isolating it keeps the count, the slot and the abort wait handing
-    // themselves back even when it fails, so an awaited abort never hangs.
+    // The guard release is the only step that can throw (its lock file is real
+    // I/O). The other three cannot: a Map delete, releaseAskSlot's counter
+    // decrement, and markReleased's promise resolve are pure in-memory
+    // operations, so they always run and an awaited abort never hangs.
     try {
       if (!options.targetIsLive) releaseHeadlessSession(target.agent, target.sessionId);
     } finally {
