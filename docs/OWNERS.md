@@ -891,6 +891,7 @@ overlaps with an existing owner, extend the owner instead.
 | The recursive-delete approval key: which folder an owner may allow once for an `rdelete:` rule | `src/tools/shellRdeleteKey.ts` |
 | The plain-push approval key: which remote refs an owner may allow once for a `gitpush:` rule | `src/tools/shellGitPushKey.ts` |
 | Shell deletes refused outright: a `.git` delete/move, and a recursive delete of `.`/a root/a home/a wildcard | `src/tools/shellCatastrophicRules.ts` |
+| Destructive and persistent shell commands that get a card: find-delete, disk wipes, .NET file deletes, writes to shell profiles/git hooks/authorized_keys, code-running git config, crontab writes, scheduled-task creates | `src/tools/shellPersistenceRules.ts` |
 | Shell command-string extraction and control statement normalization | `src/tools/shellCommandStrings.ts` |
 | User confirmation request + response flow  | `src/sidebar/approval/ToolApprovalService.ts`  |
 | Tool strip (remove tools from request)     | `src/tools/StripTools.ts`             |

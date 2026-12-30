@@ -16,6 +16,7 @@ import {
 } from './shellCatastrophicRules';
 import { isDestructiveGitCheckout } from './shellGitCheckoutRules';
 import { isBulkGitAdd, isCommitAllTheTree } from './shellGitSweepRules';
+import { dangerousStopRules } from './shellPersistenceRules';
 
 export interface ShellTokenRule {
   match(tokens: readonly string[]): boolean;
@@ -646,6 +647,7 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
     ...sqlAndWindowsRules(),
     ...outrightRefusals(),
     ...gitStashTakeOffDiskRules,
+    ...dangerousStopRules(),
   ].map((rule) => ({
     ...rule,
     match: (tokens: readonly string[]) => rule.match(gitCommandTokens(tokens)),

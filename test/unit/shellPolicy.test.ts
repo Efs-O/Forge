@@ -90,7 +90,7 @@ const cases: Array<[string, string, 'read_only' | 'normal' | 'dangerous' | 'refu
   ['git rm -r -- --cached dir', 'bash', 'dangerous'],
   ['git rm -r dir', 'bash', 'dangerous'],
   ['git rm -r --cached', 'bash', 'normal'],
-  ['find . -delete', 'bash', 'normal'],
+  ['find . -delete', 'bash', 'dangerous'],
   ['sed -i s/a/b/ file.txt', 'bash', 'normal'],
   ['Remove-Item -Force file.txt', 'pwsh', 'normal'],
   ['npm test', 'bash', 'normal'],

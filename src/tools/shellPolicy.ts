@@ -16,6 +16,7 @@ import { commandMentionsCdpath, firstOwnerOnlyRedirect } from './ownerPathsShell
 import { ownerOnlySetForGuard } from './shellOwnerRule';
 import { commandStartsElevation, scriptNestedCommands } from './shellScriptFiles';
 import { redirectReachesHost } from './shellNetworkPrograms';
+import { persistenceRedirectRule } from './shellPersistenceRules';
 import { nestedShellCommands } from './shellNestedBlocks';
 import {
   applyPolicyRewrites,
@@ -305,6 +306,39 @@ function isCommandCdReadOnly(
   );
 }
 
+/** A redirect into a startup file or a git hook is a stop the statement scan cannot see,
+ *  since its target is not a statement token. It ranks like any other stop. */
+function withRedirectStop(
+  redirectStop: ShellTokenRule | undefined,
+  strongest: ShellClassification,
+): ShellClassification {
+  if (
+    redirectStop &&
+    takesOverStrongest({ classification: 'dangerous', rule: redirectStop }, strongest)
+  )
+    return { classification: 'dangerous', rule: redirectStop };
+  return strongest;
+}
+
+/** The key this call's own gate knows, if it knows one. A deny-list key names everything
+ *  the card would gate, so it exists only when the keyed statement is the ONE deny-list
+ *  stop in the whole command and nothing dangerous hides in a nested block or a redirect. */
+function gateKeyFor(
+  scan: ReturnType<typeof scanStatements>,
+  strongest: ShellClassification,
+  nestedStrongest: ShellClassification,
+  redirected: boolean,
+  secretApprovalFile: string | undefined,
+): { key: string; targets?: readonly string[] } | undefined {
+  const denyListKeyClean =
+    scan.denyListStops === 1 && nestedStrongest.rule === undefined && !redirected;
+  if (denyListKeyClean && strongest.rule?.keyKind === 'rdelete' && scan.rdeleteKey)
+    return scan.rdeleteKey;
+  if (denyListKeyClean && strongest.rule?.keyKind === 'gitpush' && scan.gitpushKey)
+    return scan.gitpushKey;
+  return secretApprovalFile !== undefined ? { key: `secret:${secretApprovalFile}` } : undefined;
+}
+
 function classifyShellCommandAtDepth(
   command: string,
   shell: ShellKind,
@@ -375,7 +409,7 @@ function classifyShellCommandAtDepth(
     substitutionSeen,
     strongest,
   });
-  strongest = scan.strongest;
+  strongest = withRedirectStop(persistenceRedirectRule(parsed.redirects), scan.strongest);
   const networkSeen =
     nestedFold.networkSeen || scan.networkSeen || redirectReachesHost(parsed.redirects);
   const secretReads = secretReadsFor({
@@ -402,22 +436,13 @@ function classifyShellCommandAtDepth(
     cardSecretRead: secretReads.cardSecretRead,
   });
   strongest = rewrites.strongest;
-  /** The key this call's own gate knows, if it knows one: the folder a readable
-   *  recursive delete is inside, the remote refs one plain push would send, or the
-   *  one file the secret gate located. A deny-list key names everything the card
-   *  would gate, so it exists only when the keyed statement is the ONE deny-list
-   *  stop in the whole command (`scan.denyListStops === 1`) and nothing dangerous
-   *  hides in a nested block. Any other gate, and every stop the key does not
-   *  name, get nothing and ask the owner every time. */
-  const denyListKeyClean = scan.denyListStops === 1 && nestedFold.strongest.rule === undefined;
-  const gateKey: { key: string; targets?: readonly string[] } | undefined =
-    denyListKeyClean && strongest.rule?.keyKind === 'rdelete' && scan.rdeleteKey
-      ? scan.rdeleteKey
-      : denyListKeyClean && strongest.rule?.keyKind === 'gitpush' && scan.gitpushKey
-        ? scan.gitpushKey
-        : rewrites.secretApprovalFile !== undefined
-          ? { key: `secret:${rewrites.secretApprovalFile}` }
-          : undefined;
+  const gateKey = gateKeyFor(
+    scan,
+    strongest,
+    nestedFold.strongest,
+    persistenceRedirectRule(parsed.redirects) !== undefined,
+    rewrites.secretApprovalFile,
+  );
   return assembleClassification({
     strongest,
     elevationSeen: nestedFold.elevationSeen,
