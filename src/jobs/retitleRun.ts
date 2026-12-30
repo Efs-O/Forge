@@ -1,5 +1,5 @@
 import { TITLE_MAX_UNITS } from '../chat/conversationTitle';
-import { isModelUnavailableError } from '../backend/ModelServerStartError';
+import { isModelUnavailableError } from './modelUnavailable';
 import { getLogger } from '../util/logger';
 import { nextDue } from './schedule';
 import { nextDueWithBackoff } from './backoff';

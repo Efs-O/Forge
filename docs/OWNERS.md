@@ -647,6 +647,7 @@ overlaps with an existing owner, extend the owner instead.
 | Per endpoint-origin places cache (how many chats a managed server runs at once, epoch-guarded across a start or stop) | `src/backend/externalServerPlaces.ts` |
 | Managed external server engine process control (`start_command` launch, stop and wait for the port, readiness polling) | `src/backend/externalServerProcess.ts` |
 | Model server start failure class (the one signal every start path throws, so retry loops stop instead of relaunching the engine) | `src/backend/ModelServerStartError.ts` |
+| Model unavailable predicate (the retry loops stop on a start failure or an unreachable starter) | `src/jobs/modelUnavailable.ts` |
 | The detached deferred-stop watcher a managed external server leaves behind (`stop_command`, grace period, lease re-check) | `src/backend/ExternalServerStopWatcher.ts` |
 | Managed external server residency classification (`/v1/models` and stale `/v1/status` claims) | `src/backend/ExternalModelResidencyProbe.ts` |
 | Deferred `stop_on_exit` watcher (reload vs close) | `src/backend/deferredStop.ts` |

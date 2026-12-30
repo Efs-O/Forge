@@ -177,3 +177,25 @@ describe('the queue hold clears when a delivery succeeds', () => {
     expect(summarize).toHaveBeenCalledTimes(4);
   });
 });
+describe('the queue hold starts when a failed attempt ends, not when its tick began', () => {
+  it('a start that takes 180 s to fail still holds the queue 60 s after it fails', async () => {
+    const summarize = vi.fn(async (): Promise<string> => {
+      throw new ModelServerStartError('"strata" was started but did not become reachable');
+    });
+    summarize.mockImplementationOnce(async () => {
+      // The start runs for the whole 180 s start timeout before it fails.
+      vi.setSystemTime(Date.now() + 180 * SECOND);
+      throw new ModelServerStartError('"strata" was started but did not become reachable');
+    });
+    const delivery = deliveryWith(summarize, [pendingJob('a'), pendingJob('b'), pendingJob('c')]);
+
+    await delivery.processPendingSummaries(); // tick at +0 s; the failure lands at +180 s
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(TICK_MS); // clock at +210 s
+    await delivery.processPendingSummaries(); // 30 s after the failure: inside its hold
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(TICK_MS); // clock at +240 s
+    await delivery.processPendingSummaries(); // 60 s after the failure: the hold has expired
+    expect(summarize).toHaveBeenCalledTimes(2);
+  });
+});

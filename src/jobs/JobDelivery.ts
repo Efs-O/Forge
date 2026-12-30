@@ -3,7 +3,7 @@ import type { Job, JobState } from './jobSchema';
 import type { JobStore } from './JobStore';
 import { describeError, errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
-import { isModelUnavailableError } from '../backend/ModelServerStartError';
+import { isModelUnavailableError } from './modelUnavailable';
 
 /** Turn check results into user-facing job notices.
  * Wait for an idle backend before summary and route notices through the coalescing file outbox.
@@ -213,8 +213,11 @@ export class JobDelivery {
       try {
         summary = await this.summarizeChange(job, state.last_observation ?? '');
       } catch (err) {
-        if (await this.recordSummaryFailure(job, state, now, err)) {
-          this.backOffQueue(now);
+        // Read the clock here: a start can run for minutes before it fails, and
+        // the hold and the retry both count from the failure, not the tick.
+        const failedAt = this.deps.now();
+        if (await this.recordSummaryFailure(job, state, failedAt, err)) {
+          this.backOffQueue(failedAt);
           return;
         }
         continue;
