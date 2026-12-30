@@ -11,7 +11,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import { removeTreeWhenFree } from '../support/removeTempTree';
-import { stubPlatform } from '../support/platformStub';
+import { stubPlatform, withPlatform } from '../support/platformStub';
 
 const registered = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>());
 vi.mock('../../src/monitor/MonitorPanel', () => ({ MonitorPanel: { createOrShow: vi.fn() } }));
@@ -742,19 +742,20 @@ describe('AC13: toggleDictation always toggles, in both modes', () => {
 
 describe('FIX-1: platform independence (validator HIGH-1)', () => {
   it('off Windows the flag is false and voiceStart bails with an idle error (AC9)', async () => {
-    stubPlatform('darwin');
-    const h = harness(voiceConfig());
-    await h.service.voiceStart('c1');
-    expect(h.children).toHaveLength(0);
-    expect(h.enumerateDevices).not.toHaveBeenCalled();
-    expect(states(h.posts)).toEqual([
-      {
-        conversationId: 'c1',
-        state: 'idle',
-        error: 'Voice input is not available in this window.',
-      },
-    ]);
-    expect(h.service.isRecording('c1')).toBe(false);
+    await withPlatform('darwin', async () => {
+      const h = harness(voiceConfig());
+      await h.service.voiceStart('c1');
+      expect(h.children).toHaveLength(0);
+      expect(h.enumerateDevices).not.toHaveBeenCalled();
+      expect(states(h.posts)).toEqual([
+        {
+          conversationId: 'c1',
+          state: 'idle',
+          error: 'Voice input is not available in this window.',
+        },
+      ]);
+      expect(h.service.isRecording('c1')).toBe(false);
+    });
   });
 });
 

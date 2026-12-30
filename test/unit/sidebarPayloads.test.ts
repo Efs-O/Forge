@@ -12,7 +12,7 @@ import type {
 } from '../../src/sidebar/conversation/sessionTypes';
 import type { ArchivedSessionMeta } from '../../src/sidebar/conversation/ArchivedSessions';
 import { testConfig } from '../support/configFixture';
-import { stubPlatform } from '../support/platformStub';
+import { stubPlatform, withPlatform } from '../support/platformStub';
 
 const conv = (over: Partial<ConversationRuntime> = {}): ConversationRuntime =>
   ({ id: 'c1', messages: [], ...over }) as ConversationRuntime;
@@ -447,11 +447,12 @@ describe('voice signals on the models message (FIX-8, AC9)', () => {
     expect(buildModelsMessage(config)).toMatchObject({ voiceEnabled: false });
   });
 
-  it('is false off Windows even with voice enabled (AC9)', () => {
-    stubPlatform('linux');
-    expect(buildModelsMessage(voiceVoice())).toMatchObject({
-      voiceEnabled: false,
-      voiceMode: 'hold',
+  it('is false off Windows even with voice enabled (AC9)', async () => {
+    await withPlatform('linux', async () => {
+      expect(buildModelsMessage(voiceVoice())).toMatchObject({
+        voiceEnabled: false,
+        voiceMode: 'hold',
+      });
     });
   });
 });
