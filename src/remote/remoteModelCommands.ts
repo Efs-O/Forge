@@ -1,4 +1,6 @@
-import type { RemoteInboundDisposition, RemoteInboundEvent } from './types';
+import type { RemoteChannel, RemoteInboundDisposition, RemoteInboundEvent } from './types';
+import type { RemoteRequestStore } from './RemoteRequestStore';
+import type { HostActivity } from '../sidebar/hostFacadeRoles';
 import { collectSystemReport } from '../system/SystemReport';
 import { formatSystemReport } from '../system/formatSystemReport';
 import { modelPickerSelectionEntries } from '../chat/modelPicker';
@@ -88,9 +90,20 @@ async function handleChatModeCommand(
   return { kind: 'handled' };
 }
 
-async function handleSpeedCommand(
+/**
+ * What `/speed` reads: the bound chat and its model, the channel it replies on,
+ * and the reader. Typed as a `Pick` of the remote context so a test can build it
+ * without the whole window.
+ */
+export type SpeedCommandContext = Pick<RemoteCommandContext, 'signal' | 'getLatestModelSpeed'> & {
+  channel: Pick<RemoteChannel, 'send'>;
+  store: Pick<RemoteRequestStore, 'binding'>;
+  host: Pick<HostActivity, 'status'>;
+};
+
+export async function handleSpeedCommand(
   event: TextEvent,
-  context: RemoteCommandContext,
+  context: SpeedCommandContext,
 ): Promise<RemoteInboundDisposition> {
   const binding = context.store.binding(event.channel, event.chatId);
   const modelName = binding

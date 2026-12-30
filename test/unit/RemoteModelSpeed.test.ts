@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
-import { handleRemoteModelCommand } from '../../src/remote/remoteModelCommands';
+import { handleSpeedCommand, type SpeedCommandContext } from '../../src/remote/remoteModelCommands';
 import { createRemoteModelSpeedReader } from '../../src/remote/remoteModelSpeed';
 import { createLatestRequestMemory } from '../../src/sessions/latestRequestStats';
 import { ForgeConfigSchema } from '../../src/config/schema';
 import { expandAlias, splitModelProfile } from '../../src/config/ConfigResolver';
 import type { RequestCapture } from '../../src/sessions/requestStats';
-import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
-import type { RemoteInboundEvent } from '../../src/remote/types';
+import type { ForgeHostStatus } from '../../src/sidebar/ForgeHostFacade';
+import type { RemoteBinding, RemoteInboundEvent } from '../../src/remote/types';
 
 const engineModel = 'strata-qwen4-ista-iq3xxs-multi';
 const sentAtMs = 1_800_000_000_000;
@@ -44,19 +44,43 @@ function context(
   memory: ReturnType<typeof createLatestRequestMemory>,
   channel: FakeRemoteChannel,
   options: { activeModel?: string; resolveBase?: (name: string) => string } = {},
-) {
+): SpeedCommandContext {
   const activeModel = options.activeModel ?? engineModel;
+  const binding: RemoteBinding = {
+    channel: 'telegram',
+    chatId: 'chat-1',
+    workspaceId: 'workspace-1',
+    conversationId: 'conversation-1',
+  };
+  const status: ForgeHostStatus = {
+    activeConversationId: 'conversation-1',
+    conversations: [
+      {
+        id: 'conversation-1',
+        title: 'Conversation 1',
+        archived: false,
+        activeModel,
+        updatedAt: sentAtMs,
+        requestCount: 0,
+        toolCallCount: 0,
+        compactCount: 0,
+        activeMs: 0,
+        clanker: false,
+      },
+    ],
+    requestChains: [],
+    streamingConversationIds: [],
+    modelDemandConversationIds: [],
+  };
   return {
     channel,
-    store: { binding: () => ({ conversationId: 'conversation-1' }) },
-    host: {
-      status: () => ({ conversations: [{ id: 'conversation-1', activeModel }] }),
-    },
+    store: { binding: () => binding },
+    host: { status: () => status },
     signal: new AbortController().signal,
     getLatestModelSpeed: vi.fn(
       createRemoteModelSpeedReader(memory, options.resolveBase ?? ((name) => name)),
     ),
-  } as unknown as RemoteCommandContext;
+  };
 }
 
 const speedEvent: Extract<RemoteInboundEvent, { kind: 'text' }> = {
@@ -76,9 +100,7 @@ async function speedReply(
 ): Promise<string | undefined> {
   const channel = new FakeRemoteChannel('telegram');
   const ctx = context(memory, channel, options);
-  await expect(handleRemoteModelCommand('/speed', undefined, speedEvent, ctx)).resolves.toEqual({
-    kind: 'handled',
-  });
+  await expect(handleSpeedCommand(speedEvent, ctx)).resolves.toEqual({ kind: 'handled' });
   return channel.sent[0]?.text;
 }
 
