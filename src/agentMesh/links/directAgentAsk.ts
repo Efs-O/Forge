@@ -290,10 +290,16 @@ async function completeDirectAsk(options: CompleteDirectAsk): Promise<void> {
       now,
     });
   } finally {
-    if (!options.targetIsLive) releaseHeadlessSession(target.agent, target.sessionId);
-    inFlightDirectAsks.delete(exchangeId);
-    releaseAskSlot();
-    markReleased();
+    // The guard release is the one step that can throw (its lock file is real
+    // I/O); isolating it keeps the count, the slot and the abort wait handing
+    // themselves back even when it fails, so an awaited abort never hangs.
+    try {
+      if (!options.targetIsLive) releaseHeadlessSession(target.agent, target.sessionId);
+    } finally {
+      inFlightDirectAsks.delete(exchangeId);
+      releaseAskSlot();
+      markReleased();
+    }
   }
   // After the slot is free: the wake is a direct ask of its own.
   if (wake) await deps.wakeSender?.(wake);

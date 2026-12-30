@@ -35,8 +35,26 @@ import type { AskAgentRuntime } from '../../src/agentMesh/links/askAgentService'
 import type { ForgeConfig } from '../../src/config/types';
 import type { AgentBoardStore } from '../../src/agentMesh/board/agentBoardStore';
 
+// The guard release is the one release step that can throw (its lock file is
+// real I/O); this flag lets one test make it throw and prove the awaited
+// abort still resolves.
+const releaseState = vi.hoisted(() => ({ throws: false }));
+vi.mock('../../src/agentMesh/links/headlessSessionGuard', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../src/agentMesh/links/headlessSessionGuard')>();
+  const release = actual.releaseHeadlessSession;
+  return {
+    ...actual,
+    releaseHeadlessSession: (...args: Parameters<typeof release>) => {
+      if (releaseState.throws) throw new Error('guard release boom');
+      return release(...args);
+    },
+  };
+});
+
 const dirs: string[] = [];
 afterEach(async () => {
+  releaseState.throws = false;
   await abortInFlightDirectAsks();
   resetHeadlessSessionGuardForTests();
   for (const dir of dirs.splice(0)) {
@@ -334,6 +352,45 @@ describe('direct ask refusals and guards', () => {
       );
       expect(cancelled).toBeDefined();
     });
+    expect(inFlightDirectAskCount()).toBe(0);
+  });
+
+  it('still resolves the abort wait when a release step throws', async () => {
+    const root = await tempDir('forge-direct-abort-throw-');
+    // The abort listener must exist before the abort fires: a signal that is
+    // already aborted never notifies listeners added afterwards.
+    let observedSignal: AbortSignal | undefined;
+    const runtime = makeRuntime({
+      runHeadless: vi.fn<AskAgentRuntime['runHeadless']>(
+        ({ signal }) =>
+          new Promise((resolve) => {
+            observedSignal = signal;
+            signal.addEventListener('abort', () => resolve({ status: 'cancelled', finalText: '' }));
+          }),
+      ),
+    });
+    const result = await startDirectAsk(
+      {
+        getConfig: makeConfig,
+        root,
+        workspace: root,
+        runtime,
+        findInStore: async () => ({ sessionId: target.sessionId, cwd: root, title: 'Slow' }),
+      },
+      sender,
+      target,
+      'hi',
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error);
+    await vi.waitFor(() => {
+      expect(observedSignal).toBeDefined();
+    });
+    expect(inFlightDirectAskCount()).toBe(1);
+    // Without the nested try/finally around releaseHeadlessSession this throw
+    // skips markReleased(), and the abort below never settles.
+    releaseState.throws = true;
+    await abortInFlightDirectAsks();
     expect(inFlightDirectAskCount()).toBe(0);
   });
 
