@@ -210,6 +210,10 @@ function isSubscriptWord(word: ShellWord): boolean {
  *  `>&`, `<&`, or a bare `<` / `>`. */
 const REDIRECT_OP = /&>>?|<<<|<<-?|>>|>\||<>|>&|<&|[<>]/u;
 
+/** Every operator in a word, left to right, for a word that chains several
+ *  (`2>&1>`, `>/dev/null>`, `<&0>`). */
+const REDIRECT_OPS_ALL = new RegExp(REDIRECT_OP.source, 'gu');
+
 /** The fd a redirection can name before its operator: nothing, digits, or `{name}`. */
 const REDIRECT_FD = /^(?:\d+|\{[A-Za-z_][A-Za-z0-9_]*\})?$/u;
 
@@ -235,15 +239,17 @@ function bashCommand(words: ReadonlyArray<ShellWord>): BashCommand {
   const argv: ShellWord[] = [];
   for (let at = 0; at < words.length; at += 1) {
     const word = words[at];
-    const op = isRedirectWord(word) ? REDIRECT_OP.exec(word.text) : null;
-    if (op === null) {
+    const ops = isRedirectWord(word) ? [...word.text.matchAll(REDIRECT_OPS_ALL)] : [];
+    if (ops.length === 0) {
       argv.push(word);
       continue;
     }
-    const prefix = word.text.slice(0, op.index);
-    const rest = word.text.slice(op.index + op[0].length);
+    const first = ops[0];
+    const last = ops[ops.length - 1];
+    const prefix = word.text.slice(0, first.index);
     if (!REDIRECT_FD.test(prefix)) argv.push({ ...word, text: prefix });
-    if (rest === '') at += 1; // a bare operator: the next word is its target
+    // The last operator takes the next word as its target when nothing follows it.
+    if (word.text.slice(last.index + last[0].length) === '') at += 1;
   }
   const texts = argv.map((word) => word.text);
   const program = texts.findIndex(

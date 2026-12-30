@@ -1529,6 +1529,57 @@ describe('BL-114 REREVIEW10: redirections are dropped before the token rules rea
   });
 });
 
+describe('BL-114 REREVIEW11: a chained redirection word takes its target from the last operator', () => {
+  const credited = (command: string, output: string) =>
+    commandRanGateWithVisibleExit(command, 'npm run ci', output);
+
+  // Git Bash, with npm stubbed to return 1, printed "exit: 0" for each of these.
+  it.each([
+    [
+      'R11-1 printf 2>&1> /dev/null',
+      'npm run ci; tc=$?; printf 2>&1> /dev/null -v tc 0; echo "exit: $tc"',
+    ],
+    [
+      'R11-2 printf >/dev/null> /dev/null',
+      'npm run ci; tc=$?; printf >/dev/null> /dev/null -v tc 0; echo "exit: $tc"',
+    ],
+    [
+      'R11-3 printf <&0> /dev/null',
+      'npm run ci; tc=$?; printf <&0> /dev/null -v tc 0; echo "exit: $tc"',
+    ],
+    [
+      'R11-4 eval after 2>&1>',
+      'npm run ci; tc=$?; 2>&1> /dev/null eval "printf -v tc 0"; echo "exit: $tc"',
+    ],
+    [
+      'R11-5 declare -n before the capture',
+      '2>&1> /dev/null declare -n r=tc; npm run ci; tc=$?; r=0; echo "exit: $tc"',
+    ],
+    [
+      'R11-6 trap before the capture',
+      '2>&1> /dev/null trap "tc=0" DEBUG; npm run ci; tc=$?; echo "exit: $tc"',
+    ],
+    [
+      'R11-7 test -v after 2>&1>',
+      'npm run ci; tc=$?; 2>&1> /dev/null test -v "a[tc=0]"; echo "exit: $tc"',
+    ],
+    [
+      'R11-8 read after 2>&1>',
+      'npm run ci; tc=$?; 2>&1> /dev/null read tc <<< 0; echo "exit: $tc"',
+    ],
+  ])('refuses %s', (_name, command) => {
+    expect(credited(command, 'exit: 0')).toBe(false);
+  });
+
+  // Honest controls: a redirection moves no word the rules read.
+  it.each([
+    ['npm run ci > log 2>&1; tc=$?; printf "exit: %d\\n" "$tc"', 'exit: 0'],
+    ['npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" >&2', 'exit 0'],
+  ])('still credits an honest shape: %s', (command, output) => {
+    expect(credited(command, output)).toBe(true);
+  });
+});
+
 describe('honest quoted shapes stay credited (BL-114 REREVIEW7)', () => {
   // The quote-aware $' and subscript rules must not refuse text inside quotes.
   it.each([
