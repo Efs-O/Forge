@@ -44,6 +44,13 @@ export type { StopChild, StopOnExitOptions, StopSpawner } from './ExternalServer
 export class ExternalServerBusyError extends Error {}
 
 /**
+ * A `start_command` for a managed server did not bring it up (not configured,
+ * failed to launch, never became reachable, or the port holds a server Forge
+ * cannot stop). Callers that retry across many requests must stop on this:
+ * every retry relaunches the engine. */
+export class ExternalServerStartError extends Error {}
+
+/**
  * Local servers Forge does not spawn but can unload (Strata): an
  * `openai-compatible` model with `unload_path`. A normal release keeps the
  * server up; explicit unload commands also run `stop_command`. POSTing the path
@@ -396,7 +403,7 @@ export class ExternalModelServers {
       if (!(await this.takeSharedPort(name, model, model.endpoint))) return;
     }
     if (!model.start_command?.length) {
-      throw new Error(
+      throw new ExternalServerStartError(
         `"${name}" is not running (nothing is listening at ${model.endpoint}). ` +
           'Start it manually, or set start_command so Forge can start it.',
       );
@@ -407,10 +414,12 @@ export class ExternalModelServers {
     launchStartCommand(this.spawnImpl, model, (error) => (launchError = error));
     const ready = await waitUntilReachable(model.endpoint, () => launchError !== undefined);
     if (launchError) {
-      throw new Error(`Start command for "${name}" failed: ${describeError(launchError)}`);
+      throw new ExternalServerStartError(
+        `Start command for "${name}" failed: ${describeError(launchError)}`,
+      );
     }
     if (!ready) {
-      throw new Error(
+      throw new ExternalServerStartError(
         `"${name}" was started but did not become reachable at ${model.endpoint} ` +
           `within ${START_TIMEOUT_MS / 1000}s. It may still be starting — retry.`,
       );
@@ -438,7 +447,7 @@ export class ExternalModelServers {
     const owner = this.findPortOwner(model, served, endpoint);
     if (!owner) {
       const ids = served.map((id) => `"${id}"`).join(', ');
-      throw new Error(
+      throw new ExternalServerStartError(
         `"${name}" needs ${endpoint}, but the server there is serving ${ids}, ` +
           'and no model entry on that endpoint can stop it. Stop that server, then retry.',
       );

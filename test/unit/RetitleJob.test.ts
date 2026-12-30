@@ -35,6 +35,7 @@ vi.mock('../../src/util/processSpawn', async (importOriginal) => ({
 import { JobSchema, JobStateSchema, type JobFile } from '../../src/jobs/jobSchema';
 import { RetitleRunner, type RetitleDeps } from '../../src/jobs/retitleRun';
 import { readRetitleRecords } from '../../src/jobs/retitleRecords';
+import { ExternalServerStartError } from '../../src/backend/ExternalModelServers';
 import {
   JOB_TASK_PROMPT_MARKER,
   buildRetitleRequest,
@@ -789,6 +790,32 @@ describe('RetitleRunner', () => {
     const state = (await store.load('retitle-daily'))!.state;
     expect(state.consecutive_failures).toBe(1);
     expect(state.last_ok_at).toBeNull();
+  });
+
+  it('a model server that will not start ends the pass after one launch', async () => {
+    // The 12-29 night: the 3060 server never became reachable, and each of the
+    // 59 candidates relaunched its start command (about every 3 min 16 s) before
+    // the pass moved on. A start failure is the same for every candidate, so the
+    // pass stops at the first one and the run row says why.
+    const applied: Array<[string, string]> = [];
+    const summarize = vi.fn(async () => {
+      throw new ExternalServerStartError(
+        '"strata-qwen4-ista-iq3xxs-3060" was started but did not become reachable',
+      );
+    });
+    const runner = new RetitleRunner({
+      ...deps({ host: () => fakeHost(applied) }),
+      summarize,
+    });
+    await runner.run(await savedJobFile({ max_chats: 20 }), false);
+    expect(summarize).toHaveBeenCalledTimes(1);
+    expect(applied).toHaveLength(0);
+    const runs = await store.readRuns('retitle-daily');
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({
+      outcome: 'failed',
+      summary: expect.stringContaining('the model server did not start'),
+    });
   });
 
   /**
