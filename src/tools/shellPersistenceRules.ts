@@ -14,6 +14,7 @@
 import type { ShellTokenRule } from './DenyList';
 import {
   baseProgram,
+  colonBoundValue,
   commandIndexes,
   gitCommandTokens,
   lower,
@@ -84,7 +85,12 @@ const WRITES_LAST_ARGUMENT = new Set(['cp', 'mv', 'copy', 'move', 'copy-item', '
 function isPersistentWriteStatement(tokens: readonly string[]): boolean {
   const start = skipCommandWrappers(tokens);
   const head = baseProgram(tokens[start] ?? '');
-  const args = tokens.slice(start + 1).filter((token) => !token.startsWith('-'));
+  // A colon-bound parameter (`-Path:$PROFILE`) carries its value after the colon.
+  const args = tokens.slice(start + 1).flatMap((token) => {
+    const bound = colonBoundValue(token);
+    if (bound !== undefined) return [bound];
+    return token.startsWith('-') ? [] : [token];
+  });
   if (WRITES_EVERY_ARGUMENT.has(head)) return args.some(isPersistenceTarget);
   if (WRITES_LAST_ARGUMENT.has(head)) {
     const destination = args[args.length - 1];
@@ -132,9 +138,13 @@ function isCodeRunningGitConfigWrite(tokens: readonly string[]): boolean {
  *  before its `=`, case-insensitive. */
 function isCodeRunningGitOverride(tokens: readonly string[]): boolean {
   const globals = splitGitGlobals(tokens).globals;
-  return globals.some(
-    (token, position) => lower([token])[0] === '-c' && isCodeRunningKeyValue(globals[position + 1]),
-  );
+  return globals.some((token, position) => {
+    if (token === '-c' || token === '--config-env')
+      return isCodeRunningKeyValue(globals[position + 1]);
+    if (token.startsWith('--config-env=')) return isCodeRunningKeyValue(token.slice(13));
+    if (token.startsWith('-c')) return isCodeRunningKeyValue(token.slice(2));
+    return false;
+  });
 }
 function isCodeRunningKeyValue(value: string | undefined): boolean {
   if (value === undefined) return false;
@@ -169,15 +179,41 @@ function isScheduledTaskCreate(tokens: readonly string[]): boolean {
 /** `find … -delete`, or `find … -exec|-execdir|-ok|-okdir rm …`: find deletes what it
  *  matched. A `-name` or `-print` without either is a read and stays free. */
 const FIND_EXEC_FLAGS = new Set(['-exec', '-execdir', '-ok', '-okdir']);
+/** Programs that delete what they are given. `remove-item` is PowerShell's rm. */
+const DELETE_PROGRAMS = new Set(['rm', 'unlink', 'shred', 'remove-item']);
+/** Shells that take a command string after `-c`: find can hand them a delete. */
+const SHELLS_WITH_C = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'pwsh', 'powershell']);
 function isFindDeleteOrExecRm(tokens: readonly string[]): boolean {
   return commandIndexes(tokens, ['find']).some((index) => {
     const args = lower(tokens.slice(index + 1));
     return args.some(
       (token, position) =>
         token === '-delete' ||
-        (FIND_EXEC_FLAGS.has(token) && baseProgram(args[position + 1] ?? '') === 'rm'),
+        (FIND_EXEC_FLAGS.has(token) && execRunsDelete(execArgv(args, position))),
     );
   });
+}
+/** The command find runs for one -exec: its words up to the `;` or `+` that ends it. */
+function execArgv(args: readonly string[], flagAt: number): string[] {
+  const argv: string[] = [];
+  for (const token of args.slice(flagAt + 1)) {
+    if (token === ';' || token === '\\;' || token === '+') break;
+    argv.push(token);
+  }
+  return argv;
+}
+/** Whether an -exec command deletes: a delete program itself, or a shell whose `-c`
+ *  string has a statement that starts with one. Statements are split on `;`, `|`, `&`. */
+function execRunsDelete(argv: readonly string[]): boolean {
+  const program = baseProgram(argv[0] ?? '');
+  if (DELETE_PROGRAMS.has(program)) return true;
+  if (!SHELLS_WITH_C.has(program)) return false;
+  const at = argv.indexOf('-c');
+  const script = at < 0 ? undefined : argv[at + 1];
+  if (script === undefined) return false;
+  return script
+    .split(/[;|&]+/u)
+    .some((statement) => DELETE_PROGRAMS.has(baseProgram(statement.trim().split(/\s+/u)[0] ?? '')));
 }
 
 /** Disk and partition tools, `mkfs` (and `mkfs.<fs>`), and `dd` writing to a device. */
@@ -244,7 +280,7 @@ export function dangerousStopRules(): ShellTokenRule[] {
     stop('edits the crontab', PERSISTENT_WRITE_ALTERNATIVE, isCrontabWrite),
     stop('creates a scheduled task', PERSISTENT_WRITE_ALTERNATIVE, isScheduledTaskCreate),
     stop(
-      'find deletes what it matches, or runs rm on each match',
+      'find deletes what it matches, or runs a delete (rm, unlink, shred, Remove-Item) on each match, also through a shell -c',
       'Use delete_file on named files, or list the matches with find ... -print and delete them by name.',
       isFindDeleteOrExecRm,
     ),

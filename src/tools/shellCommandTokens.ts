@@ -104,6 +104,12 @@ export function splitGitGlobals(tokens: readonly string[]): GitInvocation {
   };
 }
 
+/** A PowerShell parameter bound to its value with a colon (`-Path:$PROFILE`): the value
+ *  after the colon, or undefined for any other token. */
+export function colonBoundValue(token: string): string | undefined {
+  return /^-[A-Za-z]\w*:(.+)$/u.exec(token)?.[1];
+}
+
 /** Remove Git global options before the subcommand, including their values. */
 export function gitCommandTokens(tokens: readonly string[]): readonly string[] {
   return splitGitGlobals(tokens).command;

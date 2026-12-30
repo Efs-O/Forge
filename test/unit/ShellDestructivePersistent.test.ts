@@ -209,3 +209,45 @@ describe('git -c keys that run code are the same stop as the config write (follo
     expect(classOf(command, shell)).not.toBe('dangerous');
   });
 });
+
+describe('review bypasses: git global config forms, colon-bound PowerShell params, find running a shell (follow-up 2)', () => {
+  const bypassAsks: Array<[command: string, shell: 'bash' | 'pwsh']> = [
+    ['git --config-env=core.hooksPath=X status', 'bash'],
+    ['git --config-env core.hooksPath=X status', 'bash'],
+    ['git -ccore.hooksPath=x status', 'bash'],
+    ['git --config-env=Core.HooksPath=X log', 'bash'],
+    ['git -ccore.fsmonitor=x status', 'bash'],
+    ['Set-Content -Path:$PROFILE "x"', 'pwsh'],
+    ['Out-File -FilePath:$PROFILE -Append', 'pwsh'],
+    ['Copy-Item a -Destination:$HOME/.bashrc', 'pwsh'],
+    ['Add-Content -Path:"C:\\Users\\someone\\Documents\\PowerShell\\profile.ps1" x', 'pwsh'],
+    ['find . -exec sh -c "rm {}" \\;', 'bash'],
+    ['find . -exec bash -c "rm {}" \\;', 'bash'],
+    ['find . -exec zsh -c "rm {}" \\;', 'bash'],
+    ['find . -exec dash -c "rm {}" \\;', 'bash'],
+    ['find . -exec pwsh -c "rm {}" \\;', 'bash'],
+    ['find . -execdir sh -c "rm {}" \\;', 'bash'],
+    ['find . -exec sh -c "rm {}" +', 'bash'],
+    ['find . -exec sh -c "echo ok && unlink {}" \\;', 'bash'],
+    ['find . -exec sh -c "ls; shred {}" \\;', 'bash'],
+    ['find . -exec /bin/rm -f {} +', 'bash'],
+  ];
+  it.each(bypassAsks)('%s (%s) asks', (command, shell) => {
+    expect(classOf(command, shell)).toBe('dangerous');
+  });
+
+  const bypassFree: Array<[command: string, shell: 'bash' | 'pwsh']> = [
+    ['git --config-env=user.name=X log', 'bash'],
+    ['git -cuser.name=x log', 'bash'],
+    ['Set-Content -Path:notes.txt x', 'pwsh'],
+    ['Out-File -FilePath:out.txt -Append', 'pwsh'],
+    ['find . -exec sh -c "echo {}" \\;', 'bash'],
+    ['find . -exec grep -l rm {} +', 'bash'],
+    ['find . -exec sh -c "rmdir {}" \\;', 'bash'],
+    ['find . -exec sh -c "cat {} | grep rm" \\;', 'bash'],
+    ['find . -name "*.rm" -print', 'bash'],
+  ];
+  it.each(bypassFree)('%s (%s) is not dangerous', (command, shell) => {
+    expect(classOf(command, shell)).not.toBe('dangerous');
+  });
+});
