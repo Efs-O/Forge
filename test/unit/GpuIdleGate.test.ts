@@ -16,7 +16,7 @@ import { gpuGateReason } from '../../src/jobs/gpuIdleGate';
 import { JobScheduler } from '../../src/jobs/JobScheduler';
 import { defaultState, JobStore } from '../../src/jobs/JobStore';
 import { JobSchema, JobStateSchema, type Job } from '../../src/jobs/jobSchema';
-import { PowerControl } from '../../src/system/PowerControl';
+import type { JobPowerControl } from '../../src/system/PowerControl';
 import type { ForgeHostStatus } from '../../src/sidebar/ForgeHostFacade';
 import type {
   HostActivity,
@@ -370,18 +370,19 @@ describe('AgentTaskRunner GPU admission', () => {
     };
   }
 
-  /** A real `PowerControl` with every method the jobs code can reach replaced,
-   *  so no test spawns powershell. A method left unstubbed fails the test. */
-  function fakePower(): PowerControl {
-    const power = new PowerControl();
-    vi.spyOn(power, 'holdAwake').mockImplementation(() => ({
-      kill: () => undefined,
-      dispose: () => undefined,
-    }));
-    vi.spyOn(power, 'setScheduledWakes').mockResolvedValue(undefined);
-    vi.spyOn(power, 'suspend').mockRejectedValue(new Error('suspend not stubbed here'));
-    vi.spyOn(power, 'idleSinceResume').mockRejectedValue(new Error('idle not stubbed here'));
-    return power;
+  /** The four methods the jobs code calls, and nothing else: no test reaches
+   *  powershell or schtasks through this. A call the test did not expect rejects. */
+  function fakePower(): JobPowerControl {
+    return {
+      holdAwake: () => ({ dispose: () => undefined }),
+      setScheduledWakes: vi.fn(async () => undefined),
+      suspend: vi.fn(async () => {
+        throw new Error('suspend not stubbed here');
+      }),
+      idleSinceResume: vi.fn(async () => {
+        throw new Error('idle not stubbed here');
+      }),
+    };
   }
 
   function runnerDeps(

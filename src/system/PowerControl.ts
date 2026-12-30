@@ -235,7 +235,7 @@ function holdAwakeScript(): string {
  * than by `job.wake`.
  */
 export function acquireWakeHold(
-  power: PowerControl,
+  power: Pick<PowerControl, 'holdAwake'>,
   label: string,
   holdWanted = true,
 ): {
@@ -252,6 +252,14 @@ export function acquireWakeHold(
     };
   }
 }
+
+/** The four `PowerControl` methods the jobs code calls. Typing a job against these,
+ *  not the class, keeps arm/clear/read/describe wake calls out of its reach, so a
+ *  test can hand over exactly these four and nothing can reach powershell or schtasks. */
+export type JobPowerControl = Pick<
+  PowerControl,
+  'holdAwake' | 'setScheduledWakes' | 'suspend' | 'idleSinceResume'
+>;
 
 export class PowerControl {
   private assertWindows(): void {

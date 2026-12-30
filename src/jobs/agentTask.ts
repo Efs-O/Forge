@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import type { JobStore } from './JobStore';
 import { startTaskRunHeartbeat, snapshotConfig } from './agentTaskState';
-import { acquireWakeHold, type PowerControl } from '../system/PowerControl';
+import { acquireWakeHold, type JobPowerControl } from '../system/PowerControl';
 import type {
   HostActivity,
   HostConversations,
@@ -50,7 +50,7 @@ export type AgentTaskAction = Extract<Action, { kind: 'agent_task' }>;
 
 export interface AgentTaskDeps {
   store: JobStore;
-  power: PowerControl;
+  power: JobPowerControl;
   host: () => (HostConversations & HostSending & HostModels & HostActivity) | undefined;
   pool: () => IBackendPool | undefined;
   /** The model when the action names none (`jobDefaultModel`: jobs.default_model, else active_model). */

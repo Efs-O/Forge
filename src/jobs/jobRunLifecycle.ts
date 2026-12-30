@@ -20,6 +20,7 @@ import { nextDueWithBackoff, BACKOFF_THRESHOLD } from './backoff';
 import {
   shouldSleepIfIdle,
   acquireWakeHold,
+  type JobPowerControl,
   type PowerControl,
   type SleepIfIdleInput,
 } from '../system/PowerControl';
@@ -30,7 +31,7 @@ import { pendingOccurrencePatch, resolveOccurrence } from './jobTiming';
 
 export interface ScheduledJobRunDeps {
   store: JobStore;
-  power: PowerControl;
+  power: JobPowerControl;
   delivery: JobDelivery;
   now: () => Date;
   runCheck: (jobFile: JobFile) => Promise<CheckOutcome>;
@@ -357,7 +358,7 @@ export async function applyJobBackoff(
 export async function sleepIfIdleIfRequested(
   busy: () => string | undefined,
   runningJobs: Set<string>,
-  power: PowerControl,
+  power: JobPowerControl,
   jobs: readonly JobFile[],
 ): Promise<void> {
   if (busy() !== undefined) return;

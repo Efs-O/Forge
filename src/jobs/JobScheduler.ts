@@ -4,7 +4,7 @@ import { JobDelivery } from './JobDelivery';
 import { isDue, wakeTimesFor } from './schedule';
 import type { JobFile } from './jobSchema';
 import type { JobStore } from './JobStore';
-import type { PowerControl } from '../system/PowerControl';
+import type { JobPowerControl } from '../system/PowerControl';
 import { LlamacppAction, type LlamacppActionDeps } from './actions/llamacppAction';
 import { AgentTaskRunner, type AgentTaskDeps } from './agentTask';
 import { RetitleRunner, type RetitleDeps } from './retitleRun';
@@ -30,7 +30,7 @@ import {
 
 export interface JobSchedulerDeps {
   store: JobStore;
-  power: PowerControl;
+  power: JobPowerControl;
   /** Current `jobs:` config, read fresh on each use. */
   getConfig: () => { allowedHosts: readonly string[]; maxConcurrent: number };
   getApprovalPolicy?: () => ForgeConfig['approvals'];
@@ -76,7 +76,7 @@ function isModelAction(job: JobFile['job'] | undefined): boolean {
 
 export class JobScheduler {
   private readonly store: JobStore;
-  private readonly power: PowerControl;
+  private readonly power: JobPowerControl;
   private readonly getConfig: () => { allowedHosts: readonly string[]; maxConcurrent: number };
   private readonly getApprovalPolicy: () => ForgeConfig['approvals'] | undefined;
   private readonly workspaceId: string;
