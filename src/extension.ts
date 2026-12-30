@@ -9,7 +9,7 @@ import { registerRemoteCommands } from './vscode/remoteCommands';
 import { ExfilTaintStore } from './tools/exfilTaint';
 import { LazyToolGroupState } from './tools/lazyToolGroups';
 import { registerAgentSetupCommand } from './vscode/agentSetupCommand';
-import { bootstrapConfig } from './vscode/configBootstrap';
+import { bootstrapWithTrust } from './vscode/configBootstrap';
 import {
   createWorkspaceConfigTrust,
   workspaceForgeDirOf,
@@ -70,20 +70,20 @@ async function prepareActivationEnvironment(context: vscode.ExtensionContext) {
   return log;
 }
 
-function loadActivationConfig(
+async function loadActivationConfig(
   context: vscode.ExtensionContext,
   statusBar: BackendStatusBar,
   storagePath: string,
-  log: ReturnType<typeof getLogger>,
   configTrust: WorkspaceConfigTrust,
 ) {
   registerAgentSetupCommand(context);
-  const bootstrapped = bootstrapConfig(context, statusBar, storagePath, configTrust);
+  // Waits in this window when every model is held for the owner's decision.
+  const bootstrapped = await bootstrapWithTrust(context, statusBar, storagePath, configTrust);
   const pruneOptions = bootstrapped?.config.record_requests
     ? { maxBytes: bootstrapped.config.record_requests.max_mb * 1024 * 1024 }
     : {};
   void pruneRequestDumps(requestDumpsDirectory(), pruneOptions).catch((error: unknown) =>
-    log.warn(
+    getLogger().warn(
       `[requestDump] activation prune failed: ${error instanceof Error ? error.message : String(error)}`,
     ),
   );
@@ -163,7 +163,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(statusBar);
 
   const configTrust = createWorkspaceConfigTrust(context, workspaceForgeDirOf());
-  const bootstrapped = loadActivationConfig(context, statusBar, storagePath, log, configTrust);
+  const bootstrapped = await loadActivationConfig(context, statusBar, storagePath, configTrust);
   if (!bootstrapped) return;
   const activeConfigPath = bootstrapped.configPath;
   let config: ForgeConfig = bootstrapped.config;

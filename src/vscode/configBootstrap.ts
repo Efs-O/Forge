@@ -15,35 +15,21 @@ import { noticeStaleBuildOnConfigFailure } from './staleBuild';
 import { registerPolicyMigrationRecovery } from './policyMigrationRecovery';
 import { enterSetupMode } from '../sidebar/SetupMode';
 import type { BackendStatusBar } from './BackendStatusBar';
+import { defaultPolicyPath } from '../config/PolicyLoader';
 
 export interface ConfigBootstrap {
   config: ForgeConfig;
   configPath: string;
 }
 
-/**
- * Every model in the workspace config is held back, so there is no config to start
- * with. Activation stops here, as it does for a missing config. The prompt asks; Trust
- * reloads the window, and the next load finds the approval. Any other answer shows
- * the reason once, in place of the schema error.
- */
-function stopForHeldModels(
-  context: vscode.ExtensionContext,
-  configPath: string,
-  pending: PendingTrust,
-  configTrust: WorkspaceConfigTrust,
-): void {
-  const reloadOnTrust = configTrust.reloadRequests(() => {
-    reloadOnTrust.dispose();
-    void vscode.commands.executeCommand('workbench.action.reloadWindow');
-  });
-  context.subscriptions.push(reloadOnTrust);
-  const message = heldModelsMessage(configPath, pending);
-  getLogger().warn(message);
-  void configTrust.offer(path.dirname(configPath), pending).then((trusted) => {
-    if (!trusted) void vscode.window.showErrorMessage(message);
-  });
+/** The workspace config was found, but every model in it is held back for the owner's
+ *  decision. There is nothing to start with yet; `bootstrapWithTrust` waits for it. */
+interface HeldConfigBootstrap {
+  configPath: string;
+  pending: PendingTrust;
 }
+
+export type BootstrapOutcome = ConfigBootstrap | HeldConfigBootstrap | undefined;
 
 /**
  * Find and load the config on first activation, with the setup-mode fallback.
@@ -56,7 +42,8 @@ export function bootstrapConfig(
   statusBar: BackendStatusBar,
   storagePath: string,
   configTrust: WorkspaceConfigTrust,
-): ConfigBootstrap | undefined {
+  policyPath: string = defaultPolicyPath(),
+): BootstrapOutcome {
   const log = getLogger();
   const explicitConfig = vscode.workspace.getConfiguration('forge').get<string>('configFile');
   const configPath = findConfigPath(storagePath, explicitConfig);
@@ -88,11 +75,11 @@ export function bootstrapConfig(
 
   let config: ForgeConfig;
   try {
-    const loaded = loadConfigDetailed(path.dirname(configPath), { trust: configTrust.trust });
-    if (loaded.config === undefined) {
-      stopForHeldModels(context, configPath, loaded.pendingTrust, configTrust);
-      return undefined;
-    }
+    const loaded = loadConfigDetailed(path.dirname(configPath), {
+      trust: configTrust.trust,
+      policyPath,
+    });
+    if (loaded.config === undefined) return { configPath, pending: loaded.pendingTrust };
     config = loaded.config;
     if (loaded.pendingTrust) void configTrust.offer(path.dirname(configPath), loaded.pendingTrust);
   } catch (err) {
@@ -126,4 +113,52 @@ export function bootstrapConfig(
 
   if (config.log_level) log.setLevel(config.log_level);
   return { config, configPath };
+}
+
+/** Resolves on the next decision event: Trust, the forget command, or a grant of
+ *  workspace trust. Subscribed before the prompt is shown, so an answer given during
+ *  the prompt is not missed. */
+function nextDecision(configTrust: WorkspaceConfigTrust): Promise<void> {
+  return new Promise((resolve) => {
+    const subscription = configTrust.reloadRequests(() => {
+      subscription.dispose();
+      resolve();
+    });
+  });
+}
+
+/** Ask for the held items. A decline or a dismissal shows the cause once; activation
+ *  keeps waiting, so a later decision still loads the config in this window. */
+function askForHeldModels(held: HeldConfigBootstrap, configTrust: WorkspaceConfigTrust): void {
+  const message = heldModelsMessage(held.configPath, held.pending);
+  getLogger().warn(message);
+  void Promise.resolve(configTrust.offer(path.dirname(held.configPath), held.pending))
+    .then((trusted) => {
+      if (!trusted) void vscode.window.showErrorMessage(message);
+    })
+    .catch((error: unknown) =>
+      getLogger().error(`Forge: config trust prompt failed: ${errorMessage(error)}`),
+    );
+}
+
+/**
+ * Activation's load. When every model is held back, it waits for the owner's decision
+ * and loads again in this window: no window reload, so running chats and agent
+ * sessions are not stopped. Resolves to the config once it loads.
+ */
+export async function bootstrapWithTrust(
+  context: vscode.ExtensionContext,
+  statusBar: BackendStatusBar,
+  storagePath: string,
+  configTrust: WorkspaceConfigTrust,
+  policyPath?: string,
+): Promise<ConfigBootstrap | undefined> {
+  let outcome = bootstrapConfig(context, statusBar, storagePath, configTrust, policyPath);
+  while (outcome && 'pending' in outcome) {
+    const decided = nextDecision(configTrust);
+    askForHeldModels(outcome, configTrust);
+    await decided;
+    outcome = bootstrapConfig(context, statusBar, storagePath, configTrust, policyPath);
+  }
+  return outcome;
 }
