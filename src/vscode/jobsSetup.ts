@@ -29,6 +29,8 @@ export interface JobsSetup {
   readonly store: JobStore;
   /** Reconcile the recurring wake task after a config reload. */
   onConfigReloaded(): void;
+  /** Stop the scheduler and release its lease; resolves once the release has run. */
+  stop(): Promise<void>;
   dispose(): void;
 }
 
@@ -277,6 +279,10 @@ function createJobsSetupController(params: {
     }
     return stopping;
   };
+  const stopForGood = async (): Promise<void> => {
+    store.unwatch();
+    await scheduler?.stop();
+  };
 
   return {
     store,
@@ -305,11 +311,11 @@ function createJobsSetupController(params: {
       startIfEnabled();
       logDetachedRejection(scheduler?.reconcileWakes(), 'vscode: reconcile scheduled wakes');
     },
+    stop: stopForGood,
     dispose: () => {
-      store.unwatch();
       // A lease that fails to release at shutdown was an unhandled rejection (U20-05).
       logDetachedRejection(
-        scheduler?.stop().catch((err: Error) => {
+        stopForGood().catch((err: Error) => {
           void vscode.window.showErrorMessage(
             `Forge jobs scheduler did not stop cleanly: ${err.message}`,
           );

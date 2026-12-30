@@ -94,8 +94,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  // Main's JobsSetup exposes only dispose(), which stops the scheduler without awaiting it.
-  for (const result of setups) result.dispose();
+  // Wait for each scheduler to stop, so a start still taking the lease finishes (and any
+  // spawn it makes is recorded) before this test ends.
+  await Promise.all(setups.map((result) => result.stop()));
   await fs.promises.rm(root, { recursive: true, force: true });
   expect(spawns.calls).toEqual([]);
 });

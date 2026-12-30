@@ -104,6 +104,8 @@ export class JobScheduler {
   private timer: ReturnType<typeof setInterval> | undefined;
   /** The tick in flight, so a second one skips it and stop() can wait it out. */
   private running: Promise<void> | undefined;
+  /** The start in flight: stop() waits it out, or the lease it is taking outlives the stop. */
+  private starting: Promise<boolean> | undefined;
   private disposed = false;
   /** The wall-clock time of the last tick, for resume detection. */
   private lastTickAt: number | undefined;
@@ -184,11 +186,18 @@ export class JobScheduler {
    * scheduler now. A non-owner still ticks (each tick retries acquisition), so
    * it takes over when the owner's window closes.
    */
-  async start(options: { immediate?: boolean } = {}): Promise<boolean> {
+  start(options: { immediate?: boolean } = {}): Promise<boolean> {
+    this.starting = this.runStart(options).finally(() => (this.starting = undefined));
+    return this.starting;
+  }
+
+  private async runStart(options: { immediate?: boolean }): Promise<boolean> {
     // `immediate` defaults to true: production wants the first tick on
     // acquisition. A test drives ticks itself and passes `immediate: false`.
     const immediate = options.immediate ?? true;
     const owner = await this.acquireLease();
+    // Stopped meanwhile: no timer and no tick; stop() releases the lease.
+    if (this.disposed) return false;
     // A tick's failure is shown, not left as an unhandled rejection.
     this.timer = setInterval(
       () =>
@@ -264,6 +273,8 @@ export class JobScheduler {
     this.gpuGateAbortController.abort();
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+    // A start still taking the lease finishes first, so the lease it takes is released below.
+    await this.starting?.catch(() => undefined);
     // Awaited only so shutdown leaves no running promise: each failure was
     // already reported to whoever started it, so swallowing it here hides nothing.
     await this.running?.catch(() => undefined);
