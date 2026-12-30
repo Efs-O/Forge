@@ -52,12 +52,35 @@ function substituteSavedRefs(text: string, varName: string): string {
  *  `pos`-th conversion of the format (which must be `%d`/`%i`) and every
  *  other placeholder is `[^\n]*?`. */
 export function printfSavedPattern(program: SegmentProgram, varName: string): string | undefined {
-  const [format = '', ...rest] = program.args;
+  const { format, args } = printfWords(program);
   const body = format.replace(/\\n$/u, '');
   if (countSavedRefs(body, varName) === 1) return substituteSavedRefs(body, varName);
-  const pos = rest.findIndex((arg) => countSavedRefs(arg, varName) === 1);
-  if (pos < 0) return undefined;
-  return positionalPrintfPattern(body, pos, rest.length);
+  const pos = args.findIndex((arg) => countSavedRefs(arg, varName) === 1);
+  if (pos < 0 || !onlyStatusExpands(args, pos)) return undefined;
+  return positionalPrintfPattern(body, pos, args.length);
+}
+
+/** A word bash reads as a redirection, not a printf argument: `>&2`, `2>&1`,
+ *  `1>&2`, `<&0`, and `<file` (`</dev/null`). File redirects are refused by
+ *  the caller before any pattern is built. */
+const REDIRECT_WORD = /^(?:[0-9]*(?:>&|<&)[0-9-]*|[0-9]*<.*)$/u;
+
+/** The words printf is given, minus its redirections, split into the format
+ *  and the arguments: the positions counted over them are bash's positions. */
+export function printfWords(program: SegmentProgram): { format: string; args: string[] } {
+  const words = program.args.filter((word) => !REDIRECT_WORD.test(word));
+  const [format = '', ...args] = words;
+  return { format, args };
+}
+
+/** A word bash may expand, split or glob: `$`, a backtick, `*` `?` `[`, a
+ *  brace. Quoting is not kept on a token, so `"$name"` counts too. */
+const EXPANDING_WORD = /[$`*?[{}]/u;
+
+/** Whether every argument except the status one at `statusIndex` is literal
+ *  text, so the positions counted over the words are the ones bash uses. */
+export function onlyStatusExpands(args: string[], statusIndex: number): boolean {
+  return args.every((arg, index) => index === statusIndex || !EXPANDING_WORD.test(arg));
 }
 
 /** One printf conversion: `%%` (a literal percent, consuming no argument) or
@@ -103,7 +126,7 @@ export function positionalPrintfPattern(
     out += isTarget ? TARGET_DIGITS : '[^\\n]*?';
   }
   out += escapeRegExp(body.slice(last));
-  if (ordinal > 0 && argCount > ordinal) return undefined;
+  if (argCount > ordinal) return undefined;
   return mapped ? out : undefined;
 }
 

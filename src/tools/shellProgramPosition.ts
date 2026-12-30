@@ -27,8 +27,10 @@
 import {
   countSavedRefs,
   escapeRegExp,
+  onlyStatusExpands,
   positionalPrintfPattern,
   printfSavedPattern,
+  printfWords,
   substituteSavedRefs,
 } from './shellSavedStatusPattern';
 
@@ -84,11 +86,14 @@ function commandParts(command: string): CommandPart[] {
   const parts: CommandPart[] = [];
   let tokens: string[] = [];
   let current = '';
+  // A quoted word stays a word even when empty: `""` is an argument bash passes.
+  let quoted = false;
   const endToken = (): void => {
-    if (current !== '') {
+    if (current !== '' || quoted) {
       tokens.push(current);
-      current = '';
     }
+    current = '';
+    quoted = false;
   };
   const endPart = (sep: string): void => {
     endToken();
@@ -101,6 +106,7 @@ function commandParts(command: string): CommandPart[] {
     if (char === "'" || char === '"') {
       const [text, after] = readQuoted(command, index + 1, char);
       current += text;
+      quoted = true;
       index = after - 1;
       continue;
     }
@@ -461,7 +467,7 @@ function savedPrintedStatus(
  *  status as capture group 1; undefined when the shape carries no status. */
 function statusPattern(program: SegmentProgram): string | undefined {
   if (program.program === 'printf') {
-    const [format = '', ...rest] = program.args;
+    const { format, args } = printfWords(program);
     // printf prints its own format: a trailing `\n` (backslash + n) is the
     // newline the whole-line pattern already supplies — strip it BEFORE
     // escaping, or the doubled backslash leaves a stray one in the pattern —
@@ -471,12 +477,13 @@ function statusPattern(program: SegmentProgram): string | undefined {
       return escapeRegExp(body).replaceAll('\\$\\?', '(\\d+)');
     }
     // A `$?` argument prints through the same positional parser as a saved
-    // variable; it must be the only one (two would be ambiguous).
-    const statusArgs = rest.filter((arg) => arg === '$?');
-    if (statusArgs.length === 1) {
-      return positionalPrintfPattern(body, rest.indexOf('$?'), rest.length);
-    }
-    return undefined;
+    // variable. Only one is handled: bash expands every `$?` to the same
+    // status, so a second one would be correct too, just not yet covered.
+    const statusArgs = args.filter((arg) => arg === '$?');
+    if (statusArgs.length !== 1) return undefined;
+    const pos = args.indexOf('$?');
+    if (!onlyStatusExpands(args, pos)) return undefined;
+    return positionalPrintfPattern(body, pos, args.length);
   }
   const words = echoedText(program);
   if (!words.includes('$?')) return undefined;

@@ -208,13 +208,6 @@ describe('commandRanGateWithVisibleExit — a saved exit-status variable', () =>
     ).toBe(true);
     expect(
       commandRanGateWithVisibleExit(
-        'npm run ci > log; tc=$?; printf "tc=%d vt=%d\\n" "$tc" "$vt"',
-        'npm run ci',
-        'tc=0 vt=0',
-      ),
-    ).toBe(true);
-    expect(
-      commandRanGateWithVisibleExit(
         'npm run ci > log; tc=$?; echo "exit: $tc" | tee -a log',
         'npm run ci',
         'exit: 0',
@@ -592,5 +585,41 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
         'exit  0',
       ),
     ).toBe(true);
+  });
+
+  it.each([
+    'npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" >&2',
+    'npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" 2>&1',
+    'npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" 1>&2',
+    'npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" </dev/null',
+    'npm run ci > log 2>&1; printf "exit %d\\n" $? >&2',
+    'npm run ci > log 2>&1; printf "exit %d\\n" $? 2>&1',
+  ])('reads the status past a redirection word: %s', (command) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', 'exit 0')).toBe(true);
+  });
+
+  it('does not credit a printf with a second saved variable beside the status', () => {
+    // `"$vt"` is an expansion the tokens cannot tell from an unquoted `$vt`,
+    // which may expand to nothing and shift the status. Refused, honestly.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; printf "tc=%d vt=%d\\n" "$tc" "$vt"',
+        'npm run ci',
+        'tc=0 vt=0',
+      ),
+    ).toBe(false);
+  });
+
+  it.each([
+    // `$label` may be unset, so bash drops the word and the status shifts.
+    ['npm run ci > log 2>&1; printf "%s exit %d\\n" $label $?', '1 exit 0'],
+    ['npm run ci > log 2>&1; tc=$?; printf "%s exit %d\\n" $label "$tc"', '1 exit 0'],
+    // Both an empty quoted argument and a reused format print `exit 0` last.
+    ['npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" ""', 'exit 1\nexit 0'],
+    ['npm run ci > log 2>&1; printf "exit %d\\n" $? ""', 'exit 1\nexit 0'],
+    // The empty word fills the first %d, so the status is the second one.
+    ['npm run ci > log 2>&1; tc=$?; printf "%d exit %d\\n" "" "$tc"', '0 exit 1'],
+  ])('does not credit a status that bash shifts or reuses: %s', (command, output) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(false);
   });
 });
