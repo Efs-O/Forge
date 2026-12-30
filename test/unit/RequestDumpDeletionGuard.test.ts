@@ -19,11 +19,22 @@ describe('request dump deletion wiring', () => {
     );
   });
 
-  it('prunes at activation even if config bootstrapping yields no config', () => {
-    const source = fs.readFileSync(path.join(process.cwd(), 'src', 'extension.ts'), 'utf8');
-
-    expect(source).toMatch(
-      /const bootstrapped = bootstrapConfig[\s\S]*?void pruneRequestDumps\(requestDumpsDirectory\(\), pruneOptions\)[\s\S]*?if \(!bootstrapped\) return;/u,
+  it('prunes at activation whether or not a workspace config loads', () => {
+    const extension = fs.readFileSync(path.join(process.cwd(), 'src', 'extension.ts'), 'utf8');
+    const bootstrap = fs.readFileSync(
+      path.join(process.cwd(), 'src', 'vscode', 'configBootstrap.ts'),
+      'utf8',
     );
+
+    // activate hands the prune to bootstrapAndStart as its once-per-activation hook...
+    expect(extension).toMatch(/bootstrapAndStart\([\s\S]*?pruneRequestDumpsAtActivation,?\s*\);/u);
+    // ...and the started callback no longer prunes, so a held config that loads later
+    // does not prune a second time.
+    expect(extension).not.toMatch(/pruneRequestDumpsAtActivation\(bootstrapped/u);
+    // The hook runs before the held branch and before start, on every path.
+    const hookAt = bootstrap.indexOf('onActivation?.(activated?.config);');
+    expect(hookAt).toBeGreaterThan(0);
+    expect(hookAt).toBeLessThan(bootstrap.indexOf('enterHeldMode(context, statusBar, outcome'));
+    expect(hookAt).toBeLessThan(bootstrap.indexOf('await start(outcome);'));
   });
 });

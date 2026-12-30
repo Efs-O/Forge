@@ -145,23 +145,33 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const configTrust = createWorkspaceConfigTrust(context, workspaceForgeDirOf());
   registerAgentSetupCommand(context);
   // Resolves promptly. A held config starts Forge later, once it loads in this window.
-  await bootstrapAndStart(context, statusBar, storagePath, configTrust, (bootstrapped) => {
-    pruneRequestDumpsAtActivation(bootstrapped.config);
-    return startForge({
-      context,
-      log,
-      statusBar,
-      storagePath,
-      configTrust,
-      activeTurnModels,
-      bootstrapped,
-    });
-  });
+  await bootstrapAndStart(
+    context,
+    statusBar,
+    storagePath,
+    configTrust,
+    (bootstrapped) =>
+      startForge({
+        context,
+        log,
+        statusBar,
+        storagePath,
+        configTrust,
+        activeTurnModels,
+        bootstrapped,
+      }),
+    undefined,
+    pruneRequestDumpsAtActivation,
+  );
 }
 
-/** Prunes request dumps at activation, to the window's record cap. */
-function pruneRequestDumpsAtActivation(config: ForgeConfig): void {
-  const pruneOptions = config.record_requests
+/**
+ * Prunes request dumps once per activation, to the window's record cap. With no loaded
+ * config (none found, held for trust, or broken) the default cap applies, so a held
+ * workspace config never skips the prune. A held config that loads later does not prune again.
+ */
+function pruneRequestDumpsAtActivation(config: ForgeConfig | undefined): void {
+  const pruneOptions = config?.record_requests
     ? { maxBytes: config.record_requests.max_mb * 1024 * 1024 }
     : {};
   void pruneRequestDumps(requestDumpsDirectory(), pruneOptions).catch((error: unknown) =>

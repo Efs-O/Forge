@@ -214,6 +214,10 @@ function enterHeldMode(
  * Activation's load. A config that loads starts Forge through `start`. A held config
  * shows its reason and starts Forge later, once the config loads in this window, so
  * this resolves promptly in both cases.
+ *
+ * `onActivation` runs exactly once per activation, before start or hold, with the
+ * config that loaded, or `undefined` when none did (no config, a broken global
+ * fallback, or a held config). A held config that loads later does not call it again.
  */
 export async function bootstrapAndStart(
   context: vscode.ExtensionContext,
@@ -222,8 +226,11 @@ export async function bootstrapAndStart(
   configTrust: WorkspaceConfigTrust,
   start: (loaded: ConfigBootstrap) => Promise<void>,
   policyPath?: string,
+  onActivation?: (config: ForgeConfig | undefined) => void,
 ): Promise<void> {
   const outcome = bootstrapConfig(context, statusBar, storagePath, configTrust, policyPath);
+  const activated = outcome && !('pending' in outcome) ? outcome : undefined;
+  onActivation?.(activated?.config);
   if (!outcome) return;
   if ('pending' in outcome) {
     enterHeldMode(context, statusBar, outcome, configTrust, (loaded) =>
