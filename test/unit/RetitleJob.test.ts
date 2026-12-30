@@ -724,6 +724,7 @@ describe('RetitleRunner', () => {
     // which a window without a sidebar has. Without that guard the job would
     // look like it ran and did nothing.
     await savedJobFile();
+    const toasts: string[] = [];
     const scheduler = new JobScheduler({
       store,
       power: fakeJobPower(),
@@ -732,7 +733,7 @@ describe('RetitleRunner', () => {
       instanceId: 'instance',
       leaseDirectory: jobsRoot,
       now: () => new Date(),
-      notifyLocal: () => undefined,
+      notifyLocal: (text) => toasts.push(text),
       tickMs: 30_000,
     });
     await scheduler.start({ immediate: false });
@@ -745,6 +746,8 @@ describe('RetitleRunner', () => {
       error: 'retitle runner not wired (no storage folder for this workspace)',
       delivered: 0,
     });
+    // A failed spawn would surface here as a toast; none may, or the guard hid a real call.
+    expect(toasts).toEqual([]);
   });
 
   it('a deleted job stops before writing anything', async () => {
