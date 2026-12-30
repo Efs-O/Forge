@@ -25,14 +25,12 @@ const COPILOT_ID_1 = '44444444-4444-4444-8444-444444444444';
 const COPILOT_ID_2 = '55555555-5555-4555-8555-555555555555';
 const TOKEN = 'test-token-sessions';
 /**
- * The wait deadline for tests whose expected result is a count of failed polls.
- * Each poll starts `node` to read the answer, so five polls can take longer than
- * a few seconds on a loaded machine; a short wall-clock budget then answers 124
- * (timed out) before the fifth failure is reached. The ceiling here is never
- * reached: the failure count ends these runs, and `runBash` still kills a hang.
- * The 124 path has its own test (the `running` state, with a 1 s budget).
+ * forge.sh's own `--wait` deadline, for runs whose outcome is not a timeout.
+ * Every poll starts several processes, so a short deadline races them on a
+ * loaded machine and exits 124 before the outcome under test. The 124 path has
+ * its own test (the `running` state, with a 1 s budget).
  */
-const FAILURE_COUNT_DEADLINE_SECONDS = '600';
+const DEADLINE_OUT_OF_REACH_SECONDS = '600';
 /**
  * The D7 test runs four bash calls, two of them counting failed polls, so the file-wide
  * 20 s test timeout is too tight under load. Each call is still killed by `runBash` at 15 s.
@@ -487,7 +485,7 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
         env: {
           CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
           FORGE_EXCHANGE_POLL_MS: '10',
-          FORGE_EXCHANGE_TIMEOUT_SECONDS: '5',
+          FORGE_EXCHANGE_TIMEOUT_SECONDS: DEADLINE_OUT_OF_REACH_SECONDS,
         },
       },
     );
@@ -542,7 +540,7 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
       env: {
         CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
         FORGE_EXCHANGE_POLL_MS: '10',
-        FORGE_EXCHANGE_TIMEOUT_SECONDS: '2',
+        FORGE_EXCHANGE_TIMEOUT_SECONDS: DEADLINE_OUT_OF_REACH_SECONDS,
       },
       input: 'hello',
     });
@@ -677,7 +675,7 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
       const env = {
         CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
         FORGE_EXCHANGE_POLL_MS: '10',
-        FORGE_EXCHANGE_TIMEOUT_SECONDS: FAILURE_COUNT_DEADLINE_SECONDS,
+        FORGE_EXCHANGE_TIMEOUT_SECONDS: DEADLINE_OUT_OF_REACH_SECONDS,
       };
 
       const nonJson = await runBash(
@@ -770,7 +768,7 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     const env = {
       CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
       FORGE_EXCHANGE_POLL_MS: '10',
-      FORGE_EXCHANGE_TIMEOUT_SECONDS: FAILURE_COUNT_DEADLINE_SECONDS,
+      FORGE_EXCHANGE_TIMEOUT_SECONDS: DEADLINE_OUT_OF_REACH_SECONDS,
     };
     const res = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
       env,
@@ -810,7 +808,7 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     const env = {
       CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
       FORGE_EXCHANGE_POLL_MS: '10',
-      FORGE_EXCHANGE_TIMEOUT_SECONDS: FAILURE_COUNT_DEADLINE_SECONDS,
+      FORGE_EXCHANGE_TIMEOUT_SECONDS: DEADLINE_OUT_OF_REACH_SECONDS,
     };
     const res = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
       env,
@@ -877,7 +875,7 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     const env = {
       CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
       FORGE_EXCHANGE_POLL_MS: '10',
-      FORGE_EXCHANGE_TIMEOUT_SECONDS: '5',
+      FORGE_EXCHANGE_TIMEOUT_SECONDS: DEADLINE_OUT_OF_REACH_SECONDS,
       PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? ''}`,
     };
     const res = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
