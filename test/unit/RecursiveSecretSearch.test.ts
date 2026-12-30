@@ -133,16 +133,28 @@ describe('a recursive search taints the chat only for a secret it would read', (
     expect(hit).toBe(TOO_LARGE);
   });
 
-  it('grep -r from the worktree root never takes the overflow path', () => {
-    // The worktree root holds node_modules and .git (skipped) and about 3,000 other
-    // entries, under the shipped entry cap. The time budget is injected generously so
-    // the assertion is about the entry path only: no wall-clock assertion in the suite.
-    // The time branch is covered by the injected-budget test above.
+  it('grep -r from a worktree root skips node_modules and .git before the entry cap counts them', () => {
+    // A fixture tree, not the checkout (a checkout's .forge/tmp holds many worktrees,
+    // each with node_modules, so its size depends on the machine). The tree holds 7,000
+    // entries in all: 6,000 inside node_modules and .git together, over the 5,000 cap,
+    // and about 1,000 ordinary entries elsewhere. Only the skip keeps it under the cap.
+    // The time budget is injected generously so the assertion is about the entry path
+    // only: no wall-clock assertion in the suite. The time branch is covered above.
+    const worktree = folder('worktree');
+    const fill = (dir: string, count: number): void => {
+      fs.mkdirSync(dir, { recursive: true });
+      for (let index = 0; index < count; index++) {
+        fs.writeFileSync(path.join(dir, `f${index}.txt`), '');
+      }
+    };
+    fill(path.join(worktree, 'node_modules'), 3000);
+    fill(path.join(worktree, '.git'), 3000);
+    fill(path.join(worktree, 'src'), 1000);
     const hit = recursiveSearchTaint([['grep', '-r', 'foo', '.']], [], {
       patterns: secretPatternsFor(undefined),
       home: HOME,
       platform: process.platform,
-      cwd: process.cwd(),
+      cwd: worktree,
       limits: { entries: 5000, millis: 60_000 },
     });
     expect(hit).not.toBe(TOO_LARGE);
