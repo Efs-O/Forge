@@ -160,7 +160,19 @@ export class JobDelivery {
       // live chat for the GPU. If busy, record the change and defer; the next
       // idle tick summarizes it.
       if (this.deps.busy() !== undefined) return { delivered: 0, summaryPending: true };
-      const summary = await this.summarizeChange(live, result.observation ?? '');
+      // The queue is held after a model-unavailable failure: the change waits as
+      // pending, and processPendingSummaries summarizes it once the hold lifts.
+      if (this.queueHeld()) return { delivered: 0, summaryPending: true };
+      let summary: string;
+      try {
+        summary = await this.summarizeChange(live, result.observation ?? '');
+      } catch (err) {
+        if (!isModelUnavailableError(err)) throw err;
+        // A start that fails holds the whole queue, as processPendingSummaries does.
+        this.backOffQueue(this.deps.now());
+        return { delivered: 0, summaryPending: true };
+      }
+      this.clearQueueHold();
       // The owner can change their mind while the model writes this.
       const after = await this.liveIntent(job.id);
       if (after.kind !== 'deliver') {
@@ -189,7 +201,7 @@ export class JobDelivery {
   async processPendingSummaries(): Promise<void> {
     if (this.deps.busy() !== undefined) return;
     const now = this.deps.now();
-    if (this.queueRetryAt !== null && now < this.queueRetryAt) return;
+    if (this.queueHeld()) return;
     const jobs = await this.deps.store.loadAll();
     for (const { job, state } of jobs) {
       if (!state.summary_pending || !job.enabled) continue;
@@ -222,8 +234,7 @@ export class JobDelivery {
         }
         continue;
       }
-      this.queueFailures = 0;
-      this.queueRetryAt = null;
+      this.clearQueueHold();
       const afterSuccess = await this.liveIntent(job.id);
       if (afterSuccess.kind === 'clear') {
         // The owner stopped the notifications while the model wrote this
@@ -254,6 +265,17 @@ export class JobDelivery {
    * off only that job let the next tick relaunch the engine for the next one.
    * The delay doubles with each consecutive failure, on the per-job schedule.
    */
+  /** True while a model-unavailable failure holds the whole queue. */
+  private queueHeld(): boolean {
+    return this.queueRetryAt !== null && this.deps.now() < this.queueRetryAt;
+  }
+
+  /** A summary that came back proves the model is up: the hold and its count reset. */
+  private clearQueueHold(): void {
+    this.queueFailures = 0;
+    this.queueRetryAt = null;
+  }
+
   private backOffQueue(now: number): void {
     this.queueFailures += 1;
     const delay = Math.min(

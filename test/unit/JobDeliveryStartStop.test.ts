@@ -246,3 +246,54 @@ describe('a failed summary or outbox write stamps its retry from the failure, no
     expect(summarize).toHaveBeenCalledTimes(2);
   });
 });
+describe('a scheduled check during a model-unavailable hold', () => {
+  const change = { observation: 'free space fell', changed: true, summary: 'free space fell' };
+  const unavailable = () =>
+    new ModelServerStartError('"strata" was started but did not become reachable');
+
+  it('a start failure holds the queue, and a change during the hold makes no model call', async () => {
+    const summarize = vi.fn(async (): Promise<string> => {
+      throw unavailable();
+    });
+    const delivery = deliveryWith(summarize, [pendingJob('a')]);
+
+    // +0 s: the start fails, so the queue is held until +60 s.
+    const first = await delivery.deliverForChange(pendingJob('a'), change);
+    expect(first).toEqual({ delivered: 0, summaryPending: true });
+    expect(summarize).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(10 * SECOND); // +10 s: inside the hold
+    const during = await delivery.deliverForChange(pendingJob('a'), change);
+    expect(during).toEqual({ delivered: 0, summaryPending: true });
+    expect(summarize).toHaveBeenCalledTimes(1);
+  });
+
+  it('the held change is summarized once the hold expires, and a success clears the hold', async () => {
+    const summarize = vi.fn(async (): Promise<string> => 'the summary');
+    summarize
+      .mockRejectedValueOnce(unavailable()) // +0 s: the start fails, hold to +60 s
+      .mockResolvedValueOnce('the summary') // +60 s: the model is back
+      .mockRejectedValueOnce(unavailable()); // +90 s: fails again
+    const delivery = deliveryWith(summarize, [pendingJob('a')]);
+
+    await delivery.deliverForChange(pendingJob('a'), change); // +0 s
+    expect(summarize).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(BASE_MS); // +60 s: the hold has expired
+    const delivered = await delivery.deliverForChange(pendingJob('a'), change);
+    expect(delivered).toEqual({ delivered: 1, summaryPending: false });
+    expect(summarize).toHaveBeenCalledTimes(2);
+
+    // The success cleared the hold, so the next failure starts at the base delay.
+    await vi.advanceTimersByTimeAsync(TICK_MS); // +90 s
+    const failed = await delivery.deliverForChange(pendingJob('a'), change);
+    expect(failed).toEqual({ delivered: 0, summaryPending: true });
+    expect(summarize).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(BASE_MS - SECOND); // +149 s: inside the base hold
+    await delivery.deliverForChange(pendingJob('a'), change);
+    expect(summarize).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(SECOND); // +150 s: the base hold has expired
+    await delivery.deliverForChange(pendingJob('a'), change);
+    expect(summarize).toHaveBeenCalledTimes(4);
+  });
+});
