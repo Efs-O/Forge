@@ -232,6 +232,25 @@ function markGitMessageArgs(tokens: readonly string[], result: Set<number>): voi
   }
 }
 
+const FIND_NAME_FLAGS: ReadonlySet<string> = new Set([
+  '-name',
+  '-iname',
+  '-path',
+  '-ipath',
+  '-wholename',
+  '-iwholename',
+]);
+const FIND_EXEC_FLAGS: ReadonlySet<string> = new Set(['-exec', '-execdir', '-ok', '-okdir']);
+
+/** `find . -name "*.pem"` only lists names; the glob is a secret read only when an
+ *  exec action hands the matches to a reader. Without one, the `-name` value is ignored. */
+function markFindNameArgs(tokens: readonly string[], result: Set<number>): void {
+  if (tokens.some((token) => FIND_EXEC_FLAGS.has(token.toLowerCase()))) return;
+  tokens.forEach((token, index) => {
+    if (FIND_NAME_FLAGS.has(token.toLowerCase())) result.add(index + 1);
+  });
+}
+
 /** Argument indexes which are expressions or labels, not file operands. */
 function nonPathArguments(
   tokens: readonly string[],
@@ -246,6 +265,7 @@ function nonPathArguments(
   if (PATTERN_PROGRAMS.has(program)) markPatternProgramArgs(tokens, program, result);
   if (program === 'select-string') markSelectStringArgs(tokens, result);
   if (program === 'git') markGitMessageArgs(tokens, result);
+  if (program === 'find') markFindNameArgs(tokens, result);
   return result;
 }
 
@@ -318,6 +338,7 @@ function tokenSecretMatch(
     home: string;
     platform: NodeJS.Platform;
     allow: readonly string[];
+    shell?: ShellKind;
     resolve?: (value: string) => string | undefined;
     cwd?: string;
   },
@@ -334,6 +355,7 @@ function tokenSecretMatch(
     ? globSecretPattern(candidate, patterns, {
         home: options.home,
         platform: options.platform,
+        ...(options.shell ? { shell: options.shell } : {}),
         ...(options.cwd ? { cwd: options.cwd } : {}),
       })
     : matchesSecretPattern(candidate, patterns, options);

@@ -1,19 +1,48 @@
-import { describe, expect, it } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { classifyShellCommand } from '../../src/tools/shellPolicy';
 import type { ShellSecretCheck } from '../../src/tools/shellPolicy';
 import { DEFAULT_SECRET_PATTERNS } from '../../src/tools/secretPaths';
 import { globSecretPattern } from '../../src/tools/secretReadTargets';
 
 /**
- * Reads whose PATH is a glob or a `<rev>:<path>` form. The literal `cat .env` was
- * always caught; these spellings of the same file were not, because the token
- * `.e*` names no file the matcher knows. Each "asks" row must classify `dangerous`
- * with the allow-list-blind secret read set; a glob that could cover several or
- * unknown files has no single file to key the card on, so it carries no approval key.
- * Each "free" row is an ordinary read and must stay `read_only` with no secret facts.
+ * Reads whose PATH is a glob or a `<rev>:<path>` form.
+ *
+ * Two kinds of glob. A glob with a literal tied to a secret name (`.e*`, `.en?`,
+ * `.e[n]v`, `*.pem`, `id_rsa*`) asks even when no such file exists yet. A glob made
+ * only of wildcards (`*`, `?`, `*.*`) asks only when the working folder really holds
+ * a secret file it matches: an ordinary `cat *` must stay free. Bash never lets a
+ * leading wildcard match a dot-name; PowerShell does.
  */
 const HOME = 'C:/Users/someone';
 const win: ShellSecretCheck = { home: HOME, platform: 'win32' };
+
+/** Real folders, so the folder listing is exercised without a fake reader. */
+let root = '';
+const folder = (name: string) => path.join(root, name);
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-glob-'));
+  const layout: Record<string, string[]> = {
+    plain: ['notes.txt', 'readme.md', 'app.ts'],
+    pem: ['key.pem', 'readme.md'],
+    dotenv: ['.env', 'readme.md'],
+  };
+  for (const [name, files] of Object.entries(layout)) {
+    fs.mkdirSync(folder(name));
+    for (const file of files) fs.writeFileSync(path.join(folder(name), file), '');
+  }
+});
+afterAll(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+const inFolder = (name: string): ShellSecretCheck => ({
+  home: HOME,
+  platform: process.platform,
+  cwd: folder(name),
+});
 
 const askBash = [
   'cat .env*',
@@ -35,6 +64,13 @@ const freeBash = [
   'git show HEAD~1:README.md',
   'head README*',
   'find . -name "*.ts"',
+  // Wildcard-only globs and name-only finds: nothing to read until the folder holds a secret.
+  'cat *',
+  'head *',
+  'cat *.*',
+  'ls *',
+  'find . -name "*.pem"',
+  'find . -name ".env*"',
 ];
 const freePwsh = ['gc *.md', 'type .env.example', 'cat *.ts', 'Get-Content README*'];
 
@@ -60,6 +96,19 @@ describe('a secret read spelled as a glob or a rev:path asks', () => {
       expect(result.approvalKey).toBeUndefined();
     },
   );
+
+  it.each([
+    ['cat *', 'bash', 'pem'],
+    ['cat *', 'pwsh', 'pem'],
+    ['gc *', 'pwsh', 'dotenv'],
+    ['cat .e*', 'bash', 'plain'],
+    ['cat .e*', 'pwsh', 'plain'],
+    ['find . -name ".env*" -exec cat {} +', 'bash', 'plain'],
+  ] as const)('%s (%s) in a folder holding a secret it matches → asks', (command, shell, dir) => {
+    const result = classifyShellCommand(command, shell, inFolder(dir));
+    expect(result.classification).toBe('dangerous');
+    expect(result.readSecretIgnoringAllowList).toBeDefined();
+  });
 });
 
 describe('an ordinary read or a template stays free', () => {
@@ -82,6 +131,22 @@ describe('an ordinary read or a template stays free', () => {
       expect(result.approvalKey).toBeUndefined();
     },
   );
+
+  it.each([
+    ['cat *', 'bash', 'plain'],
+    ['head *', 'bash', 'plain'],
+    ['cat *.*', 'bash', 'plain'],
+    ['cat *', 'bash', 'dotenv'],
+    ['cat ?env', 'bash', 'dotenv'],
+    ['find . -name "*.pem"', 'bash', 'pem'],
+    ['find . -name ".env*"', 'bash', 'dotenv'],
+    ['ls *', 'bash', 'pem'],
+    ['gc *.md', 'pwsh', 'pem'],
+  ] as const)('%s (%s) in a folder with no matching secret → read_only', (command, shell, dir) => {
+    const result = classifyShellCommand(command, shell, inFolder(dir));
+    expect(result.classification).toBe('read_only');
+    expect(result.readSecretIgnoringAllowList).toBeUndefined();
+  });
 });
 
 /** A glob can also name a file that exists now under a name no covered witness has:
@@ -93,6 +158,7 @@ describe('a glob is judged against the names in its folder', () => {
     expect(
       globSecretPattern('my-*', DEFAULT_SECRET_PATTERNS, {
         ...common,
+        shell: 'bash',
         listNames: listing(['my-deploy.key', 'readme.md']),
       }),
     ).toBe('*.key');
@@ -101,8 +167,26 @@ describe('a glob is judged against the names in its folder', () => {
     expect(
       globSecretPattern('my-*', DEFAULT_SECRET_PATTERNS, {
         ...common,
+        shell: 'bash',
         listNames: listing(['readme.md', 'my-notes.txt']),
       }),
     ).toBeUndefined();
+  });
+  it('bash: a leading wildcard does not match a dot-name; pwsh does', () => {
+    const names = listing(['.env']);
+    expect(
+      globSecretPattern('?env', DEFAULT_SECRET_PATTERNS, {
+        ...common,
+        shell: 'bash',
+        listNames: names,
+      }),
+    ).toBeUndefined();
+    expect(
+      globSecretPattern('?env', DEFAULT_SECRET_PATTERNS, {
+        ...common,
+        shell: 'pwsh',
+        listNames: names,
+      }),
+    ).toBe('**/.env');
   });
 });

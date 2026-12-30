@@ -4,20 +4,21 @@
  * `:0:.env`). The plain-path matcher in `secretPaths.ts` only sees the text it is
  * given, and `.e*` is not the name of any file, so these spellings used to pass.
  *
- * The question is "could this argument read a secret", not "which file is it":
- * a glob is judged by the literal names the secret list covers (`.env`,
- * `.env.local`, `id_rsa`, `*.pem` …) and by the names already in the folder, so a
- * file that does not exist yet still counts. `cat *.ts` stays free because no
- * covered name ends in `.ts`. Shared with `gitReadTool.ts`, which reads the same
+ * A glob asks in one of two ways. A glob with a literal tied to a secret name
+ * (`.e*`, `.en?`, `.e[n]v`, `*.pem`, `id_rsa*`) asks even when no such file exists
+ * yet. A glob made only of wildcards (`*`, `?`, `*.*`) is judged by the folder it
+ * runs in: it asks only when a file already there is a secret it matches. So an
+ * ordinary `cat *` stays free. Shared with `gitReadTool.ts`, which reads the same
  * `<rev>:<path>` grammar for `git_read`.
  */
 import * as fs from 'fs';
 import { pathApiFor } from '../util/drivePath';
 import { expandUserTokens, matchesSecretPattern } from './secretPaths';
+import type { ShellKind } from './shellCommandTokens';
 
-/** Names the secret list is known to cover, so a glob that could match one asks even
- *  when no such file exists yet. Each is still checked through `matchesSecretPattern`,
- *  so a name the list does not cover never counts. */
+/** Names the secret list is known to cover, so a glob tied to one asks even when no
+ *  such file exists yet. Each is still checked through `matchesSecretPattern`, so a
+ *  name the list does not cover never counts. */
 const WITNESS_NAMES: readonly string[] = [
   '.env',
   '.env.local',
@@ -78,17 +79,18 @@ function sampleName(glob: string, fill: string): string {
   return out;
 }
 
-/** Shell name matching for one path segment: `*` and `?` do not cross `/`, and a
- *  leading dot is matched only by a glob that starts with a dot. */
-function globMatchesName(glob: string, name: string): boolean {
-  if (name.startsWith('.') && !glob.startsWith('.')) return false;
+/** Shell name matching for one path segment: `*` and `?` do not cross `/`. Under the
+ *  bash rule (`dotRule`) a leading wildcard never matches a name starting with a dot;
+ *  PowerShell's `*` does match dot-names, so that rule is off for it. */
+function globMatchesName(glob: string, name: string, dotRule: boolean): boolean {
+  if (dotRule && name.startsWith('.') && !glob.startsWith('.')) return false;
   let source = '';
   for (let index = 0; index < glob.length; ) {
     const char = glob[index] ?? '';
+    const close = char === '[' ? glob.indexOf(']', index + 2) : -1;
     if (char === '*') source += '[^/]*';
     else if (char === '?') source += '[^/]';
-    else if (char === '[' && glob.indexOf(']', index + 2) > index) {
-      const close = glob.indexOf(']', index + 2);
+    else if (close > index) {
       const body = glob
         .slice(index + 1, close)
         .replace(/^!/u, '^')
@@ -100,6 +102,13 @@ function globMatchesName(glob: string, name: string): boolean {
     index += 1;
   }
   return new RegExp(`^${source}$`, 'u').test(name);
+}
+
+/** A literal that names a file: at least one letter or digit left once the wildcards
+ *  are removed. A bare `.` (`*.*`) is in every dot-name, so it does not tie a glob to
+ *  a secret name. */
+function hasNamingLiteral(glob: string): boolean {
+  return /[A-Za-z0-9]/u.test(glob.replace(/[*?[\]!]/gu, ''));
 }
 
 /** Witness names the config's own patterns add: a basename-level pattern (`**\/x`,
@@ -115,8 +124,7 @@ function patternWitnesses(patterns: readonly string[]): string[] {
 
 /** Names in the folder the command runs in. A folder that does not exist (a window
  *  with no folder, a path the agent typed wrong) has no names to offer. */
-function folderNames(folder: string | undefined, home: string, platform: NodeJS.Platform) {
-  if (!folder) return [];
+function folderNames(folder: string, home: string, platform: NodeJS.Platform): string[] {
   const expanded = expandUserTokens(folder, home);
   if (!pathApiFor(platform).isAbsolute(expanded)) return [];
   try {
@@ -127,12 +135,12 @@ function folderNames(folder: string | undefined, home: string, platform: NodeJS.
 }
 
 /**
- * The secret pattern a glob argument could read, or undefined when no spelling of it
- * reaches a secret.
+ * The secret pattern a glob argument could read, or undefined when it reads none.
  *
- * `cwd` names the folder the glob is expanded in; `listNames` replaces the folder
- * read (tests inject it). A glob is never excused by the owner's allow list: the
- * allow list names one real file, and a glob names several or unknown ones.
+ * `cwd` names the folder the glob is expanded in, and its names are judged as the
+ * shell would expand them; `listNames` replaces the folder read (tests inject it). A
+ * glob is never excused by the owner's allow list: the allow list names one real
+ * file, and a glob names several or unknown ones.
  */
 export function globSecretPattern(
   candidate: string,
@@ -140,29 +148,42 @@ export function globSecretPattern(
   options: {
     home: string;
     platform: NodeJS.Platform;
+    shell?: ShellKind;
     cwd?: string;
     listNames?: (folder: string) => readonly string[];
   },
 ): string | undefined {
   const matchOpts = { home: options.home, platform: options.platform, allow: [] as string[] };
+  const dotRule = options.shell !== 'pwsh' && options.shell !== 'powershell';
   const listed =
-    options.listNames ?? ((folder: string) => folderNames(folder, options.home, options.platform));
-  const names = [...WITNESS_NAMES, ...patternWitnesses(patterns)];
+    options.listNames ?? ((dir: string) => folderNames(dir, options.home, options.platform));
+  const witnesses = [...WITNESS_NAMES, ...patternWitnesses(patterns)];
   for (const alternative of braceAlternatives(candidate)) {
+    // A wildcard in the folder part names many folders; only the file part is compared.
+    const cut = Math.max(alternative.lastIndexOf('/'), alternative.lastIndexOf('\\'));
+    const dir = alternative.slice(0, cut + 1);
+    const base = alternative.slice(cut + 1);
+    if (isGlobToken(dir)) continue;
+    // A literal spelling that is itself a secret (`~/.ssh/*`, `.e*` once filled in).
     for (const fill of ['x', '']) {
       const hit = matchesSecretPattern(sampleName(alternative, fill), patterns, matchOpts);
       if (hit) return hit;
     }
-    const cut = Math.max(alternative.lastIndexOf('/'), alternative.lastIndexOf('\\'));
-    const folder = alternative.slice(0, cut + 1);
-    const base = alternative.slice(cut + 1);
-    // A wildcard in the folder part names many folders; only the file part is compared.
-    if (isGlobToken(folder)) continue;
-    const folderNamesList = folder === '' && options.cwd ? listed(options.cwd) : [];
-    for (const name of [...names, ...folderNamesList]) {
-      if (!globMatchesName(base, name)) continue;
-      const hit = matchesSecretPattern(folder + name, patterns, matchOpts);
-      if (hit) return hit;
+    if (hasNamingLiteral(base)) {
+      const tied = witnesses.filter((name) => globMatchesName(base, name, dotRule));
+      for (const name of tied) {
+        const hit = matchesSecretPattern(dir + name, patterns, matchOpts);
+        if (hit) return hit;
+      }
+    }
+    // The folder the command runs in: a file already there that the glob matches.
+    const inWorkingFolder = /^(?:\.[\\/])?$/u.test(dir);
+    if (inWorkingFolder && options.cwd) {
+      for (const name of listed(options.cwd)) {
+        if (!globMatchesName(base, name, dotRule)) continue;
+        const hit = matchesSecretPattern(dir + name, patterns, matchOpts);
+        if (hit) return hit;
+      }
     }
   }
   return undefined;
