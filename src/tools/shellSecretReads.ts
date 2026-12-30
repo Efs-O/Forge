@@ -23,6 +23,7 @@ import {
   secretPatternsFor,
   tokenPathCandidate,
 } from './secretPaths';
+import { globSecretPattern, isGlobToken, revPathOf } from './secretReadTargets';
 import type { ForgeConfig } from '../config/types';
 import { baseProgram, type ShellKind } from './shellCommandTokens';
 import { isMetadataOnlyRead } from './shellReadOnlyRules';
@@ -273,10 +274,13 @@ function firstSecretTokenIn(
     shell?: ShellKind;
     resolve?: (value: string) => string | undefined;
     readsMetadataTarget?: boolean;
+    /** The folder the command runs in: a glob is expanded against its names. */
+    cwd?: string;
   },
-): { pattern: string; candidate: string; total: number } | undefined {
+): { pattern: string; candidate: string; total: number; glob: boolean } | undefined {
   let total = 0;
-  let first: { pattern: string; candidate: string } | undefined;
+  let first: { pattern: string; candidate: string; glob: boolean } | undefined;
+  const program = baseProgram(tokens[0] ?? '');
   const ignored = nonPathArguments(tokens, options.readsMetadataTarget === true, options.shell);
   for (let index = 1; index < tokens.length; index += 1) {
     if (
@@ -295,15 +299,45 @@ function firstSecretTokenIn(
     // `-LiteralPath:C:\proj\.env` — so a flag token that survived the skip set above
     // is tested by the text after its first colon, not whole. A pattern spelled
     // `-Pattern:KEY` never reaches here: the scanner already skipped it.
-    const carriedValue = /^-[A-Za-z]\w*:(.+)$/u.exec(token)?.[1];
-    const candidate = tokenPathCandidate(carriedValue ?? token);
-    if (!candidate || candidate.includes('=')) continue;
-    const matched = matchesSecretPattern(candidate, patterns, options);
-    if (!matched) continue;
+    const hit = tokenSecretMatch(token, program, patterns, options);
+    if (!hit) continue;
     total += 1;
-    if (!first) first = { pattern: matched, candidate };
+    if (!first) first = hit;
   }
   return first ? { ...first, total } : undefined;
+}
+
+/** The secret pattern one shell token names, its path candidate, and whether the
+ *  spelling is a glob. A `git` token with a colon is read as `<rev>:<path>` first, so
+ *  `HEAD:.env` is judged as `.env`; a drive letter (`C:\x`) is not a rev. */
+function tokenSecretMatch(
+  token: string,
+  program: string,
+  patterns: readonly string[],
+  options: {
+    home: string;
+    platform: NodeJS.Platform;
+    allow: readonly string[];
+    resolve?: (value: string) => string | undefined;
+    cwd?: string;
+  },
+): { pattern: string; candidate: string; glob: boolean } | undefined {
+  const carriedValue = /^-[A-Za-z]\w*:(.+)$/u.exec(token)?.[1];
+  const rev =
+    program === 'git' && token.includes(':') && !/^[A-Za-z]:/u.test(token)
+      ? revPathOf(token)
+      : undefined;
+  const candidate = tokenPathCandidate(rev ?? carriedValue ?? token);
+  if (!candidate || candidate.includes('=')) return undefined;
+  const glob = isGlobToken(candidate);
+  const pattern = glob
+    ? globSecretPattern(candidate, patterns, {
+        home: options.home,
+        platform: options.platform,
+        ...(options.cwd ? { cwd: options.cwd } : {}),
+      })
+    : matchesSecretPattern(candidate, patterns, options);
+  return pattern ? { pattern, candidate, glob } : undefined;
 }
 
 /**
@@ -333,6 +367,7 @@ export function shellStatementReadsSecret(
     platform,
     allow: options.allow ?? [],
     ...(options.shell ? { shell: options.shell } : {}),
+    ...(options.cwd ? { cwd: options.cwd } : {}),
     ...(options.cwd
       ? { resolve: (value: string) => resolvePathForMatch(value, home, platform, options.cwd) }
       : {}),
@@ -378,12 +413,13 @@ export function secretReadInStatements(
     home,
     platform,
     allow,
+    ...(options.cwd ? { cwd: options.cwd } : {}),
     ...(options.cwd
       ? { resolve: (value: string) => resolvePathForMatch(value, home, platform, options.cwd) }
       : {}),
   };
   let total = 0;
-  let first: { pattern: string; candidate: string } | undefined;
+  let first: { pattern: string; candidate: string; glob: boolean } | undefined;
   for (const [index, statement] of statements.entries()) {
     const read = firstSecretTokenIn(statement, patterns, {
       ...scan,
@@ -392,10 +428,13 @@ export function secretReadInStatements(
     });
     if (!read) continue;
     total += read.total;
-    if (!first) first = { pattern: read.pattern, candidate: read.candidate };
+    if (!first) first = { pattern: read.pattern, candidate: read.candidate, glob: read.glob };
   }
   if (!first) return undefined;
+  // A glob names several or unknown files, so its card has no single file to key on.
   const file =
-    total === 1 ? resolvePathForMatch(first.candidate, home, platform, options.cwd) : undefined;
+    total === 1 && !first.glob
+      ? resolvePathForMatch(first.candidate, home, platform, options.cwd)
+      : undefined;
   return { pattern: first.pattern, ...(file ? { file } : {}), count: total };
 }

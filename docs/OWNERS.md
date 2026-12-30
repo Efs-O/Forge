@@ -1073,6 +1073,7 @@ overlaps with an existing owner, extend the owner instead.
 | Where a chat's Clanker flag lives (its record), the pair the queue reads and writes, and what `/clear` clears | `src/sidebar/chatClanker.ts` |
 | Which program a shell statement reaches a host through, and the key name it gets | `src/tools/shellNetworkPrograms.ts` |
 | Which arguments of a shell command read a secret file, and whether one file can be named | `src/tools/shellSecretReads.ts` |
+| Which file a glob or `<rev>:<path>` read argument could name, and the `rev:path` split shared with `git_read` | `src/tools/secretReadTargets.ts` |
 | Approval card timeout state, kept apart from the queue | `src/sidebar/approval/approvalTimeoutState.ts` |
 | Closing the tool calls a reload left running | `src/sidebar/conversation/interruptedToolCalls.ts` |
 | `engines`/`model_hosts` schema (programs Forge runs, and the `gpus` a server occupies) | `src/config/engineSchema.ts` |

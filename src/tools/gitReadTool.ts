@@ -9,6 +9,7 @@ import {
   secretPatternForArgument,
   secretPatternForTaint,
 } from './secretPaths';
+import { revPathOf } from './secretReadTargets';
 import { defaultWorkspaceRoot, resolveWorkspacePath } from '../util/WorkspacePaths';
 import { foldDrivePath } from '../util/drivePath';
 import { capShellOutput } from './shellOutput';
@@ -86,18 +87,10 @@ type GitReadDeps = {
  *  contents, and take neither of these arguments. */
 function gitContentPaths(args: Record<string, unknown>): string[] {
   const ref = typeof args['ref'] === 'string' ? args['ref'] : '';
-  const refPath = ref.includes(':') ? stagePrefixedPath(ref.slice(ref.indexOf(':') + 1)) : '';
+  const refPath = revPathOf(ref) ?? '';
   return [typeof args['path'] === 'string' ? args['path'] : '', refPath].filter(
     (value) => value.length > 0,
   );
-}
-
-/** `:0:path`, `:1:path` and `:2:path` are the index stages, so the file that
- *  `git show :0:.env` prints is `.env`, not `0:.env` — the stage number would
- *  match no secret rule (BL-079). */
-function stagePrefixedPath(refPath: string): string {
-  const stage = /^\d+:(.+)$/u.exec(refPath);
-  return stage ? stage[1] : refPath;
 }
 
 /** `--name-only -z` output as paths: NUL-separated, so a name with a newline,
