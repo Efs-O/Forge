@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { powershellScratch } from '../../src/util/powershellScratchDir';
 import { windowsFileHolders } from '../../src/util/windowsFileHolders';
+import { stubPlatform as stubPlatformDescriptor } from '../support/platformStub';
 
 // The owner/ACL probe and the ACL reset spawn Windows children; the unit test
 // never does. The real `spawn`/`spawnSync` stay intact for the windowsFileHolders
@@ -120,10 +121,7 @@ describe('powershellScratch failure reporting', () => {
    *  `process.platform` is configurable but not writable, so a redefine is the
    *  way to set it, and the captured descriptor is what `afterEach` restores. */
   function stubPlatform(platform: NodeJS.Platform): void {
-    const previous = Object.getOwnPropertyDescriptor(process, 'platform');
-    if (!previous) throw new Error('process.platform has no descriptor to restore');
-    restorePlatform = () => Object.defineProperty(process, 'platform', previous);
-    Object.defineProperty(process, 'platform', { value: platform });
+    restorePlatform = stubPlatformDescriptor(platform);
   }
 
   /** A `ps-*` folder the prune will try to remove: 25 h old against 24 h. */

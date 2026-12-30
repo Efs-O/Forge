@@ -12,6 +12,7 @@ import type {
 } from '../../src/sidebar/conversation/sessionTypes';
 import type { ArchivedSessionMeta } from '../../src/sidebar/conversation/ArchivedSessions';
 import { testConfig } from '../support/configFixture';
+import { stubPlatform } from '../support/platformStub';
 
 const conv = (over: Partial<ConversationRuntime> = {}): ConversationRuntime =>
   ({ id: 'c1', messages: [], ...over }) as ConversationRuntime;
@@ -372,13 +373,14 @@ describe('buildSessionSyncMessage stored panel size', () => {
 describe('voice signals on the models message (FIX-8, AC9)', () => {
   // voiceEnabledFor is win32-only, so the platform is pinned like the budget
   // test does (test/support/advertisedToolSets.ts precedent).
-  const realPlatform = process.platform;
-  beforeEach(() =>
-    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true }),
-  );
-  afterEach(() =>
-    Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true }),
-  );
+  let restorePlatform: (() => void) | undefined;
+  beforeEach(() => {
+    restorePlatform = stubPlatform('win32');
+  });
+  afterEach(() => {
+    restorePlatform?.();
+    restorePlatform = undefined;
+  });
 
   function voiceVoice(over: Record<string, unknown> = {}): ForgeConfig {
     return testConfig({
@@ -446,7 +448,7 @@ describe('voice signals on the models message (FIX-8, AC9)', () => {
   });
 
   it('is false off Windows even with voice enabled (AC9)', () => {
-    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+    stubPlatform('linux');
     expect(buildModelsMessage(voiceVoice())).toMatchObject({
       voiceEnabled: false,
       voiceMode: 'hold',

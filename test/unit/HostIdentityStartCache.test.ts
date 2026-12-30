@@ -10,6 +10,7 @@ import {
   processStartMatchesAsync,
   START_TIME_TOLERANCE_MS,
 } from '../../src/agentMesh/state/hostIdentity';
+import { stubPlatform } from '../support/platformStub';
 
 // The PowerShell start-time read is the thing under test, so child_process is
 // replaced: a pid -> start-time table answers both the sync and the async spawn.
@@ -44,13 +45,13 @@ const PID = 41_001;
 const PID_B = 41_002;
 const START = 1_700_000_000_000;
 const SELF = 1;
-const REAL_PLATFORM = Object.getOwnPropertyDescriptor(process, 'platform');
+let restorePlatform: (() => void) | undefined;
 const alwaysAlive = { isAlive: () => true, selfPid: SELF };
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(START + 3_600_000));
-  Object.defineProperty(process, 'platform', { value: 'win32' });
+  restorePlatform = stubPlatform('win32');
   mocks.startByPid.clear();
   mocks.execFileSync.mockClear();
   mocks.asyncRead.mockClear();
@@ -60,7 +61,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  if (REAL_PLATFORM) Object.defineProperty(process, 'platform', REAL_PLATFORM);
+  restorePlatform?.();
+  restorePlatform = undefined;
 });
 
 describe('Windows start time: the sync reader is cached per pid', () => {

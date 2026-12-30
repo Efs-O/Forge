@@ -4,6 +4,7 @@ import {
   lookupProcessIdentity,
   sameProcessStartTime,
 } from '../../src/backend/sdServerOwnerRecord';
+import { stubPlatform } from '../support/platformStub';
 
 // Injected /proc files: the test never reads a real /proc, so it runs on Windows.
 function fakeProcFs(files: Record<string, string>, links: Record<string, string> = {}) {
@@ -24,13 +25,14 @@ function statLine(comm: string, starttime: number): string {
 const BOOT_SECONDS = 1_800_000_000;
 const procStat = `cpu  1 2 3\nbtime ${BOOT_SECONDS}\nprocesses 99\n`;
 
-const realPlatform = process.platform;
+let restorePlatform: (() => void) | undefined;
 function setPlatform(value: string): void {
-  Object.defineProperty(process, 'platform', { value, configurable: true });
+  restorePlatform = stubPlatform(value);
 }
 
 afterEach(() => {
-  setPlatform(realPlatform);
+  restorePlatform?.();
+  restorePlatform = undefined;
 });
 
 describe('lookupLinuxProcess', () => {

@@ -31,6 +31,7 @@ import {
   USER_KEY,
   type RegReader,
 } from '../support/windowsRegistryFixture';
+import { stubPlatform } from '../support/platformStub';
 
 const root = path.join(process.cwd(), '.test-tmp', 'background-spawn-path');
 const ledgerDir = path.join(root, 'ledger');
@@ -55,15 +56,13 @@ const PRINT_PATH_KEYS =
 
 /** Runs `body` on a platform and a host block of the test's own. */
 function withHost<T>(platform: NodeJS.Platform, base: NodeJS.ProcessEnv, body: () => T): T {
-  const previousPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
-  if (!previousPlatform) throw new Error('process.platform has no descriptor to restore');
+  const restorePlatform = stubPlatform(platform);
   const previousEnv = process.env;
-  Object.defineProperty(process, 'platform', { value: platform });
   process.env = base;
   try {
     return body();
   } finally {
-    Object.defineProperty(process, 'platform', previousPlatform);
+    restorePlatform();
     process.env = previousEnv;
   }
 }

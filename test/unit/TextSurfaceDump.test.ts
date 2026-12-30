@@ -1,5 +1,5 @@
 import { createTestToolRegistry } from '../support/testToolRegistry';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
 import type { ForgeConfig } from '../../src/config/types';
 import type { IndexManager } from '../../src/search/IndexManager';
@@ -15,6 +15,7 @@ import {
   lazyGroupNames,
   lazyGroupMembers,
 } from '../support/stateStores';
+import { stubPlatform } from '../support/platformStub';
 
 /* eslint-disable no-console -- this test exists to print the SURFACE_* measurements to the CI log. */
 
@@ -77,8 +78,14 @@ function maximalConfig(): ForgeConfig {
 }
 
 describe('phase 0 text surface dump', () => {
+  let restorePlatform: (() => void) | undefined;
+  afterEach(() => {
+    restorePlatform?.();
+    restorePlatform = undefined;
+  });
+
   it('prints per-tool advertised characters', () => {
-    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    restorePlatform = stubPlatform('win32');
     const registry = createTestToolRegistry();
     const workspaceState = {
       get: () => undefined,

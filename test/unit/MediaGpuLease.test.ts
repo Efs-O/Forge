@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { acquireMediaGpuLease, type MediaGpuLeaseRecord } from '../../src/media/mediaGpuLease';
+import { withPlatform } from '../support/platformStub';
 
 const pythonFixture = path.resolve('test/fixtures/media/lease.json');
 const tempRoots: string[] = [];
@@ -102,9 +103,7 @@ describe('media GPU lease protocol', () => {
   });
 
   it('keeps a live linux holder whose btime-derived start time drifted by 1 s', async () => {
-    const realPlatform = process.platform;
-    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
-    try {
+    await withPlatform('linux', async () => {
       const root = await tempRoot('forge-media-linux-drift-');
       const leasePath = path.join(root, 'lease.json');
       const holder = await acquireMediaGpuLease('forge-test', 2, {
@@ -125,9 +124,7 @@ describe('media GPU lease protocol', () => {
       expect(JSON.parse(await fs.readFile(leasePath, 'utf8'))).toEqual(holder.record);
       await holder.release();
       await fs.rm(root, { recursive: true });
-    } finally {
-      Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
-    }
+    });
   });
 
   it('refuses malformed lease JSON with the path', async () => {

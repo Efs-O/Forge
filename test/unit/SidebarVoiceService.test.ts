@@ -11,6 +11,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import { removeTreeWhenFree } from '../support/removeTempTree';
+import { stubPlatform } from '../support/platformStub';
 
 const registered = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>());
 vi.mock('../../src/monitor/MonitorPanel', () => ({ MonitorPanel: { createOrShow: vi.fn() } }));
@@ -185,19 +186,20 @@ function states(
 
 // FIX-1 (validator HIGH-1): voiceEnabledFor is win32-only, so every host voice
 // test pins the platform — the 3-OS CI matrix must not change the verdict.
-const realPlatform = process.platform;
+let restorePlatform: (() => void) | undefined;
 
 beforeEach(async () => {
   vi.useFakeTimers();
   registered.clear();
-  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+  restorePlatform = stubPlatform('win32');
   baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-voice-test-'));
   lastDir = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-voice-last-'));
 });
 
 afterEach(async () => {
   vi.useRealTimers();
-  Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
+  restorePlatform?.();
+  restorePlatform = undefined;
   // On a loaded runner the transcript child can still list a recording
   // directory as its working directory when teardown runs; Windows answers
   // EPERM, and the single throw used to skip the second directory too, so the
@@ -740,7 +742,7 @@ describe('AC13: toggleDictation always toggles, in both modes', () => {
 
 describe('FIX-1: platform independence (validator HIGH-1)', () => {
   it('off Windows the flag is false and voiceStart bails with an idle error (AC9)', async () => {
-    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+    stubPlatform('darwin');
     const h = harness(voiceConfig());
     await h.service.voiceStart('c1');
     expect(h.children).toHaveLength(0);

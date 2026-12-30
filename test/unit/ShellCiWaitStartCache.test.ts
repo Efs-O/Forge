@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetProcessStartMs } from '../../src/agentMesh/state/hostIdentity';
 import { ciLockHolderIsLive } from '../../src/tools/shellCiWait';
+import { stubPlatform } from '../support/platformStub';
 
 // A reused pid is the case under test: the per-pid cache holds the start time
 // of an earlier process, and the CI lock was written by the process that now
@@ -31,12 +32,12 @@ vi.mock('child_process', async (importOriginal) => ({
 const PID = 43_001;
 const START = 1_700_000_000_000;
 const HOUR = 3_600_000;
-const REAL_PLATFORM = Object.getOwnPropertyDescriptor(process, 'platform');
+let restorePlatform: (() => void) | undefined;
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(START + 10 * HOUR));
-  Object.defineProperty(process, 'platform', { value: 'win32' });
+  restorePlatform = stubPlatform('win32');
   mocks.startByPid.clear();
   mocks.asyncRead.mockClear();
   forgetProcessStartMs(PID);
@@ -44,7 +45,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  if (REAL_PLATFORM) Object.defineProperty(process, 'platform', REAL_PLATFORM);
+  restorePlatform?.();
+  restorePlatform = undefined;
 });
 
 describe('CI lock holder liveness reads a cached pid start time again before it calls the pid recycled', () => {

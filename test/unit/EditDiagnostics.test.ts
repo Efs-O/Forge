@@ -19,6 +19,7 @@ import { makeWriteFileTool } from '../../src/tools/builtinTools';
 import { makeApplyLineEditsTool } from '../../src/tools/structuredEditTool';
 import { hasPendingDiagnostics } from '../../src/tools/editDiagnosticsSource';
 import { runInWorkFolder } from '../../src/util/workFolderScope';
+import { stubPlatform } from '../support/platformStub';
 
 /**
  * `tools.edit_diagnostics` (tools-expansion lane F1, item 1.3).
@@ -36,7 +37,7 @@ function requireWatch(watch: ProblemWatch | undefined): ProblemWatch {
 }
 
 const FILE = '/workspace/src/a.ts';
-let platformBeforeCaseTest: PropertyDescriptor | undefined;
+let restorePlatform: (() => void) | undefined;
 
 function problem(line: number, overrides: Partial<ReportedProblem> = {}): ReportedProblem {
   return {
@@ -106,19 +107,13 @@ function watcherFor(
 
 afterEach(() => {
   vi.useRealTimers();
-  if (platformBeforeCaseTest !== undefined) {
-    Object.defineProperty(process, 'platform', platformBeforeCaseTest);
-    platformBeforeCaseTest = undefined;
-  }
+  restorePlatform?.();
+  restorePlatform = undefined;
 });
 
 describe('written path casing on Windows', () => {
   it('opens existing and newly created files with their original path casing', async () => {
-    platformBeforeCaseTest = Object.getOwnPropertyDescriptor(process, 'platform');
-    if (!platformBeforeCaseTest?.configurable) {
-      throw new Error('process.platform cannot be stubbed');
-    }
-    Object.defineProperty(process, 'platform', { ...platformBeforeCaseTest, value: 'win32' });
+    restorePlatform = stubPlatform('win32');
 
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'Forge-Mixed-Case-'));
     const existingPath = path.join(root, 'Notes-A1.ts');

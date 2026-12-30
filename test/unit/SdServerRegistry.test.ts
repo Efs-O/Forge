@@ -9,6 +9,7 @@ import { SdServerRegistry } from '../../src/backend/sdServerRegistry';
 import { sdServerRecordPath, type SdProcessIdentity } from '../../src/backend/sdServerOwnerRecord';
 import type { ForgeConfig, SdcppImageBackendConfig } from '../../src/config/types';
 import { SDCPP_MODEL_FIELDS, sdcppBackendConfig } from '../support/sdServerFixtures';
+import { stubPlatform } from '../support/platformStub';
 
 vi.mock('vscode', () => ({
   window: {
@@ -24,12 +25,12 @@ vi.mock('vscode', () => ({
 
 let root: string;
 let recordDir: string;
-const realPlatform = process.platform;
+let restorePlatform: (() => void) | undefined;
 
 // The registry skips sdcpp backends off Windows (sd-server ships as a Windows
 // binary), so every lifecycle case here runs as win32 whatever the CI host is.
 const setPlatform = (value: string): void => {
-  Object.defineProperty(process, 'platform', { value, configurable: true });
+  restorePlatform = stubPlatform(value);
 };
 
 beforeEach(() => {
@@ -41,7 +42,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  setPlatform(realPlatform);
+  restorePlatform?.();
+  restorePlatform = undefined;
   fs.rmSync(root, { recursive: true, force: true });
 });
 

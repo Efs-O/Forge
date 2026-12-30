@@ -6,6 +6,7 @@ import {
   osProcessStartMsAsync,
 } from '../../src/agentMesh/state/hostIdentity';
 import { BackgroundRegistry } from '../../src/tools/backgroundRegistry';
+import { stubPlatform } from '../support/platformStub';
 
 // The registry reads start times through the per-pid cache (no injected reader).
 // The OS table is replaced so every PowerShell read is counted, and the cache is
@@ -38,7 +39,7 @@ const CHILD_PID = 43_011;
 const START = 1_700_000_000_000;
 const HOUR = 3_600_000;
 const root = path.join(process.cwd(), '.test-tmp', 'background-registry-start-cache');
-const REAL_PLATFORM = Object.getOwnPropertyDescriptor(process, 'platform');
+let restorePlatform: (() => void) | undefined;
 
 function registryWith(alive: readonly number[], killTree: (pid: number) => Promise<void>) {
   return new BackgroundRegistry(root, {
@@ -73,11 +74,12 @@ beforeEach(() => {
   mocks.startByPid.clear();
   forgetProcessStartMs(OWNER_PID);
   forgetProcessStartMs(CHILD_PID);
-  Object.defineProperty(process, 'platform', { value: 'win32' });
+  restorePlatform = stubPlatform('win32');
 });
 
 afterEach(() => {
-  if (REAL_PLATFORM) Object.defineProperty(process, 'platform', REAL_PLATFORM);
+  restorePlatform?.();
+  restorePlatform = undefined;
   fs.rmSync(root, { recursive: true, force: true });
 });
 

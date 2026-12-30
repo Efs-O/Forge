@@ -9,6 +9,7 @@ import {
 } from '../support/advertisedToolSets';
 import { makeMaximalRegistry } from '../support/maximalToolRegistry';
 import { lazyGroupMembers, lazyGroupNames, recordLazyGroupTool } from '../support/stateStores';
+import { stubPlatform } from '../support/platformStub';
 
 /**
  * The tool-schema budgets (PROMPT_AND_TOOL_BUDGET_PLAN_2026-12-14.md §4): the
@@ -116,13 +117,14 @@ describe('tool schema budgets (PROMPT_AND_TOOL_BUDGET_PLAN_2026-12-14.md §4)', 
   // `permissions.exec.shell` to bash for the same reason: with no configured
   // shell the description is host-shaped, which is how one tree measured two
   // different sizes on two runners.
-  const realPlatform = process.platform;
-  beforeEach(() =>
-    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true }),
-  );
-  afterEach(() =>
-    Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true }),
-  );
+  let restorePlatform: (() => void) | undefined;
+  beforeEach(() => {
+    restorePlatform = stubPlatform('win32');
+  });
+  afterEach(() => {
+    restorePlatform?.();
+    restorePlatform = undefined;
+  });
 
   it('advertises every registered tool under the maximal config', () => {
     const registry = makeMaximalRegistry();
