@@ -1,11 +1,18 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { isOnWindowsNetworkDrive } from './windowsNetworkDrives';
+import { isOnWindowsNetworkDrive, NetworkDriveCache } from './windowsNetworkDrives';
 import { errorCode } from './errorCode';
+
+/** The mapped-drive set every check in this process shares: one short-TTL
+ *  `net use` read instead of a subprocess per path check (about 87 ms measured
+ *  on the extension host). A const object owned by the checks that use it —
+ *  the cache is passed into the check, never kept as module-level mutable
+ *  state inside the drive module. */
+const driveCache = new NetworkDriveCache();
 
 /** Walk up from `resolved` until an existing ancestor can be real-pathed, collecting missing tail segments. */
 function walkNearestExistingAncestor(resolved: string): { real: string; tail: string[] } {
-  if (isOnWindowsNetworkDrive(resolved)) return { real: resolved, tail: [] };
+  if (isOnWindowsNetworkDrive(resolved, driveCache)) return { real: resolved, tail: [] };
   const tail: string[] = [];
   let current = resolved;
   for (;;) {

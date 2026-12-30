@@ -10,12 +10,19 @@ import { spawnSync } from 'child_process';
  * nothing: a share's links resolve on the server, and its real path is a UNC
  * path that no local owner-only root can match.
  *
- * Read once per process from `net use`, which lists persistent and session
- * mappings without touching the hosts. A drive mapped after the first read is
- * not in the set and is real-pathed as before.
+ * `net use` lists persistent and session mappings without touching the hosts,
+ * and the list hardly changes while the process runs, so a read is cached for
+ * a short TTL instead of running a subprocess per check (about 87 ms measured
+ * on the extension host). The set lives in the `NetworkDriveCache` object its
+ * caller owns and passes in — nothing mutable at module scope. On expiry the
+ * synchronous read runs again, so a mapping added after a read is picked up
+ * within the TTL, and a failed read (empty set) is retried the same way
+ * instead of lasting the whole process. A drive mapped after a read is
+ * real-pathed as before until the next read lands.
  */
-// machine-fact cache: this machine's mapped drive letters do not change while it runs.
-let cached: ReadonlySet<string> | undefined;
+
+/** How long a read stays current before the next check re-reads `net use`. */
+const DEFAULT_TTL_MS = 60_000;
 
 /** The upper-case letters of every mapped drive in `net use` output, whatever its
  *  status column says (OK, Disconnected, Unavailable, or blank). */
@@ -39,11 +46,39 @@ function readNetworkDrives(): ReadonlySet<string> {
   return result.status === 0 ? parseNetUseDrives(result.stdout) : new Set();
 }
 
+export interface NetworkDriveCacheOptions {
+  /** How long a read stays current before the next check re-reads. */
+  ttlMs?: number;
+  /** The TTL clock; injectable so a test can expire a cache without waiting. */
+  now?: () => number;
+  /** The synchronous drive reader; injectable so a test never spawns `net use`. */
+  readDrives?: () => ReadonlySet<string>;
+}
+
+/** One owner's mapped-drive set, re-read at most once per TTL. */
+export class NetworkDriveCache {
+  private drives: ReadonlySet<string> | undefined;
+  /** When the current set was read; negative infinity so a miss always reads. */
+  private readAtMs = Number.NEGATIVE_INFINITY;
+
+  constructor(private readonly options: NetworkDriveCacheOptions = {}) {}
+
+  /** Whether `letter` is mapped, reading `net use` on a miss or an expiry. */
+  has(letter: string): boolean {
+    const now = this.options.now?.() ?? Date.now();
+    const ttlMs = this.options.ttlMs ?? DEFAULT_TTL_MS;
+    if (this.drives === undefined || now - this.readAtMs >= ttlMs) {
+      this.drives = (this.options.readDrives ?? readNetworkDrives)();
+      this.readAtMs = now;
+    }
+    return this.drives.has(letter);
+  }
+}
+
 /** True when `target` is a Windows drive path (`T:\…` or `T:/…`) on a mapped network drive. */
-export function isOnWindowsNetworkDrive(target: string): boolean {
+export function isOnWindowsNetworkDrive(target: string, cache: NetworkDriveCache): boolean {
   if (process.platform !== 'win32') return false;
   const drive = /^([A-Za-z]):/u.exec(target)?.[1];
   if (!drive) return false;
-  cached ??= readNetworkDrives();
-  return cached.has(drive.toUpperCase());
+  return cache.has(drive.toUpperCase());
 }

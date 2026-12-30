@@ -32,7 +32,8 @@ vi.mock('fs', async (importOriginal) => {
   };
 });
 
-const { parseNetUseDrives } = await import('../../src/util/windowsNetworkDrives');
+const { NetworkDriveCache, parseNetUseDrives } =
+  await import('../../src/util/windowsNetworkDrives');
 const { realPathOfNearestAncestor } = await import('../../src/util/realPath');
 
 describe('mapped network drives', () => {
@@ -52,4 +53,48 @@ describe('mapped network drives', () => {
       expect(realpathNative).toHaveBeenCalledWith('C:\\Windows');
     },
   );
+});
+
+describe('NetworkDriveCache', () => {
+  it('reads once inside the TTL and re-reads after it, picking up a new mapping', () => {
+    let reads = 0;
+    let clock = 1_000;
+    const mapped = new Set(['Z']);
+    const cache = new NetworkDriveCache({
+      ttlMs: 60_000,
+      now: () => clock,
+      readDrives: () => {
+        reads += 1;
+        return new Set(mapped);
+      },
+    });
+    expect(cache.has('Z')).toBe(true);
+    expect(cache.has('T')).toBe(false);
+    // One subprocess for every check inside the TTL, however many they are.
+    expect(reads).toBe(1);
+    // A mapping added after the read stays invisible until the TTL expires.
+    mapped.add('T');
+    expect(cache.has('T')).toBe(false);
+    expect(reads).toBe(1);
+    clock += 60_000;
+    expect(cache.has('T')).toBe(true);
+    expect(reads).toBe(2);
+  });
+
+  it('re-reads after a failed read instead of caching the empty set for the process', () => {
+    let reads = 0;
+    let clock = 0;
+    const cache = new NetworkDriveCache({
+      ttlMs: 60_000,
+      now: () => clock,
+      readDrives: () => {
+        reads += 1;
+        return reads === 1 ? new Set<string>() : new Set(['T']);
+      },
+    });
+    expect(cache.has('T')).toBe(false);
+    clock += 60_000;
+    expect(cache.has('T')).toBe(true);
+    expect(reads).toBe(2);
+  });
 });
