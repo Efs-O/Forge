@@ -23,10 +23,14 @@
 #history-panel {
   position: absolute;
   top: 100%;
-  left: 0;
-  right: 0;
   z-index: 20;
-  margin-top: 1px;
+  /* Floats below the title rather than sitting flush against it. */
+  margin-top: 6px;
+  left: 6px;
+  right: 6px;
+  /* The 6px inset on each side is part of the box: a saved width may not push
+     the right edge past the sidebar. */
+  max-width: calc(100% - 12px);
   padding: 3px 6px 4px;
   display: flex;
   flex-direction: column;
@@ -35,9 +39,10 @@
      own content; without it the panel grows past the size it was given. */
   min-height: 0;
   background: var(--vscode-editorWidget-background, #252526);
-  border: 1px solid var(--vscode-editorWidget-border, #454545);
-  border-radius: 0 0 var(--forge-radius-md) var(--forge-radius-md);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  /* contrastBorder keeps an edge visible in the high-contrast themes. */
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, #454545));
+  border-radius: var(--forge-radius-lg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 /* `display: flex` above outranks the UA sheet's `[hidden] { display: none }`.
    0.17.99 shipped without this: the panel drew at startup, full width and
@@ -62,7 +67,7 @@
   color: var(--vscode-input-foreground, #fff);
   background: var(--vscode-input-background, #3c3c3c);
   border: 1px solid var(--forge-border);
-  border-radius: var(--forge-radius-sm);
+  border-radius: 8px;
   outline: none;
 }
 #history-search:focus-visible {
@@ -92,7 +97,7 @@
   gap: 5px;
   padding: 2px 7px;
   border: 1px solid var(--forge-border);
-  border-radius: var(--forge-radius-sm);
+  border-radius: var(--forge-radius-pill);
   background: transparent;
   color: var(--vscode-descriptionForeground);
   font-size: 11px;
@@ -188,32 +193,27 @@
 /* ── Resize grip ─────────────────────────────────────────────────────────── */
 /* The panel's own bottom-right corner, not the sidebar's: a panel shorter than
    the sidebar has to have its handle where the panel ends. `touch-action: none`
-   is what lets a trackpad drag move the panel instead of scrolling the list. */
+   is what lets a trackpad drag move the panel instead of scrolling the list.
+   The grip is an arc that follows the panel's 14px corner, set 5px in from it.
+   Its box is 16px, so the hit area stays above the 15px minimum. `:active`
+   covers the drag: the pointer is held down, so it stays on until release. */
 .history-resize-grip {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 15px;
-  height: 15px;
+  right: 5px;
+  bottom: 5px;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
   cursor: se-resize;
   touch-action: none;
-  /* The usual corner grip: three short diagonal strokes packed into the
-     corner. One centred stroke read as a stray slash, not a handle. */
   --grip-colour: var(--vscode-descriptionForeground, #888);
-  background: linear-gradient(
-    135deg,
-    transparent 0 42%,
-    var(--grip-colour) 42% 49%,
-    transparent 49% 62%,
-    var(--grip-colour) 62% 69%,
-    transparent 69% 82%,
-    var(--grip-colour) 82% 89%,
-    transparent 89%
-  );
-  border-radius: 0 0 var(--forge-radius-sm) 0;
+  border-right: 2.5px solid var(--grip-colour);
+  border-bottom: 2.5px solid var(--grip-colour);
+  border-bottom-right-radius: 11px;
 }
 .history-resize-grip:hover,
-.history-resize-grip:focus-visible {
+.history-resize-grip:focus-visible,
+.history-resize-grip:active {
   --grip-colour: var(--forge-accent);
 }
 .history-resize-grip:focus-visible {
