@@ -109,7 +109,7 @@ const GROUPED_COMMANDS: readonly (readonly TelegramBotCommand[])[] = [
   ],
   [
     { command: 'sleep', description: 'Suspend this machine (needs /sleep confirm)' },
-    { command: 'wake', description: 'Wake-on-LAN details, or arm a wake timer' },
+    { command: 'wake', description: 'Show Wake-on-LAN details, or arm a wake timer' },
   ],
 ];
 
@@ -122,8 +122,26 @@ export const TELEGRAM_OWNER_COMMANDS: readonly TelegramBotCommand[] = [
 /** One Bot API call that registers or removes a menu. */
 export interface TelegramCommandRegistration {
   method: 'setMyCommands' | 'deleteMyCommands';
-  body: Record<string, unknown>;
+  body: TelegramCommandRegistrationBody;
 }
+
+/**
+ * The Bot API's `BotCommandScope`, discriminated on `type` — its own field name.
+ * A body that nests the scope as `{ scope: 'default' }` is refused with 400 and
+ * the menu Telegram already holds stays on its side, which is why the key is a
+ * union here rather than a record any string could be written into.
+ */
+export type TelegramCommandScope =
+  | { type: 'default' }
+  | { type: 'all_private_chats' }
+  | { type: 'all_group_chats' }
+  | { type: 'chat'; chat_id: number };
+
+/** A typed body, so the scope cannot be written with the wrong key. */
+type TelegramCommandRegistrationBody = {
+  commands?: readonly TelegramBotCommand[];
+  scope: TelegramCommandScope;
+};
 
 /**
  * Every menu this transport must register, in the order that matters: the two
@@ -140,21 +158,21 @@ export function telegramCommandRegistrations(
   const registrations: TelegramCommandRegistration[] = [
     {
       method: 'setMyCommands',
-      body: { commands: TELEGRAM_PRIVATE_COMMANDS, scope: { scope: 'all_private_chats' } },
+      body: { commands: TELEGRAM_PRIVATE_COMMANDS, scope: { type: 'all_private_chats' } },
     },
     {
       method: 'setMyCommands',
-      body: { commands: TELEGRAM_GROUP_COMMANDS, scope: { scope: 'all_group_chats' } },
+      body: { commands: TELEGRAM_GROUP_COMMANDS, scope: { type: 'all_group_chats' } },
     },
     // The default scope is what put /sleep and /unloadall in front of a contact.
-    { method: 'deleteMyCommands', body: { scope: { scope: 'default' } } },
+    { method: 'deleteMyCommands', body: { scope: { type: 'default' } } },
   ];
   if (ownerChatId === undefined) return registrations;
   registrations.push({
     method: 'setMyCommands',
     body: {
       commands: TELEGRAM_OWNER_COMMANDS,
-      scope: { scope: 'chat', chat_id: ownerChatId },
+      scope: { type: 'chat', chat_id: ownerChatId },
     },
   });
   return registrations;
@@ -162,5 +180,8 @@ export function telegramCommandRegistrations(
 
 /** Drops one owner chat's menu, for the pairing that was lost (C1 ledger). */
 export function telegramOwnerChatDelete(ownerChatId: number): TelegramCommandRegistration {
-  return { method: 'deleteMyCommands', body: { scope: { scope: 'chat', chat_id: ownerChatId } } };
+  return {
+    method: 'deleteMyCommands',
+    body: { scope: { type: 'chat', chat_id: ownerChatId } },
+  };
 }

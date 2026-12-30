@@ -92,9 +92,9 @@ describe('TelegramChannel', () => {
       'deleteMyCommands',
     ]);
     expect(menuCalls().map((call) => call.body.scope)).toEqual([
-      { scope: 'all_private_chats' },
-      { scope: 'all_group_chats' },
-      { scope: 'default' },
+      { type: 'all_private_chats' },
+      { type: 'all_group_chats' },
+      { type: 'default' },
     ]);
     abort.abort();
   });

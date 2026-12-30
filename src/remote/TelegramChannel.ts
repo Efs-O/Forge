@@ -307,7 +307,11 @@ export class TelegramChannel implements RemoteChannel {
     ) {
       throw new Error(`Forge Telegram paired owner "${ownerId}" is not a chat id.`);
     }
-    if (ownerChatId === undefined && this.ownerChatMenuId !== undefined) {
+    // A pairing that was lost, or moved to another chat, leaves the old chat's
+    // full menu on Telegram's side unless it is removed here: comparing the id
+    // this channel registered rather than only checking for "no owner" is what
+    // catches an owner that changed.
+    if (this.ownerChatMenuId !== undefined && this.ownerChatMenuId !== ownerChatId) {
       await this.call(
         'deleteMyCommands',
         telegramOwnerChatDelete(this.ownerChatMenuId).body,
