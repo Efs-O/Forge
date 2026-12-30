@@ -32,6 +32,24 @@ const NATIVE_GROUP_BY_TOOL: ReadonlyMap<string, string> = new Map([
     'desktop_type',
     'desktop_press',
   ].map((name) => [name, 'computer_use'] as const),
+  // Anthropic-shaped actions (plan phase 2, rev 2 §R1): registered only while
+  // `permissions.desktop.anthropic_actions` is true at startup, so this
+  // membership only comes alive when the opt-in group exists.
+  ...[
+    'desktop_left_click',
+    'desktop_right_click',
+    'desktop_middle_click',
+    'desktop_double_click',
+    'desktop_triple_click',
+    'desktop_left_click_drag',
+    'desktop_left_mouse_down',
+    'desktop_left_mouse_up',
+    'desktop_scroll_wheel',
+    'desktop_key',
+    'desktop_hold_key',
+    'desktop_zoom',
+    'desktop_cursor_position',
+  ].map((name) => [name, 'desktop_actions'] as const),
   ...[
     'view_image',
     'view_video',
@@ -88,6 +106,18 @@ const NATIVE_GROUP_NAMES: ReadonlySet<string> = new Set(
 
 /** Tools actually registered or bridged in, per group. */
 const membersByGroup = new Map<string, Set<string>>();
+
+/**
+ * The old coordinate tools the `desktop_actions` group replaces (plan phase 2,
+ * rev 2 §R7): once a chat loads or makes that group eager, they are not
+ * advertised there, so the model never sees two tools for one action.
+ */
+const DESKTOP_ACTIONS_OVERLAPPING_TOOLS = [
+  'desktop_click',
+  'desktop_drag',
+  'desktop_scroll',
+  'desktop_press',
+] as const;
 /**
  * Per-turn `tool_groups.schemas_in_result`: while it is on, the conversation's
  * tool list must not grow, so a group loaded in it is advertised by nothing but
@@ -295,6 +325,20 @@ export class LazyToolGroupState {
       )
         continue;
       for (const name of members) {
+        if (!eagerNames.has(name)) hidden.add(name);
+      }
+    }
+    // Overlap hiding (plan phase 2, rev 2 §R7): a chat where `desktop_actions`
+    // is loaded or made eager does not get the old coordinate tools it
+    // replaces. The group must actually exist (key on at startup) so an eager
+    // name without the group cannot strip the family with nothing in its
+    // place; an explicit `tools:` allowlist still wins, as above.
+    if (
+      isLazyGroupAvailable('desktop_actions') &&
+      (eagerGroups.has('desktop_actions') ||
+        (conversationId !== undefined && this.isLazyGroupActive(conversationId, 'desktop_actions')))
+    ) {
+      for (const name of DESKTOP_ACTIONS_OVERLAPPING_TOOLS) {
         if (!eagerNames.has(name)) hidden.add(name);
       }
     }

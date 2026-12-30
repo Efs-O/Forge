@@ -1,5 +1,5 @@
 import { createTestToolRegistry } from '../support/testToolRegistry';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../../src/config/types';
@@ -13,7 +13,14 @@ import {
   ToolRegistry,
   type ToolPermission,
 } from '../../src/tools/ToolRegistry';
-import { activateLazyGroup, hiddenLazyToolNames, lazyGroupForTool } from '../support/stateStores';
+import {
+  activateLazyGroup,
+  hiddenLazyToolNames,
+  isLazyGroupAvailable,
+  lazyGroupForTool,
+  lazyGroupMembers,
+  resetLazyToolGroups,
+} from '../support/stateStores';
 import { exfilTaintTestStore, lazyToolGroupTestState } from '../support/stateStores';
 import { testConfig } from '../support/configFixture';
 
@@ -139,6 +146,8 @@ function makeRegistry(
     search?: boolean;
     /** The optional wiring is present: `getConfig` reaches `registerAllTools`. */
     wired?: boolean;
+    /** Opt in to the Anthropic-shaped group: `permissions.desktop.anthropic_actions`. */
+    anthropicDesktop?: boolean;
     images?: boolean;
     agentBus?: boolean;
     /** Only meaningful with `images`: adds the optional `image_generation.upscale` block. */
@@ -165,6 +174,11 @@ function makeRegistry(
       { name: 'primary', gguf_path: '/primary.gguf' },
       { name: 'worker', gguf_path: '/worker.gguf' },
     ],
+    ...(options.anthropicDesktop
+      ? {
+          permissions: { desktop: { enabled: true, allow_vscode: false, anthropic_actions: true } },
+        }
+      : {}),
     ...(options.extraRoots ? { extra_file_roots: options.extraRoots } : {}),
     ...(options.agentBus
       ? {
@@ -498,6 +512,44 @@ describe('every tool that can reach the network is gated', () => {
     // gap, so the exceptions have to be tools that are actually registered.
     for (const name of Object.keys(ungatedByChoice)) {
       expect(fetchTools, `${name} is excused but no longer registered`).toContain(name);
+    }
+  });
+});
+
+describe('the opt-in desktop_actions group (permissions.desktop.anthropic_actions)', () => {
+  const ANTHROPIC_R7 = [
+    'desktop_left_click',
+    'desktop_right_click',
+    'desktop_middle_click',
+    'desktop_double_click',
+    'desktop_triple_click',
+    'desktop_left_click_drag',
+    'desktop_left_mouse_down',
+    'desktop_left_mouse_up',
+    'desktop_scroll_wheel',
+    'desktop_key',
+    'desktop_hold_key',
+    'desktop_zoom',
+    'desktop_cursor_position',
+  ];
+
+  afterEach(() => resetLazyToolGroups());
+
+  it('registers none of them when the key is off or absent', () => {
+    const registry = makeRegistry({ wired: true });
+    expect(registry.names().filter((name) => ANTHROPIC_R7.includes(name))).toEqual([]);
+    expect(isLazyGroupAvailable('desktop_actions')).toBe(false);
+  });
+
+  it('lists exactly the R7 tools when the key is on', () => {
+    // `search` keeps `web_search` in the catalog, so the list equals the
+    // untouched native names plus exactly the R7 tools.
+    const registry = makeRegistry({ wired: true, search: true, anthropicDesktop: true });
+    expect(registry.names().sort()).toEqual([...EXPECTED_NATIVE_NAMES, ...ANTHROPIC_R7].sort());
+    expect(lazyGroupMembers('desktop_actions').sort()).toEqual([...ANTHROPIC_R7].sort());
+    expect(isLazyGroupAvailable('desktop_actions')).toBe(true);
+    for (const name of ANTHROPIC_R7) {
+      expect(registry.get(name)?.permission).toBe('desktop');
     }
   });
 });

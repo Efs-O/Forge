@@ -991,6 +991,11 @@ overlaps with an existing owner, extend the owner instead.
 | Desktop screen-reading and target-binding tools (`desktop_capture`, `desktop_windows`, `desktop_focus_window`) | `src/tools/desktop/desktopScreenTools.ts` |
 | Desktop coordinate-input tools (`desktop_move_mouse`, `desktop_click`, `desktop_drag`, `desktop_scroll`) | `src/tools/desktop/desktopPointerTools.ts` |
 | Desktop text-input tools (`desktop_type`, `desktop_press`) | `src/tools/desktop/desktopKeyboardTools.ts` |
+| Anthropic-shaped desktop actions factory: driver seam, shared approvals, the thirteen opt-in tools | `src/tools/desktop/desktopAnthropicTools.ts` |
+| Anthropic-shaped pointer actions (`desktop_left_click` … `desktop_triple_click`, drag, mouse down/up, wheel) | `src/tools/desktop/desktopAnthropicPointerTools.ts` |
+| Anthropic-shaped key actions (`desktop_key`, `desktop_hold_key`) | `src/tools/desktop/desktopAnthropicKeyTools.ts` |
+| Anthropic-shaped read-only actions (`desktop_zoom`, `desktop_cursor_position`) | `src/tools/desktop/desktopAnthropicScreenTools.ts` |
+| Desktop input tool names and the turn-end release guard (rev 2 §R4) | `src/tools/desktop/desktopInputTools.ts` |
 
 ## Skills
 

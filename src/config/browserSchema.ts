@@ -25,6 +25,15 @@ export const DesktopPermissionSchema = z
      * explicit confirmation, so the opt-in alone cannot drive Forge's chat.
      */
     allow_vscode: z.boolean().default(false),
+    /**
+     * Opt in to the Anthropic-shaped `desktop_actions` group (plan phase 2,
+     * rev 2 §R1): one tool per computer-use action, registered only while
+     * this key is true at startup, so a config without it keeps the default
+     * catalog byte-identical. No effect while `enabled` is false — the
+     * desktop permission gates the whole family. Toggling takes effect on
+     * the next window reload.
+     */
+    anthropic_actions: z.boolean().default(false),
   })
   .optional();
 

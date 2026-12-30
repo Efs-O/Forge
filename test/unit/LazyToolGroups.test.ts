@@ -774,4 +774,92 @@ describe('lazy tool groups', () => {
     );
     expect(after).toHaveLength(before.length + HALLUSCRIBE_TOOLS.length);
   });
+
+  // Overlap hiding for `desktop_actions` (plan phase 2, rev 2 §R7): a chat that
+  // loaded or made the group eager does not get the old coordinate tools it
+  // replaces — and only when the group exists, so an eager name with the key
+  // off cannot strip the family with nothing in its place.
+  it('hides the replaced coordinate tools when desktop_actions loads, and only then', () => {
+    let registry = createTestToolRegistry();
+    const oldNames = ['desktop_click', 'desktop_drag', 'desktop_scroll', 'desktop_press'];
+    const newNames = [
+      'desktop_left_click',
+      'desktop_right_click',
+      'desktop_middle_click',
+      'desktop_double_click',
+      'desktop_triple_click',
+      'desktop_left_click_drag',
+      'desktop_left_mouse_down',
+      'desktop_left_mouse_up',
+      'desktop_scroll_wheel',
+      'desktop_key',
+      'desktop_hold_key',
+      'desktop_zoom',
+      'desktop_cursor_position',
+    ];
+    const register = (names: string[]): void => {
+      for (const name of names) {
+        registry.register({
+          definition: {
+            type: 'function',
+            function: { name, description: '', parameters: { type: 'object' } },
+          },
+          permission: 'read',
+          handler: async () => 'ok',
+        });
+        recordNativeLazyTool(name);
+      }
+    };
+
+    // Key off: no `desktop_actions` membership exists. An eager name for a group
+    // that is not there hides nothing, and the old tools follow `computer_use`
+    // alone — eager here, so they stay visible.
+    register(oldNames);
+    expect(lazyGroupForTool('desktop_click')).toBe('computer_use');
+    const keyOff = hiddenLazyToolNames(
+      'conv-a',
+      new Set(),
+      new Set(['computer_use', 'desktop_actions']),
+    );
+    for (const name of oldNames) expect(keyOff, name).not.toContain(name);
+
+    // Key on: the same eager pair keeps the new tools visible, and the four
+    // replaced tools are hidden — a chat never sees two tools for one action.
+    resetLazyToolGroups();
+    registry = createTestToolRegistry();
+    register([...oldNames, ...newNames]);
+    expect(lazyGroupForTool('desktop_left_click')).toBe('desktop_actions');
+    const eagerBoth = hiddenLazyToolNames(
+      'conv-a',
+      new Set(),
+      new Set(['computer_use', 'desktop_actions']),
+    );
+    for (const name of newNames) expect(eagerBoth, name).not.toContain(name);
+    for (const name of oldNames) expect(eagerBoth, name).toContain(name);
+
+    // A loaded group hides them the same way. `computer_use` active keeps the
+    // old tools in play otherwise, so the hiding is the overlap's, not the
+    // unactivated group's.
+    activateLazyGroup('conv-a', 'computer_use');
+    activateLazyGroup('conv-a', 'desktop_actions');
+    const loaded = hiddenLazyToolNames('conv-a');
+    for (const name of oldNames) expect(loaded, name).toContain(name);
+    for (const name of newNames) expect(loaded, name).not.toContain(name);
+
+    // `schemas_in_result` leaves the new tools out of the catalog (their
+    // schemas ride the load result) without sparing the old ones.
+    setSchemasInResult('conv-a', true);
+    activateLazyGroup('conv-a', 'desktop_actions', { schemasInResult: true });
+    const withSchemas = hiddenLazyToolNames('conv-a');
+    for (const name of [...oldNames, ...newNames]) expect(withSchemas, name).toContain(name);
+
+    // An explicit `tools:` allowlist still wins over the overlap.
+    const allowlisted = hiddenLazyToolNames(
+      'conv-a',
+      new Set(['desktop_click']),
+      new Set(['computer_use', 'desktop_actions']),
+    );
+    expect(allowlisted).not.toContain('desktop_click');
+    expect(allowlisted).toContain('desktop_drag');
+  });
 });

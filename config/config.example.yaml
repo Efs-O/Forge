@@ -83,6 +83,13 @@ permissions:
     enabled: true
   desktop:
     enabled: true
+    # Opt in to the Anthropic-shaped `desktop_actions` group: one tool per
+    # computer-use action on Windows (clicks, click-drag with modifiers, mouse
+    # down/up, wheel scroll, key chords, region zoom, cursor position). Off by
+    # default; with it off only the `computer_use` desktop tools exist. No
+    # effect while `enabled` is false. Toggling takes effect on the next window
+    # reload.
+    # anthropic_actions: false
     # Opt in to controlling the ordinary VS Code `code` process. Off by
     # default, and inert while `enabled` is false. Deliberately narrow: this
     # matches the `code`/`code.exe` PROCESS name only — never a window title,

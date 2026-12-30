@@ -39,6 +39,7 @@ import { preflightModelTurn } from './turnModelPreflight';
 import { buildTurnToolSurface } from './turnToolSurface';
 import { createTurnToolDispatcher } from './turnToolDispatch';
 import { createTurnMessagePreparer } from './turnMessagePreparation';
+import { createDesktopInputGuard } from '../../tools/desktop/desktopInputTools';
 
 /** Tool rounds per sidebar turn when the model does not set `max_tool_rounds`. */
 export const MAX_TOOL_ROUNDS = 1000;
@@ -186,6 +187,12 @@ export async function runModelTurn(
     withQuestionWait,
     turnEvidence,
   });
+  // R4: a turn that ran a desktop input tool can leave a key or the mouse button
+  // held, so this turn releases them when it ends. The name is noted at dispatch,
+  // because only the call says what ran; the release is gated on win32 and on the
+  // turn having earned it, so a turn that only read the screen never starts the
+  // driver. A failed release is reported once, not thrown over the turn's result.
+  const desktopInput = createDesktopInputGuard(dispatchToolCalls, ctx.warnOnce);
   const compactor = ctx.compactMidTurn;
   const drainTells = ctx.drainTells;
   const outputBudget = createOutputBudgetTracker(
@@ -224,7 +231,7 @@ export async function runModelTurn(
       // label its request rows and report one figure per chat.
       laneLabel: strataLaneLabel(conv),
       prepareMessages,
-      dispatchToolCalls,
+      dispatchToolCalls: desktopInput.dispatch,
       // The stop checks (plan §1C): inert unless the workspace declares its
       // gate commands (`gate_commands`), which this repo does.
       stopChecks: {
@@ -241,7 +248,11 @@ export async function runModelTurn(
       ...buildTurnStreamHandlers({ ctx, conv, model, postC, ctrl, outputBudget }),
       getOutputRoom: outputBudget.getOutputRoom,
       ...(compactor ? { compactMidTurn: (req, signal) => compactor(conv, req, signal) } : {}),
-    }),
+      // The release runs whether the turn ended cleanly, was cancelled, or threw:
+      // those are exactly the endings that can leave a key or the button held. It
+      // never rejects — a failed release is reported once, not thrown over the
+      // turn's own result.
+    }).finally(() => desktopInput.releaseAtTurnEnd()),
   );
   publishTurnOutcome({ ctx, conv, model, maxRounds, postC, result });
   return result;

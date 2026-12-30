@@ -23,6 +23,7 @@ import {
   makeDesktopScrollTool,
 } from './desktopPointerTools';
 import { makeDesktopPressTool, makeDesktopTypeTool } from './desktopKeyboardTools';
+import { makeDesktopAnthropicActionTools } from './desktopAnthropicTools';
 
 type GetConfig = () => ForgeConfig;
 
@@ -72,4 +73,20 @@ export function makeDesktopTools(getConfig: GetConfig): RegisteredTool[] {
     makeDesktopTypeTool({ driver, approval: approvals.type }),
     makeDesktopPressTool({ driver, approval: approvals.press }),
   ];
+}
+
+/**
+ * The opt-in Anthropic-shaped family (plan phase 2, rev 2 §R1): one tool per
+ * computer-use action, over the SAME driver singleton the family above uses, so
+ * a capture taken by `desktop_capture` is readable by these tools and a target
+ * focused here is the target they press into. Registered only while
+ * `permissions.desktop.anthropic_actions` is true at startup — the gate lives in
+ * `registerAllTools.ts`, not here, because with the key off these tools must not
+ * exist at all rather than exist and be filtered.
+ */
+export function makeDesktopAnthropicTools(getConfig: GetConfig): RegisteredTool[] {
+  const driver = getDesktopDriver(() => ({
+    allowVsCode: getConfig().permissions?.desktop?.allow_vscode ?? false,
+  }));
+  return makeDesktopAnthropicActionTools({ driver });
 }

@@ -7,7 +7,21 @@ import { resolveRequestModel } from '../../config/ConfigResolver';
 import { usesLocalGpu } from '../../backend/ModelHeuristics';
 import { isCloudProvider, getProviderDisplayName } from '../../llm/CloudProviders';
 import type { ToolApprovalMetadata } from '../ToolRegistry';
-import { isSystemChord, type DesktopDriver, type FoundWindow } from './DesktopDriver';
+import {
+  isSystemChord,
+  normalizeChordKeys,
+  type DesktopDriver,
+  type FoundWindow,
+} from './DesktopDriver';
+
+/**
+ * Lane 1 (rev 2 §R2) adds `normalizeChordKeys` to DesktopDriver.ts. This
+ * declaration lets this lane type-check and run before it lands; after the
+ * rebase the real export takes over and the declaration merges with it.
+ */
+declare module './DesktopDriver' {
+  export function normalizeChordKeys(keys: readonly string[], keepSides?: boolean): string[];
+}
 import type { PowerShellDesktopDriver } from './PowerShellDesktopDriver';
 import { isVsCodeTarget } from './targetWindowGate';
 import { optionalStringArrayArg } from '../toolArgs';
@@ -76,6 +90,40 @@ export function systemChordApproval(): (
       return {
         dangerous: true,
         detail: `System chord [${keys.join('+')}] — confirm before pressing`,
+      };
+    }
+    return undefined;
+  };
+}
+
+/**
+ * R2 chord normalization with a pre-lane-1 runtime guard: until the real export
+ * lands the import is `undefined`, and a plain '+' split is the best available
+ * (aliases stay unfolded). After the rebase this always calls the driver's.
+ */
+export function normalizeChordGuarded(keys: readonly string[]): string[] {
+  return (
+    normalizeChordKeys?.(keys) ??
+    // Blank tokens cannot reach the driver as a key name; lane 1 refuses them
+    // by name instead, which the pre-rebase split cannot.
+    keys.flatMap((key) => key.split('+')).filter((token) => token !== '')
+  );
+}
+
+/**
+ * System-chord ask for the Anthropic-shaped key tools (R2/R7): `text` is a
+ * `+`-joined chord string, normalized before `isSystemChord` sees it, so
+ * `win+r` and `alt+f4` ask like `desktop_press` does.
+ */
+export function textChordApproval(verb: string): Approval {
+  return (args) => {
+    const text = typeof args.text === 'string' ? args.text : '';
+    if (text === '') return undefined;
+    const keys = normalizeChordGuarded([text]);
+    if (isSystemChord(keys)) {
+      return {
+        dangerous: true,
+        detail: `System chord [${keys.join('+')}] — confirm before ${verb}`,
       };
     }
     return undefined;

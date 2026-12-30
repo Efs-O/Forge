@@ -30,6 +30,12 @@ const GROUP_PURPOSE: Readonly<Record<(typeof NATIVE_LAZY_GROUP_NAMES)[number], s
   background: 'watch, stop or list a job, timed wait',
   code_intel: 'rename symbols, apply code actions, format files, semantic search',
   computer_use: 'drive a browser or the desktop (screenshots need vision)',
+  // Opt-in group (plan phase 2, rev 2 §R1): registered only while
+  // `permissions.desktop.anthropic_actions` is true at startup.
+  desktop_actions:
+    'one tool per Anthropic computer-use action on Windows: clicks and click-drag with modifiers, ' +
+    'mouse down/up, wheel scroll, key and hold-key chords, region zoom, cursor position; ' +
+    'desktop_capture, desktop_focus_window, desktop_type and desktop_move_mouse stay in computer_use',
   editor_ui: "the user's open editor, selection, clipboard, diffs",
   // No "mkdir": `write_file` creates the folders it writes into. The search and
   // listing verbs are named here because the group is lazy, and the argument
