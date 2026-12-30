@@ -114,7 +114,7 @@ describe('background start that throws after the spawn', () => {
     // the file never appears and the wait times out on a missing file.
     let spawnedPid: number | undefined;
 
-    expect(() =>
+    await expect(
       manager.start({
         command: process.execPath,
         args: ['-e', SLEEP_SCRIPT],
@@ -124,7 +124,7 @@ describe('background start that throws after the spawn', () => {
           spawnedPid = pid;
         },
       }),
-    ).toThrow(/the job keeper refused the child/);
+    ).rejects.toThrow(/the job keeper refused the child/);
 
     // The hand-off hook runs before the step that can refuse the child, so a caller
     // that owns a folder the child may write into learns a process exists even when
@@ -154,7 +154,7 @@ describe('background start that throws after the spawn', () => {
     let spawnedPid: number | undefined;
     const manager = managerRefusingTheKeeper(registry, () => undefined);
 
-    expect(() =>
+    await expect(
       manager.start({
         command: process.execPath,
         args: ['-e', SLEEP_SCRIPT],
@@ -163,7 +163,7 @@ describe('background start that throws after the spawn', () => {
           spawnedPid = pid;
         },
       }),
-    ).toThrow(/the job keeper refused the child/);
+    ).rejects.toThrow(/the job keeper refused the child/);
 
     // Nothing was written, so nothing was removed either: the ledger folder was never
     // created. `registry.remove` still runs, and this records that it did — defensive
@@ -184,7 +184,7 @@ describe('background start that throws after the spawn', () => {
     // the hook's own argument, so the child is known even though the hook threw.
     let spawnedPid: number | undefined;
 
-    expect(() =>
+    await expect(
       manager.start({
         command: process.execPath,
         args: ['-e', SLEEP_SCRIPT],
@@ -195,7 +195,7 @@ describe('background start that throws after the spawn', () => {
           throw new Error('the caller refused the child it was handed');
         },
       }),
-    ).toThrow(/the caller refused the child it was handed/);
+    ).rejects.toThrow(/the caller refused the child it was handed/);
 
     // The same cleanup as any other throw after the spawn: the child killed, no record
     // left, the slot given back, and the caller's own error rethrown rather than a
