@@ -66,11 +66,15 @@ function storeOf(jobs: Job[]) {
   };
 }
 
-function deliveryWith(summarize: () => Promise<string>, jobs: Job[]): JobDelivery {
+function deliveryWith(
+  summarize: () => Promise<string>,
+  jobs: Job[],
+  notices: string[] = [],
+): JobDelivery {
   return new JobDelivery({
     store: storeOf(jobs) as never,
     outboxDir,
-    notifyLocal: () => {},
+    notifyLocal: (message) => notices.push(message),
     busy: () => undefined,
     summarize,
     now: () => Date.now(),
@@ -295,5 +299,20 @@ describe('a scheduled check during a model-unavailable hold', () => {
     await vi.advanceTimersByTimeAsync(SECOND); // +150 s: the base hold has expired
     await delivery.deliverForChange(pendingJob('a'), change);
     expect(summarize).toHaveBeenCalledTimes(4);
+  });
+  it('the first start failure of a scheduled check is reported once, and the next one is not', async () => {
+    const notices: string[] = [];
+    const summarize = vi.fn(async (): Promise<string> => {
+      throw unavailable();
+    });
+    const delivery = deliveryWith(summarize, [pendingJob('a')], notices);
+    const failures = () => notices.filter((notice) => notice.includes('could not summarize'));
+
+    await delivery.deliverForChange(pendingJob('a'), change); // +0 s: the first failure
+    expect(failures()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(BASE_MS); // +60 s: the hold has expired
+    await delivery.deliverForChange(pendingJob('a'), change); // +60 s: the second failure
+    expect(summarize).toHaveBeenCalledTimes(2);
+    expect(failures()).toHaveLength(1);
   });
 });

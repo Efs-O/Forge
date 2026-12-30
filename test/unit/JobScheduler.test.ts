@@ -16,6 +16,7 @@ import { AgentTaskRunner } from '../../src/jobs/agentTask';
 import { PowerControl, PowerControlUnsupportedError } from '../../src/system/PowerControl';
 import { JobSchema, type Job } from '../../src/jobs/jobSchema';
 import { FileLease } from '../../src/util/FileLease';
+import { ModelServerStartError } from '../../src/backend/ModelServerStartError';
 
 let jobsRoot: string;
 let outboxDir: string;
@@ -61,6 +62,7 @@ function makeScheduler(
     maxConcurrent?: number;
     leaseDirectory?: string;
     agentTask?: ConstructorParameters<typeof JobScheduler>[0]['agentTask'];
+    summarize?: (prompt: string) => Promise<string>;
   } = {},
 ) {
   scheduler = new JobScheduler({
@@ -76,10 +78,12 @@ function makeScheduler(
     outboxDir,
     now: () => new Date(nowMs),
     busy: () => busyReason,
-    summarize: async (prompt) => {
-      summarizeCalls.push(prompt);
-      return 'SUMMARY';
-    },
+    summarize:
+      options.summarize ??
+      (async (prompt) => {
+        summarizeCalls.push(prompt);
+        return 'SUMMARY';
+      }),
     notifyLocal: (message) => toasts.push(message),
     tickMs: 30_000,
     ...(options.agentTask ? { agentTask: options.agentTask } : {}),
@@ -723,5 +727,48 @@ describe('JobScheduler cold start (audit F9, D7)', () => {
 
     const runs = await store.readRuns('disk');
     expect(runs[0]!.late).toBe(false);
+  });
+});
+
+describe('JobScheduler summary failures across an outage (audit A9)', () => {
+  it('a scheduled success ends the failure count, so the next outage notices its first failure', async () => {
+    let modelUp = true;
+    await store.saveJob(
+      makeJob({
+        check: { kind: 'github_issue', repo: 'ggml-org/llama.cpp', issue_number: 1 },
+        on_change: { kind: 'summarize', focus: ['release_notes'] },
+      }),
+    );
+    makeScheduler({
+      summarize: async (prompt) => {
+        summarizeCalls.push(prompt);
+        if (!modelUp) {
+          throw new ModelServerStartError('"strata" was started but did not become reachable');
+        }
+        return 'SUMMARY';
+      },
+    });
+    await scheduler.start({ immediate: false });
+    const notices = () => toasts.filter((t) => t.includes('could not summarize'));
+    // Each step sets the issue's comment count and the busy state, then ticks 15 min on.
+    const step = async (comments: number, busy?: string) => {
+      jobsFetch.mockResolvedValue({ body: issueBody(comments), etag: `e${comments}` });
+      busyReason = busy;
+      nowMs += 15 * 60_000;
+      await scheduler.tick();
+    };
+
+    await step(1); // baseline: nothing has changed yet
+    modelUp = false;
+    await step(2); // outage: the first failure is reported
+    expect(notices()).toHaveLength(1);
+    modelUp = true;
+    await step(3); // recovery: a scheduled summary succeeds
+    await step(4, 'a turn is streaming'); // deferred while a turn streams
+    await step(4); // idle: the pending summary is written and must not say "recovered"
+    expect(toasts.some((t) => t.includes('recovered'))).toBe(false);
+    modelUp = false;
+    await step(5); // a second outage: its first failure is reported again
+    expect(notices()).toHaveLength(2);
   });
 });

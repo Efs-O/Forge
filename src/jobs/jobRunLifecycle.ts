@@ -194,6 +194,7 @@ async function recordHealthyRun(
   let delivered = 0;
   let deliveryError: string | undefined;
   let nextSummaryPending = state.summary_pending;
+  let summaryDelivered = false;
   try {
     const change = await deps.delivery.deliverForChange(fresh.job, result);
     delivered = change.delivered;
@@ -215,6 +216,9 @@ async function recordHealthyRun(
       }
     }
     if (result.changed) nextSummaryPending = change.summaryPending;
+    // A change that reached the owner shows the model works: the failure count of
+    // an earlier outage ends here, so the next outage notices its first failure.
+    if (result.changed && !change.summaryPending) summaryDelivered = true;
   } catch (err) {
     // The check itself succeeded, so the run stays `ok` and the job does not
     // back off: only the notice failed. It is named in the row below, and the
@@ -242,6 +246,7 @@ async function recordHealthyRun(
     consecutive_failures: 0,
     next_due_at: nextDue(fresh.job.schedule, now).getTime(),
     summary_pending: nextSummaryPending,
+    ...(summaryDelivered ? { summary_failures: 0, summary_retry_at: null } : {}),
   });
 }
 

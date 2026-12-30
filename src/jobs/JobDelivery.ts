@@ -168,8 +168,9 @@ export class JobDelivery {
         summary = await this.summarizeChange(live, result.observation ?? '');
       } catch (err) {
         if (!isModelUnavailableError(err)) throw err;
-        // A start that fails holds the whole queue, as processPendingSummaries does.
-        this.backOffQueue(this.deps.now());
+        // A start that fails is reported once, as the pending path reports it, and
+        // holds the whole queue, as processPendingSummaries does.
+        await this.holdOnStartFailure(live, err);
         return { delivered: 0, summaryPending: true };
       }
       this.clearQueueHold();
@@ -259,12 +260,6 @@ export class JobDelivery {
     }
   }
 
-  /**
-   * Hold the whole delivery queue after a model-unavailable failure. Every job
-   * needs the same model, so one job's failure is every job's failure: backing
-   * off only that job let the next tick relaunch the engine for the next one.
-   * The delay doubles with each consecutive failure, on the per-job schedule.
-   */
   /** True while a model-unavailable failure holds the whole queue. */
   private queueHeld(): boolean {
     return this.queueRetryAt !== null && this.deps.now() < this.queueRetryAt;
@@ -276,6 +271,23 @@ export class JobDelivery {
     this.queueRetryAt = null;
   }
 
+  /**
+   * A start failure in a scheduled check. The first one is reported through the
+   * outbox, as a failed pending summary is; the whole queue then holds.
+   */
+  private async holdOnStartFailure(job: Job, err: unknown): Promise<void> {
+    const failedAt = this.deps.now();
+    const loaded = await this.deps.store.load(job.id);
+    if (loaded) await this.recordSummaryFailure(job, loaded.state, failedAt, err);
+    this.backOffQueue(failedAt);
+  }
+
+  /**
+   * Hold the whole delivery queue after a model-unavailable failure. Every job
+   * needs the same model, so one job's failure is every job's failure: backing
+   * off only that job let the next tick relaunch the engine for the next one.
+   * The delay doubles with each consecutive failure, on the per-job schedule.
+   */
   private backOffQueue(now: number): void {
     this.queueFailures += 1;
     const delay = Math.min(
