@@ -21,6 +21,11 @@ import { runFinishedHookOnce, type MediaDeliveryReport } from './mediaRunDeliver
 import { archiveAnalysisManifest, mediaOutcomeNotice } from './mediaManifest';
 import { BackgroundStartCancelledError } from '../backgroundExecutionTypes';
 
+/** The text a turn cancelled before a render step gets; `step` names the step it did not reach. */
+function cancelledBeforeStep(runId: string, step: string): string {
+  return `media render for run ${runId} was cancelled before ${step}; nothing was started.`;
+}
+
 /** Starts a stage. A start the manager refused after an abort gets this turn's wording; every other failure passes through. */
 async function startStage(
   background: BackgroundSeam,
@@ -31,9 +36,7 @@ async function startStage(
     return await background.start(options);
   } catch (error) {
     if (error instanceof BackgroundStartCancelledError) {
-      throw new Error(
-        `media render for run ${runId} was cancelled before the spawn; nothing was started.`,
-      );
+      throw new Error(cancelledBeforeStep(runId, 'the spawn'));
     }
     throw error;
   }
@@ -225,9 +228,7 @@ async function spawnStage(
   // nothing. The throw releases the lease in startMediaRender, like the
   // cancelled-before-the-free-VRAM-check path does.
   if (req.abortSignal?.aborted) {
-    throw new Error(
-      `media render for run ${req.runId} was cancelled before the spawn; nothing was started.`,
-    );
+    throw new Error(cancelledBeforeStep(req.runId, 'the spawn'));
   }
   const startOptions: BackgroundExecutionStartOptions = {
     command: req.command,
@@ -609,10 +610,7 @@ export async function startMediaRender(
         // same injected timer the idle poll uses, so a unit test never sleeps.
         await (deps.wait ?? abortableSleep)(VRAM_SETTLE_MS, req.abortSignal);
         if (req.abortSignal?.aborted) {
-          throw new Error(
-            `media render for run ${req.runId} was cancelled before the free-VRAM check; ` +
-              'nothing was started.',
-          );
+          throw new Error(cancelledBeforeStep(req.runId, 'the free-VRAM check'));
         }
       }
       await req.vramGuard(freed);
