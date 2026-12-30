@@ -405,11 +405,20 @@ export class JobDelivery {
       );
       return;
     }
-    this.deps.store.patchState(job.id, {
-      summary_pending: false,
-      summary_failures: 0,
-      summary_retry_at: null,
-    });
+    try {
+      this.deps.store.patchState(job.id, {
+        summary_pending: false,
+        summary_failures: 0,
+        summary_retry_at: null,
+      });
+    } catch (writeErr) {
+      // The summary was delivered; only the write that settles it failed. Hold the
+      // queue so the model is not asked again on every tick, and show the error once.
+      this.backOffQueue(this.deps.now());
+      this.writeNotice.report(
+        `could not record a delivered summary for "${job.name}" (${errorMessage(writeErr)})`,
+      );
+    }
   }
 
   /** A failure notice for a job: said once, and never a throw — the retry time

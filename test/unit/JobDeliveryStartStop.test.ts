@@ -439,4 +439,32 @@ describe('a failed state write still holds the queue', () => {
       );
     });
   });
+
+  it('a delivered summary whose settling write throws is reported once, and the queue is held', async () => {
+    const notices: string[] = [];
+    const base = storeOf([pendingJob('a')]);
+    const store = {
+      ...base,
+      patchState: vi.fn((id: string, patch: Record<string, unknown>) => {
+        // Only the write that settles the delivered summary fails.
+        if (patch.summary_pending === false) throw new Error('EPERM: state file is locked');
+        base.patchState(id, patch);
+      }),
+    };
+    const summarize = vi.fn(async (): Promise<string> => 'summary of a');
+    const delivery = deliveryOn(store, summarize, notices);
+    const writeNotices = () =>
+      notices.filter((n) => n.includes('could not record a delivered summary'));
+
+    // The summary is delivered; the settle write throws. The pass resolves.
+    await expect(delivery.processPendingSummaries()).resolves.toBeUndefined();
+    expect(summarize).toHaveBeenCalledTimes(1);
+    expect(writeNotices()).toHaveLength(1);
+
+    // Inside the hold the model is not asked again, and the notice is not repeated.
+    await vi.advanceTimersByTimeAsync(BASE_MS - SECOND);
+    await delivery.processPendingSummaries();
+    expect(summarize).toHaveBeenCalledTimes(1);
+    expect(writeNotices()).toHaveLength(1);
+  });
 });
