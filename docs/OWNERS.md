@@ -1081,6 +1081,8 @@ overlaps with an existing owner, extend the owner instead.
 | `engines`/`model_hosts` schema (programs Forge runs, and the `gpus` a server occupies) | `src/config/engineSchema.ts` |
 | Policy migration YAML node utilities (vscode-free)      | `src/config/policyYamlNodes.ts`      |
 | Model endpoint host classes: loopback, private, host of an endpoint (pure, no `fs`) | `src/config/hostAddress.ts` |
+| Workspace config trust: which programs and endpoints a workspace config.yaml may run or reach (pure, no `fs`, no `vscode`) | `src/config/workspaceConfigScan.ts` |
+| Workspace config trust gate: held-back items, locked permissions, modal lines (pure) | `src/config/workspaceConfigTrust.ts` |
 | `Forge: Move security settings to policy.yaml`          | `src/config/policyMigration.ts`      |
 | Policy-key write routing (which file holds the key)     | `src/config/ConfigWriter.ts`         |
 | Model references: which config fields name a model      | `src/config/modelReferences.ts`      |
