@@ -378,11 +378,14 @@ export interface RemoteChannel {
   sendAudio?: RemoteFileSender;
   /** Document fallback for transports or media rejected by native methods. */
   sendDocument?: RemoteFileSender;
-  /** Stream to a caller-owned file so voice cleanup stays operation-scoped. */
+  /** Stream to a caller-owned file so voice cleanup stays operation-scoped.
+   *  `maxBytes` is the kind's byte cap: the download refuses a body past it
+   *  mid-stream instead of buffering it whole and checking after. */
   downloadAttachmentToFile?(
     providerFileId: string,
     targetPath: string,
     signal?: AbortSignal,
+    maxBytes?: number,
   ): Promise<{ bytes: number; mediaType: string }>;
   /** Remove buttons from a resolved prompt, when supported. */
   retractPrompt?(chatId: string, correlationId: string, signal?: AbortSignal): Promise<void>;

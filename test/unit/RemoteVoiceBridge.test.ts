@@ -11,6 +11,7 @@ import type { PendingGate } from '../../src/voice/VoiceGrammar';
 import { PendingVoiceDraft } from '../../src/voice/PendingVoiceDraft';
 import { VoiceAuditLog, type VoiceAuditEvent } from '../../src/voice/VoiceAudit';
 import { VoiceAuditFileSink } from '../../src/voice/VoiceAuditFileSink';
+import { TelegramDownloadTooLargeError } from '../../src/remote/TelegramDownloads';
 import { FakeWhisperRunner } from '../support/FakeWhisperRunner';
 import type { RemoteChannel, RemoteInboundEvent } from '../../src/remote/types';
 import { passthroughNormalize } from '../support/voiceNormalize';
@@ -74,22 +75,33 @@ afterEach(async () => {
 function harness(
   settings: Partial<VoiceBridgeSettings> = {},
   downloadBytes = 2048,
+  downloadError?: Error,
 ): {
   bridge: RemoteVoiceBridge;
   drafts: PendingVoiceDraft;
   rows: VoiceAuditEvent[];
   sent: string[];
   written: string[];
+  /** The byte cap each download call was handed, in call order. */
+  downloadCaps: Array<number | undefined>;
 } {
   const rows: VoiceAuditEvent[] = [];
   const sent: string[] = [];
   const written: string[] = [];
+  const downloadCaps: Array<number | undefined> = [];
   const channel = {
     name: 'telegram',
     send: async (_chatId: string, text: string) => {
       sent.push(text);
     },
-    downloadAttachmentToFile: async (_id: string, targetPath: string) => {
+    downloadAttachmentToFile: async (
+      _id: string,
+      targetPath: string,
+      _signal?: AbortSignal,
+      maxBytes?: number,
+    ) => {
+      downloadCaps.push(maxBytes);
+      if (downloadError) throw downloadError;
       written.push(targetPath);
       await fs.writeFile(targetPath, Buffer.alloc(downloadBytes));
       return { bytes: downloadBytes, mediaType: 'audio/ogg' };
@@ -106,7 +118,7 @@ function harness(
     voiceLastDir: lastDir,
     settings: () => ({ ...SETTINGS, ...settings }),
   });
-  return { bridge, drafts, rows, sent, written };
+  return { bridge, drafts, rows, sent, written, downloadCaps };
 }
 
 /**
@@ -152,6 +164,50 @@ describe('RemoteVoiceBridge gates', () => {
     const rejected = rows.find((row) => row.type === 'voice_ingress_rejected');
     expect(rejected).toBeDefined();
     expect(rejected?.type === 'voice_ingress_rejected' && rejected.reason).toBe('oversize');
+  });
+
+  /**
+   * B3/R-B3 of the 2026-12-30 audit fixes: the size gate runs on the size the
+   * update reported, before a byte is downloaded, and the download itself is
+   * handed the voice cap so an over-limit body is refused mid-stream — a
+   * rejection with an audit row, never a retry that downloads the same bytes.
+   */
+  it('refuses a note over Telegram 20 MB before downloading it', async () => {
+    const { bridge, written, rows, downloadCaps } = harness();
+    const result = await bridge.handle(voiceEvent({ fileSize: 20 * 1024 * 1024 + 1 }));
+    expect(result.kind).toBe('rejected');
+    expect(result.kind === 'rejected' && result.reason).toContain('up to 20 MB');
+    expect(result.kind === 'rejected' && result.reason).toContain('this one is 21 MB');
+    expect(written).toEqual([]);
+    expect(downloadCaps).toEqual([]);
+    // No operation was created, so there is nothing to audit.
+    expect(rows).toEqual([]);
+  });
+
+  it('lets a note of exactly 20 MB through and hands the download the voice cap', async () => {
+    const { bridge, written, downloadCaps } = harness({ maxBytes: 1024 * 1024 });
+    await bridge.handle(voiceEvent({ fileSize: 20 * 1024 * 1024 }));
+    expect(written).toHaveLength(1);
+    expect(downloadCaps).toEqual([1024 * 1024]);
+  });
+
+  it('refuses an over-cap download as rejected, not retry, and audits it', async () => {
+    const { bridge, rows, downloadCaps } = harness(
+      { maxBytes: 1024 },
+      2048,
+      new TelegramDownloadTooLargeError('Telegram file exceeds its 1 MiB limit'),
+    );
+    const result = await bridge.handle(voiceEvent());
+    expect(result).toEqual({
+      kind: 'rejected',
+      reason: 'voice note is too large',
+      ephemeral: true,
+    });
+    expect(downloadCaps).toEqual([1024]);
+    const rejected = rows.find((row) => row.type === 'voice_ingress_rejected');
+    expect(rejected).toBeDefined();
+    expect(rejected?.type === 'voice_ingress_rejected' && rejected.reason).toBe('oversize');
+    expect(rejected?.type === 'voice_ingress_rejected' && rejected.detail).toContain('1 MiB limit');
   });
 
   it('refuses a channel that cannot download files', async () => {

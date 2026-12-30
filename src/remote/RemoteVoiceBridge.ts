@@ -17,6 +17,11 @@ import {
 import { PendingVoiceDraft, type DraftResolution } from '../voice/PendingVoiceDraft';
 import type { RemoteChannel, RemoteInboundDisposition, RemoteInboundEvent } from './types';
 import {
+  TelegramDownloadTooLargeError,
+  TELEGRAM_MAX_DOWNLOAD_BYTES,
+  telegramOverSizeMessage,
+} from './TelegramDownloads';
+import {
   buildVoiceBridge as buildVoiceBridgeWiring,
   type VoiceBridgeLifecycle,
 } from './remoteVoiceWiring';
@@ -123,6 +128,11 @@ export class RemoteVoiceBridge {
         ephemeral: true,
       };
     }
+    // Telegram's own limit, on the size the update reported: a 25 MB note would
+    // otherwise be fetched whole, streamed to disk, and refused after the fact.
+    if (event.fileSize !== undefined && event.fileSize > TELEGRAM_MAX_DOWNLOAD_BYTES) {
+      return { kind: 'rejected', reason: telegramOverSizeMessage(event.fileSize), ephemeral: true };
+    }
 
     const operation = await VoiceOperation.create();
     try {
@@ -132,6 +142,16 @@ export class RemoteVoiceBridge {
       // that point (download, size gate) has to clean up here, or the audio
       // outlives the operation that owns it.
       await operation.dispose();
+      if (error instanceof TelegramDownloadTooLargeError) {
+        // The download refused the body mid-stream; retrying downloads the same
+        // bytes and refuses again, so this is a rejection, not a retry.
+        this.options.audit.rejected({
+          operation_id: operation.id,
+          reason: 'oversize',
+          detail: error.message,
+        });
+        return { kind: 'rejected', reason: 'voice note is too large', ephemeral: true };
+      }
       return { kind: 'retry', reason: error instanceof Error ? error.message : String(error) };
     }
   }
@@ -157,6 +177,9 @@ export class RemoteVoiceBridge {
       event.providerFileId,
       target,
       this.options.signal,
+      // The voice cap, so the download refuses an over-limit body mid-stream
+      // instead of buffering it whole for the check below.
+      settings.maxBytes,
     );
     if (bytes > settings.maxBytes) {
       await operation.dispose();

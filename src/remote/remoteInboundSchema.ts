@@ -30,6 +30,12 @@ const RemoteInboundAttachmentSchema = z.object({
     .max(14 * 1024 * 1024)
     .optional(),
   providerFileId: z.string().min(1).max(256).optional(),
+  /**
+   * Telegram's own report of the file's size in bytes, when the update carried
+   * one. The download reads it before `getFile`, so a file past Telegram's
+   * 20 MB bot limit is refused with its size named instead of fetched.
+   */
+  fileSize: z.number().int().nonnegative().optional(),
 });
 
 export type RemoteInboundAttachment = z.infer<typeof RemoteInboundAttachmentSchema>;
@@ -73,6 +79,11 @@ export const RemoteInboundEventSchema = z.discriminatedUnion('kind', [
     durationMs: z.number().int().nonnegative(),
     /** Set when the note was sent as a reply; wins over the timing heuristic. */
     replyToMessageId: z.string().min(1).max(256).optional(),
+    /**
+     * Telegram's reported size in bytes; the bridge refuses a note past
+     * Telegram's 20 MB bot limit before a byte is downloaded.
+     */
+    fileSize: z.number().int().nonnegative().optional(),
   }),
   InboundBaseSchema.extend({
     kind: z.literal('action'),

@@ -20,6 +20,11 @@ const renameRace = vi.hoisted(() => ({
   /** One-shot: runs just before the next exclusive (`wx`) open of `file`, so a
    *  test can have another holder create the lease in the gap before our create. */
   beforeWxOpen: undefined as { file: string; run: () => Promise<void> } | undefined,
+  /** Reads of a path that fail with a real EPERM this many times, so a test can
+   *  make heartbeats fail transiently without racing anything else. Each failed
+   *  heartbeat consumes exactly one read (its own first), so the remaining
+   *  count lines up with heartbeats, not reads. */
+  readFailures: undefined as { file: string; remaining: number } | undefined,
 }));
 
 vi.mock('fs/promises', async (importOriginal) => {
@@ -31,6 +36,16 @@ vi.mock('fs/promises', async (importOriginal) => {
       if (hook && hook.file === file) {
         renameRace.beforeRead = undefined;
         await hook.run();
+      }
+      if (
+        renameRace.readFailures &&
+        renameRace.readFailures.file === file &&
+        renameRace.readFailures.remaining > 0
+      ) {
+        renameRace.readFailures.remaining -= 1;
+        throw Object.assign(new Error(`EPERM: operation not permitted, read '${file}'`), {
+          code: 'EPERM',
+        });
       }
       return actual.readFile(file, encoding);
     },
@@ -553,6 +568,99 @@ describe('FileLease heartbeat keeps a vanished lease file, and sweeps orphan tem
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('could not remove orphan heartbeat temp'),
     );
+    await lease.release();
+  });
+});
+
+/**
+ * B2 of the 2026-12-30 audit fixes: a transient EPERM/EBUSY/ENOENT from a busy
+ * directory must not cost a window the lease it still holds. Only three
+ * consecutive failures surrender it, a success in between resets the count, and
+ * a record showing another holder loses at once (the foreign-record tests
+ * above still pass unchanged: that path never touches the counter).
+ */
+describe('FileLease heartbeat tolerates transient failures', () => {
+  let directory: string | undefined;
+
+  afterEach(async () => {
+    renameRace.readFailures = undefined;
+    vi.restoreAllMocks();
+    if (directory) await fs.rm(directory, { recursive: true, force: true });
+    directory = undefined;
+  });
+
+  const leaseFile = (): string => path.join(directory as string, 'shared.lease.json');
+  const options = (onLost: (message: string) => void = () => {}) => ({
+    directory: directory as string,
+    key: 'shared',
+    workspaceId: 'workspace',
+    instanceId: 'holder',
+    heartbeatMs: 10,
+    onLost,
+  });
+
+  /** The stamp of the record currently on disk, as a heartbeat wrote it. */
+  async function signedAt(): Promise<number> {
+    const parsed = JSON.parse(await fs.readFile(leaseFile(), 'utf8')) as { heartbeatAt: number };
+    return parsed.heartbeatAt;
+  }
+
+  it('keeps holding after two consecutive heartbeat failures', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-transient-'));
+    const warn = vi.spyOn(getLogger(), 'warn');
+    const onLost = vi.fn();
+    const lease = await FileLease.acquire(options(onLost));
+    const before = await signedAt();
+    renameRace.readFailures = { file: leaseFile(), remaining: 2 };
+    await vi.waitFor(() =>
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('heartbeat failure 2 of 3')),
+    );
+    expect(onLost).not.toHaveBeenCalled();
+    expect(lease.isLost()).toBe(false);
+    // The loop kept signing through the failures: the next heartbeat lands a
+    // later stamp and the lease is still held after it.
+    await vi.waitFor(async () => {
+      expect(await signedAt()).toBeGreaterThan(before);
+    });
+    expect(onLost).not.toHaveBeenCalled();
+    expect(lease.isLost()).toBe(false);
+    await lease.release();
+  });
+
+  it('loses the lease on the third consecutive heartbeat failure', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-third-'));
+    const onLost = vi.fn();
+    const lease = await FileLease.acquire(options(onLost));
+    renameRace.readFailures = { file: leaseFile(), remaining: 3 };
+    await vi.waitFor(() => expect(onLost).toHaveBeenCalledTimes(1));
+    expect(onLost.mock.calls[0]?.[0]).toContain('Forge lease heartbeat failed');
+    expect(lease.isLost()).toBe(true);
+    await lease.release();
+  });
+
+  it('resets the failure count when a heartbeat succeeds between failures', async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-lease-reset-'));
+    const warn = vi.spyOn(getLogger(), 'warn');
+    const onLost = vi.fn();
+    const lease = await FileLease.acquire(options(onLost));
+    const before = await signedAt();
+    renameRace.readFailures = { file: leaseFile(), remaining: 2 };
+    await vi.waitFor(() =>
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('heartbeat failure 2 of 3')),
+    );
+    expect(onLost).not.toHaveBeenCalled();
+    // One success must land before the next group is armed; without it the
+    // counter would still read 2 and the first new failure would lose at once.
+    await vi.waitFor(async () => {
+      expect(await signedAt()).toBeGreaterThan(before);
+    });
+    renameRace.readFailures = { file: leaseFile(), remaining: 3 };
+    // Without the reset on success, the numbering would never restart at 1.
+    await vi.waitFor(() =>
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('heartbeat failure 1 of 3')),
+    );
+    await vi.waitFor(() => expect(onLost).toHaveBeenCalledTimes(1));
+    expect(lease.isLost()).toBe(true);
     await lease.release();
   });
 });

@@ -45,10 +45,20 @@ export class FileLeaseHeldError extends FileLeaseError {}
 const DEFAULT_STALE_AFTER_MS = 20_000;
 const DEFAULT_HEARTBEAT_MS = 5_000;
 
+/**
+ * Consecutive heartbeat failures before the lease is surrendered. A transient
+ * EPERM/EBUSY/ENOENT from a busy directory or an antivirus scan must not cost a
+ * window the lease it still holds; one failure is counted and the next heartbeat
+ * tries again, and a success resets the count. A record showing another holder
+ * is a different matter: that loses at once, without waiting.
+ */
+const HEARTBEAT_FAILURE_LIMIT = 3;
+
 export class FileLease {
   private timer: ReturnType<typeof setInterval> | undefined;
   private heartbeatTask: Promise<void> | undefined;
   private lost = false;
+  private consecutiveFailures = 0;
 
   private constructor(
     private readonly filePath: string,
@@ -262,8 +272,20 @@ export class FileLease {
       const after = await FileLease.read(this.filePath);
       if (after.token !== this.record.token) {
         this.lose('Forge lease was lost; this window has stopped holding it.');
+        return;
       }
+      this.consecutiveFailures = 0;
     } catch (err) {
+      this.consecutiveFailures += 1;
+      if (this.consecutiveFailures < HEARTBEAT_FAILURE_LIMIT) {
+        // One transient failure is not a verdict: the next heartbeat tries
+        // again, and a success resets the count. A foreign record is caught
+        // above and loses at once instead.
+        log.warn(
+          `[lease] ${this.record.key}: heartbeat failure ${String(this.consecutiveFailures)} of ${String(HEARTBEAT_FAILURE_LIMIT)}: ${errorMessage(err)}`,
+        );
+        return;
+      }
       this.lose(`Forge lease heartbeat failed: ${errorMessage(err)}`);
     } finally {
       if (temporary)

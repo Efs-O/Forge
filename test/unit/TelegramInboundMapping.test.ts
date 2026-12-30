@@ -377,3 +377,84 @@ describe('Telegram inbound mapping — media commands', () => {
     ).toMatchObject({ kind: 'unsupported_media', mediaType: 'audio' });
   });
 });
+
+/**
+ * R-B3 of the 2026-12-30 audit fixes: `file_size` crosses the schema on every
+ * media the download can fetch — documents, voice notes, photos (including a
+ * reply's photo and an album's) and /music audio — so the download can refuse
+ * an over-limit file before `getFile`, with the size named.
+ */
+describe('Telegram inbound mapping — file sizes', () => {
+  it('carries a document file_size onto its attachment', () => {
+    const event = telegramUpdateToEvent(
+      TelegramUpdateSchema.parse(
+        message({ document: { file_id: 'doc-1', file_name: 'notes.txt', file_size: 1234 } }),
+      ),
+    );
+    expect(event?.kind === 'text' && event.attachments?.[0]?.fileSize).toBe(1234);
+  });
+
+  it('carries a voice note file_size onto the event', () => {
+    const event = telegramUpdateToEvent(
+      TelegramUpdateSchema.parse(
+        message({ voice: { file_id: 'v-1', duration: 3, file_size: 4096 } }),
+      ),
+    );
+    expect(event).toMatchObject({ kind: 'voice', fileSize: 4096 });
+  });
+
+  it('omits fileSize when Telegram did not report one', () => {
+    const event = telegramUpdateToEvent(
+      TelegramUpdateSchema.parse(message({ voice: { file_id: 'v-2', duration: 1 } })),
+    );
+    expect(event).toMatchObject({ kind: 'voice' });
+    expect(event !== undefined && 'fileSize' in event).toBe(false);
+  });
+
+  it('carries the largest photo file_size onto its attachment', () => {
+    const event = telegramUpdateToEvent(
+      TelegramUpdateSchema.parse(
+        message({
+          photo: [{ file_id: 'p-small' }, { file_id: 'p-big', file_size: 98765 }],
+        }),
+      ),
+    );
+    expect(event?.kind === 'text' && event.attachments?.[0]).toMatchObject({
+      name: 'telegram-photo.jpg',
+      fileSize: 98765,
+    });
+  });
+
+  it('carries a reply photo file_size when the reply carries the photo', () => {
+    const event = telegramUpdateToEvent(
+      TelegramUpdateSchema.parse(
+        message({
+          text: 'look at this',
+          reply_to_message: { message_id: 9, photo: [{ file_id: 'p-1', file_size: 555 }] },
+        }),
+      ),
+    );
+    expect(event?.kind === 'text' && event.attachments?.[0]).toMatchObject({ fileSize: 555 });
+  });
+
+  it('carries an album photo file_size', () => {
+    const album = albumPhotoFromUpdate(
+      TelegramUpdateSchema.parse(
+        message({ photo: [{ file_id: 'p-1', file_size: 321 }], media_group_id: 'g1' }),
+      ),
+    );
+    expect(album?.photo.fileSize).toBe(321);
+  });
+
+  it('carries a /music audio file_size onto its attachment', () => {
+    const event = telegramUpdateToEvent(
+      TelegramUpdateSchema.parse(
+        message({ text: '/music play', audio: { file_id: 'au-1', file_size: 777 } }),
+      ),
+    );
+    expect(event?.kind === 'text' && event.attachments?.[0]).toMatchObject({
+      name: 'telegram-audio.mp3',
+      fileSize: 777,
+    });
+  });
+});

@@ -512,8 +512,9 @@ export class TelegramOutbound {
     providerFileId: string,
     targetPath: string,
     signal?: AbortSignal,
+    maxBytes?: number,
   ): Promise<{ bytes: number; mediaType: string }> {
-    return downloadTelegramAttachmentToFile(providerFileId, targetPath, signal, {
+    return downloadTelegramAttachmentToFile(providerFileId, targetPath, signal, maxBytes, {
       call: this.call,
       fetchImpl: this.fetchImpl,
       token: this.token,

@@ -18,6 +18,23 @@ import { errorCode } from '../util/errorCode';
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_REMOTE_AUDIO_BYTES = 20 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+
+/**
+ * The byte cap `prepare` enforces for one inbound attachment kind, so a
+ * download can refuse an oversized body before it is buffered instead of after
+ * (`TelegramDownloads`). A kind the store does not limit at all (unsupported)
+ * has no cap here; the download falls back to Telegram's own limit.
+ */
+export function remoteAttachmentKindCapBytes(name: string, mediaType: string): number | undefined {
+  if (mediaType === 'application/pdf') return MAX_PDF_BYTES;
+  if (isRemoteMusicAudio(name, mediaType)) return MAX_REMOTE_AUDIO_BYTES;
+  const kind = attachmentKind(name, mediaType);
+  if (kind === 'image') return MAX_IMAGE_BYTES;
+  if (kind === 'text') return MAX_TEXT_BYTES;
+  return undefined;
+}
 
 /** Owns the remote-only sidecar. Project files are never written by this class. */
 export class RemoteAttachmentStore {
@@ -136,11 +153,11 @@ export class RemoteAttachmentStore {
     const kind = attachmentKind(attachment.name, attachment.mediaType);
     if (!kind) throw new Error(`${attachment.name} is unsupported`);
     if (kind === 'image') {
-      if (bytes.length > 10 * 1024 * 1024)
+      if (bytes.length > MAX_IMAGE_BYTES)
         throw new Error(`${attachment.name} exceeds its 10 MiB limit`);
       if (mimeFromHeader(bytes) !== attachment.mediaType)
         throw new Error(`${attachment.name} image type does not match its contents`);
-    } else if (bytes.length > 2 * 1024 * 1024) {
+    } else if (bytes.length > MAX_TEXT_BYTES) {
       throw new Error(`${attachment.name} exceeds its 2 MiB limit`);
     }
     const mediaType = attachmentMediaType(attachment.name, attachment.mediaType);

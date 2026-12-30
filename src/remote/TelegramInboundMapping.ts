@@ -69,7 +69,14 @@ export const TelegramUpdateSchema = z.object({
             duration: z.number().int().nonnegative().optional(),
           }).optional(),
           voice: TelegramVoiceSchema.optional(),
-          photo: z.array(z.object({ file_id: z.string() })).optional(),
+          photo: z
+            .array(
+              z.object({
+                file_id: z.string(),
+                file_size: z.number().int().nonnegative().optional(),
+              }),
+            )
+            .optional(),
         })
         .optional(),
       /**
@@ -192,14 +199,24 @@ function isAudioDocument(file: {
   );
 }
 
+/** An attachment carried as audio, with the size Telegram reported, when it
+ *  reported one: the download refuses an over-limit file before `getFile`. */
+interface AudioAttachment {
+  name: string;
+  mediaType: string;
+  providerFileId: string;
+  fileSize?: number | undefined;
+}
+
 function audioAttachment(
   file: {
     file_id: string;
     file_name?: string | undefined;
     mime_type?: string | undefined;
+    file_size?: number | undefined;
   },
   fallbackName: string,
-): { name: string; mediaType: string; providerFileId: string } {
+): AudioAttachment {
   const name = file.file_name || fallbackName;
   const extensionType = mediaTypeForPath(name);
   return {
@@ -211,12 +228,11 @@ function audioAttachment(
           ? extensionType
           : 'audio/mpeg',
     providerFileId: file.file_id,
+    ...(file.file_size === undefined ? {} : { fileSize: file.file_size }),
   };
 }
 
-function musicAudioAttachment(
-  message: TelegramMessage,
-): { name: string; mediaType: string; providerFileId: string } | undefined {
+function musicAudioAttachment(message: TelegramMessage): AudioAttachment | undefined {
   if (message.audio) return audioAttachment(message.audio, 'telegram-audio.mp3');
   if (message.voice) return audioAttachment(message.voice, 'telegram-voice.ogg');
   if (message.document && isAudioDocument(message.document)) {
@@ -231,12 +247,15 @@ function musicAudioAttachment(
   return undefined;
 }
 
-function videoStillAttachment(
-  message: TelegramMessage,
-): { name: string; mediaType: string; providerFileId: string } | undefined {
+function videoStillAttachment(message: TelegramMessage): AudioAttachment | undefined {
   const photo = message.photo?.at(-1) ?? message.reply_to_message?.photo?.at(-1);
   return photo
-    ? { name: 'telegram-photo.jpg', mediaType: 'image/jpeg', providerFileId: photo.file_id }
+    ? {
+        name: 'telegram-photo.jpg',
+        mediaType: 'image/jpeg',
+        providerFileId: photo.file_id,
+        ...(photo.file_size === undefined ? {} : { fileSize: photo.file_size }),
+      }
     : undefined;
 }
 
@@ -255,6 +274,9 @@ export interface TelegramAlbumPhoto {
   name: string;
   mediaType: string;
   providerFileId: string;
+  /** Telegram's reported size in bytes; carried so the download can refuse
+   *  an over-limit photo before `getFile`. */
+  fileSize?: number | undefined;
 }
 
 /** A message that carries an album photo. `from` and `media_group_id` are the
@@ -275,7 +297,12 @@ export function albumPhotoFromUpdate(
   if (!message || !from || !mediaGroupId || !photo) return undefined;
   if (unsupportedUserMedia(message)) return undefined;
   return {
-    photo: { name: 'telegram-photo.jpg', mediaType: 'image/jpeg', providerFileId: photo.file_id },
+    photo: {
+      name: 'telegram-photo.jpg',
+      mediaType: 'image/jpeg',
+      providerFileId: photo.file_id,
+      ...(photo.file_size === undefined ? {} : { fileSize: photo.file_size }),
+    },
     // The two fields the guard above proved, spelled out so the message handed
     // back carries them in its type.
     message: { ...message, from, media_group_id: mediaGroupId },
@@ -328,6 +355,7 @@ function mapTextOrAttachmentMessage(message: TelegramUserMessage): RemoteInbound
           name: document.file_name ?? 'telegram-document',
           mediaType: document.mime_type ?? 'application/octet-stream',
           providerFileId: document.file_id,
+          ...(document.file_size === undefined ? {} : { fileSize: document.file_size }),
         }
       : !music
         ? videoStillAttachment(message)
@@ -401,6 +429,7 @@ export function telegramUpdateToEvent(
         receivedAt: message.date * 1000,
         ...(message.chat.title ? { chatTitle: message.chat.title } : {}),
         providerFileId: message.voice.file_id,
+        ...(message.voice.file_size === undefined ? {} : { fileSize: message.voice.file_size }),
         mediaType: message.voice.mime_type ?? 'audio/ogg',
         durationMs: message.voice.duration * 1000,
         ...(message.reply_to_message
