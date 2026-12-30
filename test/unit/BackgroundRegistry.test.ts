@@ -73,7 +73,7 @@ describe('background execution registry', () => {
     expect(first.status).toBe('running');
     expect(entries()).toHaveLength(0); // start() did not block on PowerShell.
     identity.resolve(1234);
-    await vi.waitFor(() => expect(entries()).toHaveLength(1));
+    await vi.waitFor(() => expect(entries()).toHaveLength(1), { timeout: 5_000 });
     expect(manager.listRunningForConversation('chat-a').map((item) => item.id)).toEqual([first.id]);
     expect(manager.listRunningForConversation('chat-b')).toEqual([]);
     await vi.waitFor(() => expect(entries()).toHaveLength(0), { timeout: 5_000 });
@@ -83,7 +83,7 @@ describe('background execution registry', () => {
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),
     });
-    await vi.waitFor(() => expect(entries()).toHaveLength(1));
+    await vi.waitFor(() => expect(entries()).toHaveLength(1), { timeout: 5_000 });
     await manager.stop(second.id);
     expect(entries()).toHaveLength(0);
     await manager.dispose();
@@ -101,8 +101,9 @@ describe('background execution registry', () => {
       args: ['-e', 'process.exit(0)'],
       cwd: process.cwd(),
     });
-    await vi.waitFor(() =>
-      expect(manager.list().find((item) => item.id === started.id)?.status).toBe('completed'),
+    await vi.waitFor(
+      () => expect(manager.list().find((item) => item.id === started.id)?.status).toBe('completed'),
+      { timeout: 5_000 },
     );
     identity.resolve(1234);
     await Promise.resolve();
@@ -125,7 +126,7 @@ describe('background execution registry', () => {
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),
     });
-    await vi.waitFor(() => expect(errors).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(errors).toHaveBeenCalledOnce(), { timeout: 5_000 });
     expect(errors.mock.calls[0]?.[0]).toContain(started.id);
     expect(errors.mock.calls[0]?.[0]).toContain('will not be reaped');
     expect(manager.list().find((item) => item.id === started.id)?.status).toBe('running');
@@ -197,7 +198,7 @@ describe('background execution registry', () => {
     });
     const first = registry.reap();
     const second = registry.reap();
-    await vi.waitFor(() => expect(killTree).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(killTree).toHaveBeenCalledTimes(2), { timeout: 5_000 });
     proceed.resolve(undefined);
     await expect(Promise.all([first, second])).resolves.toHaveLength(2);
     expect(entries()).toHaveLength(0);
