@@ -3,6 +3,10 @@ import type { ChildProcess } from 'child_process';
 import { z } from 'zod';
 import { collectStderrTail } from '../../cliAgents/CliAgentDriver';
 import {
+  buildCliProcessInvocation,
+  type SpawnCliProcessOptions,
+} from '../../cliAgents/cliInvocation';
+import {
   spawnCliProcess,
   terminateProcessTree,
   waitForCliProcessExit,
@@ -68,13 +72,19 @@ export class AntigravityDiscovery {
       ...(this.options.appDataDir ? ['--app_data_dir', this.options.appDataDir] : []),
       'acp',
     ];
-    const child = await spawnCliProcess({
+    const spawnOptions: SpawnCliProcessOptions = {
       executable: this.options.executable,
       args,
       cwd: this.options.cwd,
       stdin: 'pipe',
       cliName: 'antigravity',
-    });
+    };
+    // The PATH refresh is awaited before the child exists, and the abort
+    // listener below is not attached yet: an abort that lands in that gap
+    // would otherwise be missed and the run would hang until the timeout.
+    const invocation = await buildCliProcessInvocation(spawnOptions);
+    if (this.options.signal?.aborted) throw new Error('Antigravity discovery disposed.');
+    const child = await spawnCliProcess(spawnOptions, invocation);
     this.child = child;
     const stderr = collectStderrTail(child);
     this.input = child.stdout

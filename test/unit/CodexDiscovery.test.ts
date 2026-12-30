@@ -134,6 +134,20 @@ describe('CodexDiscovery (P4: scriptable thread/list against the app-server)', (
     }
   });
 
+  it('honours an abort that lands while the PATH refresh is awaited, before the app-server spawns', async () => {
+    const controller = new AbortController();
+    const d = new CodexDiscovery({
+      executable: process.execPath,
+      argsPrefix: [fixture],
+      cwd: process.cwd(),
+      signal: controller.signal,
+      timeoutMs: 5000,
+    });
+    const promise = d.discover();
+    controller.abort();
+    await expect(promise).rejects.toThrow('Codex discovery disposed.');
+  });
+
   it('reads one thread by id', async () => {
     const d = discovery();
     await expect(d.readThread('fixture-thread-1')).resolves.toBe(true);

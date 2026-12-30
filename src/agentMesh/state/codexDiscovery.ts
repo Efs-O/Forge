@@ -3,6 +3,10 @@ import type { ChildProcess } from 'child_process';
 import { z } from 'zod';
 import { collectStderrTail } from '../../cliAgents/CliAgentDriver';
 import {
+  buildCliProcessInvocation,
+  type SpawnCliProcessOptions,
+} from '../../cliAgents/cliInvocation';
+import {
   spawnCliProcess,
   terminateProcessTree,
   waitForCliProcessExit,
@@ -160,7 +164,7 @@ export class CodexDiscovery {
   /** Shared app-server lifecycle, handshake, timeout and teardown. */
   private async withServer<T>(operation: () => Promise<T>): Promise<T> {
     this.options.signal?.throwIfAborted();
-    const child = await spawnCliProcess({
+    const spawnOptions: SpawnCliProcessOptions = {
       executable: this.options.executable,
       args: codexAppServerArgs({
         executable: this.options.executable,
@@ -168,7 +172,12 @@ export class CodexDiscovery {
       }),
       cwd: this.options.cwd,
       stdin: 'pipe',
-    });
+    };
+    // The PATH refresh is awaited before the child exists, and the abort
+    // listener below is not attached yet: an abort in that gap would be missed.
+    const invocation = await buildCliProcessInvocation(spawnOptions);
+    if (this.options.signal?.aborted) throw new Error('Codex discovery disposed.');
+    const child = await spawnCliProcess(spawnOptions, invocation);
     this.child = child;
     // Keep the tail: an app-server that dies on its own usually says why on
     // stderr, and that line is the only record of a failure the agent will see.
