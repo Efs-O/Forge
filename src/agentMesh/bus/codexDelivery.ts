@@ -10,6 +10,8 @@ import { logDetachedRejection } from '../../util/detachedPromise';
 
 /** `codex queue` only hands the message to the open session; it returns fast. */
 const QUEUE_TIMEOUT_MS = 30_000;
+/** The reject text for an abort that lands before the queue child is spawned or listened to. */
+const WITHDRAWN_BEFORE_SEND = 'The request was withdrawn before it was sent.';
 const STDERR_TAIL_CHARS = 600;
 
 /**
@@ -52,7 +54,7 @@ export async function queueToCodex(
   // was delivered to the session anyway and the call sat on `codex queue` for
   // its whole 30-second bound, which is how `/agent/stop` stayed open past the
   // caller's 20 seconds (audit F5). Withdrawing is not delivering.
-  if (signal?.aborted) throw new Error('The request was withdrawn before it was sent.');
+  if (signal?.aborted) throw new Error(WITHDRAWN_BEFORE_SEND);
   const options = {
     executable,
     args: ['queue', '--thread', thread, '--message', message],
@@ -63,7 +65,7 @@ export async function queueToCodex(
   // The PATH refresh is awaited before the child exists, so a Stop that lands
   // during it is checked again right before the spawn (the same F5 rule).
   const invocation = await buildCliProcessInvocation(options);
-  if (signal?.aborted) throw new Error('The request was withdrawn before it was sent.');
+  if (signal?.aborted) throw new Error(WITHDRAWN_BEFORE_SEND);
   const proc = await spawnCliProcess(options, invocation);
   let stderr = '';
   proc.stderr?.on('data', (chunk: Buffer) => {
@@ -79,7 +81,7 @@ export async function queueToCodex(
     // by `kill`: stop the process now and withdraw with the same message.
     if (signal?.aborted) {
       kill();
-      throw new Error('The request was withdrawn before it was sent.');
+      throw new Error(WITHDRAWN_BEFORE_SEND);
     }
     const exit = await waitForCliProcessExit(proc);
     if (exit.error) throw exit.error;
