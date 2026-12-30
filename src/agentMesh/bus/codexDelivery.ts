@@ -1,4 +1,5 @@
 import * as os from 'os';
+import { buildCliProcessInvocation } from '../../cliAgents/cliInvocation';
 import {
   spawnCliProcess,
   terminateProcessTree,
@@ -59,7 +60,11 @@ export async function queueToCodex(
   };
   // An npm shim is run directly (unwrapNpmCmdShim); any other .cmd goes through
   // cmd.exe, which refuses the multi-line message rather than truncate it.
-  const proc = await spawnCliProcess(options);
+  // The PATH refresh is awaited before the child exists, so a Stop that lands
+  // during it is checked again right before the spawn (the same F5 rule).
+  const invocation = await buildCliProcessInvocation(options);
+  if (signal?.aborted) throw new Error('The request was withdrawn before it was sent.');
+  const proc = await spawnCliProcess(options, invocation);
   let stderr = '';
   proc.stderr?.on('data', (chunk: Buffer) => {
     stderr = (stderr + chunk.toString('utf8')).slice(-STDERR_TAIL_CHARS);
@@ -70,6 +75,12 @@ export async function queueToCodex(
   const timer = setTimeout(kill, QUEUE_TIMEOUT_MS);
   signal?.addEventListener('abort', kill, { once: true });
   try {
+    // A Stop that landed between the spawn and the listener above was not seen
+    // by `kill`: stop the process now and withdraw with the same message.
+    if (signal?.aborted) {
+      kill();
+      throw new Error('The request was withdrawn before it was sent.');
+    }
     const exit = await waitForCliProcessExit(proc);
     if (exit.error) throw exit.error;
     if (exit.code !== 0) {
