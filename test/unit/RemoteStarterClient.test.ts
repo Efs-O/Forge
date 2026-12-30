@@ -325,6 +325,24 @@ describe('RemoteStarterClient', () => {
     expect(seen[before + 1]!.path).toBe('/ensure');
   });
 
+  it('an /unload 502 is a refusal from the desktop, not a model start failure', async () => {
+    const starter = await startFakeStarter((_payload, route) =>
+      route === '/unload'
+        ? { status: 502, body: { error: 'could not unload "strata-iq3s"' } }
+        : {
+            status: 200,
+            body: { port: 8090, leaseId: 'lease-1', expiresAt: Date.now() + 600_000 },
+          },
+    );
+    running = starter;
+    const config = laptopConfig(starter.url);
+    const client = clientFor(config);
+    await client.ensure(modelOf(config));
+    const unloading = client.unload(modelOf(config));
+    await expect(unloading).rejects.toThrow(/could not unload/);
+    await expect(unloading).rejects.not.toBeInstanceOf(ModelServerStartError);
+  });
+
   it('/release gives up every lease and clears the cache', async () => {
     const starter = await startFakeStarter((payload) =>
       'model' in payload

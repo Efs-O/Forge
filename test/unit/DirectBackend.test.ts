@@ -178,9 +178,9 @@ describe('DirectBackend hotSwap() must not mutate config.active_model', () => {
     });
     const backend = new DirectBackend(config());
 
-    await expect(backend.hotSwap('qwen')).rejects.toThrow(
-      'Port 8080 is occupied by an HTTP service',
-    );
+    const failure = backend.hotSwap('qwen');
+    await expect(failure).rejects.toThrow('Port 8080 is occupied by an HTTP service');
+    await expect(failure).rejects.toBeInstanceOf(ModelServerStartError);
   });
 });
 

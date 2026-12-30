@@ -287,7 +287,7 @@ export class StarterRouter {
         // Every address this window has now tried, in config order, with its
         // reason — including any after the chosen one, which were never reached
         // because an earlier address answered the probe.
-        throw new Error(
+        throw new StarterUnreachableError(
           allStarterFailedMessage([
             ...choice.failures,
             { url: retryRoute.starter, reason: retryError.reason },
@@ -296,6 +296,8 @@ export class StarterRouter {
               reason: 'not tried, an earlier address answered',
             })),
           ]),
+          retryError.reason,
+          false,
           { cause: retryError },
         );
       }

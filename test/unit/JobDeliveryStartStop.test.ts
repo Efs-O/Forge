@@ -5,17 +5,25 @@ import * as path from 'path';
 import { JobDelivery } from '../../src/jobs/JobDelivery';
 import type { Job } from '../../src/jobs/jobSchema';
 import { ModelServerStartError } from '../../src/backend/ModelServerStartError';
+import { StarterUnreachableError } from '../../src/llm/RemoteStarterHttp';
 
 /**
- * Three jobs each have a summary pending. When the model server will not start,
- * every summary would relaunch the same engine. The idle tick stops at the first
- * start failure and the next tick may try once again.
+ * Three jobs each have a summary pending, and all of them need the same model.
+ * When the model is unavailable, every attempt relaunches the engine or dials
+ * the laptop's starter again. The whole queue waits on the backoff, so the
+ * ticks in between make no attempt at all.
  */
 let outboxDir: string;
 
+const T0 = new Date('2026-12-30T04:00:00Z').getTime();
+const SECOND = 1_000;
+const TICK_MS = 30 * SECOND;
+/** The per-job schedule's first step (`SUMMARY_RETRY_BASE_MS`). */
+const BASE_MS = 60 * SECOND;
+
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date('2026-12-30T04:00:00Z'));
+  vi.setSystemTime(T0);
   outboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-deliver-start-'));
 });
 afterEach(() => {
@@ -33,40 +41,84 @@ const pendingJob = (id: string): Job =>
     on_change: { kind: 'summarize', focus: ['release_notes'] },
   }) as Job;
 
+/** A store that keeps each job's state between ticks, as the real one does. */
 function storeOf(jobs: Job[]) {
-  const state = {
-    summary_pending: true,
-    summary_failures: 0,
-    summary_retry_at: null,
-    last_observation: 'free space fell',
-  };
+  const states = new Map<string, Record<string, unknown>>(
+    jobs.map((job) => [
+      job.id,
+      {
+        summary_pending: true,
+        summary_failures: 0,
+        summary_retry_at: null,
+        last_observation: 'free space fell',
+      },
+    ]),
+  );
   return {
     load: async (id: string) => {
       const job = jobs.find((candidate) => candidate.id === id);
-      return job ? { job, state } : undefined;
+      return job ? { job, state: states.get(id) ?? {} } : undefined;
     },
-    loadAll: async () => jobs.map((job) => ({ job, state })),
-    patchState: vi.fn(),
+    loadAll: async () => jobs.map((job) => ({ job, state: states.get(job.id) ?? {} })),
+    patchState: vi.fn((id: string, patch: Record<string, unknown>) => {
+      Object.assign(states.get(id) ?? {}, patch);
+    }),
   };
 }
 
-describe('JobDelivery stops the idle tick on a model start failure', () => {
-  it('one tick makes one start attempt, and the next tick tries once more', async () => {
+function deliveryWith(summarize: () => Promise<string>, jobs: Job[]): JobDelivery {
+  return new JobDelivery({
+    store: storeOf(jobs) as never,
+    outboxDir,
+    notifyLocal: () => {},
+    busy: () => undefined,
+    summarize,
+    now: () => Date.now(),
+  });
+}
+
+/** Run one idle tick, then move the clock on by `ms`. */
+async function tickThen(delivery: JobDelivery, ms: number): Promise<void> {
+  await delivery.processPendingSummaries();
+  await vi.advanceTimersByTimeAsync(ms);
+}
+
+describe('JobDelivery holds the whole queue after a model-unavailable failure', () => {
+  it('a model server that will not start: one attempt until the queue backoff expires', async () => {
     const summarize = vi.fn(async () => {
       throw new ModelServerStartError('"strata" was started but did not become reachable');
     });
-    const delivery = new JobDelivery({
-      store: storeOf([pendingJob('a'), pendingJob('b'), pendingJob('c')]) as never,
-      outboxDir,
-      notifyLocal: () => {},
-      busy: () => undefined,
-      summarize,
-      now: () => Date.now(),
-    });
+    const delivery = deliveryWith(summarize, [pendingJob('a'), pendingJob('b'), pendingJob('c')]);
 
-    await delivery.processPendingSummaries();
+    // Clock values are offsets from T0. The first tick (+0 s) tries job a and
+    // fails. Ticks at +30 s and +59 s sit inside the 60 s backoff: no attempt
+    // for any of the three jobs.
+    await tickThen(delivery, TICK_MS); // tick at +0 s, then clock at +30 s
     expect(summarize).toHaveBeenCalledTimes(1);
+    await tickThen(delivery, TICK_MS - SECOND); // tick at +30 s, clock +59 s
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await tickThen(delivery, SECOND); // tick at +59 s, clock +60 s
+    expect(summarize).toHaveBeenCalledTimes(1);
+    // At +60 s the backoff has expired: one attempt, which fails again. The
+    // second failure doubles the wait to 120 s, so the tick at +179 s waits.
+    await tickThen(delivery, 2 * BASE_MS - SECOND); // tick at +60 s, clock +179 s
+    expect(summarize).toHaveBeenCalledTimes(2);
+    await tickThen(delivery, SECOND); // tick at +179 s, clock +180 s
+    expect(summarize).toHaveBeenCalledTimes(2);
+    await delivery.processPendingSummaries(); // tick at +180 s: the next attempt
+    expect(summarize).toHaveBeenCalledTimes(3);
+  });
 
+  it('an unreachable laptop starter: the same queue hold', async () => {
+    const summarize = vi.fn(async () => {
+      throw new StarterUnreachableError('Desktop model starter not reachable', 'ECONNRESET', true);
+    });
+    const delivery = deliveryWith(summarize, [pendingJob('a'), pendingJob('b'), pendingJob('c')]);
+
+    await tickThen(delivery, TICK_MS);
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await tickThen(delivery, TICK_MS);
+    expect(summarize).toHaveBeenCalledTimes(1);
     await delivery.processPendingSummaries();
     expect(summarize).toHaveBeenCalledTimes(2);
   });

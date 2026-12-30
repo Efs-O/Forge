@@ -2,6 +2,7 @@ import { spawn } from 'child_process';
 import * as path from 'path';
 import * as fs from 'fs';
 import { waitForHealthy, probeHealthy } from './HealthCheck';
+import { ModelServerStartError } from './ModelServerStartError';
 import { getLogger } from '../util/logger';
 
 const log = getLogger();
@@ -132,7 +133,7 @@ export async function ensureOllamaReady(
         ? `${result.message}. Forge could not find an ollama executable to auto-start ` +
           `(set ollama.executable in config.yaml), so start it with "ollama serve" yourself. `
         : `${result.message}. Start it with "ollama serve". `;
-    throw new Error(
+    throw new ModelServerStartError(
       `Ollama daemon not reachable at ${baseUrl}: ${attempted}` +
         `The tray app alone does not always run the server. Also check the model's endpoint in config.yaml.`,
     );

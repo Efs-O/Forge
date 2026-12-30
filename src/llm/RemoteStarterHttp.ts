@@ -120,10 +120,12 @@ export async function postToStarter(
     const body = await readJsonObject(response);
     if (!response.ok) {
       const message = describeStatus(url, response.status, body, remote, clientLabel);
-      // 502 is the desktop failing to start or load the model: a start failure,
-      // so the caller stops instead of asking the desktop to start it again. The
-      // refusals (409 busy, 422, 404) keep the plain class.
-      throw response.status === 502
+      // 502 from `/ensure` (and its renew) is the desktop failing to start or load
+      // the model: a start failure, so the caller stops instead of asking the
+      // desktop to start it again. A 502 from any other route (`/unload`) is not a
+      // start, and the refusals (409 busy, 422, 404) keep the plain class.
+      const startsModel = path === '/ensure';
+      throw startsModel && response.status === 502
         ? new ModelServerStartError(message)
         : new StarterHttpError(message);
     }

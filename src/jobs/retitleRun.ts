@@ -1,5 +1,5 @@
 import { TITLE_MAX_UNITS } from '../chat/conversationTitle';
-import { ModelServerStartError } from '../backend/ModelServerStartError';
+import { isModelUnavailableError } from '../backend/ModelServerStartError';
 import { getLogger } from '../util/logger';
 import { nextDue } from './schedule';
 import { nextDueWithBackoff } from './backoff';
@@ -352,10 +352,11 @@ export class RetitleRunner {
       } catch (err) {
         errors.push(err instanceof Error ? err.message : String(err));
         refused++;
-        // A server that will not start fails the same way for every candidate,
-        // and each attempt relaunches its engine (59 launches in one night, 12-29).
-        if (err instanceof ModelServerStartError) {
-          stopped = 'the model server did not start';
+        // A server that will not start, or a laptop starter that cannot be reached,
+        // fails the same way for every candidate, and each attempt relaunches its
+        // engine or dials the desktop again (59 launches in one night, 12-29).
+        if (isModelUnavailableError(err)) {
+          stopped = 'the model server did not start or was not reachable';
           break;
         }
         continue;

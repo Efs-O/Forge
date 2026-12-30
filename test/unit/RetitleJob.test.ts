@@ -36,6 +36,7 @@ import { JobSchema, JobStateSchema, type JobFile } from '../../src/jobs/jobSchem
 import { RetitleRunner, type RetitleDeps } from '../../src/jobs/retitleRun';
 import { readRetitleRecords } from '../../src/jobs/retitleRecords';
 import { ModelServerStartError } from '../../src/backend/ModelServerStartError';
+import { StarterUnreachableError } from '../../src/llm/RemoteStarterHttp';
 import {
   JOB_TASK_PROMPT_MARKER,
   buildRetitleRequest,
@@ -816,6 +817,22 @@ describe('RetitleRunner', () => {
       outcome: 'failed',
       summary: expect.stringContaining('the model server did not start'),
     });
+  });
+
+  it('a laptop starter that cannot be reached ends the pass after one attempt', async () => {
+    // Same loop, other cause: every candidate dials the unreachable desktop again
+    // (a connect timeout each, or 300 s for a desktop that accepts and stalls).
+    const applied: Array<[string, string]> = [];
+    const summarize = vi.fn(async () => {
+      throw new StarterUnreachableError('Desktop model starter not reachable', 'ECONNRESET', true);
+    });
+    const runner = new RetitleRunner({
+      ...deps({ host: () => fakeHost(applied) }),
+      summarize,
+    });
+    await runner.run(await savedJobFile({ max_chats: 20 }), false);
+    expect(summarize).toHaveBeenCalledTimes(1);
+    expect(applied).toHaveLength(0);
   });
 
   /**

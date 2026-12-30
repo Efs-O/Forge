@@ -3,7 +3,7 @@ import type { Job, JobState } from './jobSchema';
 import type { JobStore } from './JobStore';
 import { describeError, errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
-import { ModelServerStartError } from '../backend/ModelServerStartError';
+import { isModelUnavailableError } from '../backend/ModelServerStartError';
 
 /** Turn check results into user-facing job notices.
  * Wait for an idle backend before summary and route notices through the coalescing file outbox.
@@ -41,6 +41,11 @@ export interface ChangeDelivery {
 }
 
 export class JobDelivery {
+  /** Consecutive model-unavailable failures, and the moment the whole queue may
+   *  ask the model again. In memory: a restart asks once, then backs off again. */
+  private queueFailures = 0;
+  private queueRetryAt: number | null = null;
+
   constructor(private readonly deps: JobDeliveryDeps) {}
 
   /**
@@ -184,6 +189,7 @@ export class JobDelivery {
   async processPendingSummaries(): Promise<void> {
     if (this.deps.busy() !== undefined) return;
     const now = this.deps.now();
+    if (this.queueRetryAt !== null && now < this.queueRetryAt) return;
     const jobs = await this.deps.store.loadAll();
     for (const { job, state } of jobs) {
       if (!state.summary_pending || !job.enabled) continue;
@@ -207,9 +213,14 @@ export class JobDelivery {
       try {
         summary = await this.summarizeChange(job, state.last_observation ?? '');
       } catch (err) {
-        if (await this.recordSummaryFailure(job, state, now, err)) return;
+        if (await this.recordSummaryFailure(job, state, now, err)) {
+          this.backOffQueue(now);
+          return;
+        }
         continue;
       }
+      this.queueFailures = 0;
+      this.queueRetryAt = null;
       const afterSuccess = await this.liveIntent(job.id);
       if (afterSuccess.kind === 'clear') {
         // The owner stopped the notifications while the model wrote this
@@ -235,10 +246,24 @@ export class JobDelivery {
   }
 
   /**
-   * Record one failed summary attempt for a job. Returns true when the failure
-   * was a model server that would not start: that fails the same way for every
-   * job in this tick, and each attempt relaunches its engine, so the caller
-   * stops the tick. The next idle tick may try once again.
+   * Hold the whole delivery queue after a model-unavailable failure. Every job
+   * needs the same model, so one job's failure is every job's failure: backing
+   * off only that job let the next tick relaunch the engine for the next one.
+   * The delay doubles with each consecutive failure, on the per-job schedule.
+   */
+  private backOffQueue(now: number): void {
+    this.queueFailures += 1;
+    const delay = Math.min(
+      SUMMARY_RETRY_MAX_MS,
+      SUMMARY_RETRY_BASE_MS * 2 ** (this.queueFailures - 1),
+    );
+    this.queueRetryAt = now + delay;
+  }
+
+  /**
+   * Record one failed summary attempt for a job. Returns true when the model was
+   * unavailable (it would not start, or the laptop starter was unreachable), so
+   * the caller holds the queue and stops the tick.
    */
   private async recordSummaryFailure(
     job: Job,
@@ -247,7 +272,7 @@ export class JobDelivery {
     err: unknown,
   ): Promise<boolean> {
     const after = await this.liveIntent(job.id);
-    const startFailed = err instanceof ModelServerStartError;
+    const unavailable = isModelUnavailableError(err);
     if (after.kind === 'clear') {
       // Switched to `none`, or deleted, while the summary was attempted:
       // nothing is left to retry, and no failure notice is owed. A deleted
@@ -260,12 +285,12 @@ export class JobDelivery {
           summary_retry_at: null,
         });
       }
-      return startFailed;
+      return unavailable;
     }
     if (after.kind === 'keep') {
       // Paused mid-attempt: the change stays pending for the resume (A8),
       // and a paused job owes no failure notice.
-      return startFailed;
+      return unavailable;
     }
     const failures = state.summary_failures + 1;
     const delay = Math.min(SUMMARY_RETRY_MAX_MS, SUMMARY_RETRY_BASE_MS * 2 ** (failures - 1));
@@ -280,7 +305,7 @@ export class JobDelivery {
           'retrying with backoff.',
       );
     }
-    return startFailed;
+    return unavailable;
   }
 
   /**

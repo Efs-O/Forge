@@ -361,6 +361,21 @@ describe('StarterRouter', () => {
     expect(dials).toEqual([HOME, AWAY]);
   });
 
+  it('the all-addresses failure is a StarterUnreachableError, so loops can stop on it', async () => {
+    const answers: Record<string, Answer> = { [HOME]: { models: [] }, [AWAY]: { models: [] } };
+    const { fetchImpl } = fakeFetch(answers);
+    const router = new StarterRouter(() => 1_000, fetchImpl, atHome);
+    const pending = router.call({
+      urls: [HOME, AWAY],
+      dial: async () => {
+        throw new StarterUnreachableError('not reachable', 'ECONNRESET', true);
+      },
+    });
+    const failure = pending.catch((error: unknown) => error);
+    expect(await failure).toBeInstanceOf(StarterUnreachableError);
+    expect(await failure).toHaveProperty('reason', 'ECONNRESET');
+  });
+
   it('never switches on an HTTP status', async () => {
     const { fetchImpl } = fakeFetch({ [HOME]: { models: [] }, [AWAY]: { models: [] } });
     const router = new StarterRouter(() => 1_000, fetchImpl, atHome);
