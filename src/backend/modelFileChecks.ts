@@ -8,6 +8,7 @@
 
 import { existsSync } from 'fs';
 import type { ModelConfig } from '../config/types';
+import { ModelServerStartError } from './ModelServerStartError';
 
 /**
  * Fail with a clear, specific message when a configured GGUF/mmproj file is
@@ -20,7 +21,7 @@ export function assertModelFilesExist(model: ModelConfig): void {
   ];
   for (const [field, filePath] of files) {
     if (filePath && !existsSync(filePath)) {
-      throw new Error(
+      throw new ModelServerStartError(
         `Model "${model.name}": ${field} not found on disk: ${filePath}. ` +
           `Fix the path in config.yaml or restore the file.`,
       );

@@ -1,4 +1,5 @@
 import type { ModelConfig } from '../config/types';
+import { ModelServerStartError } from './ModelServerStartError';
 import { getLogger } from '../util/logger';
 import type { StopSpawner } from './ExternalServerStopWatcher';
 import { probeHttp } from './HealthCheck';
@@ -25,7 +26,7 @@ export function launchStartCommand(
 ): void {
   const startCommand = model.start_command;
   if (!startCommand?.length) {
-    throw new Error(
+    throw new ModelServerStartError(
       `Could not launch start command for "${model.name}": no start_command configured`,
     );
   }
@@ -35,7 +36,9 @@ export function launchStartCommand(
       if (arg !== '{num_ctx}') return arg;
       const numCtx = model.num_ctx;
       if (numCtx === undefined || !Number.isInteger(numCtx) || numCtx <= 0) {
-        throw new Error(`start_command uses "{num_ctx}", but "${model.name}" has no valid num_ctx`);
+        throw new ModelServerStartError(
+          `start_command uses "{num_ctx}", but "${model.name}" has no valid num_ctx`,
+        );
       }
       return String(numCtx);
     });
@@ -51,7 +54,9 @@ export function launchStartCommand(
     child.unref();
     log.info(`[ExternalModelServers] launched start command for "${model.name}"`);
   } catch (error) {
-    throw new Error(`Could not launch start command for "${model.name}": ${describeError(error)}`);
+    throw new ModelServerStartError(
+      `Could not launch start command for "${model.name}": ${describeError(error)}`,
+    );
   }
 }
 

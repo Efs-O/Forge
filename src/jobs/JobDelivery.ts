@@ -3,6 +3,7 @@ import type { Job, JobState } from './jobSchema';
 import type { JobStore } from './JobStore';
 import { describeError, errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
+import { ModelServerStartError } from '../backend/ModelServerStartError';
 
 /** Turn check results into user-facing job notices.
  * Wait for an idle backend before summary and route notices through the coalescing file outbox.
@@ -206,39 +207,7 @@ export class JobDelivery {
       try {
         summary = await this.summarizeChange(job, state.last_observation ?? '');
       } catch (err) {
-        const after = await this.liveIntent(job.id);
-        if (after.kind === 'clear') {
-          // Switched to `none`, or deleted, while the summary was attempted:
-          // nothing is left to retry, and no failure notice is owed. A deleted
-          // job owns no state file, so there is nothing to clear — patching one
-          // would revive the file `delete()` removed.
-          if (!after.definitionGone) {
-            this.deps.store.patchState(job.id, {
-              summary_pending: false,
-              summary_failures: 0,
-              summary_retry_at: null,
-            });
-          }
-          continue;
-        }
-        if (after.kind === 'keep') {
-          // Paused mid-attempt: the change stays pending for the resume (A8),
-          // and a paused job owes no failure notice.
-          continue;
-        }
-        const failures = state.summary_failures + 1;
-        const delay = Math.min(SUMMARY_RETRY_MAX_MS, SUMMARY_RETRY_BASE_MS * 2 ** (failures - 1));
-        this.deps.store.patchState(job.id, {
-          summary_failures: failures,
-          summary_retry_at: now + delay,
-        });
-        if (failures === 1) {
-          await this.reportFailure(
-            after.job,
-            `could not summarize the recorded change (${errorMessage(err)}); ` +
-              'retrying with backoff.',
-          );
-        }
+        if (await this.recordSummaryFailure(job, state, now, err)) return;
         continue;
       }
       const afterSuccess = await this.liveIntent(job.id);
@@ -263,6 +232,55 @@ export class JobDelivery {
       const recovered = state.summary_failures > 0 ? 'summary (recovered): ' : '';
       await this.settleSummary(afterSuccess.job, state, `${recovered}${summary}`, now);
     }
+  }
+
+  /**
+   * Record one failed summary attempt for a job. Returns true when the failure
+   * was a model server that would not start: that fails the same way for every
+   * job in this tick, and each attempt relaunches its engine, so the caller
+   * stops the tick. The next idle tick may try once again.
+   */
+  private async recordSummaryFailure(
+    job: Job,
+    state: JobState,
+    now: number,
+    err: unknown,
+  ): Promise<boolean> {
+    const after = await this.liveIntent(job.id);
+    const startFailed = err instanceof ModelServerStartError;
+    if (after.kind === 'clear') {
+      // Switched to `none`, or deleted, while the summary was attempted:
+      // nothing is left to retry, and no failure notice is owed. A deleted
+      // job owns no state file, so there is nothing to clear — patching one
+      // would revive the file `delete()` removed.
+      if (!after.definitionGone) {
+        this.deps.store.patchState(job.id, {
+          summary_pending: false,
+          summary_failures: 0,
+          summary_retry_at: null,
+        });
+      }
+      return startFailed;
+    }
+    if (after.kind === 'keep') {
+      // Paused mid-attempt: the change stays pending for the resume (A8),
+      // and a paused job owes no failure notice.
+      return startFailed;
+    }
+    const failures = state.summary_failures + 1;
+    const delay = Math.min(SUMMARY_RETRY_MAX_MS, SUMMARY_RETRY_BASE_MS * 2 ** (failures - 1));
+    this.deps.store.patchState(job.id, {
+      summary_failures: failures,
+      summary_retry_at: now + delay,
+    });
+    if (failures === 1) {
+      await this.reportFailure(
+        after.job,
+        `could not summarize the recorded change (${errorMessage(err)}); ` +
+          'retrying with backoff.',
+      );
+    }
+    return startFailed;
   }
 
   /**

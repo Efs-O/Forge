@@ -8,6 +8,7 @@ import { waitForHealthy, probeHttp, probeHealthy, probeServedModel } from './Hea
 import { startAdoptedServerMonitor } from './adoptedServerMonitor';
 import { attachServerDiagnostics, describeStartupFailure } from './serverDiagnostics';
 import { assertModelFilesExist, servedModelMatches } from './modelFileChecks';
+import { ModelServerStartError } from './ModelServerStartError';
 import { ensureOllamaReady, normalizeOllamaEndpoint, releaseOllamaModel } from './OllamaAdapter';
 import { isCloudProvider } from '../llm/CloudProviders';
 import { expandAlias, resolveSpawnModel, splitModelProfile } from '../config/ConfigResolver';
@@ -245,7 +246,7 @@ export class DirectBackend implements BackendController {
     if (existing.reachable) {
       const status = existing.status ?? 'unknown';
       const detail = existing.statusText ? ` ${existing.statusText}` : '';
-      throw new Error(
+      throw new ModelServerStartError(
         `Port ${this.port} is occupied by an HTTP service: GET ${baseUrl}/v1/models ` +
           `returned HTTP ${status}${detail}. Stop that service or configure a free llama-server port.`,
       );
@@ -259,7 +260,7 @@ export class DirectBackend implements BackendController {
     // and the default are unchanged.
     const binary = model.llama_server_binary ?? this.config.llama_server.binary;
     if (!binary) {
-      throw new Error(
+      throw new ModelServerStartError(
         'llama_server.binary is not configured. Set llama_server.binary in config.yaml to point to your llama-server executable.',
       );
     }
@@ -322,7 +323,7 @@ export class DirectBackend implements BackendController {
           `reason=${result.reason} message=${result.message}`,
       );
       await this.stopLlamaServer();
-      throw new Error(
+      throw new ModelServerStartError(
         `llama-server failed to start: ${result.message}` +
           describeStartupFailure(diagnostics.stderrTail(), binary),
       );

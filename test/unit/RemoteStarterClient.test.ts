@@ -19,6 +19,7 @@ import {
 } from '../../src/llm/RemoteStarterClient';
 import { listenLoopback } from '../support/listenLoopback';
 import type { ForgeConfig } from '../../src/config/types';
+import { ModelServerStartError } from '../../src/backend/ModelServerStartError';
 
 type Handler = (
   payload: Record<string, unknown>,
@@ -219,6 +220,9 @@ describe('RemoteStarterClient', () => {
     await expect(clientFor(config).ensure(modelOf(config))).rejects.toThrow(
       /Desktop is busy running strata-iq3s; try again when its turn ends/,
     );
+    await expect(clientFor(config).ensure(modelOf(config))).rejects.not.toBeInstanceOf(
+      ModelServerStartError,
+    );
   });
 
   it('shows the reason when the desktop refuses the model with 422', async () => {
@@ -250,6 +254,9 @@ describe('RemoteStarterClient', () => {
     const config = laptopConfig(starter.url);
     await expect(clientFor(config).ensure(modelOf(config))).rejects.toThrow(
       /could not start or load "strata-iq3s": .*did not become reachable within 120s/,
+    );
+    await expect(clientFor(config).ensure(modelOf(config))).rejects.toBeInstanceOf(
+      ModelServerStartError,
     );
   });
 

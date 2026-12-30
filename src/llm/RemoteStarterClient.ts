@@ -7,6 +7,7 @@
 import * as os from 'os';
 import { getLogger } from '../util/logger';
 import { starterUrls } from '../config/modelSchema';
+import { ModelServerStartError } from '../backend/ModelServerStartError';
 import {
   baseUrlWithPort,
   failureReasonOf,
@@ -134,7 +135,7 @@ export class RemoteStarterClient {
     );
     const port = Number(answer.body.port);
     if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-      throw new Error(
+      throw new ModelServerStartError(
         `the desktop answered /ensure for "${model.name}" without a usable port: ${String(answer.body.port)}`,
       );
     }

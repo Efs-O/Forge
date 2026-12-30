@@ -25,6 +25,7 @@ import type { ForgeConfig } from '../../src/config/types';
 import { type ProviderTurnContext } from '../../src/sidebar/turn/ProviderTurn';
 import { runCloudProviderTurn } from '../../src/sidebar/turn/cloudProviderTurn';
 import { logger } from '../../src/util/logger';
+import { ModelServerStartError } from '../../src/backend/ModelServerStartError';
 
 vi.mock('vscode', () => ({
   window: {
@@ -604,6 +605,8 @@ describe('ExternalModelServers', () => {
   it('surfaces a busy server instead of claiming it unloaded', async () => {
     const { servers } = makeServers(async () => new Response('{"status":"busy"}', { status: 409 }));
     await expect(servers.unload('strata')).rejects.toThrow(/409 — a request is still running/);
+    await expect(servers.unload('strata')).rejects.toBeInstanceOf(ExternalServerBusyError);
+    await expect(servers.unload('strata')).rejects.not.toBeInstanceOf(ModelServerStartError);
     expect(servers.isLoaded('strata')).toBe(true);
   });
 
@@ -910,6 +913,7 @@ describe('ExternalModelServers', () => {
       first.catch(() => {});
       await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS + START_POLL_MS * 2);
       await expect(first).rejects.toThrow(/did not become reachable/);
+      await expect(first).rejects.toBeInstanceOf(ModelServerStartError);
       expect(spawnImpl).toHaveBeenCalledOnce();
 
       const second = servers.ensureStarted('strata');
@@ -947,6 +951,7 @@ describe('ExternalModelServers', () => {
       await expect(start).rejects.toThrow(
         'Start command for "strata" failed: spawn no-such-start-strata ENOENT',
       );
+      await expect(start).rejects.toBeInstanceOf(ModelServerStartError);
     } finally {
       vi.useRealTimers();
     }
@@ -1010,6 +1015,7 @@ describe('ExternalModelServers', () => {
       spawnImpl,
     );
     await expect(servers.ensureStarted('strata')).rejects.toThrow(/not running/);
+    await expect(servers.ensureStarted('strata')).rejects.toBeInstanceOf(ModelServerStartError);
     expect(spawnImpl).not.toHaveBeenCalled();
   });
 
@@ -1083,6 +1089,32 @@ describe('ExternalModelServers', () => {
     expect(servers.isLoaded('b')).toBe(false);
   });
 
+  it('a port handover that cannot free the port is a start error, and the old owner is stopped once', async () => {
+    vi.useFakeTimers();
+    try {
+      const config = sharedEndpointConfig();
+      // The owner's port never frees: its stop_command runs and the port keeps answering.
+      probeHttpMock.mockResolvedValue({ reachable: true, ok: true });
+      const spawnImpl = vi.fn(() => ({ unref: vi.fn() }));
+      const servers = new ExternalModelServers(
+        () => config,
+        async () => undefined,
+        sharedEndpointFetch({ data: [{ id: 'm-b', status: { value: 'loaded' } }] }, null),
+        spawnImpl,
+      );
+      const start = servers.ensureStarted('a');
+      start.catch(() => {});
+      // Longer than the stop wait (90 s) plus one poll.
+      await vi.advanceTimersByTimeAsync(120_000);
+      await expect(start).rejects.toBeInstanceOf(ModelServerStartError);
+      await expect(start).rejects.toThrow(/did not stop within 90s/);
+      expect(spawnImpl).toHaveBeenCalledOnce();
+      expect(spawnImpl).toHaveBeenCalledWith('stop-b', [], expect.anything());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ensureStarted refuses a shared port that no model entry can stop', async () => {
     const config = sharedEndpointConfig();
     // Nothing claims the id on the port, so Forge has no command that could free it.
@@ -1096,6 +1128,7 @@ describe('ExternalModelServers', () => {
       spawnImpl,
     );
 
+    await expect(servers.ensureStarted('a')).rejects.toBeInstanceOf(ModelServerStartError);
     const message = await servers.ensureStarted('a').then(
       () => undefined,
       (error: unknown) => (error as Error).message,

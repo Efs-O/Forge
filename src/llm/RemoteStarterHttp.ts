@@ -5,6 +5,7 @@
 
 import { normalizeOpenAiCompatibleBaseUrl } from './CloudProviders';
 import { errorCode } from '../util/errorCode';
+import { ModelServerStartError } from '../backend/ModelServerStartError';
 import { isJsonObject, parseJson } from '../util/jsonInput';
 
 /** Use the responding starter host and reported port; preserve scheme and proxy path from `endpoint`.
@@ -118,14 +119,20 @@ export async function postToStarter(
     });
     const body = await readJsonObject(response);
     if (!response.ok) {
-      throw new StarterHttpError(describeStatus(url, response.status, body, remote, clientLabel));
+      const message = describeStatus(url, response.status, body, remote, clientLabel);
+      // 502 is the desktop failing to start or load the model: a start failure,
+      // so the caller stops instead of asking the desktop to start it again. The
+      // refusals (409 busy, 422, 404) keep the plain class.
+      throw response.status === 502
+        ? new ModelServerStartError(message)
+        : new StarterHttpError(message);
     }
     return body;
   } catch (error) {
     // A status the starter answered with is already a message; it must not be
     // re-read as a connectivity failure just because the desktop's own error
     // text happens to say "fetch failed".
-    if (error instanceof StarterHttpError) throw error;
+    if (error instanceof StarterHttpError || error instanceof ModelServerStartError) throw error;
     // A user Stop is not a connectivity problem: pass it through unchanged so
     // the caller's `signal.aborted` path reports a cancelled turn, not a
     // desktop that is down.

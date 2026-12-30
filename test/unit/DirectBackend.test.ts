@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'events';
 import { DirectBackend } from '../../src/backend/DirectBackend';
 import type { ForgeConfig } from '../../src/config/types';
+import { ModelServerStartError } from '../../src/backend/ModelServerStartError';
 
 const {
   probeHttp,
@@ -211,11 +212,24 @@ describe('DirectBackend wrong-binary startup failure', () => {
     });
     const backend = new DirectBackend(cfg);
 
-    await expect(backend.hotSwap('qwen')).rejects.toThrow(/wrong binary \(llama\.exe\)/);
+    const failure = backend.hotSwap('qwen');
+    await expect(failure).rejects.toThrow(/wrong binary \(llama\.exe\)/);
+    await expect(failure).rejects.toBeInstanceOf(ModelServerStartError);
     expect(spawnLlamaServer).toHaveBeenCalledWith(
       'C:\\Programs\\llama\\llama.exe',
       expect.any(Array),
     );
     expect(killLlamaProcess).toHaveBeenCalledWith(proc);
+  });
+});
+
+describe('DirectBackend start failures are ModelServerStartError', () => {
+  it('a missing llama-server binary is a start error, not a plain Error', async () => {
+    probeHttp.mockResolvedValue({ reachable: false, ok: false });
+    const cfg = config();
+    cfg.llama_server.binary = '';
+    const failure = new DirectBackend(cfg).hotSwap('qwen');
+    await expect(failure).rejects.toThrow(/llama_server\.binary is not configured/);
+    await expect(failure).rejects.toBeInstanceOf(ModelServerStartError);
   });
 });

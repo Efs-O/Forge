@@ -1,5 +1,5 @@
 import { TITLE_MAX_UNITS } from '../chat/conversationTitle';
-import { ExternalServerStartError } from '../backend/ExternalModelServers';
+import { ModelServerStartError } from '../backend/ModelServerStartError';
 import { getLogger } from '../util/logger';
 import { nextDue } from './schedule';
 import { nextDueWithBackoff } from './backoff';
@@ -354,7 +354,7 @@ export class RetitleRunner {
         refused++;
         // A server that will not start fails the same way for every candidate,
         // and each attempt relaunches its engine (59 launches in one night, 12-29).
-        if (err instanceof ExternalServerStartError) {
+        if (err instanceof ModelServerStartError) {
           stopped = 'the model server did not start';
           break;
         }

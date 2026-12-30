@@ -35,7 +35,7 @@ vi.mock('../../src/util/processSpawn', async (importOriginal) => ({
 import { JobSchema, JobStateSchema, type JobFile } from '../../src/jobs/jobSchema';
 import { RetitleRunner, type RetitleDeps } from '../../src/jobs/retitleRun';
 import { readRetitleRecords } from '../../src/jobs/retitleRecords';
-import { ExternalServerStartError } from '../../src/backend/ExternalModelServers';
+import { ModelServerStartError } from '../../src/backend/ModelServerStartError';
 import {
   JOB_TASK_PROMPT_MARKER,
   buildRetitleRequest,
@@ -799,7 +799,7 @@ describe('RetitleRunner', () => {
     // pass stops at the first one and the run row says why.
     const applied: Array<[string, string]> = [];
     const summarize = vi.fn(async () => {
-      throw new ExternalServerStartError(
+      throw new ModelServerStartError(
         '"strata-qwen4-ista-iq3xxs-3060" was started but did not become reachable',
       );
     });
