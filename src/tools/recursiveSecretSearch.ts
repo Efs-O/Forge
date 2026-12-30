@@ -64,16 +64,31 @@ function isGrepRecursive(token: string): boolean {
   return /^-[A-Za-z]+$/u.test(token) && /[rR]/u.test(token);
 }
 
-/** The flags that make rg search dotfiles: `--hidden`, `-.`, or `-uu` (`-u` alone is
- *  `--no-ignore`, which leaves dotfiles skipped). */
+/** The flags that make rg search dotfiles: `--hidden`, `-.` (in any short cluster), or two
+ *  `u`s across the short flags (`-uu`, `-u -u`, `-iuu`). A single `-u` is `--no-ignore`,
+ *  which leaves dotfiles skipped. */
 function rgIncludesHidden(args: readonly string[]): boolean {
-  return args.some((token) => token === '--hidden' || token === '-.' || /^-u{2,}$/u.test(token));
+  if (args.includes('--hidden')) return true;
+  let unrestricted = 0;
+  for (const token of args) {
+    if (!/^-[A-Za-z.]+$/u.test(token)) continue;
+    if (token.includes('.')) return true;
+    unrestricted += token.split('').filter((letter) => letter === 'u').length;
+  }
+  return unrestricted >= 2;
 }
 
 /** The non-option tokens of a command's arguments, minus the first when it is the
- *  search pattern. */
-function positionals(args: readonly string[], dropPattern: boolean): string[] {
-  const values = args.filter((token) => !token.startsWith('-') && !token.startsWith('/'));
+ *  search pattern. Only findstr reads `/x` as a switch; for every other tool a
+ *  `/`-rooted token is a path (`grep -r KEY /home/u/.ssh`). */
+function positionals(
+  args: readonly string[],
+  dropPattern: boolean,
+  slashSwitches = false,
+): string[] {
+  const values = args.filter(
+    (token) => !token.startsWith('-') && !(slashSwitches && token.startsWith('/')),
+  );
   return dropPattern ? values.slice(1) : values;
 }
 
@@ -105,7 +120,7 @@ function searchSpecOf(
     return { skipHidden: !rgIncludesHidden(args), paths: positionals(args, true) };
   }
   if (program === 'findstr' && args.some((token) => token.toLowerCase() === '/s')) {
-    return { skipHidden: false, paths: positionals(args, true) };
+    return { skipHidden: false, paths: positionals(args, true, true) };
   }
   if (program === 'select-string' && args.some((token) => token.toLowerCase() === '-recurse')) {
     const named = namedPaths(args);

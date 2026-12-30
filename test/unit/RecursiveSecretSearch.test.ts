@@ -78,11 +78,30 @@ const rows: readonly (readonly [string, 'bash' | 'pwsh', string, boolean])[] = [
   ['Get-ChildItem -Recurse | Select-String KEY', 'pwsh', 'modules', false],
   // …but a search whose root names it is walked.
   ['grep -r KEY node_modules', 'bash', 'modules', true],
+  // An absolute folder operand is searched, not the cwd; `/x` is a path, not a switch.
+  ['grep -r KEY {root:dotenv}', 'bash', 'plain', true],
+  ['rg -uu KEY {root:dotenv}', 'bash', 'plain', true],
+  ['rg -u KEY {root:dotenv}', 'bash', 'plain', false],
+  ['findstr /s KEY *', 'bash', 'dotenv', true],
+  // rg hidden flags: two -u tokens, -uu in a cluster, -. in a cluster.
+  ['rg -u -u KEY', 'bash', 'dotenv', true],
+  ['rg -iuu KEY', 'bash', 'dotenv', true],
+  ['rg -. KEY', 'bash', 'dotenv', true],
+  ['rg -i. KEY', 'bash', 'dotenv', true],
+  ['rg -u KEY', 'bash', 'dotenv', false],
+  ['rg -iu KEY', 'bash', 'dotenv', false],
 ];
 
 describe('a recursive search taints the chat only for a secret it would read', () => {
   it.each(rows)('%s (%s) in %s → taints: %s', (command, shell, dir, taints) => {
-    const result = classifyShellCommand(command, shell, inFolder(dir));
+    // `{root:NAME}` is a fixture folder as a root-anchored operand (`/Users/...`, no drive),
+    // known only once beforeAll ran. It is the `/abs` form a shell passes to grep or rg.
+    const spelled = command.replace(/\{root:(\w+)\}/gu, (_, name: string) =>
+      folder(name)
+        .replace(/^[A-Za-z]:/u, '')
+        .replace(/\\/gu, '/'),
+    );
+    const result = classifyShellCommand(spelled, shell, inFolder(dir));
     expect(result.classification).not.toBe('dangerous');
     expect(result.approvalKey).toBeUndefined();
     if (taints) expect(result.readSecretIgnoringAllowList).toBeDefined();
