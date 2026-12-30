@@ -29,6 +29,5 @@
   "src/util/windowsJobKeeper.ts:keeperReady",
   "src/util/windowsJobKeeper.ts:nextToken",
   "src/util/windowsJobKeeper.ts:reported",
-  "src/util/windowsNetworkDrives.ts:cached",
   "src/vscode/backendPoolSetup.ts:activeExternalLifecycle"
 ]
