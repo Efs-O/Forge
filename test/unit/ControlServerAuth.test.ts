@@ -15,8 +15,7 @@
 import * as http from 'http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ControlServer } from '../../src/backend/ControlServer';
-import type { IBackendPool } from '../../src/backend/BackendPool';
-import type { BackendController } from '../../src/backend/BackendController';
+import { fakeBackendPool } from '../support/fakeBackendPool';
 import type { ForgeConfig } from '../../src/config/types';
 import { testConfig } from '../support/configFixture';
 import type {
@@ -27,32 +26,7 @@ import type { AgentRoutes } from '../../src/backend/agentRoutes';
 import type { ChatProxyFn } from '../../src/llm/ControlChatProxy';
 import { findFreeLoopbackPort } from '../support/listenLoopback';
 
-const pool: IBackendPool = {
-  canDelegate: () => ({ safe: true }),
-  acquireForDelegation: async () => {
-    throw new Error('not used by the auth guard');
-  },
-  parallelCapacity: () => 1,
-  modelBaseUrl: () => null,
-  isModelReady: () => false,
-  backendProcesses: () => [],
-  residencySignature: () => '',
-  acquire: async (): Promise<BackendController> => {
-    throw new Error('not used by the auth guard');
-  },
-  release: async () => {},
-  stopAll: async () => {},
-  refreshExternalResidency: async () => {},
-  applyForgeConfig: () => {},
-  showConsole: () => false,
-  isAnyReady: () => false,
-  loadedModelNames: () => [],
-  isBusy: () => false,
-  loadedModelsExcept: () => [],
-  runningExternalNames: async () => [],
-  isLoaded: () => false,
-  isConfirmedLoaded: () => false,
-};
+const pool = fakeBackendPool();
 
 function makeConfig(port: number): ForgeConfig {
   return testConfig({

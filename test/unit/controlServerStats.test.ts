@@ -2,37 +2,12 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ControlServer } from '../../src/backend/ControlServer';
-import type { IBackendPool } from '../../src/backend/BackendPool';
+import { fakeBackendPool } from '../support/fakeBackendPool';
 import { testConfig } from '../support/configFixture';
 import { createControlStatsBuilder, controlStatsSchema } from '../../src/backend/controlStats';
 import { findFreeLoopbackPort } from '../support/listenLoopback';
 
-const pool: IBackendPool = {
-  canDelegate: () => ({ safe: true }),
-  acquireForDelegation: async () => {
-    throw new Error('not used by stats');
-  },
-  parallelCapacity: () => 1,
-  modelBaseUrl: () => null,
-  isModelReady: () => false,
-  backendProcesses: () => [],
-  residencySignature: () => '',
-  acquire: async () => {
-    throw new Error('not used');
-  },
-  release: async () => {},
-  stopAll: async () => {},
-  refreshExternalResidency: async () => {},
-  applyForgeConfig: () => {},
-  showConsole: () => false,
-  isAnyReady: () => false,
-  loadedModelNames: () => [],
-  isBusy: () => false,
-  loadedModelsExcept: () => [],
-  runningExternalNames: async () => [],
-  isLoaded: () => false,
-  isConfirmedLoaded: () => false,
-};
+const pool = fakeBackendPool();
 
 describe('ControlServer GET /stats', () => {
   let server: ControlServer | undefined;
