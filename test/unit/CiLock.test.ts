@@ -222,21 +222,30 @@ describe('ci-lock', () => {
   // The lock is held while the command runs and released on the way out. The chain's proof is no
   // longer handed down as env: the lock holder that took the lock records it (RecordCiPass.test.ts).
   it('runs the command under the lock, and releases the lock when the command ends', () => {
-    const probe = join(dir, 'probe.cjs');
-    writeFileSync(probe, "console.log('RAN');\n");
-    const env = { ...process.env } as Record<string, string | undefined>;
-    delete env.FORGE_CI_LOCK_HELD;
-    delete env.GITHUB_ACTIONS;
-    env.FORGE_CI_LOCK_PATH = path;
-    const ciLock = join(__dirname, '..', '..', 'scripts', 'ci-lock.mjs');
-    const run = spawnSync(process.execPath, [ciLock, 'node', probe], {
-      cwd: dir,
-      encoding: 'utf8',
-      env,
-    });
-    expect(run.status).toBe(0);
-    expect(run.stdout).toContain('RAN');
-    expect(existsSync(path)).toBe(false);
+    // The probe lives in a folder whose name holds a space, so the end-to-end run also proves
+    // that the script path survives `quoteArg` and the shell as one argument.
+    const spacedDir = mkdtempSync(join(tmpdir(), 'ci lock probe-'));
+    try {
+      expect(spacedDir).toMatch(/ /);
+      const probe = join(spacedDir, 'probe.cjs');
+      writeFileSync(probe, "console.log('RAN');\n");
+      const env = { ...process.env } as Record<string, string | undefined>;
+      delete env.FORGE_CI_LOCK_HELD;
+      delete env.GITHUB_ACTIONS;
+      env.FORGE_CI_LOCK_PATH = path;
+      const ciLock = join(__dirname, '..', '..', 'scripts', 'ci-lock.mjs');
+      const run = spawnSync(process.execPath, [ciLock, 'node', probe], {
+        cwd: spacedDir,
+        encoding: 'utf8',
+        env,
+      });
+      expect(run.stderr).toBe('');
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain('RAN');
+      expect(existsSync(path)).toBe(false);
+    } finally {
+      rmSync(spacedDir, { recursive: true, force: true });
+    }
   });
 });
 
