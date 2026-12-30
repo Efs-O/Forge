@@ -13,7 +13,8 @@ import * as os from 'os';
 import { type ShellTokenRule } from './DenyList';
 import { gitPushKeysFor } from './shellGitPushKey';
 import { rdeleteTargetsFor } from './shellRdeleteKey';
-import { argumentLooksComputed, secretDeclineHint } from './secretPaths';
+import { argumentLooksComputed, secretDeclineHint, secretPatternsFor } from './secretPaths';
+import { recursiveSearchTaint } from './recursiveSecretSearch';
 import { secretReadInStatements } from './shellSecretReads';
 import { isReadOnly, pipeTargetReadsContents } from './shellReadOnlyRules';
 import { statementNetworkProgram } from './shellNetworkPrograms';
@@ -208,7 +209,14 @@ export function secretReadsFor(input: {
       secretReadInStatements(
         input.statements,
         secretScan(input.check, false, readsMetadataTargets, input.shell),
-      )?.pattern ?? input.strongest.readSecretIgnoringAllowList,
+      )?.pattern ??
+      input.strongest.readSecretIgnoringAllowList ??
+      recursiveSearchTaint(input.statements, input.separators, {
+        patterns: secretPatternsFor(input.check.getConfig?.()),
+        home: input.check.home ?? os.homedir(),
+        platform: input.check.platform ?? process.platform,
+        ...(input.check.cwd ? { cwd: input.check.cwd } : {}),
+      }),
   };
 }
 

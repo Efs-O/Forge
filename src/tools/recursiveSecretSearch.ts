@@ -1,0 +1,181 @@
+/**
+ * Recursive searches read every file under a folder, so a secret file in that folder
+ * is read by the command even though the command never names it. They get no card,
+ * because the owner's agent asks for this kind of search all day. They do taint the
+ * chat — but only when the tree really holds a secret file THIS tool would read:
+ * `rg` without `--hidden`/`-uu` skips dotfiles, while grep, findstr and
+ * `Get-ChildItem -Recurse` reach them. Without a folder to list, nothing taints.
+ *
+ * The walk is bounded. A tree larger than `WALK_LIMIT` entries cannot be checked, so
+ * it taints (fail closed) rather than pass for clean.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import { matchesSecretPattern } from './secretPaths';
+import { isPowerShellRecurseSwitch } from './shellCatastrophicRules';
+import { baseProgram } from './shellCommandTokens';
+
+/** Entries read before the walk gives up and taints. */
+const WALK_LIMIT = 20000;
+/** The taint pattern for a tree the walk could not finish. */
+const TOO_LARGE = 'recursive search of a tree too large to check';
+
+const GREP_PROGRAMS: ReadonlySet<string> = new Set(['grep', 'egrep', 'fgrep']);
+const GCI_PROGRAMS: ReadonlySet<string> = new Set(['gci', 'get-childitem']);
+const PATH_FLAGS: ReadonlySet<string> = new Set(['-path', '-literalpath']);
+
+interface SearchSpec {
+  /** rg skips dotfiles unless told otherwise; the other tools do not. */
+  skipHidden: boolean;
+  /** Path operands as typed; none means the folder the command runs in. */
+  paths: readonly string[];
+}
+
+/** Grep's `-r`, `-R`, `--recursive`, or a cluster such as `-rn`. */
+function isGrepRecursive(token: string): boolean {
+  if (/^--(?:dereference-)?recursive$/u.test(token)) return true;
+  return /^-[A-Za-z]+$/u.test(token) && /[rR]/u.test(token);
+}
+
+/** The flags that make rg search dotfiles: `--hidden`, `-.`, or `-uu` (`-u` alone is
+ *  `--no-ignore`, which leaves dotfiles skipped). */
+function rgIncludesHidden(args: readonly string[]): boolean {
+  return args.some((token) => token === '--hidden' || token === '-.' || /^-u{2,}$/u.test(token));
+}
+
+/** The non-option tokens of a command's arguments, minus the first when it is the
+ *  search pattern. */
+function positionals(args: readonly string[], dropPattern: boolean): string[] {
+  const values = args.filter((token) => !token.startsWith('-') && !token.startsWith('/'));
+  return dropPattern ? values.slice(1) : values;
+}
+
+/** The values bound to `-Path` / `-LiteralPath`, spelled as two tokens or `-Path:x`. */
+function namedPaths(args: readonly string[]): string[] {
+  const named: string[] = [];
+  args.forEach((token, index) => {
+    if (PATH_FLAGS.has(token.toLowerCase()) && args[index + 1] !== undefined) {
+      named.push(args[index + 1] ?? '');
+    }
+    const bound = /^-(path|literalpath):(.+)$/iu.exec(token)?.[2];
+    if (bound !== undefined) named.push(bound);
+  });
+  return named;
+}
+
+/** Whether one statement searches recursively, and over which paths. A
+ *  `Get-ChildItem -Recurse` counts only when a pipe feeds it into Select-String. */
+function searchSpecOf(
+  tokens: readonly string[],
+  pipedToSelectString: boolean,
+): SearchSpec | undefined {
+  const program = baseProgram(tokens[0] ?? '');
+  const args = tokens.slice(1);
+  if (GREP_PROGRAMS.has(program) && args.some(isGrepRecursive)) {
+    return { skipHidden: false, paths: positionals(args, true) };
+  }
+  if (program === 'rg') {
+    return { skipHidden: !rgIncludesHidden(args), paths: positionals(args, true) };
+  }
+  if (program === 'findstr' && args.some((token) => token.toLowerCase() === '/s')) {
+    return { skipHidden: false, paths: positionals(args, true) };
+  }
+  if (program === 'select-string' && args.some((token) => token.toLowerCase() === '-recurse')) {
+    const named = namedPaths(args);
+    return { skipHidden: false, paths: named.length > 0 ? named : positionals(args, true) };
+  }
+  if (GCI_PROGRAMS.has(program) && pipedToSelectString && args.some(isPowerShellRecurseSwitch)) {
+    const named = namedPaths(args);
+    return { skipHidden: false, paths: named.length > 0 ? named : positionals(args, false) };
+  }
+  return undefined;
+}
+
+/** The folders a search walks: each folder operand that exists, a glob (its names are
+ *  the shell's to expand, so the folder it runs in is the superset), or the folder the
+ *  command runs in when no path is given. A missing operand searches nothing. */
+function searchRoots(paths: readonly string[], cwd: string): string[] {
+  if (paths.length === 0) return [cwd];
+  const roots = new Set<string>();
+  for (const operand of paths) {
+    if (/[*?[]/u.test(operand)) {
+      roots.add(cwd);
+      continue;
+    }
+    const abs = path.resolve(cwd, operand);
+    if (isDirectory(abs)) roots.add(abs);
+  }
+  return [...roots];
+}
+
+function isDirectory(abs: string): boolean {
+  try {
+    return fs.statSync(abs).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** The first secret file under `root` that a tool with this `skipHidden` would read,
+ *  or TOO_LARGE when the walk runs out of budget before it finishes. Symlinks are not
+ *  followed, and a folder that cannot be listed holds nothing this walk can see. */
+function secretUnder(
+  root: string,
+  skipHidden: boolean,
+  patterns: readonly string[],
+  options: { home: string; platform: NodeJS.Platform },
+): string | undefined {
+  const stack = [root];
+  let seen = 0;
+  for (let dir = stack.pop(); dir !== undefined; dir = stack.pop()) {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (skipHidden && entry.name.startsWith('.')) continue;
+      seen += 1;
+      if (seen > WALK_LIMIT) return TOO_LARGE;
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) stack.push(abs);
+      else if (entry.isFile()) {
+        const hit = matchesSecretPattern(abs, patterns, { ...options, allow: [] });
+        if (hit) return hit;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The secret pattern a recursive search in this command would read, or undefined
+ * when it reads none (or there is no folder to list). The caller taints the chat with
+ * it; the command gets no card.
+ */
+export function recursiveSearchTaint(
+  statements: readonly (readonly string[])[],
+  separators: readonly string[],
+  options: {
+    patterns: readonly string[];
+    home: string;
+    platform: NodeJS.Platform;
+    cwd?: string;
+  },
+): string | undefined {
+  const { cwd } = options;
+  if (!cwd) return undefined;
+  for (const [index, tokens] of statements.entries()) {
+    const piped =
+      separators[index] === 'pipe' &&
+      baseProgram(statements[index + 1]?.[0] ?? '') === 'select-string';
+    const spec = searchSpecOf(tokens, piped);
+    if (!spec) continue;
+    for (const root of searchRoots(spec.paths, cwd)) {
+      const hit = secretUnder(root, spec.skipHidden, options.patterns, options);
+      if (hit) return hit;
+    }
+  }
+  return undefined;
+}
