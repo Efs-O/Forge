@@ -6,6 +6,7 @@
  */
 
 import type { CommandPart } from './shellCommandParts';
+import { CAP_OMITTED_MARKER } from './shellOutput';
 import {
   countSavedRefs,
   escapeRegExp,
@@ -103,7 +104,7 @@ export function scanSavedStatus(
       return { kind: 'tainted' };
     }
     if (parts[at - 1].sep === '||') continue;
-    const pattern = savedEchoPattern(part, varName);
+    const pattern = savedEchoPattern(part, varName, provenStatusVars(parts, at, varName));
     if (pattern !== undefined) {
       return { kind: 'echo', echoPart: part, echoIndex: at, pattern };
     }
@@ -133,7 +134,11 @@ function unsetsSavedVar(part: CommandPart, varName: string): boolean {
  *  an echo/printf, never references the target exactly once (a doubled
  *  reference cannot say which run it came from), or prints it through a
  *  placeholder that carries no number. */
-function savedEchoPattern(part: CommandPart, varName: string): string | undefined {
+function savedEchoPattern(
+  part: CommandPart,
+  varName: string,
+  digitVars: ReadonlySet<string>,
+): string | undefined {
   const program = partProgram(part);
   if (program === undefined || (program.program !== 'echo' && program.program !== 'printf')) {
     return undefined;
@@ -143,7 +148,32 @@ function savedEchoPattern(part: CommandPart, varName: string): string | undefine
   if (program.program === 'printf') return printfSavedPattern(argWords, varName);
   const words = echoedText(program);
   if (countSavedRefs(words, varName) !== 1) return undefined;
-  return substituteSavedRefs(words, varName);
+  return substituteSavedRefs(words, varName, digitVars);
+}
+
+/** Other variables that provably hold a status before the echo at `before`:
+ *  a bare `NAME=$?` segment (run in the shell, not a pipe or background), and
+ *  no other write or `unset` of that name anywhere on the line. A second
+ *  assignment (`vt=$?; vt="$x"`) makes the name unproven. Only these get a
+ *  digit placeholder; any other reference stays free text. */
+function provenStatusVars(
+  parts: CommandPart[],
+  before: number,
+  varName: string,
+): ReadonlySet<string> {
+  const proven = new Set<string>();
+  for (const part of parts.slice(0, before)) {
+    const [word = ''] = part.tokens;
+    const name =
+      part.tokens.length === 1 && SAVED_SEPS.has(part.sep)
+        ? SAVED_STATUS_ASSIGNMENT.exec(word)?.[1]
+        : undefined;
+    if (name === undefined || name === varName || isSpecialVariable(name)) continue;
+    const writes = parts.filter((other) => reassignsSavedVar(other, name)).length;
+    const unset = parts.some((other) => unsetsSavedVar(other, name));
+    if (writes === 1 && !unset) proven.add(name);
+  }
+  return proven;
 }
 
 /** A part with no words: only a line break after it, or nothing at all. */
@@ -250,24 +280,33 @@ function printedStatusAt(
   pattern: string,
   output: string,
 ): number | undefined {
+  if (placeholderAfterStatus(pattern)) return undefined;
   if (echoTailReachesOutput(parts, echoIndex, echoPart)) return lastPrintedStatus(pattern, output);
   if (!NON_LAST_ECHO_SEPS.has(echoPart.sep)) return undefined;
   return uniquePrintedStatus(pattern, output);
 }
 
-/** The separators a non-last status echo may end with. A pipe masks its stdout;
- *  `&` backgrounds it, so its line may come after the output was read. */
-const NON_LAST_ECHO_SEPS = new Set([';', '\n', '&&', '||']);
+/** Whether a free placeholder (`[^\n]*?`) follows the status capture. Free text
+ *  can hold a line break, and a line break after the status moves the real
+ *  status off the line the pattern reads, so the status must come last
+ *  (BL-114 REREVIEW7). A placeholder BEFORE the status is safe: the echo's last
+ *  line still ends with the literal text and the status. Every shape writes its
+ *  status as `(\d+)`. */
+function placeholderAfterStatus(pattern: string): boolean {
+  return pattern.indexOf('[^\\n]*?') > pattern.indexOf('(\\d+)');
+}
 
-/** The marker `CappedShellOutput` writes where it cut the middle of the output. */
-const CAP_MARKER = 'characters omitted.';
+/** The separators a non-last status echo may end with. A pipe masks its stdout.
+ *  `&` is not listed on purpose: `chainRefused` refuses any `&` part before this
+ *  is asked, since a backgrounded echo can print after the output was read. */
+const NON_LAST_ECHO_SEPS = new Set([';', '\n', '&&', '||']);
 
 /** The status of a non-last echo: exactly one output line ends with the pattern
  *  (so a status glued onto earlier output still counts as a match), that line
  *  matches the whole pattern, and the output was not capped. A later command's
  *  output can bury the status line, so a count of one is the only proof left. */
 function uniquePrintedStatus(pattern: string, output: string): number | undefined {
-  if (output.includes(CAP_MARKER)) return undefined;
+  if (output.includes(CAP_OMITTED_MARKER)) return undefined;
   let endMatcher: RegExp;
   let wholeMatcher: RegExp;
   try {

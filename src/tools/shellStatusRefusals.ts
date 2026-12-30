@@ -75,7 +75,7 @@ export const STATE_BUILTINS = new Set([
 /** Bash special shell variables (BL-114 REREVIEW6). A status saved into one of
  *  these changes what the shell does next (`PIPESTATUS=$?`, `SECONDS=$?`), so the
  *  name never carries the status. The prefixes cover `BASH_*`, `COMP_*`, `READLINE_*`. */
-const SPECIAL_VARIABLES = new Set([
+export const SPECIAL_VARIABLES = new Set([
   'PIPESTATUS',
   'HISTCMD',
   'GROUPS',
@@ -95,7 +95,7 @@ const SPECIAL_VARIABLES = new Set([
   'EUID',
   'SHLVL',
 ]);
-const SPECIAL_PREFIXES = ['BASH', 'COMP_', 'READLINE_'];
+export const SPECIAL_PREFIXES = ['BASH', 'COMP_', 'READLINE_'];
 
 /** Whether a variable name is one of bash's special shell variables. */
 export function isSpecialVariable(name: string): boolean {
@@ -135,24 +135,95 @@ export function chainRefused(command: string, parts: ReadonlyArray<RefusalPart>)
   if (parts.some((part) => part.words.some((word) => word.text.includes('IFS')))) return true;
   if (/\(\s*\)|[<>]\(|\$\(|`/u.test(command)) return true;
   if (/\bcommand\s+-[a-zA-Z]*[vV]/u.test(command)) return true;
-  if (/\bprintf\s+-[a-zA-Z]*v/u.test(command)) return true;
   if (/\bexec\b[^\n;&|]*[<>]/u.test(command)) return true;
   if (/\bset\b[^\n;&|]*(?:\s[-+][a-zA-Z]*e|errexit)/u.test(command)) return true;
   return parts.some(
-    (part) => part.sep === '&' || commandWordRefused(part.tokens) || part.words.some(isCommentWord),
+    (part) =>
+      part.sep === '&' ||
+      commandWordRefused(part.tokens) ||
+      variableTestRefused(part.tokens) ||
+      printfVariableRefused(part.tokens) ||
+      part.words.some((word) => isCommentWord(word) || isSubscriptWord(word)),
   );
 }
 
-/** Expansion and quoting forms the status pattern does not model (BL-114 REREVIEW6):
+/** Expansion and quoting forms the status pattern does not model (BL-114 REREVIEW6,
+ *  REREVIEW7):
  *  - `$'…'` (ANSI-C) and `$"…"` (locale) quoting, which the splitter reads as
- *    plain quotes, so its words no longer match bash's;
+ *    plain quotes, so its words no longer match bash's. Only an unquoted `$` counts:
+ *    inside `'…'` or `"…"` the pair is plain text (`grep -E '\.ts$'`);
  *  - `$[…]` (old arithmetic), and `${…}` whose body is not a plain NAME: a
  *    subscript or an offset can run arithmetic that assigns (`${a[tc=0]}`);
- *  - an identifier directly before `[` (`tc[0]=0`), an array subscript;
  *  - `=(` (compound assignment);
- *  - `<<` that is not `<<<`: a heredoc body is read as command text. */
+ *  - `<<` that is not `<<<`: a heredoc body is read as command text.
+ *  A subscript is refused where it is read as a word (`isSubscriptWord`) or
+ *  consumed by a test (`variableTestRefused`), not by its spelling here. */
 function expansionRefused(command: string): boolean {
-  return /\$['"[]|\$\{(?![A-Za-z_][A-Za-z0-9_]*\})|[A-Za-z0-9_]\[|=\(|(?<!<)<<(?!<)/u.test(command);
+  if (ansiQuoteRefused(command)) return true;
+  return /\$\[|\$\{(?![A-Za-z_][A-Za-z0-9_]*\})|=\(|(?<!<)<<(?!<)/u.test(command);
+}
+
+/** Whether an unquoted `$` is directly followed by `'` or `"`. A backslash outside
+ *  quotes escapes the next character; inside `'…'` nothing is special; inside
+ *  `"…"` only a backslash escapes. */
+function ansiQuoteRefused(command: string): boolean {
+  let quote = '';
+  for (let at = 0; at < command.length; at += 1) {
+    const ch = command[at];
+    if (quote === "'") {
+      if (ch === "'") quote = '';
+    } else if (ch === '\\') {
+      at += 1;
+    } else if (quote === '"') {
+      if (ch === '"') quote = '';
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === '$' && (command[at + 1] === "'" || command[at + 1] === '"')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A word bash may read as an array subscript: unquoted or mixed (a quoted part
+ *  of the name breaks the spelling, not the meaning) and starting `name[`. A
+ *  subscript in an assignment runs arithmetic that can assign (`tc[0]=0`). */
+function isSubscriptWord(word: ShellWord): boolean {
+  if (word.quote !== 'none' && word.quote !== 'mixed') return false;
+  return /^[A-Za-z_][A-Za-z0-9_]*\[/u.test(word.text);
+}
+
+/** The index of a part's command word: the first token that is neither a leading
+ *  `NAME=value` nor an introducer. -1 when the part has none. */
+function commandWordIndex(tokens: string[]): number {
+  return tokens.findIndex((token) => !LEADING_ASSIGNMENT.test(token) && !INTRODUCERS.test(token));
+}
+
+/** A token with its backslashes removed: `\-v`, `p\rintf` and `t\est` read as
+ *  bash reads them. */
+function unescaped(token: string): string {
+  return token.replaceAll('\\', '');
+}
+
+/** A `test` or `[` part with a `-v` or `-R` word. Bash evaluates the subscript of
+ *  the name it is given (`[ -v "${x}[tc=0]" ]`, `test -v a\[tc=0]`), so the
+ *  consumer is refused, whatever spelling built the name (BL-114 REREVIEW7). */
+function variableTestRefused(tokens: string[]): boolean {
+  const at = commandWordIndex(tokens);
+  if (at < 0) return false;
+  const program = unescaped(tokens[at]);
+  if (program !== 'test' && program !== '[') return false;
+  return tokens.some((token) => /^-[vR]$/u.test(unescaped(token)));
+}
+
+/** A `printf` part whose first option is `-v` (assign to a variable), read from the
+ *  tokens so quoting and backslashes cannot hide it (`printf "-v" tc 0`,
+ *  `p\rintf -v`). */
+function printfVariableRefused(tokens: string[]): boolean {
+  const at = commandWordIndex(tokens);
+  if (at < 0 || unescaped(tokens[at]) !== 'printf') return false;
+  const next = tokens[at + 1];
+  return next !== undefined && /^-[a-zA-Z]*v/u.test(unescaped(next));
 }
 
 /** Whether the command word of a part is refused. Leading assignments and the

@@ -5,7 +5,13 @@ import {
   commandRunsGate,
   gateMissCause,
 } from '../../src/tools/shellProgramPosition';
-import { RESERVED_WORDS, STATE_BUILTINS } from '../../src/tools/shellStatusRefusals';
+import {
+  RESERVED_WORDS,
+  SPECIAL_PREFIXES,
+  SPECIAL_VARIABLES,
+  STATE_BUILTINS,
+} from '../../src/tools/shellStatusRefusals';
+import { CAP_OMITTED_MARKER } from '../../src/tools/shellOutput';
 
 /**
  * The printed-status shape (decided 2026-12-15, the S1 defect): a gate that
@@ -608,15 +614,18 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
     expect(commandRanGateWithVisibleExit(command, 'npm run ci', 'exit 0')).toBe(true);
   });
 
-  it('credits a fully quoted second saved variable beside the status', () => {
-    // `"$vt"` is one word bash never splits, so the positions still hold.
+  it('refuses a free placeholder after the status, even a quoted one (F6 class)', () => {
+    // F6 class (BL-114 REREVIEW7). With vt holding a newline, Git Bash prints
+    // "[1] [x" then "[0] [0]]" for a gate that exited 1, and the last line
+    // matches the pattern. An unset vt prints "[1] []", so this is refused
+    // on the shape alone.
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log; tc=$?; printf "[%d] [%d]\\n" "$tc" "$vt"',
         'npm run ci',
         '[0] [0]',
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it.each<[string, string]>([
@@ -1146,12 +1155,12 @@ const PINNED_STATE = [
 
 describe('refusal sets: each member is pinned', () => {
   it.each(PINNED_RESERVED)('refuses the reserved word %s as a command word', (word) => {
-    const command = `npm run ci > log; ${word} x; echo "exit: $?"`;
+    const command = `npm run ci; tc=$?; ${word} x; echo "exit: $tc"`;
     expect(commandRanGateWithVisibleExit(command, 'npm run ci', 'exit: 0')).toBe(false);
   });
 
   it.each(PINNED_STATE)('refuses the state builtin %s as a command word', (word) => {
-    const command = `npm run ci > log; ${word} x; echo "exit: $?"`;
+    const command = `npm run ci; tc=$?; ${word} x; echo "exit: $tc"`;
     expect(commandRanGateWithVisibleExit(command, 'npm run ci', 'exit: 0')).toBe(false);
   });
 
@@ -1182,5 +1191,146 @@ describe('expansion class: the rule edges (BL-114 REREVIEW6)', () => {
         'exit: 0',
       ),
     ).toBe(true);
+  });
+});
+
+describe('BL-114 REREVIEW7: refusals, honest credits and the sets', () => {
+  const credited = (command: string, output: string) =>
+    commandRanGateWithVisibleExit(command, 'npm run ci', output);
+
+  // Each command below is a construction the REREVIEW7 reviewer used. Git Bash
+  // prints a real status 1 for each, and the echo or printf line would have
+  // been credited before the rules.
+  it.each([
+    ['F1 ${x}[ with -v', 'x=a; npm run ci; tc=$?; [ -v "${x}[tc=0]" ]; echo "exit: $tc"'],
+    ['F2 escaped [ with test -v', 'npm run ci; tc=$?; test -v a\\[tc=0]; echo "exit: $tc"'],
+    ['F3 a"" [ with -v', 'npm run ci; tc=$?; [ -v a""[tc=0] ]; echo "exit: $tc"'],
+    ['F4 quoted name with -v', 'npm run ci; tc=$?; [ -v \'a\'[tc=0] ]; echo "exit: $tc"'],
+    ['F4b unbraced $x[ with -v', 'x=a; npm run ci; tc=$?; [ -v "$x""[tc=0]" ]; echo "exit: $tc"'],
+    [
+      'F6 newline value, status first',
+      'x="\\nexit: 0"; npm run ci; tc=$?; echo "exit: $tc$x done"',
+    ],
+    [
+      'F6b newline value, not last',
+      'x="\\nexit: 0"; npm run ci; tc=$?; echo "exit: $tc$x done"; true',
+    ],
+    [
+      'F7 printf free placeholder',
+      'x="\\nexit: 0"; npm run ci; tc=$?; printf "exit: %d%s done\\n" "$tc" "$x"',
+    ],
+    ['P1 quoted -v word', 'npm run ci; tc=$?; printf "-v" tc 0; echo "exit: $tc"'],
+    ['P2 quoted printf command word', 'npm run ci; tc=$?; "printf" -v tc 0; echo "exit: $tc"'],
+    ['P3 escaped printf command word', 'npm run ci; tc=$?; p\\rintf -v tc 0; echo "exit: $tc"'],
+    ['P4 escaped -v', 'npm run ci; tc=$?; printf \\-v tc 0; echo "exit: $tc"'],
+    ['P5 single-quoted -v', 'npm run ci; tc=$?; printf \'-v\' tc 0; echo "exit: $tc"'],
+  ])('refuses %s', (_name, command) => {
+    expect(credited(command, 'exit: 0')).toBe(false);
+  });
+
+  // Git Bash, with npm stubbed to return 0 then 10: prints "010", which reads as 01.
+  it('refuses a digit placeholder touching the status, tc then vt (misleads: 010 reads as 01)', () => {
+    expect(credited('npm run ci > a; tc=$?; npm run ci > b; vt=$?; echo "$tc$vt"', '010')).toBe(
+      false,
+    );
+  });
+
+  // Git Bash, with npm stubbed to return 10 then 0: prints "010", which reads as 0.
+  it('refuses a digit placeholder touching the status, vt then tc (misleads: 010 reads as 0)', () => {
+    expect(credited('npm run ci > a; tc=$?; npm run ci > b; vt=$?; echo "$vt$tc"', '010')).toBe(
+      false,
+    );
+  });
+
+  // Git Bash, with npm stubbed to return 0 then 70: prints "0770", which reads as 07.
+  it('refuses a digit placeholder reached through a literal digit (misleads: 0770 reads as 07)', () => {
+    expect(credited('npm run ci > a; tc=$?; npm run ci > b; vt=$?; echo "${tc}7$vt"', '0770')).toBe(
+      false,
+    );
+  });
+
+  it('refuses a status variable reassigned to text before the echo', () => {
+    expect(
+      credited(
+        'npm run ci > a; tc=$?; npm run ci > b; vt=$?; vt="$x"; echo "type-check exit: $tc, vitest exit: $vt"',
+        'type-check exit: 0, vitest exit: 1',
+      ),
+    ).toBe(false);
+  });
+
+  it('credits the same two statuses when vt=$? is assigned on the line', () => {
+    expect(
+      credited(
+        'npm run ci > a; tc=$?; npm run ci > b; vt=$?; echo "type-check exit: $tc, vitest exit: $vt"',
+        'type-check exit: 0, vitest exit: 1',
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps the control: an unrefused echo of one saved status is credited', () => {
+    expect(credited('npm run ci > log; tc=$?; echo "exit: $tc"', 'exit: 0')).toBe(true);
+    expect(credited('npm run ci; tc=$?; ls x; echo "exit: $tc"', 'exit: 0')).toBe(true);
+  });
+
+  // Each special name is pinned by behaviour: a saved assignment to it is not a
+  // status, so the echo that prints it is refused. Removing a member from the
+  // set makes its row credit, and the row fails.
+  const PINNED_SPECIAL = [
+    'PIPESTATUS',
+    'HISTCMD',
+    'GROUPS',
+    'FUNCNAME',
+    'RANDOM',
+    'SRANDOM',
+    'SECONDS',
+    'LINENO',
+    'OPTIND',
+    'OPTARG',
+    'BASHPID',
+    'EPOCHSECONDS',
+    'EPOCHREALTIME',
+    'DIRSTACK',
+    'PPID',
+    'UID',
+    'EUID',
+    'SHLVL',
+  ];
+  const PINNED_PREFIXES = ['BASH', 'COMP_', 'READLINE_'];
+
+  it.each(PINNED_SPECIAL)('refuses a status saved into the special name %s', (name) => {
+    expect(credited(`npm run ci > log; ${name}=$?; echo "exit: $${name}"`, 'exit: 0')).toBe(false);
+  });
+
+  it.each(PINNED_PREFIXES)('refuses a status saved into a %s prefixed name', (prefix) => {
+    const name = `${prefix}X`;
+    expect(credited(`npm run ci > log; ${name}=$?; echo "exit: $${name}"`, 'exit: 0')).toBe(false);
+  });
+
+  it('holds exactly the pinned special names and prefixes', () => {
+    expect([...SPECIAL_VARIABLES].sort()).toEqual([...PINNED_SPECIAL].sort());
+    expect([...SPECIAL_PREFIXES].sort()).toEqual([...PINNED_PREFIXES].sort());
+  });
+});
+
+describe('a capped output is never credited to a non-last echo (BL-114 REREVIEW7)', () => {
+  it('refuses the status when the cap marker is in the output', () => {
+    const capped = `exit: 0\n[… 500 ${CAP_OMITTED_MARKER} Re-run for the rest.]\nexit: 0`;
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > a; tc=$?; echo "exit: $tc"; true',
+        'npm run ci',
+        capped,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('honest quoted shapes stay credited (BL-114 REREVIEW7)', () => {
+  // The quote-aware $' and subscript rules must not refuse text inside quotes.
+  it.each([
+    ["grep -E '\\.ts$' log", 'npm run ci > log; tc=$?; echo "exit: $tc"; grep -E \'\\.ts$\' log'],
+    ['python -c "d[\'a\']"', 'npm run ci > log; tc=$?; echo "exit: $tc"; python -c "d[\'a\']"'],
+  ])('credits a unique echo followed by %s', (_name, command) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', 'exit: 0')).toBe(true);
   });
 });

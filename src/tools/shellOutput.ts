@@ -10,6 +10,10 @@ import { errorCode } from '../util/errorCode';
 export const SHELL_OUTPUT_CAP = 30_000;
 export const SHELL_OUTPUT_HEAD = 10_000;
 export const SHELL_OUTPUT_TAIL = 20_000;
+/** The words a capped output writes where it cut the middle. The gate-status
+ *  reader (`shellPrintedStatus.ts`) reads the same text to refuse capped output,
+ *  so it is imported from here, never copied (BL-114 REREVIEW7). */
+export const CAP_OMITTED_MARKER = 'characters omitted.';
 
 /** 134 is SIGABRT. Measured 2026-12-10 (`ShellPipelineJobKeeper.test.ts`): Git
  *  Bash aborts a `grep` that is a pipeline stage given two or more `-e`
@@ -126,7 +130,7 @@ export class ShellOutputCollector {
         ? `full output could not be saved: ${this.spillError}`
         : `Full output: ${this.spillPath} — search it with the shell (Select-String / rg / tail) instead of rerunning the command`;
     return {
-      text: `${this.head}\n[… ${omitted} characters omitted. ${hint}]\n${tail}`,
+      text: `${this.head}\n[… ${omitted} ${CAP_OMITTED_MARKER} ${hint}]\n${tail}`,
       ...(this.spillError !== undefined
         ? { spillError: this.spillError }
         : { spillPath: this.spillPath }),

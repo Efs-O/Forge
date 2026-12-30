@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import {
+  CAP_OMITTED_MARKER,
   capShellOutput,
   ShellOutputCollector,
   SHELL_OUTPUT_CAP,
@@ -109,6 +110,18 @@ describe('streamed shell output (U17-01)', () => {
       collector.append('short\n');
       await expect(collector.finish()).resolves.toEqual({ text: 'short\n' });
       await expect(fs.readdir(root)).resolves.toEqual([]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('cap marker: one owner, read by the status path (BL-114 REREVIEW7)', () => {
+  it('the cap text carries CAP_OMITTED_MARKER, so the status reader sees the same wording', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'bl114-cap-'));
+    try {
+      const capped = await capShellOutput('a'.repeat(400), 'conv', 'call', 50, root);
+      expect(capped.text).toContain(CAP_OMITTED_MARKER);
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }

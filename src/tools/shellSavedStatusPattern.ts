@@ -34,22 +34,72 @@ function isSavedRef(ref: string, varName: string): boolean {
   return ref === `$${varName}` || ref === `\${${varName}}`;
 }
 
+/** Variables proven to hold a status: `NAME=$?` once, and never written again.
+ *  The caller decides which names qualify; they print 0-255, so they match a
+ *  digit run and not free text. */
+const NO_DIGIT_VARS: ReadonlySet<string> = new Set();
+
+/** One status value: bash exit codes are 0-255, so one to three digits. */
+const DIGIT_PLACEHOLDER = '[0-9]{1,3}';
+
+/** What one expansion is in a pattern: the saved variable (the capture), a
+ *  proven status variable (a digit run), or free text. */
+function refKind(
+  ref: string,
+  varName: string,
+  digitVars: ReadonlySet<string>,
+): 'target' | 'digit' | 'free' {
+  if (isSavedRef(ref, varName)) return 'target';
+  const name = ref.startsWith('${') ? ref.slice(2, -1) : ref.slice(1);
+  return digitVars.has(name) ? 'digit' : 'free';
+}
+
+/** Whether the capture and a digit placeholder touch with only digits between
+ *  them, in either order (`$tc$vt`, `$vt$tc`, `$tc5$vt`). A digit run cannot
+ *  say where the status ends, so the capture would read a wrong status. */
+function touchingDigitPlaceholder(
+  refs: RegExpMatchArray[],
+  kinds: string[],
+  text: string,
+): boolean {
+  for (let i = 0; i < refs.length; i += 1) {
+    for (let j = i + 1; j < refs.length; j += 1) {
+      const pair = [kinds[i], kinds[j]].sort().join(' ');
+      if (pair !== 'digit target') continue;
+      const from = (refs[i].index ?? 0) + refs[i][0].length;
+      const to = refs[j].index ?? 0;
+      if (/^[0-9]*$/u.test(text.slice(from, to))) return true;
+    }
+  }
+  return false;
+}
+
 /** The pattern with the saved variable as capture group 1 and every other
  *  expansion `[^\n]*?`, so one combined line still carries each gate's own
  *  exit code (`echo "type-check exit: $tc, vitest exit: $vt"`). Undefined when a
  *  free expansion sits on both sides of the status: the capture could then sit
  *  on a digit run inside that other text (`echo "$A $tc $A"`). */
-function substituteSavedRefs(text: string, varName: string): string | undefined {
+function substituteSavedRefs(
+  text: string,
+  varName: string,
+  digitVars: ReadonlySet<string> = NO_DIGIT_VARS,
+): string | undefined {
   let out = '';
   let last = 0;
   let seen = false;
   let freeBefore = 0;
   let freeAfter = 0;
-  for (const match of text.matchAll(SHELL_REF)) {
+  const refs = [...text.matchAll(SHELL_REF)];
+  const kinds = refs.map((match) => refKind(match[0], varName, digitVars));
+  if (touchingDigitPlaceholder(refs, kinds, text)) return undefined;
+  for (const [index, match] of refs.entries()) {
     out += escapeRegExp(text.slice(last, match.index));
-    if (isSavedRef(match[0], varName)) {
+    const kind = kinds[index];
+    if (kind === 'target') {
       seen = true;
       out += '(\\d+)';
+    } else if (kind === 'digit') {
+      out += DIGIT_PLACEHOLDER;
     } else {
       if (seen) freeAfter += 1;
       else freeBefore += 1;
