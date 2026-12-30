@@ -20,7 +20,11 @@ export type ContactPromptRun = (prompt: string) => Promise<string>;
 
 export interface TelegramContactFixture {
   directory: string;
+  /** The home directory the contact instructions are read from. */
+  home: string;
   service: TelegramContactService;
+  /** The owner and TOTP session authority the service was built with. */
+  auth: RemoteAuth;
   channel: FakeRemoteChannel;
   contacts: RemoteContactStore;
   host: { runContactPrompt: ReturnType<typeof vi.fn> };
@@ -43,6 +47,7 @@ export async function createTelegramContactFixture(
     options.directory ??
     (await fs.mkdtemp(path.join(os.tmpdir(), options.prefix ?? 'forge-contact-test-')));
   directories.add(directory);
+  const home = path.join(directory, 'forge-home');
   const state = new RemoteRequestStore(path.join(directory, 'state.json'));
   await state.load();
   const secrets = new MemorySecrets();
@@ -58,13 +63,15 @@ export async function createTelegramContactFixture(
     auth,
     store: contacts,
     host: host as unknown as ForgeHostFacade,
-    instructions: new ContactInstructionsLoader(directory),
+    instructions: new ContactInstructionsLoader(directory, home),
     audit: options.audit,
     burstWindowMs: 0,
   });
   const fixture: TelegramContactFixture = {
     directory,
+    home,
     service,
+    auth,
     channel,
     contacts,
     host,

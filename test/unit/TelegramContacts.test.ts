@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import type { RemoteAuditLog } from '../../src/remote/RemoteAuditLog';
+import { generateTotp } from '../../src/remote/RemoteTotp';
 import {
   TelegramUpdateSchema,
   telegramUpdateToEvent,
@@ -414,5 +415,70 @@ describe('Telegram contact service', () => {
       kind: 'handled',
     });
     expect(value.contacts.pending()).toHaveLength(MAX_OPEN_PENDING_REQUESTS);
+  });
+
+  /**
+   * The owner's group messages drive the contact model and used to skip the
+   * owner session entirely. They now need one when TOTP is enrolled; with no
+   * enrolment there is no code to ask for, so nothing changes for that owner.
+   */
+  it('requires an authenticated owner session in a group only when TOTP is enrolled', async () => {
+    const value = await createTelegramContactFixture();
+    await approveAndBind(value);
+    const now = Date.now();
+    const secret = await value.auth.createTotpEnrollmentSecret('telegram');
+    await value.auth.confirmTotpEnrollment('telegram', secret, generateTotp(secret, now).code, now);
+    // Enrolled and not authenticated: the group message cannot drive the model.
+    await expect(
+      value.service.handleGroup(textEvent('1', 'Owner answer in the group', GROUP_ID)),
+    ).resolves.toEqual({ kind: 'rejected', reason: 'owner session is not authenticated' });
+    expect(value.channel.sent.at(-1)?.text).toBe(
+      'Forge: authenticate with the owner privately first.',
+    );
+    expect(value.host.runContactPrompt).not.toHaveBeenCalled();
+
+    // Authenticating privately opens the same owner in the group.
+    await value.auth.gate(textEvent('1', generateTotp(secret, Date.now()).code));
+    await expect(
+      value.service.handleGroup(textEvent('1', 'Owner answer in the group', GROUP_ID)),
+    ).resolves.toEqual({ kind: 'handled' });
+    await vi.waitFor(() => expect(value.host.runContactPrompt).toHaveBeenCalledOnce());
+    await waitForContactRunsToSettle(value);
+  });
+
+  it('reads the contact instructions from the home directory and tells the owner once about a workspace copy', async () => {
+    const value = await createTelegramContactFixture();
+    await approveAndBind(value);
+    await fs.mkdir(path.join(value.home, '.forge'), { recursive: true });
+    await fs.writeFile(
+      path.join(value.home, '.forge', 'contact-instructions.md'),
+      'Answer in three words.',
+      'utf8',
+    );
+    await fs.mkdir(path.join(value.directory, '.forge'), { recursive: true });
+    await fs.writeFile(
+      path.join(value.directory, '.forge', 'contact-instructions.md'),
+      'workspace words',
+      'utf8',
+    );
+    await value.service.handleGroup(textEvent('20', 'Πώς είσαι;', GROUP_ID));
+    await vi.waitFor(() => expect(value.host.runContactPrompt).toHaveBeenCalledOnce());
+    expect(value.host.runContactPrompt).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining('Answer in three words.'),
+      { web: false },
+    );
+    expect(value.host.runContactPrompt.mock.calls[0]?.[1]).not.toContain('workspace words');
+    const notices = () =>
+      value.channel.sent.filter(
+        (item) => item.chatId === '1' && item.text.includes('workspace copy'),
+      );
+    expect(notices()).toHaveLength(1);
+
+    // Once per window: a second burst does not tell the owner again.
+    await value.service.handleGroup(textEvent('20', 'another question', GROUP_ID));
+    await vi.waitFor(() => expect(value.host.runContactPrompt).toHaveBeenCalledTimes(2));
+    expect(notices()).toHaveLength(1);
+    await waitForContactRunsToSettle(value);
   });
 });

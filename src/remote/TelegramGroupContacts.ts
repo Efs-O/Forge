@@ -32,6 +32,8 @@ const log = getLogger();
 
 /** How long one chat waits before a stranger in it is told again. */
 const STRANGER_NOTICE_INTERVAL_MS = 10 * 60_000;
+/** What an unauthenticated owner is told in a group, when TOTP is enrolled. */
+const OWNER_GROUP_UNAUTHENTICATED = 'Forge: authenticate with the owner privately first.';
 
 /**
  * The inputs the group workflow needs. It is a genuine concern with its own
@@ -115,7 +117,15 @@ export class TelegramGroupContacts {
   private async handleOwnerGroupMessage(
     event: ContactTextEvent,
   ): Promise<RemoteInboundDisposition> {
-    const { store, audit } = this.deps;
+    const { channel, auth, store, audit, signal } = this.deps;
+    // The owner's group messages drive the contact model, so they need the same
+    // session a private chat needs -- but only when TOTP is enrolled. With no
+    // enrolment there is no code to ask for, and `ownerSessionAuthenticated`
+    // already answers true then, so nothing changes for that owner.
+    if (!(await auth.ownerSessionAuthenticated('telegram'))) {
+      await channel.send(event.chatId, OWNER_GROUP_UNAUTHENTICATED, { signal });
+      return { kind: 'rejected', reason: 'owner session is not authenticated' };
+    }
     if (
       commandName(event.text) === 'contact' &&
       /^\/contact(?:@\S+)?\s+link\s+/i.test(event.text)
@@ -133,13 +143,8 @@ export class TelegramGroupContacts {
   }
 
   private async requestGroupLink(event: ContactTextEvent): Promise<RemoteInboundDisposition> {
-    const { channel, auth, store, audit, signal } = this.deps;
-    if (!(await auth.ownerSessionAuthenticated('telegram'))) {
-      await channel.send(event.chatId, 'Forge: authenticate with the owner privately first.', {
-        signal,
-      });
-      return { kind: 'rejected', reason: 'owner session is not authenticated' };
-    }
+    // The owner session is already checked by the caller.
+    const { channel, store, audit, signal } = this.deps;
     const match = /^\/contact(?:@\S+)?\s+link\s+(.+)$/i.exec(event.text.trim());
     const name = match?.[1]?.trim();
     const contacts = name ? this.resolveContacts(name) : [];

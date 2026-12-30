@@ -274,13 +274,14 @@ export class TelegramContactService {
     burst: Burst,
   ): Promise<void> {
     await this.store.setDisposition(burst.messageIds, 'running');
+    const extraInstructions = await this.contactInstructions();
     const { prompt, systemPrompt } = buildContactPrompt({
       displayName: contact.displayName,
       history: this.store
         .thread(contact.id, CONTACT_HISTORY_LIMIT + burst.messageIds.length)
         .filter((message) => !burst.messageIds.includes(message.id)),
       messages: burst.messages,
-      extraInstructions: this.instructions.load(),
+      extraInstructions,
     });
     const answer = (
       await this.host.runContactPrompt?.(prompt, systemPrompt, { web: this.runtime.webEnabled })
@@ -394,6 +395,26 @@ export class TelegramContactService {
 
   private notifyOwner(ownerId: string, text: string): Promise<void> {
     return this.channel.send(ownerId, text, { signal: this.abort.signal }).then(() => undefined);
+  }
+
+  /** The owner's additions, and the one-time notice about an ignored workspace copy. */
+  private async contactInstructions(): Promise<string | undefined> {
+    const extra = this.instructions.load();
+    const notice = this.instructions.takeWorkspaceCopyNotice();
+    if (notice) await this.reportInstructionsNotice(notice);
+    return extra;
+  }
+
+  /** Told to the owner privately, or to the window when no owner is paired. */
+  private async reportInstructionsNotice(notice: string): Promise<void> {
+    const ownerId = await this.auth.getOwner('telegram');
+    if (!ownerId) {
+      this.onError?.(notice);
+      return;
+    }
+    await this.notifyOwner(ownerId, notice).catch((error: unknown) => {
+      log.warn(`[remote] the contact instructions notice failed: ${describeError(error)}`);
+    });
   }
 
   private async notifyOwnerRateLimited(key: string, text: string): Promise<void> {
