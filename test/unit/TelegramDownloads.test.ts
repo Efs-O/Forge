@@ -44,6 +44,7 @@ function bodyOf(
   count: number,
   size: number,
   pulled: { count: number },
+  cancelled?: { count: number },
 ): ReadableStream<Uint8Array> {
   let index = 0;
   return new ReadableStream<Uint8Array>({
@@ -55,6 +56,9 @@ function bodyOf(
       index += 1;
       pulled.count += 1;
       controller.enqueue(new Uint8Array(size).fill(index));
+    },
+    cancel() {
+      if (cancelled) cancelled.count += 1;
     },
   });
 }
@@ -160,6 +164,28 @@ describe('Telegram download bounds', () => {
     expect(pulled.count).toBeLessThan(5);
   });
 
+  /**
+   * The reader holds the lock, so cancelling through `response.body` rejected
+   * with "ReadableStream is locked" and was swallowed: an oversized download
+   * never released its connection. The cancel now goes through the reader.
+   */
+  it('cancels the stream through the reader when a body is refused mid-read', async () => {
+    const pulled = { count: 0 };
+    const cancelled = { count: 0 };
+    const { dependencies } = deps(
+      (async () => new Response(bodyOf(5, MiB, pulled, cancelled))) as typeof fetch,
+    );
+    const failure = await downloadTelegramAttachment(
+      attachment('notes.txt', 'text/plain'),
+      dependencies,
+    ).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(TelegramDownloadTooLargeError);
+    expect(cancelled.count).toBe(1);
+  });
+
   it('accepts a body of exactly the cap', async () => {
     const { dependencies } = deps(
       (async () => new Response(bodyOf(2, MiB, { count: 0 }))) as typeof fetch,
@@ -181,6 +207,89 @@ describe('Telegram download bounds', () => {
       (error: unknown) => error,
     );
     expect(failure).toBeInstanceOf(Error);
+    expect(String(failure)).toContain('did not finish within');
+    expect(String(failure)).not.toContain('The operation was aborted');
+  });
+
+  /**
+   * A stall mid-read: the stream is errored by the aborted signal, exactly as an
+   * aborted fetch errors it, so the pending read rejects. The cancel that
+   * follows must not replace the deadline message with the stream's own error.
+   */
+  it('reports the deadline, not the abort, when a stalled read is abandoned', async () => {
+    const pulled = { count: 0 };
+    const { dependencies } = deps(
+      (async (_url: string | URL | Request, init?: RequestInit) => {
+        const stream = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (pulled.count === 0) {
+              pulled.count += 1;
+              controller.enqueue(new Uint8Array(MiB));
+              return;
+            }
+            // Never resolves and never closes: the connection stalls.
+            return new Promise<void>((_resolve, reject) => {
+              init?.signal?.addEventListener(
+                'abort',
+                () => reject(new Error('The operation was aborted')),
+                { once: true },
+              );
+            });
+          },
+        });
+        return new Response(stream);
+      }) as typeof fetch,
+      { deadlineMs: 500 },
+    );
+    const failure = await downloadTelegramAttachment(
+      attachment('notes.txt', 'text/plain'),
+      dependencies,
+    ).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    // The first chunk landed, so the deadline stopped a read that was running.
+    expect(pulled.count).toBe(1);
+    expect(String(failure)).toContain('did not finish within');
+    expect(String(failure)).not.toContain('The operation was aborted');
+  });
+
+  it('downloads a reply that carries no body at all', async () => {
+    const { dependencies } = deps((async () => new Response(null)) as typeof fetch);
+    const result = await downloadTelegramAttachment(
+      attachment('notes.txt', 'text/plain'),
+      dependencies,
+    );
+    expect(result.data).toBeDefined();
+  });
+
+  /**
+   * A body-less reply buffers through `arrayBuffer()`, which used to sit outside
+   * the deadline mapping: a stall there surfaced a raw TimeoutError.
+   */
+  it('maps a stalled body-less reply to the deadline message', async () => {
+    const { dependencies } = deps(
+      (async (_url: string | URL | Request, init?: RequestInit) => {
+        const response = new Response(null);
+        response.arrayBuffer = () =>
+          new Promise<ArrayBuffer>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => reject(new Error('The operation was aborted')),
+              { once: true },
+            );
+          });
+        return response;
+      }) as typeof fetch,
+      { deadlineMs: 500 },
+    );
+    const failure = await downloadTelegramAttachment(
+      attachment('notes.txt', 'text/plain'),
+      dependencies,
+    ).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
     expect(String(failure)).toContain('did not finish within');
     expect(String(failure)).not.toContain('The operation was aborted');
   });

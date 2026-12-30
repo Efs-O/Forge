@@ -47,6 +47,20 @@ function deadlineError(deadlineMs: number): Error {
 }
 
 /**
+ * The deadline's own message when the deadline is what stopped the read, and
+ * the caller's error otherwise. Every read path goes through it, so a stalled
+ * download never surfaces a raw abort to the sender.
+ */
+function deadlineOrOriginal(
+  err: unknown,
+  deadline: AbortSignal,
+  callerSignal: AbortSignal | undefined,
+  deadlineMs: number,
+): unknown {
+  return deadline.aborted && !callerSignal?.aborted ? deadlineError(deadlineMs) : err;
+}
+
+/**
  * Fetch one file path from Telegram's servers with two bounds a plain
  * `arrayBuffer()` has neither: a deadline, so a stalled connection is abandoned
  * instead of hanging the turn, and a byte cap, so an oversized body is refused
@@ -69,24 +83,31 @@ async function fetchTelegramFile(request: {
   try {
     response = await request.fetchImpl(request.url, { signal });
   } catch (err) {
-    if (deadline.aborted && !request.callerSignal?.aborted) throw deadlineError(request.deadlineMs);
-    throw err;
+    throw deadlineOrOriginal(err, deadline, request.callerSignal, request.deadlineMs);
   }
   if (!response.ok) throw new Error(`Telegram file download HTTP ${response.status}.`);
   if (!response.body) {
     // A reply with no stream to read (a stubbed fetch): the cap is checked
     // once, after the buffer exists, because nothing can be refused mid-read.
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > request.maxBytes) throw tooLargeError(request.maxBytes, request.name);
-    return bytes;
+    // The deadline maps here too: a stalled `arrayBuffer()` must not surface a
+    // raw abort to the sender.
+    try {
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length > request.maxBytes) throw tooLargeError(request.maxBytes, request.name);
+      return bytes;
+    } catch (err) {
+      throw deadlineOrOriginal(err, deadline, request.callerSignal, request.deadlineMs);
+    }
   }
   const chunks: Uint8Array[] = [];
   let total = 0;
+  // Taken before the try so the catch can cancel through the reader: the reader
+  // holds the lock, and `response.body.cancel()` rejects while it holds it.
+  const reader = response.body.getReader();
   try {
     // Read with a reader rather than `Readable.fromWeb`: the body's type is the
     // DOM lib's under the test config and Node's under the extension build, and
     // bridging the two needs an exemption this file does not need here.
-    const reader = response.body.getReader();
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -96,10 +117,13 @@ async function fetchTelegramFile(request: {
     }
   } catch (err) {
     // Release the connection before the error travels: an abandoned stream
-    // would otherwise hold it until garbage collection notices.
-    await response.body.cancel().catch(() => undefined);
-    if (deadline.aborted && !request.callerSignal?.aborted) throw deadlineError(request.deadlineMs);
-    throw err;
+    // would otherwise hold it until garbage collection notices. The cancel goes
+    // through the reader, which holds the lock. A cancel that rejects is
+    // absorbed because the error the caller must see is `err`: when an aborted
+    // deadline has already errored the stream there is nothing left for the
+    // source to release, and `cancel()` then rejects with that same error.
+    await reader.cancel().catch(() => undefined);
+    throw deadlineOrOriginal(err, deadline, request.callerSignal, request.deadlineMs);
   }
   return Buffer.concat(chunks);
 }

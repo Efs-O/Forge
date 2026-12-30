@@ -606,6 +606,43 @@ describe('RemoteOutboxDelivery per-chat isolation', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  /**
+   * Every permanent refusal is terminal on the first attempt: abandoned once,
+   * reported once, with the chat and Telegram's reason. Only a 400 whose
+   * description is "message is not modified" stays retryable.
+   */
+  const permanentRefusals: Array<[number, string]> = [
+    [400, 'Bad Request: chat not found'],
+    [403, 'Forbidden: bot was blocked by the user'],
+    [404, 'Not Found: file to copy'],
+    [413, 'Payload Too Large: entity too large'],
+  ];
+  it.each(permanentRefusals)(
+    'abandons a %i permanent refusal on the first attempt and reports it',
+    async (status, description) => {
+      const state = await store();
+      const channel = new FakeRemoteChannel();
+      const onError = vi.fn();
+      await state.notifyOutbox('fake', 'chat-1', 'one item');
+      let sendCalls = 0;
+      channel.send = async (): Promise<string[]> => {
+        sendCalls += 1;
+        throw new TelegramApiError(status, description);
+      };
+      const outbox = delivery(channel, state, 5, onError);
+
+      outbox.start();
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+      await outbox.stop();
+
+      // Attempted once: an abandoned item is never retried.
+      expect(sendCalls).toBe(1);
+      expect(state.contactRead((snapshot) => snapshot.outbox[0]?.state)).toBe('abandoned');
+      expect(onError.mock.calls[0]?.[0]).toContain('chat-1');
+      expect(onError.mock.calls[0]?.[0]).toContain(description);
+    },
+  );
+
   it('stops only its own chat when a backlog summary fails', async () => {
     const state = await store();
     const channel = new FakeRemoteChannel();
