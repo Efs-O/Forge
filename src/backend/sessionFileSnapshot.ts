@@ -207,7 +207,7 @@ export class SessionFileSnapshot {
   private scanSync(): SessionFileEntry[] {
     let names: string[];
     try {
-      names = fs.readdirSync(this.options.sessionsDir);
+      names = fs.readdirSync(this.root);
     } catch (err) {
       if (errorCode(err) === 'ENOENT') return [];
       throw err;
@@ -236,7 +236,7 @@ export class SessionFileSnapshot {
   private async scanAsync(): Promise<SessionFileEntry[]> {
     let names: string[];
     try {
-      names = await fs.promises.readdir(this.options.sessionsDir);
+      names = await fs.promises.readdir(this.root);
     } catch (err) {
       if (errorCode(err) === 'ENOENT') return [];
       throw err;
