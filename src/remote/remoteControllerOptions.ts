@@ -144,12 +144,6 @@ export interface RemoteModelSpeedDeps {
 }
 
 /**
- * Dependencies the runtime hands the options builder. Built once and kept
- * stable: the callbacks close over live runtime state (the applied config for
- * the voice toggle, the handoff path) rather than a config snapshot, so a value
- * like `voice.output.enabled` is read at call time, not frozen at build time.
- */
-/**
  * The `/speed` reader, typed against its role alone. It reads the request memory and the live
  * config's alias table; nothing else from the options bag reaches it.
  */
@@ -163,6 +157,12 @@ export function speedReaderFor(
   );
 }
 
+/**
+ * Dependencies the runtime hands the options builder. Built once and kept
+ * stable: the callbacks close over live runtime state (the applied config for
+ * the voice toggle, the handoff path) rather than a config snapshot, so a value
+ * like `voice.output.enabled` is read at call time, not frozen at build time.
+ */
 export interface RemoteControllerOptionsDeps extends RemoteModelSpeedDeps {
   workspaceId: string;
   workspaceRoot?: string | undefined;
