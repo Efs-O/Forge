@@ -53,6 +53,20 @@ vi.mock('../../src/tools/media/mediaRun', async (importOriginal) => {
   return { ...actual, appendRunNotes: appendRunNotesMock.fn };
 });
 
+/** Test hook: `onWarm` runs inside the job-keeper warm-up, the pre-spawn await. */
+const warm = vi.hoisted(() => ({ onWarm: undefined as (() => void) | undefined }));
+
+vi.mock('../../src/util/windowsJobKeeper', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/util/windowsJobKeeper')>();
+  return {
+    ...actual,
+    warmWindowsJobKeeper: async () => {
+      warm.onWarm?.();
+      return actual.warmWindowsJobKeeper();
+    },
+  };
+});
+
 void (null as unknown as BackgroundExecutionManager);
 
 let root: string;
@@ -287,6 +301,21 @@ describe('startMediaRender: the lease is released on every exit path', () => {
     await expect(
       startMediaRender({ ...request(), abortSignal: controller.signal }, deps),
     ).rejects.toThrow(/aborted/);
+    expect(await leaseExists()).toBe(false);
+  });
+
+  it('does not spawn when the turn is aborted during the job-keeper warm-up', async () => {
+    const manager = fakeManager();
+    const controller = new AbortController();
+    warm.onWarm = () => controller.abort();
+    try {
+      await expect(
+        startMediaRender({ ...request(), abortSignal: controller.signal }, depsFor(manager)),
+      ).rejects.toThrow(/cancelled before the spawn/);
+    } finally {
+      warm.onWarm = undefined;
+    }
+    expect(manager.starts).toHaveLength(0);
     expect(await leaseExists()).toBe(false);
   });
 

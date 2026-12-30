@@ -200,6 +200,14 @@ async function spawnStage(
   // A render is long and stopable, so the job helper that makes a stop take the
   // whole command tree has to be up before the adapter exists.
   await warmWindowsJobKeeper();
+  // The warm-up is an await before the spawn: a turn cancelled during it starts
+  // nothing. The throw releases the lease in startMediaRender, like the
+  // cancelled-before-the-free-VRAM-check path does.
+  if (req.abortSignal?.aborted) {
+    throw new Error(
+      `media render for run ${req.runId} was cancelled before the spawn; nothing was started.`,
+    );
+  }
   const started = await background.start({
     command: req.command,
     args: [...req.args],
