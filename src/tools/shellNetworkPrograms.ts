@@ -67,44 +67,46 @@ const PIP_VERBS = new Set(['install', 'download', 'upload']);
 /**
  * Programs that reach the network only for some of their verbs, and those verbs.
  */
-const VERB_NETWORK_PROGRAMS: Record<string, Set<string>> = {
-  git: new Set(['push', 'pull', 'clone', 'fetch', 'ls-remote', 'remote', 'submodule']),
-  npm: new Set([
-    'install',
-    'ci',
-    'add',
-    'remove',
-    'uninstall',
-    'update',
-    'publish',
-    'login',
-    'outdated',
-    'search',
-    // npm's short aliases: `npm i` is install, `npm up` update, `npm un` uninstall,
-    // `npm it` install-test; `npm exec` fetches the package it is handed.
-    'i',
-    'it',
-    'install-test',
-    'install-ci-test',
-    'up',
-    'un',
-    'exec',
-  ]),
-  pnpm: new Set(['install', 'ci', 'add', 'remove', 'update', 'publish', 'dlx']),
-  yarn: new Set(['install', 'add', 'remove', 'update', 'publish', 'dlx']),
-  npx: new Set(['npx']),
-  pip: PIP_VERBS,
-  pip3: PIP_VERBS,
-  pipx: new Set(['install', 'run', 'inject', 'upgrade']),
-  poetry: new Set(['add', 'install', 'update', 'publish']),
-  cargo: new Set(['install', 'publish']),
-  bun: new Set(['add', 'install', 'i', 'x']),
-  uv: new Set(['add', 'sync']),
-  twine: new Set(['upload', 'check']),
-  docker: new Set(['pull', 'push', 'build']),
-  podman: new Set(['pull', 'push', 'build']),
-  gh: new Set(['api', 'release']),
-};
+const VERB_NETWORK_PROGRAMS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  Object.entries({
+    git: new Set(['push', 'pull', 'clone', 'fetch', 'ls-remote', 'remote', 'submodule']),
+    npm: new Set([
+      'install',
+      'ci',
+      'add',
+      'remove',
+      'uninstall',
+      'update',
+      'publish',
+      'login',
+      'outdated',
+      'search',
+      // npm's short aliases: `npm i` is install, `npm up` update, `npm un` uninstall,
+      // `npm it` install-test; `npm exec` fetches the package it is handed.
+      'i',
+      'it',
+      'install-test',
+      'install-ci-test',
+      'up',
+      'un',
+      'exec',
+    ]),
+    pnpm: new Set(['install', 'i', 'ci', 'add', 'remove', 'update', 'publish', 'dlx']),
+    yarn: new Set(['install', 'add', 'remove', 'update', 'publish', 'dlx']),
+    npx: new Set(['npx']),
+    pip: PIP_VERBS,
+    pip3: PIP_VERBS,
+    pipx: new Set(['install', 'run', 'inject', 'upgrade']),
+    poetry: new Set(['add', 'install', 'update', 'publish']),
+    cargo: new Set(['install', 'publish']),
+    bun: new Set(['add', 'install', 'i', 'x']),
+    uv: new Set(['add', 'sync']),
+    twine: new Set(['upload', 'check']),
+    docker: new Set(['pull', 'push', 'build']),
+    podman: new Set(['pull', 'push', 'build']),
+    gh: new Set(['api', 'release']),
+  }),
+);
 
 /**
  * Verbs that are two words, matched as an ordered pair of the program's non-flag
@@ -129,6 +131,14 @@ const SEQUENCE_NETWORK_VERBS: ReadonlyMap<string, readonly (readonly string[])[]
     [
       ['pip', 'install'],
       ['pip', 'sync'],
+      ['tool', 'install'],
+    ],
+  ],
+  [
+    'py',
+    [
+      ['pip', 'install'],
+      ['pip', 'download'],
     ],
   ],
   [
@@ -233,7 +243,7 @@ export function statementNetworkProgram(statement: readonly string[]): string | 
       if (verb) return `${program}-${verb}`;
     }
   }
-  const verbs = VERB_NETWORK_PROGRAMS[program];
+  const verbs = VERB_NETWORK_PROGRAMS.get(program);
   const sequences = SEQUENCE_NETWORK_VERBS.get(program) ?? [];
   if (!verbs && sequences.length === 0) return undefined;
   // `npx` runs whatever it is handed, and running it means fetching it.

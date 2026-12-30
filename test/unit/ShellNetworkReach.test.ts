@@ -99,3 +99,36 @@ describe('a command that reaches another host sets networkReaching', () => {
     expect(reaches(command, shell)).toBe(false);
   });
 });
+
+describe('network follow-ups: pnpm i, py -m pip, uv tool install (follow-up)', () => {
+  const followReach: Array<[command: string, shell: 'bash' | 'pwsh']> = [
+    ['pnpm i', 'bash'],
+    ['pnpm i', 'pwsh'],
+    ['py -m pip install x', 'bash'],
+    ['py -m pip install x', 'pwsh'],
+    ['uv tool install x', 'bash'],
+    ['uv tool install x', 'pwsh'],
+  ];
+  it.each(followReach)('%s (%s) reaches another host', (command, shell) => {
+    expect(reaches(command, shell)).toBe(true);
+  });
+
+  // A program named like an Object.prototype key must not reach a prototype member:
+  // the lookup used to return Object's own function and throw on `.has`.
+  const prototypeFree: Array<[command: string, shell: 'bash' | 'pwsh']> = [
+    ['constructor install x', 'bash'],
+    ['constructor install x', 'pwsh'],
+    ['toString add x', 'bash'],
+    ['__proto__ install x', 'bash'],
+    ['hasOwnProperty install x', 'bash'],
+    ['valueOf install', 'pwsh'],
+    ['py -m pytest', 'bash'],
+    ['uv tool list', 'bash'],
+  ];
+  it.each(prototypeFree)(
+    '%s (%s) stays off the network flag and does not throw',
+    (command, shell) => {
+      expect(reaches(command, shell)).toBe(false);
+    },
+  );
+});

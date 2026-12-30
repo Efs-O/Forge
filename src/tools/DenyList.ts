@@ -29,6 +29,9 @@ export interface ShellTokenRule {
    *  still get the gate's original card or refusal.
    */
   gateKind?: 'ownerGate' | 'denyList';
+  /** Set when the rule must see git's global options (`git -c core.hooksPath=…`), which
+   *  the wrapper below strips for every other rule. Such a rule judges the statement as typed. */
+  keepGitGlobals?: boolean;
   /** In a Clanker chat this stop is answered on the spot instead of waiting on
    *  an owner card: the call is refused, naming this rule and `alternative`.
    *  Set only where the alternative does the same job behind a checkpoint
@@ -650,6 +653,7 @@ export function getBuiltinDenyList(): ShellTokenRule[] {
     ...dangerousStopRules(),
   ].map((rule) => ({
     ...rule,
-    match: (tokens: readonly string[]) => rule.match(gitCommandTokens(tokens)),
+    match: (tokens: readonly string[]) =>
+      rule.match(rule.keepGitGlobals ? tokens : gitCommandTokens(tokens)),
   }));
 }

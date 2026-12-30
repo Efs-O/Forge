@@ -12,7 +12,14 @@
  * it through `persistenceRedirectRule` rather than through a match function.
  */
 import type { ShellTokenRule } from './DenyList';
-import { baseProgram, commandIndexes, lower, skipCommandWrappers } from './shellCommandTokens';
+import {
+  baseProgram,
+  commandIndexes,
+  gitCommandTokens,
+  lower,
+  skipCommandWrappers,
+  splitGitGlobals,
+} from './shellCommandTokens';
 
 /** A stop the card shows: `dangerous`, answered by the owner, refused unattended. */
 const stop = (
@@ -35,10 +42,21 @@ const PERSISTENT_FILE_NAMES = [
   '.profile',
   '.zshrc',
   '.zprofile',
+  '.bash_login',
+  '.zlogin',
+  '.zshenv',
   '.config/fish/config.fish',
   '.gitconfig',
   '.ssh/authorized_keys',
 ];
+
+/** Directories whose every file runs later: git's hooks and fish's conf.d. */
+const PERSISTENT_DIRECTORIES = ['.git/hooks/', '.config/fish/conf.d/'];
+/** A PowerShell profile script under either PowerShell folder (lower case, slashes folded). */
+const POWERSHELL_PROFILE_SCRIPT =
+  /(?:^|\/)(?:windows)?powershell\/(?:microsoft\.powershell_profile|profile)\.ps1$/u;
+/** The Windows Startup folder: every program in it runs at sign-in. */
+const STARTUP_FOLDER = /(?:^|\/)start menu\/programs\/startup(?:\/|$)/u;
 
 /** Whether a write to `raw` outlives the command. Quotes are stripped and backslashes
  *  folded, so a Windows path and a quoted one judge alike. `$PROFILE` is the
@@ -49,7 +67,9 @@ function isPersistenceTarget(raw: string): boolean {
     .replace(/\\/gu, '/')
     .toLowerCase();
   if (path.startsWith('$profile')) return true;
-  if (path.startsWith('.git/hooks/') || path.includes('/.git/hooks/')) return true;
+  if (PERSISTENT_DIRECTORIES.some((dir) => path.startsWith(dir) || path.includes(`/${dir}`)))
+    return true;
+  if (POWERSHELL_PROFILE_SCRIPT.test(path) || STARTUP_FOLDER.test(path)) return true;
   return PERSISTENT_FILE_NAMES.some((name) => path === name || path.endsWith(`/${name}`));
 }
 
@@ -107,6 +127,25 @@ function isCodeRunningGitConfigWrite(tokens: readonly string[]): boolean {
   });
 }
 
+/** `git -c core.hooksPath=…` (and the other code-running keys) sets the key for one
+ *  command, which is the same run-later code as `git config`. The key is the whole token
+ *  before its `=`, case-insensitive. */
+function isCodeRunningGitOverride(tokens: readonly string[]): boolean {
+  const globals = splitGitGlobals(tokens).globals;
+  return globals.some(
+    (token, position) => lower([token])[0] === '-c' && isCodeRunningKeyValue(globals[position + 1]),
+  );
+}
+function isCodeRunningKeyValue(value: string | undefined): boolean {
+  if (value === undefined) return false;
+  const equals = value.indexOf('=');
+  return equals > 0 && CODE_RUNNING_GIT_KEYS.has(value.slice(0, equals).toLowerCase());
+}
+/** Either form of a git setting that runs code: `git config` or `git -c`. */
+function isCodeRunningGit(tokens: readonly string[]): boolean {
+  return isCodeRunningGitConfigWrite(gitCommandTokens(tokens)) || isCodeRunningGitOverride(tokens);
+}
+
 /** `crontab -e`, `-r`, `<file>`, or no argument (which reads the table from stdin).
  *  `crontab -l` prints and is free, whatever other flags sit beside it. */
 function isCrontabWrite(tokens: readonly string[]): boolean {
@@ -143,10 +182,18 @@ function isFindDeleteOrExecRm(tokens: readonly string[]): boolean {
 
 /** Disk and partition tools, `mkfs` (and `mkfs.<fs>`), and `dd` writing to a device. */
 const DISK_TOOLS = new Set(['format-volume', 'clear-disk', 'initialize-disk', 'remove-partition']);
+/** A disk, partition or volume that `dd of=` would overwrite. The null, zero and stdio
+ *  nodes are ordinary output, so they are not listed. Backslashes are folded so
+ *  `\\.\PhysicalDrive1` judges like its slash form. */
+const REAL_DEVICE = /^(?:\/dev\/(?:sd|hd|xvd|vd|nvme|disk|mmcblk)|\/\/\.\/physicaldrive)/u;
+function isRealDeviceOperand(token: string): boolean {
+  const path = token.toLowerCase().replace(/\\/gu, '/');
+  return path.startsWith('of=') && REAL_DEVICE.test(path.slice(3));
+}
 function isDiskOrFilesystemWipe(tokens: readonly string[]): boolean {
   const head = baseProgram(tokens[skipCommandWrappers(tokens)] ?? '');
   if (DISK_TOOLS.has(head) || head === 'mkfs' || head.startsWith('mkfs.')) return true;
-  return head === 'dd' && tokens.some((token) => token.toLowerCase().startsWith('of=/dev/'));
+  return head === 'dd' && tokens.some(isRealDeviceOperand);
 }
 
 /** `[IO.Directory]::Delete(…)`, `[System.IO.File]::Delete(…)` and the other static
@@ -174,7 +221,7 @@ const PERSISTENT_WRITE_ALTERNATIVE =
   'crontab or scheduled tasks. Ask the owner to make this change by hand.';
 
 const persistentWriteStop = stop(
-  'writes a file or setting that runs later (a shell startup file, a git hook, a git config key that runs code)',
+  'writes a file or setting that runs later (a shell startup file, a PowerShell profile, the Windows Startup folder, a git hook, a git config key that runs code)',
   PERSISTENT_WRITE_ALTERNATIVE,
   isPersistentWriteStatement,
 );
@@ -186,11 +233,14 @@ const persistentWriteStop = stop(
 export function dangerousStopRules(): ShellTokenRule[] {
   return [
     persistentWriteStop,
-    stop(
-      'changes a git config key that runs code (core.hooksPath, core.fsmonitor, core.sshCommand)',
-      PERSISTENT_WRITE_ALTERNATIVE,
-      isCodeRunningGitConfigWrite,
-    ),
+    {
+      ...stop(
+        'sets a git config key that runs code (core.hooksPath, core.fsmonitor, core.sshCommand), by git config or by git -c',
+        PERSISTENT_WRITE_ALTERNATIVE,
+        isCodeRunningGit,
+      ),
+      keepGitGlobals: true,
+    },
     stop('edits the crontab', PERSISTENT_WRITE_ALTERNATIVE, isCrontabWrite),
     stop('creates a scheduled task', PERSISTENT_WRITE_ALTERNATIVE, isScheduledTaskCreate),
     stop(

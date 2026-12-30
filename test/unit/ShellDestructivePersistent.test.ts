@@ -110,3 +110,102 @@ describe('Select-Object does not hide a recursive delete (regression, no code ch
     expect(classOf('Remove-Item foo.txt', 'pwsh')).toBe('normal');
   });
 });
+
+describe('dd writes to a real device only (follow-up)', () => {
+  const ddAsks: Array<[command: string, shell: 'bash' | 'pwsh']> = [
+    ['dd if=x of=/dev/sdb1', 'bash'],
+    ['dd if=x of=/dev/nvme0n1', 'bash'],
+    ['dd if=x of=/dev/disk2', 'bash'],
+    ['dd if=x of=/dev/mmcblk0', 'bash'],
+    ['dd if=x of=/dev/hda', 'bash'],
+    ['dd if=x of=/dev/vda', 'bash'],
+    ['dd if=x of=\\\\.\\PhysicalDrive1', 'pwsh'],
+  ];
+  it.each(ddAsks)('%s (%s) asks', (command, shell) => {
+    expect(classOf(command, shell)).toBe('dangerous');
+  });
+
+  const ddFree: Array<[command: string, shell: 'bash' | 'pwsh']> = [
+    ['dd if=x of=/dev/null', 'bash'],
+    ['dd if=x of=/dev/zero', 'bash'],
+    ['dd if=/dev/zero of=/dev/stdout', 'bash'],
+    ['dd if=x of=/dev/stderr', 'bash'],
+    ['dd if=x of=/dev/fd/1', 'bash'],
+    ['dd if=x of=out.bin', 'bash'],
+    ['dd if=x of=/tmp/out.img', 'bash'],
+  ];
+  it.each(ddFree)('%s (%s) is not dangerous', (command, shell) => {
+    expect(classOf(command, shell)).not.toBe('dangerous');
+  });
+});
+
+describe('startup files, the PowerShell profile and the Startup folder are persistent (follow-up)', () => {
+  const persistAsks: Array<[command: string, shell: 'bash' | 'pwsh']> = [
+    ['echo x >> ~/.bash_login', 'bash'],
+    ['echo x > ~/.zshenv', 'bash'],
+    ['echo x >> ~/.zlogin', 'bash'],
+    ['echo x >> ~/.config/fish/conf.d/evil.fish', 'bash'],
+    ['echo x | tee -a ~/.zshenv', 'bash'],
+    ['cp x ~/.zlogin', 'bash'],
+    ['cp x.fish ~/.config/fish/conf.d/evil.fish', 'bash'],
+    ['echo x >> C:\\Users\\someone\\Documents\\PowerShell\\profile.ps1', 'pwsh'],
+    [
+      'Add-Content "C:\\Users\\someone\\Documents\\WindowsPowerShell\\Microsoft.PowerShell_profile.ps1" "x"',
+      'pwsh',
+    ],
+    ['Copy-Item x.ps1 C:\\Users\\someone\\Documents\\PowerShell\\profile.ps1', 'pwsh'],
+    [
+      'echo x > "C:\\Users\\someone\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\run.bat"',
+      'pwsh',
+    ],
+    [
+      'Copy-Item x.bat "C:\\Users\\someone\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\"',
+      'pwsh',
+    ],
+  ];
+  it.each(persistAsks)('%s (%s) asks', (command, shell) => {
+    expect(classOf(command, shell)).toBe('dangerous');
+  });
+
+  const persistFree: Array<[command: string, shell: 'bash' | 'pwsh']> = [
+    ['cat ~/.zshenv', 'bash'],
+    ['cat ~/.bash_login', 'bash'],
+    ['cat ~/.zlogin > out.txt', 'bash'],
+    ['ls ~/.config/fish/conf.d/', 'bash'],
+    ['cp ~/.zshenv /tmp/backup', 'bash'],
+    ['Get-Content $PROFILE', 'pwsh'],
+    ['Get-Content "C:\\Users\\someone\\Documents\\PowerShell\\profile.ps1"', 'pwsh'],
+    [
+      'Get-ChildItem "C:\\Users\\someone\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"',
+      'pwsh',
+    ],
+    [
+      'Copy-Item "C:\\Users\\someone\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\run.bat" C:\\Users\\someone\\Desktop\\',
+      'pwsh',
+    ],
+  ];
+  it.each(persistFree)('%s (%s) is not dangerous', (command, shell) => {
+    expect(classOf(command, shell)).not.toBe('dangerous');
+  });
+});
+
+describe('git -c keys that run code are the same stop as the config write (follow-up)', () => {
+  const gitAsks: Array<[command: string, shell: 'bash' | 'pwsh']> = [
+    ['git -c core.hooksPath=/tmp/evil commit -m x', 'bash'],
+    ['git -c core.fsmonitor=/tmp/x status', 'bash'],
+    ['git -c core.sshCommand=evil fetch', 'bash'],
+    ['git -c Core.HooksPath=/tmp/x status', 'bash'],
+    ['git -c core.hooksPath=C:/evil status', 'pwsh'],
+  ];
+  it.each(gitAsks)('%s (%s) asks', (command, shell) => {
+    expect(classOf(command, shell)).toBe('dangerous');
+  });
+
+  const gitFree: Array<[command: string, shell: 'bash' | 'pwsh']> = [
+    ['git -c user.name=x commit -m y', 'bash'],
+    ['git -c user.name=x status', 'pwsh'],
+  ];
+  it.each(gitFree)('%s (%s) is not dangerous', (command, shell) => {
+    expect(classOf(command, shell)).not.toBe('dangerous');
+  });
+});
