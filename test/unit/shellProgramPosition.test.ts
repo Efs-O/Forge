@@ -539,4 +539,58 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
       ),
     ).toBe(true);
   });
+
+  it('does not credit a status when bash reuses the format for a spare argument', () => {
+    // The format prints twice: `exit 1` (the failed gate) then `exit 0` from
+    // the spare argument. The last printed line must not stand for the gate.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" "$o"',
+        'npm run ci',
+        'exit 1\nexit 0',
+      ),
+    ).toBe(false);
+  });
+
+  it('does not credit a direct $? when bash reuses the format', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; printf "exit %d\\n" $? 0',
+        'npm run ci',
+        'exit 1\nexit 0',
+      ),
+    ).toBe(false);
+  });
+
+  it('counts a direct $? behind a %s placeholder', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; printf "%s exit %d\\n" x $?',
+        'npm run ci',
+        'x exit 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('counts a %.*s precision star as one argument before the status', () => {
+    // `*` takes the precision (2) as its own argument, so `%s` prints `ab`
+    // and `%d` is the third argument.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "%.*s exit %d\\n" 2 abc "$tc"',
+        'npm run ci',
+        'ab exit 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('reads a space-flag % d status back', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log 2>&1; tc=$?; printf "exit % d\\n" "$tc"',
+        'npm run ci',
+        'exit  0',
+      ),
+    ).toBe(true);
+  });
 });

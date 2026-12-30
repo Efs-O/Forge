@@ -57,7 +57,7 @@ export function printfSavedPattern(program: SegmentProgram, varName: string): st
   if (countSavedRefs(body, varName) === 1) return substituteSavedRefs(body, varName);
   const pos = rest.findIndex((arg) => countSavedRefs(arg, varName) === 1);
   if (pos < 0) return undefined;
-  return positionalPrintfPattern(body, pos);
+  return positionalPrintfPattern(body, pos, rest.length);
 }
 
 /** One printf conversion: `%%` (a literal percent, consuming no argument) or
@@ -70,13 +70,20 @@ const PRINTF_SPEC = /%%|%[-+ #0']*(?:\*|\d+)?(?:\.(?:\*|\d*))?[hjlLtz]*[a-zA-Z]/
 const TARGET_DIGITS = ' *[+ ]?(\\d+) *';
 
 /** The pattern for `printf` printing the saved status as its `pos`-th
- *  argument. Each conversion takes one argument, and each `*` width or
- *  precision takes one more before it; `%%` takes none. The conversion at
- *  `pos` is the target only when it is `%d`/`%i` — it becomes `TARGET_DIGITS`
- *  (capture group 1). Every other argument is `[^\n]*?`. Undefined when no
- *  target sits at `pos` (a `%s` carrying the status, a `*` that takes it, or
- *  no conversion there). */
-function positionalPrintfPattern(body: string, pos: number): string | undefined {
+ *  argument, out of `argCount` arguments in all. Each conversion takes one
+ *  argument, and each `*` width or precision takes one more before it (it
+ *  prints nothing); `%%` takes none. The conversion at `pos` is the target only
+ *  when it is `%d`/`%i` — it becomes `TARGET_DIGITS` (capture group 1). Every
+ *  other printed argument is `[^\n]*?`. Undefined when no target sits at `pos`
+ *  (a `%s` carrying the status, a `*` that takes it, or no conversion there),
+ *  and when bash reuses the format for leftover arguments (`argCount` > the
+ *  arguments one pass takes): the last printed line would then carry another
+ *  argument's status. */
+export function positionalPrintfPattern(
+  body: string,
+  pos: number,
+  argCount: number,
+): string | undefined {
   let ordinal = 0;
   let mapped = false;
   let out = '';
@@ -89,16 +96,14 @@ function positionalPrintfPattern(body: string, pos: number): string | undefined 
       out += '%';
       continue;
     }
-    for (let star = spec.split('*').length - 1; star > 0; star -= 1) {
-      ordinal += 1;
-      out += '[^\\n]*?';
-    }
+    ordinal += spec.split('*').length - 1;
     const isTarget = ordinal === pos && /[di]$/u.test(spec);
     if (isTarget) mapped = true;
     ordinal += 1;
     out += isTarget ? TARGET_DIGITS : '[^\\n]*?';
   }
   out += escapeRegExp(body.slice(last));
+  if (ordinal > 0 && argCount > ordinal) return undefined;
   return mapped ? out : undefined;
 }
 

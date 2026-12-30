@@ -27,6 +27,7 @@
 import {
   countSavedRefs,
   escapeRegExp,
+  positionalPrintfPattern,
   printfSavedPattern,
   substituteSavedRefs,
 } from './shellSavedStatusPattern';
@@ -469,8 +470,11 @@ function statusPattern(program: SegmentProgram): string | undefined {
     if (format.includes('$?')) {
       return escapeRegExp(body).replaceAll('\\$\\?', '(\\d+)');
     }
-    if (rest.includes('$?')) {
-      return escapeRegExp(body).replace(/%(?:d|i)/u, '(\\d+)');
+    // A `$?` argument prints through the same positional parser as a saved
+    // variable; it must be the only one (two would be ambiguous).
+    const statusArgs = rest.filter((arg) => arg === '$?');
+    if (statusArgs.length === 1) {
+      return positionalPrintfPattern(body, rest.indexOf('$?'), rest.length);
     }
     return undefined;
   }
