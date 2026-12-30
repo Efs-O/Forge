@@ -991,7 +991,7 @@ Entry shape (copy it, fill it, newest entry last):
 ## `bash ~/.forge/agent-bus/forge.sh who` was refused as "refuses to change Forge's own files"
 - Seen: 2026-12-30, Forge 0.17.291, chat f42b6426
 - Tool: `shell` — the roster check CLAUDE.md directs before editing this checkout (`bash ~/.forge/agent-bus/forge.sh who`), inside a compound `git log …; bash …; rg …` command
-- Did: the deny list refused with "refuses to change Forge's own files (~/.forge/agent-bus/forge.sh) (deny list) — Forge's own files (`~/.forge/`, and `config.yaml` while its security settings are still inside that file rather than in `~/.forge/policy.yaml`) are changed by the owner only, never by a tool call. Reading them with `read_file`, or with the shell (`rg`), is allowed." Running the script changes nothing in it, yet the whole compound command was refused.
+- Did: the deny list refused with "refuses to change Forge's own files (~/.forge/agent-bus/forge.sh) (deny list) — Forge's own files (`~/.forge/`, and `config.yaml` while its security settings are still inside that file rather than in `~/.forge/policy.yaml`) are changed by the owner only, never by a tool call. Reading them with `read_file`, or with the shell (`rg`), is allowed. Tell the user what change you want and why, and let them make it." Running the script changes nothing in it, yet the whole compound command was refused.
 - Should: executing a script under `~/.forge/` (bash/node with it as an argument) should not count as changing Forge's own files; only writes (redirection, in-place edits, copies into it) should.
 - Workaround: skip the bus roster check, rely on `git status` (clean tree) and stage only own files by name.
 - Status: open
