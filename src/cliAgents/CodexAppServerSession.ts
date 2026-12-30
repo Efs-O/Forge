@@ -50,6 +50,13 @@ export class CodexAppServerSession {
     return this.currentState;
   }
 
+  /** A method, not a comparison on `currentState` inline: TypeScript keeps a
+   *  property's narrowing across the awaits in the cold start, so a direct
+   *  check after the first one would read as impossible. */
+  private isDisposed(): boolean {
+    return this.currentState === 'disposed';
+  }
+
   get confirmedSessionId(): string | undefined {
     return this.threadId;
   }
@@ -176,6 +183,14 @@ export class CodexAppServerSession {
       cwd: this.options.cwd,
       stdin: 'pipe',
     });
+    // dispose() ran while the app-server was spawning: it found no child to
+    // stop, so this one is stopped here and the start is refused, rather than
+    // left running with nothing that owns it.
+    if (this.isDisposed()) {
+      child.on('error', () => undefined);
+      await terminateProcessTree(child);
+      throw new Error('CLI agent session is disposed.');
+    }
     this.child = child;
     this.startError = undefined;
     this.input = child.stdout
@@ -239,7 +254,9 @@ export class CodexAppServerSession {
       );
       this.threadId = this.validateThreadResult(result, 'thread/start');
     }
-    this.currentState = 'idle';
+    // dispose() fails every pending request, so reaching here means the session
+    // is still live; the guard keeps 'disposed' from being overwritten anyway.
+    if (!this.isDisposed()) this.currentState = 'idle';
   }
 
   private request(method: string, params: object): Promise<unknown> {

@@ -26,6 +26,9 @@ const fake = vi.hoisted(() => ({
    *  throws before any child exists when an npm shim's launcher is missing. */
   startError: undefined as Error | undefined,
   spawns: [] as Array<{ writes: string[] }>,
+  /** Awaited inside the faked spawn, so a test can hold a cold start open. */
+  spawnGate: Promise.resolve() as Promise<void>,
+  spawnRequests: 0,
   terminations: 0,
 }));
 
@@ -42,9 +45,11 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
   const { fakeCliChild } = await import('../support/fakeCli');
   return {
     ...real,
-    spawnCliProcess: (options: Parameters<typeof real.spawnCliProcess>[0]) => {
+    spawnCliProcess: async (options: Parameters<typeof real.spawnCliProcess>[0]) => {
       if (fake.startError) throw fake.startError;
       if (!fake.behaviour) return real.spawnCliProcess(options);
+      fake.spawnRequests++;
+      await fake.spawnGate;
       const { child, writes } = fakeCliChild(options.executable, fake.behaviour);
       fake.spawns.push({ writes });
       return child;
@@ -231,7 +236,9 @@ describe('CliAgentSession', () => {
       let settled = false;
       const next = session.send('TRIGGER_SLOW', { signal: controller.signal });
       void next.then(() => (settled = true));
-      expect(session.state).toBe('running');
+      // send() awaits the cold start before it reserves the turn, so the
+      // session reaches 'running' a little later than the call returns.
+      await vi.waitFor(() => expect(session.state).toBe('running'), { timeout: 5000 });
       release();
       await staleStopFinished;
       await Promise.resolve();
@@ -265,6 +272,8 @@ describe('CliAgentSession start and process failures', () => {
     fake.behaviour = behaviour;
     fake.startError = undefined;
     fake.spawns.length = 0;
+    fake.spawnRequests = 0;
+    fake.spawnGate = Promise.resolve();
     fake.terminations = 0;
     logged.warn.length = 0;
     logged.info.length = 0;
@@ -303,6 +312,35 @@ describe('CliAgentSession start and process failures', () => {
     await session.dispose();
     expect(fake.terminations).toBe(1);
     expect(logged.warn).toHaveLength(1);
+  });
+
+  it('a dispose while the spawn is pending stops the child and stays disposed', async () => {
+    const session = sessionWith({}, 'forge_probe_slow_spawn');
+    let openSpawn!: () => void;
+    fake.spawnGate = new Promise<void>((resolve) => (openSpawn = resolve));
+    const pending = session.send('probe').catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fake.spawnRequests).toBe(1), { timeout: 5000 });
+    await session.dispose();
+    openSpawn();
+    expect(await pending).toEqual(new Error('CLI agent session is disposed.'));
+    // The child appeared after dispose, so the start stopped it rather than
+    // writing to it, and the late 'idle' never overwrote 'disposed'.
+    expect(fake.spawns).toHaveLength(1);
+    expect(fake.spawns[0].writes).toHaveLength(0);
+    expect(fake.terminations).toBe(1);
+    expect(session.state).toBe('disposed');
+    fake.spawnGate = Promise.resolve();
+  });
+
+  it('an already-aborted send starts no process', async () => {
+    const session = sessionWith({}, 'forge_probe_never_started');
+    const controller = new AbortController();
+    controller.abort();
+    const result = await session.send('probe', { signal: controller.signal });
+    expect(result).toEqual({ status: 'cancelled', finalText: '', error: 'Cancelled.' });
+    expect(fake.spawnRequests).toBe(0);
+    expect(fake.spawns).toHaveLength(0);
+    await session.dispose();
   });
 
   it('writes one line with the exit code and the stderr tail when the CLI exits non-zero', async () => {

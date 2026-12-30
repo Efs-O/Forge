@@ -10,6 +10,9 @@ import { CodexAppServerSession } from '../../src/cliAgents/CodexAppServerSession
 const fake = vi.hoisted(() => ({
   behaviour: undefined as FakeCliChildBehaviour | undefined,
   spawns: [] as Array<{ writes: string[] }>,
+  /** Awaited inside the faked spawn, so a test can hold a cold start open. */
+  spawnGate: Promise.resolve() as Promise<void>,
+  spawnRequests: 0,
   terminations: 0,
 }));
 
@@ -26,8 +29,10 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
   const { fakeCliChild } = await import('../support/fakeCli');
   return {
     ...real,
-    spawnCliProcess: (options: Parameters<typeof real.spawnCliProcess>[0]) => {
+    spawnCliProcess: async (options: Parameters<typeof real.spawnCliProcess>[0]) => {
       if (!fake.behaviour) return real.spawnCliProcess(options);
+      fake.spawnRequests++;
+      await fake.spawnGate;
       const { child, writes } = fakeCliChild(options.executable, fake.behaviour);
       fake.spawns.push({ writes });
       return child;
@@ -129,11 +134,14 @@ describe('CodexAppServerSession', () => {
     });
     const controller = new AbortController();
     const pending = current.send('first', { signal: controller.signal });
-    const spawnedPid = await vi.waitFor(() => {
-      const pid = current.pid;
-      if (typeof pid !== 'number') throw new Error('the app-server had not spawned yet');
-      return pid;
-    });
+    const spawnedPid = await vi.waitFor(
+      () => {
+        const pid = current.pid;
+        if (typeof pid !== 'number') throw new Error('the app-server had not spawned yet');
+        return pid;
+      },
+      { timeout: 5_000 },
+    );
     // real process: the abort has to land after `send` has entered the cold
     // start, and that boundary has no observable event to await, so it is a
     // stated delay; the 1 s arm below is what catches a hang.
@@ -251,6 +259,8 @@ describe('CodexAppServerSession start and process failures', () => {
   function missingProgramSession(): CodexAppServerSession {
     fake.behaviour = { spawnError: { code: 'ENOENT' } };
     fake.spawns.length = 0;
+    fake.spawnRequests = 0;
+    fake.spawnGate = Promise.resolve();
     fake.terminations = 0;
     logged.warn.length = 0;
     return new CodexAppServerSession({
@@ -260,6 +270,34 @@ describe('CodexAppServerSession start and process failures', () => {
       cwd: process.cwd(),
     });
   }
+
+  it('a dispose while the app-server is spawning stops it and stays disposed', async () => {
+    // An empty behaviour is a healthy child: the point is the spawn that
+    // finishes after dispose, which must be stopped rather than started.
+    fake.behaviour = {};
+    fake.spawns.length = 0;
+    fake.spawnRequests = 0;
+    fake.terminations = 0;
+    let openSpawn!: () => void;
+    fake.spawnGate = new Promise<void>((resolve) => (openSpawn = resolve));
+    const session = new CodexAppServerSession({
+      cliName: 'codex',
+      executable: 'forge_probe_slow_spawn',
+      argsPrefix: [fixture],
+      cwd: process.cwd(),
+    });
+    const starting = session.ensureStarted().catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fake.spawnRequests).toBe(1), { timeout: 5000 });
+    await session.dispose();
+    openSpawn();
+    expect(await starting).toEqual(new Error('CLI agent session is disposed.'));
+    expect(fake.spawns).toHaveLength(1);
+    expect(fake.terminations).toBe(1);
+    expect(session.state).toBe('disposed');
+    expect(session.pid).toBeUndefined();
+    fake.behaviour = undefined;
+    fake.spawnGate = Promise.resolve();
+  });
 
   it('reports a missing executable as a start failure, never as write EPIPE', async () => {
     const session = missingProgramSession();

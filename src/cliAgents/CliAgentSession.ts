@@ -102,6 +102,13 @@ export class CliAgentSession {
     return this.currentState;
   }
 
+  /** A method, not a comparison on `currentState` inline: TypeScript keeps a
+   *  property's narrowing across the awaits in the cold start, so a direct
+   *  check after the first one would read as impossible. */
+  private isDisposed(): boolean {
+    return this.currentState === 'disposed';
+  }
+
   get confirmedSessionId(): string | undefined {
     return this.confirmedId;
   }
@@ -109,10 +116,16 @@ export class CliAgentSession {
   async send(task: string, options: CliAgentSessionSendOptions = {}): Promise<CliAgentRunResult> {
     if (this.currentState === 'disposed') throw new Error('CLI agent session is disposed.');
     if (this.active) throw new Error('CLI agent session already has an active turn.');
+    // An already-aborted send never starts a process: the cold start below is
+    // the expensive part, and the turn would be cancelled the moment it began.
+    if (!this.child && options.signal?.aborted)
+      return { status: 'cancelled', finalText: '', error: 'Cancelled.' };
     const child = this.child ?? (await this.startProcess());
-    // The cold start awaits the registry read before the child exists; a second
-    // send that entered during that window resumes after the send above has
-    // reserved its turn slot, and is refused here rather than overwriting it.
+    // The cold start awaits the registry read and the spawn before the child is
+    // usable. A second send that entered during that window resumes after the
+    // send above has reserved its turn slot, and is refused here rather than
+    // overwriting it. A dispose during the start is refused here too.
+    if (this.isDisposed()) throw new Error('CLI agent session is disposed.');
     if (this.active) throw new Error('CLI agent session already has an active turn.');
     // startProcess() creates the gate together with the child, so it is set
     // whenever there is a child to write to.
@@ -227,6 +240,15 @@ export class CliAgentSession {
       env: this.protocol.env,
       stdin: 'pipe',
     });
+    // dispose() ran while the spawn was pending: it found no child to stop, so
+    // the child that just appeared is stopped here and the start is refused.
+    // Nothing else is wired to the child yet, so a spawn error needs its
+    // listener now, or it would reach the host as an uncaught error.
+    if (this.isDisposed()) {
+      child.on('error', () => undefined);
+      await terminateProcessTree(child);
+      throw new Error('CLI agent session is disposed.');
+    }
     this.child = child;
     // Created with the process, not per send: `spawn` is reported once, so a
     // warm session's next send awaits this same promise and is answered at
@@ -280,7 +302,9 @@ export class CliAgentSession {
       }),
       'cliAgents: watch the CLI process exit',
     );
-    this.currentState = 'idle';
+    // Nothing above awaits, so the session cannot have been disposed since the
+    // check after the spawn; the guard keeps 'disposed' from being overwritten.
+    if (!this.isDisposed()) this.currentState = 'idle';
     return child;
   }
 
