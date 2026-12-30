@@ -14,11 +14,21 @@ import { spawnSync } from 'child_process';
  * and the list hardly changes while the process runs, so a read is cached for
  * a short TTL instead of running a subprocess per check (about 87 ms measured
  * on the extension host). The set lives in the `NetworkDriveCache` object its
- * caller owns and passes in — nothing mutable at module scope. On expiry the
- * synchronous read runs again, so a mapping added after a read is picked up
- * within the TTL, and a failed read (empty set) is retried the same way
- * instead of lasting the whole process. A drive mapped after a read is
- * real-pathed as before until the next read lands.
+ * caller owns and passes in — nothing mutable at module scope.
+ *
+ * When the cache reads: the first lookup reads, and then only a lookup made
+ * after the TTL has run out reads again. A lookup for a letter that is not in
+ * the current set returns false without reading, so a drive mapped after the
+ * last read is real-pathed as before until the TTL expires. A failed read
+ * (empty set) also lasts one TTL and is retried after it, not for the whole
+ * process.
+ *
+ * The cache is stale for up to one TTL (60 s) in each direction:
+ * - A drive unmapped after a read still counts as a network drive, so its
+ *   paths skip the real-path check for up to 60 s. The previous cache had no
+ *   expiry, so this window is narrower than before; it is not a new exposure.
+ * - A drive mapped after a read is real-pathed (the slow, fully checked path)
+ *   until the next read, so it costs time, never a check.
  */
 
 /** How long a read stays current before the next check re-reads `net use`. */

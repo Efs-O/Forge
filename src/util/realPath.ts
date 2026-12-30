@@ -3,11 +3,13 @@ import * as path from 'path';
 import { isOnWindowsNetworkDrive, NetworkDriveCache } from './windowsNetworkDrives';
 import { errorCode } from './errorCode';
 
-/** The mapped-drive set every check in this process shares: one short-TTL
- *  `net use` read instead of a subprocess per path check (about 87 ms measured
- *  on the extension host). A const object owned by the checks that use it —
- *  the cache is passed into the check, never kept as module-level mutable
- *  state inside the drive module. */
+/** The mapped-drive set, shared by every check in this process. This is a
+ *  deliberate process-wide cache, and it is mutable on purpose: drive letters
+ *  are process-wide by nature, and threading one cache through each caller of
+ *  realPath would add parameters to five call paths for no gain. It is the one
+ *  piece of mutable state this module keeps. The TTL in windowsNetworkDrives.ts
+ *  bounds how stale it can be (one `net use` read per minute, not one
+ *  subprocess per path check). */
 const driveCache = new NetworkDriveCache();
 
 /** Walk up from `resolved` until an existing ancestor can be real-pathed, collecting missing tail segments. */
@@ -40,7 +42,8 @@ function walkNearestExistingAncestor(resolved: string): { real: string; tail: st
  *
  * A path on a mapped network drive comes back as given, without touching the
  * share: a dead host would hold this synchronous call for the SMB timeout
- * (`windowsNetworkDrives.ts` says why that loses no check).
+ * (`windowsNetworkDrives.ts` says why, and what the cache can get wrong for up
+ * to 60 s after a drive is unmapped).
  *
  * Throws only for errors other than a missing path (a permission error, a
  * symlink loop); the caller decides what an uninspectable path means.
