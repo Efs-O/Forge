@@ -36,15 +36,28 @@ function isSavedRef(ref: string, varName: string): boolean {
 
 /** The pattern with the saved variable as capture group 1 and every other
  *  expansion `[^\n]*?`, so one combined line still carries each gate's own
- *  exit code (`echo "type-check exit: $tc, vitest exit: $vt"`). */
-function substituteSavedRefs(text: string, varName: string): string {
+ *  exit code (`echo "type-check exit: $tc, vitest exit: $vt"`). Undefined when a
+ *  free expansion sits on both sides of the status: the capture could then sit
+ *  on a digit run inside that other text (`echo "$A $tc $A"`). */
+function substituteSavedRefs(text: string, varName: string): string | undefined {
   let out = '';
   let last = 0;
+  let seen = false;
+  let freeBefore = 0;
+  let freeAfter = 0;
   for (const match of text.matchAll(SHELL_REF)) {
     out += escapeRegExp(text.slice(last, match.index));
-    out += isSavedRef(match[0], varName) ? '(\\d+)' : '[^\\n]*?';
+    if (isSavedRef(match[0], varName)) {
+      seen = true;
+      out += '(\\d+)';
+    } else {
+      if (seen) freeAfter += 1;
+      else freeBefore += 1;
+      out += '[^\\n]*?';
+    }
     last = match.index + match[0].length;
   }
+  if (freeBefore > 0 && freeAfter > 0) return undefined;
   return out + escapeRegExp(text.slice(last));
 }
 
@@ -188,7 +201,10 @@ export function printfFormatBody(
  *  Every other printed argument is `[^\n]*?`. Undefined when no target sits at
  *  `pos`, and when bash reuses the format for leftover arguments (`argCount`
  *  more than the conversions one pass takes): the last printed line would then
- *  carry another argument's status. */
+ *  carry another argument's status. Also undefined when a free placeholder
+ *  (any printed argument but the status) sits on both sides of it: the capture
+ *  position is then not unique (`printf "%s %d %s\n" "x 0" "$?" y` reads `x 0 1 y`
+ *  as status 0). */
 export function positionalPrintfPattern(
   body: string,
   pos: number,
@@ -196,6 +212,8 @@ export function positionalPrintfPattern(
 ): string | undefined {
   let ordinal = 0;
   let mapped = false;
+  let freeBefore = 0;
+  let freeAfter = 0;
   let out = '';
   let last = 0;
   for (const match of body.matchAll(PRINTF_SPEC)) {
@@ -208,11 +226,13 @@ export function positionalPrintfPattern(
     }
     const isTarget = ordinal === pos && TARGET_CONVERSION.test(spec);
     if (isTarget) mapped = true;
+    else if (mapped) freeAfter += 1;
+    else freeBefore += 1;
     ordinal += 1;
     out += isTarget ? TARGET_DIGITS : '[^\\n]*?';
   }
   out += escapeRegExp(body.slice(last));
-  if (argCount > ordinal) return undefined;
+  if (argCount > ordinal || (freeBefore > 0 && freeAfter > 0)) return undefined;
   return mapped ? out : undefined;
 }
 

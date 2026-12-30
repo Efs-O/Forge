@@ -240,44 +240,13 @@ function scanSavedStatus(parts: CommandPart[], index: number, varName: string): 
   return { kind: 'unprinted' };
 }
 
-/** Whether a segment reassigns the saved variable: an assignment word in the
- *  LEADING positions, before any program runs, matching the name
- *  case-sensitively — so `tc=0` taints `tc`, never `TC`, and a quoted argument
- *  like `rg -n "tc=0" src` or `git commit -m "tc=0"` sits after the program
- *  and taints nothing. */
+/** Whether a segment writes the saved variable: any word that is `NAME=` or
+ *  `NAME+=`, anywhere in the segment. The class is refused whole, so a quoted
+ *  argument (`rg -n "tc=0" src`) taints too: a conservative false costs a nudge. */
 function reassignsSavedVar(part: CommandPart, varName: string): boolean {
-  if (leadingAssignsVar(part, varName)) return true;
-  const program = partProgram(part);
-  if (program !== undefined && DECLARING_PROGRAMS.has(program.program)) {
-    return program.args.some((arg) => arg === varName || arg.startsWith(`${varName}=`));
-  }
-  // Arithmetic (`((tc++))`, `$((tc=1))`) assigns too: any such part that names
-  // the variable taints it, which refuses a little more than it must.
-  const arithmetic = part.tokens.some((token) => token.includes('(('));
-  return arithmetic && part.tokens.some((token) => token.includes(varName));
-}
-
-/** The builtins that assign the names they are given (`export tc=0`, `read tc`). */
-const DECLARING_PROGRAMS = new Set([
-  'export',
-  'declare',
-  'typeset',
-  'readonly',
-  'local',
-  'read',
-  'let',
-  'mapfile',
-  'readarray',
-  'getopts',
-]);
-
-/** Whether the leading `NAME=value` words of a segment assign the variable. */
-function leadingAssignsVar(part: CommandPart, varName: string): boolean {
-  for (const token of part.tokens) {
-    if (!ENVIRONMENT_ASSIGNMENT.test(token)) return false;
-    if (token.startsWith(`${varName}=`)) return true;
-  }
-  return false;
+  return part.tokens.some(
+    (token) => token.startsWith(`${varName}=`) || token.startsWith(`${varName}+=`),
+  );
 }
 
 /** Whether a segment runs `unset` naming the saved variable. */
@@ -520,7 +489,14 @@ export function gateMissCause(
   }
   const echoCause = statusEchoMissCause(parts, index, gate, output);
   if (echoCause !== undefined) return echoCause;
-  const masking = maskingProgram(parts, index);
+  // A status echo whose tail never reaches output is the mask's neighbour, not
+  // the mask: `npm run ci; echo "exit: $?"; git status` is masked by `git`.
+  const echoPart = statusEchoPart(parts, index);
+  const maskedAt =
+    echoPart !== undefined && !echoTailReachesOutput(parts, index + 1, echoPart)
+      ? index + 1
+      : index;
+  const masking = maskingProgram(parts, maskedAt);
   if (masking === undefined) return undefined;
   return ` \`${masking}\` after \`${gate}\` sets the exit code the shell reports: end the line with the gate, or print its status with \`echo "exit: $?"\` with no redirect.`;
 }

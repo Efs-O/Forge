@@ -1,35 +1,134 @@
 /**
  * The conservative refusals of the gate-status evidence path (BL-114). Each
  * rule answers "is this shape one the status pattern can read exactly?" and
- * refuses (a false) when it is not sure. Chain-wide shapes that can change what
- * the shell prints or reports are refused for the whole command line; the words
- * of the printing segment must be plain ASCII the pattern models.
+ * refuses (a false) when it is not sure. A refusal costs a nudge; a false credit
+ * is the bug, so whole FAMILIES of shapes are refused, not one spelling at a
+ * time: reserved words and state builtins as command words, function
+ * definitions, background and process substitution, IFS anywhere, a CR that is
+ * not a line ending, and command substitution. The words of the printing segment
+ * must be plain ASCII the pattern models.
  */
 
 import type { ShellWord } from './shellWords';
+
+/** What the refusals read of one command part: its tokens (quotes removed), its
+ *  words with their quoting, and the operator that ended it. */
+export interface RefusalPart {
+  tokens: string[];
+  words: ShellWord[];
+  sep: string;
+}
+
+/** Reserved words, and `!` (a negated status is inverted, not the gate's own).
+ *  Each one changes what runs next, so a command that starts with one is never
+ *  the plain program the pattern assumes. */
+const RESERVED_WORDS = new Set([
+  'if',
+  'then',
+  'elif',
+  'else',
+  'fi',
+  'for',
+  'select',
+  'while',
+  'until',
+  'do',
+  'done',
+  'case',
+  'esac',
+  'function',
+  '{',
+  '}',
+  '[[',
+  '((',
+  '!',
+]);
+
+/** Builtins that change shell state, or run code the line did not spell out. */
+const STATE_BUILTINS = new Set([
+  'eval',
+  'source',
+  '.',
+  'trap',
+  'shopt',
+  'set',
+  'alias',
+  'unalias',
+  'declare',
+  'typeset',
+  'local',
+  'readonly',
+  'export',
+  'unset',
+  'read',
+  'mapfile',
+  'readarray',
+  'enable',
+  'builtin',
+  'command',
+  'exec',
+  'let',
+  'getopts',
+  'coproc',
+]);
+
+/** Words that run the command after them, so the command word comes next:
+ *  `time`, its `-p` flag, and a subshell's `(`. */
+const INTRODUCERS = /^(?:time|-p|\(+)$/u;
+
+/** A leading `NAME=value` or `NAME+=value` word: not the command word. */
+const LEADING_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/u;
 
 /** Whether the command line holds a shape that can change which status the
  *  shell reports or prints, anywhere in the line:
  *  - a backslash-newline continuation (the line joins into a word the splitter
  *    did not see);
- *  - `IFS=` (word splitting changes what a later `printf` argument is);
- *  - `command -v` / `command -V` (a lookup that does not run the gate);
- *  - `printf -v` (assigns into a variable, not the output);
- *  - `exec` with a redirection (the redirect replaces the shell's own streams);
- *  - `set -e` / `set -o errexit` (the shell exits on the first failure);
+ *  - a CR that is not directly before a newline (bash does not treat it as a
+ *    blank, so the words the splitter sees are not bash's words);
+ *  - `IFS`, in any spelling bash can reach it (word splitting changes);
+ *  - a function definition (`name()`, `name ()`), a process substitution
+ *    (`>(`, `<(`) or a command substitution (`$(`, backtick): each runs code
+ *    the line does not show, and its output can land in the printed words;
+ *  - a command word that is a reserved word or a state builtin (`trap`,
+ *    `shopt`, `eval`, `alias`, `read`, ...), reached through the `time`/`(`
+ *    introducers too;
+ *  - `command -v` / `command -V`, `printf -v`, `exec` with a redirection, and
+ *    `set -e` / `set -o errexit` (kept beside the builtin list: each one can
+ *    follow a prefix word the command-word check does not look past);
  *  - a comment word (unquoted `#` at a word start): it swallows the rest of the
  *    line, including any later separator that would have run the echo. */
-export function chainRefused(
-  command: string,
-  parts: ReadonlyArray<{ words: ShellWord[] }>,
-): boolean {
+export function chainRefused(command: string, parts: ReadonlyArray<RefusalPart>): boolean {
   if (/\\\r?\n/u.test(command)) return true;
-  if (command.includes('IFS=')) return true;
+  if (/\r(?!\n)/u.test(command)) return true;
+  if (command.includes('IFS')) return true;
+  if (parts.some((part) => part.words.some((word) => word.text.includes('IFS')))) return true;
+  if (/\(\s*\)|[<>]\(|\$\(|`/u.test(command)) return true;
   if (/\bcommand\s+-[a-zA-Z]*[vV]/u.test(command)) return true;
   if (/\bprintf\s+-[a-zA-Z]*v/u.test(command)) return true;
   if (/\bexec\b[^\n;&|]*[<>]/u.test(command)) return true;
   if (/\bset\b[^\n;&|]*(?:\s[-+][a-zA-Z]*e|errexit)/u.test(command)) return true;
-  return parts.some((part) => part.words.some(isCommentWord));
+  return parts.some(
+    (part) => part.sep === '&' || commandWordRefused(part.tokens) || part.words.some(isCommentWord),
+  );
+}
+
+/** Whether the command word of a part is refused. Leading assignments and the
+ *  `time`/`(` introducers are skipped; the first other word decides. */
+function commandWordRefused(tokens: string[]): boolean {
+  for (const token of tokens) {
+    if (LEADING_ASSIGNMENT.test(token)) continue;
+    if (isRefusedWord(token)) return true;
+    if (!INTRODUCERS.test(token)) return false;
+  }
+  return false;
+}
+
+/** A reserved word, a state builtin (with or without a leading subshell `(`),
+ *  or an arithmetic `((` / `[[` test. */
+function isRefusedWord(token: string): boolean {
+  if (/^(?:\(\(|\[\[)/u.test(token)) return true;
+  const bare = token.replace(/^\(+/u, '');
+  return [token, bare].some((text) => RESERVED_WORDS.has(text) || STATE_BUILTINS.has(text));
 }
 
 /** An unquoted, unescaped word that starts with `#`: bash reads it as a comment. */

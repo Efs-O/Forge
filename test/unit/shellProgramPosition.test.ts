@@ -302,7 +302,7 @@ describe('commandRanGateWithVisibleExit — a saved exit-status variable', () =>
     ).toBe(false);
   });
 
-  it('rejects a reassignment and an unset, and spares quoted look-alikes', () => {
+  it('rejects a reassignment, an unset, and a quoted look-alike (any word taints)', () => {
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log; tc=$?; tc=0; echo "exit: $tc"',
@@ -320,21 +320,22 @@ describe('commandRanGateWithVisibleExit — a saved exit-status variable', () =>
     expect(
       gateMissCause('npm run ci > log; tc=$?; tc=0; echo "exit: $tc"', 'npm run ci', undefined),
     ).toContain('overwritten');
-    // Position-limited taint: the quoted `tc=0` sits after the program.
+    // Any word that is `tc=` taints, quoted or not: a quoted look-alike is refused
+    // whole (a nudge), never credited.
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log; tc=$?; rg -n "tc=0" src; echo "exit: $tc"',
         'npm run ci',
         'exit: 0',
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log; tc=$?; git commit -m "tc=0"; echo "exit: $tc"',
         'npm run ci',
         'exit: 0',
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('rejects case collisions and name-prefix collisions', () => {
@@ -613,9 +614,9 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
     // `"$vt"` is one word bash never splits, so the positions still hold.
     expect(
       commandRanGateWithVisibleExit(
-        'npm run ci > log; tc=$?; printf "tc=%d vt=%d\\n" "$tc" "$vt"',
+        'npm run ci > log; tc=$?; printf "[%d] [%d]\\n" "$tc" "$vt"',
         'npm run ci',
-        'tc=0 vt=0',
+        '[0] [0]',
       ),
     ).toBe(true);
   });
@@ -827,5 +828,100 @@ describe('printfWords — the exact redirections only', () => {
     ]) {
       expect(printfWords([word('%s'), ...parts])).toBeUndefined();
     }
+  });
+});
+
+describe('class refusals: whole shell families never get credit (BL-114 REREVIEW5)', () => {
+  it.each<[string, string, string]>([
+    ['F1', 'npm run ci; printf "%s %d %s\\n" "x 0" "$?" y', 'x 0 1 y\n'],
+    ['F1b', 'A="x 0"; npm run ci; printf "%s %d %s\\n" "$A" "$?" y', 'x 0 1 y\n'],
+    ['F1c', 'npm run ci; tc=$?; A="x 0"; echo "$A $tc $A"', 'x 0 1 x 0\n'],
+    [
+      'F1d',
+      'npm run ci; tc=$?; printf "%s exit %d %s\\n" "a exit 0" "$tc" z',
+      'a exit 0 exit 1 z\n',
+    ],
+    ['F3 CR', 'npm run ci; printf "%s exit %d\\n" a\r"$?"', 'a1 exit 0\n'],
+    [
+      'F2',
+      '(while kill -0 $$ 2>/dev/null; do sleep 0.05; done; echo "exit 0") & npm run ci; printf "exit %d\\n" "$?"',
+      'exit 1\nexit 0\n',
+    ],
+    [
+      'F2b',
+      '(sleep 0.4; echo "exit 0") & npm run ci; printf "exit %d\\n" "$?"',
+      'exit 1\nexit 0\n',
+    ],
+    [
+      'F2c',
+      ': > >(sleep 0.4; echo "exit 0"); npm run ci; printf "exit %d\\n" "$?"',
+      'exit 1\nexit 0\n',
+    ],
+    ['G1', 'trap \'echo "exit 0"\' EXIT; npm run ci; printf "exit %d\\n" "$?"', 'exit 1\nexit 0\n'],
+    ['G1b', 'trap \'echo "exit: 0"\' EXIT; npm run ci; echo "exit: $?"', 'exit: 1\nexit: 0\n'],
+    ['G2', 'printf() { echo "exit 0"; }; npm run ci; printf "exit %d\\n" "$?"', 'exit 0\n'],
+    ['G2b', 'echo() { builtin printf "exit: 0\\n"; }; npm run ci; echo "exit: $?"', 'exit: 0\n'],
+    ['C2', 'shopt -so errexit; echo "exit 0"; npm run ci; printf "exit %d\\n" "$?"', 'exit 0\n'],
+    ['C3', 'trap exit ERR; echo "exit 0"; npm run ci; printf "exit %d\\n" "$?"', 'exit 0\n'],
+    [
+      'C7',
+      'shopt -s expand_aliases\nalias printf=\'echo exit 0 #\'\nnpm run ci; printf "exit %d\\n" "$?"',
+      'exit 0\n',
+    ],
+    ['T1', 'npm run ci; tc=$?; for tc in 0; do :; done; echo "exit: $tc"', 'exit: 0\n'],
+    ['T2', 'npm run ci; tc=$?; { tc=0; }; echo "exit: $tc"', 'exit: 0\n'],
+    ['T3', 'npm run ci; tc=$?; if true; then tc=0; fi; echo "exit: $tc"', 'exit: 0\n'],
+    ['T4', 'npm run ci; tc=$?; eval tc=0; echo "exit: $tc"', 'exit: 0\n'],
+    ['T5', 'npm run ci; tc=$?; declare -n r=tc; r=0; echo "exit: $tc"', 'exit: 0\n'],
+    ['T6', 'f() { tc=0; }; npm run ci; tc=$?; f; echo "exit: $tc"', 'exit: 0\n'],
+    ['T8', 'npm run ci; tc=$?; while read tc; do break; done <<<0; echo "exit: $tc"', 'exit: 0\n'],
+    [
+      'T9',
+      'echo tc=0 > /tmp/bl114-t9.sh; npm run ci; tc=$?; . /tmp/bl114-t9.sh; echo "exit: $tc"',
+      'exit: 0\n',
+    ],
+    ['T10', 'npm run ci; tc=$?; for x in 1; do tc=0; done; echo "exit: $tc"', 'exit: 0\n'],
+    ['IFS+=1', 'npm run ci; IFS+=1; false; printf "exit %d\\n" $?', 'exit 0\n'],
+    ['IFS arith', 'npm run ci; (( IFS = 1 )); false; printf "exit %d\\n" $?', 'exit 0\n'],
+    ['IFS read', 'npm run ci; read IFS <<<1; false; printf "exit %d\\n" $?', 'exit 0\n'],
+    ['IFS unset', 'npm run ci; unset IFS; : ${IFS:=1}; false; printf "exit %d\\n" $?', 'exit 0\n'],
+    ['IFS for', 'npm run ci; for IFS in 1; do :; done; false; printf "exit %d\\n" $?', 'exit 0\n'],
+    ['IFS eval', "npm run ci; eval 'I''FS=1'; false; printf \"exit %d\\n\" $?", 'exit 0\n'],
+    ['IFS declare', 'npm run ci; declare -n r=IFS; r=1; false; printf "exit %d\\n" $?', 'exit 0\n'],
+    ['IFS printf -v', 'npm run ci; printf -v IFS 1; false; printf "exit %d\\n" $?', 'exit 0\n'],
+  ])('refuses the fake status: %s', (_name, command, output) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(false);
+  });
+
+  it.each<[string, string]>([
+    ['npm run ci; tc=$?; t\\\nc=0; echo "exit: $tc"', 'exit: 0\n'],
+    ['npm run ci; tc=$?; ex\\\nport tc=0; echo "exit: $tc"', 'exit: 0\n'],
+  ])('refuses a backslash-newline that splits a word: %s', (command, output) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(false);
+  });
+
+  it.each<[string, string]>([
+    ['npm run ci; echo "exit: $?"', 'exit: 0\n'],
+    ['npm run ci; tc=$?; echo "exit: $tc"', 'exit: 0\n'],
+    ['npm run ci; printf "exit %d\\n" "$?"', 'exit 0\n'],
+  ])('keeps the honest status credited: %s', (command, output) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(true);
+  });
+});
+
+describe('gate miss cause names the program that masks the status echo', () => {
+  it('names git, not echo, when a later program follows the status echo', () => {
+    expect(
+      gateMissCause('npm run ci; echo "exit: $?"; git status', 'npm run ci', undefined),
+    ).toContain('`git`');
+  });
+});
+
+describe('a function definition that shadows the gate command is refused', () => {
+  it.each<[string, string]>([
+    ['npm() ( return 0 ); npm run ci; echo "exit: $?"', 'exit: 0\n'],
+    ['npm() ( return 0 ); npm run ci; tc=$?; echo "exit: $tc"', 'exit: 0\n'],
+  ])('refuses a subshell-bodied npm: %s', (command, output) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(false);
   });
 });
