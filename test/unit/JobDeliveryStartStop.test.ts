@@ -331,11 +331,15 @@ describe('a failed state write still holds the queue', () => {
       }),
     };
   }
-  function deliveryOn(store: object, summarize: () => Promise<string>): JobDelivery {
+  function deliveryOn(
+    store: object,
+    summarize: (prompt: string) => Promise<string>,
+    notices: string[] = [],
+  ): JobDelivery {
     return new JobDelivery({
       store: store as never,
       outboxDir,
-      notifyLocal: () => {},
+      notifyLocal: (message) => notices.push(message),
       busy: () => undefined,
       summarize,
       now: () => Date.now(),
@@ -364,12 +368,75 @@ describe('a failed state write still holds the queue', () => {
     const summarize = vi.fn(async (): Promise<string> => {
       throw unavailable();
     });
-    const delivery = deliveryOn(unwritableStore([pendingJob('a')]), summarize);
+    const notices: string[] = [];
+    const delivery = deliveryOn(unwritableStore([pendingJob('a')]), summarize, notices);
 
-    await expect(delivery.processPendingSummaries()).rejects.toThrow('EPERM');
+    // The write error does not escape the pass: it is shown once, as a notice.
+    await expect(delivery.processPendingSummaries()).resolves.toBeUndefined();
     expect(summarize).toHaveBeenCalledTimes(1);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain('EPERM');
     await vi.advanceTimersByTimeAsync(BASE_MS - SECOND); // +59 s: inside the hold
     await delivery.processPendingSummaries();
     expect(summarize).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a failing state write on the pending path', () => {
+    /** A store whose state writes throw for one job only, as its state file is locked. */
+    function storeFailingFor(failingId: string, jobs: Job[]) {
+      const base = storeOf(jobs);
+      return {
+        ...base,
+        patchState: vi.fn((id: string, patch: Record<string, unknown>) => {
+          if (id === failingId) throw new Error('EPERM: state file is locked');
+          base.patchState(id, patch);
+        }),
+      };
+    }
+
+    it('one model call and one notice across several ticks, when the model errors too', async () => {
+      const notices: string[] = [];
+      const summarize = vi.fn(async (): Promise<string> => {
+        throw new Error('the model returned an error');
+      });
+      const delivery = deliveryOn(unwritableStore([pendingJob('a')]), summarize, notices);
+
+      // Ticks at +0, +10, +20 and +30 s sit inside the 60 s hold: one attempt, and
+      // no tick rejects.
+      for (let i = 0; i < 4; i++) {
+        await expect(delivery.processPendingSummaries()).resolves.toBeUndefined();
+        await vi.advanceTimersByTimeAsync(10 * SECOND);
+      }
+      expect(summarize).toHaveBeenCalledTimes(1);
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toContain('could not record a failed summary');
+
+      // +60 s: the hold has expired, so the model is asked again. The same fault
+      // is not shown a second time.
+      await vi.advanceTimersByTimeAsync(20 * SECOND);
+      await expect(delivery.processPendingSummaries()).resolves.toBeUndefined();
+      expect(summarize).toHaveBeenCalledTimes(2);
+      expect(notices).toHaveLength(1);
+    });
+
+    it("another job's pending summary in the same pass is still delivered", async () => {
+      const notices: string[] = [];
+      const summarize = vi
+        .fn<(prompt: string) => Promise<string>>()
+        .mockRejectedValueOnce(new Error('the model returned an error')) // job a, first in the pass
+        .mockResolvedValueOnce('summary of b'); // job b, after a's failed write
+      const delivery = deliveryOn(
+        storeFailingFor('a', [pendingJob('a'), pendingJob('b')]),
+        summarize,
+        notices,
+      );
+
+      await expect(delivery.processPendingSummaries()).resolves.toBeUndefined();
+      expect(summarize).toHaveBeenCalledTimes(2);
+      expect(notices.some((n) => n.includes('summary of b'))).toBe(true);
+      expect(notices.filter((n) => n.includes('could not record a failed summary'))).toHaveLength(
+        1,
+      );
+    });
   });
 });

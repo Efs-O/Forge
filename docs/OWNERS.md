@@ -1189,6 +1189,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Wake-task ownership (dedupe, lease-guarded delete)         | `src/jobs/schedulerWakes.ts`                                   |
 | Home-window match (`jobs.home_workspace`) + non-home note  | `src/jobs/jobsHome.ts`                                         |
 | Outbox write, local toast, summarize-waits-for-idle        | `src/jobs/JobDelivery.ts`                                      |
+| Shown-once dedupe for a repeated failure notice (lease, state write) | `src/jobs/DedupedNotice.ts` |
 | Coalescing outbox (one pending message per job)            | `src/jobs/JobOutbox.ts`                                        |
 | `forge.sh notify`: an agent's Telegram message to the owner, queued in the job outbox | `src/backend/agentNotifyRoute.ts` |
 | Gated jobs network fetch (release API, binary download)    | `src/jobs/jobsFetch.ts`                                        |

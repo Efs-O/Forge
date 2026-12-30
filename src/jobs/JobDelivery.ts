@@ -1,6 +1,7 @@
 import { writeOutboxItem } from './JobOutbox';
 import type { Job, JobState } from './jobSchema';
 import type { JobStore } from './JobStore';
+import { DedupedNotice } from './DedupedNotice';
 import { describeError, errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import { isModelUnavailableError } from './modelUnavailable';
@@ -46,7 +47,14 @@ export class JobDelivery {
   private queueFailures = 0;
   private queueRetryAt: number | null = null;
 
-  constructor(private readonly deps: JobDeliveryDeps) {}
+  /** A state write that failed while a summary failed: shown once per message. */
+  private readonly writeNotice: DedupedNotice;
+
+  constructor(private readonly deps: JobDeliveryDeps) {
+    this.writeNotice = new DedupedNotice((message) =>
+      this.deps.notifyLocal(`Forge jobs: ${message}`),
+    );
+  }
 
   /**
    * Deliver a user-facing fact for a job: a toast in the scheduler window, the
@@ -228,16 +236,11 @@ export class JobDelivery {
       } catch (err) {
         // Read the clock here: a start can run for minutes before it fails, and
         // the hold and the retry both count from the failure, not the tick.
-        const failedAt = this.deps.now();
-        // The hold comes before the write: a state write that throws must not leave
-        // the queue open for another start.
-        const unavailable = isModelUnavailableError(err);
-        if (unavailable) this.backOffQueue(failedAt);
-        await this.recordSummaryFailure(job, state, failedAt, err);
-        if (unavailable) return;
+        if (await this.failPendingSummary(job, state, this.deps.now(), err)) return;
         continue;
       }
       this.clearQueueHold();
+      this.writeNotice.clear();
       const afterSuccess = await this.liveIntent(job.id);
       if (afterSuccess.kind === 'clear') {
         // The owner stopped the notifications while the model wrote this
@@ -298,6 +301,31 @@ export class JobDelivery {
       SUMMARY_RETRY_BASE_MS * 2 ** (this.queueFailures - 1),
     );
     this.queueRetryAt = now + delay;
+  }
+
+  /**
+   * Record a failed pending summary. Returns true when the model was down, so the
+   * pass stops there. The queue is held either way when no retry time could be
+   * stored, and a state write that throws is shown once and does not escape: the
+   * tick goes on to the other jobs, the switch step and the sleep step.
+   */
+  private async failPendingSummary(
+    job: Job,
+    state: JobState,
+    failedAt: number,
+    err: unknown,
+  ): Promise<boolean> {
+    const unavailable = isModelUnavailableError(err);
+    if (unavailable) this.backOffQueue(failedAt);
+    try {
+      await this.recordSummaryFailure(job, state, failedAt, err);
+    } catch (writeErr) {
+      if (!unavailable) this.backOffQueue(failedAt);
+      this.writeNotice.report(
+        `could not record a failed summary for "${job.name}" (${errorMessage(writeErr)})`,
+      );
+    }
+    return unavailable;
   }
 
   /**

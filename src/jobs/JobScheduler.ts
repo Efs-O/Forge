@@ -1,6 +1,7 @@
 import type { FileLease } from '../util/FileLease';
 import { defaultOutboxDir } from './JobOutbox';
 import { JobDelivery } from './JobDelivery';
+import { DedupedNotice } from './DedupedNotice';
 import { isDue, wakeTimesFor } from './schedule';
 import type { JobFile } from './jobSchema';
 import type { JobStore } from './JobStore';
@@ -100,7 +101,7 @@ export class JobScheduler {
   private readonly wakes: WakeReconciler;
   private lease: FileLease | undefined;
   /** The last lease error shown, so a persisting one is not toasted every tick. */
-  private leaseError: string | undefined;
+  private readonly leaseNotice: DedupedNotice;
   private timer: ReturnType<typeof setInterval> | undefined;
   /** The tick in flight, so a second one skips it and stop() can wait it out. */
   private running: Promise<void> | undefined;
@@ -129,6 +130,9 @@ export class JobScheduler {
     this.leaseDirectory = deps.leaseDirectory;
     this.outboxDir = deps.outboxDir ?? defaultOutboxDir();
     this.notifyLocal = deps.notifyLocal ?? (() => undefined);
+    this.leaseNotice = new DedupedNotice((message) =>
+      this.notifyLocal(`Forge jobs: could not take the scheduler lease: ${message}`),
+    );
     this.getApprovalPolicy = deps.getApprovalPolicy ?? (() => undefined);
     this.approvalRuleWarnings = makeApprovalWarnings(this.getApprovalPolicy, this.notifyLocal);
     this.now = deps.now ?? (() => new Date());
@@ -249,15 +253,11 @@ export class JobScheduler {
         },
         this.wakes,
       );
-      this.leaseError = undefined;
+      this.leaseNotice.clear();
     } catch (error) {
       // Not another window: no scheduled job runs until this clears. Shown
       // once per distinct error; the next tick tries again.
-      const message = describeError(error);
-      if (message !== this.leaseError) {
-        this.notifyLocal(`Forge jobs: could not take the scheduler lease: ${message}`);
-      }
-      this.leaseError = message;
+      this.leaseNotice.report(describeError(error));
       this.lease = undefined;
     }
     return this.lease !== undefined;
