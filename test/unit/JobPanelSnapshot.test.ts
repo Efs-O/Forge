@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultState, JobStore } from '../../src/jobs/JobStore';
 import { JobSchema, JobStateSchema, type Job, type JobFile } from '../../src/jobs/jobSchema';
 import { buildJobsPanelSnapshot, JOB_DETAIL_MAX_CHARS } from '../../src/jobs/jobPanelSnapshot';
+import { runManageJobs } from '../../src/tools/jobToolActions';
 
 let root: string;
 let store: JobStore;
@@ -220,5 +221,53 @@ describe('buildJobsPanelSnapshot', () => {
     await expect(buildJobsPanelSnapshot(new BrokenStore(root))).rejects.toThrow(
       'permission denied',
     );
+  });
+});
+
+// The due dates the panel shows must be the ones the scheduler will run from.
+// Every clock here is pinned through a parameter (`now` for the create path,
+// the `now` argument of `setEnabled`), so no timer or sleep is involved.
+describe('buildJobsPanelSnapshot: due dates from the scheduler', () => {
+  it('shows a created job with the due date the create path seeded', async () => {
+    // Monday 06:00: a daily 07:00 job's first run is 07:00 the same day.
+    const created = new Date(2026, 0, 5, 6, 0, 0, 0);
+    await runManageJobs(
+      { store, getConfig: () => ({}) as never, now: () => created, platform: 'win32' },
+      {
+        action: 'create',
+        definition: {
+          name: 'Delta',
+          schedule: { kind: 'daily', at: '07:00' },
+          check: { kind: 'none' },
+          on_change: { kind: 'notify' },
+        },
+      },
+    );
+    const delta = await store.load('delta');
+    const rows = await buildJobsPanelSnapshot(store);
+    const row = rows.find((candidate) => candidate.name === 'Delta');
+    expect(delta?.state.next_due_at).toBe(mondayAt(7, 0));
+    expect(row?.nextRunAt).toBe(mondayAt(7, 0));
+  });
+
+  it('keeps a future stored due date when a paused job resumes', async () => {
+    await store.saveState('alpha', state({ next_due_at: mondayAt(23, 30) }));
+    await store.setEnabled((await store.load('alpha'))!, false, new Date(2026, 0, 5, 10, 0));
+    const paused = (await buildJobsPanelSnapshot(store)).find((row) => row.id === 'alpha');
+    expect(paused?.nextRunAt).toBe(mondayAt(23, 30));
+
+    await store.setEnabled((await store.load('alpha'))!, true, new Date(2026, 0, 5, 10, 30));
+    const resumed = (await buildJobsPanelSnapshot(store)).find((row) => row.id === 'alpha');
+    expect(resumed?.enabled).toBe(true);
+    expect(resumed?.nextRunAt).toBe(mondayAt(23, 30));
+  });
+
+  it('recomputes the due date when a paused job resumes after its stored date passed', async () => {
+    await store.saveState('alpha', state({ next_due_at: mondayAt(9, 0) }));
+    await store.setEnabled((await store.load('alpha'))!, false, new Date(2026, 0, 5, 10, 0));
+    await store.setEnabled((await store.load('alpha'))!, true, new Date(2026, 0, 5, 10, 30));
+    const resumed = (await buildJobsPanelSnapshot(store)).find((row) => row.id === 'alpha');
+    // Monday 10:30 is past the 07:00 daily run, so the next run is Tuesday 07:00.
+    expect(resumed?.nextRunAt).toBe(new Date(2026, 0, 6, 7, 0, 0, 0).getTime());
   });
 });
