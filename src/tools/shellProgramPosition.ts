@@ -24,19 +24,20 @@
  * not unwrap it and wait twice.
  */
 
-import type { ShellWord } from './shellSavedStatusPattern';
-import { freshWordFlags, markQuote, quoteKind } from './shellSavedStatusPattern';
 import {
   countSavedRefs,
   escapeRegExp,
-  formatIsSound,
   isStatusWord,
   onlyStatusExpands,
   positionalPrintfPattern,
+  printfFormatBody,
   printfSavedPattern,
   printfWords,
   substituteSavedRefs,
 } from './shellSavedStatusPattern';
+import { chainRefused, reportingWordsSound } from './shellStatusRefusals';
+import { type CommandPart, commandParts } from './shellCommandParts';
+import { type ShellWord } from './shellWords';
 
 /** Words that only introduce a program, so the program sits after them. */
 const PROGRAM_INTRODUCERS = new Set(['npx', 'sudo', 'env', 'time', 'command']);
@@ -44,122 +45,6 @@ const PROGRAM_INTRODUCERS = new Set(['npx', 'sudo', 'env', 'time', 'command']);
 /** `NAME=value` sitting before a program: an environment setting for that one
  *  run, not the program itself (`FOO=1 npx vitest`, `env FOO=1 vitest`). */
 const ENVIRONMENT_ASSIGNMENT = /^[a-z_][a-z0-9_]*=/iu;
-
-/** The text of a quoted run that starts just after `index`, plus the index one
- *  past its closing quote. A single quote takes no escapes; a double quote
- *  escapes `"` and `\`. An unterminated quote runs to the end of the command. */
-function readQuoted(command: string, index: number, quote: string): [string, number] {
-  let text = '';
-  let at = index;
-  while (at < command.length) {
-    const char = command[at];
-    if (quote === '"' && char === '\\' && (command[at + 1] === '"' || command[at + 1] === '\\')) {
-      text += command[at + 1];
-      at += 2;
-      continue;
-    }
-    if (char === quote) return [text, at + 1];
-    text += char;
-    at += 1;
-  }
-  return [text, at];
-}
-
-/** One command of a command line, with the operator that ended it. */
-interface CommandPart {
-  /** The command's words, quotes removed, a quoted space kept inside one word. */
-  tokens: string[];
-  /** The same words with their quoting, from the same loop as `tokens`: only
-   *  the printf path reads it. Its last `args.length` entries are a program's args. */
-  words: ShellWord[];
-  /** The operator that ended this part — `&&`, `||`, `|`, `&`, `;` or a newline
-   *  — or `''` when the command line ended here. */
-  sep: string;
-}
-
-/** Split a command into the commands the shell would run in order.
- *
- *  Quote-aware, because the operators also appear inside patterns:
- *  `rg -n "vitest|tsc" src` is ONE command. The naive split cut it at the `|`
- *  inside the quotes, stripped the trailing quote and left `tsc` as a segment
- *  program, so a read-only search waited on another lane's build lock (BL-099).
- *  A quoted space stays one word; an unquoted backslash escapes only a
- *  character that would otherwise act, so a Windows path separator survives.
- *
- *  Parts with no words are KEPT: an empty part still carries its operator, and
- *  dropping it would hide a `;` that masks the previous command's status.
- */
-function commandParts(command: string): CommandPart[] {
-  const parts: CommandPart[] = [];
-  let words: ShellWord[] = [];
-  let current = '';
-  // What quoted or escaped the word being read; reset at each word end.
-  let flags = freshWordFlags();
-  const endToken = (): void => {
-    // A quoted word stays a word even when empty: `""` is an argument bash passes.
-    if (current !== '' || flags.single || flags.double) {
-      words.push({ text: current, quote: quoteKind(flags), escaped: flags.escaped });
-    }
-    current = '';
-    flags = freshWordFlags();
-  };
-  const endPart = (sep: string): void => {
-    endToken();
-    parts.push({ tokens: words.map((word) => word.text), words, sep });
-    words = [];
-  };
-  for (let index = 0; index < command.length; index += 1) {
-    const char = command[index];
-    const next = command[index + 1];
-    if (char === "'" || char === '"') {
-      const [text, after] = readQuoted(command, index + 1, char);
-      current += text;
-      markQuote(flags, char);
-      index = after - 1;
-      continue;
-    }
-    // An unquoted backslash escapes only something that would otherwise act:
-    // a quote, an operator, whitespace, or another backslash. Before an
-    // ordinary character it is a Windows path separator and stays where it is,
-    // so `.\node_modules\.bin\vitest` still reduces to `vitest` below.
-    if (char === '\\' && next !== undefined && /[\s'"|;&\\]/u.test(next)) {
-      current += next;
-      flags.bare = true;
-      flags.escaped = true;
-      index += 1;
-      continue;
-    }
-    if (char === '&' && next === '&') {
-      endPart('&&');
-      index += 1;
-      continue;
-    }
-    if (char === '|' && next === '|') {
-      endPart('||');
-      index += 1;
-      continue;
-    }
-    if (char === '|' || char === ';' || char === '\n') {
-      endPart(char);
-      continue;
-    }
-    // A lone `&` backgrounds the command before it, so what follows decides the
-    // status the shell reports. `2>&1`, `<&0` and `&> log` are redirections,
-    // not separators, and stay inside their word.
-    if (char === '&' && !/[<>]/u.test(command[index - 1] ?? '') && !/[<>]/u.test(next ?? '')) {
-      endPart('&');
-      continue;
-    }
-    if (/\s/u.test(char)) {
-      endToken();
-      continue;
-    }
-    current += char;
-    flags.bare = true;
-  }
-  endPart('');
-  return parts;
-}
 
 export interface SegmentProgram {
   /** The program's basename, lowercased: `vitest`, `npm`, `git`. */
@@ -361,6 +246,33 @@ function scanSavedStatus(parts: CommandPart[], index: number, varName: string): 
  *  like `rg -n "tc=0" src` or `git commit -m "tc=0"` sits after the program
  *  and taints nothing. */
 function reassignsSavedVar(part: CommandPart, varName: string): boolean {
+  if (leadingAssignsVar(part, varName)) return true;
+  const program = partProgram(part);
+  if (program !== undefined && DECLARING_PROGRAMS.has(program.program)) {
+    return program.args.some((arg) => arg === varName || arg.startsWith(`${varName}=`));
+  }
+  // Arithmetic (`((tc++))`, `$((tc=1))`) assigns too: any such part that names
+  // the variable taints it, which refuses a little more than it must.
+  const arithmetic = part.tokens.some((token) => token.includes('(('));
+  return arithmetic && part.tokens.some((token) => token.includes(varName));
+}
+
+/** The builtins that assign the names they are given (`export tc=0`, `read tc`). */
+const DECLARING_PROGRAMS = new Set([
+  'export',
+  'declare',
+  'typeset',
+  'readonly',
+  'local',
+  'read',
+  'let',
+  'mapfile',
+  'readarray',
+  'getopts',
+]);
+
+/** Whether the leading `NAME=value` words of a segment assign the variable. */
+function leadingAssignsVar(part: CommandPart, varName: string): boolean {
   for (const token of part.tokens) {
     if (!ENVIRONMENT_ASSIGNMENT.test(token)) return false;
     if (token.startsWith(`${varName}=`)) return true;
@@ -386,49 +298,55 @@ function savedEchoPattern(part: CommandPart, varName: string): string | undefine
   if (program === undefined || (program.program !== 'echo' && program.program !== 'printf')) {
     return undefined;
   }
-  if (program.program === 'printf') return printfSavedPattern(programWords(part, program), varName);
+  const argWords = programWords(part, program);
+  if (!reportingWordsSound(program.program, argWords)) return undefined;
+  if (program.program === 'printf') return printfSavedPattern(argWords, varName);
   const words = echoedText(program);
   if (countSavedRefs(words, varName) !== 1) return undefined;
   return substituteSavedRefs(words, varName);
 }
 
-/** Separators after a status echo whose stdout still reaches the tool result:
- *  the line ending, `&&`, `||` and a newline never suppress it. `|` and `&` do
- *  — `|` only through the single `| tee` below, and `&` backgrounds it. */
-const OUTPUT_REACHING_SEPS = new Set(['', ';', '\n', '&&', '||']);
+/** A part with no words: only a line break after it, or nothing at all. */
+function isEmptyPart(part: CommandPart): boolean {
+  return part.tokens.length === 0;
+}
 
-/** Whether the echo's stdout reaches the tool result: nothing that suppresses
- *  it, or a single `| tee` whose own tail again reaches the output (`tee -a log`
- *  also writes the file, but stdout still reaches the tool result). `| tail`
- *  masks the echo and `&` backgrounds it. */
+/** Whether the status echo's stdout reaches the tool result. The echo must be
+ *  the LAST command of the line: nothing may follow it but empty parts, so a
+ *  `;`, `&&`, `||`, `&` or a second command after it refuses. The one allowed
+ *  tail is a final `| tee <file>` (stdout still reaches the result, and the
+ *  file gets a copy); any other pipe masks the echo. */
 function echoTailReachesOutput(
   parts: CommandPart[],
   echoIndex: number,
   echoPart: CommandPart,
 ): boolean {
-  if (OUTPUT_REACHING_SEPS.has(echoPart.sep)) return true;
+  const rest = parts.slice(echoIndex + 1);
+  if (echoPart.sep === '' || echoPart.sep === '\n') return rest.every(isEmptyPart);
   if (echoPart.sep !== '|') return false;
-  const tee = parts[echoIndex + 1];
+  const [tee, ...after] = rest;
   if (tee === undefined || partProgram(tee)?.program !== 'tee') return false;
+  if (tee.tokens.slice(1).every((token) => token.startsWith('-'))) return false;
   if (tee.tokens.some(isFileRedirect)) return false;
-  return OUTPUT_REACHING_SEPS.has(tee.sep);
+  return (tee.sep === '' || tee.sep === '\n') && after.every(isEmptyPart);
 }
 
-/** The last whole line of `output` matching the pattern, as its capture group
- *  1; undefined when no line matches. */
+/** The status a printed LAST line carries, as the pattern's capture group 1.
+ *  Only the last non-empty line of the output is read: an earlier line that
+ *  happens to match is not the status the shell printed last. Undefined when
+ *  that line does not match. */
 function lastPrintedStatus(pattern: string, output: string): number | undefined {
-  let regex: RegExp;
+  const lines = output.split('\n').filter((line) => line !== '');
+  const last = lines[lines.length - 1];
+  if (last === undefined) return undefined;
+  let match: RegExpExecArray | null;
   try {
-    regex = new RegExp(`^${pattern}$`, 'gm');
+    match = new RegExp(`^${pattern}$`).exec(last);
   } catch {
     return undefined;
   }
-  let status: number | undefined;
-  for (const match of output.matchAll(regex)) {
-    const value = Number(match[1]);
-    if (Number.isFinite(value)) status = value;
-  }
-  return status;
+  const value = Number(match?.[1]);
+  return match !== null && Number.isFinite(value) ? value : undefined;
 }
 
 /**
@@ -485,27 +403,27 @@ function savedPrintedStatus(
 /** The whole-line regex source that matches what the segment prints, with the
  *  status as capture group 1; undefined when the shape carries no status. */
 function statusPattern(program: SegmentProgram, argWords: ShellWord[]): string | undefined {
+  if (!reportingWordsSound(program.program, argWords)) return undefined;
   if (program.program === 'printf') {
     const parsed = printfWords(argWords);
-    if (parsed === undefined || !formatIsSound(parsed.format, undefined)) return undefined;
-    const { format, args } = parsed;
-    // printf prints its own format: a trailing `\n` (backslash + n) is the
-    // newline the whole-line pattern already supplies — strip it BEFORE
-    // escaping, or the doubled backslash leaves a stray one in the pattern —
-    // and `%d`/`%i` prints the argument that follows.
-    const body = format.text.replace(/\\n$/u, '');
-    if (format.text.includes('$?')) {
+    if (parsed === undefined) return undefined;
+    // The body is the format without its trailing `\n` (the newline the
+    // whole-line pattern already supplies); escaping happens after the strip.
+    const body = printfFormatBody(parsed.format, undefined);
+    if (body === undefined) return undefined;
+    const { args } = parsed;
+    if (body.includes('$?')) {
       if (!onlyStatusExpands(args, -1)) return undefined;
       return escapeRegExp(body).replaceAll('\\$\\?', '(\\d+)');
     }
-    // A `$?` argument prints through the same positional parser as a saved
+    // A `"$?"` argument prints through the same positional parser as a saved
     // variable: exactly the status word, and every other argument plain.
     const pos = args.findIndex((arg) => isStatusWord(arg, undefined));
     if (pos < 0 || !onlyStatusExpands(args, pos)) return undefined;
     return positionalPrintfPattern(body, pos, args.length);
   }
   const words = echoedText(program);
-  if (!words.includes('$?')) return undefined;
+  if (!words.includes('$?') || words.replaceAll('$?', '').includes('$')) return undefined;
   return escapeRegExp(words).replaceAll('\\$\\?', '(\\d+)');
 }
 
@@ -527,7 +445,7 @@ export function commandRanGateWithVisibleExit(
 ): boolean {
   const parts = commandParts(command);
   const wanted = wantedGateProgram(gate);
-  if (wanted === undefined) return false;
+  if (wanted === undefined || chainRefused(command, parts)) return false;
   return parts.some((part, index) => {
     const running = gatePartProgram(part);
     if (running === undefined || running.program !== wanted.program) return false;

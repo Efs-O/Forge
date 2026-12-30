@@ -832,6 +832,9 @@ overlaps with an existing owner, extend the owner instead.
 | The detached wrapper's own program text: waits for the CI lock, then spawns the command and enforces its timeout after the wait | `src/tools/ciWaitWrapperSource.ts` |
 | Which program each shell segment runs — the reading the heavy-command matcher and stop check S1 must agree on | `src/tools/shellProgramPosition.ts` |
 | Regex-pattern layer of the gate-status detection: the capture-group source for an echo/printf printing a saved shell status | `src/tools/shellSavedStatusPattern.ts` |
+| Shell word model the status path reads: quote kind and flags per tokenized word, and the unquoted-blank rule | `src/tools/shellWords.ts` |
+| Splitting a command line into parts (quote-aware words, operators, the part each one ended) that the program and status readers consume | `src/tools/shellCommandParts.ts` |
+| Conservative refusals of the gate-status evidence path: chain-wide shapes (continuation, IFS, command -v, printf -v, exec redirect, set -e, comment word) and printing-segment words | `src/tools/shellStatusRefusals.ts` |
 | Shell call classification cache and attended Clanker refusal release | `src/tools/shellToolCallGate.ts` |
 | Shell `timeout_ms` hint text and argument check | `src/tools/shellToolTimeout.ts` |
 | Hints appended to a command's result (PowerShell vs POSIX syntax, missing git identity) | `src/tools/commandHints.ts` |

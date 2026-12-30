@@ -29,14 +29,18 @@ describe('commandRanGateWithVisibleExit — a trailing echo prints the gate stat
 
   it('counts a bare `echo $?` with no label', () => {
     expect(
-      commandRanGateWithVisibleExit('npx vitest run > v.log 2>&1; echo $?', 'npx vitest run', '0'),
+      commandRanGateWithVisibleExit(
+        'npx vitest run > v.log 2>&1; echo "$?"',
+        'npx vitest run',
+        '0',
+      ),
     ).toBe(true);
   });
 
   it('counts printf with %d and the status as a later argument', () => {
     expect(
       commandRanGateWithVisibleExit(
-        "npm run ci > log; printf 'exit %d\\n' $?",
+        'npm run ci > log; printf \'exit %d\\n\' "$?"',
         'npm run ci',
         'exit 0',
       ),
@@ -216,16 +220,26 @@ describe('commandRanGateWithVisibleExit — a saved exit-status variable', () =>
     ).toBe(true);
   });
 
-  it('counts a saved status when the tee tail is followed by another command', () => {
-    // The `| tee` tail itself ends with `;`: tee's stdout still reaches the
-    // output, so the printed status counts.
+  it('counts a saved status when the final tee tail writes a file', () => {
+    // `| tee <file>` as the last command: stdout still reaches the output.
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; echo "exit: $tc" | tee -a log',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(true);
+  });
+
+  it('refuses a command that follows the saved status tee tail', () => {
+    // BL-114: the status echo must be the last command of the line.
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log; tc=$?; echo "exit: $tc" | tee -a log; echo done',
         'npm run ci',
         'exit: 0',
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('accepts a saved assignment chained with `&&`', () => {
@@ -375,31 +389,32 @@ describe('commandRanGateWithVisibleExit — a saved exit-status variable', () =>
  * still counts — BL-098's `| tail` and `&` rejections stay.
  */
 describe('commandRanGateWithVisibleExit — a status echo ended by `;`', () => {
-  it('counts the direct shape when a command follows the echo', () => {
+  it('refuses the direct shape when a command follows the echo', () => {
+    // BL-114: nothing may follow the status echo; the last printed line must be it.
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log 2>&1; echo "tc exit: $?"; echo done',
         'npm run ci',
         'tc exit: 0',
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it('counts the direct shape when `&&` or `||` follows the echo', () => {
+  it('refuses the direct shape when `&&` or `||` follows the echo', () => {
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log; echo "exit: $?" && echo done',
         'npm run ci',
         'exit: 0',
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log; echo "exit: $?" || echo done',
         'npm run ci',
         'exit: 0',
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('rejects a backgrounded status echo', () => {
@@ -460,16 +475,15 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
     ).toBe(false);
   });
 
-  it('does not credit a %s that carries the status', () => {
-    // The status is the argument of `%s`, which prints it as text. Only a
-    // `%d`/`%i` is read back as the status.
+  it('counts a %s that carries the status as its printed text', () => {
+    // BL-114: `%s` prints the status as text, and the digits read back as it.
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log 2>&1; tc=$?; printf "exit %s\\n" "$tc"',
         'npm run ci',
         'exit 0',
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it('counts the gate behind a left-justified %-5s placeholder', () => {
@@ -512,26 +526,24 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
     ).toBe(true);
   });
 
-  it('counts a %*s star width as one argument before the status', () => {
-    // `*` takes the width (3) as its own argument, so `%s` is the second
-    // argument and `%d` the third.
+  it('refuses a %*s star width: a width argument is not modelled', () => {
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log 2>&1; tc=$?; printf "%*s exit %d\\n" 3 x "$tc"',
         'npm run ci',
         '  x exit 0',
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it('reads a %ld status back: the length letter is skipped', () => {
+  it('refuses a %ld length letter: only d i s u conversions are modelled', () => {
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log 2>&1; tc=$?; printf "exit %ld\\n" "$tc"',
         'npm run ci',
         'exit 0',
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('does not credit a status when bash reuses the format for a spare argument', () => {
@@ -556,26 +568,24 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
     ).toBe(false);
   });
 
-  it('counts a direct $? behind a %s placeholder', () => {
+  it('counts a direct "$?" behind a %s placeholder', () => {
     expect(
       commandRanGateWithVisibleExit(
-        'npm run ci > log 2>&1; printf "%s exit %d\\n" x $?',
+        'npm run ci > log 2>&1; printf "%s exit %d\\n" x "$?"',
         'npm run ci',
         'x exit 0',
       ),
     ).toBe(true);
   });
 
-  it('counts a %.*s precision star as one argument before the status', () => {
-    // `*` takes the precision (2) as its own argument, so `%s` prints `ab`
-    // and `%d` is the third argument.
+  it('refuses a %.*s precision star: a precision argument is not modelled', () => {
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log 2>&1; tc=$?; printf "%.*s exit %d\\n" 2 abc "$tc"',
         'npm run ci',
         'ab exit 0',
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('reads a space-flag % d status back', () => {
@@ -593,8 +603,8 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
     'npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" 2>&1',
     'npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" 1>&2',
     'npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" </dev/null',
-    'npm run ci > log 2>&1; printf "exit %d\\n" $? >&2',
-    'npm run ci > log 2>&1; printf "exit %d\\n" $? 2>&1',
+    'npm run ci > log 2>&1; printf "exit %d\\n" "$?" >&2',
+    'npm run ci > log 2>&1; printf "exit %d\\n" "$?" 2>&1',
   ])('reads the status past a redirection word: %s', (command) => {
     expect(commandRanGateWithVisibleExit(command, 'npm run ci', 'exit 0')).toBe(true);
   });
@@ -650,7 +660,7 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
   it('still credits a double-quoted literal that is not a redirection', () => {
     expect(
       commandRanGateWithVisibleExit(
-        'npm run ci; printf "%s exit %d\\n" "<x>" $?',
+        'npm run ci; printf "%s exit %d\\n" "<x>" "$?"',
         'npm run ci',
         '<x> exit 0',
       ),
@@ -695,6 +705,94 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
   });
 });
 
+/**
+ * BL-114 structural narrowing (REREVIEW4): every wrong-true example refuses.
+ * Each case's output would have read as the gate's status under the old rules.
+ */
+describe('commandRanGateWithVisibleExit — refused shapes (W1–W5, O1–O8)', () => {
+  it.each<[string, string]>([
+    // O1: a mixed-quote format is not one word the pattern models.
+    ['npm run ci > log; echo "exit: "$?', 'exit: 0'],
+    // Unquoted saved status: word splitting may change its position.
+    ['npm run ci > log; tc=$?; echo exit: $tc', 'exit: 0'],
+    // The format must end in \n: printf prints no newline of its own.
+    ['npm run ci > log; printf "exit %d" "$?"', 'exit 0'],
+    // W1: a word starting with `#` is a comment, which swallows the rest.
+    ['npm run ci > log; echo "exit: $?" # note', 'exit: 0'],
+    ['npm run ci > log # note; echo "exit: $?"', 'exit: 0'],
+    // W2: a backslash-newline continuation joins words the splitter did not see.
+    ['npm run ci > log; \\\necho "exit: $?"', 'exit: 0'],
+    // O3: `command -v` looks a name up; it does not run what it names.
+    ['npm run ci > log; command -v x; echo "exit: $?"', 'exit: 0'],
+    // O4: `printf -v` assigns into a variable, not the output.
+    ['npm run ci > log; printf -v tc "%d" "$?"; echo "exit: $tc"', 'exit: 0'],
+    // O5: a saved status reassigned or exported before it is printed.
+    ['npm run ci > log; tc=$?; export tc=1; echo "exit: $tc"', 'exit: 0'],
+    // W3: `%b` expands escapes in its argument.
+    ['npm run ci > log; printf "%b exit %d\\n" x "$?"', 'x exit 0'],
+    // W4: a non-ASCII character inside the status segment.
+    ['npm run ci > log; echo "exit:\u00a0$?"', 'exit:\u00a00'],
+    // W5: a conversion letter other than d i s u.
+    ['npm run ci > log; printf "%x exit %d\\n" 1 "$?"', '1 exit 0'],
+    ['npm run ci > log; printf "exit %d y%q\\n" "$?" z', 'exit 0 y'],
+    // The `%1` is not a conversion: a `%` left in the format refuses.
+    ['npm run ci > log; printf "exit 0%1\\n" "$?"', 'exit 0%1'],
+    // O6: `exec` with a redirect replaces the shell's streams.
+    ['npm run ci > log; exec 2>log; echo "exit: $?"', 'exit: 0'],
+    // O7: `set -e` makes the shell exit on the first failure.
+    ['set -e; npm run ci > log; echo "exit: $?"', 'exit: 0'],
+    // O8: `echo -n` drops the newline the pattern relies on.
+    ['npm run ci > log; echo -n "exit: $?"', 'exit: 0'],
+    // Unquoted `$?` as the status word: not counted.
+    ['npm run ci > log; printf "exit %d\\n" $?', 'exit 0'],
+    ['npm run ci > log; echo "exit: " $?', 'exit: 0'],
+    // IFS= anywhere in the line can change how a later word splits.
+    ['IFS=0; npm run ci > log; printf "%d\\n" "$?"', '0'],
+    // A here-string is a redirection the printf words do not strip.
+    ['npm run ci > log; printf "exit %d\\n" "$?" <<< x', 'exit 0'],
+    // Only the LAST printed line is the status: an earlier `exit 0` does not count.
+    ['npm run ci > log; echo "exit: $?"', 'exit: 0\nexit: 1'],
+    // A mixed-quote format is one word the pattern does not model.
+    ['npm run ci > log; printf "exit %d\\n"\'\'', 'exit 0'],
+    // The format must end in the two characters `\n`, not any other escape.
+    ['npm run ci > log; printf "exit %d\\r" "$?"', 'exit 0'],
+    // A single-quoted format keeps `$?` literal: it is not a status reference.
+    ["npm run ci > log; printf '$?\\n'", '0'],
+    // A `%` beside a status reference in the format: not modelled.
+    ['npm run ci > log; printf "exit $? %d\\n" 5', 'exit 0 %d'],
+    // `command -v` before the gate is refused for the whole line.
+    ['command -v git; npm run ci > log; echo "exit: $?"', 'exit: 0'],
+    // A `printf -v` before the status echo is refused for the whole line.
+    ['npm run ci > log; printf -v tc "%d" "$?"; echo "exit: $tc"', 'exit: 0'],
+    // Nothing may follow the status echo on a later line. `true` prints nothing,
+    // so the status stays the last output line and only the tail rule refuses.
+    ['npm run ci > log; echo "exit: $?"\ntrue', 'exit: 0'],
+    // A mixed-quote format with a status argument is not one modelled word.
+    ['npm run ci > log; printf "exit %d\\n"\'\' "$?"', 'exit 0'],
+    // A saved status reassigned by printf -v between the save and the print.
+    ['npm run ci > log; tc=$?; printf -v tc 0; printf "exit %d\\n" "$tc"', 'exit 0'],
+    // exec with a redirect ahead of the status echo, after the gate.
+    ['exec 2>log; npm run ci > log; echo "exit: $?"', 'exit: 0'],
+    // A no-break space that looks like a blank separates nothing for the shell.
+    ['npm run ci > log; echo\u00a0"exit: $?"', 'exit: 0'],
+  ])('refuses %s', (command, output) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(false);
+  });
+
+  it.each<[string, string]>([
+    // Sound: the plain form, as the last command, with a `"$?"` word.
+    ['npm run ci > log; printf "exit %d\\n" "$?"', 'exit 0'],
+    // Sound: the saved form, as the last command.
+    ['npm run ci > log; tc=$?; printf "exit: %s\\n" "$tc"', 'exit: 0'],
+    // Sound: a `| tee <file>` as the last command.
+    ['npm run ci > log; echo "exit: $?" | tee -a log', 'exit: 0'],
+    // Sound: a status reference inside a double-quoted format that ends in \n.
+    ['npm run ci > log; printf "exit $?\\n"', 'exit 0'],
+  ])('still credits a sound last-command form: %s', (command, output) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(true);
+  });
+});
+
 describe('printfWords — the exact redirections only', () => {
   const word = (
     text: string,
@@ -713,7 +811,7 @@ describe('printfWords — the exact redirections only', () => {
   });
 
   it('strips exactly the listed unquoted redirections', () => {
-    for (const text of ['>&2', '1>&2', '2>&1', '</dev/null', '2>/dev/null']) {
+    for (const text of ['>&2', '1>&2', '2>&1', '</dev/null']) {
       expect(printfWords([word('%s'), word(text)])?.args).toEqual([]);
     }
   });
@@ -725,6 +823,7 @@ describe('printfWords — the exact redirections only', () => {
       [word('>&')],
       [word('>&2', 'mixed')],
       [word('>&2', 'none', true)],
+      [word('2>/dev/null')],
     ]) {
       expect(printfWords([word('%s'), ...parts])).toBeUndefined();
     }

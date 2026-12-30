@@ -1,22 +1,13 @@
-/** How a word's characters were quoted: `none` (bare), `single` ('…'),
- *  `double` ("…"), or `mixed` (bare with quotes, or both kinds). */
-export type QuoteKind = 'none' | 'single' | 'double' | 'mixed';
-
-/** A word as bash reads it: its text with the quotes removed, how it was
- *  quoted, and whether a backslash escaped one of its characters. */
-export interface ShellWord {
-  text: string;
-  quote: QuoteKind;
-  escaped: boolean;
-}
-
 /**
  * The regex-pattern layer of the shell gate-status detection: building the
  * whole-line capture-group source that matches an `echo`/`printf` printing a
  * saved `$?` status. Split out of `shellProgramPosition.ts` so that file keeps
  * the segment scan; `escapeRegExp` lives here because its only consumers are
- * these builders and `statusPattern`, which imports it back.
+ * these builders and `statusPattern`, which imports it back. The word model
+ * (`ShellWord`, the quote flags) lives in `shellWords.ts`.
  */
+
+import type { ShellWord } from './shellWords';
 
 /** Escape `text` for a regex. */
 export function escapeRegExp(text: string): string {
@@ -59,13 +50,14 @@ function substituteSavedRefs(text: string, varName: string): string {
 
 /** The pattern for `printf` printing the saved status: inside the format it
  *  prints through the same substitution; as an argument it maps to the
- *  `pos`-th conversion of the format (which must be `%d`/`%i`) and every
- *  other placeholder is `[^\n]*?`. Undefined outside the allowlist below. */
+ *  `pos`-th conversion of the format and every other placeholder is `[^\n]*?`.
+ *  Undefined outside the allowlist. */
 export function printfSavedPattern(words: ShellWord[], varName: string): string | undefined {
   const parsed = printfWords(words);
-  if (parsed === undefined || !formatIsSound(parsed.format, varName)) return undefined;
-  const { format, args } = parsed;
-  const body = format.text.replace(/\\n$/u, '');
+  if (parsed === undefined) return undefined;
+  const body = printfFormatBody(parsed.format, varName);
+  if (body === undefined) return undefined;
+  const { args } = parsed;
   if (countSavedRefs(body, varName) === 1) {
     return onlyStatusExpands(args, -1, varName) ? substituteSavedRefs(body, varName) : undefined;
   }
@@ -75,8 +67,8 @@ export function printfSavedPattern(words: ShellWord[], varName: string): string 
 }
 
 /** The only unquoted redirect words printf may carry: a duplicate onto stdout
- *  or stderr, and stdin from or to /dev/null. Nothing else is stripped. */
-const EXACT_REDIRECTS = new Set(['>&2', '1>&2', '2>&1', '</dev/null', '2>/dev/null']);
+ *  or stderr, and stdin from /dev/null. Nothing else is stripped. */
+const EXACT_REDIRECTS = new Set(['>&2', '1>&2', '2>&1', '</dev/null']);
 
 /** The only words that expand to exactly one word of known text: a literal
  *  with no expansion, backtick, backslash, glob, brace or `@`, and a
@@ -108,11 +100,12 @@ export function printfWords(
 }
 
 /** The text of a status word, exactly: `$?` for a direct status, `$NAME` or
- *  `${NAME}` for the saved one, bare or in double quotes. A single-quoted or
- *  escaped word is literal, and extra text (`$tc - 1`, `$((…))`) is an
- *  expression: none of those is the status. */
+ *  `${NAME}` for the saved one — and only in double quotes. Bare, single-quoted
+ *  or escaped, it is not counted: an unquoted `$?` is word-split and may expand
+ *  to nothing or to a different word, so its position is not bash's. Extra text
+ *  (`$tc - 1`, `$((…))`) is an expression, not the status. */
 export function isStatusWord(word: ShellWord, varName: string | undefined): boolean {
-  if (word.escaped || (word.quote !== 'none' && word.quote !== 'double')) return false;
+  if (word.escaped || word.quote !== 'double') return false;
   if (varName === undefined) return word.text === '$?';
   return word.text === `$${varName}` || word.text === `\${${varName}}`;
 }
@@ -141,40 +134,61 @@ export function onlyStatusExpands(
   );
 }
 
-/** Whether the format prints only text the pattern models. Its status
- *  references (`$?`, and the saved `$NAME` / `${NAME}`) are taken out; any `$`
- *  or backtick left, or an unquoted glob or brace, refuses it. A single-quoted
- *  format keeps every `$` literal, so none of them is a reference. */
-export function formatIsSound(format: ShellWord, varName: string | undefined): boolean {
-  const refs =
-    varName === undefined
-      ? /\$\?/gu
-      : new RegExp(`\\$\\?|\\$\\{${varName}\\}|\\$${varName}(?![A-Za-z0-9_])`, 'gu');
-  const residual = format.quote === 'single' ? format.text : format.text.replace(refs, '');
-  if (/[$`]/u.test(residual)) return false;
-  const bare = format.quote === 'none' || format.quote === 'mixed';
-  return !(bare && /[*?[{}]/u.test(residual));
+/** One printf conversion the pattern models: `%%` (a literal percent, no
+ *  argument), or `%` with optional flags, an optional numeric width, and one of
+ *  `d i s u`. Anything else (`%b`, `%q`, `*`, precision, length letters, `%x`)
+ *  is not in this set, so a format carrying it leaves a `%` behind and refuses. */
+const PRINTF_SPEC = /%%|%[-+ 0#]*\d*[diusu]/gu;
+
+/** The conversions that take the status as their argument. */
+const TARGET_CONVERSION = /[disu]$/u;
+
+/** The status slot of a `%d`/`%i`/`%s`/`%u`: optional padding and sign, then the
+ *  digits as capture group 1 (`exit   0`, `0    |`, `+0` all read back as `0`). */
+const TARGET_DIGITS = ' *[+ ]?(\\d+) *';
+
+/** The status reference a format or word may name: `$?`, or the saved variable
+ *  bare or in braces, but no longer name (`$tch` is not `$tc`). */
+function statusRefPattern(varName: string | undefined): RegExp {
+  if (varName === undefined) return /\$\?/gu;
+  return new RegExp(`\\$\\?|\\$\\{${varName}\\}|\\$${varName}(?![A-Za-z0-9_])`, 'gu');
 }
 
-/** One printf conversion: `%%` (a literal percent, consuming no argument) or
- *  `%[flags][width|*][.(prec|*)][hjlLtz]*conv`. Flags, width and precision are
- *  optional; the length letters `hjlLtz` are skipped (`%ld` is a `d`). */
-const PRINTF_SPEC = /%%|%[-+ #0']*(?:\*|\d+)?(?:\.(?:\*|\d*))?[hjlLtz]*[a-zA-Z]/gu;
-
-/** The status slot of a `%d`/`%i`: optional padding and sign, then the digits
- *  as capture group 1 (`exit   0`, `0    |`, `+0` all read back as `0`). */
-const TARGET_DIGITS = ' *[+ ]?(\\d+) *';
+/**
+ * The format's text before its final `\n`, when the pattern can model what the
+ * format prints; undefined otherwise. The format must be one double- or
+ * single-quoted word (not escaped, not mixed) that ends in `\n`, with no
+ * backslash (`\c`, `\x41`) and no backtick left in it.
+ *
+ * A status reference (`$?`, or the saved variable) is allowed only in a
+ * double-quoted format with no `%` at all; any other `$` refuses. A format with
+ * no reference must carry only the conversions `PRINTF_SPEC` names.
+ */
+export function printfFormatBody(
+  format: ShellWord,
+  varName: string | undefined,
+): string | undefined {
+  if (format.escaped || (format.quote !== 'single' && format.quote !== 'double')) return undefined;
+  if (!format.text.endsWith('\\n')) return undefined;
+  const body = format.text.slice(0, -2);
+  if (/[\\`]/u.test(body)) return undefined;
+  const residual = body.replace(statusRefPattern(varName), '');
+  if (residual.length !== body.length) {
+    if (format.quote !== 'double' || body.includes('%') || residual.includes('$')) return undefined;
+    return body;
+  }
+  if (body.includes('$') || body.replace(PRINTF_SPEC, '').includes('%')) return undefined;
+  return body;
+}
 
 /** The pattern for `printf` printing the saved status as its `pos`-th
  *  argument, out of `argCount` arguments in all. Each conversion takes one
- *  argument, and each `*` width or precision takes one more before it (it
- *  prints nothing); `%%` takes none. The conversion at `pos` is the target only
- *  when it is `%d`/`%i` — it becomes `TARGET_DIGITS` (capture group 1). Every
- *  other printed argument is `[^\n]*?`. Undefined when no target sits at `pos`
- *  (a `%s` carrying the status, a `*` that takes it, or no conversion there),
- *  and when bash reuses the format for leftover arguments (`argCount` > the
- *  arguments one pass takes): the last printed line would then carry another
- *  argument's status. */
+ *  argument; `%%` takes none. The conversion at `pos` is the target only when
+ *  it is `%d`/`%i`/`%s`/`%u` — it becomes `TARGET_DIGITS` (capture group 1).
+ *  Every other printed argument is `[^\n]*?`. Undefined when no target sits at
+ *  `pos`, and when bash reuses the format for leftover arguments (`argCount`
+ *  more than the conversions one pass takes): the last printed line would then
+ *  carry another argument's status. */
 export function positionalPrintfPattern(
   body: string,
   pos: number,
@@ -192,8 +206,7 @@ export function positionalPrintfPattern(
       out += '%';
       continue;
     }
-    ordinal += spec.split('*').length - 1;
-    const isTarget = ordinal === pos && /[di]$/u.test(spec);
+    const isTarget = ordinal === pos && TARGET_CONVERSION.test(spec);
     if (isTarget) mapped = true;
     ordinal += 1;
     out += isTarget ? TARGET_DIGITS : '[^\\n]*?';
@@ -204,28 +217,3 @@ export function positionalPrintfPattern(
 }
 
 export { countSavedRefs, substituteSavedRefs };
-
-/** What quoted or escaped the word a tokenizer is reading. */
-export interface WordFlags {
-  single: boolean;
-  double: boolean;
-  bare: boolean;
-  escaped: boolean;
-}
-
-export function freshWordFlags(): WordFlags {
-  return { single: false, double: false, bare: false, escaped: false };
-}
-
-/** Record which quote opened a quoted run of the word being read. */
-export function markQuote(flags: WordFlags, quote: string): void {
-  if (quote === "'") flags.single = true;
-  else flags.double = true;
-}
-
-/** The quote kind of a finished word. */
-export function quoteKind(flags: WordFlags): QuoteKind {
-  if (!flags.single && !flags.double) return 'none';
-  if (flags.bare || (flags.single && flags.double)) return 'mixed';
-  return flags.single ? 'single' : 'double';
-}
