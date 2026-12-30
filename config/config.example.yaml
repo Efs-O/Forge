@@ -206,12 +206,18 @@ groups:
       - tool-call
       - long-context
     sampling: { max_tokens: 16384 }
-    # reasoning_effort Forge sends when it turns thinking off (the compaction
-    # summary, when its budget reserves no reasoning tokens). Unset on
-    # openrouter / openai: Forge sends nothing extra, because their models name
-    # effort levels differently. openai-compatible defaults to none; llama.cpp
-    # and Ollama use enable_thinking: false instead.
-    # thinking_off_effort: low
+    # reasoning_effort Forge sends when it turns thinking off. Forge uses it on
+    # the compaction summary, and on an agent recovery round that turns thinking
+    # off. A recovery round sends it only when this key is set. The
+    # openai-compatible default of none applies to the summary only, never to a
+    # recovery round. Unset on openrouter / openai, Forge sends nothing extra,
+    # because their models name effort levels differently. llama.cpp and Ollama
+    # use enable_thinking: false instead.
+    # On an entry that also takes enable_thinking (think or preserve_thinking),
+    # a recovery round keeps only none here. Beside enable_thinking: false the
+    # engine rejects every other level (Strata answers low with HTTP 400), so
+    # Forge strips it.
+    # thinking_off_effort: none
   llamacpp-qwen3:
     spawn:
       num_ctx: 100000

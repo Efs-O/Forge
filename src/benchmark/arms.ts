@@ -129,8 +129,9 @@ async function minimalCompletion(
     allowPreserveThinking: true,
   });
   const reasoningEffort = requestModel?.reasoning_effort ?? 'low';
-  // The same rule the normalizer applies to every body: thinking off sends no
-  // effort (Strata answers the pair with HTTP 400), so the helper strips it.
+  // The arm uses the strict llama.cpp rule, withoutEffortWhenThinkingOff: thinking
+  // off sends no effort (Strata answers the pair with HTTP 400), so the helper
+  // strips it. The arm's effort sits in the kwargs, which both helpers strip.
   const requestBody = withoutEffortWhenThinkingOff({
     ...request,
     // Keep the neutral arm's loop and prompt minimal, but match the Forge
