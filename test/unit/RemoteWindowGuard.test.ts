@@ -21,6 +21,7 @@
  * run and bind everything a local window does.
  */
 
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
@@ -225,6 +226,7 @@ describe('a VS Code Remote window runs no transports', () => {
     const channel = new FakeRemoteChannel('telegram');
     const factory = vi.fn(async () => channel);
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: host(),
@@ -256,6 +258,7 @@ describe('a VS Code Remote window runs no transports', () => {
     const channel = new FakeRemoteChannel('telegram');
     const factory = vi.fn(async () => channel);
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: host(),

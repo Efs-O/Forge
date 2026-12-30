@@ -22,13 +22,15 @@ import {
 } from './PolicyLoader';
 import type { YamlFileState } from './PolicyLoader';
 import type { ForgeConfig } from './types';
+import { gateWorkspaceConfig, type PendingTrust } from './workspaceConfigTrust';
+import type { ConfigTrustSource } from './workspaceConfigTrustRecord';
 import { checkConfigCrossRefs } from './configChecks';
 import { effectiveGroupField } from './modelSchema';
 import { endpointHostOf, isLoopbackHost } from './policyYamlNodes';
 import { leftoverWarningText, modelRefKey, type ModelReference } from './modelReferences';
 import { permissionsSuppressedByBlock } from '../tools/PermissionResolver';
 import { isJsonObject } from '../util/jsonInput';
-import { MAX_FILE_SETTLE_ROUNDS, runWhenFilesSettled, snapshotWatchedFiles } from './fileSettle';
+
 import { getLogger } from '../util/logger';
 
 const CONFIG_FILENAME = 'config.yaml';
@@ -40,6 +42,21 @@ export interface LoadConfigOptions {
    *  reach.
    */
   policyPath?: string;
+  /** Required, read on every call: where this config came from and what the owner
+   *  has trusted. Global storage, `forge.configFile` and a migration's raw read are
+   *  `global` and never gated (`workspaceConfigTrustRecord.ts`). */
+  trust: ConfigTrustSource;
+}
+
+export interface LoadedConfig {
+  config: ForgeConfig;
+  /** Items held back until the owner trusts the workspace config, for the prompt. */
+  pendingTrust?: PendingTrust | undefined;
+}
+
+/** `loadConfigDetailed` without the trust report, for callers that only need the config. */
+export function loadConfig(storagePath: string, options: LoadConfigOptions): ForgeConfig {
+  return loadConfigDetailed(storagePath, options).config;
 }
 
 /**
@@ -50,7 +67,7 @@ export interface LoadConfigOptions {
  * any key — except the same key in both at once, which is refused by name
  * (`PolicyLoader.ts`) rather than merged.
  */
-export function loadConfig(storagePath: string, options: LoadConfigOptions = {}): ForgeConfig {
+export function loadConfigDetailed(storagePath: string, options: LoadConfigOptions): LoadedConfig {
   const filePath = path.join(storagePath, CONFIG_FILENAME);
 
   if (!fs.existsSync(filePath)) {
@@ -60,9 +77,19 @@ export function loadConfig(storagePath: string, options: LoadConfigOptions = {})
     );
   }
 
-  const configState = readYamlMapFile(filePath);
+  let configState = readYamlMapFile(filePath);
   const policyPath = options.policyPath ?? defaultPolicyPath();
   const policyState = readPolicyFile(policyPath);
+  // Without a policy file, `config.yaml` is the only place a program or a host can
+  // be named, so a workspace copy of it is held back until the owner trusts it.
+  // With one, the owner's policy file governs and nothing is held back.
+  let pendingTrust: PendingTrust | undefined;
+  const trust = options.trust(storagePath);
+  if (!policyState.exists && trust.source === 'workspace') {
+    const gated = gateWorkspaceConfig(configState.raw, trust.approval);
+    configState = { ...configState, raw: gated.raw };
+    pendingTrust = gated.pending;
+  }
   if (policyState.exists) {
     assertPolicyKeys(policyState);
     assertPolicyValues(policyState);
@@ -136,7 +163,7 @@ export function loadConfig(storagePath: string, options: LoadConfigOptions = {})
     warnOnce(sharedEngines);
   }
   reportLeftoverModelRefs(filePath, leftovers);
-  return config;
+  return { config, pendingTrust };
 }
 
 /** A model naming an engine Forge cannot find would start the wrong program, or
@@ -355,108 +382,6 @@ export function findConfigPath(
     globalStoragePath,
     explicitConfigPathSetting,
   );
-}
-
-/**
- * Watch workspace `config.yaml` and optional extra absolute paths.
- * Debounces so saves that touch multiple files produce one reload.
- *
- * A save is not one atomic write, so the debounce alone is not enough: the reload
- * would read the first flushed chunk. The wait for the files to go quiet lives in
- * `fileSettle.ts`, and the reason it exists is documented there.
- */
-export function watchForgeConfigPaths(
-  primaryConfigYamlPath: string,
-  extraAbsolutePaths: string[],
-  onReload: (config: ForgeConfig | null, error?: Error) => void,
-): vscode.Disposable {
-  const forgeDir = path.dirname(primaryConfigYamlPath);
-  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Set by the disposable below. The settle loop runs on its own timer, so this is
-   *  the only way a reload can learn the window has closed: a save just before
-   *  dispose would otherwise reload a config nobody is listening to any more. */
-  let disposed = false;
-  /** Reloads this function asked for itself, after finding the file had moved
-   *  under the load. Bounded, so a file edited in a tight loop cannot reload the
-   *  extension forever; a real save resets the count. */
-  let driftRounds = 0;
-
-  const reload = (): void => {
-    const before = snapshotWatchedFiles([...normalizedSeen]);
-    try {
-      const loaded = loadConfig(forgeDir);
-      onReload(loaded);
-    } catch (err) {
-      onReload(null, err instanceof Error ? err : new Error(String(err)));
-    }
-    // A flush that landed while the file was being read may never raise its own
-    // event, and a half-read file that still parses is exactly the accident this
-    // block exists to prevent. Compare the bytes on disk with the ones just read.
-    if (
-      snapshotWatchedFiles([...normalizedSeen]) !== before &&
-      driftRounds < MAX_FILE_SETTLE_ROUNDS
-    ) {
-      driftRounds += 1;
-      schedule();
-    } else {
-      driftRounds = 0;
-    }
-  };
-
-  const schedule = (): void => {
-    if (debounceTimer !== undefined) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      debounceTimer = undefined;
-      runWhenFilesSettled({
-        paths: [...normalizedSeen],
-        onLoad: reload,
-        cancelled: () => disposed,
-      });
-    }, 150);
-  };
-
-  const normalizedSeen = new Set<string>();
-  const watchers: vscode.Disposable[] = [];
-
-  const watchOne = (absPath: string): void => {
-    const normalized = path.normalize(absPath);
-    if (normalizedSeen.has(normalized)) return;
-    normalizedSeen.add(normalized);
-
-    const watcher = vscode.workspace.createFileSystemWatcher(
-      new vscode.RelativePattern(path.dirname(normalized), path.basename(normalized)),
-    );
-    const onEvent = (uri: vscode.Uri): void => {
-      const eventPath = path.normalize(uri.fsPath);
-      const matches =
-        process.platform === 'win32'
-          ? eventPath.toLowerCase() === normalized.toLowerCase()
-          : eventPath === normalized;
-      if (matches) {
-        driftRounds = 0;
-        schedule();
-      }
-    };
-    watcher.onDidChange(onEvent);
-    watcher.onDidCreate(onEvent);
-    watchers.push(watcher);
-  };
-
-  watchOne(primaryConfigYamlPath);
-  // The policy file is machine-wide, so it is watched wherever it lives: an edit
-  // to it reloads the same way an edit to config.yaml does, and a save that
-  // touches both produces one reload, not two, because the debounce is shared.
-  watchOne(defaultPolicyPath());
-  for (const p of extraAbsolutePaths) watchOne(p);
-
-  watchers.push(
-    new vscode.Disposable(() => {
-      disposed = true;
-      if (debounceTimer !== undefined) clearTimeout(debounceTimer);
-    }),
-  );
-
-  return vscode.Disposable.from(...watchers);
 }
 
 /**

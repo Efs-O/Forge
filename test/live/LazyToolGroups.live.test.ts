@@ -1,4 +1,5 @@
 import { createTestToolRegistry } from '../support/testToolRegistry';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 // Live model test for native and MCP demand-loaded groups (lazyToolGroups.ts).
 //
 // The unit tests prove the mechanism. The open question this answers is
@@ -138,7 +139,7 @@ async function buildRegistry(): Promise<void> {
         permissions: { browser: { enabled: true }, desktop: { enabled: true } },
       }) as ForgeConfig,
   });
-  const config = loadConfig(path.join(ROOT, '.forge'));
+  const config = loadConfig(path.join(ROOT, '.forge'), { trust: GLOBAL_CONFIG_TRUST });
   mcp = await connectMcpServers(config.mcp_servers ?? [], registry, silentLog);
 }
 

@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -125,7 +126,7 @@ describe('migrateConfig', () => {
   afterEach(() => fs.rmSync(directory, { recursive: true, force: true }));
 
   it('factors groups per-key, shrinks the file meaningfully, writes a backup, and preserves resolved output', () => {
-    const before = loadConfig(directory);
+    const before = loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST });
     const linesBefore = fs.readFileSync(configPath, 'utf8').split('\n').length;
 
     const result = migrateConfig(configPath);
@@ -142,7 +143,7 @@ describe('migrateConfig', () => {
     expect(fs.existsSync(`${configPath}.bak-v2migration`)).toBe(true);
     expect(fs.readFileSync(`${configPath}.bak-v2migration`, 'utf8')).toBe(REALISTIC_FIXTURE);
 
-    const after = loadConfig(directory);
+    const after = loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST });
     expect(Object.keys(after.groups ?? {}).length).toBe(2);
 
     // The 7 duplicate gemma workers fully collapse: nothing left but name,

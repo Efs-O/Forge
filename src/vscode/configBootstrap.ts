@@ -1,7 +1,12 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
-import { loadConfig, findConfigPath, resolveExplicitConfigPath } from '../config/ConfigLoader';
+import {
+  loadConfigDetailed,
+  findConfigPath,
+  resolveExplicitConfigPath,
+} from '../config/ConfigLoader';
+import type { WorkspaceConfigTrust } from './workspaceConfigTrustPrompt';
 import { errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
 import { noticeStaleBuildOnConfigFailure } from './staleBuild';
@@ -24,6 +29,7 @@ export function bootstrapConfig(
   context: vscode.ExtensionContext,
   statusBar: BackendStatusBar,
   storagePath: string,
+  configTrust: WorkspaceConfigTrust,
 ): ConfigBootstrap | undefined {
   const log = getLogger();
   const explicitConfig = vscode.workspace.getConfiguration('forge').get<string>('configFile');
@@ -56,7 +62,9 @@ export function bootstrapConfig(
 
   let config: ForgeConfig;
   try {
-    config = loadConfig(path.dirname(configPath));
+    const loaded = loadConfigDetailed(path.dirname(configPath), { trust: configTrust.trust });
+    config = loaded.config;
+    if (loaded.pendingTrust) configTrust.offer(path.dirname(configPath), loaded.pendingTrust);
   } catch (err) {
     const msg = errorMessage(err);
     log.error(msg);
@@ -68,7 +76,7 @@ export function bootstrapConfig(
     // not registered, because activation stops here — so register the one they
     // were just told to run before showing the message. `policyMigrationRecovery.ts`
     // owns why it has to be this window's own config path.
-    context.subscriptions.push(registerPolicyMigrationRecovery(configPath));
+    context.subscriptions.push(registerPolicyMigrationRecovery(configPath, configTrust.trust));
     // A broken global fallback config must not brick every workspace. Surface
     // the reason, then drop into setup mode rather than aborting activation.
     // For an explicit/workspace config the user is actively editing, surface a

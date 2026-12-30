@@ -1083,6 +1083,9 @@ overlaps with an existing owner, extend the owner instead.
 | Model endpoint host classes: loopback, private, host of an endpoint (pure, no `fs`) | `src/config/hostAddress.ts` |
 | Workspace config trust: which programs and endpoints a workspace config.yaml may run or reach (pure, no `fs`, no `vscode`) | `src/config/workspaceConfigScan.ts` |
 | Workspace config trust gate: held-back items, locked permissions, modal lines (pure) | `src/config/workspaceConfigTrust.ts` |
+| Workspace config trust record: globalState entry, realpath keys, declined ids (pure) | `src/config/workspaceConfigTrustRecord.ts` |
+| Workspace config trust prompt, reader and forget command (VS Code) | `src/vscode/workspaceConfigTrustPrompt.ts` |
+| config.yaml file watcher and reload pipeline | `src/config/configWatcher.ts` |
 | `Forge: Move security settings to policy.yaml`          | `src/config/policyMigration.ts`      |
 | Policy-key write routing (which file holds the key)     | `src/config/ConfigWriter.ts`         |
 | Model references: which config fields name a model      | `src/config/modelReferences.ts`      |

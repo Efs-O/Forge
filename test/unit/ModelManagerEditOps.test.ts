@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -60,7 +61,7 @@ describe('modelManager editOps', () => {
     editModelField(configPath, 'my-model', 'short_name', 'mine');
     const raw = fs.readFileSync(configPath, 'utf8');
     expect(raw).toContain('# hand-written note');
-    expect(loadConfig(dir).models[0].short_name).toBe('mine');
+    expect(loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }).models[0].short_name).toBe('mine');
   });
 
   it('commits a nested dot-path field without clobbering sibling nested keys', () => {
@@ -75,7 +76,7 @@ describe('modelManager editOps', () => {
       ],
     } as unknown as ForgeConfig);
     editModelField(configPath, 'my-model', 'sampling.top_k', 64);
-    const reloaded = loadConfig(dir);
+    const reloaded = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(reloaded.models[0].sampling?.top_k).toBe(64);
     expect(reloaded.models[0].sampling?.temperature).toBe(0.7);
   });
@@ -98,7 +99,7 @@ describe('modelManager editOps', () => {
     const ggufPath = path.join(dir, 'a.gguf');
     fs.writeFileSync(ggufPath, 'x');
     removeModelFromConfig(configPath, 'my-model');
-    const reloaded = loadConfig(dir);
+    const reloaded = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(reloaded.models.find((m) => m.name === 'my-model')).toBeUndefined();
     expect(reloaded.models.find((m) => m.name === 'keeper')).toBeDefined();
     expect(fs.existsSync(ggufPath)).toBe(true);
@@ -108,15 +109,25 @@ describe('modelManager editOps', () => {
     it('refuses when the model is currently loaded', () => {
       seed();
       expect(() =>
-        purgeModel(configPath, loadConfig(dir), 'my-model', (name) => name === 'my-model'),
+        purgeModel(
+          configPath,
+          loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }),
+          'my-model',
+          (name) => name === 'my-model',
+        ),
       ).toThrow(/loaded\/active/);
     });
 
     it('refuses when the model is the active model', () => {
       seed();
-      expect(() => purgeModel(configPath, loadConfig(dir), 'my-model', () => false)).toThrow(
-        /loaded\/active/,
-      );
+      expect(() =>
+        purgeModel(
+          configPath,
+          loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }),
+          'my-model',
+          () => false,
+        ),
+      ).toThrow(/loaded\/active/);
     });
 
     it('deletes the gguf + sibling mmproj + emptied snapshot dir, then removes the entry', () => {
@@ -135,12 +146,19 @@ describe('modelManager editOps', () => {
       } as unknown as ForgeConfig);
       fs.writeFileSync(path.join(dir, 'other.gguf'), 'z');
 
-      purgeModel(configPath, loadConfig(dir), 'my-model', () => false);
+      purgeModel(
+        configPath,
+        loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }),
+        'my-model',
+        () => false,
+      );
 
       expect(fs.existsSync(ggufPath)).toBe(false);
       expect(fs.existsSync(mmprojPath)).toBe(false);
       expect(fs.existsSync(snapshotDir)).toBe(false);
-      expect(loadConfig(dir).models.find((m) => m.name === 'my-model')).toBeUndefined();
+      expect(
+        loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }).models.find((m) => m.name === 'my-model'),
+      ).toBeUndefined();
     });
 
     it('leaves a non-empty snapshot dir in place', () => {
@@ -158,7 +176,12 @@ describe('modelManager editOps', () => {
       } as unknown as ForgeConfig);
       fs.writeFileSync(path.join(dir, 'other.gguf'), 'z');
 
-      purgeModel(configPath, loadConfig(dir), 'my-model', () => false);
+      purgeModel(
+        configPath,
+        loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }),
+        'my-model',
+        () => false,
+      );
 
       expect(fs.existsSync(ggufPath)).toBe(false);
       expect(fs.existsSync(snapshotDir)).toBe(true);
@@ -187,7 +210,12 @@ describe('modelManager editOps', () => {
         active_model: 'q6',
       } as unknown as ForgeConfig);
 
-      const kept = purgeModel(configPath, loadConfig(dir), 'my-model', () => false);
+      const kept = purgeModel(
+        configPath,
+        loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }),
+        'my-model',
+        () => false,
+      );
 
       expect(fs.existsSync(ggufPath)).toBe(false);
       expect(fs.existsSync(sharedMmproj)).toBe(true);
@@ -293,7 +321,7 @@ describe('modelManager editOps', () => {
       expect(raw.split('\n').filter((line) => line.trim() === '# keeper stays')).toHaveLength(1);
 
       // The written file passes the loader — the whole point of the shared checks.
-      const config = loadConfig(dir);
+      const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
       expect(config.models.map((model) => model.name)).toEqual(['keeper']);
       expect(config.aliases).toEqual({ 'live-alias': 'keeper' });
       expect(config.cloud_relay?.models).toEqual(['keeper']);
@@ -307,7 +335,9 @@ describe('modelManager editOps', () => {
       removeModelFromConfig(configPath, 'gone-model');
       const raw = fs.readFileSync(configPath, 'utf8');
       expect(raw).toContain('default_model: gone-model');
-      expect(loadConfig(dir).jobs?.default_model).toBe('gone-model');
+      expect(loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }).jobs?.default_model).toBe(
+        'gone-model',
+      );
     });
 
     /** `cloud_relay.models` must name at least one model, so the last removal
@@ -324,7 +354,7 @@ describe('modelManager editOps', () => {
 
       const raw = fs.readFileSync(configPath, 'utf8');
       expect(raw).not.toContain('cloud_relay');
-      const config = loadConfig(dir);
+      const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
       expect(config.cloud_relay).toBeUndefined();
       expect(config.aliases).toEqual({ 'live-alias': 'keeper' });
     });
@@ -341,12 +371,15 @@ describe('modelManager editOps', () => {
       removeModelFromConfig(configPath, 'gone-model');
 
       expect(fs.readFileSync(configPath, 'utf8')).toContain('active_model: gone-model');
-      expect(loadConfig(dir).active_model).toBeNull();
+      expect(loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }).active_model).toBeNull();
     });
 
     it('the prompt names what the delete removes, and the panel shows it', () => {
       seedWithReferences();
-      const note = referenceRemovalNote(loadConfig(dir), 'gone-model');
+      const note = referenceRemovalNote(
+        loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }),
+        'gone-model',
+      );
       expect(note).toContain('Also removes it from: the laptop cloud list and alias `old-alias`.');
       expect(note).toContain('Leaves the jobs model pointing at it');
 

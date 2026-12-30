@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as os from 'os';
 import * as path from 'path';
 import * as YAML from 'yaml';
@@ -27,7 +28,7 @@ vi.mock('../../src/config/ConfigLoader', async (importOriginal) => {
   return {
     ...actual,
     loadConfig: (storagePath: string): ForgeConfig => {
-      const config = actual.loadConfig(storagePath);
+      const config = actual.loadConfig(storagePath, { trust: GLOBAL_CONFIG_TRUST });
       if (reads.first) {
         reads.first = false;
         // The snapshot a window would hold if another window had reordered

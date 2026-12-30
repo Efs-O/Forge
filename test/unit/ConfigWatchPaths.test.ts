@@ -2,7 +2,8 @@ import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { watchForgeConfigPaths } from '../../src/config/ConfigLoader';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
+import { watchForgeConfigPaths } from '../../src/config/configWatcher';
 import { FILE_SETTLE_MS, MAX_FILE_SETTLE_ROUNDS } from '../../src/config/fileSettle';
 
 const { watchers } = vi.hoisted(() => ({
@@ -40,7 +41,12 @@ describe('config watcher event identity', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-watch-path-'));
     const primary = path.join(dir, 'config.yaml');
     const reload = vi.fn();
-    const watch = watchForgeConfigPaths(primary, [], reload);
+    const watch = watchForgeConfigPaths({
+      primaryConfigYamlPath: primary,
+      extraAbsolutePaths: [],
+      trust: GLOBAL_CONFIG_TRUST,
+      onReload: reload,
+    });
     try {
       watchers[0]!.change!({ fsPath: path.join(dir, 'other', 'config.yaml') });
       watchers[0]!.create!({ fsPath: `${primary}.bak` });
@@ -64,7 +70,12 @@ describe('config watcher event identity', () => {
     // The first chunk of a save: a reader that stops here never sees the rest.
     fs.writeFileSync(primary, 'active_model: test\n');
     const reload = vi.fn();
-    const watch = watchForgeConfigPaths(primary, [], reload);
+    const watch = watchForgeConfigPaths({
+      primaryConfigYamlPath: primary,
+      extraAbsolutePaths: [],
+      trust: GLOBAL_CONFIG_TRUST,
+      onReload: reload,
+    });
     try {
       watchers[0]!.change!({ fsPath: primary });
       vi.advanceTimersByTime(150); // the debounce is over; the quiet window is open
@@ -92,7 +103,12 @@ describe('config watcher event identity', () => {
     const primary = path.join(dir, 'config.yaml');
     fs.writeFileSync(primary, 'active_model: test\n');
     const reload = vi.fn();
-    const watch = watchForgeConfigPaths(primary, [], reload);
+    const watch = watchForgeConfigPaths({
+      primaryConfigYamlPath: primary,
+      extraAbsolutePaths: [],
+      trust: GLOBAL_CONFIG_TRUST,
+      onReload: reload,
+    });
     watchers[0]!.change!({ fsPath: primary });
     vi.advanceTimersByTime(150); // the debounce is over; the quiet window is open
     expect(reload).not.toHaveBeenCalled();

@@ -10,6 +10,11 @@ import { ExfilTaintStore } from './tools/exfilTaint';
 import { LazyToolGroupState } from './tools/lazyToolGroups';
 import { registerAgentSetupCommand } from './vscode/agentSetupCommand';
 import { bootstrapConfig } from './vscode/configBootstrap';
+import {
+  createWorkspaceConfigTrust,
+  workspaceForgeDirOf,
+  type WorkspaceConfigTrust,
+} from './vscode/workspaceConfigTrustPrompt';
 import { bootstrapWorkspace } from './vscode/workspaceBootstrap';
 import type { ForgeConfig } from './config/types';
 import { initLogger, getLogger } from './util/logger';
@@ -47,6 +52,9 @@ async function prepareActivationEnvironment(context: vscode.ExtensionContext) {
   const log = getLogger();
   log.info(`Forge activating (v${context.extension.packageJSON.version})`);
   setRenameContentionListener((message) => log.warn(message));
+  // Logs `[event-loop] blocked` when this host's loop is held (a stream cut-off
+  // can be read against it). Disposed with the other subscriptions.
+  context.subscriptions.push(startEventLoopStallMonitor());
   try {
     await backgroundRegistry.reap();
   } catch (error) {
@@ -67,9 +75,10 @@ function loadActivationConfig(
   statusBar: BackendStatusBar,
   storagePath: string,
   log: ReturnType<typeof getLogger>,
+  configTrust: WorkspaceConfigTrust,
 ) {
   registerAgentSetupCommand(context);
-  const bootstrapped = bootstrapConfig(context, statusBar, storagePath);
+  const bootstrapped = bootstrapConfig(context, statusBar, storagePath, configTrust);
   const pruneOptions = bootstrapped?.config.record_requests
     ? { maxBytes: bootstrapped.config.record_requests.max_mb * 1024 * 1024 }
     : {};
@@ -152,11 +161,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const storagePath = context.globalStorageUri.fsPath;
   const statusBar = new BackendStatusBar();
   context.subscriptions.push(statusBar);
-  // Logs `[event-loop] blocked` when this host's loop is held (a stream cut-off
-  // can be read against it). Disposed with the other subscriptions.
-  context.subscriptions.push(startEventLoopStallMonitor());
 
-  const bootstrapped = loadActivationConfig(context, statusBar, storagePath, log);
+  const configTrust = createWorkspaceConfigTrust(context, workspaceForgeDirOf());
+  const bootstrapped = loadActivationConfig(context, statusBar, storagePath, log, configTrust);
   if (!bootstrapped) return;
   const activeConfigPath = bootstrapped.configPath;
   let config: ForgeConfig = bootstrapped.config;
@@ -243,6 +250,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   wireRuntimeAndWatchers({
     activeTurnModels,
     context,
+    configTrust,
     getConfig,
     setConfig,
     activeConfigPath,

@@ -1,4 +1,5 @@
 import { createTestToolRegistry } from './support/testToolRegistry';
+import { GLOBAL_CONFIG_TRUST } from '../src/config/workspaceConfigTrustRecord';
 // Measurement (not a passing test): per-component context cost of one Forge
 // agent turn for the active model in this workspace's real .forge/config.yaml.
 //
@@ -105,7 +106,7 @@ function mcpTools(): Array<{
 describe('prompt context measurement', () => {
   it('breaks down the static per-turn context cost', async () => {
     const t0 = Date.now();
-    const config = loadConfig(path.join(ROOT, '.forge'));
+    const config = loadConfig(path.join(ROOT, '.forge'), { trust: GLOBAL_CONFIG_TRUST });
     if (!config.active_model)
       throw new Error('Select an active model before measuring the prompt.');
     const model = resolveRequestModel(config, config.active_model);

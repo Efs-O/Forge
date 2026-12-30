@@ -1,6 +1,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { loadConfig } from '../config/ConfigLoader';
+import { workspaceConfigTrustSource, workspaceForgeDirOf } from './workspaceConfigTrustPrompt';
 import { errorMessage } from '../util/describeError';
 import type { NativeCommandDeps } from './commandDeps';
 import { runBackendAction } from './commandHelpers';
@@ -138,7 +139,9 @@ function registerConfigAndPolicyCommands(
     }),
     vscode.commands.registerCommand('forge.validateConfig', () => {
       try {
-        const config = loadConfig(path.dirname(deps.getConfigPath()));
+        const config = loadConfig(path.dirname(deps.getConfigPath()), {
+          trust: workspaceConfigTrustSource(context, workspaceForgeDirOf()),
+        });
         deps.setConfig(config);
         void vscode.window.showInformationMessage('Forge: config is valid');
       } catch (err) {
@@ -262,7 +265,11 @@ function registerConfigMigrationCommands(
           );
           return;
         }
-        deps.setConfig(loadConfig(path.dirname(configPath)));
+        deps.setConfig(
+          loadConfig(path.dirname(configPath), {
+            trust: workspaceConfigTrustSource(context, workspaceForgeDirOf()),
+          }),
+        );
         void vscode.window.showInformationMessage(
           `Forge: compacted config.yaml into ${result.groupCount} group(s) (${result.linesBefore} → ${result.linesAfter} lines). Backup: ${result.backupPath}`,
         );
@@ -277,8 +284,14 @@ function registerConfigMigrationCommands(
     vscode.commands.registerCommand('forge.movePolicy', async () => {
       const configPath = deps.getConfigPath();
       try {
-        const result = runPolicyMigration(configPath);
-        deps.setConfig(loadConfig(path.dirname(configPath)));
+        const result = runPolicyMigration(configPath, {
+          trust: workspaceConfigTrustSource(context, workspaceForgeDirOf()),
+        });
+        deps.setConfig(
+          loadConfig(path.dirname(configPath), {
+            trust: workspaceConfigTrustSource(context, workspaceForgeDirOf()),
+          }),
+        );
         const keys =
           result.movedKeys.length > 0
             ? `moved ${result.movedKeys.length} policy key(s): ${result.movedKeys.join(', ')}`

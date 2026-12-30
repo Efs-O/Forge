@@ -15,6 +15,7 @@ import {
 } from '../config/StarterConfig';
 import { writeConfigSafely } from '../config/ConfigWriter';
 import { loadConfig } from '../config/ConfigLoader';
+import { GLOBAL_CONFIG_TRUST } from '../config/workspaceConfigTrustRecord';
 import { runCommand } from '../jobs/actions/llamacppIo';
 import { z } from 'zod';
 import { readResponseJson } from '../util/jsonInput';
@@ -377,7 +378,8 @@ const healthFail = (failedStep: string, reason: string): HealthOutcome => ({
 async function checkSetup(configPath: string, selection: WizardSelection): Promise<HealthOutcome> {
   const checks: string[] = [];
   try {
-    loadConfig(path.dirname(configPath));
+    // Read-only: only checks that the config loads; the setup checks that follow start nothing from this load.
+    loadConfig(path.dirname(configPath), { trust: GLOBAL_CONFIG_TRUST });
   } catch (error) {
     return healthFail('config check', errorText(error));
   }

@@ -27,6 +27,7 @@ import { registerIndexWatchers } from './indexWatchers';
 import type { ForgeConfig } from '../config/types';
 import { createCheckpointStack } from './checkpointSetup';
 import { watchForgeConfig } from './configReload';
+import type { WorkspaceConfigTrust } from './workspaceConfigTrustPrompt';
 import { TemplateEngine } from '../llm/TemplateEngine';
 import { BackendStatusBar } from './BackendStatusBar';
 import { SessionTimeStatusBar } from './SessionTimeStatusBar';
@@ -186,6 +187,7 @@ export function wireCoreSubsystems(params: {
 
 export function wireRuntimeAndWatchers(params: {
   context: vscode.ExtensionContext;
+  configTrust: WorkspaceConfigTrust;
   getConfig: () => ForgeConfig;
   setConfig: (next: ForgeConfig) => void;
   activeConfigPath: string;
@@ -212,6 +214,7 @@ export function wireRuntimeAndWatchers(params: {
     sessionTimeBarRef: params.sessionTimeBarRef,
   });
   registerConfigWatcherAndCommands({
+    configTrust: params.configTrust,
     context: params.context,
     getConfig: params.getConfig,
     setConfig: params.setConfig,
@@ -291,6 +294,7 @@ function wireRuntimeServices(params: {
 
 function registerConfigWatcherAndCommands(params: {
   context: vscode.ExtensionContext;
+  configTrust: WorkspaceConfigTrust;
   getConfig: () => ForgeConfig;
   setConfig: (next: ForgeConfig) => void;
   activeConfigPath: string;
@@ -307,6 +311,7 @@ function registerConfigWatcherAndCommands(params: {
   activeTurnModels: Map<string, string>;
 }): void {
   const {
+    configTrust,
     context,
     getConfig,
     setConfig,
@@ -336,6 +341,7 @@ function registerConfigWatcherAndCommands(params: {
   context.subscriptions.push(
     watchForgeConfig({
       configPath: activeConfigPath,
+      configTrust,
       getConfig,
       onReloaded: (next) => {
         setConfig(next);

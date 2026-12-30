@@ -4,6 +4,7 @@ import { errorMessage } from '../util/describeError';
 import { executeWindowReloadCommand } from './windowReload';
 import type { ForgeConfig } from '../config/types';
 import { loadConfig } from '../config/ConfigLoader';
+import { workspaceConfigTrustSource, workspaceForgeDirOf } from './workspaceConfigTrustPrompt';
 import { updateForgeKeyFile } from '../config/ConfigWriter';
 import { getHostIdentity } from '../agentMesh/state/hostIdentity';
 import { RemoteRuntime } from '../remote/RemoteRuntime';
@@ -253,16 +254,18 @@ function buildRemoteRuntimeOptions(params: {
     jobStore,
     sharedWhisperRunner,
   } = deps;
+  const configTrust = workspaceConfigTrustSource(context, workspaceForgeDirOf());
   const updateRemoteKeyAndReload = async (
     mutate: (doc: { setIn(path: string[], value: unknown): void }) => void,
   ) => {
     updateForgeKeyFile(configPath, 'remote', mutate);
-    const next = loadConfig(path.dirname(configPath));
+    const next = loadConfig(path.dirname(configPath), { trust: configTrust });
     deps.setConfig(next);
     await getRuntime().applyConfig(next);
   };
   return {
     storageDirectory: context.globalStorageUri.fsPath,
+    configTrust,
     ...(workspaceRoot ? { workspaceRoot } : {}),
     workspaceId,
     configPath,

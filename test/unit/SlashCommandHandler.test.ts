@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -93,7 +94,9 @@ describe('SlashCommandHandler', () => {
       } as unknown as SlashCommandDeps).handle('chatMode');
 
       expect(isLoaded).toHaveBeenCalledWith('strata');
-      expect(loadConfig(directory).models[0]?.start_command?.[3]).toBe('multi');
+      expect(
+        loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST }).models[0]?.start_command?.[3],
+      ).toBe('multi');
       expect(vscode.window.showQuickPick).toHaveBeenCalledWith(
         [
           { label: '$(check) solo', choice: 'solo', description: 'One chat at a time.' },
@@ -161,7 +164,9 @@ describe('SlashCommandHandler', () => {
         post,
       } as unknown as SlashCommandDeps).handle('checkin');
 
-      expect(loadConfig(directory).elapsed_time_note?.after_minutes).toBe(20);
+      expect(
+        loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST }).elapsed_time_note?.after_minutes,
+      ).toBe(20);
       const raw = fs.readFileSync(configPath, 'utf8');
       expect(raw).toContain('# Keep this hand-written comment.');
       expect(raw).toContain('# Primary model comment survives.');
@@ -198,7 +203,9 @@ describe('SlashCommandHandler', () => {
       expect(raw).not.toContain('elapsed_time_note');
       expect(raw).toContain('# Primary model comment survives.');
       expect(raw).toContain('other_setting: preserved');
-      expect(loadConfig(directory).elapsed_time_note).toBeUndefined();
+      expect(
+        loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST }).elapsed_time_note,
+      ).toBeUndefined();
       expect(post).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'notice',

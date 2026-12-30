@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -218,13 +219,16 @@ describe('the config.yaml side of the schema (phase 3 census)', () => {
       const { configDir, policyPath } = enforced(
         `active_model: strata\nmodels:\n  - name: strata\n    provider: openai-compatible\n    endpoint: http://127.0.0.1:8081\n    ${line}\n`,
       );
-      expect(() => loadConfig(configDir, { policyPath }), field).toThrow(
-        /config\.yaml names programs/,
-      );
+      expect(
+        () => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath }),
+        field,
+      ).toThrow(/config\.yaml names programs/);
     }
     // `stop_on_exit` is the model's own choice, not a program, and stays.
     const kept = enforced(`${ONE_MODEL}stop_on_exit: true\n`);
-    expect(() => loadConfig(kept.configDir, { policyPath: kept.policyPath })).not.toThrow();
+    expect(() =>
+      loadConfig(kept.configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath: kept.policyPath }),
+    ).not.toThrow();
   });
 
   it('refuses a program-named field added to any other block, by name alone', () => {
@@ -234,7 +238,9 @@ describe('the config.yaml side of the schema (phase 3 census)', () => {
     const { configDir, policyPath } = enforced(
       `${ONE_MODEL}video:\n  ffmpeg_binary: V:/Tools/ffmpeg.exe\n`,
     );
-    expect(() => loadConfig(configDir, { policyPath })).toThrow(/ffmpeg_binary/);
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow(
+      /ffmpeg_binary/,
+    );
     const before = mkDir();
     fs.writeFileSync(
       path.join(before, 'config.yaml'),
@@ -244,7 +250,10 @@ describe('the config.yaml side of the schema (phase 3 census)', () => {
     // …and before the owner has a policy file, the same field is only a shape the
     // file has always had: nothing is refused, because nothing is open yet.
     expect(() =>
-      loadConfig(before, { policyPath: path.join(before, 'no-policy.yaml') }),
+      loadConfig(before, {
+        trust: GLOBAL_CONFIG_TRUST,
+        policyPath: path.join(before, 'no-policy.yaml'),
+      }),
     ).not.toThrow();
   });
 
@@ -263,6 +272,8 @@ describe('the config.yaml side of the schema (phase 3 census)', () => {
     expect(uncommented.length, 'the example shows the fields phase 3 refuses').toBeGreaterThan(0);
     const dir = mkDir();
     fs.writeFileSync(path.join(dir, 'config.yaml'), example, 'utf8');
-    expect(() => loadConfig(dir, { policyPath: path.join(dir, 'no-policy.yaml') })).not.toThrow();
+    expect(() =>
+      loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST, policyPath: path.join(dir, 'no-policy.yaml') }),
+    ).not.toThrow();
   });
 });

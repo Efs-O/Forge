@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -62,7 +63,7 @@ describe('policy.yaml beside config.yaml (phase 2 loads it, phase 3 enforces it)
   it('the stubbed default keeps a unit test out of the real policy file', () => {
     // `test/support/tempGuard.setup.ts` stubs `defaultPolicyPath` for every test
     // file, because the policy file is machine-wide: without the stub, a test
-    // that calls `loadConfig(dir)` with no `policyPath` would read whatever the
+    // that calls `loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })` with no `policyPath` would read whatever the
     // owner has in `~/.forge/policy.yaml` after running the migration, and every
     // config test would start testing their permissions instead of the fixture's.
     // If the stub stops applying, this fails out loud rather than quietly.
@@ -123,7 +124,7 @@ permissions:
     read: true
 `,
     );
-    const config = loadConfig(configDir, { policyPath });
+    const config = loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
     expect(config.permissions?.fs?.write).toBe(true);
   });
 
@@ -132,12 +133,18 @@ permissions:
   // owner's file. This is the CI row of that plan's ledger.
   it('loads approvals.clanker_new_chats from policy.yaml', () => {
     const { configDir, policyPath } = pair(BASE_CONFIG, 'approvals:\n  clanker_new_chats: true\n');
-    expect(loadConfig(configDir, { policyPath }).approvals?.clanker_new_chats).toBe(true);
+    expect(
+      loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath }).approvals
+        ?.clanker_new_chats,
+    ).toBe(true);
   });
 
   it('reads an absent approvals.clanker_new_chats as off, not as on', () => {
     const { configDir, policyPath } = pair(BASE_CONFIG, 'approvals:\n  always: []\n');
-    expect(loadConfig(configDir, { policyPath }).approvals?.clanker_new_chats).toBeUndefined();
+    expect(
+      loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath }).approvals
+        ?.clanker_new_chats,
+    ).toBeUndefined();
   });
 
   it('refuses an approvals.clanker_new_chats that is not a real boolean', () => {
@@ -145,7 +152,7 @@ permissions:
       BASE_CONFIG,
       'approvals:\n  clanker_new_chats: yes please\n',
     );
-    expect(() => loadConfig(configDir, { policyPath })).toThrow();
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow();
   });
 
   it('refuses approvals in config.yaml once policy.yaml exists', () => {
@@ -153,7 +160,9 @@ permissions:
       `${BASE_CONFIG}approvals:\n  clanker_new_chats: true\n`,
       'permissions:\n  fs:\n    write: true\n',
     );
-    expect(() => loadConfig(configDir, { policyPath })).toThrow('config.yaml holds');
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow(
+      'config.yaml holds',
+    );
   });
 
   it('rejects agent_bridge in config even before policy migration', () => {
@@ -162,14 +171,16 @@ permissions:
       '',
     );
     fs.unlinkSync(policyPath);
-    expect(() => loadConfig(configDir, { policyPath })).toThrow(
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow(
       'agent_bridge belongs only in policy.yaml',
     );
   });
 
   it('accepts disabled agent bridge in the owner policy only', () => {
     const { configDir, policyPath } = pair(BASE_CONFIG, 'agent_bridge: { enabled: false }\n');
-    expect(loadConfig(configDir, { policyPath }).agent_bridge?.enabled).toBe(false);
+    expect(
+      loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath }).agent_bridge?.enabled,
+    ).toBe(false);
   });
 
   it.each([8799, 18888])('rejects the bridge listener on control port %i', (port) => {
@@ -178,14 +189,16 @@ permissions:
       BASE_CONFIG,
       `${control}agent_bridge: { enabled: false, port: ${port} }\n`,
     );
-    expect(() => loadConfig(configDir, { policyPath })).toThrow('control-server port');
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow(
+      'control-server port',
+    );
   });
 
   it('refuses a leftover clanker policy key with the removed-key error', () => {
     const { configDir, policyPath } = pair(BASE_CONFIG, 'clanker: {}\n');
     const accepted =
       'permissions, approvals, fetch, exec, browser, search, image_search, agent_bus, agent_bridge, control_server, cloud_relay, model_starter, remote, jobs, mcp_servers, extra_file_roots, templates_dir, llama_server, ollama, image_generation, voice, engines, model_hosts';
-    expect(() => loadConfig(configDir, { policyPath })).toThrow(
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow(
       `Forge: policy.yaml has "clanker", which policy.yaml accepts only: ${accepted} (${policyPath}).`,
     );
   });
@@ -204,7 +217,7 @@ permissions:
         BASE_CONFIG,
         'agent_links:\n  headless_timeout_ms: 600000\n',
       );
-      const config = loadConfig(configDir, { policyPath });
+      const config = loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
       expect(config.agent_links.headless_timeout_ms).toBe(600000);
       const text = notice.join('');
       expect(text).toContain('agent_links');
@@ -221,7 +234,7 @@ permissions:
       `${BASE_CONFIG}agent_links:\n  open_panel: never\n`,
       'agent_links:\n  open_panel: every_ask\n',
     );
-    expect(() => loadConfig(configDir, { policyPath })).toThrow(
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow(
       /"agent_links" in both config\.yaml/,
     );
   });
@@ -233,7 +246,9 @@ permissions:
       `${BASE_CONFIG}agent_links:\n  open_panel: never\n`,
       '# the owner made this file, and it is empty\n',
     );
-    expect(loadConfig(configDir, { policyPath }).agent_links.open_panel).toBe('never');
+    expect(
+      loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath }).agent_links.open_panel,
+    ).toBe('never');
   });
 
   it('still accepts a policy key from config.yaml while there is no policy file', () => {
@@ -244,7 +259,7 @@ permissions:
       `${BASE_CONFIG}permissions:\n  fs:\n    write: true\n`,
       undefined,
     );
-    const config = loadConfig(configDir, { policyPath });
+    const config = loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
     expect(config.permissions?.fs?.write).toBe(true);
     expect(fs.existsSync(policyPath)).toBe(false);
   });
@@ -257,9 +272,11 @@ permissions:
       `${BASE_CONFIG}permissions:\n  fs:\n    write: true\n`,
       '# the owner made this file by hand, and it is empty\n',
     );
-    expect(() => loadConfig(configDir, { policyPath })).toThrow(/config\.yaml holds 1 policy key/);
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow(
+      /config\.yaml holds 1 policy key/,
+    );
     try {
-      loadConfig(configDir, { policyPath });
+      loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
       throw new Error('expected loadConfig to throw');
     } catch (err) {
       const message = (err as Error).message;
@@ -278,7 +295,9 @@ permissions:
       `${BASE_CONFIG}video:\n  ffmpeg_binary: V:/Tools/ffmpeg.exe\n`,
       '# empty policy\n',
     );
-    expect(() => loadConfig(configDir, { policyPath })).toThrow(/video\.ffmpeg_binary/);
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow(
+      /video\.ffmpeg_binary/,
+    );
   });
 
   it('lets a policy block keep its own program names in config.yaml before the move', () => {
@@ -289,7 +308,7 @@ permissions:
       `${BASE_CONFIG}llama_server:\n  binary: llama-server\n`,
       undefined,
     );
-    const config = loadConfig(configDir, { policyPath });
+    const config = loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
     expect(config.llama_server.binary).toBe('llama-server');
   });
 
@@ -299,7 +318,7 @@ permissions:
       '# empty policy\n',
     );
     try {
-      loadConfig(configDir, { policyPath });
+      loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
       throw new Error('expected loadConfig to throw');
     } catch (err) {
       const message = (err as Error).message;
@@ -315,7 +334,7 @@ permissions:
       `active_model: tail\nmodels:\n  - name: tail\n    provider: openai-compatible\n    endpoint: http://100.64.0.10:8080\n`,
       'model_hosts:\n  - 100.64.0.10\n',
     );
-    const config = loadConfig(configDir, { policyPath });
+    const config = loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
     expect(config.model_hosts).toEqual(['100.64.0.10']);
     // 127.0.0.0/8 whole, not only 127.0.0.1: a server on 127.0.0.2 reaches nothing
     // an agent could leak to, and asking about it would be a wall with no door.
@@ -324,7 +343,10 @@ permissions:
       '# empty policy\n',
     );
     expect(
-      loadConfig(elsewhere.configDir, { policyPath: elsewhere.policyPath }).models[0]?.name,
+      loadConfig(elsewhere.configDir, {
+        trust: GLOBAL_CONFIG_TRUST,
+        policyPath: elsewhere.policyPath,
+      }).models[0]?.name,
     ).toBe('other');
   });
 
@@ -333,11 +355,11 @@ permissions:
       `${BASE_CONFIG}permissions:\n  fs:\n    write: true\n`,
       `permissions:\n  fs:\n    write: true\n`,
     );
-    expect(() => loadConfig(configDir, { policyPath })).toThrow(
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow(
       new RegExp(`"permissions" in both[\\s\\S]*${path.basename(policyPath)}`),
     );
     try {
-      loadConfig(configDir, { policyPath });
+      loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
     } catch (err) {
       const message = (err as Error).message;
       expect(message).toContain(path.join(path.dirname(policyPath), 'policy.yaml'));
@@ -349,13 +371,15 @@ permissions:
 
   it('refuses a config.yaml-only key pasted into policy.yaml', () => {
     const { configDir, policyPath } = pair(BASE_CONFIG, 'active_model: z-cloud\n');
-    expect(() => loadConfig(configDir, { policyPath })).toThrow(/belongs in config\.yaml/);
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow(
+      /belongs in config\.yaml/,
+    );
   });
 
   it('lists what policy.yaml accepts when the key is not recognised at all', () => {
     const { configDir, policyPath } = pair(BASE_CONFIG, 'wibble: 1\n');
     try {
-      loadConfig(configDir, { policyPath });
+      loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
       throw new Error('expected loadConfig to throw');
     } catch (err) {
       const message = (err as Error).message;
@@ -371,7 +395,7 @@ permissions:
       'permissions:\n  approval_timeout_minutes: soon\n',
     );
     try {
-      loadConfig(configDir, { policyPath });
+      loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
       throw new Error('expected loadConfig to throw');
     } catch (err) {
       const message = (err as Error).message;
@@ -396,7 +420,7 @@ permissions:
       'permissions:\n  approval_stand_in:\n    model: keep\n',
     );
     try {
-      loadConfig(configDir, { policyPath });
+      loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
       throw new Error('expected loadConfig to throw');
     } catch (err) {
       const message = (err as Error).message;
@@ -412,7 +436,7 @@ permissions:
       `x_shared:\n  &ctx 131072\n${BASE_CONFIG}`,
       'x_shared:\n  &pctx true\n',
     );
-    expect(() => loadConfig(configDir, { policyPath })).not.toThrow();
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).not.toThrow();
   });
 
   it('refuses an unknown engine at load, naming the model and the engine', () => {
@@ -429,7 +453,7 @@ models:
     unload_path: /unload
 `,
     );
-    expect(() => loadConfig(configDir, { policyPath })).toThrow(
+    expect(() => loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath })).toThrow(
       /model "strata" names engine "strata-8090"/,
     );
   });
@@ -454,7 +478,7 @@ models:
 `,
       undefined,
     );
-    const config = loadConfig(configDir, { policyPath });
+    const config = loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
     expect(config.models[0]?.start_command).toBeDefined();
     const warning = String(showWarningMessage.mock.calls[0]?.[0] ?? '');
     expect(warning).toContain('engine "strata-8090"');
@@ -481,7 +505,7 @@ models:
       '# the owner made this file by hand\n',
     );
     try {
-      loadConfig(configDir, { policyPath });
+      loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
       throw new Error('expected loadConfig to throw');
     } catch (err) {
       const message = (err as Error).message;
@@ -513,7 +537,7 @@ models:
     unload_path: /unload
 `,
     );
-    const config = loadConfig(configDir, { policyPath });
+    const config = loadConfig(configDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
     expect(config.models[0]?.engine).toBe('strata-8090');
   });
 
@@ -528,24 +552,33 @@ models:
       `${baseConfig}memories:\n  index_max_lines: 12\n`,
       '',
     );
-    expect(loadConfig(okDir, { policyPath: okPolicy }).memories?.index_max_lines).toBe(12);
+    expect(
+      loadConfig(okDir, { trust: GLOBAL_CONFIG_TRUST, policyPath: okPolicy }).memories
+        ?.index_max_lines,
+    ).toBe(12);
 
     const { configDir: badDir, policyPath: badPolicy } = pair(
       `${baseConfig}memories:\n  index_max_lines: 0\n`,
       '',
     );
-    expect(() => loadConfig(badDir, { policyPath: badPolicy })).toThrow(/index_max_lines/i);
+    expect(() => loadConfig(badDir, { trust: GLOBAL_CONFIG_TRUST, policyPath: badPolicy })).toThrow(
+      /index_max_lines/i,
+    );
 
     const { configDir: policyOnlyDir, policyPath: policyOnlyPath } = pair(
       baseConfig,
       'memories:\n  index_max_lines: 12\n',
     );
-    expect(() => loadConfig(policyOnlyDir, { policyPath: policyOnlyPath })).toThrow(/memories/);
+    expect(() =>
+      loadConfig(policyOnlyDir, { trust: GLOBAL_CONFIG_TRUST, policyPath: policyOnlyPath }),
+    ).toThrow(/memories/);
 
     const { configDir: bothDir, policyPath: bothPath } = pair(
       `${baseConfig}memories:\n  index_max_lines: 12\n`,
       'memories:\n  index_max_lines: 12\n',
     );
-    expect(() => loadConfig(bothDir, { policyPath: bothPath })).toThrow(/memories/);
+    expect(() => loadConfig(bothDir, { trust: GLOBAL_CONFIG_TRUST, policyPath: bothPath })).toThrow(
+      /memories/,
+    );
   });
 });

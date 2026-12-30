@@ -5,12 +5,16 @@
  */
 import * as vscode from 'vscode';
 import { runPolicyMigration } from '../config/policyMigration';
+import type { ConfigTrustSource } from '../config/workspaceConfigTrustRecord';
 import { errorMessage } from '../util/describeError';
 
-export function registerPolicyMigrationRecovery(configPath: string): vscode.Disposable {
+export function registerPolicyMigrationRecovery(
+  configPath: string,
+  trust: ConfigTrustSource,
+): vscode.Disposable {
   return vscode.commands.registerCommand('forge.movePolicy', async () => {
     try {
-      const result = runPolicyMigration(configPath);
+      const result = runPolicyMigration(configPath, { trust });
       const moved =
         result.movedKeys.length > 0
           ? `moved ${result.movedKeys.length} policy key(s) into ${result.policyPath}`

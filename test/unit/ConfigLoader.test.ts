@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -66,7 +67,7 @@ models:
       'utf8',
     );
 
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.models.map((model) => model.name)).toEqual([
       'z-cloud',
       'alpha-cloud',
@@ -94,7 +95,7 @@ search:
       'utf8',
     );
 
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
 
     expect(config.search).toEqual({
       provider: 'tavily',
@@ -122,7 +123,7 @@ search:
       'utf8',
     );
 
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
 
     expect(config.search).toEqual({ provider: 'duckduckgo', fallback: 'tavily', max_results: 7 });
   });
@@ -145,7 +146,7 @@ search:
       'utf8',
     );
 
-    expect(() => loadConfig(dir)).toThrow(
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(
       /search\.provider: Brave was removed from Forge on 2026-11-05\. Set search\.provider to "duckduckgo" \(no key\) or "tavily" \(needs a key\)\./u,
     );
   });
@@ -168,7 +169,7 @@ search:
       'utf8',
     );
 
-    expect(() => loadConfig(dir)).toThrow(
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(
       /search\.fallback: Brave was removed from Forge on 2026-11-05\. Set search\.fallback to "tavily", or delete the line\./u,
     );
   });
@@ -189,7 +190,9 @@ defaults:
       'utf8',
     );
 
-    expect(() => loadConfig(dir)).toThrow(/Unknown native tool group "made_up".*agents/u);
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(
+      /Unknown native tool group "made_up".*agents/u,
+    );
   });
 
   it('loads explicit image retention values and leaves omission disabled', () => {
@@ -215,7 +218,7 @@ models:
       'utf8',
     );
 
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(
       config.models.find((model) => model.name === 'retention-zero')?.image_retention_turns,
     ).toBe(0);
@@ -247,7 +250,7 @@ models:
       'utf8',
     );
 
-    expect(() => loadConfig(dir)).toThrow(/image_retention_turns/i);
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(/image_retention_turns/i);
   });
 
   it('rejects duplicate model names in config.yaml', () => {
@@ -268,7 +271,7 @@ models:
       'utf8',
     );
 
-    expect(() => loadConfig(dir)).toThrow(/duplicate model name/i);
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(/duplicate model name/i);
   });
 
   it('allows no active model when config uses active_model: none', () => {
@@ -286,7 +289,7 @@ models:
       'utf8',
     );
 
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.active_model).toBeNull();
     expect(config.models.map((model) => model.name)).toEqual(['local-gguf']);
   });
@@ -312,7 +315,7 @@ embeddings:
       'utf8',
     );
 
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.embeddings).toMatchObject({
       enabled: true,
       model_path: 'C:/models/embedding.gguf',
@@ -339,7 +342,7 @@ models:
       'utf8',
     );
 
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.models).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'codex', provider: 'openai', api_key_secret: 'openai' }),
@@ -366,7 +369,9 @@ models:
       'utf8',
     );
 
-    expect(() => loadConfig(dir)).toThrow(/endpoint is required for provider: openai-compatible/i);
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(
+      /endpoint is required for provider: openai-compatible/i,
+    );
   });
 
   it('parses the F6 shape: defaults, profiles, spawn, aliases, mmproj_path', () => {
@@ -399,7 +404,7 @@ aliases:
       'utf8',
     );
 
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.defaults?.system_prompt).toBe('shared');
     expect(Object.keys(config.profiles ?? {}).sort()).toEqual(['main', 'worker']);
     const gemma = config.models.find((m) => m.name === 'gemma');
@@ -425,7 +430,7 @@ models:
 `,
       'utf8',
     );
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.active_model).toBe('gemma@main');
   });
 
@@ -445,7 +450,9 @@ models:
 `,
       'utf8',
     );
-    expect(() => loadConfig(dir)).toThrow(/unknown profile "nope"/i);
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(
+      /unknown profile "nope"/i,
+    );
   });
 
   /** A removed model used to make this a hard error, which meant the whole
@@ -470,7 +477,7 @@ aliases:
       'utf8',
     );
 
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.active_model).toBe('gemma');
     expect(config.aliases?.['old']).toBe('missing@main');
     const warning = String(showWarningMessage.mock.calls[0]?.[0] ?? '');
@@ -497,7 +504,7 @@ models:
 `,
       'utf8',
     );
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(Object.keys(config.groups ?? {})).toEqual(['llamacpp-gemma']);
     expect(config.models[0]?.group).toBe('llamacpp-gemma');
   });
@@ -517,7 +524,9 @@ models:
 `,
       'utf8',
     );
-    expect(() => loadConfig(dir)).toThrow(/references unknown group "missing-group"/i);
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(
+      /references unknown group "missing-group"/i,
+    );
   });
 
   it('rejects a model referencing an unknown group via the groups array', () => {
@@ -537,7 +546,9 @@ models:
 `,
       'utf8',
     );
-    expect(() => loadConfig(dir)).toThrow(/references unknown group "nope"/i);
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(
+      /references unknown group "nope"/i,
+    );
   });
 
   it('rejects a short_name colliding with another configured model name', () => {
@@ -558,7 +569,7 @@ models:
 `,
       'utf8',
     );
-    expect(() => loadConfig(dir)).toThrow(
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(
       /short_name "qwen".*collides with a configured model name/i,
     );
   });
@@ -580,7 +591,9 @@ aliases:
 `,
       'utf8',
     );
-    expect(() => loadConfig(dir)).toThrow(/short_name "worker".*collides with alias/i);
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(
+      /short_name "worker".*collides with alias/i,
+    );
   });
 
   it('rejects two models sharing the same short_name', () => {
@@ -602,7 +615,7 @@ models:
 `,
       'utf8',
     );
-    expect(() => loadConfig(dir)).toThrow(
+    expect(() => loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })).toThrow(
       /short_name "gemma4" is used by both "gemma-a" and "gemma-b"/i,
     );
   });
@@ -622,7 +635,7 @@ models:
 `,
       'utf8',
     );
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.models[0]?.short_name).toBe('gemma4');
   });
 
@@ -651,7 +664,7 @@ models:
       'utf8',
     );
 
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.active_model).toBe('local-gguf');
     expect(config.permissions?.agents?.delegate).toBe(true);
     // This fixture also trips the suppressed-permissions warning: naming only
@@ -690,7 +703,7 @@ models:
       'utf8',
     );
 
-    loadConfig(dir);
+    loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     const warnings = showWarningMessage.mock.calls.map((call) => String(call[0]));
     const suppressed = warnings.find((text) => text.includes('OFF by schema default'));
     expect(suppressed).toBeDefined();
@@ -715,7 +728,7 @@ models:
       'utf8',
     );
 
-    loadConfig(dir);
+    loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(showWarningMessage).not.toHaveBeenCalled();
   });
 
@@ -737,7 +750,7 @@ aliases:
 `,
       'utf8',
     );
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.active_model).toBe('old-name');
   });
 
@@ -785,7 +798,7 @@ cloud_relay:
 `,
       );
 
-      const config = loadConfig(dir);
+      const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
       expect(config.models.map((model) => model.name)).toEqual(['keep', 'keep-cloud']);
       expect(config.active_model).toBe('keep');
       expect(config.cloud_relay?.models).toEqual(['keep-cloud', 'gone-model']);
@@ -813,7 +826,7 @@ jobs:
 `,
       );
 
-      const config = loadConfig(dir);
+      const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
       expect(config.jobs?.default_model).toBe('gone-jobs-model');
       const warning = String(showWarningMessage.mock.calls[0]?.[0] ?? '');
       expect(warning).toContain('jobs.default_model');
@@ -833,7 +846,7 @@ jobs:
 `,
       );
 
-      const config = loadConfig(dir);
+      const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
       expect(config.active_model).toBeNull();
       const warning = String(showWarningMessage.mock.calls[0]?.[0] ?? '');
       expect(warning).toContain('active_model');
@@ -860,7 +873,7 @@ jobs:
 `,
       );
 
-      loadConfig(dir);
+      loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
       expect(showWarningMessage).toHaveBeenCalledTimes(1);
       const warning = String(showWarningMessage.mock.calls[0]?.[0] ?? '');
       for (const path of [
@@ -890,8 +903,8 @@ cloud_relay:
 `,
       );
 
-      loadConfig(dir);
-      loadConfig(dir);
+      loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
+      loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
       expect(showWarningMessage).toHaveBeenCalledTimes(1);
 
       // A clean load clears the set (the ledger's "cleared when a load finds
@@ -901,7 +914,7 @@ cloud_relay:
         fs.readFileSync(configPath, 'utf8').replace('gone-model', 'keep-cloud'),
         'utf8',
       );
-      loadConfig(dir);
+      loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
       expect(showWarningMessage).toHaveBeenCalledTimes(1);
 
       fs.writeFileSync(
@@ -909,7 +922,7 @@ cloud_relay:
         `${fs.readFileSync(configPath, 'utf8')}    - gone-model\n`,
         'utf8',
       );
-      loadConfig(dir);
+      loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
       expect(showWarningMessage).toHaveBeenCalledTimes(2);
     });
 
@@ -927,7 +940,7 @@ jobs:
       );
       showWarningMessage.mockResolvedValueOnce('Open config.yaml');
 
-      loadConfig(dir);
+      loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
       // The bad config reaches the editor through an async warning path: wait
       // for the document to open rather than for the clock.
       await vi.waitFor(() => expect(openedDocuments).toEqual([configPath]));

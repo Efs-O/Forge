@@ -150,6 +150,10 @@
         "title": "Forge: Move security settings to policy.yaml"
       },
       {
+        "command": "forge.forgetWorkspaceConfigApprovals",
+        "title": "Forge: Forget workspace config approvals"
+      },
+      {
         "command": "forge.lockPolicy",
         "title": "Forge: Lock policy.yaml"
       },

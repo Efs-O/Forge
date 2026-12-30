@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -17,6 +18,7 @@ function runtime(): RemoteRuntime {
   const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-remote-evict-'));
   dirs.push(storage);
   return new RemoteRuntime({
+    configTrust: GLOBAL_CONFIG_TRUST,
     storageDirectory: storage,
     workspaceId: 'ws',
     host: {} as ForgeHostFacade,

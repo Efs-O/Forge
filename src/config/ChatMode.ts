@@ -9,6 +9,7 @@ import {
   splitModelProfile,
 } from './ConfigResolver';
 import { loadConfig } from './ConfigLoader';
+import { GLOBAL_CONFIG_TRUST } from './workspaceConfigTrustRecord';
 import {
   findModelItem,
   type ScalarEdit,
@@ -45,7 +46,8 @@ export function readChatMode(
   isBackendRunning: (modelName: string) => boolean,
   runningChatCount: number,
 ): ChatModeRead {
-  const config = loadConfig(path.dirname(configPath));
+  // Read-only: reads the selected model mode and slot count; this load starts and connects nothing.
+  const config = loadConfig(path.dirname(configPath), { trust: GLOBAL_CONFIG_TRUST });
   return readChatModeFromConfig(config, fallbackModelName, isBackendRunning, runningChatCount);
 }
 
@@ -57,7 +59,8 @@ export function runChatModeCommand(
   isBackendRunning: (modelName: string) => boolean,
   runningChatCount: number,
 ): ChatModeResult {
-  const config = loadConfig(path.dirname(configPath));
+  // Read-only: reads the selected model mode and slot count; this load starts and connects nothing.
+  const config = loadConfig(path.dirname(configPath), { trust: GLOBAL_CONFIG_TRUST });
   const state = readChatModeFromConfig(
     config,
     fallbackModelName,
@@ -128,7 +131,8 @@ export function runChatModeCommand(
       return write.edits;
     },
     () => {
-      const after = loadConfig(path.dirname(configPath));
+      // Verification read after a write: compares the slot count only; this load starts and connects nothing.
+      const after = loadConfig(path.dirname(configPath), { trust: GLOBAL_CONFIG_TRUST });
       return effectiveParallelCapacity(after, state.modelName) === targetParallel;
     },
   );
@@ -141,7 +145,8 @@ export function runChatModeCommand(
     };
   }
 
-  const after = loadConfig(path.dirname(configPath));
+  // Read-only: reads the slot count after the write; this load starts and connects nothing.
+  const after = loadConfig(path.dirname(configPath), { trust: GLOBAL_CONFIG_TRUST });
   const context = llamaContext(after, state.modelName);
   const baseMessage = llamaChangeMessage(choice, context.perChatContext, context.totalContext);
   const sharedSuffix =

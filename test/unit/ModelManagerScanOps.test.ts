@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -104,15 +105,17 @@ describe('modelManager scanOps', () => {
       active_model: 'existing',
       llama_server: { binary: '/bin/llama-server' },
     } as ForgeConfig);
-    const config = loadConfig(dir);
+    const config = loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST });
 
     addScannedModels(configPath, config, [
       { ggufPath: path.join(scanDir, 'new-model-Q4_K_M.gguf'), name: 'new-model' },
     ]);
-    expect(loadConfig(dir).models.map((m) => m.name)).toContain('new-model');
+    expect(loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }).models.map((m) => m.name)).toContain(
+      'new-model',
+    );
 
     expect(() =>
-      addScannedModels(configPath, loadConfig(dir), [
+      addScannedModels(configPath, loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }), [
         { ggufPath: path.join(scanDir, 'dup.gguf'), name: 'existing' },
       ]),
     ).toThrow(/already exists/);

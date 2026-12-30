@@ -50,7 +50,7 @@ const HOME_VARS = process.platform === 'win32' ? ['USERPROFILE', 'HOME'] : ['HOM
 const savedHomeVars = HOME_VARS.map((name) => [name, process.env[name]] as const);
 for (const name of HOME_VARS) process.env[name] = homeDir;
 
-// The policy file is machine-wide, so a test that calls `loadConfig(dir)` or
+// The policy file is machine-wide, so a test that calls `loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST })` or
 // `updateConfigFile()` with no `policyPath` would otherwise read the OWNER's
 // `~/.forge/policy.yaml` — and once they have run `Forge: Move security settings
 // to policy.yaml`, every unit test would be testing their permissions block

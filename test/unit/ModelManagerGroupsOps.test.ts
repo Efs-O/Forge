@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -26,15 +27,19 @@ describe('modelManager groupsOps', () => {
   it('adds a new empty group, idempotently', () => {
     addGroup(configPath, 'workers');
     addGroup(configPath, 'workers');
-    expect(loadConfig(dir).groups?.['workers']).toEqual({});
+    expect(loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }).groups?.['workers']).toEqual({});
   });
 
   it('sets and deletes a field on an existing group', () => {
     addGroup(configPath, 'workers');
     setGroupField(configPath, 'workers', 'num_ctx', 65536);
-    expect(loadConfig(dir).groups?.['workers']?.num_ctx).toBe(65536);
+    expect(loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }).groups?.['workers']?.num_ctx).toBe(
+      65536,
+    );
     setGroupField(configPath, 'workers', 'num_ctx', undefined);
-    expect(loadConfig(dir).groups?.['workers']?.num_ctx).toBeUndefined();
+    expect(
+      loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }).groups?.['workers']?.num_ctx,
+    ).toBeUndefined();
   });
 
   it('throws when setting a field on a group that does not exist', () => {
@@ -44,6 +49,6 @@ describe('modelManager groupsOps', () => {
   it('removes a group', () => {
     addGroup(configPath, 'temp');
     removeGroup(configPath, 'temp');
-    expect(loadConfig(dir).groups?.['temp']).toBeUndefined();
+    expect(loadConfig(dir, { trust: GLOBAL_CONFIG_TRUST }).groups?.['temp']).toBeUndefined();
   });
 });

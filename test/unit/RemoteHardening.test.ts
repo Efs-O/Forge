@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
@@ -851,6 +852,7 @@ describe('remote runtime lifecycle', () => {
     const armAfter = vi.spyOn(CommandCleanupScheduler.prototype, 'armAfter');
     const armEphemeral = vi.spyOn(CommandCleanupScheduler.prototype, 'armEphemeral');
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: host(),
@@ -902,6 +904,7 @@ describe('remote runtime lifecycle', () => {
       handleHelpAction: async () => ({ kind: 'handled' }),
     };
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: host(),
@@ -976,6 +979,7 @@ describe('remote runtime lifecycle', () => {
       },
     };
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: host({
@@ -1021,6 +1025,7 @@ describe('remote runtime lifecycle', () => {
     );
     const channel = new FakeRemoteChannel();
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: host(),
@@ -1047,6 +1052,7 @@ describe('remote runtime lifecycle', () => {
     const { directory } = await newStore();
     const channels: FakeRemoteChannel[] = [];
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: host(),
@@ -1091,6 +1097,7 @@ describe('remote runtime lifecycle', () => {
     const { directory } = await newStore();
     const create = vi.fn(() => new FakeRemoteChannel());
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: host(),
@@ -1141,6 +1148,7 @@ describe('remote runtime lifecycle', () => {
       }),
     });
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: forgeHost,
@@ -1345,6 +1353,7 @@ describe('remote runtime lifecycle', () => {
       }),
     });
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: forgeHost,
@@ -1382,6 +1391,7 @@ describe('remote runtime lifecycle', () => {
     const { directory } = await newStore();
     const channels: FakeRemoteChannel[] = [];
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: host(),
@@ -1426,6 +1436,7 @@ describe('remote runtime lifecycle', () => {
     const { directory } = await newStore();
     const telegramChannels: FakeRemoteChannel[] = [];
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceId: 'workspace',
       host: host(),

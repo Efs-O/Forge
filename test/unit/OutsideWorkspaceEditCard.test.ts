@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -311,7 +312,7 @@ describe('Outside-workspace file edits owner card', () => {
     approvalService.resolve(cards[0].id, 'alwaysProject', 'webview');
     expect(await p1).toContain('Replaced in');
 
-    const reloaded = loadConfig(forgeDir, { policyPath });
+    const reloaded = loadConfig(forgeDir, { trust: GLOBAL_CONFIG_TRUST, policyPath });
     expect(reloaded.extra_file_roots?.length).toBeGreaterThan(0);
     expect(reloaded.approvals?.always?.some((r) => r.key.startsWith('write:'))).toBe(true);
 

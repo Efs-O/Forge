@@ -311,7 +311,7 @@ export class RemoteRuntime {
       updateForgeKeyFile(configPath, 'voice', (doc) =>
         setNestedField(doc, ['voice', 'output', 'enabled'], on),
       );
-      const config = loadConfig(path.dirname(configPath));
+      const config = loadConfig(path.dirname(configPath), { trust: this.options.configTrust });
       this.appliedConfig = config;
       return this.replaceWithRetry(config, ask);
     });

@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
@@ -105,6 +106,7 @@ async function runtimeFixture(
   };
   const facade = host();
   const runtime = new RemoteRuntime({
+    configTrust: GLOBAL_CONFIG_TRUST,
     storageDirectory: directory,
     workspaceRoot,
     workspaceId: 'workspace',

@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -65,7 +66,7 @@ describe('addSearchBlock', () => {
       models: [{ name: 'test', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
     });
     expect(fs.existsSync(policyPath)).toBe(false);
-    expect(loadConfig(directory, { policyPath }).search).toEqual(BLOCK);
+    expect(loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST, policyPath }).search).toEqual(BLOCK);
   });
 
   it('adds the block to policy.yaml once the owner has that file, leaving config.yaml alone', () => {
@@ -89,7 +90,7 @@ describe('addSearchBlock', () => {
     const policyUntouched = { ...policy };
     delete policyUntouched.search;
     expect(policyUntouched).toEqual({ permissions: { approval_timeout_minutes: 15 } });
-    const loaded = loadConfig(directory, { policyPath });
+    const loaded = loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST, policyPath });
     expect(loaded.search?.provider).toBe('tavily');
     expect(loaded.permissions?.approval_timeout_minutes).toBe(15);
   });

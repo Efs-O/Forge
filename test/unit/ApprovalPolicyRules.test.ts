@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -321,9 +322,9 @@ describe('owner-clicked Always in this project writes', () => {
     expect(writeApprovalAlways(configPath, ['cross_chat'], WORKSPACE, writerOptions)).toEqual({
       kind: 'written',
     });
-    expect(loadConfig(directory, { policyPath }).approvals?.always).toEqual([
-      { key: 'cross_chat', workspace: WORKSPACE },
-    ]);
+    expect(
+      loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST, policyPath }).approvals?.always,
+    ).toEqual([{ key: 'cross_chat', workspace: WORKSPACE }]);
     expect(fs.readFileSync(configPath, 'utf8')).not.toContain('approvals:');
   });
 
@@ -358,9 +359,9 @@ describe('owner-clicked Always in this project writes', () => {
         policyPath,
         'approvals:\n  always:\n    - key: rdelete:C:/\n      workspace: N:/ws/project\n',
       );
-      expect(() => loadConfig(invalidDirectory, { policyPath })).toThrow(
-        /approvals\.always\.0\.key: rdelete:C:\/.*root/u,
-      );
+      expect(() =>
+        loadConfig(invalidDirectory, { trust: GLOBAL_CONFIG_TRUST, policyPath }),
+      ).toThrow(/approvals\.always\.0\.key: rdelete:C:\/.*root/u);
     },
   );
 });

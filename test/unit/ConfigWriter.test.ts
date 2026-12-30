@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -70,7 +71,7 @@ describe('writeConfigSafely', () => {
   it('creates a missing config folder before taking the lock (first-run wizard)', () => {
     const nested = path.join(directory, 'workspace', '.forge', 'config.yaml');
     writeConfigSafely(nested, ollamaConfig);
-    expect(loadConfig(path.dirname(nested)).active_model).toBe('m');
+    expect(loadConfig(path.dirname(nested), { trust: GLOBAL_CONFIG_TRUST }).active_model).toBe('m');
     expect(fs.existsSync(`${nested}.lock`)).toBe(false);
   });
 
@@ -83,7 +84,7 @@ describe('writeConfigSafely', () => {
         llama_server: {},
       }),
     );
-    expect(loadConfig(directory).active_model).toBe('ollama-model');
+    expect(loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST }).active_model).toBe('ollama-model');
     expect(tempFiles(directory)).toEqual([]);
   });
 
@@ -227,7 +228,9 @@ describe('writeConfigSafely against a policy.yaml it was not told about (BL-048,
       agent_links: { open_panel: 'never', headless_timeout_ms: 600000 },
     });
     // The pair still loads, and the owner's value is the one that wins.
-    expect(loadConfig(directory, { policyPath }).agent_links.open_panel).toBe('never');
+    expect(
+      loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST, policyPath }).agent_links.open_panel,
+    ).toBe('never');
   });
 
   it('routes an agent_links the caller really passed to the policy.yaml that holds it', () => {
@@ -242,7 +245,9 @@ describe('writeConfigSafely against a policy.yaml it was not told about (BL-048,
     expect(parseYaml(fs.readFileSync(policyPath, 'utf8'))).toMatchObject({
       agent_links: { open_panel: 'every_ask' },
     });
-    expect(loadConfig(directory, { policyPath }).agent_links.open_panel).toBe('every_ask');
+    expect(
+      loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST, policyPath }).agent_links.open_panel,
+    ).toBe('every_ask');
   });
 
   it('writes agent_links into config.yaml once policy.yaml no longer holds it', () => {
@@ -352,7 +357,7 @@ active_model: keep
     ).toThrow(/jobs\.default_model.*gone-jobs-model/s);
     // Nothing was written: the refusal happens before the atomic write.
     expect(fs.readFileSync(configPath, 'utf8')).toBe(`${VALID_HEAD}`);
-    expect(loadConfig(directory).jobs).toBeUndefined();
+    expect(loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST }).jobs).toBeUndefined();
   });
   it('writes normally while a stale reference is already in the file', () => {
     seed(`cloud_relay:
@@ -370,7 +375,7 @@ active_model: keep
     const raw = fs.readFileSync(configPath, 'utf8');
     expect(raw).toContain('gone-model');
     expect(raw).toContain('/bin/llama-server-new');
-    const config = loadConfig(directory);
+    const config = loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.llama_server.binary).toBe('/bin/llama-server-new');
     expect(config.cloud_relay?.models).toEqual(['gone-model']);
   });

@@ -1,3 +1,4 @@
+import type { ConfigTrustSource } from '../config/workspaceConfigTrustRecord';
 import type * as vscode from 'vscode';
 import type { ApprovalDecision } from '../sidebar/approval/approvalMessages';
 import type { ForgeHostFacade } from '../sidebar/ForgeHostFacade';
@@ -413,6 +414,8 @@ type RemoteChannelFactory = (
 ) => Promise<RemoteChannel> | RemoteChannel;
 
 export interface RemoteRuntimeOptions {
+  /** Live reader of the owner's trust decisions, for reloads after a voice change. */
+  configTrust: ConfigTrustSource;
   storageDirectory: string;
   workspaceRoot?: string | undefined;
   workspaceId: string;

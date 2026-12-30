@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
@@ -82,7 +83,7 @@ describe('computeGroups', () => {
   it('lifts per-key: shared spawn/sampling keys move to the group, differing keys (num_ctx, n_parallel, extra_llama_server_args) stay inline per model', () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-heuristic-compute-'));
     fs.writeFileSync(path.join(directory, 'config.yaml'), FIXTURE, 'utf8');
-    const config = loadConfig(directory);
+    const config = loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST });
     const computed = computeGroups(config);
 
     expect(computed.assignment['gemma-main']).toBeDefined();

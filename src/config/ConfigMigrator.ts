@@ -10,6 +10,7 @@ import {
 import { errorMessage } from '../util/describeError';
 import { isJsonObject } from '../util/jsonInput';
 import { loadConfig } from './ConfigLoader';
+import { GLOBAL_CONFIG_TRUST } from './workspaceConfigTrustRecord';
 import {
   resolveRequestModel,
   resolveSpawnModel,
@@ -181,7 +182,8 @@ export interface MigrationResult {
  */
 export function migrateConfig(configPath: string): MigrationResult {
   const directory = path.dirname(configPath);
-  const oldConfig = loadConfig(directory);
+  // Read-only: the migration groups keys of the raw file and verifies the resolved diff; it starts and connects nothing.
+  const oldConfig = loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST });
   const rawBefore = fs.readFileSync(configPath, 'utf8');
   const linesBefore = rawBefore.split('\n').length;
 

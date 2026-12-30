@@ -7,6 +7,8 @@ import { withForgeConfigLock } from './ConfigWriter';
 import { deepEqual } from './ConfigWriterHelpers';
 import { checkConfigCrossRefs } from './configChecks';
 import { ForgeConfigSchema } from './schema';
+import type { ConfigTrustSource } from './workspaceConfigTrustRecord';
+import { gateWorkspaceConfig } from './workspaceConfigTrust';
 import { ENGINE_EXEC_FIELDS, engineNameForModel } from './engineSchema';
 import { POLICY_KEYS } from './policySchema';
 import { defaultPolicyPath, policyFileHasContent, readYamlMapFile } from './PolicyLoader';
@@ -32,6 +34,9 @@ import {
 const BACKUP_PREFIX = 'config.yaml.pre-policy-';
 
 export interface PolicyMigrationOptions {
+  /** Decides whether the config being moved is a trusted workspace config. Required:
+   *  the migration copies that config's exec fields into the owner's policy. */
+  trust: ConfigTrustSource;
   /** `~/.forge/policy.yaml` by default. Tests pass a fixture copy: this command
    *  must never touch the live policy file from a test. */
   policyPath?: string;
@@ -69,7 +74,7 @@ export interface PolicyMigrationResult {
 
 export function runPolicyMigration(
   configPath: string,
-  options: PolicyMigrationOptions = {},
+  options: PolicyMigrationOptions,
 ): PolicyMigrationResult {
   const policyPath = options.policyPath ?? defaultPolicyPath();
   // A locked policy file is refused before anything is read, backed up or written.
@@ -91,6 +96,26 @@ export function runPolicyMigration(
   );
 }
 
+/** A workspace config the owner has not trusted (or has added an item to since) is
+ * not moved into the global policy: the move would approve its programs and hosts
+ * without the prompt. Refused before the backup, so nothing is written. */
+function checkedConfigJs(
+  configPath: string,
+  configDoc: YAML.Document,
+  options: PolicyMigrationOptions,
+): Record<string, unknown> {
+  const configJS = docToJsMap(configDoc);
+  const trust = options.trust(path.dirname(configPath));
+  if (trust.source !== 'workspace') return configJS;
+  const pending = gateWorkspaceConfig(configJS, trust.approval).pending;
+  if (pending === undefined) return configJS;
+  throw new Error(
+    `Forge will not move ${configPath} into your policy: this workspace config is not trusted yet. ` +
+      `It holds: ${pending.lines.join('; ')}. ` +
+      'Accept the trust prompt when Forge offers it, or run "Forge: Forget workspace config approvals" and reload the window to be asked again; then run this command again.',
+  );
+}
+
 /** Plain-JS view of a parsed YAML document: a mapping, or empty when the file
  * holds anything else (an empty file parses to null). */
 function docToJsMap(doc: YAML.Document): Record<string, unknown> {
@@ -106,7 +131,7 @@ function migrateLocked(
   const configText = readFileOrThrow(configPath, 'config.yaml');
   const configDoc = parseDocument(configText, 'config.yaml', configPath);
   const configMap = requireTopMap(configDoc, 'config.yaml', configPath);
-  const configJS = docToJsMap(configDoc);
+  const configJS = checkedConfigJs(configPath, configDoc, options);
   const policyState = readYamlMapFile(policyPath);
   const policyHasContent = policyFileHasContent(policyState);
 

@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
@@ -57,6 +58,7 @@ describe('RemoteTransportManager failed start (U09-02)', () => {
     } as unknown as vscode.SecretStorage;
     const notifyLocal = vi.fn();
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceRoot: directory,
       workspaceId: 'workspace',
@@ -112,6 +114,7 @@ describe('RemoteTransportManager failed start (U09-02)', () => {
       onDidChange: vi.fn(),
     } as unknown as vscode.SecretStorage;
     const runtime = new RemoteRuntime({
+      configTrust: GLOBAL_CONFIG_TRUST,
       storageDirectory: directory,
       workspaceRoot: directory,
       workspaceId: 'workspace',

@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -63,6 +64,7 @@ function runtimeWith(configPath: string | undefined): {
   const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-voice-int-'));
   dirs.push(storage);
   const runtime = new RemoteRuntime({
+    configTrust: GLOBAL_CONFIG_TRUST,
     storageDirectory: storage,
     workspaceId: 'ws',
     host: {} as ForgeHostFacade,

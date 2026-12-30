@@ -1,3 +1,4 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import type * as vscode from 'vscode';
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeConfig } from '../../src/config/types';
@@ -34,6 +35,7 @@ function harness(optionOverrides: Partial<RemoteRuntimeOptions> = {}) {
   const auth = { totpEnrolled } as unknown as RemoteAuth;
   const store = { which: 'store' } as unknown as RemoteRequestStore;
   const options: RemoteRuntimeOptions = {
+    configTrust: GLOBAL_CONFIG_TRUST,
     storageDirectory: '/global-storage',
     workspaceId: 'ws-1',
     host,

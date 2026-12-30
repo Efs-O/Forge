@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -95,7 +96,9 @@ describe('llamacpp IO security and persistence', () => {
       llama_server: { binary: 'new.exe' },
       cloud_relay: { models: ['gone-model'] },
     });
-    expect(loadConfig(tempRoot).llama_server.binary).toBe('new.exe');
+    expect(loadConfig(tempRoot, { trust: GLOBAL_CONFIG_TRUST }).llama_server.binary).toBe(
+      'new.exe',
+    );
   });
 });
 

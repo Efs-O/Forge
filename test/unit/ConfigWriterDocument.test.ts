@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as os from 'os';
 import * as path from 'path';
 import * as YAML from 'yaml';
@@ -54,7 +55,7 @@ describe('updateConfigFile (comment-preserving Document API)', () => {
     expect(raw).toContain('# gemma-a: primary coding driver');
     expect(raw).toContain('# gemma-b: headless worker twin');
     expect(raw).toContain('active_model: gemma-b');
-    expect(loadConfig(directory).active_model).toBe('gemma-b');
+    expect(loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST }).active_model).toBe('gemma-b');
   });
 
   it('preserves an untouched model entry comment while editing a sibling field', () => {
@@ -70,7 +71,9 @@ describe('updateConfigFile (comment-preserving Document API)', () => {
     expect(raw).toContain('# gemma-a: primary coding driver');
     expect(raw).toContain('# gemma-b: headless worker twin');
     expect(raw).toContain('group: gemma-board');
-    expect(loadConfig(directory).models[0]?.group).toBe('gemma-board');
+    expect(loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST }).models[0]?.group).toBe(
+      'gemma-board',
+    );
   });
 
   /** The writer gap that used to exist: `updateConfigFile` validated only
@@ -90,7 +93,7 @@ describe('updateConfigFile (comment-preserving Document API)', () => {
       addModel(doc, { name: 'gemma-c', gguf_path: '/models/gemma-c.gguf' });
       removeModel(doc, 'gemma-b');
     });
-    const config = loadConfig(directory);
+    const config = loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST });
     expect(config.models.map((m) => m.name).sort()).toEqual(['gemma-a', 'gemma-c']);
   });
 
@@ -129,14 +132,14 @@ describe('writeConfigSafely reconciliation (legacy whole-object call shape)', ()
   afterEach(() => fs.rmSync(directory, { recursive: true, force: true }));
 
   it('preserves per-model comments for entries whose fields did not change', () => {
-    const config = loadConfig(directory);
+    const config = loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST });
     config.active_model = 'gemma-b';
     writeConfigSafely(configPath, config);
 
     const raw = fs.readFileSync(configPath, 'utf8');
     expect(raw).toContain('# gemma-a: primary coding driver');
     expect(raw).toContain('# gemma-b: headless worker twin');
-    expect(loadConfig(directory).active_model).toBe('gemma-b');
+    expect(loadConfig(directory, { trust: GLOBAL_CONFIG_TRUST }).active_model).toBe('gemma-b');
   });
 });
 

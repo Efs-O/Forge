@@ -1,10 +1,14 @@
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import * as YAML from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/config/ConfigLoader';
 import { defaultPolicyPath } from '../../src/config/PolicyLoader';
 import { runPolicyMigration } from '../../src/config/policyMigration';
+import { endpointIds, programIds } from '../../src/config/workspaceConfigScan';
+import type { ConfigTrustSource } from '../../src/config/workspaceConfigTrustRecord';
 import { resolveRequestModel, resolveSpawnModel } from '../../src/config/ConfigResolver';
 
 /**
@@ -158,7 +162,11 @@ describe('Forge: Move security settings to policy.yaml', () => {
 
   it('moves every policy key, keeps the config-side keys, and reports what moved', () => {
     const { configPath, policyPath } = writeFixture();
-    const result = runPolicyMigration(configPath, { policyPath, now: NOW });
+    const result = runPolicyMigration(configPath, {
+      trust: GLOBAL_CONFIG_TRUST,
+      policyPath,
+      now: NOW,
+    });
 
     expect(result.movedKeys).toEqual(
       expect.arrayContaining([
@@ -195,7 +203,7 @@ describe('Forge: Move security settings to policy.yaml', () => {
 
   it('moves the comments with the block, because they are the reason it works', () => {
     const { configPath, policyPath } = writeFixture();
-    runPolicyMigration(configPath, { policyPath, now: NOW });
+    runPolicyMigration(configPath, { trust: GLOBAL_CONFIG_TRUST, policyPath, now: NOW });
     const policy = read(policyPath);
     expect(policy).toContain("The permissions are the owner's, not the agent's");
     expect(policy).toContain('Cards wait twenty minutes');
@@ -207,8 +215,12 @@ describe('Forge: Move security settings to policy.yaml', () => {
 
   it('gives models that start the same program one engine and names each model after it', () => {
     const { configPath, policyPath } = writeFixture();
-    const result = runPolicyMigration(configPath, { policyPath, now: NOW });
-    const config = loadConfig(path.dirname(configPath), { policyPath });
+    const result = runPolicyMigration(configPath, {
+      trust: GLOBAL_CONFIG_TRUST,
+      policyPath,
+      now: NOW,
+    });
+    const config = loadConfig(path.dirname(configPath), { trust: GLOBAL_CONFIG_TRUST, policyPath });
     const engines = config.engines ?? {};
 
     expect(Object.keys(engines)).toEqual(['strata-8090', 'llamacpp-b10430', 'llamacpp-b10430-2']);
@@ -242,10 +254,11 @@ describe('Forge: Move security settings to policy.yaml', () => {
   it('resolves the same models after the split as before it', () => {
     const { configPath, policyPath } = writeFixture();
     const before = loadConfig(path.dirname(configPath), {
+      trust: GLOBAL_CONFIG_TRUST,
       policyPath: path.join(path.dirname(configPath), 'absent-policy.yaml'),
     });
-    runPolicyMigration(configPath, { policyPath, now: NOW });
-    const after = loadConfig(path.dirname(configPath), { policyPath });
+    runPolicyMigration(configPath, { trust: GLOBAL_CONFIG_TRUST, policyPath, now: NOW });
+    const after = loadConfig(path.dirname(configPath), { trust: GLOBAL_CONFIG_TRUST, policyPath });
 
     for (const name of ['strata', 'maya', 'glm', 'fork', 'phone']) {
       expect(resolveRequestModel(after, name)).toEqual(resolveRequestModel(before, name));
@@ -256,7 +269,11 @@ describe('Forge: Move security settings to policy.yaml', () => {
 
   it('writes the original bytes to a timestamped backup before touching either file', () => {
     const { configPath, policyPath } = writeFixture();
-    const result = runPolicyMigration(configPath, { policyPath, now: NOW });
+    const result = runPolicyMigration(configPath, {
+      trust: GLOBAL_CONFIG_TRUST,
+      policyPath,
+      now: NOW,
+    });
     expect(path.basename(result.backupPath)).toBe('config.yaml.pre-policy-20261102-063512');
     expect(read(result.backupPath)).toBe(OWNER_CONFIG);
   });
@@ -271,9 +288,9 @@ describe('Forge: Move security settings to policy.yaml', () => {
       'utf8',
     );
     const configBefore = read(configPath);
-    expect(() => runPolicyMigration(configPath, { policyPath, now: NOW })).toThrow(
-      /already exists with different content/,
-    );
+    expect(() =>
+      runPolicyMigration(configPath, { trust: GLOBAL_CONFIG_TRUST, policyPath, now: NOW }),
+    ).toThrow(/already exists with different content/);
     expect(read(configPath)).toBe(configBefore);
     expect(read(policyPath)).toContain('what the owner wrote by hand last week');
     expect(fs.readdirSync(path.dirname(configPath))).toEqual(['config.yaml']);
@@ -282,35 +299,51 @@ describe('Forge: Move security settings to policy.yaml', () => {
   it('refuses when the two files define the same key with different values', () => {
     const { configPath, policyPath } = writeFixture();
     fs.writeFileSync(policyPath, 'jobs:\n  enabled: false\n', 'utf8');
-    expect(() => runPolicyMigration(configPath, { policyPath, now: NOW })).toThrow(
-      /both define "jobs" with different values/,
-    );
+    expect(() =>
+      runPolicyMigration(configPath, { trust: GLOBAL_CONFIG_TRUST, policyPath, now: NOW }),
+    ).toThrow(/both define "jobs" with different values/);
   });
 
   it('a crash after the policy write leaves a loadable-by-name pair, and a re-run finishes it', () => {
     const { configPath, policyPath } = writeFixture();
-    const first = runPolicyMigration(configPath, { policyPath, now: NOW });
+    const first = runPolicyMigration(configPath, {
+      trust: GLOBAL_CONFIG_TRUST,
+      policyPath,
+      now: NOW,
+    });
     const policyAfterFirst = read(policyPath);
     // Simulate the crash: config.yaml goes back to what it was, policy.yaml stays.
     fs.writeFileSync(configPath, read(first.backupPath), 'utf8');
     // The intermediate state is the one the loader refuses, by name.
-    expect(() => loadConfig(path.dirname(configPath), { policyPath })).toThrow(/in both/);
+    expect(() =>
+      loadConfig(path.dirname(configPath), { trust: GLOBAL_CONFIG_TRUST, policyPath }),
+    ).toThrow(/in both/);
 
-    const second = runPolicyMigration(configPath, { policyPath, now: NOW });
+    const second = runPolicyMigration(configPath, {
+      trust: GLOBAL_CONFIG_TRUST,
+      policyPath,
+      now: NOW,
+    });
     expect(second.policyWritten).toBe(false);
     expect(second.alreadyInPolicy).toEqual(
       expect.arrayContaining(['permissions', 'llama_server', 'jobs']),
     );
     expect(read(policyPath)).toBe(policyAfterFirst);
     expect(read(configPath)).not.toContain('permissions:');
-    expect(() => loadConfig(path.dirname(configPath), { policyPath })).not.toThrow();
+    expect(() =>
+      loadConfig(path.dirname(configPath), { trust: GLOBAL_CONFIG_TRUST, policyPath }),
+    ).not.toThrow();
   });
 
   it('writes model_hosts with the non-loopback hosts the models already talk to', () => {
     const { configPath, policyPath } = writeFixture();
-    const result = runPolicyMigration(configPath, { policyPath, now: NOW });
+    const result = runPolicyMigration(configPath, {
+      trust: GLOBAL_CONFIG_TRUST,
+      policyPath,
+      now: NOW,
+    });
     expect(result.model_hosts).toEqual(['100.64.0.10']);
-    const config = loadConfig(path.dirname(configPath), { policyPath });
+    const config = loadConfig(path.dirname(configPath), { trust: GLOBAL_CONFIG_TRUST, policyPath });
     expect(config.model_hosts).toEqual(['100.64.0.10']);
   });
 
@@ -328,20 +361,70 @@ models: []
       'utf8',
     );
     const policyPath = policyIn(mkDir());
-    expect(() => runPolicyMigration(configPath, { policyPath, now: NOW })).toThrow(
-      /anchor \*perm_fs/,
-    );
+    expect(() =>
+      runPolicyMigration(configPath, { trust: GLOBAL_CONFIG_TRUST, policyPath, now: NOW }),
+    ).toThrow(/anchor \*perm_fs/);
     expect(fs.existsSync(policyPath)).toBe(false);
   });
 
   it('leaves an engine a model already names on the engine it names, on a re-run', () => {
     const { configPath, policyPath } = writeFixture();
-    runPolicyMigration(configPath, { policyPath, now: NOW });
+    runPolicyMigration(configPath, { trust: GLOBAL_CONFIG_TRUST, policyPath, now: NOW });
     // A crash that lost only the model-side edits: the engine names must not churn.
     const policy = read(policyPath);
     fs.writeFileSync(configPath, OWNER_CONFIG, 'utf8');
-    const again = runPolicyMigration(configPath, { policyPath, now: NOW });
+    const again = runPolicyMigration(configPath, {
+      trust: GLOBAL_CONFIG_TRUST,
+      policyPath,
+      now: NOW,
+    });
     expect(again.policyWritten).toBe(false);
     expect(read(policyPath)).toBe(policy);
+  });
+});
+
+describe('runPolicyMigration refuses an unapproved workspace config', () => {
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const workspace =
+    (approval: { programs: string[]; endpoints: string[] } | undefined): ConfigTrustSource =>
+    () => ({ source: 'workspace', approval });
+
+  it('refuses with the reason and writes nothing when the workspace is not trusted', () => {
+    const { configPath, policyPath } = writeFixture();
+    const before = read(configPath);
+    expect(() =>
+      runPolicyMigration(configPath, { trust: workspace(undefined), policyPath, now: NOW }),
+    ).toThrow(/not trusted yet.*Forget workspace config approvals/s);
+    expect(read(configPath)).toBe(before);
+    expect(fs.existsSync(policyPath)).toBe(false);
+    const dir = path.dirname(configPath);
+    expect(fs.readdirSync(dir).filter((n) => n.includes('.pre-policy-'))).toEqual([]);
+  });
+
+  it('migrates when the owner has approved every program and endpoint in the config', () => {
+    const { configPath, policyPath } = writeFixture();
+    const raw = YAML.parse(read(configPath)) as Record<string, unknown>;
+    const approval = { programs: programIds(raw), endpoints: endpointIds(raw) };
+    const result = runPolicyMigration(configPath, {
+      trust: workspace(approval),
+      policyPath,
+      now: NOW,
+    });
+    expect(result.movedKeys.length).toBeGreaterThan(0);
+  });
+
+  it('refuses again when the config gains a program the owner has not approved', () => {
+    const { configPath, policyPath } = writeFixture();
+    const raw = YAML.parse(read(configPath)) as Record<string, unknown>;
+    const approval = { programs: programIds(raw), endpoints: endpointIds(raw) };
+    const servers = Array.isArray(raw['mcp_servers']) ? raw['mcp_servers'] : [];
+    raw['mcp_servers'] = [...servers, { name: 'extra', command: 'node', args: ['x.js'] }];
+    fs.writeFileSync(configPath, YAML.stringify(raw));
+    expect(() =>
+      runPolicyMigration(configPath, { trust: workspace(approval), policyPath, now: NOW }),
+    ).toThrow(/not trusted yet/);
   });
 });

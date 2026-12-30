@@ -6,6 +6,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { findConfigPathFor, loadConfig } from '../config/ConfigLoader';
+import { GLOBAL_CONFIG_TRUST } from '../config/workspaceConfigTrustRecord';
 import { getLogger } from '../util/logger';
 import { describeError, errorMessage } from '../util/describeError';
 import { isJsonObject, parseJson } from '../util/jsonInput';
@@ -150,7 +151,8 @@ export function preflightRemoteWorkspaceSwitch(deps: WorkspacePreflightDeps): Wo
   }
   let config: ForgeConfig;
   try {
-    config = loadConfig(path.dirname(configPath));
+    // Read-only: checks the remote-enabled flag and the model list; this load starts and connects nothing.
+    config = loadConfig(path.dirname(configPath), { trust: GLOBAL_CONFIG_TRUST });
   } catch (err) {
     return {
       ok: false,

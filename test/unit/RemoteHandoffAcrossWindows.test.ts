@@ -6,6 +6,7 @@
  * window served the chat and it went silent after "switching…".
  */
 
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
@@ -207,6 +208,7 @@ function runtime(
   const secrets = new MemorySecrets();
   secrets.values.set('forge.remote.telegram.ownerId', 'owner');
   return new RemoteRuntime({
+    configTrust: GLOBAL_CONFIG_TRUST,
     storageDirectory: directory,
     workspaceId: 'workspace',
     host: host(),

@@ -13,7 +13,15 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackendStatusBar } from '../../src/vscode/BackendStatusBar';
+import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
 import { bootstrapConfig } from '../../src/vscode/configBootstrap';
+
+/** Held-back items are not offered in these tests, so the modal never runs. */
+const noTrust = {
+  trust: GLOBAL_CONFIG_TRUST,
+  reloadRequests: () => ({ dispose() {} }),
+  offer: () => undefined,
+};
 
 const mocks = vi.hoisted(() => ({
   /** The `forge.configFile` setting, read at call time so a test can change it. */
@@ -139,6 +147,7 @@ describe('a forge.configFile that points at nothing', () => {
       fakeContext() as unknown as Parameters<typeof bootstrapConfig>[0],
       statusBar(),
       mkTempDir('forge-bootstrap-storage-'),
+      noTrust,
     );
 
     expect(bootstrapped).toBeUndefined();
@@ -177,6 +186,7 @@ describe('a forge.configFile that points at nothing', () => {
       fakeContext() as unknown as Parameters<typeof bootstrapConfig>[0],
       statusBar(),
       mkTempDir('forge-bootstrap-storage-'),
+      noTrust,
     );
 
     expect(bootstrapped).toBeUndefined();
@@ -206,6 +216,7 @@ describe('a forge.configFile that points at nothing', () => {
       fakeContext() as unknown as Parameters<typeof bootstrapConfig>[0],
       statusBar(),
       mkTempDir('forge-bootstrap-storage-'),
+      noTrust,
     );
 
     expect(mocks.warnings.join('\n')).not.toContain('Reload the window');
@@ -233,6 +244,7 @@ describe('a forge.configFile that points at nothing', () => {
       context as unknown as Parameters<typeof bootstrapConfig>[0],
       statusBar(),
       mkTempDir('forge-bootstrap-storage-'),
+      noTrust,
     );
 
     expect(bootstrapped).toBeUndefined();
@@ -247,6 +259,7 @@ describe('a forge.configFile that points at nothing', () => {
     // land on a different layer of the pair.
     expect(mocks.runMigration).toHaveBeenCalledWith(
       path.join(workspaceRoot, '.forge', 'config.yaml'),
+      { trust: GLOBAL_CONFIG_TRUST },
     );
     expect(mocks.information.mock.calls[0]?.[0]).toContain('Backup');
   });
@@ -260,6 +273,7 @@ describe('a forge.configFile that points at nothing', () => {
       fakeContext() as unknown as Parameters<typeof bootstrapConfig>[0],
       statusBar(),
       mkTempDir('forge-bootstrap-storage-'),
+      noTrust,
     );
 
     const used = path.join(workspaceRoot, '.forge', 'config.yaml');
@@ -281,6 +295,7 @@ describe('a forge.configFile that points at nothing', () => {
         fakeContext() as unknown as Parameters<typeof bootstrapConfig>[0],
         statusBar(),
         storagePath,
+        noTrust,
       );
       expect(bootstrapped?.configPath).toBe(path.join(workspaceRoot, '.forge', 'config.yaml'));
       expect(mocks.warnings).toEqual([]);
@@ -296,6 +311,7 @@ describe('a forge.configFile that points at nothing', () => {
       fakeContext() as unknown as Parameters<typeof bootstrapConfig>[0],
       statusBar(),
       mkTempDir('forge-bootstrap-storage-'),
+      noTrust,
     );
 
     // The folder form still resolves, and a warning on it would be a false alarm.

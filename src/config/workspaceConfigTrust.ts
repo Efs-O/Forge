@@ -17,7 +17,7 @@ export interface TrustApproval {
 }
 
 /** Items the owner has not trusted yet, with the lines the modal shows. */
-interface PendingTrust {
+export interface PendingTrust {
   newPrograms: string[];
   newEndpoints: string[];
   lines: string[];
