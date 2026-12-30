@@ -20,6 +20,7 @@ import { completionOf, snapshotOf } from './backgroundExecutionSnapshot';
 import { attachExecutionHandlers } from './backgroundExecutionHandlers';
 import { tailLines } from './backgroundOutput';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { BackgroundStartCancelledError } from './backgroundExecutionTypes';
 
 const MAX_BACKGROUND_EXECUTIONS = 32;
 const FINISHED_EXECUTION_TTL_MS = 10 * 60 * 1000;
@@ -108,6 +109,8 @@ export class BackgroundExecutionManager {
           globalThis.process.platform,
           this.pathDeps,
         );
+    // The refresh above is an await: an abort that landed during it starts nothing.
+    if (options.signal?.aborted) throw new BackgroundStartCancelledError();
     const child = spawn(options.command, [...options.args], {
       shell: false,
       cwd,

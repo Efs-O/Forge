@@ -22,6 +22,7 @@ import type {
   BackgroundExecutionStatus,
 } from '../../src/tools/BackgroundExecutionManager';
 import { mediaOutcomeNotice } from '../../src/tools/media/mediaManifest';
+import { BackgroundStartCancelledError } from '../../src/tools/backgroundExecutionTypes';
 import {
   deliveryReportLine,
   noConversationDeliveryReason,
@@ -315,6 +316,32 @@ describe('startMediaRender: the lease is released on every exit path', () => {
     } finally {
       warm.onWarm = undefined;
     }
+    expect(manager.starts).toHaveLength(0);
+    expect(await leaseExists()).toBe(false);
+  });
+
+  it('names the spawn when the manager refuses a start aborted in its PATH refresh', async () => {
+    const manager = fakeManager();
+    const controller = new AbortController();
+    // The manager's own post-refresh check: it sees the abort and refuses before
+    // any child exists, so the runner must map its error to the media wording.
+    const background: MediaRenderDeps['background'] = {
+      start: async () => {
+        controller.abort();
+        throw new BackgroundStartCancelledError();
+      },
+      waitFinished: async () => {
+        throw new Error('no child was started, so nothing waits on one');
+      },
+    };
+    await expect(
+      startMediaRender(
+        { ...request(), abortSignal: controller.signal },
+        depsFor(manager, { background }),
+      ),
+    ).rejects.toThrow(
+      'media render for run m-run-1 was cancelled before the spawn; nothing was started.',
+    );
     expect(manager.starts).toHaveLength(0);
     expect(await leaseExists()).toBe(false);
   });

@@ -7,6 +7,8 @@ import {
   backgroundExecutionManager,
   type BackgroundExecutionCompletion,
   type BackgroundExecutionManager,
+  type BackgroundExecutionStart,
+  type BackgroundExecutionStartOptions,
 } from '../BackgroundExecutionManager';
 import {
   freeGpusForEngine,
@@ -17,6 +19,25 @@ import {
 import { warmWindowsJobKeeper } from '../../util/windowsJobKeeper';
 import { runFinishedHookOnce, type MediaDeliveryReport } from './mediaRunDelivery';
 import { archiveAnalysisManifest, mediaOutcomeNotice } from './mediaManifest';
+import { BackgroundStartCancelledError } from '../backgroundExecutionTypes';
+
+/** Starts a stage. A start the manager refused after an abort gets this turn's wording; every other failure passes through. */
+async function startStage(
+  background: BackgroundSeam,
+  options: BackgroundExecutionStartOptions,
+  runId: string,
+): Promise<BackgroundExecutionStart> {
+  try {
+    return await background.start(options);
+  } catch (error) {
+    if (error instanceof BackgroundStartCancelledError) {
+      throw new Error(
+        `media render for run ${runId} was cancelled before the spawn; nothing was started.`,
+      );
+    }
+    throw error;
+  }
+}
 
 export interface MediaRenderRequest {
   runId: string;
@@ -208,12 +229,15 @@ async function spawnStage(
       `media render for run ${req.runId} was cancelled before the spawn; nothing was started.`,
     );
   }
-  const started = await background.start({
+  const startOptions: BackgroundExecutionStartOptions = {
     command: req.command,
     args: [...req.args],
     cwd: req.cwd,
     ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
     ...(req.env ? { env: req.env } : {}),
+    // The manager re-checks this after its own PATH refresh, the await that
+    // sits between this stage and the spawn.
+    ...(req.abortSignal ? { signal: req.abortSignal } : {}),
     ...(final && wake && req.conversationId ? { notifyConversationId: req.conversationId } : {}),
     // Read at exit, so the adapter's own final `manifest.json` write has
     // landed: a finished run reports its outputs, a run that died says it
@@ -244,7 +268,8 @@ async function spawnStage(
           },
         }
       : {}),
-  });
+  };
+  const started = await startStage(background, startOptions, req.runId);
   if (started.pid !== undefined) {
     try {
       const startTime = await (deps.lookupProcessStartTime ?? defaultLookupProcessStartTime)(

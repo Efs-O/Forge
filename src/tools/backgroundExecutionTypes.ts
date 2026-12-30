@@ -86,10 +86,28 @@ export interface BackgroundExecutionObservation {
   outputOptions: ExecOutputOptions | undefined;
 }
 
+/**
+ * `start` was aborted by its `signal` before the child was spawned, so nothing
+ * was started. The message belongs to the caller, which names what was
+ * cancelled; this error only tells the caller which case it was.
+ */
+export class BackgroundStartCancelledError extends Error {
+  constructor() {
+    super('background start was cancelled before the spawn; nothing was started.');
+    this.name = 'BackgroundStartCancelledError';
+  }
+}
+
 export interface BackgroundExecutionStartOptions {
   command: string;
   args: readonly string[];
   cwd: string;
+  /**
+   * Aborts the start. Checked after the Windows PATH refresh and right before
+   * the spawn, the only awaits `start` makes, so an abort that lands during
+   * them starts nothing and rejects with `BackgroundStartCancelledError`.
+   */
+  signal?: AbortSignal;
   /**
    * Kill deadline in ms. Undefined means the job runs until it exits, is
    * stopped, or the extension shuts down — a background job is long by
