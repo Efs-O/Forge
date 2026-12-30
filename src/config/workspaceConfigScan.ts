@@ -186,15 +186,18 @@ function scanModelPrograms(
       dropModel,
     );
   }
-  const stop = model['stop_command'];
+  // Index access by name: the id string below must stay byte-identical, because approval
+  // records store it.
+  const STOP = 'stop_command';
+  const stop = model[STOP];
   if (stop !== undefined) {
-    own(scan, model, 'stop_command');
+    own(scan, model, STOP);
     program(
       scan,
-      `models[${label}].stop_command=${JSON.stringify(stop)}`,
-      `model ${label}: stop_command ${compact(stop)}`,
+      `models[${label}].${STOP}=${JSON.stringify(stop)}`,
+      `model ${label}: ${STOP} ${compact(stop)}`,
       () => {
-        delete model['stop_command'];
+        delete model[STOP];
         delete model['stop_on_exit'];
       },
     );
@@ -340,7 +343,7 @@ function dropLlamaBinary(working: Record<string, unknown>, llama: Record<string,
   delete llama['binary'];
   const models = working['models'];
   if (Array.isArray(models)) {
-    for (const model of [...models]) {
+    for (const model of models.slice()) {
       if (
         isJsonObject(model) &&
         model['provider'] === 'llama.cpp' &&
