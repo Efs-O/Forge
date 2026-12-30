@@ -10,6 +10,10 @@ import { workspaceIdFor } from '../../src/remote/RemoteWorkspaceHandoff';
 import type { SidebarProvider } from '../../src/sidebar/SidebarProvider';
 import { setupJobs, type JobsSetup } from '../../src/vscode/jobsSetup';
 
+// Every process spawn this file makes, recorded. setupJobs builds a real PowerControl; a
+// lease-holding start would run schtasks against the owner's wake task, so a spawn throws.
+const spawns = vi.hoisted(() => ({ calls: [] as unknown[][] }));
+
 const mocks = vi.hoisted(() => ({
   acquireSchedulerLease: vi.fn(async () => undefined),
   clearWakesIfUnowned: vi.fn(async () => false),
@@ -32,6 +36,13 @@ vi.mock('vscode', () => ({
 
 vi.mock('../../src/config/ConfigLoader', () => ({ findConfigPath: () => undefined }));
 vi.mock('../../src/jobs/jobLease', () => ({ acquireSchedulerLease: mocks.acquireSchedulerLease }));
+vi.mock('../../src/util/processSpawn', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/util/processSpawn')>()),
+  spawnAndWait: async (...args: unknown[]) => {
+    spawns.calls.push(args);
+    throw new Error('unexpected process spawn in a jobs test');
+  },
+}));
 vi.mock('../../src/jobs/schedulerWakes', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/jobs/schedulerWakes')>();
   return { ...actual, clearWakesIfUnowned: mocks.clearWakesIfUnowned };
@@ -72,6 +83,7 @@ beforeEach(async () => {
   root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'forge-jobs-setup-'));
   store = new JobStore(root);
   setups = [];
+  spawns.calls = [];
   mocks.acquireSchedulerLease.mockReset().mockResolvedValue(undefined);
   mocks.clearWakesIfUnowned.mockReset().mockResolvedValue(false);
   mocks.appendLine.mockClear();
@@ -82,8 +94,10 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // Main's JobsSetup exposes only dispose(), which stops the scheduler without awaiting it.
   for (const result of setups) result.dispose();
   await fs.promises.rm(root, { recursive: true, force: true });
+  expect(spawns.calls).toEqual([]);
 });
 
 describe('jobs home-window scheduler gate', () => {
