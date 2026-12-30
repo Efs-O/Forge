@@ -37,7 +37,7 @@ import type { AgentBoardStore } from '../../src/agentMesh/board/agentBoardStore'
 
 const dirs: string[] = [];
 afterEach(async () => {
-  abortInFlightDirectAsks();
+  await abortInFlightDirectAsks();
   resetHeadlessSessionGuardForTests();
   for (const dir of dirs.splice(0)) {
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -326,7 +326,7 @@ describe('direct ask refusals and guards', () => {
       expect(observedSignal).toBeDefined();
     });
     expect(inFlightDirectAskCount()).toBe(1);
-    abortInFlightDirectAsks();
+    await abortInFlightDirectAsks();
     expect(observedSignal?.aborted).toBe(true);
     await vi.waitFor(() => {
       const cancelled = readEvents(path.join(root, 'exchanges.jsonl')).find(

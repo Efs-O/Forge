@@ -56,7 +56,7 @@ const dirs: string[] = [];
 const wakers: { dispose(): void }[] = [];
 afterEach(async () => {
   for (const waker of wakers.splice(0)) waker.dispose();
-  abortInFlightDirectAsks();
+  await abortInFlightDirectAsks();
   resetHeadlessSessionGuardForTests();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -383,7 +383,7 @@ describe('a wake that cannot complete', () => {
     );
     await makeWaker(makeHost(root, runtime)).wake(request(root));
     await vi.waitFor(() => expect(runtime.runHeadless).toHaveBeenCalledTimes(1), WAIT);
-    abortInFlightDirectAsks();
+    await abortInFlightDirectAsks();
     await vi.waitFor(() => expect(lastVerdict(root, 'ex-1')).toContain('failed'), WAIT);
     expect(lastVerdict(root, 'ex-1')).toContain(RETAINED_DETAIL);
   });
@@ -598,5 +598,40 @@ describe('a Forge chat answering a sender that is not live', () => {
     expect(sent.asker.sessionId).toBe(ASKER);
     expect(sent.answerer).toEqual({ kind: 'forge', sessionId: 'chat-1' });
     expect(sent.exchanges[0].exchangeId).toBe(result.exchangeId);
+  });
+});
+
+describe('a window stop drains every ask slot', () => {
+  it('holds the count and the slot until the aborted chain has released them', async () => {
+    const root = await tempDir();
+    const runtime = makeRuntime();
+    runtime.runHeadless.mockImplementation(
+      ({ signal }) =>
+        new Promise((resolve) => {
+          // The abort can land before the chain reaches runHeadless: an
+          // already-aborted signal never fires its listeners, so check first.
+          const cancelled = () => resolve({ status: 'cancelled', finalText: '' });
+          if (signal.aborted) cancelled();
+          else signal.addEventListener('abort', cancelled, { once: true });
+        }),
+    );
+    const host = makeHost(root, runtime, { maxConcurrent: 1 });
+    const result = await startDirectAsk(
+      host,
+      { kind: 'codex', sessionId: ASKER },
+      { agent: 'claude', sessionId: ANSWERER },
+      'Review the plan',
+    );
+    if (!result.ok) throw new Error(result.error);
+    await vi.waitFor(() => expect(inFlightDirectAskCount()).toBe(1), WAIT);
+    const aborting = abortInFlightDirectAsks();
+    // The abort must not report an empty flight deck while the chain still
+    // holds the slot: the count only drops when the chain releases it.
+    expect(inFlightDirectAskCount()).toBe(1);
+    await aborting;
+    expect(inFlightDirectAskCount()).toBe(0);
+    // The slot is back, so a fresh ask fits under the cap of one.
+    expect(acquireAskSlot(1)).toBe(true);
+    releaseAskSlot();
   });
 });

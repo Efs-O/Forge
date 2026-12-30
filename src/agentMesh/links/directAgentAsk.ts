@@ -47,7 +47,14 @@ const IDE_RELOAD_NOTE =
   'Reload the Antigravity window to see it, and do not type in that chat until you have: ' +
   'a turn typed there now can overwrite this one.';
 
-const inFlightDirectAsks = new Map<string, AbortController>();
+/** One running direct ask: the signal its chain watches, and a promise that
+ *  resolves once the chain has left the count and released its ask slot. */
+interface InFlightAsk {
+  controller: AbortController;
+  released: Promise<void>;
+}
+
+const inFlightDirectAsks = new Map<string, InFlightAsk>();
 
 /** Number of direct asks currently in flight in this window. */
 export function inFlightDirectAskCount(): number {
@@ -55,12 +62,17 @@ export function inFlightDirectAskCount(): number {
 }
 
 /** Abort every direct ask this window started. Called when the window's
- *  agent-bus wiring is disposed, alongside `abortInFlightRelays`. */
-export function abortInFlightDirectAsks(): void {
-  for (const [exchangeId, controller] of [...inFlightDirectAsks.entries()]) {
-    inFlightDirectAsks.delete(exchangeId);
-    controller.abort();
+ *  agent-bus wiring is disposed, alongside `abortInFlightRelays`. The count
+ *  keeps naming the aborted asks until their chains release them; the
+ *  returned promise resolves once every aborted chain has left the count
+ *  and given its ask slot back, so capacity can be re-acquired right after. */
+export async function abortInFlightDirectAsks(): Promise<void> {
+  const released: Promise<void>[] = [];
+  for (const ask of inFlightDirectAsks.values()) {
+    ask.controller.abort();
+    released.push(ask.released);
   }
+  await Promise.all(released);
 }
 
 /** The window that runs a direct ask: where targets are resolved, plus its
@@ -217,7 +229,13 @@ interface CompleteDirectAsk {
 async function completeDirectAsk(options: CompleteDirectAsk): Promise<void> {
   const { deps, sender, target, exchangeId, logPaths, common, controller } = options;
   const now = deps.now ?? Date.now;
-  inFlightDirectAsks.set(exchangeId, controller);
+  // Resolved last in the finally, after the count and the ask slot are back,
+  // so an awaited abort never resolves while this chain still holds either.
+  let markReleased: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    markReleased = resolve;
+  });
+  inFlightDirectAsks.set(exchangeId, { controller, released });
   let wake: SenderWakeRequest | undefined;
   try {
     await appendEvent(logPaths, {
@@ -275,6 +293,7 @@ async function completeDirectAsk(options: CompleteDirectAsk): Promise<void> {
     if (!options.targetIsLive) releaseHeadlessSession(target.agent, target.sessionId);
     inFlightDirectAsks.delete(exchangeId);
     releaseAskSlot();
+    markReleased();
   }
   // After the slot is free: the wake is a direct ask of its own.
   if (wake) await deps.wakeSender?.(wake);
