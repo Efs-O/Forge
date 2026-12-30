@@ -106,6 +106,15 @@ export function isSpecialVariable(name: string): boolean {
  *  `time`, its `-p` flag, and a subshell's `(`. */
 const INTRODUCERS = /^(?:time|-p|\(+)$/u;
 
+/** Whether `tokens[at]` is skipped on the way to the command word: an introducer,
+ *  or the `--` that ends `time`'s options (`time -- cmd`, `time -p -- cmd`). A `--`
+ *  anywhere else is not skipped, so it stays the command word (BL-114 REREVIEW8). */
+function introducerAt(tokens: string[], at: number): boolean {
+  const token = tokens[at];
+  if (INTRODUCERS.test(token)) return true;
+  return token === '--' && at > 0 && (tokens[at - 1] === 'time' || tokens[at - 1] === '-p');
+}
+
 /** A leading `NAME=value` or `NAME+=value` word: not the command word. */
 const LEADING_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/u;
 
@@ -121,7 +130,10 @@ const LEADING_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/u;
  *    the line does not show, and its output can land in the printed words;
  *  - a command word that is a reserved word or a state builtin (`trap`,
  *    `shopt`, `eval`, `alias`, `read`, ...), reached through the `time`/`(`
- *    introducers too;
+ *    introducers and `time`'s `--` too;
+ *  - an unquoted redirection before a part's command word (`2>&1 printf -v`,
+ *    `> /dev/null test -v`): bash reads it first, so the token rules would see
+ *    the redirection as the command word;
  *  - `command -v` / `command -V`, `printf -v`, `exec` with a redirection, and
  *    `set -e` / `set -o errexit` (kept beside the builtin list: each one can
  *    follow a prefix word the command-word check does not look past);
@@ -140,6 +152,7 @@ export function chainRefused(command: string, parts: ReadonlyArray<RefusalPart>)
   return parts.some(
     (part) =>
       part.sep === '&' ||
+      redirectionBeforeCommandRefused(part) ||
       commandWordRefused(part.tokens) ||
       variableTestRefused(part.tokens) ||
       printfVariableRefused(part.tokens) ||
@@ -196,7 +209,24 @@ function isSubscriptWord(word: ShellWord): boolean {
 /** The index of a part's command word: the first token that is neither a leading
  *  `NAME=value` nor an introducer. -1 when the part has none. */
 function commandWordIndex(tokens: string[]): number {
-  return tokens.findIndex((token) => !LEADING_ASSIGNMENT.test(token) && !INTRODUCERS.test(token));
+  return tokens.findIndex(
+    (token, at) => !LEADING_ASSIGNMENT.test(token) && !introducerAt(tokens, at),
+  );
+}
+
+/** A redirection word before the command word (or any word, when the part has no
+ *  command word): `2>&1`, `>/dev/null`, `> /dev/null`, `<<<`, `printf>x`. Bash
+ *  reads the redirection first, so the word after it is the command, and the
+ *  token rules would see the redirection instead (BL-114 REREVIEW8). Any unquoted
+ *  `<` or `>` in those words is refused; a quoted one is a plain argument. The rule
+ *  applies to every part, not only the ones after the status capture: a shape
+ *  refused here costs a nudge, a credit to a gate that exited 1 does not. */
+function redirectionBeforeCommandRefused(part: RefusalPart): boolean {
+  const at = commandWordIndex(part.tokens);
+  const before = at < 0 ? part.words : part.words.slice(0, at + 1);
+  return before.some(
+    (word) => (word.quote === 'none' || word.quote === 'mixed') && /[<>]/u.test(word.text),
+  );
 }
 
 /** A token with its backslashes removed: `\-v`, `p\rintf` and `t\est` read as
@@ -229,10 +259,11 @@ function printfVariableRefused(tokens: string[]): boolean {
 /** Whether the command word of a part is refused. Leading assignments and the
  *  `time`/`(` introducers are skipped; the first other word decides. */
 function commandWordRefused(tokens: string[]): boolean {
-  for (const token of tokens) {
+  for (let at = 0; at < tokens.length; at += 1) {
+    const token = tokens[at];
     if (LEADING_ASSIGNMENT.test(token)) continue;
     if (isRefusedWord(token)) return true;
-    if (!INTRODUCERS.test(token)) return false;
+    if (!introducerAt(tokens, at)) return false;
   }
   return false;
 }

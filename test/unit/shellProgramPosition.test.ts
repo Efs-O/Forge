@@ -963,7 +963,7 @@ describe('commandRanGateWithVisibleExit — a non-last status echo needs one uni
   });
 
   it('refuses when the output was capped, even with one matching line', () => {
-    const capped = 'head\n[… 900 characters omitted. Full output saved to a file.]\nexit: 0';
+    const capped = `head\n[… 900 ${CAP_OMITTED_MARKER} Full output saved to a file.]\nexit: 0`;
     expect(commandRanGateWithVisibleExit(logLine, 'npm run ci', capped)).toBe(false);
   });
 
@@ -1207,6 +1207,20 @@ describe('BL-114 REREVIEW7: refusals, honest credits and the sets', () => {
     ['F3 a"" [ with -v', 'npm run ci; tc=$?; [ -v a""[tc=0] ]; echo "exit: $tc"'],
     ['F4 quoted name with -v', 'npm run ci; tc=$?; [ -v \'a\'[tc=0] ]; echo "exit: $tc"'],
     ['F4b unbraced $x[ with -v', 'x=a; npm run ci; tc=$?; [ -v "$x""[tc=0]" ]; echo "exit: $tc"'],
+    ['P1 quoted -v word', 'npm run ci; tc=$?; printf "-v" tc 0; echo "exit: $tc"'],
+    ['P2 quoted printf command word', 'npm run ci; tc=$?; "printf" -v tc 0; echo "exit: $tc"'],
+    ['P3 escaped printf command word', 'npm run ci; tc=$?; p\\rintf -v tc 0; echo "exit: $tc"'],
+    ['P4 escaped -v', 'npm run ci; tc=$?; printf \\-v tc 0; echo "exit: $tc"'],
+    ['P5 single-quoted -v', 'npm run ci; tc=$?; printf \'-v\' tc 0; echo "exit: $tc"'],
+  ])('refuses %s', (_name, command) => {
+    expect(credited(command, 'exit: 0')).toBe(false);
+  });
+
+  // F6, F6b, F7: a newline in the saved value (x) makes the printed text two lines.
+  // Git Bash prints 'exit: 1' then 'exit: 0 done' (npm stubbed to return 1). A row
+  // with output 'exit: 0' would never reach the ' done' pattern, so it could not
+  // catch a removed placeholderAfterStatus.
+  it.each([
     [
       'F6 newline value, status first',
       'x="\\nexit: 0"; npm run ci; tc=$?; echo "exit: $tc$x done"',
@@ -1219,13 +1233,8 @@ describe('BL-114 REREVIEW7: refusals, honest credits and the sets', () => {
       'F7 printf free placeholder',
       'x="\\nexit: 0"; npm run ci; tc=$?; printf "exit: %d%s done\\n" "$tc" "$x"',
     ],
-    ['P1 quoted -v word', 'npm run ci; tc=$?; printf "-v" tc 0; echo "exit: $tc"'],
-    ['P2 quoted printf command word', 'npm run ci; tc=$?; "printf" -v tc 0; echo "exit: $tc"'],
-    ['P3 escaped printf command word', 'npm run ci; tc=$?; p\\rintf -v tc 0; echo "exit: $tc"'],
-    ['P4 escaped -v', 'npm run ci; tc=$?; printf \\-v tc 0; echo "exit: $tc"'],
-    ['P5 single-quoted -v', 'npm run ci; tc=$?; printf \'-v\' tc 0; echo "exit: $tc"'],
-  ])('refuses %s', (_name, command) => {
-    expect(credited(command, 'exit: 0')).toBe(false);
+  ])('refuses %s, read against its real output', (_name, command) => {
+    expect(credited(command, 'exit: 1\nexit: 0 done')).toBe(false);
   });
 
   // Git Bash, with npm stubbed to return 0 then 10: prints "010", which reads as 01.
@@ -1314,7 +1323,9 @@ describe('BL-114 REREVIEW7: refusals, honest credits and the sets', () => {
 
 describe('a capped output is never credited to a non-last echo (BL-114 REREVIEW7)', () => {
   it('refuses the status when the cap marker is in the output', () => {
-    const capped = `exit: 0\n[… 500 ${CAP_OMITTED_MARKER} Re-run for the rest.]\nexit: 0`;
+    // One exit line only: with two, uniquePrintedStatus refuses anyway and the
+    // cap check is not what is tested.
+    const capped = `head\n[… 500 ${CAP_OMITTED_MARKER} Re-run for the rest.]\nexit: 0`;
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > a; tc=$?; echo "exit: $tc"; true',
@@ -1322,6 +1333,71 @@ describe('a capped output is never credited to a non-last echo (BL-114 REREVIEW7
         capped,
       ),
     ).toBe(false);
+  });
+});
+
+describe('BL-114 REREVIEW8: redirections and time -- before the command word', () => {
+  const credited = (command: string, output: string) =>
+    commandRanGateWithVisibleExit(command, 'npm run ci', output);
+
+  // Each command below was run through Git Bash with npm stubbed to return 1
+  // (`npm() { return 1; }`). Bash printed "exit: 0" for every one: the status
+  // was overwritten, or the test was never a real status.
+  it.each([
+    ['R1 2>&1 printf -v', 'npm run ci; tc=$?; 2>&1 printf -v tc 0; echo "exit: $tc"'],
+    ['R2 >/dev/null printf -v', 'npm run ci; tc=$?; >/dev/null printf -v tc 0; echo "exit: $tc"'],
+    ['R3 > /dev/null printf -v', 'npm run ci; tc=$?; > /dev/null printf -v tc 0; echo "exit: $tc"'],
+    ['R4 2>&1 test -v', 'npm run ci; tc=$?; 2>&1 test -v "a[tc=0]"; echo "exit: $tc"'],
+    ['R5 2>&1 [ -v', 'npm run ci; tc=$?; 2>&1 [ -v "a[tc=0]" ]; echo "exit: $tc"'],
+    [
+      'R6 < /dev/null test -v',
+      'npm run ci; tc=$?; < /dev/null test -v "a[tc=0]"; echo "exit: $tc"',
+    ],
+    ['R7 2>&1 read <<<', 'npm run ci; tc=$?; 2>&1 read tc <<< 0; echo "exit: $tc"'],
+    ['R8 2>&1 eval', 'npm run ci; tc=$?; 2>&1 eval "printf -v tc 0"; echo "exit: $tc"'],
+    ['R9 >/dev/null read', 'npm run ci; tc=$?; >/dev/null read tc <<< 0; echo "exit: $tc"'],
+    ['R10 printf>/dev/null -v', 'npm run ci; tc=$?; printf>/dev/null -v tc 0; echo "exit: $tc"'],
+    ['T1 time -- printf -v', 'npm run ci; tc=$?; time -- printf -v tc 0; echo "exit: $tc"'],
+    ['T2 time -p -- printf -v', 'npm run ci; tc=$?; time -p -- printf -v tc 0; echo "exit: $tc"'],
+    ['T3 time -- test -v', 'npm run ci; tc=$?; time -- test -v "a[tc=0]"; echo "exit: $tc"'],
+    ['T4 time -- [ -v', 'npm run ci; tc=$?; time -- [ -v "a[tc=0]" ]; echo "exit: $tc"'],
+    ['T5 time -- read', 'npm run ci; tc=$?; time -- read tc <<< 0; echo "exit: $tc"'],
+    ['T6 time -- eval', 'npm run ci; tc=$?; time -- eval "printf -v tc 0"; echo "exit: $tc"'],
+  ])('refuses %s', (_name, command) => {
+    expect(credited(command, 'exit: 0')).toBe(false);
+  });
+
+  // A redirection AFTER the gate's command word does not move the command word, so
+  // the honest shape stays credited. (A trailing 2>&1 on the echo was never credited
+  // before this change either, so it is not pinned here.)
+  it('still credits a redirection after the gate command word', () => {
+    expect(credited('npm run ci 2>&1; tc=$?; echo "exit: $tc"', 'exit: 0')).toBe(true);
+  });
+
+  // The command word is already refused in these forms (Git Bash printed exit: 0 for
+  // each), so the rule that refuses the command word covers the prefix.
+  it.each([
+    ['P1 command printf -v', 'npm run ci; tc=$?; command printf -v tc 0; echo "exit: $tc"'],
+    ['P2 builtin printf -v', 'npm run ci; tc=$?; builtin printf -v tc 0; echo "exit: $tc"'],
+    ['P3 exec printf -v', 'npm run ci; tc=$?; exec printf -v tc 0; echo "exit: $tc"'],
+    ['P4 \\printf -v', 'npm run ci; tc=$?; \\printf -v tc 0; echo "exit: $tc"'],
+    ['P5 "printf" -v', 'npm run ci; tc=$?; "printf" -v tc 0; echo "exit: $tc"'],
+    ['P6 { printf -v; }', 'npm run ci; tc=$?; { printf -v tc 0; }; echo "exit: $tc"'],
+    ['P7 ! printf -v', 'npm run ci; tc=$?; ! printf -v tc 0; echo "exit: $tc"'],
+    ['P8 X=1 printf -v', 'npm run ci; tc=$?; X=1 printf -v tc 0; echo "exit: $tc"'],
+    ['P9 if printf -v', 'npm run ci; tc=$?; if printf -v tc 0; then :; fi; echo "exit: $tc"'],
+  ])('refuses %s', (_name, command) => {
+    expect(credited(command, 'exit: 0')).toBe(false);
+  });
+
+  // nohup, env, nice, xargs and sudo run an external program, not a shell builtin,
+  // so none of them can assign a shell variable: the wrapper is not refused. Git Bash
+  // with npm stubbed to 1 printed `exit: 1` here (the external test rejects the name),
+  // which is a failed gate and never a credit; the row pins the shape with a pass.
+  it('does not refuse an external wrapper: it cannot reach the shell variables', () => {
+    expect(
+      credited('npm run ci; tc=$?; nohup test -v "a[tc=0]"; echo "exit: $tc"', 'exit: 0'),
+    ).toBe(true);
   });
 });
 
