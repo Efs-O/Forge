@@ -804,6 +804,22 @@ agent out is that nothing under `~/.forge/` is writable by it. A wall that would
 survive a script needs the file moved into a folder owned by Administrators you
 cannot delete from, which takes an elevated prompt — proposed, not built.
 
+### Workspace config trust
+
+A workspace's `.forge/config.yaml` is a file in your repository, so anyone who can
+commit to it could name a program to run or a host to reach. Forge therefore holds
+those parts back until you approve them: MCP servers, engine and CLI commands
+(`start_command`, `llama_server_binary`, `python`, `ffmpeg` and similar), and
+non-loopback endpoints. The first time a workspace config names one, Forge shows a
+modal that lists the exact lines. Choose **Trust these settings** to approve them, or
+**Keep them off** (dismissing the modal also means no). Approval is per workspace
+and per item: a later edit that adds a new program or host asks again. In Restricted
+Mode nothing is asked and the held-back parts stay off until you trust the workspace.
+
+Until you approve, a workspace config with no `permissions` block runs read-only.
+Global storage and `forge.configFile` are not gated. To ask again for everything,
+run **Forge: Forget workspace config approvals** and reload the window.
+
 ### 2. Create `.forge/config.yaml`
 
 Forge looks for:
