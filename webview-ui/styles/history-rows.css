@@ -44,7 +44,7 @@
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  border-radius: var(--forge-radius-sm);
+  border-radius: 8px;
   border: none;
   border-left: 2px solid transparent;
   background: transparent;
