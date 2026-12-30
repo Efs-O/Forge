@@ -44,6 +44,7 @@ These commands are currently contributed by the extension.
 | `Forge: Move security settings to policy.yaml` | Move the policy keys and each model's server programs from `config.yaml` into `~/.forge/policy.yaml` (owner-run; backs up config.yaml first, refuses to overwrite an existing policy file) |
 | `Forge: Lock policy.yaml` | Make `~/.forge/policy.yaml` read-only for this user, so Forge's own writers and accidental edits are refused (owner-run; Forge never locks on its own, and reports the permissions it read back afterwards). It does not stop a program running as you — you can always unlock it or replace the file |
 | `Forge: Unlock policy.yaml` | Put `~/.forge/policy.yaml` back to the folder's default permissions so the owner's own tools and Forge can write it again (owner-run) |
+| `Forge: Forget workspace config approvals` | Clear every workspace-config approval and dismissal, so the next load of a workspace `.forge/config.yaml` that names a program or a non-loopback host asks again |
 | `Forge: Setup Wizard`         | Run the first-run or repair flow     |
 | `Forge: Set Up With an AI Agent` | Copy a prompt that has your AI agent (Claude Code, Codex or Copilot) set Forge up from the shipped `AI_SETUP.md` |
 | `Forge: Unload Active Chat's Model` | Release only the active chat's model |
