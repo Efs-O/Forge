@@ -22,7 +22,7 @@ export interface RefusalPart {
 /** Reserved words, and `!` (a negated status is inverted, not the gate's own).
  *  Each one changes what runs next, so a command that starts with one is never
  *  the plain program the pattern assumes. */
-const RESERVED_WORDS = new Set([
+export const RESERVED_WORDS = new Set([
   'if',
   'then',
   'elif',
@@ -45,7 +45,7 @@ const RESERVED_WORDS = new Set([
 ]);
 
 /** Builtins that change shell state, or run code the line did not spell out. */
-const STATE_BUILTINS = new Set([
+export const STATE_BUILTINS = new Set([
   'eval',
   'source',
   '.',
@@ -71,6 +71,36 @@ const STATE_BUILTINS = new Set([
   'getopts',
   'coproc',
 ]);
+
+/** Bash special shell variables (BL-114 REREVIEW6). A status saved into one of
+ *  these changes what the shell does next (`PIPESTATUS=$?`, `SECONDS=$?`), so the
+ *  name never carries the status. The prefixes cover `BASH_*`, `COMP_*`, `READLINE_*`. */
+const SPECIAL_VARIABLES = new Set([
+  'PIPESTATUS',
+  'HISTCMD',
+  'GROUPS',
+  'FUNCNAME',
+  'RANDOM',
+  'SRANDOM',
+  'SECONDS',
+  'LINENO',
+  'OPTIND',
+  'OPTARG',
+  'BASHPID',
+  'EPOCHSECONDS',
+  'EPOCHREALTIME',
+  'DIRSTACK',
+  'PPID',
+  'UID',
+  'EUID',
+  'SHLVL',
+]);
+const SPECIAL_PREFIXES = ['BASH', 'COMP_', 'READLINE_'];
+
+/** Whether a variable name is one of bash's special shell variables. */
+export function isSpecialVariable(name: string): boolean {
+  return SPECIAL_VARIABLES.has(name) || SPECIAL_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
 
 /** Words that run the command after them, so the command word comes next:
  *  `time`, its `-p` flag, and a subshell's `(`. */
@@ -98,6 +128,7 @@ const LEADING_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/u;
  *  - a comment word (unquoted `#` at a word start): it swallows the rest of the
  *    line, including any later separator that would have run the echo. */
 export function chainRefused(command: string, parts: ReadonlyArray<RefusalPart>): boolean {
+  if (expansionRefused(command)) return true;
   if (/\\\r?\n/u.test(command)) return true;
   if (/\r(?!\n)/u.test(command)) return true;
   if (command.includes('IFS')) return true;
@@ -110,6 +141,18 @@ export function chainRefused(command: string, parts: ReadonlyArray<RefusalPart>)
   return parts.some(
     (part) => part.sep === '&' || commandWordRefused(part.tokens) || part.words.some(isCommentWord),
   );
+}
+
+/** Expansion and quoting forms the status pattern does not model (BL-114 REREVIEW6):
+ *  - `$'…'` (ANSI-C) and `$"…"` (locale) quoting, which the splitter reads as
+ *    plain quotes, so its words no longer match bash's;
+ *  - `$[…]` (old arithmetic), and `${…}` whose body is not a plain NAME: a
+ *    subscript or an offset can run arithmetic that assigns (`${a[tc=0]}`);
+ *  - an identifier directly before `[` (`tc[0]=0`), an array subscript;
+ *  - `=(` (compound assignment);
+ *  - `<<` that is not `<<<`: a heredoc body is read as command text. */
+function expansionRefused(command: string): boolean {
+  return /\$['"[]|\$\{(?![A-Za-z_][A-Za-z0-9_]*\})|[A-Za-z0-9_]\[|=\(|(?<!<)<<(?!<)/u.test(command);
 }
 
 /** Whether the command word of a part is refused. Leading assignments and the
@@ -126,9 +169,13 @@ function commandWordRefused(tokens: string[]): boolean {
 /** A reserved word, a state builtin (with or without a leading subshell `(`),
  *  or an arithmetic `((` / `[[` test. */
 function isRefusedWord(token: string): boolean {
-  if (/^(?:\(\(|\[\[)/u.test(token)) return true;
-  const bare = token.replace(/^\(+/u, '');
-  return [token, bare].some((text) => RESERVED_WORDS.has(text) || STATE_BUILTINS.has(text));
+  // A backslash only quotes the next character: `\trap` and `tr\ap` both run `trap`.
+  const plain = token.replaceAll('\\', '');
+  return [token, plain].some((text) => {
+    if (/^(?:\(\(|\[\[)/u.test(text)) return true;
+    const bare = text.replace(/^\(+/u, '');
+    return [text, bare].some((word) => RESERVED_WORDS.has(word) || STATE_BUILTINS.has(word));
+  });
 }
 
 /** An unquoted, unescaped word that starts with `#`: bash reads it as a comment. */

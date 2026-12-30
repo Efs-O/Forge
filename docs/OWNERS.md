@@ -834,7 +834,7 @@ overlaps with an existing owner, extend the owner instead.
 | Regex-pattern layer of the gate-status detection: the capture-group source for an echo/printf printing a saved or direct shell status (both branches), and the refusal when a free placeholder sits on both sides of the status | `src/tools/shellSavedStatusPattern.ts` |
 | Shell word model the status path reads: quote kind and flags per tokenized word, and the unquoted-blank rule | `src/tools/shellWords.ts` |
 | Splitting a command line into parts (quote-aware words, operators, the part each one ended) that the program and status readers consume | `src/tools/shellCommandParts.ts` |
-| Conservative refusals of the gate-status evidence path, by whole class: reserved words, state builtins, function definitions, `&` and process substitution, IFS, a CR that is not a line ending, command substitution, and comment words anywhere in the line; plus printing-segment words | `src/tools/shellStatusRefusals.ts` |
+| Conservative refusals of the gate-status evidence path, by whole class: reserved words and state builtins (backslash-escaped too), function definitions, `&` and process substitution, IFS, a CR that is not a line ending, command substitution, comment words, `$'`/`$"`, `$[`, `${…}` that is not a plain name, `name[`, `=(`, heredocs, special shell variables as a saved name; plus printing-segment words | `src/tools/shellStatusRefusals.ts` |
 | Shell call classification cache and attended Clanker refusal release | `src/tools/shellToolCallGate.ts` |
 | Shell `timeout_ms` hint text and argument check | `src/tools/shellToolTimeout.ts` |
 | Hints appended to a command's result (PowerShell vs POSIX syntax, missing git identity) | `src/tools/commandHints.ts` |

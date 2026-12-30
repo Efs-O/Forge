@@ -35,7 +35,7 @@ import {
   printfWords,
   substituteSavedRefs,
 } from './shellSavedStatusPattern';
-import { chainRefused, reportingWordsSound } from './shellStatusRefusals';
+import { chainRefused, isSpecialVariable, reportingWordsSound } from './shellStatusRefusals';
 import { type CommandPart, commandParts } from './shellCommandParts';
 import { type ShellWord } from './shellWords';
 
@@ -211,8 +211,9 @@ function savedStatusVariable(parts: CommandPart[], index: number): string | unde
   if (part === undefined || part.tokens.length !== 1) return undefined;
   if (!SAVED_SEPS.has(part.sep)) return undefined;
   const [word = ''] = part.tokens;
-  const match = SAVED_STATUS_ASSIGNMENT.exec(word);
-  return match?.[1];
+  const name = SAVED_STATUS_ASSIGNMENT.exec(word)?.[1];
+  if (name === undefined || isSpecialVariable(name)) return undefined;
+  return name;
 }
 
 /** What the saved-variable scan found after the gate's `var=$?` segment. */
@@ -340,12 +341,11 @@ function printedGateStatus(
   const echoPart = statusEchoPart(parts, index);
   if (echoPart !== undefined) {
     if (echoPart.tokens.some(isFileRedirect)) return undefined;
-    if (!echoTailReachesOutput(parts, index + 1, echoPart)) return undefined;
     const program = partProgram(echoPart);
     if (program === undefined) return undefined;
     const pattern = statusPattern(program, programWords(echoPart, program));
     if (pattern === undefined) return undefined;
-    return lastPrintedStatus(pattern, output);
+    return printedStatusAt(parts, index + 1, echoPart, pattern, output);
   }
   const varName = savedStatusVariable(parts, index);
   if (varName === undefined) return undefined;
@@ -364,9 +364,54 @@ function savedPrintedStatus(
   const scan = scanSavedStatus(parts, index, varName);
   if (scan.kind !== 'echo') return undefined;
   if (scan.echoPart.tokens.some(isFileRedirect)) return undefined;
-  if (!echoTailReachesOutput(parts, scan.echoIndex, scan.echoPart)) return undefined;
   if (scan.pattern === undefined) return undefined;
-  return lastPrintedStatus(scan.pattern, output);
+  return printedStatusAt(parts, scan.echoIndex, scan.echoPart, scan.pattern, output);
+}
+
+/** The status the printing segment shows, read by the rule its position allows.
+ *  An echo that reaches the output as the last command keeps the last-line rule.
+ *  Any other echo is credited only when its own separator is not a pipe and the
+ *  output holds exactly one line that is the status, uncapped (see
+ *  `uniquePrintedStatus`). */
+function printedStatusAt(
+  parts: CommandPart[],
+  echoIndex: number,
+  echoPart: CommandPart,
+  pattern: string,
+  output: string,
+): number | undefined {
+  if (echoTailReachesOutput(parts, echoIndex, echoPart)) return lastPrintedStatus(pattern, output);
+  if (!NON_LAST_ECHO_SEPS.has(echoPart.sep)) return undefined;
+  return uniquePrintedStatus(pattern, output);
+}
+
+/** The separators a non-last status echo may end with. A pipe masks its stdout;
+ *  `&` backgrounds it, so its line may come after the output was read. */
+const NON_LAST_ECHO_SEPS = new Set([';', '\n', '&&', '||']);
+
+/** The marker `CappedShellOutput` writes where it cut the middle of the output. */
+const CAP_MARKER = 'characters omitted.';
+
+/** The status of a non-last echo: exactly one output line ends with the pattern
+ *  (so a status glued onto earlier output still counts as a match), that line
+ *  matches the whole pattern, and the output was not capped. A later command's
+ *  output can bury the status line, so a count of one is the only proof left. */
+function uniquePrintedStatus(pattern: string, output: string): number | undefined {
+  if (output.includes(CAP_MARKER)) return undefined;
+  let endMatcher: RegExp;
+  let wholeMatcher: RegExp;
+  try {
+    endMatcher = new RegExp(`${pattern}$`);
+    wholeMatcher = new RegExp(`^${pattern}$`);
+  } catch {
+    return undefined;
+  }
+  const lines = output.split('\n').filter((line) => endMatcher.test(line));
+  const [only] = lines;
+  if (lines.length !== 1 || only === undefined) return undefined;
+  const match = wholeMatcher.exec(only);
+  const value = Number(match?.[1]);
+  return match !== null && Number.isFinite(value) ? value : undefined;
 }
 
 /** The whole-line regex source that matches what the segment prints, with the

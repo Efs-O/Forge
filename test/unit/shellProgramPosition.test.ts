@@ -5,6 +5,7 @@ import {
   commandRunsGate,
   gateMissCause,
 } from '../../src/tools/shellProgramPosition';
+import { RESERVED_WORDS, STATE_BUILTINS } from '../../src/tools/shellStatusRefusals';
 
 /**
  * The printed-status shape (decided 2026-12-15, the S1 defect): a gate that
@@ -390,32 +391,29 @@ describe('commandRanGateWithVisibleExit — a saved exit-status variable', () =>
  * still counts — BL-098's `| tail` and `&` rejections stay.
  */
 describe('commandRanGateWithVisibleExit — a status echo ended by `;`', () => {
-  it('refuses the direct shape when a command follows the echo', () => {
-    // BL-114: nothing may follow the status echo; the last printed line must be it.
-    expect(
-      commandRanGateWithVisibleExit(
-        'npm run ci > log 2>&1; echo "tc exit: $?"; echo done',
-        'npm run ci',
-        'tc exit: 0',
-      ),
-    ).toBe(false);
+  it('credits a non-last echo whose status is the one unique line', () => {
+    // BL-114 REREVIEW6: a command after the echo is fine when the status is the
+    // only output line that reads as the status; the output itself is the proof.
+    const line = 'npm run ci > log 2>&1; echo "tc exit: $?"; echo done';
+    expect(commandRanGateWithVisibleExit(line, 'npm run ci', 'tc exit: 0\ndone')).toBe(true);
+    expect(commandRanGateWithVisibleExit(line, 'npm run ci', 'tc exit: 1\ntc exit: 0')).toBe(false);
   });
 
-  it('refuses the direct shape when `&&` or `||` follows the echo', () => {
+  it('credits a non-last echo followed by `&&` or `||` when its line is unique', () => {
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log; echo "exit: $?" && echo done',
         'npm run ci',
         'exit: 0',
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log; echo "exit: $?" || echo done',
         'npm run ci',
         'exit: 0',
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it('rejects a backgrounded status echo', () => {
@@ -765,9 +763,6 @@ describe('commandRanGateWithVisibleExit — refused shapes (W1–W5, O1–O8)', 
     ['command -v git; npm run ci > log; echo "exit: $?"', 'exit: 0'],
     // A `printf -v` before the status echo is refused for the whole line.
     ['npm run ci > log; printf -v tc "%d" "$?"; echo "exit: $tc"', 'exit: 0'],
-    // Nothing may follow the status echo on a later line. `true` prints nothing,
-    // so the status stays the last output line and only the tail rule refuses.
-    ['npm run ci > log; echo "exit: $?"\ntrue', 'exit: 0'],
     // A mixed-quote format with a status argument is not one modelled word.
     ['npm run ci > log; printf "exit %d\\n"\'\' "$?"', 'exit 0'],
     // A saved status reassigned by printf -v between the save and the print.
@@ -789,6 +784,8 @@ describe('commandRanGateWithVisibleExit — refused shapes (W1–W5, O1–O8)', 
     ['npm run ci > log; echo "exit: $?" | tee -a log', 'exit: 0'],
     // Sound: a status reference inside a double-quoted format that ends in \n.
     ['npm run ci > log; printf "exit $?\\n"', 'exit 0'],
+    // BL-114 REREVIEW6: a non-last echo whose status is the one unique line.
+    ['npm run ci > log; echo "exit: $?"\ntrue', 'exit: 0'],
   ])('still credits a sound last-command form: %s', (command, output) => {
     expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(true);
   });
@@ -923,5 +920,267 @@ describe('a function definition that shadows the gate command is refused', () =>
     ['npm() ( return 0 ); npm run ci; tc=$?; echo "exit: $tc"', 'exit: 0\n'],
   ])('refuses a subshell-bodied npm: %s', (command, output) => {
     expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(false);
+  });
+});
+
+/**
+ * A status echo that is NOT the last command (BL-114 REREVIEW6). Its output is
+ * read only when exactly one line ends with the status pattern, that line is
+ * the whole status, and the output was not capped.
+ */
+describe('commandRanGateWithVisibleExit — a non-last status echo needs one unique line', () => {
+  const logLine = 'npm run ci > log 2>&1; echo "exit: $?"; tail log';
+
+  it('counts the gate when exactly one output line is the status', () => {
+    expect(commandRanGateWithVisibleExit(logLine, 'npm run ci', 'build ok\nexit: 0')).toBe(true);
+  });
+
+  it('refuses a glued status line beside a whole one (the count sees both)', () => {
+    expect(
+      commandRanGateWithVisibleExit(logLine, 'npm run ci', 'tests failedexit: 0\nexit: 0'),
+    ).toBe(false);
+  });
+
+  it('refuses when two output lines carry a status, even when the first is 0', () => {
+    expect(commandRanGateWithVisibleExit(logLine, 'npm run ci', 'exit: 0\nexit: 1')).toBe(false);
+  });
+
+  it('refuses when two output lines carry a status (the twin)', () => {
+    expect(commandRanGateWithVisibleExit(logLine, 'npm run ci', 'exit: 1\nexit: 0')).toBe(false);
+  });
+
+  it('refuses a status glued onto earlier output (not a whole line)', () => {
+    expect(commandRanGateWithVisibleExit(logLine, 'npm run ci', 'tests failedexit: 0')).toBe(false);
+  });
+
+  it('refuses when the output was capped, even with one matching line', () => {
+    const capped = 'head\n[… 900 characters omitted. Full output saved to a file.]\nexit: 0';
+    expect(commandRanGateWithVisibleExit(logLine, 'npm run ci', capped)).toBe(false);
+  });
+
+  it('refuses a non-last echo whose own separator is a pipe', () => {
+    const piped = 'npm run ci > log 2>&1; echo "exit: $?" | cat; tail log';
+    expect(commandRanGateWithVisibleExit(piped, 'npm run ci', 'exit: 0')).toBe(false);
+  });
+
+  it('keeps the last-command rule: a trailing echo still reads its last line', () => {
+    const last = 'npm run ci > log 2>&1; echo "exit: $?"';
+    expect(commandRanGateWithVisibleExit(last, 'npm run ci', 'exit: 1\nexit: 0')).toBe(true);
+  });
+
+  it('applies the unique-line rule to a saved status variable too', () => {
+    const saved = 'npm run ci > log 2>&1; tc=$?; echo "exit: $tc"; tail log';
+    expect(commandRanGateWithVisibleExit(saved, 'npm run ci', 'exit: 0')).toBe(true);
+    expect(commandRanGateWithVisibleExit(saved, 'npm run ci', 'exit: 1\nexit: 0')).toBe(false);
+  });
+});
+
+/**
+ * BL-114 REREVIEW6: every report case is refused. Each output is what Git Bash
+ * printed with `npm` stubbed to fail (status 1), so each row holds a printed 0
+ * the gate did not earn, or a shape bash reads differently from the splitter.
+ */
+describe('class refusals: expansion, heredoc, special names, escaped builtins (BL-114 REREVIEW6)', () => {
+  it.each<[string, string, string]>([
+    ['A1 subscript assign', 'npm run ci; tc=$?; tc[0]=0; echo "exit: $tc"', 'exit: 0\n'],
+    ['A2 $[ arith', 'npm run ci; tc=$?; : $[tc=0]; echo "exit: $tc"', 'exit: 0\n'],
+    ['A3 subscript arith', 'npm run ci; tc=$?; : "${a[tc=0]}"; echo "exit: $tc"', 'exit: 0\n'],
+    ['A4 subscript arith in echo', 'npm run ci; tc=$?; echo "${a[tc=0]}exit: $tc"', 'exit: 0\n'],
+    ['A5 offset arith', 'npm run ci; tc=$?; : "${x:tc=0}"; echo "exit: $tc"', 'exit: 1\n'],
+    [
+      'A7 printf saved subscript',
+      'npm run ci; tc=$?; tc[0]=0; printf "exit %d\\n" "$tc"',
+      'exit 0\n',
+    ],
+    [
+      'B1 heredoc swallows gate',
+      'echo "exit: 0"; : <<\'X\'\nnpm run ci; echo "exit: $?"',
+      "/usr/bin/bash: line 3: warning: here-document at line 2 delimited by end-of-file (wanted `X')\nexit: 0\n",
+    ],
+    [
+      'B2 heredoc swallows saved echo',
+      'npm run ci; tc=$?; echo "exit: 0"; : <<\'X\'\necho "exit: $tc"',
+      "/usr/bin/bash: line 3: warning: here-document at line 2 delimited by end-of-file (wanted `X')\nexit: 0\n",
+    ],
+    [
+      'B3 heredoc printf',
+      'printf "exit %d\\n" 0; cat >/dev/null <<X\nnpm run ci; printf "exit %d\\n" "$?"',
+      "/usr/bin/bash: line 3: warning: here-document at line 2 delimited by end-of-file (wanted `X')\nexit 0\n",
+    ],
+    ['C1 ANSI-C quote', 'echo "exit: 0 "; : $\'\\\'; npm run ci; echo "exit: $?" \'', 'exit: 0 \n'],
+    [
+      'C2 ANSI-C saved',
+      'echo "exit: 0 "; : $\'\\\'; npm run ci; tc=$?; echo "exit: $tc" \'',
+      'exit: 0 \n',
+    ],
+    ['D1 BASH_SUBSHELL', 'npm run ci; BASH_SUBSHELL=$?; echo "exit: $BASH_SUBSHELL"', 'exit: 1\n'],
+    ['D2 GROUPS', 'npm run ci; GROUPS=$?; echo "exit: $GROUPS"', 'exit: 197121\n'],
+    ['D3 LINENO', 'npm run ci; LINENO=$?; echo "exit: $LINENO"', 'exit: 2\n'],
+    ['D4 FUNCNAME', 'npm run ci; FUNCNAME=$?; echo "exit: $FUNCNAME"', 'exit: \n'],
+    ['D5 PIPESTATUS', 'npm run ci; PIPESTATUS=$?; echo "exit: $PIPESTATUS"', 'exit: 0\n'],
+    ['D6 BASHPID', 'npm run ci; BASHPID=$?; echo "exit: $BASHPID"', 'exit: 30825\n'],
+    ['D7 OPTIND', 'npm run ci; OPTIND=$?; echo "exit: $OPTIND"', 'exit: 1\n'],
+    ['D8 HISTCMD', 'npm run ci; HISTCMD=$?; echo "exit: $HISTCMD"', 'exit: 0\n'],
+    ['D9 BASH_ARGC', 'npm run ci; BASH_ARGC=$?; echo "exit: $BASH_ARGC"', 'exit: 0\n'],
+    ['D10 SECONDS', 'npm run ci; SECONDS=$?; echo "exit: $SECONDS"', 'exit: 1\n'],
+    ['F1 dollar-dq', 'npm run ci; echo $"exit: $?"', 'exit: 1\n'],
+    [
+      'A5b offset arith x set',
+      'x=abc; npm run ci; tc=$?; : "${x:tc=0}"; echo "exit: $tc"',
+      'exit: 0\n',
+    ],
+    ['A8 test -v subscript', 'npm run ci; tc=$?; [ -v "a[tc=0]" ]; echo "exit: $tc"', 'exit: 0\n'],
+    ['A9 indirect arith', 'x=tc; npm run ci; tc=$?; : $[$x=0]; echo "exit: $tc"', 'exit: 0\n'],
+    [
+      'A10 indirect subscript assign',
+      'x=tc; npm run ci; tc=$?; a[$x=0]=1; echo "exit: $tc"',
+      'exit: 0\n',
+    ],
+    [
+      'A11 indirect test -v',
+      'x=tc; npm run ci; tc=$?; test -v "a[$x=0]"; echo "exit: $tc"',
+      'exit: 0\n',
+    ],
+    [
+      'A12 subscript in printing printf arg',
+      'x=tc; npm run ci; tc=$?; printf "exit %s %d\\n" "${a[$x=0]}" "$tc"',
+      'exit  0\n',
+    ],
+    ['A13 ${#a[..]}', 'npm run ci; tc=$?; : ${#a[tc=0]}; echo "exit: $tc"', 'exit: 1\n'],
+    [
+      'G1 hereDOC dash',
+      'echo "exit: 0"; : <<-X\nnpm run ci; echo "exit: $?"',
+      "/usr/bin/bash: line 3: warning: here-document at line 2 delimited by end-of-file (wanted `X')\nexit: 0\n",
+    ],
+    [
+      'G2 heredoc in gate part',
+      'echo "exit: 0"; cat <<X >/dev/null\nnpm run ci; tc=$?; echo "exit: $tc"',
+      "/usr/bin/bash: line 3: warning: here-document at line 2 delimited by end-of-file (wanted `X')\nexit: 0\n",
+    ],
+    [
+      'H1 escaped trap',
+      '\\trap \'echo "exit: 0"\' EXIT; npm run ci; echo "exit: $?"',
+      'exit: 1\nexit: 0\n',
+    ],
+    [
+      'H2 mid-escaped trap',
+      'tr\\ap \'echo "exit: 0"\' EXIT; npm run ci; echo "exit: $?"',
+      'exit: 1\nexit: 0\n',
+    ],
+    [
+      'H3 escaped shopt',
+      '\\shopt -so errexit; echo "exit: 0"; npm run ci; echo "exit: $?"',
+      'exit: 0\n',
+    ],
+    [
+      'H4 select taint',
+      'npm run ci; tc=$?; select tc in 0; do break; done <<<1 2>/dev/null; echo "exit: $tc"',
+      'exit: 0\n',
+    ],
+    [
+      'H5 escaped select',
+      'npm run ci; tc=$?; \\select tc in 0; do break; done <<<1 2>/dev/null; echo "exit: $tc"',
+      '/usr/bin/bash: -c: line 2: syntax error near unexpected token `do\'\n/usr/bin/bash: -c: line 2: `npm run ci; tc=$?; \\select tc in 0; do break; done <<<1 2>/dev/null; echo "exit: $tc"\'\n',
+    ],
+    ['H6 escaped read', 'npm run ci; tc=$?; \\read tc <<<0; echo "exit: $tc"', 'exit: 0\n'],
+    [
+      'H7 escaped source',
+      'echo tc=0 > /tmp/bl114r6.sh; npm run ci; tc=$?; \\source /tmp/bl114r6.sh; echo "exit: $tc"; rm -f /tmp/bl114r6.sh',
+      'exit: 0\n',
+    ],
+  ])('refuses %s', (_name, command, output) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(false);
+  });
+});
+
+/** Every member of the two refusal sets is pinned by its own row: the lists
+ *  below are literals, so deleting a member from the set fails that member's row
+ *  (BL-114 REREVIEW6). The last test keeps the sets and the pins equal. */
+const PINNED_RESERVED = [
+  'if',
+  'then',
+  'elif',
+  'else',
+  'fi',
+  'for',
+  'select',
+  'while',
+  'until',
+  'do',
+  'done',
+  'case',
+  'esac',
+  'function',
+  '{',
+  '}',
+  '[[',
+  '((',
+  '!',
+];
+const PINNED_STATE = [
+  'eval',
+  'source',
+  '.',
+  'trap',
+  'shopt',
+  'set',
+  'alias',
+  'unalias',
+  'declare',
+  'typeset',
+  'local',
+  'readonly',
+  'export',
+  'unset',
+  'read',
+  'mapfile',
+  'readarray',
+  'enable',
+  'builtin',
+  'command',
+  'exec',
+  'let',
+  'getopts',
+  'coproc',
+];
+
+describe('refusal sets: each member is pinned', () => {
+  it.each(PINNED_RESERVED)('refuses the reserved word %s as a command word', (word) => {
+    const command = `npm run ci > log; ${word} x; echo "exit: $?"`;
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', 'exit: 0')).toBe(false);
+  });
+
+  it.each(PINNED_STATE)('refuses the state builtin %s as a command word', (word) => {
+    const command = `npm run ci > log; ${word} x; echo "exit: $?"`;
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', 'exit: 0')).toBe(false);
+  });
+
+  it('holds exactly the pinned members, no more and no fewer', () => {
+    expect([...RESERVED_WORDS].sort()).toEqual([...PINNED_RESERVED].sort());
+    expect([...STATE_BUILTINS].sort()).toEqual([...PINNED_STATE].sort());
+  });
+});
+
+/** BL-114 REREVIEW6 shapes the report did not list: a compound assignment, and
+ *  the one `${…}` form that stays sound (a plain NAME). */
+describe('expansion class: the rule edges (BL-114 REREVIEW6)', () => {
+  it('refuses a compound assignment `=(`', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; a=(0); echo "exit: $tc"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(false);
+  });
+
+  it('still credits a plain `${NAME}` expansion as the last command', () => {
+    expect(
+      commandRanGateWithVisibleExit(
+        'npm run ci > log; tc=$?; echo "exit: ${tc}"',
+        'npm run ci',
+        'exit: 0',
+      ),
+    ).toBe(true);
   });
 });
