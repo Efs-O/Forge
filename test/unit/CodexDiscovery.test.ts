@@ -9,6 +9,8 @@ import { CodexDiscovery, matchThread } from '../../src/agentMesh/state/codexDisc
  *  thread-listing suites above are untouched. */
 const fake = vi.hoisted(() => ({
   behaviour: undefined as FakeCliChildBehaviour | undefined,
+  /** Runs inside the spawn call, before the real child is handed back. */
+  onSpawn: undefined as (() => void) | undefined,
 }));
 
 vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
@@ -17,6 +19,7 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
   return {
     ...real,
     spawnCliProcess: (options: Parameters<typeof real.spawnCliProcess>[0]) => {
+      fake.onSpawn?.();
       if (!fake.behaviour) return real.spawnCliProcess(options);
       return fakeCliChild(options.executable, fake.behaviour).child;
     },
@@ -146,6 +149,25 @@ describe('CodexDiscovery (P4: scriptable thread/list against the app-server)', (
     const promise = d.discover();
     controller.abort();
     await expect(promise).rejects.toThrow('Codex discovery disposed.');
+  });
+
+  it('honours an abort that lands between the spawn and the abort listener', async () => {
+    // The abort fires inside the spawn call, before the listener is attached.
+    // The fixture would answer, so a missed abort lets discovery succeed.
+    const controller = new AbortController();
+    fake.onSpawn = () => controller.abort();
+    try {
+      const d = new CodexDiscovery({
+        executable: process.execPath,
+        argsPrefix: [fixture],
+        cwd: process.cwd(),
+        signal: controller.signal,
+        timeoutMs: 5000,
+      });
+      await expect(d.discover()).rejects.toThrow('Codex discovery disposed.');
+    } finally {
+      fake.onSpawn = undefined;
+    }
   });
 
   it('reads one thread by id', async () => {

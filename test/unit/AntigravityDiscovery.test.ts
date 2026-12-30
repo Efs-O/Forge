@@ -11,6 +11,8 @@ const fake = vi.hoisted(() => ({
   terminateDelayMs: 0,
   terminated: false,
   spawnedArgs: [] as string[][],
+  /** Runs inside the spawn call, before its child is handed back. */
+  onSpawn: undefined as (() => void) | undefined,
 }));
 
 function makeResponsiveChild(): ChildProcess {
@@ -57,6 +59,7 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
     ...real,
     spawnCliProcess: (options: Parameters<typeof real.spawnCliProcess>[0]) => {
       fake.spawnedArgs.push([...options.args]);
+      fake.onSpawn?.();
       if (fake.behaviour) return fakeCliChild(options.executable, fake.behaviour).child;
       return makeResponsiveChild();
     },
@@ -162,6 +165,25 @@ describe('AntigravityDiscovery (agy acp session/list)', () => {
     const promise = d3.discoverSessions();
     controller.abort();
     await expect(promise).rejects.toThrow('disposed');
+  });
+
+  it('honours an abort that lands between the spawn and the abort listener', async () => {
+    // The abort fires inside the spawn call, before the listener is attached.
+    // The child answers nothing (no responder), so a missed abort hangs until
+    // the 5 s timeout and the rejection is the timeout, not 'disposed'.
+    const controller = new AbortController();
+    fake.onSpawn = () => controller.abort();
+    try {
+      const d = new AntigravityDiscovery({
+        executable: 'agy',
+        cwd: process.cwd(),
+        signal: controller.signal,
+        timeoutMs: 5000,
+      });
+      await expect(d.discoverSessions()).rejects.toThrow('disposed');
+    } finally {
+      fake.onSpawn = undefined;
+    }
   });
 
   it('waits for terminateProcessTree to settle before discoverSessions rejects on timeout', async () => {

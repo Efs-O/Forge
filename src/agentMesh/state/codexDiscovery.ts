@@ -222,6 +222,10 @@ export class CodexDiscovery {
       timeout.unref?.();
     }
     try {
+      // An abort between the spawn and the listener above was never delivered to
+      // `onAbort`. Checked here, before the first request, the run ends with the
+      // same disposed error; `finally` then tears the child down.
+      if (this.options.signal?.aborted) throw new Error('Codex discovery disposed.');
       await this.request('initialize', {
         clientInfo: { name: 'forge', title: 'Forge', version: '1' },
         capabilities: null,

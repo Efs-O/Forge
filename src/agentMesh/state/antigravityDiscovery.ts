@@ -98,6 +98,10 @@ export class AntigravityDiscovery {
     this.options.signal?.addEventListener('abort', onAbort, { once: true });
     const timeout = this.startTimeout();
     try {
+      // An abort between the spawn and the listener above was never delivered to
+      // `onAbort`. Checked here, before the first request, the run ends with the
+      // same disposed error; `finally` then tears the child down.
+      if (this.options.signal?.aborted) throw new Error('Antigravity discovery disposed.');
       await this.request('initialize', { protocolVersion: 1 });
       return await operation();
     } finally {
