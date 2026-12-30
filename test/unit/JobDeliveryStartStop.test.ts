@@ -199,3 +199,50 @@ describe('the queue hold starts when a failed attempt ends, not when its tick be
     expect(summarize).toHaveBeenCalledTimes(2);
   });
 });
+describe('a failed summary or outbox write stamps its retry from the failure, not the tick', () => {
+  it('a plain summary error after a 120 s generation waits 60 s from the failure', async () => {
+    const summarize = vi.fn(async (): Promise<string> => {
+      throw new Error('the model returned no text');
+    });
+    summarize.mockImplementationOnce(async () => {
+      // The generation runs for 120 s before it fails.
+      vi.setSystemTime(Date.now() + 120 * SECOND);
+      throw new Error('the model returned no text');
+    });
+    const delivery = deliveryWith(summarize, [pendingJob('a')]);
+
+    await delivery.processPendingSummaries(); // tick at +0 s; the summary fails at +120 s
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(TICK_MS); // clock at +150 s: 30 s after the failure
+    await delivery.processPendingSummaries();
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(TICK_MS); // clock at +180 s: 60 s after the failure
+    await delivery.processPendingSummaries();
+    expect(summarize).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failed outbox write after a 180 s summary does not regenerate on the next idle tick', async () => {
+    const summarize = vi.fn(async (): Promise<string> => 'ok');
+    summarize.mockImplementationOnce(async () => {
+      // The summary runs for 180 s, and the outbox path turns into a plain file
+      // while it runs, so the write after it fails.
+      vi.setSystemTime(Date.now() + 180 * SECOND);
+      fs.rmSync(outboxDir, { recursive: true, force: true });
+      fs.writeFileSync(outboxDir, 'not a directory');
+      return 'ok';
+    });
+    summarize.mockResolvedValueOnce('ok');
+    const delivery = deliveryWith(summarize, [pendingJob('a')]);
+
+    await delivery.processPendingSummaries(); // tick at +0 s; the write fails at +180 s
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(TICK_MS); // clock at +210 s: 30 s after the failed write
+    await delivery.processPendingSummaries();
+    expect(summarize).toHaveBeenCalledTimes(1);
+    fs.rmSync(outboxDir, { force: true });
+    fs.mkdirSync(outboxDir); // the outbox is writable again
+    await vi.advanceTimersByTimeAsync(TICK_MS); // clock at +240 s: 60 s after the failed write
+    await delivery.processPendingSummaries();
+    expect(summarize).toHaveBeenCalledTimes(2);
+  });
+});

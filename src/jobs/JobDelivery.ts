@@ -244,7 +244,7 @@ export class JobDelivery {
         continue;
       }
       const recovered = state.summary_failures > 0 ? 'summary (recovered): ' : '';
-      await this.settleSummary(afterSuccess.job, state, `${recovered}${summary}`, now);
+      await this.settleSummary(afterSuccess.job, state, `${recovered}${summary}`);
     }
   }
 
@@ -321,7 +321,7 @@ export class JobDelivery {
    * `summary_retry_at`, which made every tick ask the model again. Either way
    * the loop reaches the next job.
    */
-  private async settleSummary(job: Job, state: JobState, text: string, now: number): Promise<void> {
+  private async settleSummary(job: Job, state: JobState, text: string): Promise<void> {
     try {
       await this.deliver(job, text);
     } catch (error) {
@@ -329,7 +329,7 @@ export class JobDelivery {
       const delay = Math.min(SUMMARY_RETRY_MAX_MS, SUMMARY_RETRY_BASE_MS * 2 ** (raised - 1));
       this.deps.store.patchState(job.id, {
         summary_failures: raised,
-        summary_retry_at: now + delay,
+        summary_retry_at: this.deps.now() + delay,
       });
       // The summary itself was already toasted — `deliver` shows it before it
       // writes — so what is missing is the phone copy. Say that, and retry.
