@@ -9,6 +9,7 @@ import { AgentTaskRunner, type AgentTaskDeps } from '../../src/jobs/agentTask';
 import {
   admitAndClaimRun,
   deferBusyTask,
+  type AdmissionPool,
   type AdmissionTask,
 } from '../../src/jobs/agentTaskAdmission';
 import { gpuGateReason } from '../../src/jobs/gpuIdleGate';
@@ -17,7 +18,7 @@ import { defaultState, JobStore } from '../../src/jobs/JobStore';
 import { JobSchema, JobStateSchema, type Job } from '../../src/jobs/jobSchema';
 import type { IBackendPool } from '../../src/backend/poolTypes';
 import type { PowerControl } from '../../src/system/PowerControl';
-import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
+import type { ForgeHostFacade, ForgeHostStatus } from '../../src/sidebar/ForgeHostFacade';
 import type { GpuInfo } from '../../src/system/systemProbes';
 
 const NOW = Date.parse('2026-10-01T12:00:00Z');
@@ -646,21 +647,34 @@ describe('user-quiet gate by GPU', () => {
       probe: async () => [gpu({ index: 2 })],
       wait: async () => undefined,
     };
-    const pool = { loadedModelsExcept: () => [], parallelCapacity: () => 1 };
-    const host = {
-      status: () => ({
-        conversations: [{ id: 'lane-a', title: 'Lane A', activeModel, updatedAt: NOW - 120_000 }],
-        streamingConversationIds: [],
-        modelDemandConversationIds: [],
-      }),
+    const pool: AdmissionPool = { loadedModelsExcept: () => [], parallelCapacity: () => 1 };
+    const status: ForgeHostStatus = {
+      activeConversationId: 'lane-a',
+      conversations: [
+        {
+          id: 'lane-a',
+          title: 'Lane A',
+          archived: false,
+          activeModel,
+          updatedAt: NOW - 120_000,
+          requestCount: 0,
+          toolCallCount: 0,
+          compactCount: 0,
+          activeMs: 0,
+          clanker: false,
+        },
+      ],
+      requestChains: [],
+      streamingConversationIds: [],
+      modelDemandConversationIds: [],
     };
     const task: AdmissionTask = {
       jobFile: { job: job(), state: JobStateSchema.parse({}) },
       jobModel: job3060.name,
       startedAt: NOW,
       wasLate: false,
-      pool: pool as unknown as IBackendPool,
-      host: host as unknown as AdmissionTask['host'],
+      pool,
+      host: { status: () => status },
     };
     return admitAndClaimRun(
       { store, gpuGate, externalTurnHolds: () => [], now: () => NOW },

@@ -39,7 +39,7 @@ export interface ModelJobAdmission {
 export interface StartNowOptions {
   jobModel: string;
   ownConversationId: string | null;
-  pool: IBackendPool;
+  pool: AdmissionPool;
   streamingConversationIds: readonly string[];
   /** Live shared-server slots; absent when the model has no shared server. */
   sharedSlots?: SharedModelSlots | undefined;
@@ -319,6 +319,10 @@ export async function deferBusyTask(
  *  wiring, and `DepsBagSize.test.ts` counts exported `*Deps` interfaces. */
 type AdmissionDeps = Pick<AgentTaskDeps, 'store' | 'gpuGate' | 'externalTurnHolds' | 'now'>;
 
+/** The two pool reads admission makes: the other models loaded, and how many
+ *  parallel slots a model gets. Nothing else on `IBackendPool` is needed here. */
+export type AdmissionPool = Pick<IBackendPool, 'loadedModelsExcept' | 'parallelCapacity'>;
+
 /** The part of the run the gates read: the job, the model it wants, when the
  *  run began and whether it was late, the pool for the slot check, and the host
  *  facade — only `status()` is used. The runner's own `RunningTask` carries the
@@ -329,7 +333,7 @@ export interface AdmissionTask {
   jobModel: string;
   startedAt: number;
   wasLate: boolean;
-  pool: IBackendPool;
+  pool: AdmissionPool;
   host: Pick<HostActivity, 'status'>;
 }
 
