@@ -59,6 +59,7 @@ import {
   isDesktopInputTool,
 } from '../../src/tools/desktop/desktopInputTools';
 import { testConfig } from '../support/configFixture';
+import { withPlatform } from '../support/platformStub';
 
 /** The thirteen R7 tools, in factory order. */
 const ANTHROPIC_TOOLS = [
@@ -676,18 +677,6 @@ describe('the read-only pair', () => {
   });
 });
 
-/** Runs `body` with `process.platform` forced to `value`, then restores the original. */
-async function withPlatform(value: string, body: () => Promise<void>): Promise<void> {
-  const original = Object.getOwnPropertyDescriptor(process, 'platform');
-  if (!original?.configurable) throw new Error('process.platform cannot be stubbed');
-  try {
-    Object.defineProperty(process, 'platform', { ...original, value });
-    await body();
-  } finally {
-    Object.defineProperty(process, 'platform', original);
-  }
-}
-
 describe('the input tool set (R4)', () => {
   it('names exactly the tools that can hold something down', () => {
     for (const name of ANTHROPIC_TOOLS) {
@@ -801,14 +790,9 @@ describe('ModelTurn turn-end release (R4 wiring)', () => {
 
   it('never releases on a platform without the Win32 driver', async () => {
     h.releaseAll.mockClear();
-    const desc = Object.getOwnPropertyDescriptor(process, 'platform');
-    if (!desc) throw new Error('process.platform has no property descriptor');
-    Object.defineProperty(process, 'platform', { ...desc, value: 'darwin' });
-    try {
+    await withPlatform('darwin', async () => {
       await runWiredTurn(['desktop_key']);
-    } finally {
-      Object.defineProperty(process, 'platform', desc);
-    }
+    });
     expect(h.releaseAll).not.toHaveBeenCalled();
   });
 

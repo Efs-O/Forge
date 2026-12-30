@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { screenshotPath } from '../../src/tools/toolResultView';
 import { makeDesktopTools } from '../../src/tools/desktop/desktopTools';
 import type { ForgeConfig } from '../../src/config/types';
+import { withPlatform } from '../support/platformStub';
 
 describe('screenshotPath (webview thumbnail parsing)', () => {
   it('parses the saved path from a browser_screenshot result', () => {
@@ -44,24 +45,18 @@ describe('screenshotPath (webview thumbnail parsing)', () => {
 });
 
 describe('platform gate (B7)', () => {
-  it('advertises the actual desktop tools only on win32', () => {
+  it('advertises the actual desktop tools only on win32', async () => {
     const tools = makeDesktopTools(
       () => ({ permissions: { desktop: { allow_vscode: false } } }) as ForgeConfig,
     );
     const names = tools.map((tool) => tool.definition.function.name);
-    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
-    if (!originalPlatform?.configurable) throw new Error('process.platform cannot be stubbed');
-
-    try {
-      Object.defineProperty(process, 'platform', { ...originalPlatform, value: 'win32' });
+    await withPlatform('win32', async () => {
       expect(
         tools.filter((tool) => tool.advertise?.()).map((tool) => tool.definition.function.name),
       ).toEqual(names);
-
-      Object.defineProperty(process, 'platform', { ...originalPlatform, value: 'linux' });
-      expect(tools.filter((tool) => tool.advertise?.())).toEqual([]);
-    } finally {
-      Object.defineProperty(process, 'platform', originalPlatform);
-    }
+      await withPlatform('linux', async () => {
+        expect(tools.filter((tool) => tool.advertise?.())).toEqual([]);
+      });
+    });
   });
 });
