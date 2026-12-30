@@ -1,5 +1,11 @@
 # Forge — Recent Changes
 
+## Unreleased
+
+**Fixed.** Secret reads through shell globs and `git show <rev>:<path>` now ask: `cat .env*`, `cat .e[n]v`, `gc .env*` and `git show HEAD:.env` are judged by whether the pattern could match a secret file, the same way the `git_read` tool judges them, and `.env.example` and ordinary source files stay free. Network commands (package installs, `gh` writes, raw sockets, DNS lookups and Windows download tools such as `irm`, `Start-BitsTransfer`, `certutil -urlcache` and `bitsadmin /transfer`) are recognised as network reaches in a chat that holds outside content, and `npm test`, `npm run build`, `git status` and `cargo build` stay free. `find … -delete` and `find … -exec rm`, disk formatting, .NET file and directory deletes, writes to shell startup files and git hooks, `git config core.hooksPath`, crontab edits and scheduled-task creation now ask before they run.
+
+**Changed.** The starter configs and the README describe the shipped defaults: file edits and ordinary shell commands run without a card in a clean chat, deletes, git writes, the browser and the desktop tools ship off, and a fresh install writes `approval_timeout_minutes` into `config.yaml` unless `policy.yaml` already exists. The README's `node -e` and `python -c` note stays. Forge now requires VS Code 1.93 or later (`engines.vscode` is `^1.93.0`, and `@types/vscode` is pinned to 1.93.0), and the desktop connect picker uses an option VS Code 1.93 accepts. `cross-spawn` moves to 7.1.2 and `hono` to 4.13.28 after `npm audit fix`, which clears the critical `cross-spawn` advisory in the build tree.
+
 ## 0.17.291
 
 **Added.** An opt-in `desktop_actions` tool group gives agents Anthropic-named computer-use tools (screenshots, clicks, typing and key presses) behind one permission, `permissions.desktop.anthropic_actions`. The desktop driver gains a scan-code key table, releases held keys at turn end, clicks and scrolls at the current cursor position, zooms, and retries window focus. The extension warns when its event loop is blocked.
