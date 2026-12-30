@@ -33,6 +33,11 @@ const TOKEN = 'test-token-sessions';
  * The 124 path has its own test (the `running` state, with a 1 s budget).
  */
 const FAILURE_COUNT_DEADLINE_SECONDS = '600';
+/**
+ * The D7 test runs four bash calls, two of them counting failed polls, so the file-wide
+ * 20 s test timeout is too tight under load. Each call is still killed by `runBash` at 15 s.
+ */
+const D7_TIMEOUT_MS = 90_000;
 
 const servers: http.Server[] = [];
 const dirs: string[] = [];
@@ -616,106 +621,122 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     }
   });
 
-  it('counts non-JSON 200 and unknown-state 200 as failed polls without stack traces, and retries read-verdict (D7)', async () => {
-    const home = tempDir('forge-sh-wait-bad-');
-    let mode: 'nonjson' | 'unknown' | 'read-retry' | 'read-fail' = 'nonjson';
-    let readCalls = 0;
-    let acked = false;
-    const srv = await startServer((req, res) => {
-      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-      if (url.pathname === '/agent/holds-link') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ holdsLink: false, cwdMatch: 1 }));
-        return;
-      }
-      if (url.pathname === '/agent/message') {
-        res.writeHead(202, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ relayed: true, exchangeId: 'ex-wait-bad' }));
-        return;
-      }
-      if (url.pathname === '/agent/exchange') {
-        if (mode === 'nonjson') {
-          res.writeHead(200, { 'Content-Type': 'text/html' });
-          res.end('<html>not json</html>');
-        } else if (mode === 'unknown') {
+  it(
+    'counts non-JSON 200 and unknown-state 200 as failed polls without stack traces, and retries read-verdict (D7)',
+    async () => {
+      const home = tempDir('forge-sh-wait-bad-');
+      let mode: 'nonjson' | 'unknown' | 'read-retry' | 'read-fail' = 'nonjson';
+      let readCalls = 0;
+      let acked = false;
+      const srv = await startServer((req, res) => {
+        const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+        if (url.pathname === '/agent/holds-link') {
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ state: 'mystery' }));
-        } else {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ state: 'completed', hasVerdict: true }));
-        }
-        return;
-      }
-      if (url.pathname === '/agent/read-verdict') {
-        readCalls += 1;
-        if (mode === 'read-fail' || (mode === 'read-retry' && readCalls === 1)) {
-          res.writeHead(503, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'busy' }));
+          res.end(JSON.stringify({ holdsLink: false, cwdMatch: 1 }));
           return;
         }
-        res.writeHead(200, { 'Content-Type': 'text/plain' });
-        res.end('recovered answer');
-        return;
-      }
-      if (url.pathname === '/agent/ack-verdict') {
-        acked = true;
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ acknowledged: true }));
-        return;
-      }
-      res.writeHead(404);
-      res.end();
-    });
-    const paths = writeClient(home, srv.url);
-    const env = {
-      CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
-      FORGE_EXCHANGE_POLL_MS: '10',
-      FORGE_EXCHANGE_TIMEOUT_SECONDS: FAILURE_COUNT_DEADLINE_SECONDS,
-    };
+        if (url.pathname === '/agent/message') {
+          res.writeHead(202, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ relayed: true, exchangeId: 'ex-wait-bad' }));
+          return;
+        }
+        if (url.pathname === '/agent/exchange') {
+          if (mode === 'nonjson') {
+            res.writeHead(200, { 'Content-Type': 'text/html' });
+            res.end('<html>not json</html>');
+          } else if (mode === 'unknown') {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ state: 'mystery' }));
+          } else {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ state: 'completed', hasVerdict: true }));
+          }
+          return;
+        }
+        if (url.pathname === '/agent/read-verdict') {
+          readCalls += 1;
+          if (mode === 'read-fail' || (mode === 'read-retry' && readCalls === 1)) {
+            res.writeHead(503, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'busy' }));
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'text/plain' });
+          res.end('recovered answer');
+          return;
+        }
+        if (url.pathname === '/agent/ack-verdict') {
+          acked = true;
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ acknowledged: true }));
+          return;
+        }
+        res.writeHead(404);
+        res.end();
+      });
+      const paths = writeClient(home, srv.url);
+      const env = {
+        CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
+        FORGE_EXCHANGE_POLL_MS: '10',
+        FORGE_EXCHANGE_TIMEOUT_SECONDS: FAILURE_COUNT_DEADLINE_SECONDS,
+      };
 
-    const nonJson = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
-      env,
-      input: 'hi',
-    });
-    expect(nonJson.status).toBe(1);
-    expect(nonJson.stderr).toContain('polling failed 5 times in a row');
-    expect(nonJson.stderr).not.toContain('SyntaxError');
+      const nonJson = await runBash(
+        paths.script,
+        ['send', 'claude', `codex:${CODEX_ID}`, '--wait'],
+        {
+          env,
+          input: 'hi',
+        },
+      );
+      expect(nonJson.status).toBe(1);
+      expect(nonJson.stderr).toContain('polling failed 5 times in a row');
+      expect(nonJson.stderr).not.toContain('SyntaxError');
 
-    mode = 'unknown';
-    const unknown = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
-      env,
-      input: 'hi',
-    });
-    expect(unknown.status).toBe(1);
-    expect(unknown.stderr).toContain('polling failed 5 times in a row');
+      mode = 'unknown';
+      const unknown = await runBash(
+        paths.script,
+        ['send', 'claude', `codex:${CODEX_ID}`, '--wait'],
+        {
+          env,
+          input: 'hi',
+        },
+      );
+      expect(unknown.status).toBe(1);
+      expect(unknown.stderr).toContain('polling failed 5 times in a row');
 
-    mode = 'read-retry';
-    readCalls = 0;
-    acked = false;
-    const retryOk = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
-      env,
-      input: 'hi',
-    });
-    expect(retryOk.status).toBe(0);
-    expect(retryOk.stdout).toContain('recovered answer');
-    expect(readCalls).toBe(2);
-    expect(acked).toBe(true);
+      mode = 'read-retry';
+      readCalls = 0;
+      acked = false;
+      const retryOk = await runBash(
+        paths.script,
+        ['send', 'claude', `codex:${CODEX_ID}`, '--wait'],
+        {
+          env,
+          input: 'hi',
+        },
+      );
+      expect(retryOk.status).toBe(0);
+      expect(retryOk.stdout).toContain('recovered answer');
+      expect(readCalls).toBe(2);
+      expect(acked).toBe(true);
 
-    mode = 'read-fail';
-    readCalls = 0;
-    acked = false;
-    const readFail = await runBash(
-      paths.script,
-      ['send', 'claude', `codex:${CODEX_ID}`, '--wait'],
-      { env, input: 'hi' },
-    );
-    expect(readFail.status).toBe(1);
-    expect(readFail.stderr).toContain('verdict read failed 5 times in a row');
-    expect(readFail.stderr).toContain('busy');
-    expect(readFail.stderr.match(/busy/g)).toHaveLength(1);
-    expect(readFail.stderr).toMatch(/bash "[^"]*forge\.sh" read-verdict claude ex-wait-bad/);
-    expect(acked).toBe(false);
-  });
+      mode = 'read-fail';
+      readCalls = 0;
+      acked = false;
+      const readFail = await runBash(
+        paths.script,
+        ['send', 'claude', `codex:${CODEX_ID}`, '--wait'],
+        { env, input: 'hi' },
+      );
+      expect(readFail.status).toBe(1);
+      expect(readFail.stderr).toContain('verdict read failed 5 times in a row');
+      expect(readFail.stderr).toContain('busy');
+      expect(readFail.stderr.match(/busy/g)).toHaveLength(1);
+      expect(readFail.stderr).toMatch(/bash "[^"]*forge\.sh" read-verdict claude ex-wait-bad/);
+      expect(acked).toBe(false);
+    },
+    D7_TIMEOUT_MS,
+  );
 
   it('prints curl error text once when read-verdict fails at the transport level (E2)', async () => {
     const home = tempDir('forge-sh-wait-curl-err-');
