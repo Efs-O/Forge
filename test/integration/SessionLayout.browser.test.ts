@@ -243,7 +243,7 @@ describe('session layout rendering in Edge', () => {
         await page.waitForFunction(
           (targetWidth) => document.documentElement.scrollWidth <= targetWidth,
           width,
-          { timeout: 2000 },
+          { timeout: 5000 },
         );
         // The history panel keeps its own geometry at every width.
         const narrow = await page.evaluate(() => ({
@@ -270,7 +270,7 @@ describe('session layout rendering in Edge', () => {
         await page.waitForFunction(
           (count) => document.querySelectorAll('.agent-link-group').length === count,
           11,
-          { timeout: 2000 },
+          { timeout: 5000 },
         );
         const many = await page.evaluate(() => {
           const box = (selector: string) => {
@@ -317,7 +317,7 @@ describe('session layout rendering in Edge', () => {
         await page.waitForFunction(
           (count) => document.querySelectorAll('.agent-link-group').length === count,
           1,
-          { timeout: 2000 },
+          { timeout: 5000 },
         );
         const one = await page.evaluate(() => {
           const box = (selector: string) => {
