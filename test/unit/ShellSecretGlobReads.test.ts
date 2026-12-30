@@ -28,6 +28,7 @@ beforeAll(() => {
     plain: ['notes.txt', 'readme.md', 'app.ts'],
     pem: ['key.pem', 'readme.md'],
     dotenv: ['.env', 'readme.md'],
+    creds: ['credentials.json', 'readme.md'],
   };
   for (const [name, files] of Object.entries(layout)) {
     fs.mkdirSync(folder(name));
@@ -55,8 +56,14 @@ const askBash = [
   'head id_rsa*',
   'base64 *.pem',
   'find . -name ".env*" -exec cat {} +',
+  // A secret basename behind a wildcard directory is still the secret file.
+  'cat */.env',
+  'cat **/.env',
+  'cat */.env*',
+  // Wildcard-free basenames tied to a covered secret name, however the path is spelled.
+  'cat cred*.json',
 ];
-const askPwsh = ['gc .env*', 'Get-Content .e*', 'type .env*', 'cat .en?'];
+const askPwsh = ['gc .env*', 'Get-Content .e*', 'type .env*', 'cat .en?', 'gc */.env'];
 const freeBash = [
   'cat .env.example',
   'cat *.ts',
@@ -71,8 +78,24 @@ const freeBash = [
   'ls *',
   'find . -name "*.pem"',
   'find . -name ".env*"',
+  // Ordinary names behind a glob: the basename matches no secret, and no folder is listed.
+  'cat *.json',
+  'cat src/*.json',
+  'cat test/fixtures/*.json',
+  'cat */*.ts',
+  'cat */README.md',
+  // A source file whose name contains `.env.`: a code file, not a secret.
+  'cat src/*.env.ts',
+  'cat src/*.env.d.ts',
 ];
-const freePwsh = ['gc *.md', 'type .env.example', 'cat *.ts', 'Get-Content README*'];
+const freePwsh = [
+  'gc *.md',
+  'type .env.example',
+  'cat *.ts',
+  'Get-Content README*',
+  'gc *.json',
+  'gc src/*.env.ts',
+];
 
 describe('a secret read spelled as a glob or a rev:path asks', () => {
   it.each(askBash.map((command) => [command, 'bash'] as const))(
@@ -101,6 +124,8 @@ describe('a secret read spelled as a glob or a rev:path asks', () => {
     ['cat *', 'bash', 'pem'],
     ['cat *', 'pwsh', 'pem'],
     ['gc *', 'pwsh', 'dotenv'],
+    ['cat *.json', 'bash', 'creds'],
+    ['gc *.json', 'pwsh', 'creds'],
     ['cat .e*', 'bash', 'plain'],
     ['cat .e*', 'pwsh', 'plain'],
     ['find . -name ".env*" -exec cat {} +', 'bash', 'plain'],
@@ -142,6 +167,8 @@ describe('an ordinary read or a template stays free', () => {
     ['find . -name ".env*"', 'bash', 'dotenv'],
     ['ls *', 'bash', 'pem'],
     ['gc *.md', 'pwsh', 'pem'],
+    ['cat *.json', 'bash', 'plain'],
+    ['cat *.json', 'bash', 'pem'],
   ] as const)('%s (%s) in a folder with no matching secret → read_only', (command, shell, dir) => {
     const result = classifyShellCommand(command, shell, inFolder(dir));
     expect(result.classification).toBe('read_only');

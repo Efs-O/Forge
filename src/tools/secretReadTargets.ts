@@ -40,6 +40,24 @@ const WITNESS_NAMES: readonly string[] = [
   '.git-credentials',
 ];
 
+/** Ordinary project file names. A glob that also matches one of these (`*.json`, `*.ts`)
+ *  is not tied to a secret name, however its other witnesses line up: it is judged by
+ *  the folder listing alone. */
+const ORDINARY_NAMES: readonly string[] = [
+  'package.json',
+  'tsconfig.json',
+  'index.ts',
+  'README.md',
+  'notes.txt',
+  'config.yaml',
+  'data.csv',
+  'app.js',
+];
+
+/** A code file (`.ts`, `.js`, `.d.ts`, `.mjs` ...). `src/*.env.ts` names source, not a
+ *  dotenv secret, so a name like this never counts as a secret hit. */
+const CODE_FILE = /\.[cm]?[jt]sx?$/u;
+
 /** `*`, `?`, or a `[..]` class: the shell reads the token as a pattern. */
 export function isGlobToken(token: string): boolean {
   return /[*?[]/u.test(token) || /\{[^{}]*,[^{}]*\}/u.test(token);
@@ -55,14 +73,14 @@ function braceAlternatives(token: string): string[] {
   return body.split(',').flatMap((alternative) => braceAlternatives(before + alternative + after));
 }
 
-/** One concrete spelling of a glob: each wildcard becomes `fill`, each `[..]` class
- *  its first member (a negated class becomes `x`). `.e[n]v` with `fill` '' is `.env`. */
-function sampleName(glob: string, fill: string): string {
+/** One concrete spelling of a glob: each wildcard becomes `x`, each `[..]` class
+ *  its first member (a negated class also `x`). `.e[n]v` becomes `.env`. */
+function sampleName(glob: string): string {
   let out = '';
   for (let index = 0; index < glob.length; ) {
     const char = glob[index] ?? '';
     if (char === '*' || char === '?') {
-      out += fill;
+      out += 'x';
       index += 1;
       continue;
     }
@@ -159,20 +177,28 @@ export function globSecretPattern(
     options.listNames ?? ((dir: string) => folderNames(dir, options.home, options.platform));
   const witnesses = [...WITNESS_NAMES, ...patternWitnesses(patterns)];
   for (const alternative of braceAlternatives(candidate)) {
-    // A wildcard in the folder part names many folders; only the file part is compared.
     const cut = Math.max(alternative.lastIndexOf('/'), alternative.lastIndexOf('\\'));
     const dir = alternative.slice(0, cut + 1);
     const base = alternative.slice(cut + 1);
-    if (isGlobToken(dir)) continue;
-    // A literal spelling that is itself a secret (`~/.ssh/*`, `.e*` once filled in).
-    for (const fill of ['x', '']) {
-      const hit = matchesSecretPattern(sampleName(alternative, fill), patterns, matchOpts);
-      if (hit) return hit;
-    }
-    if (hasNamingLiteral(base)) {
-      const tied = witnesses.filter((name) => globMatchesName(base, name, dotRule));
-      for (const name of tied) {
-        const hit = matchesSecretPattern(dir + name, patterns, matchOpts);
+    // A wildcard folder (`*/.env`) names many folders, so it is spelled out with each
+    // wildcard filled and the basename is still judged (`x/.env`). Only the listing
+    // is skipped: it reads one folder, and a wildcard folder is not one.
+    const dirPrefix = isGlobToken(dir) ? sampleName(dir) : dir;
+    // A spelling with each wildcard filled, which may itself be a secret (`~/.ssh/*`).
+    const sampled = sampleName(alternative);
+    const sampledHit = CODE_FILE.test(sampled)
+      ? undefined
+      : matchesSecretPattern(sampled, patterns, matchOpts);
+    if (sampledHit) return sampledHit;
+    // A basename tied to a covered secret name. A glob that also matches an ordinary
+    // project name (`*.json`, `*.ts`) is not tied: only the listing can make it a secret.
+    const tied =
+      hasNamingLiteral(base) &&
+      !ORDINARY_NAMES.some((name) => globMatchesName(base, name, dotRule));
+    if (tied) {
+      for (const name of witnesses) {
+        if (!globMatchesName(base, name, dotRule)) continue;
+        const hit = matchesSecretPattern(dirPrefix + name, patterns, matchOpts);
         if (hit) return hit;
       }
     }
@@ -180,7 +206,7 @@ export function globSecretPattern(
     const inWorkingFolder = /^(?:\.[\\/])?$/u.test(dir);
     if (inWorkingFolder && options.cwd) {
       for (const name of listed(options.cwd)) {
-        if (!globMatchesName(base, name, dotRule)) continue;
+        if (CODE_FILE.test(name) || !globMatchesName(base, name, dotRule)) continue;
         const hit = matchesSecretPattern(dir + name, patterns, matchOpts);
         if (hit) return hit;
       }
