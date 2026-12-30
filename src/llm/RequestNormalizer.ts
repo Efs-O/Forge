@@ -36,6 +36,19 @@ export function withoutEffortWhenThinkingOff(body: ChatCompletionRequest): ChatC
   return out;
 }
 
+/**
+ * The OpenAI-route variant of `withoutEffortWhenThinkingOff`. Beside
+ * `enable_thinking:false` it keeps a top-level `none`: Strata accepts that pair
+ * (live 200), and a cloud route with a kwargs path otherwise reaches the provider
+ * with no off-switch at all. Every other effort is still stripped, because Strata
+ * answers `low` and `xhigh` beside `enable_thinking:false` with HTTP 400.
+ */
+function withoutEffortWhenThinkingOffOpenAi(body: ChatCompletionRequest): ChatCompletionRequest {
+  const stripped = withoutEffortWhenThinkingOff(body);
+  if (!turnsThinkingOff(body) || body.reasoning_effort !== 'none') return stripped;
+  return { ...stripped, reasoning_effort: 'none' };
+}
+
 function normalizeLlamaCppRequest(
   request: ChatCompletionRequest,
   model: ModelConfig,
@@ -149,5 +162,5 @@ export function normalizeRequestForModel(
   if (provider === 'ollama') {
     return normalizeOllamaRequest(request, model);
   }
-  return withoutEffortWhenThinkingOff(normalizeOpenAiRouteRequest(request, model));
+  return withoutEffortWhenThinkingOffOpenAi(normalizeOpenAiRouteRequest(request, model));
 }

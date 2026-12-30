@@ -61,6 +61,19 @@ describe('benchmark minimal arm thinking settings', () => {
     expect(JSON.stringify(body)).not.toContain('reasoning_effort');
   });
 
+  it('sends no reasoning_effort when think is unset and the level is none (Strata 400s enable_thinking:true with none)', async () => {
+    const body = await sentBody({
+      name: 'qwen',
+      provider: 'openai-compatible',
+      reasoning_effort: 'none',
+    });
+    expect(body).toMatchObject({
+      stream: false,
+      chat_template_kwargs: { enable_thinking: false },
+    });
+    expect(JSON.stringify(body)).not.toContain('reasoning_effort');
+  });
+
   it('keeps the configured reasoning level when thinking is on', async () => {
     const body = await sentBody({
       name: 'qwen',

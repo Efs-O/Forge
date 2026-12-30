@@ -150,9 +150,11 @@ export class RoundContextPlan {
     // A recovery round runs with thinking off, so the reasoning reserve does
     // not apply to it — see `contextExhaustionReason` and `suppressThinking`.
     // Thinking goes off by kwargs where the engine takes them, or by the
-    // configured `thinking_off_effort` on a cloud route. llama.cpp and Ollama
-    // never take the effort on this path: llama.cpp's kwargs carry the off-switch,
-    // and sending the effort beside them is the refused pair.
+    // configured `thinking_off_effort` on a cloud route. llama.cpp is excluded
+    // because its kwargs carry the off-switch, and the effort beside them is the
+    // refused pair. Ollama is excluded because its body takes the off-switch from
+    // `think:false` and sends no effort on a thinking-off turn, so this route adds
+    // nothing for it and the exclusion keeps its body as it was.
     const recovering = this.truncationRecoveries > 0 || reasoningStopRetries > 0;
     const provider = this.options.model.provider ?? 'llama.cpp';
     const effortOffRoute =

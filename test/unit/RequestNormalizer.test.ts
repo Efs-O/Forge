@@ -262,3 +262,26 @@ describe('normalizeRequestForModel', () => {
     expect(normalized).not.toHaveProperty('reasoning_effort');
   });
 });
+
+describe('Strata thinking-off body is pinned', () => {
+  // The owner's Strata entries set no thinking_off_effort. A thinking-off body from
+  // one of them must stay exactly as it was: the xhigh effort is stripped, and
+  // nothing else moves.
+  it('sends enable_thinking:false with no effort, nothing else changed', () => {
+    const model: ModelConfig = {
+      name: 'qwen4',
+      provider: 'openai-compatible',
+      think: true,
+      reasoning_effort: 'xhigh',
+    };
+    const request: ChatCompletionRequest = {
+      ...baseRequest,
+      reasoning_effort: 'xhigh',
+      chat_template_kwargs: { enable_thinking: false },
+    };
+    expect(normalizeRequestForModel(request, model)).toEqual({
+      ...baseRequest,
+      chat_template_kwargs: { enable_thinking: false },
+    });
+  });
+});

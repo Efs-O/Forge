@@ -69,9 +69,9 @@ describe('buildRoundRequest recovery request', () => {
     expect(built.fallbackRequest.chat_template_kwargs).toEqual(built.request.chat_template_kwargs);
   });
 
-  // A Strata body that turns thinking off carries kwargs `enable_thinking: false`,
-  // and the normalizer strips the off-effort from it: Strata rejects the pair.
-  it('sends no effort on a Strata recovery round even with thinking_off_effort set', () => {
+  // A Strata body that turns thinking off carries kwargs `enable_thinking: false`.
+  // Only a `none` off-effort survives beside it (Strata 400s the other levels).
+  it('sends only the none off-effort on a Strata recovery round', () => {
     const strata: ModelConfig = {
       name: 'qwen38',
       provider: 'openai-compatible',
@@ -81,7 +81,7 @@ describe('buildRoundRequest recovery request', () => {
     };
     for (const request of [build(strata, true).request, build(strata, true).fallbackRequest]) {
       expect(request.chat_template_kwargs).toMatchObject({ enable_thinking: false });
-      expect(JSON.stringify(request)).not.toContain('reasoning_effort');
+      expect(request.reasoning_effort).toBe('none');
     }
   });
 });
@@ -121,9 +121,9 @@ describe('RoundContextPlan recovery thinking-off effort', () => {
     expect((await planFor(openrouter, false, false)).request.reasoning_effort).toBe('high');
   });
 
-  // A Strata body that turns thinking off carries kwargs `enable_thinking: false`,
-  // and the normalizer strips the off-effort from it: Strata rejects the pair.
-  it('keeps a Strata recovery body on enable_thinking:false with no effort', async () => {
+  // A Strata body that turns thinking off carries kwargs `enable_thinking: false`.
+  // The normalizer strips every off-effort except `none` (Strata 400s `low`).
+  it('keeps a Strata recovery body on enable_thinking:false with only the none off-effort', async () => {
     const strata: ModelConfig = {
       name: 'qwen38',
       provider: 'openai-compatible',
@@ -134,7 +134,7 @@ describe('RoundContextPlan recovery thinking-off effort', () => {
     const recovery = await planFor(strata, true, true);
     for (const request of [recovery.request, recovery.built.fallbackRequest]) {
       expect(request.chat_template_kwargs).toMatchObject({ enable_thinking: false });
-      expect(JSON.stringify(request)).not.toContain('reasoning_effort');
+      expect(request.reasoning_effort).toBe('none');
     }
     expect((await planFor(strata, true, false)).request.reasoning_effort).toBe('xhigh');
   });
@@ -155,5 +155,73 @@ describe('RoundContextPlan recovery thinking-off effort', () => {
     const normal = await planFor(model, false, false);
     expect(recovery.request.reasoning_effort).toBe(normal.request.reasoning_effort);
     expect(recovery.request.reasoning_effort).not.toBe('none');
+  });
+});
+
+describe('RoundContextPlan recovery body on a cloud route with a kwargs route', () => {
+  // The resolved model carries think:true (it came from defaults or a group), so
+  // the cloud route also takes enable_thinking:false. A top-level none is kept.
+  it('keeps a top-level none on a cloud recovery body that carries enable_thinking:false', async () => {
+    const model: ModelConfig = {
+      name: 'deepseek',
+      provider: 'openrouter',
+      think: true,
+      reasoning_effort: 'high',
+      thinking_off_effort: 'none',
+    };
+    const recovery = await planFor(model, true, true);
+    expect(recovery.request.chat_template_kwargs).toMatchObject({ enable_thinking: false });
+    expect(recovery.request.reasoning_effort).toBe('none');
+    expect(recovery.built.fallbackRequest.reasoning_effort).toBe('none');
+  });
+
+  // Strata answers enable_thinking:false with low with HTTP 400, so only none survives.
+  it('strips a non-none off-effort from a cloud recovery body that carries enable_thinking:false', async () => {
+    const model: ModelConfig = {
+      name: 'deepseek',
+      provider: 'openrouter',
+      think: true,
+      reasoning_effort: 'high',
+      thinking_off_effort: 'low',
+    };
+    const recovery = await planFor(model, true, true);
+    expect(recovery.request.chat_template_kwargs).toMatchObject({ enable_thinking: false });
+    expect(recovery.request.reasoning_effort).toBeUndefined();
+  });
+
+  // The owner's Strata shape (no thinking_off_effort): the recovery body is pinned.
+  it('pins the recovery body of a Strata entry with no thinking_off_effort', async () => {
+    const strata: ModelConfig = {
+      name: 'qwen4',
+      provider: 'openai-compatible',
+      reasoning_effort: 'xhigh',
+      sampling: { preserve_thinking: true },
+    };
+    const recovery = await planFor(strata, true, true);
+    expect(recovery.request.chat_template_kwargs).toEqual({
+      preserve_thinking: true,
+      enable_thinking: false,
+    });
+    expect(recovery.request.reasoning_effort).toBeUndefined();
+    expect((await planFor(strata, true, false)).request.reasoning_effort).toBe('xhigh');
+  });
+});
+
+describe('llama.cpp recovery body stays free of the effort', () => {
+  // The llama.cpp kwargs carry the off-switch; a top-level none beside them is not
+  // kept on this route, so the recovery body has no effort at all.
+  it('sends enable_thinking:false with no effort on a llama.cpp recovery round', async () => {
+    const model: ModelConfig = {
+      name: 'qwen38',
+      provider: 'llama.cpp',
+      chat_template_thinking: true,
+      think: true,
+      reasoning_effort: 'high',
+      thinking_off_effort: 'none',
+    };
+    const recovery = await planFor(model, true, true);
+    expect(recovery.request.chat_template_kwargs).toMatchObject({ enable_thinking: false });
+    expect(recovery.request.chat_template_kwargs).not.toHaveProperty('reasoning_effort');
+    expect(recovery.request.reasoning_effort).toBeUndefined();
   });
 });

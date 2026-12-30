@@ -137,7 +137,9 @@ async function minimalCompletion(
     // arm's configured Qwen reasoning level for this controlled comparison.
     chat_template_kwargs: {
       ...request.chat_template_kwargs,
-      enable_thinking: requestModel?.think !== false,
+      // Strata answers enable_thinking:true with none with HTTP 400, so a none
+      // level turns thinking off here, and the helper then strips the effort.
+      enable_thinking: requestModel?.think !== false && reasoningEffort !== 'none',
       reasoning_effort: reasoningEffort,
     },
   });
