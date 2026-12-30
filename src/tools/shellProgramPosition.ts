@@ -24,6 +24,7 @@
  * not unwrap it and wait twice.
  */
 
+import type { ShellWord } from './shellSavedStatusPattern';
 import {
   countSavedRefs,
   escapeRegExp,
@@ -65,6 +66,9 @@ function readQuoted(command: string, index: number, quote: string): [string, num
 interface CommandPart {
   /** The command's words, quotes removed, a quoted space kept inside one word. */
   tokens: string[];
+  /** The same words with their quoting, from the same loop as `tokens`: only
+   *  the printf path reads it. Its last `args.length` entries are a program's args. */
+  words: ShellWord[];
   /** The operator that ended this part — `&&`, `||`, `|`, `&`, `;` or a newline
    *  — or `''` when the command line ended here. */
   sep: string;
@@ -84,21 +88,24 @@ interface CommandPart {
  */
 function commandParts(command: string): CommandPart[] {
   const parts: CommandPart[] = [];
-  let tokens: string[] = [];
+  let words: ShellWord[] = [];
   let current = '';
   // A quoted word stays a word even when empty: `""` is an argument bash passes.
-  let quoted = false;
+  let sawQuote = false;
+  // Any unquoted character makes the word not fully quoted.
+  let sawBare = false;
   const endToken = (): void => {
-    if (current !== '' || quoted) {
-      tokens.push(current);
+    if (current !== '' || sawQuote) {
+      words.push({ text: current, quoted: sawQuote && !sawBare });
     }
     current = '';
-    quoted = false;
+    sawQuote = false;
+    sawBare = false;
   };
   const endPart = (sep: string): void => {
     endToken();
-    parts.push({ tokens, sep });
-    tokens = [];
+    parts.push({ tokens: words.map((word) => word.text), words, sep });
+    words = [];
   };
   for (let index = 0; index < command.length; index += 1) {
     const char = command[index];
@@ -106,7 +113,7 @@ function commandParts(command: string): CommandPart[] {
     if (char === "'" || char === '"') {
       const [text, after] = readQuoted(command, index + 1, char);
       current += text;
-      quoted = true;
+      sawQuote = true;
       index = after - 1;
       continue;
     }
@@ -116,6 +123,7 @@ function commandParts(command: string): CommandPart[] {
     // so `.\node_modules\.bin\vitest` still reduces to `vitest` below.
     if (char === '\\' && next !== undefined && /[\s'"|;&\\]/u.test(next)) {
       current += next;
+      sawBare = true;
       index += 1;
       continue;
     }
@@ -145,6 +153,7 @@ function commandParts(command: string): CommandPart[] {
       continue;
     }
     current += char;
+    sawBare = true;
   }
   endPart('');
   return parts;
@@ -160,6 +169,12 @@ export interface SegmentProgram {
 /** The program `part` runs, or undefined when it runs none (`; FOO=1`). */
 function partProgram(part: CommandPart): SegmentProgram | undefined {
   return tokensProgram(part.tokens);
+}
+
+/** The words after `program`, with their quoting. `tokensProgram` takes the
+ *  args as the tail of the part's tokens, so the same tail of `words` holds them. */
+function programWords(part: CommandPart, program: SegmentProgram): ShellWord[] {
+  return part.words.slice(part.words.length - program.args.length);
 }
 
 /** The program a list of words runs, with the introducer/flag skip and the
@@ -258,7 +273,8 @@ function exitStatusIsReported(parts: CommandPart[], index: number): boolean {
  *  one — the output still reaches the tool result. */
 function isFileRedirect(token: string): boolean {
   if (!/^(?:[0-9]*>>?|&>)/u.test(token)) return false;
-  return !/^[0-9]*>&[0-9]*$/u.test(token);
+  // A bare `>&` has no digit target, so it is a file redirect: `>& log`.
+  return !/^[0-9]*>&[0-9]+-?$/u.test(token);
 }
 
 /** The words a segment passes to its program, without leading flags (`-n`,
@@ -367,7 +383,7 @@ function savedEchoPattern(part: CommandPart, varName: string): string | undefine
   if (program === undefined || (program.program !== 'echo' && program.program !== 'printf')) {
     return undefined;
   }
-  if (program.program === 'printf') return printfSavedPattern(program, varName);
+  if (program.program === 'printf') return printfSavedPattern(programWords(part, program), varName);
   const words = echoedText(program);
   if (countSavedRefs(words, varName) !== 1) return undefined;
   return substituteSavedRefs(words, varName);
@@ -437,7 +453,7 @@ function printedGateStatus(
     if (!echoTailReachesOutput(parts, index + 1, echoPart)) return undefined;
     const program = partProgram(echoPart);
     if (program === undefined) return undefined;
-    const pattern = statusPattern(program);
+    const pattern = statusPattern(program, programWords(echoPart, program));
     if (pattern === undefined) return undefined;
     return lastPrintedStatus(pattern, output);
   }
@@ -465,9 +481,9 @@ function savedPrintedStatus(
 
 /** The whole-line regex source that matches what the segment prints, with the
  *  status as capture group 1; undefined when the shape carries no status. */
-function statusPattern(program: SegmentProgram): string | undefined {
+function statusPattern(program: SegmentProgram, argWords: ShellWord[]): string | undefined {
   if (program.program === 'printf') {
-    const { format, args } = printfWords(program);
+    const { format, args } = printfWords(argWords);
     // printf prints its own format: a trailing `\n` (backslash + n) is the
     // newline the whole-line pattern already supplies — strip it BEFORE
     // escaping, or the doubled backslash leaves a stray one in the pattern —
@@ -479,9 +495,9 @@ function statusPattern(program: SegmentProgram): string | undefined {
     // A `$?` argument prints through the same positional parser as a saved
     // variable. Only one is handled: bash expands every `$?` to the same
     // status, so a second one would be correct too, just not yet covered.
-    const statusArgs = args.filter((arg) => arg === '$?');
+    const statusArgs = args.filter((arg) => arg.text === '$?');
     if (statusArgs.length !== 1) return undefined;
-    const pos = args.indexOf('$?');
+    const pos = args.findIndex((arg) => arg.text === '$?');
     if (!onlyStatusExpands(args, pos)) return undefined;
     return positionalPrintfPattern(body, pos, args.length);
   }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { printfWords } from '../../src/tools/shellSavedStatusPattern';
 import {
   commandRanGateWithVisibleExit,
   commandRunsGate,
@@ -598,16 +599,39 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
     expect(commandRanGateWithVisibleExit(command, 'npm run ci', 'exit 0')).toBe(true);
   });
 
-  it('does not credit a printf with a second saved variable beside the status', () => {
-    // `"$vt"` is an expansion the tokens cannot tell from an unquoted `$vt`,
-    // which may expand to nothing and shift the status. Refused, honestly.
+  it('credits a fully quoted second saved variable beside the status', () => {
+    // `"$vt"` is one word bash never splits, so the positions still hold.
     expect(
       commandRanGateWithVisibleExit(
         'npm run ci > log; tc=$?; printf "tc=%d vt=%d\\n" "$tc" "$vt"',
         'npm run ci',
         'tc=0 vt=0',
       ),
-    ).toBe(false);
+    ).toBe(true);
+  });
+
+  it.each([
+    // An unquoted `$vt` may expand to nothing and shift the status: refused.
+    'npm run ci > log; tc=$?; printf "tc=%d vt=%d\\n" "$tc" $vt',
+    // `"$vt"x` is one word too, but its text is not fully quoted: refused, honestly.
+    'npm run ci > log; tc=$?; printf "tc=%d vt=%d\\n" "$tc" "$vt"x',
+  ])('does not credit a second variable that is not fully quoted: %s', (command) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', 'tc=0 vt=0')).toBe(false);
+  });
+
+  it.each([
+    // A quoted redirect-like word is a literal argument, so it shifts the status.
+    ['npm run ci > log; printf "exit %d\\n" $? "<x>"', 'exit 1\nexit 0'],
+    ['npm run ci > log; tc=$?; printf "exit %d\\n" "$tc" "<x>"', 'exit 1\nexit 0'],
+    ['npm run ci > log; printf "exit %d\\n" $? ">&2"', 'exit 1\nexit 0'],
+    ['npm run ci > log; printf "%d exit %d\\n" "<x>" $?', '0 exit 1'],
+    ['npm run ci > log; tc=$?; printf "%d exit %d\\n" "<x>" "$tc"', '0 exit 1'],
+    // A bare `>&` takes its target from the next word: a file, not a duplicate.
+    ['npm run ci > log 2>&1; printf "%d %s\\n" $? >& log', '0 passed'],
+    ['npm run ci > log 2>&1; printf "%d %s %s\\n" $? >& log', '0 >& log'],
+    ['npm run ci > log 2>&1; tc=$?; printf "exit %d\\n" "$tc" >& log', 'exit 0'],
+  ])('does not credit a quoted literal or a bare >& as a redirection: %s', (command, output) => {
+    expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(false);
   });
 
   it.each([
@@ -621,5 +645,23 @@ describe('commandRanGateWithVisibleExit — placeholders before the saved status
     ['npm run ci > log 2>&1; tc=$?; printf "%d exit %d\\n" "" "$tc"', '0 exit 1'],
   ])('does not credit a status that bash shifts or reuses: %s', (command, output) => {
     expect(commandRanGateWithVisibleExit(command, 'npm run ci', output)).toBe(false);
+  });
+});
+
+describe('printfWords — only unquoted redirect words are stripped', () => {
+  const word = (text: string, quoted = false) => ({ text, quoted });
+
+  it('keeps a quoted redirect-like word as an argument', () => {
+    const { format, args } = printfWords([word('%s', true), word('>&2', true), word('<x', true)]);
+    expect(format).toBe('%s');
+    expect(args).toEqual([word('>&2', true), word('<x', true)]);
+  });
+
+  it('strips an unquoted redirect word, and needs a digit target for >&', () => {
+    expect(printfWords([word('%s'), word('>&2')]).args).toEqual([]);
+    expect(printfWords([word('%s'), word('2>&1')]).args).toEqual([]);
+    expect(printfWords([word('%s'), word('</dev/null')]).args).toEqual([]);
+    // A bare `>&` is not stripped here: the caller refuses it as a file redirect.
+    expect(printfWords([word('%s'), word('>&')]).args).toEqual([word('>&')]);
   });
 });

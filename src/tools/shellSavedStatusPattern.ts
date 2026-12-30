@@ -1,4 +1,10 @@
-import type { SegmentProgram } from './shellProgramPosition';
+/** A word as bash reads it: its text with the quotes removed, and whether every
+ *  character came from quotes. A fully quoted word is never expanded, split or
+ *  globbed, so `"$tc"` is one argument; `"$tc"$vt` is not fully quoted. */
+export interface ShellWord {
+  text: string;
+  quoted: boolean;
+}
 
 /**
  * The regex-pattern layer of the shell gate-status detection: building the
@@ -51,36 +57,40 @@ function substituteSavedRefs(text: string, varName: string): string {
  *  prints through the same substitution; as an argument it maps to the
  *  `pos`-th conversion of the format (which must be `%d`/`%i`) and every
  *  other placeholder is `[^\n]*?`. */
-export function printfSavedPattern(program: SegmentProgram, varName: string): string | undefined {
-  const { format, args } = printfWords(program);
+export function printfSavedPattern(words: ShellWord[], varName: string): string | undefined {
+  const { format, args } = printfWords(words);
   const body = format.replace(/\\n$/u, '');
   if (countSavedRefs(body, varName) === 1) return substituteSavedRefs(body, varName);
-  const pos = args.findIndex((arg) => countSavedRefs(arg, varName) === 1);
+  const pos = args.findIndex((arg) => countSavedRefs(arg.text, varName) === 1);
   if (pos < 0 || !onlyStatusExpands(args, pos)) return undefined;
   return positionalPrintfPattern(body, pos, args.length);
 }
 
 /** A word bash reads as a redirection, not a printf argument: `>&2`, `2>&1`,
- *  `1>&2`, `<&0`, and `<file` (`</dev/null`). File redirects are refused by
- *  the caller before any pattern is built. */
-const REDIRECT_WORD = /^(?:[0-9]*(?:>&|<&)[0-9-]*|[0-9]*<.*)$/u;
+ *  `1>&2`, `<&0`, and `<file` (`</dev/null`). Only an UNQUOTED word is one:
+ *  `">&2"` is a literal. A duplicate needs its target, so a bare `>&` is not
+ *  stripped here and the caller refuses it as a file redirect. */
+const REDIRECT_WORD = /^(?:[0-9]*[<>]&(?:[0-9]+-?|-)|[0-9]*<.*)$/u;
 
-/** The words printf is given, minus its redirections, split into the format
- *  and the arguments: the positions counted over them are bash's positions. */
-export function printfWords(program: SegmentProgram): { format: string; args: string[] } {
-  const words = program.args.filter((word) => !REDIRECT_WORD.test(word));
-  const [format = '', ...args] = words;
-  return { format, args };
+/** The words printf is given, minus its unquoted redirections, split into the
+ *  format and the arguments: the positions counted over them are bash's. */
+export function printfWords(words: ShellWord[]): { format: string; args: ShellWord[] } {
+  const kept = words.filter((word) => word.quoted || !REDIRECT_WORD.test(word.text));
+  const [first, ...args] = kept;
+  return { format: first?.text ?? '', args };
 }
 
 /** A word bash may expand, split or glob: `$`, a backtick, `*` `?` `[`, a
- *  brace. Quoting is not kept on a token, so `"$name"` counts too. */
+ *  brace. A fully quoted word is exempt: quotes stop the split and the glob,
+ *  and `"$name"` is one word whatever it expands to. */
 const EXPANDING_WORD = /[$`*?[{}]/u;
 
-/** Whether every argument except the status one at `statusIndex` is literal
- *  text, so the positions counted over the words are the ones bash uses. */
-export function onlyStatusExpands(args: string[], statusIndex: number): boolean {
-  return args.every((arg, index) => index === statusIndex || !EXPANDING_WORD.test(arg));
+/** Whether every argument except the status one at `statusIndex` is one word
+ *  bash keeps whole, so the positions counted over the words are its positions. */
+export function onlyStatusExpands(args: ShellWord[], statusIndex: number): boolean {
+  return args.every(
+    (arg, index) => index === statusIndex || arg.quoted || !EXPANDING_WORD.test(arg.text),
+  );
 }
 
 /** One printf conversion: `%%` (a literal percent, consuming no argument) or
