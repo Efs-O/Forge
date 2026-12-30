@@ -17,12 +17,15 @@ function turnsThinkingOff(request: ChatCompletionRequest): boolean {
 }
 
 /**
- * The one rule for every OpenAI-route and llama.cpp body, applied last in
- * `normalizeRequestForModel`: a body that turns thinking off carries no
+ * The llama.cpp rule (and the benchmark arm's), applied last on the llama.cpp path
+ * of `normalizeRequestForModel`: a body that turns thinking off carries no
  * reasoning_effort, top level or in the template kwargs. The caller's explicit
  * thinking-off wins over the model's configured effort, because the caller meant
  * it (a recovery round, a summary step). Strata answers the pair with HTTP 400
  * "Conflicting thinking settings: enable_thinking=false with reasoning_effort=xhigh".
+ *
+ * The OpenAI route does not use this function: it uses
+ * `withoutEffortWhenThinkingOffOpenAi` below, which keeps a top-level `none`.
  */
 export function withoutEffortWhenThinkingOff(body: ChatCompletionRequest): ChatCompletionRequest {
   if (!turnsThinkingOff(body)) return body;

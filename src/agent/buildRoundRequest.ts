@@ -51,8 +51,10 @@ export function buildRoundRequest(input: RoundRequestInput): RoundRequest {
       ? { chat_template_kwargs: { enable_thinking: false } }
       : {}),
     // A recovery round turns thinking off with the model's own configured off-effort
-    // (cloud: `none`). The normalizer still strips it from any body that carries
-    // `enable_thinking: false`, so a Strata body keeps its no-effort shape.
+    // (cloud: `none`). The normalizer strips it from a body that carries
+    // `enable_thinking: false`, except a top-level `none` on the OpenAI route, which
+    // survives (Strata accepts that pair). Every other value, and every effort on
+    // llama.cpp, is stripped.
     ...(suppressThinking && model.thinking_off_effort !== undefined
       ? { reasoning_effort: model.thinking_off_effort }
       : {}),
