@@ -831,6 +831,8 @@ overlaps with an existing owner, extend the owner instead.
 | `shell`: the mechanical CI-lock wait before a heavy command — the matcher, the lock read, the liveness proof, the foreground wait and the background wrapper's spawn | `src/tools/shellCiWait.ts` |
 | The detached wrapper's own program text: waits for the CI lock, then spawns the command and enforces its timeout after the wait | `src/tools/ciWaitWrapperSource.ts` |
 | Which program each shell segment runs — the reading the heavy-command matcher and stop check S1 must agree on | `src/tools/shellProgramPosition.ts` |
+| Program each shell segment runs (basename, arguments, introducer and flag skip), read by the gate matcher and the printed-status reader (BL-114 split) | `src/tools/shellSegmentProgram.ts` |
+| Printed-status reader of the gate-status evidence path: whether an echo/printf or a saved `$?` printed the gate status into the output, and the unique-line and last-line rules (BL-114 split) | `src/tools/shellPrintedStatus.ts` |
 | Regex-pattern layer of the gate-status detection: the capture-group source for an echo/printf printing a saved or direct shell status (both branches), and the refusal when a free placeholder sits on both sides of the status | `src/tools/shellSavedStatusPattern.ts` |
 | Shell word model the status path reads: quote kind and flags per tokenized word, and the unquoted-blank rule | `src/tools/shellWords.ts` |
 | Splitting a command line into parts (quote-aware words, operators, the part each one ended) that the program and status readers consume | `src/tools/shellCommandParts.ts` |
