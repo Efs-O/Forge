@@ -40,6 +40,16 @@ export class PowerShellTransport implements DesktopTransport {
   private exitPromise: Promise<void> = Promise.resolve();
   /** Why the last child died, so a request that finds no child names that instead of timing out. */
   private lastExitError: Error | undefined;
+  /**
+   * R4: key names this driver has put down (key_down) and not released yet.
+   * A one-shot child cannot observe a dead process's scan-only keys (wVk=0,
+   * no VK for GetAsyncKeyState to report), so these names travel with
+   * -ReleaseAll. Marked when the op is WRITTEN, so a child that dies before
+   * acking is still released; only successful release ops clear it.
+   */
+  private heldKeyNames: string[] = [];
+  /** R4: the mouse button held by mouse_down ('' when none is held). */
+  private heldButton = '';
 
   constructor(
     private readonly scriptSource: string = driverScript,
@@ -155,6 +165,18 @@ export class PowerShellTransport implements DesktopTransport {
           // Only the child that is still "the" driver may set the reason a later
           // request reads; a superseded child's late exit must not overwrite it.
           this.lastExitError = err;
+          // R4: the driver died on its own with input still down — release it in
+          // a one-shot child before anything else touches the desktop. A normal
+          // start never releases (it could release a key the user is holding);
+          // dispose and the request timeout run their own release, and
+          // oneShotReleaseAll clears the tracking, so those paths do not
+          // double-spawn from this handler.
+          if (!this.disposed && (this.heldKeyNames.length > 0 || this.heldButton !== '')) {
+            logDetachedRejection(
+              this.oneShotReleaseAll(),
+              'tools: release desktop locks after driver exit',
+            );
+          }
         }
         this.failAll(err);
         resolve();
@@ -235,7 +257,8 @@ export class PowerShellTransport implements DesktopTransport {
     }
     const id = ++this.counter;
     const line = JSON.stringify({ ...op, id });
-    return new Promise<Record<string, unknown>>((resolve, reject) => {
+    this.markHeldOnWrite(op);
+    const result = await new Promise<Record<string, unknown>>((resolve, reject) => {
       const timer = setTimeout(() => {
         if (!this.pending.delete(id)) return;
         reject(
@@ -266,6 +289,44 @@ export class PowerShellTransport implements DesktopTransport {
         }
       });
     });
+    this.trackHeldOnAck(op);
+    return result;
+  }
+
+  /**
+   * R4: record what a written op will hold down. Marked at write time so a
+   * child that dies before acking is still released by the exit handler;
+   * trackHeldOnAck (and oneShotReleaseAll) are the only things that clear it.
+   */
+  private markHeldOnWrite(op: Record<string, unknown>): void {
+    const name = str(op['op']);
+    if (name === 'key_down') {
+      const keys: unknown[] = Array.isArray(op['keys']) ? op['keys'] : [];
+      for (const k of keys) {
+        const n = str(k);
+        if (!this.heldKeyNames.includes(n)) this.heldKeyNames.push(n);
+      }
+    } else if (name === 'mouse_down') {
+      this.heldButton = str(op['button']) || 'left';
+    }
+  }
+
+  /** R4: a successfully acked release op clears the tracking it released. */
+  private trackHeldOnAck(op: Record<string, unknown>): void {
+    const name = str(op['op']);
+    if (name === 'key_up') {
+      const keys: unknown[] = Array.isArray(op['keys']) ? op['keys'] : [];
+      for (const k of keys) {
+        const i = this.heldKeyNames.indexOf(str(k));
+        if (i >= 0) this.heldKeyNames.splice(i, 1);
+      }
+    } else if (name === 'mouse_up') {
+      const b = str(op['button']) || 'left';
+      if (this.heldButton === b) this.heldButton = '';
+    } else if (name === 'release_all' || name === 'dispose') {
+      this.heldKeyNames = [];
+      this.heldButton = '';
+    }
   }
 
   async dispose(): Promise<void> {
@@ -296,9 +357,18 @@ export class PowerShellTransport implements DesktopTransport {
   }
 
   private async oneShotReleaseAll(): Promise<void> {
+    // R4: the held key names travel with the one-shot — a scan-only key (wVk=0)
+    // has no VK the OS sweep can query in a dead process. The tracking is
+    // cleared HERE, synchronously, so a late exit event from this transport's
+    // child (the timeout and dispose kills) finds nothing held and does not
+    // spawn a second one-shot.
+    const names = this.heldKeyNames.join(' ');
+    this.heldKeyNames = [];
+    this.heldButton = '';
     if (!this.scriptPath) return;
     await new Promise<void>((resolve) => {
-      const oneShot = this.spawn(this.executable, this.args(['-ReleaseAll']));
+      const extra = names ? ['-ReleaseAll', '-HeldKeys', names] : ['-ReleaseAll'];
+      const oneShot = this.spawn(this.executable, this.args(extra));
       // A hung one-shot is killed, not left behind holding its own console. The
       // timer is cleared once the child is gone, so it cannot fire at a child
       // that already exited.

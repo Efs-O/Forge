@@ -47,8 +47,8 @@ class FakeChild extends EventEmitter {
 class InjectedTransport extends PowerShellTransport {
   readonly fake = new FakeChild();
   holdSpawn = false;
-  /** Every release-all one-shot child the transport spawned, in order. */
-  readonly oneShots: { killed: boolean }[] = [];
+  /** Every release-all one-shot child the transport spawned, in order, with its args. */
+  readonly oneShots: { killed: boolean; args: string[] }[] = [];
   private markCalled: () => void = () => {};
   private release: () => void = () => {};
   /** Resolves once the transport has called `spawn()`. */
@@ -64,7 +64,7 @@ class InjectedTransport extends PowerShellTransport {
     // immediate exit so dispose() does not sit on its 2 s backstop timeout.
     if (args.includes('-ReleaseAll')) {
       const oneShot = new EventEmitter();
-      const tracked = { killed: false };
+      const tracked = { killed: false, args };
       this.oneShots.push(tracked);
       (oneShot as unknown as { kill: () => boolean }).kill = () => {
         tracked.killed = true;
@@ -186,5 +186,72 @@ describe('PowerShellTransport start racing a dispose', () => {
     (t as unknown as { disposed: boolean }).disposed = false;
     await t.dispose();
     expect(t.fake.killed).toBe(true);
+  });
+});
+
+describe('PowerShellTransport held-input release (R4)', () => {
+  it('never releases on a normal start or an acked dispose', async () => {
+    const t = new InjectedTransport(undefined, 300);
+    await t.send({ op: 'list_windows' });
+    // A normal start releases nothing: it could release a key the user holds.
+    expect(t.oneShots.length).toBe(0);
+    await t.dispose(); // acked dispose: the driver released itself
+    expect(t.oneShots.length).toBe(0);
+  });
+
+  it('releases held keys when the child dies, naming them for the one-shot', async () => {
+    const t = new InjectedTransport(undefined, 300);
+    try {
+      await t.send({ op: 'list_windows' });
+      await t.send({ op: 'key_down', keys: ['grave', 'ctrl'] });
+      t.fake.die(1);
+      await settle();
+      expect(t.oneShots.length).toBe(1);
+      const args = t.oneShots[0].args;
+      expect(args).toContain('-HeldKeys');
+      expect(args[args.indexOf('-HeldKeys') + 1]).toBe('grave ctrl');
+    } finally {
+      await t.dispose();
+    }
+  });
+
+  it('releases a held button when the child dies', async () => {
+    const t = new InjectedTransport(undefined, 300);
+    try {
+      await t.send({ op: 'mouse_down', button: 'left' });
+      t.fake.die(2);
+      await settle();
+      expect(t.oneShots.length).toBe(1);
+    } finally {
+      await t.dispose();
+    }
+  });
+
+  it('does not release when the child dies with nothing held', async () => {
+    const t = new InjectedTransport(undefined, 300);
+    try {
+      await t.send({ op: 'key_down', keys: ['a'] });
+      await t.send({ op: 'key_up', keys: ['a'] });
+      await t.send({ op: 'mouse_down', button: 'left' });
+      await t.send({ op: 'mouse_up', button: 'left' });
+      t.fake.die(3);
+      await settle();
+      expect(t.oneShots.length).toBe(0);
+    } finally {
+      await t.dispose();
+    }
+  });
+
+  it('release_all clears the held state so a later crash releases nothing', async () => {
+    const t = new InjectedTransport(undefined, 300);
+    try {
+      await t.send({ op: 'key_down', keys: ['a'] });
+      await t.send({ op: 'release_all' });
+      t.fake.die(4);
+      await settle();
+      expect(t.oneShots.length).toBe(0);
+    } finally {
+      await t.dispose();
+    }
   });
 });

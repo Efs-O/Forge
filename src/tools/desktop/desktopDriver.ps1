@@ -100,7 +100,8 @@ public static class Win32 {
     MOUSEEVENTF_MIDDLEDOWN = 0x0020, MOUSEEVENTF_MIDDLEUP = 0x0040,
     MOUSEEVENTF_ABSOLUTE = 0x8000, MOUSEEVENTF_VIRTUALDESK = 0x4000,
     MOUSEEVENTF_WHEEL = 0x0800;
-  public const uint KEYEVENTF_EXTENDEDKEY = 0x0001, KEYEVENTF_KEYUP = 0x0002, KEYEVENTF_UNICODE = 0x0004;
+  public const uint KEYEVENTF_EXTENDEDKEY = 0x0001, KEYEVENTF_KEYUP = 0x0002, KEYEVENTF_UNICODE = 0x0004,
+    KEYEVENTF_SCANCODE = 0x0008;
   public const uint PW_RENDERFULLCONTENT = 2;
   public const uint SRCCOPY = 0x00CC0020;
   public const int SW_RESTORE = 9;
@@ -147,6 +148,21 @@ public static class Win32 {
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT pt);
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
   [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
+
+  // R6: milliseconds since the last keyboard/mouse input. TickCount and
+  // dwTime share the same unsigned 32-bit clock, so the unchecked difference
+  // stays correct across the 24.9-day wrap; a failed call reports 0 ("not
+  // idle"), which makes the focus retry wait its full budget instead of
+  // assuming the user is idle.
+  [StructLayout(LayoutKind.Sequential)]
+  public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+  [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO lii);
+  public static uint GetIdleMs() {
+    LASTINPUTINFO lii = new LASTINPUTINFO();
+    lii.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+    if (!GetLastInputInfo(ref lii)) return 0;
+    return unchecked((uint)Environment.TickCount - lii.dwTime);
+  }
 
   // DWM cloak check (Raymond Chen, "visible but cloaked"): IsWindowVisible passes
   // for DWM-cloaked windows. Some have no on-screen rect (hidden shell surfaces,
@@ -221,16 +237,149 @@ public static class Win32 {
 # --- Constants Claude required (1c/1d/2/3) ---
 $GA_ROOT = 2
 $MOUSEEVENTF_HWHEEL = 0x1000
-$VK = @{
-  'ctrl' = 0x11; 'alt' = 0x12; 'shift' = 0x10; 'win' = 0x5B; 'enter' = 0x0D; 'tab' = 0x09
-  'esc' = 0x1B; 'escape' = 0x1B; 'backspace' = 0x08; 'delete' = 0x2E; 'del' = 0x2E
-  'space' = 0x20; 'up' = 0x26; 'down' = 0x28; 'left' = 0x25; 'right' = 0x27
-  'home' = 0x24; 'end' = 0x23; 'pageup' = 0x21; 'pagedown' = 0x22; 'insert' = 0x2D
-  'f1' = 0x70; 'f2' = 0x71; 'f3' = 0x72; 'f4' = 0x73; 'f5' = 0x74; 'f6' = 0x75
-  'f7' = 0x76; 'f8' = 0x77; 'f9' = 0x78; 'f10' = 0x79; 'f11' = 0x7A; 'f12' = 0x7B
+
+# R4: what THIS driver put down and has not released yet. GetAsyncKeyState
+# cannot see a scan-only key (wVk=0 has no VK to query), and the tracked
+# button does not depend on the OS state read racing the release. A held
+# name list travels to the one-shot child too (see -ReleaseAll below), so a
+# crash releases keys the new process cannot observe on its own.
+$script:heldKeys = New-Object System.Collections.ArrayList   # descriptors, in press order
+$script:heldButton = ''                                      # 'left'|'right'|'middle'|''
+
+# --- Key table (plan R5): name -> descriptor -------------------------------
+# vk       Win32 virtual-key code; the scan is derived per layout by
+#          MapVirtualKey unless `scan` is given.
+# scan     explicit US Set-1 make code. Sent with KEYEVENTF_SCANCODE and
+#          wVk=0 when there is no `vk` (punctuation), so the physical key
+#          lands on ANY layout (the owner's machine is Greek); sent together
+#          with `vk` when two keys share a VK (numenter vs enter).
+# extended KEYEVENTF_EXTENDEDKEY, stated explicitly (R5): numenter is VK 0x0D
+#          + scan 0x1C + EXTENDED, distinct from `enter`.
+# Side-modifier VKs (de-facto standard): LShift 0xA0, RShift 0xA1, LCtrl
+# 0xA2, RCtrl 0xA3, LAlt 0xA4, RAlt/AltGr 0xA5, LWin 0x5B, RWin 0x5C.
+$KEYS = @{
+  # Modifiers — left/generic and right (side keys kept for PowerShell, R2).
+  'ctrl'        = @{ vk = 0x11 }
+  'lctrl'       = @{ vk = 0x11 }
+  'control'     = @{ vk = 0x11 }
+  'control_l'   = @{ vk = 0x11 }
+  'rctrl'       = @{ vk = 0xA3 }
+  'control_r'   = @{ vk = 0xA3 }
+  'alt'         = @{ vk = 0x12 }
+  'lalt'        = @{ vk = 0x12 }
+  'alt_l'       = @{ vk = 0x12 }
+  'ralt'        = @{ vk = 0xA5 }
+  'alt_r'       = @{ vk = 0xA5 }
+  'altgr'       = @{ vk = 0xA5 }
+  'shift'       = @{ vk = 0x10 }
+  'lshift'      = @{ vk = 0x10 }
+  'shift_l'     = @{ vk = 0x10 }
+  'rshift'      = @{ vk = 0xA1 }
+  'shift_r'     = @{ vk = 0xA1 }
+  'win'         = @{ vk = 0x5B; extended = $true }
+  'lwin'        = @{ vk = 0x5B; extended = $true }
+  'super'       = @{ vk = 0x5B; extended = $true }
+  'super_l'     = @{ vk = 0x5B; extended = $true }
+  'rwin'        = @{ vk = 0x5C; extended = $true }
+  'super_r'     = @{ vk = 0x5C; extended = $true }
+  # Editing and navigation.
+  'enter'       = @{ vk = 0x0D }
+  'return'      = @{ vk = 0x0D }
+  'numenter'    = @{ vk = 0x0D; scan = 0x1C; extended = $true }
+  'kp_enter'    = @{ vk = 0x0D; scan = 0x1C; extended = $true }
+  'tab'         = @{ vk = 0x09 }
+  'esc'         = @{ vk = 0x1B }
+  'escape'      = @{ vk = 0x1B }
+  'backspace'   = @{ vk = 0x08 }
+  'delete'      = @{ vk = 0x2E; extended = $true }
+  'del'         = @{ vk = 0x2E; extended = $true }
+  'space'       = @{ vk = 0x20 }
+  'up'          = @{ vk = 0x26; extended = $true }
+  'down'        = @{ vk = 0x28; extended = $true }
+  'left'        = @{ vk = 0x25; extended = $true }
+  'right'       = @{ vk = 0x27; extended = $true }
+  'home'        = @{ vk = 0x24; extended = $true }
+  'end'         = @{ vk = 0x23; extended = $true }
+  'pageup'      = @{ vk = 0x21; extended = $true }
+  'prior'       = @{ vk = 0x21; extended = $true }
+  'page_up'     = @{ vk = 0x21; extended = $true }
+  'pagedown'    = @{ vk = 0x22; extended = $true }
+  'next'        = @{ vk = 0x22; extended = $true }
+  'page_down'   = @{ vk = 0x22; extended = $true }
+  'insert'      = @{ vk = 0x2D; extended = $true }
+  # Locks and system keys.
+  'capslock'    = @{ vk = 0x14 }
+  'caps_lock'   = @{ vk = 0x14 }
+  'numlock'     = @{ vk = 0x90; extended = $true }
+  'num_lock'    = @{ vk = 0x90; extended = $true }
+  'scrolllock'  = @{ vk = 0x91; extended = $true }
+  'scroll_lock' = @{ vk = 0x91; extended = $true }
+  'printscreen' = @{ vk = 0x2C; extended = $true }
+  'print'       = @{ vk = 0x2C; extended = $true }
+  'pause'       = @{ vk = 0x13 }
+  'menu'        = @{ vk = 0x5D; extended = $true }
+  # Number pad (VK-driven; scan derived per layout).
+  'num0' = @{ vk = 0x60 }; 'num1' = @{ vk = 0x61 }; 'num2' = @{ vk = 0x62 }
+  'num3' = @{ vk = 0x63 }; 'num4' = @{ vk = 0x64 }; 'num5' = @{ vk = 0x65 }
+  'num6' = @{ vk = 0x66 }; 'num7' = @{ vk = 0x67 }; 'num8' = @{ vk = 0x68 }
+  'num9' = @{ vk = 0x69 }
+  'numadd'      = @{ vk = 0x6B }
+  'numsubtract' = @{ vk = 0x6D }
+  'nummultiply' = @{ vk = 0x6A }
+  'numdivide'   = @{ vk = 0x6F; extended = $true }
+  'numdecimal'  = @{ vk = 0x6E }
+  'kp_0' = @{ vk = 0x60 }; 'kp_1' = @{ vk = 0x61 }; 'kp_2' = @{ vk = 0x62 }
+  'kp_3' = @{ vk = 0x63 }; 'kp_4' = @{ vk = 0x64 }; 'kp_5' = @{ vk = 0x65 }
+  'kp_6' = @{ vk = 0x66 }; 'kp_7' = @{ vk = 0x67 }; 'kp_8' = @{ vk = 0x68 }
+  'kp_9' = @{ vk = 0x69 }
+  'kp_add'      = @{ vk = 0x6B }
+  'kp_subtract' = @{ vk = 0x6D }
+  'kp_multiply' = @{ vk = 0x6A }
+  'kp_divide'   = @{ vk = 0x6F; extended = $true }
+  'kp_decimal'  = @{ vk = 0x6E }
+  # Function keys (f1-f12 below; f13-f24 added per R5).
+  'f1' = @{ vk = 0x70 }; 'f2' = @{ vk = 0x71 }; 'f3' = @{ vk = 0x72 }
+  'f4' = @{ vk = 0x73 }; 'f5' = @{ vk = 0x74 }; 'f6' = @{ vk = 0x75 }
+  'f7' = @{ vk = 0x76 }; 'f8' = @{ vk = 0x77 }; 'f9' = @{ vk = 0x78 }
+  'f10' = @{ vk = 0x79 }; 'f11' = @{ vk = 0x7A }; 'f12' = @{ vk = 0x7B }
+  'f13' = @{ vk = 0x7C }; 'f14' = @{ vk = 0x7D }; 'f15' = @{ vk = 0x7E }
+  'f16' = @{ vk = 0x7F }; 'f17' = @{ vk = 0x80 }; 'f18' = @{ vk = 0x81 }
+  'f19' = @{ vk = 0x82 }; 'f20' = @{ vk = 0x83 }; 'f21' = @{ vk = 0x84 }
+  'f22' = @{ vk = 0x85 }; 'f23' = @{ vk = 0x86 }; 'f24' = @{ vk = 0x87 }
+  # Punctuation by US Set-1 make code (scan-only, wVk=0 — R5). The name and
+  # the single character both resolve to the same physical key.
+  'grave'       = @{ scan = 0x29 }
+  '`'           = @{ scan = 0x29 }
+  'minus'       = @{ scan = 0x0C }
+  '-'           = @{ scan = 0x0C }
+  'equal'       = @{ scan = 0x0D }
+  '='           = @{ scan = 0x0D }
+  'bracketleft' = @{ scan = 0x1A }
+  '['           = @{ scan = 0x1A }
+  'bracketright'= @{ scan = 0x1B }
+  ']'           = @{ scan = 0x1B }
+  'backslash'   = @{ scan = 0x2B }
+  '\'           = @{ scan = 0x2B }
+  'semicolon'   = @{ scan = 0x27 }
+  ';'           = @{ scan = 0x27 }
+  'apostrophe'  = @{ scan = 0x28 }
+  "'"           = @{ scan = 0x28 }
+  'comma'       = @{ scan = 0x33 }
+  ','           = @{ scan = 0x33 }
+  'period'      = @{ scan = 0x34 }
+  '.'           = @{ scan = 0x34 }
+  'slash'       = @{ scan = 0x35 }
+  '/'           = @{ scan = 0x35 }
+  # '+'/'plus' = VK_OEM_PLUS: the shifted behaviour is the target app's
+  # decision (R5), so this stays VK-driven; numadd (0x6B) is the numpad one.
+  'plus'        = @{ vk = 0xBB }
+  '+'           = @{ vk = 0xBB }
 }
 # Letters and digits: their VK codes equal the uppercase ASCII code.
-foreach ($c in [char[]]'abcdefghijklmnopqrstuvwxyz0123456789') { $VK[[string]$c] = [int][char]::ToUpper($c) }
+foreach ($c in [char[]]'abcdefghijklmnopqrstuvwxyz0123456789') { $KEYS[[string]$c] = @{ vk = [int][char]::ToUpper($c) } }
+# Modifiers whose held state GetAsyncKeyState already reports, so Send-ReleaseAll
+# does not need them in $script:heldKeys (R4: track NON-modifier keys).
+$MODIFIER_VKS = @(0x10, 0x11, 0x12, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)
 
 function Get-CodePoints([string]$s) {
   # Comma-joined UTF-16 code units, so a test can name the exact code points that
@@ -265,6 +414,25 @@ function Wait-Foreground([IntPtr]$h, [int]$ms) {
   $until = [System.Environment]::TickCount + $ms
   do { if ([Forge.Win32]::GetForegroundWindow() -eq $h) { return $true }; Start-Sleep -Milliseconds 25 }
   while ([System.Environment]::TickCount -lt $until)
+  return $false
+}
+# R6 seam: the idle clock is a separate overridable function, and the poll
+# count is integer math on the poll interval — no TickCount comparison, so the
+# wait cannot be fooled by the 24.9-day clock wrap. The unit harness replaces
+# Get-IdleMs and Start-Sleep and drives this with a fake clock (no real sleeps).
+function Get-IdleMs {
+  return [Forge.Win32]::GetIdleMs()
+}
+function Wait-UserIdle([int]$idleMs, [int]$maxMs, [int]$pollMs = 250) {
+  $polls = [Math]::Max(1, [int]($maxMs / $pollMs))
+  for ($i = 0; $i -lt $polls; $i++) {
+    # Assigned first: after a bare command call PowerShell passes `-ge ...` as
+    # arguments and tests the call's truthiness instead of comparing, so the
+    # inline form would read ANY non-zero idle value as idle at once.
+    $idle = Get-IdleMs
+    if ($idle -ge $idleMs) { return $true }
+    Start-Sleep -Milliseconds $pollMs
+  }
   return $false
 }
 function Focus-Window([IntPtr]$h) {
@@ -348,13 +516,72 @@ function New-UnicodeInput([char]$c, $up) {
   if ($up) { $flags = $flags -bor [Forge.Win32]::KEYEVENTF_KEYUP }
   return [Forge.Win32]::Key([uint16]0, [uint16]$c, [uint32]$flags)
 }
-$EXTENDED_VKS = @(0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5C, 0xA3, 0xA5)
+# R5 extended set: 0x2C printscreen, 0x5D apps, 0x6F numpad divide and 0x90
+# numlock added; 0xA1 (RShift) stays NON-extended.
+$EXTENDED_VKS = @(0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D, 0x6F, 0x90, 0xA3, 0xA5)
 function New-VkInput($vk, $up) {
   $flags = 0
   if ($EXTENDED_VKS -contains [int]$vk) { $flags = $flags -bor [Forge.Win32]::KEYEVENTF_EXTENDEDKEY }
   if ($up) { $flags = $flags -bor [Forge.Win32]::KEYEVENTF_KEYUP }
   $scan = [uint16][Forge.Win32]::MapVirtualKey([uint32]$vk, 0)
   return [Forge.Win32]::Key([uint16]$vk, $scan, [uint32]$flags)
+}
+# R5: scan-code input with wVk = 0 — KEYEVENTF_SCANCODE makes Windows read
+# wScan only, so the physical key lands whatever layout its VK maps to.
+function New-ScanInput($scan, $up, $extended) {
+  $flags = [Forge.Win32]::KEYEVENTF_SCANCODE
+  if ($extended) { $flags = $flags -bor [Forge.Win32]::KEYEVENTF_EXTENDEDKEY }
+  if ($up) { $flags = $flags -bor [Forge.Win32]::KEYEVENTF_KEYUP }
+  return [Forge.Win32]::Key([uint16]0, [uint16]$scan, [uint32]$flags)
+}
+# R5: build the INPUT from a key-table descriptor. The `extended` flag is
+# explicit on the descriptor; vk-driven keys without one fall back to the
+# extended set. A descriptor with `scan` sends that code instead of the
+# MapVirtualKey result (numenter), and a descriptor without `vk` is the
+# scan-only punctuation path.
+function New-DescriptorInput($d, $up) {
+  $extended = $false
+  if ($d.Contains('extended')) { $extended = [bool]$d['extended'] }
+  elseif ($d.Contains('vk')) { $extended = $EXTENDED_VKS -contains [int]$d['vk'] }
+  if ($d.Contains('vk')) {
+    $scan = if ($d.Contains('scan')) { [uint16]$d['scan'] } else { [uint16][Forge.Win32]::MapVirtualKey([uint32]$d['vk'], 0) }
+    $flags = 0
+    if ($extended) { $flags = $flags -bor [Forge.Win32]::KEYEVENTF_EXTENDEDKEY }
+    if ($up) { $flags = $flags -bor [Forge.Win32]::KEYEVENTF_KEYUP }
+    return [Forge.Win32]::Key([uint16]$d['vk'], $scan, [uint32]$flags)
+  }
+  return New-ScanInput ([uint16]$d['scan']) $up $extended
+}
+function New-KeyInput($name, $up) {
+  return New-DescriptorInput (Resolve-Key $name) $up
+}
+# R9: the refusal keeps the `unknown key '<k>'` prefix a model already learned
+# and adds one line naming the key families and the +-joined chord form.
+function Get-UnknownKeyReason($k) {
+  return "unknown key '$k' - supported: letters/digits; ctrl, alt, shift, win (and rctrl, ralt, rshift, rwin); enter, return, tab, esc, backspace, delete, space; arrows, home, end, insert, pageup, pagedown, prior, next; f1-f24; capslock, numlock, scrolllock, printscreen, pause, menu; numpad num0-num9, numadd, numsubtract, nummultiply, numdivide, numdecimal, numenter (or KP_0-KP_9, KP_Add, KP_Enter); punctuation by name or character (` - = [ \ ] ; ' , . / +). Send a chord as separate names, or +-joined like `"ctrl+x`"."
+}
+function Resolve-Key([string]$name) {
+  if (-not $KEYS.ContainsKey($name)) { throw (Get-UnknownKeyReason $name) }
+  return $KEYS[$name]
+}
+# Hold/release a modifier chord around an action (R10 `modifiers`): every name
+# resolves before the first send, downs go in order and ups in reverse so the
+# target's keyboard state settles, exactly like the press handler.
+function Send-ModifierChord($mods, $up) {
+  $names = @($mods)
+  if ($names.Count -eq 0) { return }
+  foreach ($n in $names) { $null = Resolve-Key "$n" }
+  if ($up) {
+    for ($i = $names.Count - 1; $i -ge 0; $i--) {
+      Send-Inputs @((New-KeyInput "$($names[$i])" $true))
+      if ($i -gt 0) { Start-Sleep -Milliseconds 10 }
+    }
+  } else {
+    for ($i = 0; $i -lt $names.Count; $i++) {
+      Send-Inputs @((New-KeyInput "$($names[$i])" $false))
+      if ($i -lt ($names.Count - 1)) { Start-Sleep -Milliseconds 10 }
+    }
+  }
 }
 function Send-Inputs($inputList) {
   $arr = New-Object Forge.INPUT[] $inputList.Count
@@ -379,6 +606,35 @@ function Send-Button($down, $button) {
   $idx = if ($down) { 0 } else { 1 }
   Send-Inputs @((New-MouseInput 0 0 $map[$button][$idx] 0))
 }
+# R8/R4 drag motion, factored so the driver harness can stub its primitives
+# and count steps without real sleeps: hover at the start (~120 ms, so thin
+# resize handles pick the cursor up), press, step to the end in <=8 px steps
+# (min 8, capped at 120 — R8), ~10 ms apart, ~50 ms before the button-up.
+# Given modifiers are held across the whole gesture and released in `finally`.
+function Invoke-Drag($fx, $fy, $tx, $ty, $mods) {
+  $mods = if ($null -ne $mods) { @($mods) } else { @() }
+  foreach ($n in $mods) { $null = Resolve-Key "$n" }
+  Send-AbsoluteMove $fx $fy
+  Start-Sleep -Milliseconds 120
+  Send-Button $true 'left'
+  Send-ModifierChord $mods $false
+  try {
+    $dx = [double]$tx - [double]$fx
+    $dy = [double]$ty - [double]$fy
+    $dist = [Math]::Ceiling([Math]::Sqrt($dx * $dx + $dy * $dy))
+    $steps = [Math]::Min([Math]::Max(8, [Math]::Ceiling($dist / 8)), 120)
+    for ($s = 1; $s -le $steps; $s++) {
+      $ix = [double]$fx + $dx * $s / $steps
+      $iy = [double]$fy + $dy * $s / $steps
+      Send-AbsoluteMove $ix $iy
+      Start-Sleep -Milliseconds 10
+    }
+    Start-Sleep -Milliseconds 50
+  } finally {
+    Send-ModifierChord $mods $true
+    Send-Button $false 'left'
+  }
+}
 function Test-InputDown([int]$virtualKey) {
   # GetAsyncKeyState's high bit is the current down state. Sending a bare UP
   # for an input that is already up is not harmless: RIGHTUP at the current
@@ -387,10 +643,25 @@ function Test-InputDown([int]$virtualKey) {
 }
 function Send-ReleaseAll {
   $ups = New-Object System.Collections.ArrayList
+  # R4: release what THIS driver tracked first and explicitly. A scan-only key
+  # (wVk=0) has no VK for GetAsyncKeyState to report, and the tracked button
+  # does not depend on the OS state read racing the release.
+  if ($script:heldButton -ne '') {
+    $upFlag = @{ left = 0x0004; right = 0x0010; middle = 0x0040 }[$script:heldButton]
+    [void]$ups.Add((New-MouseInput 0 0 $upFlag 0))
+    $script:heldButton = ''
+  }
+  if ($script:heldKeys.Count -gt 0) {
+    for ($i = $script:heldKeys.Count - 1; $i -ge 0; $i--) {
+      [void]$ups.Add((New-DescriptorInput $script:heldKeys[$i] $true))
+    }
+    $script:heldKeys.Clear()
+  }
   if (Test-InputDown 0x01) { [void]$ups.Add((New-MouseInput 0 0 0x0004 0)) }  # VK_LBUTTON / LEFTUP
   if (Test-InputDown 0x02) { [void]$ups.Add((New-MouseInput 0 0 0x0010 0)) }  # VK_RBUTTON / RIGHTUP
   if (Test-InputDown 0x04) { [void]$ups.Add((New-MouseInput 0 0 0x0040 0)) }  # VK_MBUTTON / MIDDLEUP
-  foreach ($vk in @(0x11, 0xA2, 0xA3, 0x10, 0xA0, 0xA1, 0x12, 0xA4, 0x5B, 0x5C)) {
+  # R4: 0xA5 (VK_RMENU / right Alt / AltGr) joins the modifier sweep.
+  foreach ($vk in @(0x11, 0xA2, 0xA3, 0x10, 0xA0, 0xA1, 0x12, 0xA4, 0xA5, 0x5B, 0x5C)) {
     if (Test-InputDown $vk) { [void]$ups.Add((New-VkInput $vk $true)) }
   }
   if ($ups.Count -eq 0) { return }
@@ -569,6 +840,14 @@ function Invoke-Op($req) {
       if (-not $w) { return @{ ok = $false; reason = "window not found: call desktop_windows to list targets" } }
       $h = [IntPtr]$w.id
       $focusResult = Focus-Window $h
+      if ($focusResult -eq 'refused_focus_lock') {
+        # R6 (owner option A): the Windows focus lock lifts once the user stops
+        # moving the mouse or typing. Wait for 3 s of idle (at most 20 s), then
+        # retry the focus sequence ONCE; if it still refuses, today's refusal
+        # returns unchanged. A UIPI failure inside Focus-Window throws at once,
+        # so it never sits through the 20 s wait.
+        if (Wait-UserIdle 3000 20000) { $focusResult = Focus-Window $h }
+      }
       if ($focusResult -eq 'refused_focus_lock') { return @{ ok = $false; reason = 'Windows refused to focus the target (focus lock): ask the user to click the window once, then retry' } }
       if ($focusResult -eq 'ok' -or $focusResult -eq 'ok_attached' -or $focusResult -eq 'ok_input') {
         Start-Sleep -Milliseconds 200
@@ -609,6 +888,24 @@ function Invoke-Op($req) {
     }
     'release_all' { Send-ReleaseAll; return @{ ok = $true } }
     'dispose' { Send-ReleaseAll; return @{ ok = $true; dispose = $true } }
+    # R7: read-only position/region reads, like `capture` — no expected-target
+    # gate and no identity fields. The cursor read is physical pixels; the TS
+    # wrapper converts it into the capture's space with fromPhysical.
+    'cursor_position' {
+      $cursor = New-Object Forge.POINT
+      if (-not [Forge.Win32]::GetCursorPos([ref]$cursor)) { return @{ ok = $false; reason = 'could not read the cursor position' } }
+      return @{ ok = $true; x = [int]$cursor.x; y = [int]$cursor.y }
+    }
+    # R7: a screen region in PHYSICAL pixels (the TS wrapper converts from the
+    # capture's space), cropped BEFORE New-ResizedPng so the returned image
+    # keeps the region's detail. Read-only and auto-approved, like capture.
+    'zoom' {
+      $x0 = [int]$req.x0; $y0 = [int]$req.y0; $x1 = [int]$req.x1; $y1 = [int]$req.y1
+      if ($x1 -le $x0 -or $y1 -le $y0) { return @{ ok = $false; reason = "zoom: region must satisfy x1 > x0 and y1 > y0 (got $x0,$y0,$x1,$y1)" } }
+      $cap = Capture-Region $x0 $y0 ($x1 - $x0) ($y1 - $y0)
+      return @{ ok = $true; png_base64 = $cap.png_base64; capture_width = $cap.capture_width; capture_height = $cap.capture_height
+        image_width = $cap.image_width; image_height = $cap.image_height; origin = $cap.origin; dpi_scale = $cap.dpi_scale }
+    }
     'foreground' {
       $fg = Get-ForegroundInfo
       return @{ ok = $true; hwnd = $fg.hwnd; pid = $fg.pid; title = $fg.title }
@@ -638,8 +935,23 @@ function Invoke-Op($req) {
       switch ($req.op) {
         'move' { Send-AbsoluteMove $req.x $req.y; return @{ ok = $true } + $fg }
         'click' {
-          $btn = if ($req.button) { $req.button } else { 'left' }
+          $btn = if ($req.button) { "$($req.button)" } else { 'left' }
+          if (@('left', 'right', 'middle') -notcontains $btn) { return @{ ok = $false; reason = "click: button must be left, right or middle (got '$btn')" } }
           $clicks = if ($req.clicks) { [int]$req.clicks } else { 1 }
+          if ($clicks -lt 1 -or $clicks -gt 3) { return @{ ok = $false; reason = "click: clicks must be 1, 2 or 3 (got $clicks)" } }
+          $mods = if ($null -ne $req.modifiers) { @($req.modifiers) } else { @() }
+          foreach ($n in $mods) { $null = Resolve-Key "$n" }
+          # R7: no coordinate means click at the CURRENT cursor. The cursor is
+          # read before the gate, so Test-Target checks the point the click will
+          # really land on, and the pre-click position is echoed as the aim so
+          # the TS wrapper can still report whether the landing matched.
+          $aim = $null
+          if ($req.at_cursor -eq $true) {
+            $preCursor = New-Object Forge.POINT
+            if (-not [Forge.Win32]::GetCursorPos([ref]$preCursor)) { return @{ ok = $false; reason = 'could not read the cursor position' } }
+            $req.x = [int]$preCursor.x; $req.y = [int]$preCursor.y
+            $aim = @{ x = [int]$preCursor.x; y = [int]$preCursor.y }
+          }
           $chk2 = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $req.x; y = $req.y }
           if (-not $chk2.ok) { return $chk2 }
           # A click that lands on a label, a border or stale coordinates changes
@@ -647,12 +959,19 @@ function Invoke-Op($req) {
           # control before and after, and where the cursor really landed, so the
           # tool can say what the click did instead of claiming it did something.
           $focusBefore = Test-KeyboardFocus ([IntPtr]$exp.hwnd)
-          Send-AbsoluteMove $req.x $req.y
-          for ($i = 0; $i -lt $clicks; $i++) {
-            Send-Button $true $btn
-            Start-Sleep -Milliseconds 30
-            Send-Button $false $btn
-            if ($i -lt ($clicks - 1)) { Start-Sleep -Milliseconds 40 }
+          # R10: modifiers are held only for this click — down before the button,
+          # up after it, released even when the click throws.
+          Send-ModifierChord $mods $false
+          try {
+            Send-AbsoluteMove $req.x $req.y
+            for ($i = 0; $i -lt $clicks; $i++) {
+              Send-Button $true $btn
+              Start-Sleep -Milliseconds 30
+              Send-Button $false $btn
+              if ($i -lt ($clicks - 1)) { Start-Sleep -Milliseconds 40 }
+            }
+          } finally {
+            Send-ModifierChord $mods $true
           }
           # The app applies focus asynchronously; without this the reply can
           # report the pre-click control as the post-click one.
@@ -673,35 +992,42 @@ function Invoke-Op($req) {
           if ([Forge.Win32]::GetCursorPos([ref]$cursor)) {
             $reply.cursor_x = [int]$cursor.x; $reply.cursor_y = [int]$cursor.y
           }
+          if ($aim) { $reply.aim_x = $aim.x; $reply.aim_y = $aim.y }
           $reply + $fg
         }
         'drag' {
           $chkFrom = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $req.from_x; y = $req.from_y }
           if (-not $chkFrom.ok) { return $chkFrom }
-          Send-AbsoluteMove $req.from_x $req.from_y
-          Send-Button $true 'left'
-          try {
-            $chkTo = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $req.to_x; y = $req.to_y }
-            if (-not $chkTo.ok) { throw $chkTo.reason }
-            $steps = 8
-            for ($s = 1; $s -le $steps; $s++) {
-              $ix = $req.from_x + ($req.to_x - $req.from_x) * $s / $steps
-              $iy = $req.from_y + ($req.to_y - $req.from_y) * $s / $steps
-              Send-AbsoluteMove $ix $iy
-              Start-Sleep -Milliseconds 15
-            }
-          } finally { Send-Button $false 'left' }
+          # R8: the destination is checked BEFORE the button goes down, so a
+          # drag that would end over another window refuses without pressing.
+          $chkTo = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $req.to_x; y = $req.to_y }
+          if (-not $chkTo.ok) { return $chkTo }
+          Invoke-Drag $req.from_x $req.from_y $req.to_x $req.to_y $req.modifiers
           return @{ ok = $true } + $fg
         }
         'scroll' {
+          $mods = if ($null -ne $req.modifiers) { @($req.modifiers) } else { @() }
+          foreach ($n in $mods) { $null = Resolve-Key "$n" }
+          # R7: no coordinate means scroll at the CURRENT cursor, gated there.
+          if ($req.at_cursor -eq $true) {
+            $preCursor = New-Object Forge.POINT
+            if (-not [Forge.Win32]::GetCursorPos([ref]$preCursor)) { return @{ ok = $false; reason = 'could not read the cursor position' } }
+            $req.x = [int]$preCursor.x; $req.y = [int]$preCursor.y
+          }
           $chk2 = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $req.x; y = $req.y }
           if (-not $chk2.ok) { return $chk2 }
           Send-AbsoluteMove $req.x $req.y
-          $dy = [int]$req.delta_y; $dx = [int]$req.delta_x
-          # WHEEL: positive = away from the user (up), so negate — the tool contract
-          # is "positive delta_y scrolls down". HWHEEL: positive = right, as-is.
-          if ($dy -ne 0) { Send-Inputs @((New-MouseInput 0 0 0x0800 (-$dy * 120))) }  # MOUSEEVENTF_WHEEL
-          if ($dx -ne 0) { Send-Inputs @((New-MouseInput 0 0 $MOUSEEVENTF_HWHEEL ($dx * 120))) }
+          # R10: modifiers held only for this scroll, released even on error.
+          Send-ModifierChord $mods $false
+          try {
+            $dy = [int]$req.delta_y; $dx = [int]$req.delta_x
+            # WHEEL: positive = away from the user (up), so negate — the tool contract
+            # is "positive delta_y scrolls down". HWHEEL: positive = right, as-is.
+            if ($dy -ne 0) { Send-Inputs @((New-MouseInput 0 0 0x0800 (-$dy * 120))) }  # MOUSEEVENTF_WHEEL
+            if ($dx -ne 0) { Send-Inputs @((New-MouseInput 0 0 $MOUSEEVENTF_HWHEEL ($dx * 120))) }
+          } finally {
+            Send-ModifierChord $mods $true
+          }
           return @{ ok = $true } + $fg
         }
         'type' {
@@ -744,48 +1070,116 @@ function Invoke-Op($req) {
           return @{ ok = $true; focusClass = $focusClass } + $fg
         }
         'press' {
+          # `$requested`, not `$keys`: PowerShell names are case-insensitive, so
+          # `$keys` would shadow the script-scope `$KEYS` table read below.
+          $requested = @($req.keys)
+          $kf = Test-KeyboardFocus ([IntPtr]$exp.hwnd)
+          if (-not $kf.ok) { return $kf }
+          $repeat = 1
+          if ($null -ne $req.repeat) { $repeat = [int]$req.repeat }
+          if ($repeat -lt 1 -or $repeat -gt 100) { return @{ ok = $false; reason = "press: repeat must be 1-100 (got $repeat)" } }
+          # Every name resolves BEFORE any input is sent (R9): the refusal keeps
+          # the `unknown key '<k>'` prefix and names the supported families.
+          # PowerShell hashtables are case-insensitive, so no lowercasing here.
+          $names = New-Object System.Collections.ArrayList
+          foreach ($k in $requested) {
+            $key = "$k"
+            if (-not $KEYS.ContainsKey($key)) { return @{ ok = $false; reason = (Get-UnknownKeyReason $k) } }
+            [void]$names.Add($key)
+          }
+          for ($r = 0; $r -lt $repeat; $r++) {
+            # Step key-downs and key-ups one by one so modifiers settle in the
+            # target thread's keyboard state before the chord key goes down/up.
+            # Track every key whose down was sent so any failure releases them in
+            # reverse order before replying { ok = $false }.
+            $downVks = New-Object System.Collections.ArrayList
+            try {
+              for ($i = 0; $i -lt $names.Count; $i++) {
+                Send-Inputs @((New-KeyInput $names[$i] $false))
+                [void]$downVks.Add($names[$i])
+                if ($i -lt ($names.Count - 1)) { Start-Sleep -Milliseconds 10 }
+              }
+              Start-Sleep -Milliseconds 30
+              for ($i = $names.Count - 1; $i -ge 0; $i--) {
+                Send-Inputs @((New-KeyInput $names[$i] $true))
+                [void]$downVks.RemoveAt($downVks.Count - 1)
+                if ($i -gt 0) { Start-Sleep -Milliseconds 10 }
+              }
+            } catch {
+              $origErr = $_.Exception.Message
+              $relErrors = New-Object System.Collections.ArrayList
+              for ($j = $downVks.Count - 1; $j -ge 0; $j--) {
+                try {
+                  Send-Inputs @((New-KeyInput $downVks[$j] $true))
+                } catch {
+                  [void]$relErrors.Add("key $($downVks[$j]): $($_.Exception.Message)")
+                }
+              }
+              if ($relErrors.Count -gt 0) {
+                throw "$origErr; also failed to release held keys: $($relErrors -join '; ')"
+              }
+              throw $origErr
+            }
+          }
+          return @{ ok = $true; focusClass = $kf.focusClass } + $fg
+        }
+        # R3/R4: held-input primitives. key_down steps the chord like press but
+        # leaves the keys down; non-modifier descriptors are tracked so
+        # Send-ReleaseAll (or the one-shot child) can release them after a crash.
+        'key_down' {
           $keys = @($req.keys)
           $kf = Test-KeyboardFocus ([IntPtr]$exp.hwnd)
           if (-not $kf.ok) { return $kf }
-          $vks = New-Object System.Collections.ArrayList
           foreach ($k in $keys) {
-            $key = "$k".ToLower()
-            if (-not $VK.ContainsKey($key)) { return @{ ok = $false; reason = "unknown key '$k'" } }
-            [void]$vks.Add($VK[$key])
-          }
-          # Step key-downs and key-ups one by one so modifiers settle in the
-          # target thread's keyboard state before the chord key goes down/up.
-          # Track every key whose down was sent so any failure releases them in
-          # reverse order before replying { ok = $false }.
-          $downVks = New-Object System.Collections.ArrayList
-          try {
-            for ($i = 0; $i -lt $vks.Count; $i++) {
-              Send-Inputs @((New-VkInput $vks[$i] $false))
-              [void]$downVks.Add($vks[$i])
-              if ($i -lt ($vks.Count - 1)) { Start-Sleep -Milliseconds 10 }
+            $key = "$k"
+            $d = Resolve-Key $key   # unknown key refuses before any input is sent
+            Send-Inputs @((New-KeyInput $key $false))
+            # R4: track NON-modifier keys only — the modifier sweep in
+            # Send-ReleaseAll already releases those via GetAsyncKeyState.
+            $vk = if ($d.Contains('vk')) { [int]$d['vk'] } else { 0 }
+            if ($MODIFIER_VKS -notcontains $vk -and -not $script:heldKeys.Contains($d)) {
+              [void]$script:heldKeys.Add($d)
             }
-            Start-Sleep -Milliseconds 30
-            for ($i = $vks.Count - 1; $i -ge 0; $i--) {
-              Send-Inputs @((New-VkInput $vks[$i] $true))
-              [void]$downVks.RemoveAt($downVks.Count - 1)
-              if ($i -gt 0) { Start-Sleep -Milliseconds 10 }
-            }
-          } catch {
-            $origErr = $_.Exception.Message
-            $relErrors = New-Object System.Collections.ArrayList
-            for ($j = $downVks.Count - 1; $j -ge 0; $j--) {
-              try {
-                Send-Inputs @((New-VkInput $downVks[$j] $true))
-              } catch {
-                [void]$relErrors.Add("vk $($downVks[$j]): $($_.Exception.Message)")
-              }
-            }
-            if ($relErrors.Count -gt 0) {
-              throw "$origErr; also failed to release held keys: $($relErrors -join '; ')"
-            }
-            throw $origErr
           }
           return @{ ok = $true; focusClass = $kf.focusClass } + $fg
+        }
+        'key_up' {
+          # Release does not re-check keyboard focus: the key must go up even
+          # when the target lost it mid-hold. Test-Target (foreground/pid) still
+          # applies from the default branch above.
+          $keys = @($req.keys)
+          foreach ($k in $keys) {
+            $key = "$k"
+            $d = Resolve-Key $key
+            Send-Inputs @((New-KeyInput $key $true))
+            [void]$script:heldKeys.Remove($d)
+          }
+          return @{ ok = $true } + $fg
+        }
+        # R7: mouse_down/mouse_up act at the CURRENT cursor — no coordinates.
+        # The gate reads the cursor first, so Test-Target checks the point the
+        # button will really press over.
+        'mouse_down' {
+          $btn = if ($req.button) { "$($req.button)" } else { 'left' }
+          if (@('left', 'right', 'middle') -notcontains $btn) { return @{ ok = $false; reason = "mouse_down: button must be left, right or middle (got '$btn')" } }
+          $cursor = New-Object Forge.POINT
+          if (-not [Forge.Win32]::GetCursorPos([ref]$cursor)) { return @{ ok = $false; reason = 'could not read the cursor position' } }
+          $chk2 = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $cursor.x; y = $cursor.y }
+          if (-not $chk2.ok) { return $chk2 }
+          Send-Button $true $btn
+          $script:heldButton = $btn
+          return @{ ok = $true } + $fg
+        }
+        'mouse_up' {
+          $btn = if ($req.button) { "$($req.button)" } else { 'left' }
+          if (@('left', 'right', 'middle') -notcontains $btn) { return @{ ok = $false; reason = "mouse_up: button must be left, right or middle (got '$btn')" } }
+          $cursor = New-Object Forge.POINT
+          if (-not [Forge.Win32]::GetCursorPos([ref]$cursor)) { return @{ ok = $false; reason = 'could not read the cursor position' } }
+          $chk2 = Test-Target $exp.hwnd $exp.pid $exp.start_time @{ x = $cursor.x; y = $cursor.y }
+          if (-not $chk2.ok) { return $chk2 }
+          Send-Button $false $btn
+          if ($script:heldButton -eq $btn) { $script:heldButton = '' }
+          return @{ ok = $true } + $fg
         }
         default { return @{ ok = $false; reason = "unknown op '$($req.op)'" } }
       }
@@ -798,6 +1192,18 @@ function Invoke-Op($req) {
 # stdin reader is constructed, so one-shot mode never opens the input stream.
 if ($args -contains '-ReleaseAll') {
   try { Send-ReleaseAll } catch { [Console]::Error.WriteLine("desktop driver: $($_.Exception.Message)"); exit 5 }
+  # R4: a crashed child's held scan-only keys (wVk=0) have no VK for the OS
+  # sweep above, so the transport names them here (space-joined — key names
+  # never contain a space). A failed named release is swallowed: the sweep
+  # already ran and would have exited 5 for the same UIPI block.
+  $hkIndex = [array]::IndexOf($args, '-HeldKeys')
+  if ($hkIndex -ge 0 -and ($hkIndex + 1) -lt $args.Count) {
+    foreach ($name in "$($args[$hkIndex + 1])".Split(' ')) {
+      $n = $name.Trim()
+      if ($n -eq '') { continue }
+      try { Send-Inputs @((New-KeyInput $n $true)) } catch { }
+    }
+  }
   exit 0
 }
 

@@ -39,9 +39,132 @@ export function assertMonitorIndex(index: unknown): number {
   return index;
 }
 
-/** System chords (`win+*`, `alt+f4`, `ctrl+alt+*`) always require explicit approval; after approval, the target-window gate still applies. */
+/**
+ * Modifier alias families (plan R2). The default fold maps every side name to
+ * ctrl/alt/shift/win so chord detection sees one canonical set; with
+ * `keepSides`, right-side names survive (rctrl/ralt/rshift/rwin) so the
+ * PowerShell driver can send the side-specific virtual keys.
+ */
+const MODIFIER_FOLD: Readonly<Record<string, 'ctrl' | 'alt' | 'shift' | 'win'>> = {
+  super: 'win',
+  lwin: 'win',
+  rwin: 'win',
+  super_l: 'win',
+  super_r: 'win',
+  ctrl: 'ctrl',
+  lctrl: 'ctrl',
+  control: 'ctrl',
+  control_l: 'ctrl',
+  rctrl: 'ctrl',
+  control_r: 'ctrl',
+  alt: 'alt',
+  lalt: 'alt',
+  alt_l: 'alt',
+  ralt: 'alt',
+  alt_r: 'alt',
+  altgr: 'alt',
+  shift: 'shift',
+  lshift: 'shift',
+  shift_l: 'shift',
+  rshift: 'shift',
+  shift_r: 'shift',
+};
+
+const MODIFIER_KEEP_SIDES: Readonly<Record<string, string>> = {
+  super: 'win',
+  lwin: 'win',
+  super_l: 'win',
+  rwin: 'rwin',
+  super_r: 'rwin',
+  ctrl: 'ctrl',
+  lctrl: 'ctrl',
+  control: 'ctrl',
+  control_l: 'ctrl',
+  rctrl: 'rctrl',
+  control_r: 'rctrl',
+  alt: 'alt',
+  lalt: 'alt',
+  alt_l: 'alt',
+  ralt: 'ralt',
+  alt_r: 'ralt',
+  altgr: 'ralt',
+  shift: 'shift',
+  lshift: 'shift',
+  shift_l: 'shift',
+  rshift: 'rshift',
+  shift_r: 'rshift',
+};
+
+/**
+ * Split one `+`-joined chord element into key names (plan R2). A lone `"+"`
+ * stays the plus key; a doubled separator names it too (`"ctrl++"` ->
+ * `["ctrl", "+"]`). A single `+` is a separator, so an empty token
+ * (`"ctrl+"`, `""`) is refused rather than sent as a blank key.
+ */
+function splitChordElement(element: string): string[] {
+  if (element === '+') return ['+'];
+  const out: string[] = [];
+  let current = '';
+  let expectToken = true; // a chord element must start with a key name
+  let i = 0;
+  while (i < element.length) {
+    if (element[i] !== '+') {
+      current += element[i];
+      i++;
+      continue;
+    }
+    let run = 0;
+    while (i < element.length && element[i] === '+') {
+      run++;
+      i++;
+    }
+    if (run >= 2) {
+      // A doubled separator is the plus key itself, not two empty tokens.
+      if (current !== '') {
+        out.push(current);
+        current = '';
+      }
+      out.push('+');
+      expectToken = false;
+    } else {
+      if (current === '') throw emptyChordElementError(element);
+      out.push(current);
+      current = '';
+      expectToken = true;
+    }
+  }
+  if (expectToken && current === '') throw emptyChordElementError(element);
+  if (current !== '') out.push(current);
+  return out;
+}
+
+function emptyChordElementError(element: string): Error {
+  return new Error(
+    `desktop keys: chord element "${element}" is empty or has an empty key name ` +
+      '(expected names like "ctrl" or "ctrl+shift+t"; a lone "+" is the plus key)',
+  );
+}
+
+/**
+ * Normalize a chord's key names (plan R2): split `+`-joined elements, refuse
+ * empty tokens, lowercase, and map modifier aliases. The default folds every
+ * side to ctrl/alt/shift/win (chord detection); `keepSides` preserves
+ * rctrl/ralt/rshift/rwin for the driver's side-specific virtual keys.
+ */
+export function normalizeChordKeys(keys: readonly string[], keepSides = false): string[] {
+  const out: string[] = [];
+  for (const element of keys) {
+    for (const token of splitChordElement(element)) {
+      const lower = token.toLowerCase();
+      out.push(keepSides ? (MODIFIER_KEEP_SIDES[lower] ?? lower) : (MODIFIER_FOLD[lower] ?? lower));
+    }
+  }
+  return out;
+}
+
+/** System chords (`win+*`, `alt+f4`, `ctrl+alt+*`) always require explicit approval; after approval, the target-window gate still applies. Aliased and `+`-joined forms are normalized first (R2). */
 export function isSystemChord(keys: readonly string[]): boolean {
-  const set = new Set(keys.map((k) => k.toLowerCase()));
+  const set = new Set(normalizeChordKeys(keys));
   if (set.has('win')) return true;
   if (set.has('alt') && set.has('f4')) return true;
   if (set.has('ctrl') && set.has('alt')) return true;
@@ -114,8 +237,37 @@ export interface WindowListing {
 export interface DesktopClickOptions {
   /** 'left' | 'right' | 'middle'. Default 'left'. */
   button?: 'left' | 'right' | 'middle';
-  /** 1 = click, 2 = double-click. Default 1. */
+  /** 1 = click, 2 = double-click, 3 = triple-click. Default 1. The driver
+   * validates 1|2|3 at runtime; the old tool layer still narrows to 1|2. */
   clicks?: number;
+  /** Modifier keys held only for this click (plan R7/R10), e.g. `['ctrl']`.
+   * Aliases and `+`-joined forms are normalized by the driver. */
+  modifiers?: readonly string[];
+}
+
+/**
+ * A zoom region in the capture's coordinate space (plan R7):
+ * `[x0, y0, x1, y1]` with `x1 > x0` and `y1 > y0`, in full-capture pixels.
+ */
+export type DesktopZoomRegion = readonly [number, number, number, number];
+
+/**
+ * What `zoom` returns: the region's PNG at higher detail, plus the frame facts
+ * a capture reports (physical size, downscaled image size, origin).
+ */
+export interface DesktopZoomResult {
+  png: Buffer;
+  /** The returned image's width (after any downscale). */
+  width: number;
+  /** The returned image's height (after any downscale). */
+  height: number;
+  /** The region's PHYSICAL size, before any downscale. */
+  captureWidth: number;
+  captureHeight: number;
+  /** Physical-pixel origin of the region on the desktop. */
+  origin: DesktopPoint;
+  /** Informational only — never a term in the transform (B6). */
+  dpiScale: number;
 }
 
 /** Click result facts; reports a successful click only when focus or cursor movement confirms the action. */

@@ -1,16 +1,14 @@
 /** Long-lived desktop driver wrapper: binds approvals to captures, transforms coordinates, and checks targets before IPC; PowerShell rechecks before input. On teardown it releases held inputs before killing the child. */
-import { z } from 'zod';
+import { sleepOrThrow } from '../../util/abortableSleep';
 import {
+  fromPhysical,
   toPhysical,
-  type CaptureFrame,
   type CoordSpace,
   type PhysicalPoint,
 } from './coordinateTransform';
 import {
   DENY_VSCODE,
   TargetWindowGate,
-  focusDisabledRefusal,
-  focusMovedRefusal,
   policyRefusalFor,
   revokeRefusedCodeTargets,
   type ApprovedWindow,
@@ -24,37 +22,28 @@ import type {
   DesktopFocusTarget,
   DesktopPoint,
   DesktopWindow,
+  DesktopZoomRegion,
+  DesktopZoomResult,
   FoundWindow,
   WindowListing,
 } from './DesktopDriver';
-import { assertMonitorIndex } from './DesktopDriver';
+import { normalizeChordKeys } from './DesktopDriver';
+import {
+  bindCapture,
+  bindFocusWindow,
+  readFoundWindow,
+  readWindowListing,
+  type CaptureRecord,
+} from './desktopTargetBinding';
 import {
   identityFields,
   num,
   optNum,
   readCaptureFrame,
   readClickResult,
-  readMonitorMetadata,
-  readWindowRect,
-  requireTargetRect,
   str,
-  targetFieldsFor,
 } from './driverProtocol';
 import { PowerShellTransport, type DesktopTransport } from './PowerShellTransport';
-
-const recordSchema = z.record(z.string(), z.unknown());
-
-function toRecord(value: unknown): Record<string, unknown> {
-  const parsed = recordSchema.safeParse(value);
-  return parsed.success ? parsed.data : {};
-}
-
-/** A capture the driver has bound: its pixel frame + (for windows) its approval. */
-interface CaptureRecord {
-  frame: CaptureFrame;
-  kind: 'window' | 'monitor';
-  approved?: ApprovedWindow;
-}
 
 /** Owns the desktop approval gate and coordinate transform; policy stays a live getter so revocation is applied on the next input. */
 export class PowerShellDesktopDriver implements DesktopDriver {
@@ -63,6 +52,15 @@ export class PowerShellDesktopDriver implements DesktopDriver {
   private captureCounter = 0;
   /** The currently approved control target (set by focus/capture). */
   private approved: ApprovedWindow | undefined;
+  /**
+   * True while a key-down or button-down op is outstanding and no release has
+   * followed (R4). `releaseAll()` is a zero-spawn no-op when this is false, so
+   * a turn-end call on a turn that never used desktop input never spawns
+   * PowerShell (Neon note 3). Cleared by mouseUp/keyUp/releaseAll/dispose.
+   */
+  private hasHeldInput = false;
+  /** The most recent capture_id, so `cursorPosition()` can default to it. */
+  private lastCaptureId: string | undefined;
   /** Live policy source. Deny-by-default when nothing is bound (no config read here). */
   private policyGetter: () => DesktopPolicy;
 
@@ -110,34 +108,7 @@ export class PowerShellDesktopDriver implements DesktopDriver {
   }
 
   async listWindows(): Promise<WindowListing> {
-    const r = await this.transport.send({ op: 'list_windows' });
-    if (!Array.isArray(r['windows'])) {
-      // A missing/renamed field is a protocol break, not an empty desktop.
-      // Reporting "no visible windows" would send the model off to relaunch
-      // something that is already on screen.
-      throw new Error(
-        'desktop_windows: the desktop driver returned no window list (protocol mismatch); ' +
-          'retry, and if it persists the bundled driver does not match this build',
-      );
-    }
-    const windows = r['windows'];
-    const out: DesktopWindow[] = [];
-    const skipped: string[] = [];
-    for (const rawWindow of windows) {
-      const w = toRecord(rawWindow);
-      const id = str(w['id']);
-      const title = str(w['title']);
-      if (id === '' || title === '') continue; // no title => not a usable target (driver's own filter)
-      const rect = readWindowRect(w['rect']);
-      // A malformed item is NAMED IN THE RESULT, not merely logged: a list that
-      // quietly lost a window is a quieter version of the 0×0 row it replaces.
-      if (!rect) {
-        skipped.push(`"${title}" (HWND ${id}) had malformed geometry and was skipped`);
-        continue;
-      }
-      out.push({ id, title, rect });
-    }
-    return { windows: out, skipped };
+    return readWindowListing(this.transport);
   }
 
   /**
@@ -156,148 +127,50 @@ export class PowerShellDesktopDriver implements DesktopDriver {
     target: { kind: 'window'; title: string } | { kind: 'monitor'; index: number },
     opts: { allowNewApproval?: boolean } = {},
   ): Promise<DesktopCapture> {
-    // Enforced here as well as at the tool layer: a direct driver call must not
-    // be able to reach the transport with `0.5` or `-1` and let PowerShell's
-    // `[int]` cast pick a different display than the caller (and the user who
-    // approved a capture) intended.
-    if (target.kind === 'monitor') assertMonitorIndex(target.index);
-    const op =
-      target.kind === 'window'
-        ? { op: 'capture', kind: 'window', title: target.title }
-        : { op: 'capture', kind: 'monitor', index: target.index };
-    const r = await this.transport.send(op);
-    const frame = readCaptureFrame(r);
-    const png = Buffer.from(str(r['png_base64']), 'base64');
-    // Checked only AFTER the target-identity refusals below: a VS Code fork, a
-    // UAC window, or a different HWND must still be named as the reason, even
-    // when the driver also failed to produce pixels. A payload defect must never
-    // mask a security refusal.
-    const requireImage = (): void => {
-      if (png.length === 0) {
-        throw new Error(
-          `desktop_capture: the driver returned an empty image for a ${target.kind} capture`,
-        );
-      }
-    };
-    const captureId = `cap-${++this.captureCounter}`;
-    if (target.kind === 'window') {
-      const startTime = optNum(r['process_start_time']);
-      this.requireReadableStartTime(startTime, str(r['title']));
-      const windowRect = readWindowRect(r['rect']);
-      if (!windowRect) {
-        throw new Error(
-          `desktop_capture: the driver returned malformed geometry for "${str(r['title'])}"; ` +
-            'cannot bind a control target whose rect is unknown',
-        );
-      }
-      const approved: ApprovedWindow = {
-        hwnd: str(r['hwnd']),
-        pid: num(r['pid']),
-        title: str(r['title']),
-        className: str(r['class']),
-        processName: str(r['process_name']),
-        rect: windowRect,
-        ...(startTime !== undefined ? { processStartTime: startTime } : {}),
-      };
-      // B2: the hard refusal (VS Code / UAC / taskbar) happens here, even though
-      // the user already approved the capture — it overrides the approval.
-      // Without a fresh user approval a capture may only re-bind the window that
-      // is already approved — otherwise a capture would silently approve any
-      // window for input, bypassing desktop_focus_window's prompt.
-      if (!opts.allowNewApproval && approved.hwnd !== this.approved?.hwnd) {
-        throw new Error(
-          `"${approved.title}" is not the approved target window; approve it first (desktop_focus_window)`,
-        );
-      }
-      const gateResult = this.gate.approve(approved, this.currentPolicy());
-      if (!gateResult.ok) throw new Error(gateResult.reason);
-      requireImage();
-      this.approved = approved;
-      this.captures.set(captureId, { frame, kind: 'window', approved });
-      return {
-        captureId,
-        kind: 'window',
-        png,
-        width: frame.imageWidth,
-        height: frame.imageHeight,
-        captureWidth: frame.captureWidth,
-        captureHeight: frame.captureHeight,
-        // `dpi_scale` is the one driver number that is NOT validated: it is
-        // informational only. The coordinate transform uses the capture frame
-        // (capture/image sizes + origin), never this value (B6), so a defaulted
-        // 0 cannot misplace input — it would only print `dpi_scale=0`. If a
-        // future phase makes it a term in any calculation, it must move to a
-        // validating reader in driverProtocol.ts first.
-        // Informational only — see the window-capture note above.
-        dpiScale: num(r['dpi_scale']),
-        origin: { x: frame.originX, y: frame.originY },
-        approvedHwnd: approved.hwnd,
-        approvedPid: approved.pid,
-        title: approved.title,
-      };
-    }
-    // Past the window branch `target` is a monitor request, so the metadata is
-    // read unconditionally: a monitor capture that cannot name its display is a
-    // refusal, never a frame with unknown identity.
-    const monitor = readMonitorMetadata(r, target.index, str(r['monitor_device']));
-    requireImage();
-    this.captures.set(captureId, { frame, kind: 'monitor' });
-    return {
-      captureId,
-      kind: 'monitor',
-      png,
-      width: frame.imageWidth,
-      height: frame.imageHeight,
-      captureWidth: frame.captureWidth,
-      captureHeight: frame.captureHeight,
-      dpiScale: num(r['dpi_scale']),
-      origin: { x: frame.originX, y: frame.originY },
-      monitorIndex: monitor.index,
-      monitorCount: monitor.count,
-      monitorDevice: monitor.device,
-    };
+    // The binding rules (B2 refusals, rebind-only-without-approval) and frame
+    // validation live in desktopCapture.ts so this class stays under the line
+    // cap; the driver keeps sole ownership of the state the context hands over.
+    return bindCapture(
+      {
+        transport: this.transport,
+        gate: this.gate,
+        captures: this.captures,
+        policy: () => this.currentPolicy(),
+        approved: () => this.approved,
+        nextCaptureId: () => `cap-${++this.captureCounter}`,
+        setApproved: (approved) => {
+          this.approved = approved;
+        },
+        setLastCaptureId: (captureId) => {
+          this.lastCaptureId = captureId;
+        },
+      },
+      target,
+      opts,
+    );
   }
 
   async findWindow(target: DesktopFocusTarget): Promise<FoundWindow> {
-    const r = await this.transport.send({ op: 'find_window', ...targetFieldsFor(target) });
-    const w = toRecord(r['window']);
-    const found = { id: str(w['id']), title: str(w['title']), pid: num(w['pid']) };
-    return { ...found, processName: str(w['process_name']) };
+    return readFoundWindow(this.transport, target);
   }
 
   async focusWindow(target: DesktopFocusTarget): Promise<DesktopWindow> {
-    const r = await this.transport.send({ op: 'focus_window', ...targetFieldsFor(target) });
-    const w = r['window'] !== undefined ? toRecord(r['window']) : r;
-    if (r['focus'] === 'moved') {
-      this.approved = undefined;
-      this.captures.clear();
-      this.gate.clear();
-      const foreground = toRecord(r['foreground']);
-      throw new Error(focusMovedRefusal(w, foreground));
-    }
-    if (r['focus'] === 'disabled') {
-      this.approved = undefined;
-      this.captures.clear();
-      this.gate.clear();
-      const popup = toRecord(r['popup']);
-      throw new Error(focusDisabledRefusal(w, popup));
-    }
-    const startTime = optNum(w['process_start_time']);
-    this.requireReadableStartTime(startTime, str(w['title']));
-    const rect = requireTargetRect(w['rect'], str(w['title']));
-    const approved: ApprovedWindow = {
-      hwnd: str(w['id']),
-      pid: num(w['pid']),
-      title: str(w['title']),
-      className: str(w['class']),
-      processName: str(w['process_name']),
-      rect,
-      ...(startTime !== undefined ? { processStartTime: startTime } : {}),
-    };
-    const gateResult = this.gate.approve(approved, this.currentPolicy());
-    if (!gateResult.ok) throw new Error(gateResult.reason);
-    this.approved = approved;
-    return { id: approved.hwnd, title: approved.title, rect: approved.rect };
+    return bindFocusWindow(
+      {
+        transport: this.transport,
+        gate: this.gate,
+        policy: () => this.currentPolicy(),
+        setApproved: (approved) => {
+          this.approved = approved;
+        },
+        clearBindings: () => {
+          this.approved = undefined;
+          this.captures.clear();
+          this.gate.clear();
+        },
+      },
+      target,
+    );
   }
 
   private async resolvePoint(
@@ -351,13 +224,18 @@ export class PowerShellDesktopDriver implements DesktopDriver {
     captureId: string,
     coordSpace?: CoordSpace,
   ): Promise<DesktopClickResult> {
+    const clicks = opts.clicks ?? 1;
+    if (clicks !== 1 && clicks !== 2 && clicks !== 3) {
+      throw new Error(`desktop_click: clicks must be 1, 2 or 3 (got ${clicks})`);
+    }
     const { physical, approved } = await this.resolvePoint(captureId, coordSpace, x, y);
     const r = await this.transport.send({
       op: 'click',
       x: physical.x,
       y: physical.y,
       button: opts.button ?? 'left',
-      clicks: opts.clicks ?? 1,
+      clicks,
+      ...(opts.modifiers ? { modifiers: normalizeChordKeys(opts.modifiers, true) } : {}),
       ...identityFields(approved),
     });
     return readClickResult(r, physical);
@@ -368,6 +246,7 @@ export class PowerShellDesktopDriver implements DesktopDriver {
     to: DesktopPoint,
     captureId: string,
     coordSpace?: CoordSpace,
+    opts?: { modifiers?: readonly string[] },
   ): Promise<void> {
     const a = await this.resolvePoint(captureId, coordSpace, from.x, from.y);
     const b = await this.resolvePoint(captureId, coordSpace, to.x, to.y);
@@ -377,6 +256,7 @@ export class PowerShellDesktopDriver implements DesktopDriver {
       from_y: a.physical.y,
       to_x: b.physical.x,
       to_y: b.physical.y,
+      ...(opts?.modifiers ? { modifiers: normalizeChordKeys(opts.modifiers, true) } : {}),
       ...identityFields(a.approved),
     });
   }
@@ -387,6 +267,7 @@ export class PowerShellDesktopDriver implements DesktopDriver {
     delta: DesktopPoint,
     captureId: string,
     coordSpace?: CoordSpace,
+    opts?: { modifiers?: readonly string[] },
   ): Promise<void> {
     const { physical, approved } = await this.resolvePoint(captureId, coordSpace, x, y);
     await this.transport.send({
@@ -395,6 +276,7 @@ export class PowerShellDesktopDriver implements DesktopDriver {
       y: physical.y,
       delta_x: delta.x,
       delta_y: delta.y,
+      ...(opts?.modifiers ? { modifiers: normalizeChordKeys(opts.modifiers, true) } : {}),
       ...identityFields(approved),
     });
   }
@@ -404,9 +286,215 @@ export class PowerShellDesktopDriver implements DesktopDriver {
     await this.transport.send({ op: 'type', text, ...identityFields(approved) });
   }
 
-  async press(keys: readonly string[]): Promise<void> {
+  /**
+   * Press a chord. Keys are normalized here with side-specific modifiers
+   * KEPT (rctrl/ralt/rshift/rwin survive for the PowerShell side virtual
+   * keys), `+`-joined elements are split, and `repeat` (1-100) sends the
+   * whole chord that many times.
+   */
+  async press(keys: readonly string[], opts?: { repeat?: number }): Promise<void> {
     const approved = this.requireApproved();
-    await this.transport.send({ op: 'press', keys: [...keys], ...identityFields(approved) });
+    await this.transport.send({
+      op: 'press',
+      keys: normalizeChordKeys(keys, true),
+      ...(opts?.repeat !== undefined ? { repeat: opts.repeat } : {}),
+      ...identityFields(approved),
+    });
+  }
+
+  /** R3: put a chord down and leave it there; keyUp (or releaseAll/teardown) releases it. */
+  async keyDown(keys: readonly string[]): Promise<void> {
+    const approved = this.requireApproved();
+    await this.transport.send({
+      op: 'key_down',
+      keys: normalizeChordKeys(keys, true),
+      ...identityFields(approved),
+    });
+    this.hasHeldInput = true;
+  }
+
+  /** R3: release a held chord. No policy re-check: a revoked target must still release the keys it holds. */
+  async keyUp(keys: readonly string[]): Promise<void> {
+    const approved = this.approvedForRelease();
+    await this.transport.send({
+      op: 'key_up',
+      keys: normalizeChordKeys(keys, true),
+      ...identityFields(approved),
+    });
+    this.hasHeldInput = false;
+  }
+
+  /**
+   * R3: hold a chord for `ms`. keyDown returns at once, the wait is a
+   * TypeScript AbortSignal-aware timer — never a Start-Sleep inside the
+   * driver, so the 60 s request timeout cannot be hit — and keyUp runs in
+   * `finally`, so cancel releases the keys at once.
+   */
+  async holdKey(keys: readonly string[], ms: number, signal?: AbortSignal): Promise<void> {
+    await this.keyDown(keys);
+    try {
+      await sleepOrThrow(ms, signal, () => new Error('desktop hold-key wait was aborted'));
+    } finally {
+      await this.keyUp(keys);
+    }
+  }
+
+  /** R4/R7: press the left button at the CURRENT cursor and leave it down. */
+  async mouseDown(): Promise<void> {
+    const approved = this.requireApproved();
+    await this.transport.send({ op: 'mouse_down', button: 'left', ...identityFields(approved) });
+    this.hasHeldInput = true;
+  }
+
+  /** R4/R7: release the left button at the CURRENT cursor. */
+  async mouseUp(): Promise<void> {
+    const approved = this.approvedForRelease();
+    await this.transport.send({ op: 'mouse_up', button: 'left', ...identityFields(approved) });
+    this.hasHeldInput = false;
+  }
+
+  /**
+   * R4/Neon note 3: release everything this driver put down. A zero-spawn
+   * no-op when nothing is held, so a turn-end call on a turn that never used
+   * desktop input never spawns PowerShell.
+   */
+  async releaseAll(): Promise<void> {
+    if (!this.hasHeldInput) return;
+    this.hasHeldInput = false;
+    await this.transport.send({ op: 'release_all' });
+  }
+
+  /** R7: click at the CURRENT cursor. The driver echoes the pre-click cursor as the aim, so the landing can still be checked. */
+  async clickAtCursor(opts: DesktopClickOptions): Promise<DesktopClickResult> {
+    const clicks = opts.clicks ?? 1;
+    if (clicks !== 1 && clicks !== 2 && clicks !== 3) {
+      throw new Error(`desktop_click: clicks must be 1, 2 or 3 (got ${clicks})`);
+    }
+    const approved = this.requireApproved();
+    const r = await this.transport.send({
+      op: 'click',
+      at_cursor: true,
+      button: opts.button ?? 'left',
+      clicks,
+      ...(opts.modifiers ? { modifiers: normalizeChordKeys(opts.modifiers, true) } : {}),
+      ...identityFields(approved),
+    });
+    // Without the echoed aim there is nothing to compare the landing against:
+    // the match flag stays absent instead of claiming a match it cannot check.
+    const aimX = optNum(r['aim_x']);
+    const aimY = optNum(r['aim_y']);
+    if (aimX === undefined || aimY === undefined) {
+      const result = readClickResult(r, { x: 0, y: 0 });
+      delete result.cursorOk;
+      return result;
+    }
+    return readClickResult(r, { x: aimX, y: aimY });
+  }
+
+  /** R7: scroll at the CURRENT cursor. */
+  async scrollAtCursor(
+    delta: DesktopPoint,
+    opts?: { modifiers?: readonly string[] },
+  ): Promise<void> {
+    const approved = this.requireApproved();
+    await this.transport.send({
+      op: 'scroll',
+      at_cursor: true,
+      delta_x: delta.x,
+      delta_y: delta.y,
+      ...(opts?.modifiers ? { modifiers: normalizeChordKeys(opts.modifiers, true) } : {}),
+      ...identityFields(approved),
+    });
+  }
+
+  /**
+   * R7: the cursor position in the capture's image-pixel space, mapped back
+   * from physical pixels with `fromPhysical`. Without any capture there is no
+   * space to report in, so the call refuses with a clear message.
+   */
+  async cursorPosition(capId?: string): Promise<DesktopPoint> {
+    const id = capId ?? this.lastCaptureId;
+    if (id === undefined) {
+      throw new Error('desktop_cursor_position: no capture exists; call desktop_capture first');
+    }
+    const record = this.captures.get(id);
+    if (!record) {
+      throw new Error(
+        `unknown capture_id "${id}"; call desktop_capture first (a capture for a target the ` +
+          'policy no longer allows is dropped, so a stale id can also mean the target was revoked)',
+      );
+    }
+    const pos = await this.transport.send({ op: 'cursor_position' });
+    const x = pos['x'];
+    const y = pos['y'];
+    if (typeof x !== 'number' || typeof y !== 'number') {
+      throw new Error(
+        'desktop_cursor_position: the driver returned no cursor position (protocol mismatch)',
+      );
+    }
+    return fromPhysical(record.frame, 'image_px', x, y);
+  }
+
+  /**
+   * R7: an image of a region at higher detail. The region is in the capture's
+   * image-pixel space, converted to physical pixels before the driver crops it
+   * (the crop happens before any downscale). Read-only: no approval needed,
+   * and a monitor capture works too.
+   */
+  async zoom(region: DesktopZoomRegion, captureId: string): Promise<DesktopZoomResult> {
+    if (!Array.isArray(region) || region.length !== 4) {
+      throw new Error('desktop_zoom: region must be [x0, y0, x1, y1]');
+    }
+    for (const value of region) {
+      if (!Number.isFinite(value)) {
+        throw new Error(`desktop_zoom: region must be finite numbers (got ${region.join(',')})`);
+      }
+    }
+    const [x0, y0, x1, y1] = region;
+    if (!(x1 > x0 && y1 > y0)) {
+      throw new Error(
+        `desktop_zoom: region must satisfy x1 > x0 and y1 > y0 (got ${x0},${y0},${x1},${y1})`,
+      );
+    }
+    const record = this.captures.get(captureId);
+    if (!record) {
+      throw new Error(
+        `unknown capture_id "${captureId}"; call desktop_capture first (a capture for a target the ` +
+          'policy no longer allows is dropped, so a stale id can also mean the target was revoked)',
+      );
+    }
+    const a = toPhysical(record.frame, 'image_px', x0, y0);
+    const b = toPhysical(record.frame, 'image_px', x1, y1);
+    const r = await this.transport.send({ op: 'zoom', x0: a.x, y0: a.y, x1: b.x, y1: b.y });
+    const frame = readCaptureFrame(r);
+    const png = Buffer.from(str(r['png_base64']), 'base64');
+    if (png.length === 0) {
+      throw new Error('desktop_zoom: the driver returned an empty image');
+    }
+    return {
+      png,
+      width: frame.imageWidth,
+      height: frame.imageHeight,
+      captureWidth: frame.captureWidth,
+      captureHeight: frame.captureHeight,
+      origin: { x: frame.originX, y: frame.originY },
+      dpiScale: num(r['dpi_scale']),
+    };
+  }
+
+  /**
+   * The approved target for a RELEASE op (keyUp/mouseUp): no live-policy
+   * re-check, because a revoked target must still be able to release what it
+   * holds — the refusal would strand the input until turn-end cleanup.
+   */
+  private approvedForRelease(): ApprovedWindow {
+    const target = this.approved;
+    if (!target) {
+      throw new Error(
+        'no approved target window; call desktop_focus_window or desktop_capture first',
+      );
+    }
+    return target;
   }
 
   private requireApproved(): ApprovedWindow {
@@ -426,27 +514,14 @@ export class PowerShellDesktopDriver implements DesktopDriver {
     return target;
   }
 
-  /**
-   * B2 / pid-reuse: refuse to approve a target whose process start time could
-   * not be read. The driver's Test-Target backstop only runs the pid-reuse
-   * check when start_time > 0, so approving a target with an unreadable start
-   * time would silently disable the protection. Refusing is the safe default —
-   * an elevated or system process we cannot verify is not approved.
-   */
-  private requireReadableStartTime(startTime: number | undefined, title: string): void {
-    if (startTime === undefined || startTime <= 0) {
-      throw new Error(
-        `cannot verify the process start time for "${title}" (unreadable — elevated or system process); ` +
-          'refusing to approve a target whose pid-reuse protection cannot be bound',
-      );
-    }
-  }
-
   /** Dispose: release-all, wait for the ack, kill the child, one-shot backstop (B3). */
   async dispose(): Promise<void> {
     this.gate.clear();
     this.approved = undefined;
     this.captures.clear();
+    // The transport's dispose op released everything the ps1 still tracked;
+    // the zero-spawn flag must not claim input is held after that (R4).
+    this.hasHeldInput = false;
     await this.transport.dispose();
   }
 }
