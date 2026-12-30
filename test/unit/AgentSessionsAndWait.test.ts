@@ -24,6 +24,15 @@ const CODEX_ID = '33333333-3333-4333-8333-333333333333';
 const COPILOT_ID_1 = '44444444-4444-4444-8444-444444444444';
 const COPILOT_ID_2 = '55555555-5555-4555-8555-555555555555';
 const TOKEN = 'test-token-sessions';
+/**
+ * The wait deadline for tests whose expected result is a count of failed polls.
+ * Each poll starts `node` to read the answer, so five polls can take longer than
+ * a few seconds on a loaded machine; a short wall-clock budget then answers 124
+ * (timed out) before the fifth failure is reached. The ceiling here is never
+ * reached: the failure count ends these runs, and `runBash` still kills a hang.
+ * The 124 path has its own test (the `running` state, with a 1 s budget).
+ */
+const FAILURE_COUNT_DEADLINE_SECONDS = '600';
 
 const servers: http.Server[] = [];
 const dirs: string[] = [];
@@ -661,7 +670,7 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     const env = {
       CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
       FORGE_EXCHANGE_POLL_MS: '10',
-      FORGE_EXCHANGE_TIMEOUT_SECONDS: '5',
+      FORGE_EXCHANGE_TIMEOUT_SECONDS: FAILURE_COUNT_DEADLINE_SECONDS,
     };
 
     const nonJson = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
@@ -740,7 +749,7 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     const env = {
       CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
       FORGE_EXCHANGE_POLL_MS: '10',
-      FORGE_EXCHANGE_TIMEOUT_SECONDS: '5',
+      FORGE_EXCHANGE_TIMEOUT_SECONDS: FAILURE_COUNT_DEADLINE_SECONDS,
     };
     const res = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
       env,
@@ -780,7 +789,7 @@ describe('forge.sh sessions and send <agent>:<id> --wait (B2, B4)', () => {
     const env = {
       CLAUDE_CODE_SESSION_ID: CLAUDE_ID,
       FORGE_EXCHANGE_POLL_MS: '10',
-      FORGE_EXCHANGE_TIMEOUT_SECONDS: '5',
+      FORGE_EXCHANGE_TIMEOUT_SECONDS: FAILURE_COUNT_DEADLINE_SECONDS,
     };
     const res = await runBash(paths.script, ['send', 'claude', `codex:${CODEX_ID}`, '--wait'], {
       env,
