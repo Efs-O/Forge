@@ -788,8 +788,9 @@ rules or Clanker. To allow a keyed action there, the owner adds it under
 `approvals.jobs.<job-id>.allow` or `approvals.unattended_bus.allow` in
 `~/.forge/policy.yaml`; a refusal names the exact line, and a rule for a removed
 job produces a load warning naming that job id. Approval cards expire: a fresh
-install writes `permissions.approval_timeout_minutes: 10` into `~/.forge/policy.yaml`,
-so an unanswered card times out after 10 minutes and the tool result says so. On an
+install writes `permissions.approval_timeout_minutes: 10` into `config.yaml`
+(it goes into `~/.forge/policy.yaml` only when that file already exists), so an
+unanswered card times out after 10 minutes and the tool result says so. On an
 older install the key is absent — there a card waits until you answer, until you set
 it. The value must be between 1 and 1440 minutes; to keep waiting forever, leave the
 key out.
@@ -1206,9 +1207,13 @@ sections 7 and 8 of [LICENSE](LICENSE).
 Forge takes the safety measures it reasonably can, and you should understand
 what each one does and does not cover:
 
-- **Confirmation gates** on writes, terminal actions, git actions, and deletes.
-  `/clanker` auto-approves recoverable recycle-bin deletes; permanent deletes
-  still ask.
+- **Confirmation gates** on the actions that can cost you work or leave the
+  machine: permanent or recursive deletes, destructive or remote git commands
+  (`git push`, `git reset --hard`, `git clean`, `git rebase`), deny-listed
+  commands, reads of secret files, and network commands in a chat that has read
+  outside content or a secret. File edits and ordinary shell commands run without
+  a card in a clean chat. `/clanker` auto-approves recoverable recycle-bin
+  deletes; permanent deletes still ask.
 - **Who can answer a confirmation.** Only the owner, from the sidebar or from
   that chat's bound Telegram chat — the first answer wins, and `stop` or `steer`
   cancels the card. Nobody there? The card keeps waiting: with no
@@ -1231,9 +1236,10 @@ what each one does and does not cover:
   It is pattern-matching, not a sandbox; interpreters that were never banned,
   such as `node -e` and `python -c`, can already do what a shell script can.
 - **Tool permissions in `config.yaml`.** A new install's starter config grants
-  file edits and deletes, command execution, git writes, web fetch, CLI-agent
-  delegation and the browser and desktop tools, each behind the confirmation
-  gate above; every new browser origin is approved once per session. Web search
+  file reads and edits, headless command execution, web fetch and CLI-agent
+  delegation. File deletes, git writes, the browser and the desktop tools ship
+  off; when you turn them on they stay behind the confirmation gate above, and
+  every new browser origin is approved once per session. Web search
   (needs a key) and `permissions.exec.terminal` (typing into a real terminal)
   stay off until you turn them on; watching your own terminal stays off until
   you turn on `forge.terminal.watchUserCommands`. A config that omits a
@@ -1246,10 +1252,11 @@ what each one does and does not cover:
 None of this makes an agent safe to point at work you cannot afford to lose.
 A model can misread an instruction, a path can resolve somewhere you did not
 expect, and content fetched from the web or read out of a repository can carry
-prompt injection that redirects the agent. `exec.headless`, `fs.delete` and
-`git.write`, which the starter config turns on, hand real capability to a
-process that will sometimes be wrong. **Use version control, commit before large agent runs, and
-keep backups of anything that matters.**
+prompt injection that redirects the agent. `exec.headless`, which the starter
+config turns on, hands real capability to a process that will sometimes be
+wrong; turning on `fs.delete` or `git.write` does the same.
+**Use version control, commit before large agent runs, and keep backups of
+anything that matters.**
 
 ## Privacy
 

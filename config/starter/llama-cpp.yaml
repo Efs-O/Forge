@@ -29,10 +29,12 @@ permissions:
   # An approval card nobody answers is declined after this many minutes, so a
   # turn cannot sit open forever. Delete the line to wait forever instead.
   approval_timeout_minutes: 10
-  # A coding agent needs to run builds and tests. Every write, delete, command
-  # and git action still asks for confirmation unless /clanker is on. Browser
-  # and desktop control are off until setup turns them on. Search stays off
-  # until setup adds it.
+  # A coding agent needs to run builds and tests. File edits and ordinary shell
+  # commands run without a card in a clean chat. Permanent or recursive deletes,
+  # destructive or remote git commands, deny-listed commands and secret reads ask
+  # first; network commands ask only in a chat that has read outside content or
+  # a secret. Deletes and git writes ship off. Browser and desktop control are
+  # off until setup turns them on. Search stays off until setup adds it.
   fs: { read: true, write: true, delete: false }
   net: { search: false, fetch: true }
   exec: { headless: true }
