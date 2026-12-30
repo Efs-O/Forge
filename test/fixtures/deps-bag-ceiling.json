@@ -87,6 +87,7 @@
     "RemoteFileDeliveryDeps": 10,
     "RemoteMediaJobsDeps": 7,
     "RemoteMediaToolDeps": 5,
+    "RemoteModelSpeedDeps": 1,
     "RemoteOutboxDeliveryDeps": 11,
     "RemotePromptAdmissionDeps": 8,
     "RemoteQuestionMessageDeps": 6,

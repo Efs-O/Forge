@@ -132,12 +132,24 @@ export function transportNames(config: ForgeConfig): string[] {
 }
 
 /**
+ * The `/speed` role: the one read the speed reader needs. Its own interface so
+ * the options bag declares it through `extends` (which counts zero members for
+ * the DepsBagSize ratchet) instead of growing the flat bag below.
+ *
+ * @public Exported for the DepsBagSize guard, which counts exported bags.
+ */
+export interface RemoteModelSpeedDeps {
+  /** Newest finished request per model, fed from the capture bus since this process started (`/speed`). */
+  latestRequests: LatestRequestMemory;
+}
+
+/**
  * Dependencies the runtime hands the options builder. Built once and kept
  * stable: the callbacks close over live runtime state (the applied config for
  * the voice toggle, the handoff path) rather than a config snapshot, so a value
  * like `voice.output.enabled` is read at call time, not frozen at build time.
  */
-export interface RemoteControllerOptionsDeps {
+export interface RemoteControllerOptionsDeps extends RemoteModelSpeedDeps {
   workspaceId: string;
   workspaceRoot?: string | undefined;
   configPath?: string | undefined;
@@ -148,8 +160,6 @@ export interface RemoteControllerOptionsDeps {
   onError: (message: string) => void;
   /** Live read of the applied config's voice output flag. */
   voiceOutputEnabled: () => boolean;
-  /** Newest finished request per model, fed from the capture bus since this process started (`/speed`). */
-  latestRequests: LatestRequestMemory;
   setVoiceOutput: (on: boolean) => Promise<void>;
   /** True when a config path is wired; enables the persisted /voice toggle. */
   hasConfigPath: boolean;
