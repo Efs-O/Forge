@@ -43,8 +43,10 @@ export interface WorkspaceConfigTrust {
   trust: ConfigTrustSource;
   /** Fires when the owner's decision changes, so the watcher reloads. */
   reloadRequests: vscode.Event<void>;
-  /** Show the modal for held-back items. Only activation and the watcher call this. */
-  offer(workspaceForgeDir: string, pending: PendingTrust): void;
+  /** Show the modal for held-back items. Only activation and the watcher call this.
+   *  Resolves true when the owner trusts the items now; false when they are kept
+   *  off, dismissed, not asked (already declined), or not asked in Restricted Mode. */
+  offer(workspaceForgeDir: string, pending: PendingTrust): Thenable<boolean>;
 }
 
 /** Realpath when it resolves, else the resolved path: a missing folder then simply
@@ -105,21 +107,21 @@ export function createWorkspaceConfigTrust(
 
   const trust = workspaceConfigTrustSource(context, workspaceForgeDir);
 
-  const offer = (folder: string, pending: PendingTrust): void => {
-    if (!vscode.workspace.isTrusted) return;
+  const offer = (folder: string, pending: PendingTrust): Thenable<boolean> => {
+    if (!vscode.workspace.isTrusted) return Promise.resolve(false);
     const key = realpathOf(folder);
     const record = readRecord();
     const declined = new Set(declinedFor(record, key));
     const itemIds = [...pending.newPrograms, ...pending.newEndpoints];
     const askIds = itemIds.length > 0 ? itemIds : [PERMISSIONS_DECISION];
     // Declined items are not asked about again; a new one is.
-    if (askIds.every((id) => declined.has(id))) return;
+    if (askIds.every((id) => declined.has(id))) return Promise.resolve(false);
     const detail = [
       ...pending.lines,
       '',
       'Until you trust them, these stay off: Forge does not start the programs or connect to the hosts above, and the permissions block is read-only.',
     ].join('\n');
-    void vscode.window
+    return vscode.window
       .showWarningMessage(
         "Forge found settings in this workspace's .forge/config.yaml that run programs, connect to hosts, or set blocks your policy file would normally govern.",
         { modal: true, detail },
@@ -138,10 +140,11 @@ export function createWorkspaceConfigTrust(
             ),
           );
           emitter.fire();
-        } else {
-          // Keep them off, or dismissed (Escape, closing the window): both mean no.
-          await writeRecord(unionDeclined(readRecord(), key, askIds));
+          return true;
         }
+        // Keep them off, or dismissed (Escape, closing the window): both mean no.
+        await writeRecord(unionDeclined(readRecord(), key, askIds));
+        return false;
       });
   };
 

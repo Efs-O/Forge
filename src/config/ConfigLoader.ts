@@ -48,15 +48,44 @@ export interface LoadConfigOptions {
   trust: ConfigTrustSource;
 }
 
-export interface LoadedConfig {
-  config: ForgeConfig;
-  /** Items held back until the owner trusts the workspace config, for the prompt. */
-  pendingTrust?: PendingTrust | undefined;
+export type LoadedConfig =
+  | {
+      config: ForgeConfig;
+      /** Items held back until the owner trusts the workspace config, for the prompt. */
+      pendingTrust?: PendingTrust | undefined;
+    }
+  | {
+      /** Every model was held back, so there is no config to load. The prompt is
+       *  the way forward: `heldModelsMessage` says why, for a caller that cannot show it. */
+      config: undefined;
+      pendingTrust: PendingTrust;
+    };
+
+/** The message for a load whose every model is held back. Names the file and the
+ *  held items, so the owner knows what the prompt is about. */
+export function heldModelsMessage(configPath: string, pending: PendingTrust): string {
+  return (
+    `Forge: every model in ${configPath} needs your approval: ${pending.lines.join('; ')}. ` +
+    'Approve the prompt Forge shows for this workspace, or take those settings out of config.yaml.'
+  );
 }
 
-/** `loadConfigDetailed` without the trust report, for callers that only need the config. */
+/** `loadConfigDetailed` without the trust report, for callers that only need the config.
+ *  Throws `heldModelsMessage` when every model is held back. */
 export function loadConfig(storagePath: string, options: LoadConfigOptions): ForgeConfig {
-  return loadConfigDetailed(storagePath, options).config;
+  const loaded = loadConfigDetailed(storagePath, options);
+  if (loaded.config === undefined) {
+    throw new Error(
+      heldModelsMessage(path.join(storagePath, CONFIG_FILENAME), loaded.pendingTrust),
+    );
+  }
+  return loaded.config;
+}
+
+/** Models left after the trust gate. Works on a raw map or a merged config. */
+function modelCountOf(raw: Record<string, unknown>): number {
+  const models = raw['models'];
+  return Array.isArray(models) ? models.length : 0;
 }
 
 /**
@@ -80,18 +109,6 @@ export function loadConfigDetailed(storagePath: string, options: LoadConfigOptio
   let configState = readYamlMapFile(filePath);
   const policyPath = options.policyPath ?? defaultPolicyPath();
   const policyState = readPolicyFile(policyPath);
-  // A workspace copy of `config.yaml` is held back until the owner trusts it: programs
-  // and hosts always; POLICY_KEYS blocks and permissions only when no policy file
-  // exists (with one, the policy file governs those).
-  let pendingTrust: PendingTrust | undefined;
-  const trust = options.trust(storagePath);
-  if (trust.source === 'workspace') {
-    const gated = gateWorkspaceConfig(configState.raw, trust.approval, {
-      policyFileExists: policyState.exists,
-    });
-    configState = { ...configState, raw: gated.raw };
-    pendingTrust = gated.pending;
-  }
   if (policyState.exists) {
     assertPolicyKeys(policyState);
     assertPolicyValues(policyState);
@@ -103,11 +120,32 @@ export function loadConfigDetailed(storagePath: string, options: LoadConfigOptio
   // nowhere else to live and `ownerPaths.ts` keeps `config.yaml` owner-only, so the
   // load stays as phase 2 left it. After it does, an agent owns this file, and a
   // key that says what an agent may do — or a program Forge runs — cannot be allowed
-  // to sit in the file the agent can rewrite.
+  // to sit in the file the agent can rewrite. They run before the trust gate, so a
+  // field they refuse is refused by name here, never held back for a prompt.
   assertConfigFileKeys(configState, policyState);
   assertNoExecFieldsInConfig(configState, policyState);
 
+  // A workspace copy of `config.yaml` is held back until the owner trusts it: programs
+  // and hosts always; POLICY_KEYS blocks and permissions only when no policy file
+  // exists (with one, the policy file governs those).
+  let pendingTrust: PendingTrust | undefined;
+  const modelsBeforeGate = modelCountOf(configState.raw);
+  const trust = options.trust(storagePath);
+  if (trust.source === 'workspace') {
+    const gated = gateWorkspaceConfig(configState.raw, trust.approval, {
+      policyFileExists: policyState.exists,
+    });
+    configState = { ...configState, raw: gated.raw };
+    pendingTrust = gated.pending;
+  }
+
   const parsed = mergeConfigAndPolicy(configState, policyState);
+  // The gate took every model: the prompt is the only useful answer, not the schema's
+  // "At least one model is required". A config that had no models to begin with still
+  // fails the schema as before.
+  if (pendingTrust && modelsBeforeGate > 0 && modelCountOf(parsed) === 0) {
+    return { config: undefined, pendingTrust };
+  }
 
   const result = ForgeConfigSchema.safeParse(parsed);
   if (!result.success) {

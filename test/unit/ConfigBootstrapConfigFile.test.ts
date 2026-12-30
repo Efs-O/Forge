@@ -14,13 +14,14 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackendStatusBar } from '../../src/vscode/BackendStatusBar';
 import { GLOBAL_CONFIG_TRUST } from '../../src/config/workspaceConfigTrustRecord';
+import * as vscode from 'vscode';
 import { bootstrapConfig } from '../../src/vscode/configBootstrap';
 
 /** Held-back items are not offered in these tests, so the modal never runs. */
 const noTrust = {
   trust: GLOBAL_CONFIG_TRUST,
   reloadRequests: () => ({ dispose() {} }),
-  offer: () => undefined,
+  offer: () => Promise.resolve(false),
 };
 
 const mocks = vi.hoisted(() => ({
@@ -317,5 +318,94 @@ describe('a forge.configFile that points at nothing', () => {
     // The folder form still resolves, and a warning on it would be a false alarm.
     expect(bootstrapped?.configPath).toBe(path.join(dir, 'config.yaml'));
     expect(mocks.warnings).toEqual([]);
+  });
+});
+
+describe('a workspace config whose only model is held back', () => {
+  const CLOUD_ONLY = `models:
+  - name: m
+    provider: ollama
+    endpoint: https://models.example.net:11434
+active_model: m
+`;
+
+  /** A workspace `.forge` folder holding the cloud-only config. Gated, never global. */
+  function heldFolder(): string {
+    const storage = path.join(mkTempDir('forge-bootstrap-held-'), '.forge');
+    fs.mkdirSync(storage);
+    fs.writeFileSync(path.join(storage, 'config.yaml'), CLOUD_ONLY, 'utf8');
+    return storage;
+  }
+
+  /** The gate as a window sees it: this folder unapproved, or approved for `approval`. */
+  function gatedTrust(
+    storage: string,
+    offer: (folder: string, pending: unknown) => Promise<boolean>,
+    onTrust: { fire?: () => void } = {},
+  ) {
+    return {
+      trust: (dir: string) =>
+        dir === storage
+          ? ({ source: 'workspace', approval: undefined } as const)
+          : ({ source: 'global' } as const),
+      reloadRequests: (listener: () => void) => {
+        onTrust.fire = listener;
+        return { dispose() {} };
+      },
+      offer,
+    };
+  }
+
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  beforeEach(() => {
+    mocks.configFile = undefined;
+    vi.mocked(vscode.window.showErrorMessage).mockClear();
+    vi.mocked(vscode.commands.executeCommand).mockClear();
+  });
+
+  it('stops activation with the prompt, and names the cause when the owner declines', async () => {
+    const storage = heldFolder();
+    const offer = vi.fn(() => Promise.resolve(false));
+    const bootstrapped = bootstrapConfig(
+      fakeContext() as unknown as Parameters<typeof bootstrapConfig>[0],
+      statusBar(),
+      storage,
+      gatedTrust(storage, offer),
+    );
+    expect(bootstrapped).toBeUndefined();
+    expect(offer).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(vi.mocked(vscode.window.showErrorMessage)).toHaveBeenCalledWith(
+        expect.stringContaining('every model in'),
+      ),
+    );
+    const shown = vi.mocked(vscode.window.showErrorMessage).mock.calls[0]?.[0];
+    expect(String(shown)).toContain('models.example.net');
+    expect(String(shown)).not.toContain('At least one model');
+  });
+
+  it('reloads the window when the owner trusts the held model', async () => {
+    const storage = heldFolder();
+    const onTrust: { fire?: () => void } = {};
+    const offer = vi.fn(() => {
+      onTrust.fire?.();
+      return Promise.resolve(true);
+    });
+    const bootstrapped = bootstrapConfig(
+      fakeContext() as unknown as Parameters<typeof bootstrapConfig>[0],
+      statusBar(),
+      storage,
+      gatedTrust(storage, offer, onTrust),
+    );
+    expect(bootstrapped).toBeUndefined();
+    await vi.waitFor(() =>
+      expect(vi.mocked(vscode.commands.executeCommand)).toHaveBeenCalledWith(
+        'workbench.action.reloadWindow',
+      ),
+    );
+    expect(vi.mocked(vscode.window.showErrorMessage)).not.toHaveBeenCalled();
   });
 });

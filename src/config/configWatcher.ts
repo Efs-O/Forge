@@ -1,6 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { loadConfigDetailed } from './ConfigLoader';
+import { heldModelsMessage, loadConfigDetailed } from './ConfigLoader';
 import { MAX_FILE_SETTLE_ROUNDS, runWhenFilesSettled, snapshotWatchedFiles } from './fileSettle';
 import { defaultPolicyPath } from './PolicyLoader';
 import type { ForgeConfig } from './types';
@@ -42,7 +42,13 @@ export function watchForgeConfigPaths(options: ForgeConfigWatchOptions): vscode.
     const before = snapshotWatchedFiles([...normalizedSeen]);
     try {
       const loaded = loadConfigDetailed(forgeDir, { trust });
-      onReload(loaded.config, undefined, loaded.pendingTrust);
+      if (loaded.config === undefined) {
+        // Every model is held back: there is no config to apply, and the error says why.
+        const error = new Error(heldModelsMessage(primaryConfigYamlPath, loaded.pendingTrust));
+        onReload(null, error, loaded.pendingTrust);
+      } else {
+        onReload(loaded.config, undefined, loaded.pendingTrust);
+      }
     } catch (err) {
       onReload(null, err instanceof Error ? err : new Error(String(err)));
     }

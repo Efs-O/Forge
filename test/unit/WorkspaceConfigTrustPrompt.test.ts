@@ -226,7 +226,7 @@ describe('forge.configFile decides the trust source, not where the file lives', 
       trust,
       policyPath: path.join(path.dirname(forgeDir), 'policy.yaml'),
     });
-    expect(loaded.config.mcp_servers).toHaveLength(1);
+    expect(loaded.config?.mcp_servers).toHaveLength(1);
     expect(loaded.pendingTrust).toBeUndefined();
   });
 
@@ -238,7 +238,7 @@ describe('forge.configFile decides the trust source, not where the file lives', 
       trust,
       policyPath: path.join(path.dirname(forgeDir), 'policy.yaml'),
     });
-    expect(loaded.config.mcp_servers ?? []).toEqual([]);
+    expect(loaded.config?.mcp_servers ?? []).toEqual([]);
     expect(loaded.pendingTrust?.newPrograms).toHaveLength(1);
   });
 });

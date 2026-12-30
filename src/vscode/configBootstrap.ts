@@ -2,10 +2,12 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import type { ForgeConfig } from '../config/types';
 import {
+  heldModelsMessage,
   loadConfigDetailed,
   findConfigPath,
   resolveExplicitConfigPath,
 } from '../config/ConfigLoader';
+import type { PendingTrust } from '../config/workspaceConfigTrust';
 import type { WorkspaceConfigTrust } from './workspaceConfigTrustPrompt';
 import { errorMessage } from '../util/describeError';
 import { getLogger } from '../util/logger';
@@ -17,6 +19,30 @@ import type { BackendStatusBar } from './BackendStatusBar';
 export interface ConfigBootstrap {
   config: ForgeConfig;
   configPath: string;
+}
+
+/**
+ * Every model in the workspace config is held back, so there is no config to start
+ * with. Activation stops here, as it does for a missing config. The prompt asks; Trust
+ * reloads the window, and the next load finds the approval. Any other answer shows
+ * the reason once, in place of the schema error.
+ */
+function stopForHeldModels(
+  context: vscode.ExtensionContext,
+  configPath: string,
+  pending: PendingTrust,
+  configTrust: WorkspaceConfigTrust,
+): void {
+  const reloadOnTrust = configTrust.reloadRequests(() => {
+    reloadOnTrust.dispose();
+    void vscode.commands.executeCommand('workbench.action.reloadWindow');
+  });
+  context.subscriptions.push(reloadOnTrust);
+  const message = heldModelsMessage(configPath, pending);
+  getLogger().warn(message);
+  void configTrust.offer(path.dirname(configPath), pending).then((trusted) => {
+    if (!trusted) void vscode.window.showErrorMessage(message);
+  });
 }
 
 /**
@@ -63,8 +89,12 @@ export function bootstrapConfig(
   let config: ForgeConfig;
   try {
     const loaded = loadConfigDetailed(path.dirname(configPath), { trust: configTrust.trust });
+    if (loaded.config === undefined) {
+      stopForHeldModels(context, configPath, loaded.pendingTrust, configTrust);
+      return undefined;
+    }
     config = loaded.config;
-    if (loaded.pendingTrust) configTrust.offer(path.dirname(configPath), loaded.pendingTrust);
+    if (loaded.pendingTrust) void configTrust.offer(path.dirname(configPath), loaded.pendingTrust);
   } catch (err) {
     const msg = errorMessage(err);
     log.error(msg);

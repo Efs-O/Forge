@@ -35,7 +35,7 @@ export function watchForgeConfig(options: ConfigReloadOptions): vscode.Disposabl
     trust: options.configTrust.trust,
     reloadRequests: options.configTrust.reloadRequests,
     onReload: (newConfig, err, pending) => {
-      if (pending) options.configTrust.offer(path.dirname(options.configPath), pending);
+      if (pending) void options.configTrust.offer(path.dirname(options.configPath), pending);
       if (err) {
         // Before blaming the file: a window that was not reloaded after an upgrade
         // validates it with the old build's rules, and that is the difference

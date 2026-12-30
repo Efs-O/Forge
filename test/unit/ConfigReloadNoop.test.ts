@@ -7,7 +7,7 @@ import { watchForgeConfig } from '../../src/vscode/configReload';
 const configTrust = {
   trust: GLOBAL_CONFIG_TRUST,
   reloadRequests: () => ({ dispose() {} }),
-  offer: () => undefined,
+  offer: () => Promise.resolve(false),
 };
 
 const { reload } = vi.hoisted(() => ({
