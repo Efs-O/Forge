@@ -41,7 +41,7 @@ const VIEWPORT_EDGE_GAP_PX = 8;
  * (`left: 6px; right: 6px; max-width: calc(100% - 12px)`). Keep the two in step:
  * the room is measured from the block, so the panel's drawn width is this less.
  */
-const HISTORY_PANEL_SIDE_INSET_PX = 6;
+export const HISTORY_PANEL_SIDE_INSET_PX = 6;
 
 const sameSize = (a: HistoryPanelSize | undefined, b: HistoryPanelSize | undefined): boolean =>
   a?.width === b?.width && a?.height === b?.height;
