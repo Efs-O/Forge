@@ -37,6 +37,8 @@ const EXEMPT = new Set([
   'config/policyMigration.ts',
   'config/policyYamlNodes.ts',
   'config/ConfigWriterHelpers.ts',
+  // Scans the raw workspace config.yaml before any resolve: resolved policy engines are global, not workspace-supplied.
+  'config/workspaceConfigScan.ts',
 ]);
 
 /** Anything that flattens a model before using it counts as reading through the
