@@ -9,7 +9,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** One private-chat text update, the shape `getUpdates` answers with. */
+/**
+ * One private-chat text update, the shape `getUpdates` answers with.
+ */
 function textUpdate(updateId: number, text: string): Record<string, unknown> {
   return {
     update_id: updateId,
@@ -19,6 +21,22 @@ function textUpdate(updateId: number, text: string): Record<string, unknown> {
       chat: { id: 99, type: 'private' },
       from: { id: 7 },
       text,
+    },
+  };
+}
+
+/** One album photo, the shape that makes the coordinator buffer an update. */
+function albumUpdate(updateId: number): Record<string, unknown> {
+  return {
+    update_id: updateId,
+    message: {
+      message_id: updateId,
+      date: 1_700_000_000,
+      chat: { id: 99, type: 'private' },
+      from: { id: 7 },
+      photo: [{ file_id: `file-${updateId}` }],
+      media_group_id: 'album-1',
+      caption: 'two photos',
     },
   };
 }
@@ -321,6 +339,92 @@ describe('Telegram polling keeps running through a failed batch', () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain('the album buffer is corrupt');
   });
+
+  it('escalates the backoff when the same batch keeps failing', async () => {
+    vi.useFakeTimers();
+    const abort = new AbortController();
+    const errors: string[] = [];
+    const stamps: number[] = [];
+    const run = pollTelegramUpdates(abort.signal, {
+      call: async (method) => {
+        if (method !== 'getUpdates') return undefined;
+        stamps.push(Date.now());
+        if (stamps.length >= 5) {
+          abort.abort();
+          return [];
+        }
+        return [textUpdate(41, 'retry me')];
+      },
+      getCursor: () => undefined,
+      // The batch never succeeds, so every pass is a failure and the schedule
+      // must keep climbing instead of the fetch resetting it each time.
+      setCursor: async () => {
+        throw new Error('the cursor store is wedged');
+      },
+      getHandler: () => async () => ({ kind: 'handled' }),
+      acknowledge: async () => undefined,
+      albumCoordinator: albums(),
+      onError: (message) => errors.push(message),
+    });
+    await driveToStop(run, abort);
+
+    const gaps = stamps.slice(1).map((stamp, index) => stamp - (stamps[index] ?? 0));
+    expect(gaps).toEqual([1_000, 2_000, 4_000, 8_000]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('the cursor store is wedged');
+  });
+
+  it('recovers when the album flush throws', async () => {
+    vi.useFakeTimers();
+    const abort = new AbortController();
+    const errors: string[] = [];
+    const offsets: number[] = [];
+    let batch = 0;
+    let handled = 0;
+    let albumsHandled = 0;
+    const coordinator = new TelegramAlbumCoordinator({
+      handle: async () => {
+        albumsHandled += 1;
+        return { kind: 'handled' };
+      },
+      acknowledge: async () => undefined,
+      commitCursor: async () => undefined,
+      onOverflow: async () => undefined,
+    });
+    // The first drain fails; the retry runs the real one, so the album is not
+    // lost and the update behind it is still handled.
+    vi.spyOn(coordinator, 'flush').mockRejectedValueOnce(new Error('the album could not drain'));
+    const run = pollTelegramUpdates(abort.signal, {
+      call: async (method, body) => {
+        if (method !== 'getUpdates') return undefined;
+        batch += 1;
+        offsets.push(Number(body.offset ?? 0));
+        if (batch >= 4) {
+          abort.abort();
+          return [];
+        }
+        return batch === 1 ? [albumUpdate(51)] : [textUpdate(52, 'after the album')];
+      },
+      getCursor: () => undefined,
+      setCursor: async () => undefined,
+      getHandler: () => async () => {
+        handled += 1;
+        return { kind: 'handled' };
+      },
+      acknowledge: async () => undefined,
+      albumCoordinator: coordinator,
+      onError: (message) => errors.push(message),
+    });
+    await driveToStop(run, abort);
+
+    // The failed drain did not skip the batch: pass three fetched offset 52
+    // again, drained the album, then handled the text behind it.
+    expect(offsets).toEqual([0, 52, 52, 53]);
+    expect(albumsHandled).toBe(1);
+    expect(handled).toBe(1);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('the album could not drain');
+  });
 });
 
 /**
@@ -375,6 +479,34 @@ describe('Telegram polling standing refusals', () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain('another poller or a webhook holds this bot');
     expect(errors[0]).toContain('terminated by other getUpdates request');
+  });
+
+  it('does not add a vague retry notice to a conflict it already named', async () => {
+    vi.useFakeTimers();
+    const abort = new AbortController();
+    const errors: string[] = [];
+    let polls = 0;
+    const run = pollTelegramUpdates(abort.signal, {
+      call: async (method) => {
+        if (method !== 'getUpdates') return undefined;
+        polls += 1;
+        if (polls >= 4) abort.abort();
+        throw new TelegramApiError(409, 'Conflict: terminated by other getUpdates request');
+      },
+      getCursor: () => undefined,
+      setCursor: async () => undefined,
+      getHandler: () => async () => ({ kind: 'handled' }),
+      acknowledge: async () => undefined,
+      albumCoordinator: albums(),
+      onError: (message) => errors.push(message),
+    });
+    await driveToStop(run, abort);
+
+    // The conflict is named once on the first pass; the third failure must not
+    // also fire the generic "polling is retrying" line beside it.
+    expect(polls).toBe(4);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('another poller or a webhook holds this bot');
   });
 
   it('reports a webhook that holds the bot and never deletes it', async () => {

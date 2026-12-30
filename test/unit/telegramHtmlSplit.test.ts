@@ -129,6 +129,24 @@ describe('Telegram HTML splitting', () => {
     expect(splitTelegramHtml('<b></b>')).toEqual(['']);
   });
 
+  it('keeps a stray angle bracket as visible text, not an empty tag', () => {
+    // `< 5 >` is not a tag. Reading it as one pushed an empty name onto the open
+    // stack, so the part closed with `</>` and those characters never counted as
+    // visible text and never reached the plain-text fallback.
+    expect(telegramVisibleLength('a < 5 > b')).toBe(9);
+    expect(telegramHtmlToPlain('a < 5 > b')).toBe('a < 5 > b');
+    expect(splitTelegramHtml('a < 5 > b')).toEqual(['a < 5 > b']);
+
+    const html = `<b>${'x'.repeat(4_090)} < 5 >tail</b>`;
+    const chunks = splitTelegramHtml(html);
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      expect(isBalanced(chunk)).toBe(true);
+      expect(telegramVisibleLength(chunk)).toBeLessThanOrEqual(TELEGRAM_TEXT_LIMIT);
+    }
+    expectNoTextLost(chunks, html);
+  });
+
   it('reduces a chunk to plain text for the parse fallback', () => {
     expect(telegramHtmlToPlain('<b>bold &amp; <i>italic</i></b>')).toBe('bold & italic');
     expect(telegramHtmlToPlain('&lt;tag&gt; &quot;q&quot; &#39;s&#39;')).toBe('<tag> "q" \'s\'');

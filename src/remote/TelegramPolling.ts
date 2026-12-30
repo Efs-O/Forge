@@ -52,7 +52,19 @@ interface UpdateRetryState {
  */
 interface PollLoopState {
   offset: number;
+  /**
+   * Consecutive failed poll iterations, a fetch or a batch alike, and the only
+   * thing the backoff schedule reads. It is cleared by a whole iteration that
+   * succeeded, so a batch that keeps throwing escalates 1 s -> 30 s instead of
+   * being reset by the fetch that follows it.
+   */
   consecutiveFailures: number;
+  /**
+   * Consecutive failed `getUpdates` calls, kept apart from batch failures: an
+   * outage is named once three fetches have passed, and a batch failing beside
+   * it must not hide that notice or shorten its schedule.
+   */
+  fetchFailures: number;
   /** This batch's failure has been named; cleared when a batch completes. */
   batchFaultNamed: boolean;
   tokenRejected: boolean;
@@ -295,6 +307,7 @@ export async function pollTelegramUpdates(
   const state: PollLoopState = {
     offset: cursorOffset(dependencies.getCursor(TELEGRAM_CURSOR_KEY)),
     consecutiveFailures: 0,
+    fetchFailures: 0,
     batchFaultNamed: false,
     tokenRejected: false,
     conflictNamed: false,
@@ -310,14 +323,19 @@ export async function pollTelegramUpdates(
     let updates: TelegramUpdate[];
     try {
       updates = await fetchUpdates(state.offset, dependencies, signal);
-      state.consecutiveFailures = 0;
+      state.fetchFailures = 0;
     } catch (err) {
       if (signal.aborted) return;
       if (nameStandingFailure(err, dependencies, state)) return;
-      // An outage repeats every second, so it is named once three have passed;
-      // the schedule below keeps retrying it either way.
+      // An outage repeats every second, so it is named once three fetches have
+      // passed; the schedule below keeps retrying it either way.
       state.consecutiveFailures += 1;
-      if (state.consecutiveFailures === 3) {
+      state.fetchFailures += 1;
+      // A conflict already named above is not named again here: the owner was
+      // told what to fix, and a vaguer "retrying" line adds noise and nothing.
+      const alreadyNamed =
+        err instanceof TelegramApiError && err.status === 409 && state.conflictNamed;
+      if (state.fetchFailures === 3 && !alreadyNamed) {
         dependencies.onError?.(`Forge Telegram polling is retrying: ${describeError(err)}`);
       }
       await backOff(state, signal);
@@ -325,6 +343,9 @@ export async function pollTelegramUpdates(
     }
     try {
       await runBatch(updates, state, dependencies, retryState, signal);
+      // A whole iteration succeeded, so the schedule starts over and the next
+      // failure backs off from one second again.
+      state.consecutiveFailures = 0;
       state.batchFaultNamed = false;
     } catch (err) {
       // Nothing here ends the poll: the batch is retried from the cursor it

@@ -265,6 +265,22 @@ describe('remote configuration and lease', () => {
       // Preview cards stay off unless the owner asks for them (A5).
       telegram: { enabled: true, link_previews: false },
     });
+    // The flag is a boolean and nothing else: a truthy string or a count would
+    // have to mean "on" somewhere, and that somewhere is never written down.
+    const previews = ForgeConfigSchema.safeParse({
+      models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
+      remote: { enabled: true, telegram: { enabled: true, link_previews: true } },
+    });
+    expect(previews.success).toBe(true);
+    if (previews.success) expect(previews.data.remote?.telegram.link_previews).toBe(true);
+    for (const refused of ['true', 1, null]) {
+      expect(
+        ForgeConfigSchema.safeParse({
+          models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],
+          remote: { enabled: true, telegram: { link_previews: refused } },
+        }).success,
+      ).toBe(false);
+    }
     expect(
       ForgeConfigSchema.safeParse({
         models: [{ name: 'm', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }],

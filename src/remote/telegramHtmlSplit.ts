@@ -55,8 +55,10 @@ type HtmlToken =
 
 /**
  * Reads the tag at `start`. Quoted attribute values are skipped, so a `>` inside
- * an `href` does not end the tag early. A `<` with no `>` is not a tag: `undefined`
- * tells the caller to keep it as visible text.
+ * an `href` does not end the tag early. A `<` with no `>` is not a tag, and nor
+ * is one whose inside does not open with a tag name (`< 5 >`): `undefined` tells
+ * the caller to keep the whole thing as visible text, because pushing an empty
+ * tag would close as `</>` and drop its characters from the visible count.
  */
 function scanTag(html: string, start: number): TagScan | undefined {
   let quote: string | undefined;
@@ -72,9 +74,10 @@ function scanTag(html: string, start: number): TagScan | undefined {
     }
     if (character !== '>') continue;
     const inner = html.slice(start + 1, index);
-    const closing = inner.startsWith('/');
     const name = TAG_NAME_RE.exec(inner)?.[1];
-    const lowercased = name === undefined ? '' : name.toLowerCase();
+    if (name === undefined) return undefined;
+    const lowercased = name.toLowerCase();
+    const closing = inner.startsWith('/');
     return {
       end: index + 1,
       name: lowercased,

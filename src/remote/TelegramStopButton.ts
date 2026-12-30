@@ -5,6 +5,8 @@
  * key, so a tap on a leftover key still stops the turn. The tapped message id
  * maps back to the active turn, so no turn id is needed.
  */
+import { TELEGRAM_TEXT_LIMIT } from './TelegramText';
+
 const STOP_CALLBACK_DATA = 'x';
 const CONTROL_CALLBACK_DATA = 'y';
 export const STOP_KEY_LABEL = '⏹ Stop';
@@ -13,7 +15,6 @@ export const STOP_KEY_LABEL = '⏹ Stop';
 export const WIDE_BLANK = '\u2800';
 /** Code points the last line is padded to; about a full phone-width bubble. */
 const STOP_BUBBLE_MIN_WIDTH = 38;
-const TELEGRAM_TEXT_LIMIT = 4096;
 
 /**
  * An inline keyboard is only as wide as its message bubble, so a short status
