@@ -23,6 +23,7 @@ function job(over: Partial<JobPanelMeta> = {}): JobPanelMeta {
     consecutiveFailures: 0,
     lastRun: null,
     runningConversationId: null,
+    nextRunAt: null,
     ...over,
   };
 }

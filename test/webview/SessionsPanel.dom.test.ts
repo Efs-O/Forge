@@ -172,6 +172,7 @@ describe('sessions panel — jobs section', () => {
     consecutiveFailures: 0,
     lastRun: null,
     runningConversationId: null,
+    nextRunAt: null,
     ...over,
   });
 

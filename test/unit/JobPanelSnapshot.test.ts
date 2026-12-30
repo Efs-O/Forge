@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultState, JobStore } from '../../src/jobs/JobStore';
 import { JobSchema, JobStateSchema, type Job, type JobFile } from '../../src/jobs/jobSchema';
 import { buildJobsPanelSnapshot, JOB_DETAIL_MAX_CHARS } from '../../src/jobs/jobPanelSnapshot';
@@ -32,8 +32,8 @@ function state(over: Record<string, unknown> = {}) {
   return JobStateSchema.parse({ ...defaultState(), ...over });
 }
 
-/** Three jobs: two created at different times, two sharing a creation time so
- *  the id tie-break decides — the same order Telegram `/jobs` numbers them. */
+/** Three jobs: two daily jobs that tie on the next run (the name breaks the
+ *  tie) and one interval job that has never run, which has no next run. */
 async function seedStore(target: JobStore): Promise<void> {
   await target.saveJob(job({ id: 'alpha', name: 'Alpha', created_at: 100 }));
   await target.saveJob(
@@ -59,10 +59,67 @@ afterEach(async () => {
 });
 
 describe('buildJobsPanelSnapshot', () => {
-  it('lists jobs in the canonical creation order the store gives', async () => {
+  it('sorts jobs soonest-first by next run time', async () => {
     const rows = await buildJobsPanelSnapshot(store);
-    expect(rows.map((row) => row.id)).toEqual(['alpha', 'beta', 'gamma']);
-    expect(rows.map((row) => row.name)).toEqual(['Alpha', 'Beta', 'Gamma']);
+    // alpha and gamma are both daily at 07:00, so they tie on the same next
+    // run and the name breaks the tie; beta is an interval job that has never
+    // run, which has no next run to anchor and goes last.
+    expect(rows.map((row) => row.id)).toEqual(['alpha', 'gamma', 'beta']);
+    expect(rows.map((row) => row.name)).toEqual(['Alpha', 'Gamma', 'Beta']);
+  });
+
+  it('orders daily, weekly and interval soonest-first, disabled and never-run last', async () => {
+    vi.useFakeTimers();
+    try {
+      // Monday 23:00 local: the 23:30 daily job is still today, the 00:30 one
+      // wraps past midnight to tomorrow, the weekly Monday job lands on the
+      // next Monday, and the interval job is due fifteen minutes after its
+      // last run at 22:55.
+      vi.setSystemTime(new Date(2026, 0, 5, 23, 0, 0, 0));
+      await store.saveJob(
+        job({ id: 'daily', name: 'Daily job', schedule: { kind: 'daily', at: '23:30' } }),
+      );
+      await store.saveJob(
+        job({ id: 'wrap', name: 'Wrap job', schedule: { kind: 'daily', at: '00:30' } }),
+      );
+      await store.saveJob(
+        job({
+          id: 'weekly',
+          name: 'Weekly job',
+          schedule: { kind: 'weekly', days: ['Mon'], at: '09:00' },
+        }),
+      );
+      await store.saveJob(
+        job({ id: 'interval', name: 'Interval job', schedule: { kind: 'interval', minutes: 15 } }),
+      );
+      await store.saveJob(
+        job({
+          id: 'paused',
+          name: 'Paused job',
+          enabled: false,
+          schedule: { kind: 'daily', at: '01:00' },
+        }),
+      );
+      await store.appendRun('interval', {
+        at: Date.now() - 5 * 60_000,
+        outcome: 'ok',
+        summary: 'ran',
+        delivered: 0,
+      });
+      const rows = await buildJobsPanelSnapshot(store);
+      expect(rows.map((row) => row.id)).toEqual([
+        'interval', // 23:10 today
+        'daily', // 23:30 today
+        'wrap', // 00:30 tomorrow — past midnight
+        'alpha', // 07:00 tomorrow, tied with gamma: Alpha first
+        'gamma',
+        'weekly', // next Monday 09:00
+        'beta', // no next run; then the unscheduled group in name order
+        'paused',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows a never-run job its schedule and says it has not run', async () => {
@@ -82,7 +139,9 @@ describe('buildJobsPanelSnapshot', () => {
 
   it('marks a paused job paused without losing its schedule', async () => {
     await store.saveJob(job({ id: 'alpha', enabled: false }));
-    const [alpha] = await buildJobsPanelSnapshot(store);
+    // A paused job has no place in the soonest-first order, so it is read by
+    // id, never as the first row.
+    const alpha = (await buildJobsPanelSnapshot(store)).find((row) => row.id === 'alpha');
     expect(alpha?.enabled).toBe(false);
     expect(alpha?.schedule).toBe('daily at 07:00');
     expect(alpha?.description).toContain('status: paused');

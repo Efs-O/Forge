@@ -162,6 +162,7 @@ function Fixture(): React.ReactElement {
                 consecutiveFailures: 0,
                 lastRun: null,
                 runningConversationId: null,
+                nextRunAt: null,
               },
             ]}
             onOpenJob={(id) => record(`job:${id}`)}

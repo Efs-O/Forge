@@ -1218,6 +1218,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Scheduled occurrence timing, durable completion snapshots and append-before-cleanup | `src/jobs/jobTiming.ts` |
 | Synchronous cross-window run-log locking, idempotent append/fsync and row reads | `src/jobs/jobRunLog.ts` |
 | Sessions panel Jobs tab: what the store says, as one snapshot | `src/jobs/jobPanelSnapshot.ts` (push bridge: `src/sidebar/jobPanelUpdates.ts`) |
+| Soonest-first Jobs order: next-run math and the panel sort | `src/jobs/jobPanelOrder.ts` |
 | Agent task prompt and final result parsing                  | `src/jobs/agentTaskPrompt.ts`                                  |
 | `agent_task` durable run state (config backup path, crash recovery) | `src/jobs/agentTaskState.ts`                                   |
 | `agent_task` step 7 (restart after turn, config rollback)          | `src/jobs/agentTaskRestart.ts`                                   |

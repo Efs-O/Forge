@@ -355,6 +355,7 @@ describe('sessions panel — jobs section', () => {
     lastOutcomeLabel: 'no runs yet',
     lastRun: null,
     runningConversationId: null,
+    nextRunAt: null,
     ...over,
   });
   const tab = (id: string, updatedAt: number) => ({
@@ -495,6 +496,7 @@ describe('sessions panel — tabs', () => {
             consecutiveFailures: 0,
             lastRun: null,
             runningConversationId: null,
+            nextRunAt: null,
           },
         ],
         jobsLoaded: true,
@@ -531,6 +533,7 @@ describe('sessions panel — tabs', () => {
       consecutiveFailures: 2,
       lastRun: { at: 1, outcome: 'failed' as const, detail: 'the 3060 refused the load' },
       runningConversationId: null,
+      nextRunAt: null,
     };
     render(
       {},
@@ -671,6 +674,7 @@ describe('sessions panel — search', () => {
         detail: 'the /unload patch does not apply',
       },
       runningConversationId: null,
+      nextRunAt: null,
     };
     render(
       {},
@@ -763,6 +767,7 @@ describe('sessions panel — quiet rows', () => {
       consecutiveFailures: 2,
       lastRun: { at: 1, outcome: 'failed' as const, detail: 'the load failed' },
       runningConversationId: null,
+      nextRunAt: null,
     };
     render(
       {},
@@ -1016,6 +1021,7 @@ describe('sessions panel — the age line keeps itself current', () => {
           detail: 'nothing changed',
         },
         runningConversationId: null,
+        nextRunAt: null,
       };
       render({}, { jobs: [job], jobsLoaded: true });
       openTab('jobs');

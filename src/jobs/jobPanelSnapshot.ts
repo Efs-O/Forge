@@ -5,6 +5,7 @@
  * way, and a panel row is never a second copy of the store.
  */
 import { describeJob, describeSchedule, lastRunOutcome, truncate } from './jobDescribe';
+import { nextRunAtMs, sortJobsByNextRun } from './jobPanelOrder';
 import type { JobStore } from './JobStore';
 
 /** The longest outcome detail a row shows; the full text lives in the tooltip. */
@@ -44,12 +45,20 @@ export interface JobPanelMeta {
    * the moment the turn ends even if no store write follows.
    */
   runningConversationId: string | null;
+  /**
+   * Epoch ms the job is next scheduled to run, or null when it has none — an
+   * interval job that has never run has no anchor. `jobPanelOrder.ts` computes
+   * it from the schedule and the last run, and the host sorts the rows by it,
+   * soonest-first, before the snapshot goes out; the panel shows that order.
+   */
+  nextRunAt: number | null;
 }
 
 /**
- * Read the store as the panel wants it, in `loadAll()`'s canonical order
- * (creation order, then id — the same order Telegram `/jobs` numbers, so the
- * two surfaces list the same jobs the same way).
+ * Read the store as the panel wants it: soonest-first by next run time
+ * (`jobPanelOrder.ts`), with disabled jobs and jobs without a next run last,
+ * each group in name order. Telegram `/jobs` keeps the store's own creation
+ * order; the session panel deliberately does not.
  *
  * Each job is re-read after the listing: a job deleted between `loadAll` and
  * the row's own read is dropped here, not shown stale, and never resurrected.
@@ -58,6 +67,9 @@ export interface JobPanelMeta {
  */
 export async function buildJobsPanelSnapshot(store: JobStore): Promise<JobPanelMeta[]> {
   const listed = await store.loadAll();
+  // One clock for the whole snapshot: every row answers "next run" from the
+  // same instant, so two jobs can never be ordered against different nows.
+  const now = new Date();
   const rows: JobPanelMeta[] = [];
   for (const first of listed) {
     const fresh = await store.load(first.job.id);
@@ -86,7 +98,8 @@ export async function buildJobsPanelSnapshot(store: JobStore): Promise<JobPanelM
           }
         : { lastRun: null }),
       runningConversationId: taskConv,
+      nextRunAt: nextRunAtMs(fresh.job.schedule, last?.at ?? null, now),
     });
   }
-  return rows;
+  return sortJobsByNextRun(rows);
 }
