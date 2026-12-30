@@ -601,4 +601,153 @@ describe('control stats', () => {
     env.write('voice.jsonl', [{ role: 'user', timestamp_ms: FIXED_NOW }]);
     expect(builder(env.dir).build().today.turns).toBe(0);
   });
+
+  // The row counters and the turn counters now come out of one walk of the log
+  // (the old separate walk was a second pass over every row). This fixture
+  // carries every branch the walk decides between, and the numbers it must
+  // still produce are pinned here.
+  it('walks the log once and still counts every branch with the same numbers', () => {
+    const env = setup();
+    env.write('merged.jsonl', [
+      { type: 'session_start', timestamp_ms: FIXED_NOW },
+      { role: 'user', timestamp_ms: FIXED_NOW + 1 },
+      { role: 'user', delivered: 'mid_turn', timestamp_ms: FIXED_NOW + 2 },
+      {
+        type: 'usage',
+        timestamp_ms: FIXED_NOW + 3,
+        model: 'model-a',
+        input_tokens: 100,
+        output_tokens: 50,
+        model_request_count: 1,
+      },
+      { type: 'turn_end', outcome: 'ok', timestamp_ms: FIXED_NOW + 4 },
+      { role: 'user', timestamp_ms: FIXED_NOW + 5 },
+      // A new process with the second turn still open: the tail counts it missing.
+      { type: 'session_start', timestamp_ms: FIXED_NOW + 6 },
+      {
+        type: 'usage',
+        timestamp_ms: FIXED_NOW + 7,
+        model: 'model-b',
+        input_tokens: 200,
+        output_tokens: 80,
+        model_request_count: 2,
+      },
+      {
+        type: 'request_stats',
+        outcome: 'ok',
+        model: 'model-a',
+        cost_usd: 0.02,
+        timestamp_ms: FIXED_NOW + 8,
+      },
+      {
+        type: 'request_stats',
+        outcome: 'ok',
+        model: 'model-b',
+        cost_usd: 0.03,
+        timestamp_ms: FIXED_NOW + 9,
+      },
+      { type: 'request_stats', outcome: 'error', model: 'model-c', timestamp_ms: FIXED_NOW + 10 },
+      { role: 'tool', content: 'Error: boom', timestamp_ms: FIXED_NOW + 11 },
+      { type: 'compaction', timestamp_ms: FIXED_NOW + 12 },
+      { type: 'turn_error', timestamp_ms: FIXED_NOW + 13 },
+    ]);
+    const result = builder(env.dir).build();
+    expect(result.today).toEqual({
+      turns: 2,
+      requests: 2,
+      compactions: 1,
+      compaction_attempts_failed: 0,
+      compactions_suppressed: 0,
+      tool_calls: 1,
+      tool_failures: 1,
+      input_tokens: 200,
+      output_tokens: 80,
+      turn_errors: 1,
+      turns_without_end: 1,
+      by_model: {
+        'model-a': { requests: 1, cost_usd: 0.02 },
+        'model-b': { requests: 1, cost_usd: 0.03 },
+      },
+    });
+    expect(result.last_request).toEqual({
+      model: 'model-b',
+      input_tokens: 100,
+      context_limit: null,
+      at: Math.floor((FIXED_NOW + 7) / 1_000),
+    });
+    // The session block re-walks the same rows across every day: same counts.
+    expect(result.session).toEqual({
+      conversation_id: 'merged',
+      turns: 2,
+      requests: 2,
+      compactions: 1,
+      compaction_attempts_failed: 0,
+      compactions_suppressed: 0,
+      tool_calls: 1,
+      tool_failures: 1,
+      input_tokens: 200,
+      output_tokens: 80,
+      turn_errors: 1,
+      started_at: Math.floor(FIXED_NOW / 1_000),
+      last_request: {
+        model: 'model-b',
+        input_tokens: 100,
+        context_limit: null,
+        at: Math.floor((FIXED_NOW + 7) / 1_000),
+      },
+    });
+  });
+
+  it('resolves each distinct model once per build, not once per row', () => {
+    const env = setup();
+    const rows: Array<Record<string, unknown>> = [
+      { type: 'session_start', timestamp_ms: FIXED_NOW },
+    ];
+    // Ten single-request usage rows and ten request_stats rows across two
+    // models: a per-row resolver walks the config twenty times per build.
+    for (let i = 0; i < 10; i++) {
+      const model = i % 2 === 0 ? 'model-a' : 'model-b';
+      rows.push({
+        type: 'usage',
+        timestamp_ms: FIXED_NOW + 100 + i,
+        model,
+        input_tokens: 10 * (i + 1),
+        output_tokens: 5 * (i + 1),
+        model_request_count: i + 1,
+      });
+      rows.push({
+        type: 'request_stats',
+        outcome: 'ok',
+        model,
+        cost_usd: 0.01,
+        timestamp_ms: FIXED_NOW + 100 + i,
+      });
+    }
+    env.write('memo.jsonl', rows);
+    const limitCalls: string[] = [];
+    const normaliseCalls: string[] = [];
+    const stats = createControlStatsBuilder({
+      sessionsDir: env.dir,
+      now: env.now,
+      forgeVersion: 'test-version',
+      contextLimitFor: (model) => {
+        limitCalls.push(model);
+        return model === 'model-a' ? 8192 : null;
+      },
+      normaliseModel: (model) => {
+        normaliseCalls.push(model);
+        return model;
+      },
+    });
+    stats.build();
+    // One resolution per distinct model, however many rows carry it - and the
+    // session block's second walk over the newest file resolves nothing twice.
+    expect(limitCalls).toEqual(['model-a', 'model-b']);
+    expect(normaliseCalls).toEqual(['model-a', 'model-b']);
+
+    // The Map is per build, not module state: the next build resolves again.
+    stats.buildFresh();
+    expect(limitCalls).toEqual(['model-a', 'model-b', 'model-a', 'model-b']);
+    expect(normaliseCalls).toEqual(['model-a', 'model-b', 'model-a', 'model-b']);
+  });
 });

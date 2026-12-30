@@ -173,57 +173,81 @@ function emptyCounts(): CountedRows {
   };
 }
 
-/**
- * Count turn openers and displaced/missing turns in one log walk. Mid-turn user
- * notices do not open turns; internal notices open one only with no pending
- * opener. Preserve an opener across `session_start`, since recovery may later
- * close it; count it missing only if the log ends without a matching end row.
- */
-function countTurns(
-  rows: Array<Record<string, unknown>>,
-  day: string | undefined,
-): { turns: number; missing: number } {
-  // Older session logs have no end markers at all; they predate the missing counter.
-  const hasEndMarker = rows.some((row) => row['type'] === 'turn_end');
-  const inDay = (epochMs: number): boolean => day === undefined || localDay(epochMs) === day;
-
-  let openedAt: number | undefined;
-  // Set when a `session_start` arrives with an opener still pending: that opener
-  // was left behind by a process that is gone, which is the crash case this
-  // counter exists for, so it is counted once the file runs out.
-  let leftBehindByRestart = false;
-  let turns = 0;
-  let missing = 0;
-  const markMissing = (): void => {
-    if (openedAt !== undefined && inDay(openedAt)) missing += 1;
-    openedAt = undefined;
-    leftBehindByRestart = false;
+/** Resolve each distinct model once per call. The config walk behind a resolver
+ *  (`contextLimitFor`, `normaliseModel`) is per-row cost times row count, and
+ *  the same model repeats across hundreds of rows of one log. The Map lives in
+ *  the build call, not module state: nothing survives a day roll or a config
+ *  change, and every builder resolves for itself. */
+function memoizePerBuild<T>(fn: (model: string) => T): (model: string) => T {
+  const cache = new Map<string, { value: T }>();
+  return (model: string): T => {
+    const hit = cache.get(model);
+    if (hit !== undefined) return hit.value;
+    const value = fn(model);
+    cache.set(model, { value });
+    return value;
   };
+}
 
-  for (const row of rows) {
+/**
+ * Count turn openers and displaced/missing turns, fed row by row inside the
+ * count loop so a log is walked once (the old separate walk was a second pass
+ * over every row of every file, about 80 ms of the stalled host on a live
+ * chat). Mid-turn user notices do not open turns; internal notices open one
+ * only with no pending opener. Preserve an opener across `session_start`,
+ * since recovery may later close it; count it missing only if the log ends
+ * without a matching end row.
+ */
+class TurnWalk {
+  private openedAt: number | undefined;
+  /** Set when a `session_start` arrives with an opener still pending: that
+   *  opener was left behind by a process that is gone, which is the crash case
+   *  this counter exists for, so it is counted once the file runs out. */
+  private leftBehindByRestart = false;
+  /** Older session logs have no end markers at all; they predate the missing
+   *  counter, and then nothing is ever missing. */
+  private hasEndMarker = false;
+  private turns = 0;
+  private missing = 0;
+
+  constructor(private readonly day: string | undefined) {}
+
+  feed(row: Record<string, unknown>): void {
+    if (row['type'] === 'turn_end') this.hasEndMarker = true;
     const timestampMs = row['timestamp_ms'];
-    if (typeof timestampMs !== 'number' || !Number.isFinite(timestampMs)) continue;
+    if (typeof timestampMs !== 'number' || !Number.isFinite(timestampMs)) return;
     if (row['type'] === 'session_start') {
       // Nothing was open: this boundary is a plain restart, not a lost turn.
-      if (openedAt === undefined) continue;
+      if (this.openedAt === undefined) return;
       // A new process has started, so whatever was open cannot still be running
       // in it. Remember that, and let the end of the file decide.
-      leftBehindByRestart = true;
+      this.leftBehindByRestart = true;
     } else if (row['role'] === 'user' && row['delivered'] !== 'mid_turn') {
-      if (row['internal'] === true && openedAt !== undefined) continue;
-      markMissing();
-      openedAt = timestampMs;
-      if (inDay(timestampMs)) turns += 1;
+      if (row['internal'] === true && this.openedAt !== undefined) return;
+      // The pending opener ended without its end row: displace it, counting
+      // it missing when it was today's.
+      if (this.openedAt !== undefined && this.inDay(this.openedAt)) this.missing += 1;
+      this.leftBehindByRestart = false;
+      this.openedAt = timestampMs;
+      if (this.inDay(timestampMs)) this.turns += 1;
     } else if (row['type'] === 'turn_end' && row['outcome'] !== 'blocked') {
-      openedAt = undefined;
-      leftBehindByRestart = false;
+      this.openedAt = undefined;
+      this.leftBehindByRestart = false;
     }
   }
-  // The tail. An opener still pending normally belongs to a turn that may still
-  // be running, so it is not counted - unless a restart left it behind, in which
-  // case no live process can be holding it and it is the crash case.
-  if (openedAt !== undefined && leftBehindByRestart && inDay(openedAt)) missing += 1;
-  return { turns, missing: hasEndMarker ? missing : 0 };
+
+  /** The tail. An opener still pending normally belongs to a turn that may
+   *  still be running, so it is not counted - unless a restart left it behind,
+   *  in which case no live process can be holding it and it is the crash case. */
+  finish(): { turns: number; missing: number } {
+    if (this.openedAt !== undefined && this.leftBehindByRestart && this.inDay(this.openedAt))
+      this.missing += 1;
+    return { turns: this.turns, missing: this.hasEndMarker ? this.missing : 0 };
+  }
+
+  private inDay(epochMs: number): boolean {
+    return this.day === undefined || localDay(epochMs) === this.day;
+  }
 }
 
 interface RowCounts {
@@ -290,15 +314,15 @@ function countRows(
 ): RowCounts {
   const counts = emptyCounts();
   const modelTotals: ModelDayTotals = {};
-  // Both turn counters come out of the one walk of the log.
-  const walk = countTurns(rows, day);
-  counts.turns = walk.turns;
+  // Both turn counters and every row count come out of the one walk of the log.
+  const walk = new TurnWalk(day);
   // `usage` rows are session-to-date totals (SessionUsage), so each row's share
   // is the delta from the previous usage row in the same file, whatever day
   // that row was written. A total that went backwards restarted from zero.
   let previousUsage = { requests: 0, input: 0, output: 0 };
   let lastRequestAtMs = -1;
   for (const row of rows) {
+    walk.feed(row);
     const timestampMs = row['timestamp_ms'];
     if (typeof timestampMs !== 'number' || !Number.isFinite(timestampMs)) continue;
     const type = row['type'];
@@ -319,7 +343,9 @@ function countRows(
     previousUsage = updated.previousUsage;
     lastRequestAtMs = updated.lastRequestAtMs;
   }
-  return { counts, lastRequestAtMs, turnsMissing: walk.missing, modelTotals };
+  const tail = walk.finish();
+  counts.turns = tail.turns;
+  return { counts, lastRequestAtMs, turnsMissing: tail.missing, modelTotals };
 }
 
 function usageTotals(row: Record<string, unknown>): UsageTotals {
@@ -386,6 +412,14 @@ export class ControlStatsBuilder {
       return this.cachedReply;
     }
 
+    // The same model repeats across hundreds of rows, and resolving one walks
+    // the whole config (aliases, groups, engine, profiles). One Map per build
+    // resolves each distinct model once, no matter how many rows or files carry
+    // it; module state would carry stale resolutions across a day roll or a
+    // config change.
+    const contextLimitFor = memoizePerBuild(this.options.contextLimitFor);
+    const normaliseModel = memoizePerBuild(this.normaliseModel);
+
     const files = this.filesForDay(day);
     const todayPaths = new Set(files.map((file) => file.path));
     for (const cachedPath of this.fileCache.keys()) {
@@ -436,7 +470,7 @@ export class ControlStatsBuilder {
         lastRequestAtMs: requestAtMs,
         turnsMissing,
         modelTotals,
-      } = countRows(rows, day, this.options.contextLimitFor, this.normaliseModel);
+      } = countRows(rows, day, contextLimitFor, normaliseModel);
       mergeModelDayTotals(result.today.by_model, modelTotals);
       result.today.turns_without_end += turnsMissing;
       result.today.turns += counted.turns;
@@ -459,7 +493,12 @@ export class ControlStatsBuilder {
     // `session` is the run that made today's newest request, whichever window
     // or chat it came from: the "last Forge run" a monitor wants to show.
     if (lastRequestFile)
-      result.session = this.sessionFor(lastRequestFile.path, lastRequestFile.rows);
+      result.session = this.sessionFor(
+        lastRequestFile.path,
+        lastRequestFile.rows,
+        contextLimitFor,
+        normaliseModel,
+      );
 
     this.cachedAtMs = nowMs;
     this.cachedRevision = this.listing.revision;
@@ -467,18 +506,16 @@ export class ControlStatsBuilder {
     return this.cachedReply;
   }
 
-  /** Whole-log counts (every day, not just today) for one session file. */
+  /** Whole-log counts (every day, not just today) for one session file. The
+   *  resolvers are the build's memoized ones: a model met here resolves once. */
   private sessionFor(
     filePath: string,
     rows: Array<Record<string, unknown>>,
+    contextLimitFor: (model: string) => number | null,
+    normaliseModel: (model: string) => string,
   ): NonNullable<ControlStats['session']> {
     const firstTimestamp = rows[0]?.['timestamp_ms'];
-    const { counts } = countRows(
-      rows,
-      undefined,
-      this.options.contextLimitFor,
-      this.normaliseModel,
-    );
+    const { counts } = countRows(rows, undefined, contextLimitFor, normaliseModel);
     return {
       conversation_id: path.basename(filePath, '.jsonl'),
       ...counts,
