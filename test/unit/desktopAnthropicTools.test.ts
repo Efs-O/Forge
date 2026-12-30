@@ -676,6 +676,18 @@ describe('the read-only pair', () => {
   });
 });
 
+/** Runs `body` with `process.platform` forced to `value`, then restores the original. */
+async function withPlatform(value: string, body: () => Promise<void>): Promise<void> {
+  const original = Object.getOwnPropertyDescriptor(process, 'platform');
+  if (!original?.configurable) throw new Error('process.platform cannot be stubbed');
+  try {
+    Object.defineProperty(process, 'platform', { ...original, value });
+    await body();
+  } finally {
+    Object.defineProperty(process, 'platform', original);
+  }
+}
+
 describe('the input tool set (R4)', () => {
   it('names exactly the tools that can hold something down', () => {
     for (const name of ANTHROPIC_TOOLS) {
@@ -704,18 +716,20 @@ describe('the input tool set (R4)', () => {
   });
 
   it('notes every held-input round and releases once at the end', async () => {
-    h.releaseAll.mockClear();
-    const ran: string[] = [];
-    const inner = async (calls: ToolCall[]): Promise<{ mutatingSucceeded: boolean }> => {
-      for (const call of calls) ran.push(call.function.name);
-      return { mutatingSucceeded: false };
-    };
-    const guard = createDesktopInputGuard(inner, () => undefined);
-    await guard.dispatch([toolCall('desktop_left_mouse_down')], []);
-    await guard.dispatch([toolCall('desktop_key')], []);
-    await guard.releaseAtTurnEnd();
-    expect(ran).toEqual(['desktop_left_mouse_down', 'desktop_key']);
-    expect(h.releaseAll).toHaveBeenCalledOnce();
+    await withPlatform('win32', async () => {
+      h.releaseAll.mockClear();
+      const ran: string[] = [];
+      const inner = async (calls: ToolCall[]): Promise<{ mutatingSucceeded: boolean }> => {
+        for (const call of calls) ran.push(call.function.name);
+        return { mutatingSucceeded: false };
+      };
+      const guard = createDesktopInputGuard(inner, () => undefined);
+      await guard.dispatch([toolCall('desktop_left_mouse_down')], []);
+      await guard.dispatch([toolCall('desktop_key')], []);
+      await guard.releaseAtTurnEnd();
+      expect(ran).toEqual(['desktop_left_mouse_down', 'desktop_key']);
+      expect(h.releaseAll).toHaveBeenCalledOnce();
+    });
   });
 });
 
@@ -766,9 +780,11 @@ describe('ModelTurn turn-end release (R4 wiring)', () => {
   }
 
   it('releases the driver at turn end when the turn ran a desktop input tool', async () => {
-    h.releaseAll.mockClear();
-    await runWiredTurn(['desktop_left_mouse_down']);
-    expect(h.releaseAll).toHaveBeenCalledOnce();
+    await withPlatform('win32', async () => {
+      h.releaseAll.mockClear();
+      await runWiredTurn(['desktop_left_mouse_down']);
+      expect(h.releaseAll).toHaveBeenCalledOnce();
+    });
   });
 
   it('never releases when the turn ran no desktop input tool', async () => {
@@ -797,11 +813,13 @@ describe('ModelTurn turn-end release (R4 wiring)', () => {
   });
 
   it('reports a failed release once instead of throwing over the turn', async () => {
-    h.releaseAll.mockClear().mockRejectedValueOnce(new Error('driver gone'));
-    const warnings: Array<[string, string]> = [];
-    await runWiredTurn(['desktop_press'], (key, message) => warnings.push([key, message]));
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0][0]).toBe('desktop-release');
-    expect(warnings[0][1]).toContain('driver gone');
+    await withPlatform('win32', async () => {
+      h.releaseAll.mockClear().mockRejectedValueOnce(new Error('driver gone'));
+      const warnings: Array<[string, string]> = [];
+      await runWiredTurn(['desktop_press'], (key, message) => warnings.push([key, message]));
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0][0]).toBe('desktop-release');
+      expect(warnings[0][1]).toContain('driver gone');
+    });
   });
 });

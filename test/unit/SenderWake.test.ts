@@ -265,6 +265,8 @@ describe('a busy sender', () => {
     await vi.advanceTimersByTimeAsync(WAKE_RETRY_MS);
     await vi.waitFor(() => expect(runtime.runHeadless).toHaveBeenCalledTimes(1), WAIT);
     await vi.waitFor(() => expect(lastVerdict(root, 'ex-1')).toContain('woken with'), WAIT);
+    // Drain the detached ask chain so its slot is released before the next test.
+    await vi.waitFor(() => expect(inFlightDirectAskCount()).toBe(0), WAIT);
     expect(host.notify).not.toHaveBeenCalled();
   });
 
@@ -276,6 +278,8 @@ describe('a busy sender', () => {
     releaseAskSlot();
     await vi.advanceTimersByTimeAsync(WAKE_RETRY_MS);
     await vi.waitFor(() => expect(runtime.runHeadless).toHaveBeenCalledTimes(1), WAIT);
+    // Drain the detached ask chain so its slot is released before the next test.
+    await vi.waitFor(() => expect(inFlightDirectAskCount()).toBe(0), WAIT);
   });
 
   it('stops quietly when every answer was acknowledged while it waited', async () => {
@@ -299,6 +303,8 @@ describe('a busy sender', () => {
     await vi.advanceTimersByTimeAsync(WAKE_RETRY_MS);
     await vi.waitFor(() => expect(lastVerdict(root, 'ex-2')).toContain('woken with'), WAIT);
     expect(runtime.runHeadless).toHaveBeenCalledTimes(1);
+    // Drain the detached ask chain so its slot is released before the next test.
+    await vi.waitFor(() => expect(inFlightDirectAskCount()).toBe(0), WAIT);
     expect(rows(root, 'ex-1')).toEqual([]);
   });
 
