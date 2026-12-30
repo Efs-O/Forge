@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { sleepOrThrow } from '../util/abortableSleep';
 import { readResponseJson } from '../util/jsonInput';
 import { logDetachedRejection } from '../util/detachedPromise';
+import { sliceCodePoints } from '../util/codePoints';
 
 /**
  * Telegram's own rate-limit reply. `retry_after` is seconds, and it is the only
@@ -28,6 +29,43 @@ const TELEGRAM_CALL_TIMEOUT_MS = 30_000;
 const TELEGRAM_LONG_POLL_GRACE_MS = 10_000;
 
 type Fetch = typeof fetch;
+
+/**
+ * A refused Bot API call, carrying Telegram's own reason.
+ *
+ * The reason decides the caller's next move: a caption Telegram will never
+ * accept is permanent, a lost connection is not, and an edit of a message that
+ * is gone is over. Before this every failure was the bare HTTP status, so the
+ * log, `/status` and the owner all had to guess which one it was.
+ *
+ * `description` may be empty when the reply carried no reason; it is never the
+ * whole reply (see `scrubErrorDescription`).
+ */
+export class TelegramApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly description: string,
+  ) {
+    super(describeTelegramApiError(status, description));
+    this.name = 'TelegramApiError';
+  }
+}
+
+function describeTelegramApiError(status: number, description: string): string {
+  const base = `Telegram Bot API HTTP ${status}.`;
+  return description === '' ? base : `${base} ${description}`;
+}
+
+/** A reason this long is past what a status line shows and past the log's budget. */
+const MAX_ERROR_DESCRIPTION_CHARS = 200;
+/** The token half of `bot123456789:AAH...` is the secret half; the id is not. */
+const BOT_TOKEN_IN_TEXT = /\b(bot\d+:)[A-Za-z0-9_-]+/gu;
+
+/** Telegram's reason, with any bot token in it hidden and the length capped. */
+function scrubErrorDescription(description: string): string {
+  const scrubbed = description.replace(BOT_TOKEN_IN_TEXT, '$1<token>');
+  return sliceCodePoints(scrubbed, MAX_ERROR_DESCRIPTION_CHARS);
+}
 
 /** FIFO send lane per Telegram chat, shared by every producer to preserve
  * message order. Calls without `chat_id` (such as `getUpdates`) bypass the
@@ -123,12 +161,13 @@ export async function postTelegram(
       timeoutMs,
       signal,
     );
+    const reason = scrubErrorDescription(parsed?.description ?? '');
     if (response.status === RATE_LIMIT_STATUS) {
       const retryAfterMs = Math.min(
         Math.max(parsed?.parameters?.retry_after ?? 1, 1) * 1_000,
         MAX_RETRY_AFTER_MS,
       );
-      if (attempt >= retries) throw new TelegramRateLimitError(retryAfterMs);
+      if (attempt >= retries) throw new TelegramRateLimitError(retryAfterMs, reason);
       await sleepOrThrow(
         retryAfterMs,
         signal,
@@ -139,9 +178,9 @@ export async function postTelegram(
     // An edit that changes nothing is refused with a 400, but the message
     // already shows what was asked for: there is nothing to fail.
     if (isNotModified(parsed)) return parsed?.result ?? true;
-    if (!response.ok) throw new Error(`Telegram Bot API HTTP ${response.status}.`);
+    if (!response.ok) throw new TelegramApiError(response.status, reason);
     if (!parsed) throw new Error(`Telegram Bot API returned an unreadable ${method} response.`);
-    if (!parsed.ok) throw new Error(`Telegram Bot API rejected ${method}.`);
+    if (!parsed.ok) throw new TelegramApiError(response.status, reason);
     return parsed.result;
   }
 }
@@ -149,14 +188,18 @@ export async function postTelegram(
 /**
  * A 429 the caller chose not to (or could no longer) wait out in place.
  *
- * The message keeps the `Telegram Bot API HTTP 429.` shape every other HTTP
- * failure has, while a caller that can use the interval -- the live bubble,
- * which waits and then renders its newest state -- reads `retryAfterMs`.
+ * It is a `TelegramApiError` like every other refusal, so a caller that only
+ * reads the status still classifies it, while a caller that can use the
+ * interval -- the live bubble, which waits and then renders its newest state --
+ * reads `retryAfterMs`.
  */
-class TelegramRateLimitError extends Error {
-  constructor(readonly retryAfterMs: number) {
-    super(`Telegram Bot API HTTP ${RATE_LIMIT_STATUS}.`);
+class TelegramRateLimitError extends TelegramApiError {
+  readonly retryAfterMs: number;
+
+  constructor(retryAfterMs: number, description: string) {
+    super(RATE_LIMIT_STATUS, description);
     this.name = 'TelegramRateLimitError';
+    this.retryAfterMs = retryAfterMs;
   }
 }
 

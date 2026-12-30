@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { postTelegram, TelegramChatQueue } from '../../src/remote/telegramSendQueue';
+import {
+  postTelegram,
+  TelegramApiError,
+  TelegramChatQueue,
+} from '../../src/remote/telegramSendQueue';
 import { TelegramChannel } from '../../src/remote/TelegramChannel';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -138,6 +142,76 @@ describe('postTelegram', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('postTelegram refusals', () => {
+  /** A refusal that answers the same way every time, so one call is one attempt. */
+  const refusing = (status: number, description: string): typeof fetch =>
+    (async () =>
+      jsonResponse({ ok: false, error_code: status, description }, status)) as typeof fetch;
+
+  /** The refusal a call produced, as a value: `undefined` when it succeeded. */
+  async function capturedRefusal(
+    fetchImpl: typeof fetch,
+    method = 'sendMessage',
+  ): Promise<unknown> {
+    try {
+      await postTelegram(fetchImpl, 'token', method, { chat_id: '1' });
+      return undefined;
+    } catch (err) {
+      return err;
+    }
+  }
+
+  /** The same refusal, narrowed to the typed error instead of cast to it. */
+  async function apiRefusal(
+    fetchImpl: typeof fetch,
+    method = 'sendMessage',
+  ): Promise<TelegramApiError> {
+    const failure = await capturedRefusal(fetchImpl, method);
+    if (!(failure instanceof TelegramApiError)) {
+      throw new Error(`expected a TelegramApiError, got ${String(failure)}`);
+    }
+    return failure;
+  }
+
+  it('carries the status and Telegram description in a typed error', async () => {
+    const description = 'Bad Request: caption is too long';
+    const failure = await apiRefusal(refusing(400, description), 'sendPhoto');
+    expect(failure.status).toBe(400);
+    expect(failure.description).toBe(description);
+    // The reason stays in the message, so a log line and `/status` show it.
+    expect(failure.message).toContain(description);
+    expect(await capturedRefusal(refusing(403, 'Forbidden: bot was blocked'))).toBeInstanceOf(
+      TelegramApiError,
+    );
+  });
+
+  it('hides the bot token a refusal repeats back', async () => {
+    const token = 'AAHdqTcvCH1vGWJxfSeof5DsDla5BIS0';
+    const failure = await apiRefusal(
+      refusing(401, `Unauthorized: bot123456789:${token} is not a valid access token`),
+      'getMe',
+    );
+    expect(failure.status).toBe(401);
+    expect(failure.description).toContain('bot123456789:<token>');
+    expect(failure.description).not.toContain(token);
+    expect(failure.message).not.toContain(token);
+  });
+
+  it('caps the reason at 200 characters without splitting a pair', async () => {
+    const failure = await apiRefusal(refusing(400, `${'x'.repeat(198)}😀${'y'.repeat(120)}`));
+    // The cap counts code points, so the pair survives whole and the cut lands
+    // inside the run of `y` that follows it.
+    expect(failure.description).toBe(`${'x'.repeat(198)}😀${'y'}`);
+    expect([...failure.description]).toHaveLength(200);
+  });
+
+  it('leaves a refusal without a reason at the bare HTTP status', async () => {
+    const failure = await apiRefusal(refusing(502, ''), 'getUpdates');
+    expect(failure.description).toBe('');
+    expect(failure.message).toBe('Telegram Bot API HTTP 502.');
   });
 });
 
