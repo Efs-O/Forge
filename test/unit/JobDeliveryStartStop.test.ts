@@ -123,3 +123,57 @@ describe('JobDelivery holds the whole queue after a model-unavailable failure', 
     expect(summarize).toHaveBeenCalledTimes(2);
   });
 });
+describe('the queue hold clears when a delivery succeeds', () => {
+  const unavailable = () =>
+    new ModelServerStartError('"strata" was started but did not become reachable');
+
+  it('the next model-unavailable failure waits the base delay again, not the doubled one', async () => {
+    const summarize = vi.fn(async (): Promise<string> => {
+      throw unavailable();
+    });
+    summarize
+      .mockRejectedValueOnce(unavailable()) // +0 s: job a fails, hold to +60 s
+      .mockResolvedValueOnce('ok') // +60 s: job a succeeds, the hold clears
+      .mockRejectedValueOnce(unavailable()); // +60 s: job b fails, base hold to +120 s
+    const delivery = deliveryWith(summarize, [pendingJob('a'), pendingJob('b'), pendingJob('c')]);
+
+    await tickThen(delivery, TICK_MS); // tick at +0 s, clock at +30 s
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await delivery.processPendingSummaries(); // +30 s: inside the hold
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(TICK_MS); // clock at +60 s
+    await delivery.processPendingSummaries(); // +60 s: a succeeds, b fails
+    expect(summarize).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(BASE_MS - SECOND); // clock at +119 s
+    await delivery.processPendingSummaries(); // +119 s: inside the base hold
+    expect(summarize).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(SECOND); // clock at +120 s
+    await delivery.processPendingSummaries(); // +120 s: the base hold has expired
+    expect(summarize).toHaveBeenCalledTimes(4);
+  });
+
+  it('a delivery that succeeds clears the hold, even when the clock steps back past it', async () => {
+    const jobs = [pendingJob('a'), pendingJob('c')];
+    const summarize = vi.fn(async (): Promise<string> => {
+      throw unavailable();
+    });
+    summarize
+      .mockRejectedValueOnce(unavailable()) // +0 s: job a fails, hold to +60 s
+      .mockResolvedValueOnce('ok') // +60 s: job a succeeds, the hold clears
+      .mockImplementationOnce(async () => {
+        // +60 s: job c succeeds, but the owner pauses it, so it stays pending
+        jobs[1].enabled = false;
+        return 'ok';
+      });
+    const delivery = deliveryWith(summarize, jobs);
+
+    await tickThen(delivery, TICK_MS); // tick at +0 s, clock at +30 s
+    await vi.advanceTimersByTimeAsync(TICK_MS); // clock at +60 s
+    await delivery.processPendingSummaries(); // a succeeds, c is paused
+    expect(summarize).toHaveBeenCalledTimes(3);
+    jobs[1].enabled = true;
+    vi.setSystemTime(T0 + TICK_MS); // the clock steps back to +30 s, inside the old hold
+    await delivery.processPendingSummaries(); // c is due, so it is attempted
+    expect(summarize).toHaveBeenCalledTimes(4);
+  });
+});
