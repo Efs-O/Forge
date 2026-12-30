@@ -1,11 +1,11 @@
 /**
  * `src/jobs/resumedRun.ts`: the reconciliation that turns a job card green when
- * the owner finishes a stopped run by hand in that job's own chat.
+ * the owner closes a failed run by hand in that job's own chat.
  *
  * The decision is pure, so every guard gets its own test rather than a table:
  * the whole point of each guard is a case the others cannot see (a different
  * chat, the job's own turn still running, an unattended marker still held, a
- * failure this turn cannot repair). The writer is tested against a real store in
+ * green last row or a clean skip). The writer is tested against a real store in
  * a temp directory, because what it writes is exactly what the card reads back:
  * a row `RunRowSchema` accepts and a state patch that leaves the schedule alone.
  * The wrapper is tested with the conversation shape the sidebar hands it,
@@ -19,7 +19,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { CANCELLED_TURN_ERROR, INTERRUPTED_TURN_ERROR } from '../../src/jobs/agentTaskReport';
 import { JobStore, defaultState } from '../../src/jobs/JobStore';
 import {
   RESUMED_RUN_NO_REPLY,
@@ -49,7 +48,10 @@ import { logger } from '../../src/util/logger';
 
 const JOB_ID = 'weekly-bug-hunt';
 const CHAT = 'conv-7c31d4';
-/** The run the owner stopped, as its `failed` row records it. */
+/** The error strings a stopped turn's row carries, as `outcomeOf` writes them. */
+const CANCELLED_TURN_ERROR = 'the turn was cancelled';
+const INTERRUPTED_TURN_ERROR = 'the turn was interrupted';
+/** The failed run, as its row records it. */
 const STOPPED_AT = 1_700_000_000_000;
 /** The owner's turn in the same chat, an hour later. */
 const RESUME_AT = STOPPED_AT + 3_600_000;
@@ -134,7 +136,7 @@ function job(overrides: Partial<Job> = {}): Job {
   });
 }
 
-/** The store's shape for a job whose last run the owner stopped: failing ×1. */
+/** The store's shape for a job whose last run failed: failing ×1. */
 function stoppedJobFile(
   over: {
     conversationId?: string | null;
@@ -159,7 +161,7 @@ function stoppedJobFile(
   };
 }
 
-/** The row a stopped turn leaves behind, with its error replaceable. */
+/** The row a failed run leaves behind, with its outcome and error replaceable. */
 function stoppedRow(over: Partial<RunRow> = {}): RunRow {
   return RunRowSchema.parse({
     at: STOPPED_AT,
@@ -273,7 +275,7 @@ afterEach(async () => {
   await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-/** A real store holding exactly what the defect's job holds: one stopped run. */
+/** A real store holding exactly what the defect's job holds: one failed run. */
 async function storeWithStoppedRun(error: string = CANCELLED_TURN_ERROR): Promise<JobStore> {
   const fresh = new JobStore(root);
   await fresh.saveJob(job());
@@ -289,7 +291,30 @@ async function storeWithStoppedRun(error: string = CANCELLED_TURN_ERROR): Promis
   return fresh;
 }
 
-describe('resumedRunDecision — when a completed turn closes a stopped run', () => {
+/** A real store holding a skipped run while the job still carries a failure streak. */
+async function storeWithSkippedRun(): Promise<JobStore> {
+  const fresh = new JobStore(root);
+  await fresh.saveJob(job());
+  fresh.patchState(JOB_ID, {
+    conversation_id: CHAT,
+    consecutive_failures: 2,
+    last_ok_at: PREVIOUS_OK,
+    last_run_at: STOPPED_AT,
+    next_due_at: NEXT_DUE,
+    last_observation: OBSERVATION,
+  });
+  await fresh.appendRun(JOB_ID, {
+    at: STOPPED_AT,
+    late: false,
+    outcome: 'skipped',
+    changed: false,
+    summary: 'skipped: busy (pending 5 min; another window holds the GPU)',
+    delivered: 0,
+  });
+  return fresh;
+}
+
+describe('resumedRunDecision — when a completed turn closes a failed run', () => {
   it('closes a run whose row says the turn was cancelled', () => {
     const decision = decide(stoppedJobFile(), stoppedRow());
     expect(decision).not.toBeNull();
@@ -311,6 +336,80 @@ describe('resumedRunDecision — when a completed turn closes a stopped run', ()
     );
     expect(decision!.row.outcome).toBe('ok');
     expect(decision!.row.resumed).toBe(true);
+  });
+
+  it('closes a run whose model server stopped or was unloaded mid-turn', () => {
+    const decision = decide(
+      stoppedJobFile(),
+      stoppedRow({
+        error:
+          'the model server stopped or was unloaded during this turn (a crash, or another window loading a different model). connect ECONNREFUSED 127.0.0.1:8080',
+        summary: 'run failed',
+      }),
+    );
+    expect(decision!.row.outcome).toBe('ok');
+    expect(decision!.row.resumed).toBe(true);
+  });
+
+  it('closes a run that hit the max_minutes cap', () => {
+    const decision = decide(
+      stoppedJobFile(),
+      stoppedRow({
+        error: 'timed out after the max_minutes cap',
+        summary: 'timed out after the max_minutes cap',
+      }),
+    );
+    expect(decision!.row.outcome).toBe('ok');
+    expect(decision!.row.resumed).toBe(true);
+  });
+
+  it('closes a run the stream heartbeat watchdog stalled', () => {
+    const decision = decide(
+      stoppedJobFile(),
+      stoppedRow({
+        error:
+          'Stream stalled after 121s idle [forge_stall={"last_delta_kind":"none","last_delta_ms":null,"idle_ms":121000,"probe":"not-alive"}]',
+        summary: 'run failed',
+      }),
+    );
+    expect(decision!.row.outcome).toBe('ok');
+    expect(decision!.row.resumed).toBe(true);
+  });
+
+  it('closes a run for any other error string, including a RESULT: failed report', () => {
+    // The old exact-match on the two stop sentences is gone: the cause no
+    // longer decides, only the outcome does.
+    expect(
+      decide(stoppedJobFile(), stoppedRow({ error: `stale-build ${CANCELLED_TURN_ERROR}` })),
+    ).not.toBeNull();
+    expect(decide(stoppedJobFile(), stoppedRow({ error: 'unknown error' }))).not.toBeNull();
+    expect(
+      decide(
+        stoppedJobFile(),
+        stoppedRow({ error: 'the disk was full', summary: 'RESULT: failed — the disk was full' }),
+      ),
+    ).not.toBeNull();
+  });
+
+  it('closes a skipped row only while the job still carries a failure streak', () => {
+    const decision = decide(
+      stoppedJobFile({ consecutiveFailures: 2 }),
+      stoppedRow({ outcome: 'skipped', error: undefined, summary: 'skipped: busy' }),
+    );
+    expect(decision).not.toBeNull();
+    expect(decision!.row.outcome).toBe('ok');
+    expect(decision!.patch.consecutive_failures).toBe(0);
+    // A clean skip (streak already zero) is not a failure this turn repairs.
+    expect(
+      decide(
+        stoppedJobFile({ consecutiveFailures: 0 }),
+        stoppedRow({ outcome: 'skipped', error: undefined }),
+      ),
+    ).toBeNull();
+  });
+
+  it('the summary prefix names a failed run, exactly', () => {
+    expect(RESUMED_RUN_SUMMARY_PREFIX).toBe('resumed by the owner after a failed run: ');
   });
 
   it('writes nothing for a chat this job does not own', () => {
@@ -349,34 +448,12 @@ describe('resumedRunDecision — when a completed turn closes a stopped run', ()
     }
   });
 
-  it('writes nothing when the last row is not a failure', () => {
+  it('writes nothing for a green last row or a job that never ran', () => {
     expect(decide(stoppedJobFile(), stoppedRow({ outcome: 'ok', error: undefined }))).toBeNull();
-    expect(
-      decide(stoppedJobFile(), stoppedRow({ outcome: 'skipped', error: undefined })),
-    ).toBeNull();
     expect(decide(stoppedJobFile(), null)).toBeNull(); // a job that has never run
   });
 
-  it('writes nothing for a failure the owner’s turn cannot repair', () => {
-    // The cap, not a stop: the schedule already backed off and the card is right.
-    expect(
-      decide(
-        stoppedJobFile(),
-        stoppedRow({
-          error: 'timed out after the max_minutes cap',
-          summary: 'timed out after the max_minutes cap',
-        }),
-      ),
-    ).toBeNull();
-    // A stale-build window prefixes the same sentence, and the match is exact:
-    // that row names a cause the owner has to act on, so it stays red.
-    expect(
-      decide(stoppedJobFile(), stoppedRow({ error: `stale-build ${CANCELLED_TURN_ERROR}` })),
-    ).toBeNull();
-    expect(decide(stoppedJobFile(), stoppedRow({ error: 'unknown error' }))).toBeNull();
-  });
-
-  it('writes nothing when the turn did not start after the stopped row', () => {
+  it('writes nothing when the turn did not start after the failed row', () => {
     expect(decide(stoppedJobFile(), stoppedRow(), { turnStartedAt: STOPPED_AT })).toBeNull();
     expect(decide(stoppedJobFile(), stoppedRow(), { turnStartedAt: STOPPED_AT - 1 })).toBeNull();
   });
@@ -459,13 +536,15 @@ describe('recordResumedRun — what it writes', () => {
     expect((await store.load(JOB_ID))!.state.last_run_at).toBe(TURN_ENDED_AT);
   });
 
-  it('leaves a timeout red, and leaves the failure count where it was', async () => {
-    const store = await storeWithStoppedRun('timed out after the max_minutes cap');
+  it('closes a skipped row while the job still carries a failure streak', async () => {
+    const store = await storeWithSkippedRun();
     await recordResumedRun(store, CHAT, RESUME_AT, 'RESULT: ok — done', TURN_ENDED_AT);
-    expect(await store.readRuns(JOB_ID)).toHaveLength(1);
+    const rows = await store.readRuns(JOB_ID);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({ at: RESUME_AT, outcome: 'ok', resumed: true });
     const state = (await store.load(JOB_ID))!.state;
-    expect(state.consecutive_failures).toBe(1);
-    expect(state.last_ok_at).toBe(PREVIOUS_OK);
+    expect(state.consecutive_failures).toBe(0);
+    expect(state.last_ok_at).toBe(TURN_ENDED_AT);
   });
 
   it('writes nothing for a chat that belongs to no job', async () => {
@@ -550,7 +629,7 @@ describe('recordResumedRun — what it writes', () => {
 
 describe('withResumedRunReconciliation — the post-turn wiring', () => {
   it(
-    'a completed turn closes the run stopped in that chat and still runs the policy',
+    'a completed turn closes the failed run in that chat and still runs the policy',
     async () => {
       const store = await storeWithStoppedRun();
       const calls: { convId: string; chain: RequestChainContext }[] = [];

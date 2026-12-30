@@ -1,12 +1,12 @@
 import { formatLocalDateTime, localTimeZoneName, parseResult } from './agentTaskPrompt';
 
 /**
- * The two sentences a stopped turn reports, exported so the resumed-run
- * reconciler (`resumedRun.ts`) matches the row it was written from instead of
- * retyping the string and drifting from it.
+ * The two sentences a stopped turn reports, written into the run row by
+ * `outcomeOf` below. They stay module-local: the resumed-run reconciler
+ * (`resumedRun.ts`) accepts any failed row, so no other file needs the names.
  */
-export const CANCELLED_TURN_ERROR = 'the turn was cancelled';
-export const INTERRUPTED_TURN_ERROR = 'the turn was interrupted';
+const CANCELLED_TURN_ERROR = 'the turn was cancelled';
+const INTERRUPTED_TURN_ERROR = 'the turn was interrupted';
 
 /** The parsed outcome of an agent turn's final message. */
 export interface AgentTaskOutcome {

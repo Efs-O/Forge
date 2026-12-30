@@ -1215,7 +1215,7 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | `retitle` action: gates, model ask, host apply, run row             | `src/jobs/retitleRun.ts`                                          |
 | `retitle` slot admission: GPU gate, shared slots, quiet check        | `src/jobs/retitleAdmission.ts`                                    |
 | `agent_task` report (outcome mapping, report text)                 | `src/jobs/agentTaskReport.ts`                                    |
-| A stopped run the owner closed by finishing it in the job's chat    | `src/jobs/resumedRun.ts` (wired at `src/sidebar/sendPipelineWiring.ts`) |
+| A failed run the owner closed by finishing it in the job's chat     | `src/jobs/resumedRun.ts` (wired at `src/sidebar/sendPipelineWiring.ts`) |
 | `llamacpp_update` action (stages 6-8, switch, rollback)    | `src/jobs/actions/llamacppUpdate.ts`                           |
 | llama.cpp install pipeline (download, verify, smoke test)  | `src/jobs/actions/llamacppInstall.ts`                          |
 | Scheduler-facing llamacpp action wrapper + busy gate       | `src/jobs/actions/llamacppAction.ts`                           |

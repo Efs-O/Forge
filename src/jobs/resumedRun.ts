@@ -1,5 +1,5 @@
-/** Reconcile only an owner's successful manual resume of a stopped job turn.
- * Match conversation, cleared task marker, attended chat, and start time; leave other failures unchanged.
+/** Reconcile only an owner's successful manual close of a failed job run.
+ * Match conversation, cleared task marker, attended chat, and start time; leave green runs and clean skips unchanged.
  * Update run status only; preserve schedule state and do not send a duplicate Telegram notice.
  * Fire-and-forget with logged failures; the new last row makes reconciliation one-shot.
  */
@@ -9,14 +9,13 @@ import type { ConversationRuntime } from '../sidebar/conversation/sessionTypes';
 import type { ForgeTurnOutcome } from '../sidebar/turn/turnOutcome';
 import { unattendedConversations } from '../chat/unattendedConversations';
 import { getLogger } from '../util/logger';
-import { CANCELLED_TURN_ERROR, INTERRUPTED_TURN_ERROR } from './agentTaskReport';
 import { JobStore } from './JobStore';
 import { truncate } from './jobDescribe';
 import type { JobFile, JobState, RunRow } from './jobSchema';
 import { logDetachedRejection } from '../util/detachedPromise';
 
 /** The prefix every reconciled row carries, so the card says how it went green. */
-export const RESUMED_RUN_SUMMARY_PREFIX = 'resumed by the owner after a stopped run: ';
+export const RESUMED_RUN_SUMMARY_PREFIX = 'resumed by the owner after a failed run: ';
 
 /** What a turn that answered with nothing contributes to that summary. */
 export const RESUMED_RUN_NO_REPLY = '(no reply text)';
@@ -26,7 +25,7 @@ export const RESUMED_RUN_SUMMARY_MAX_CHARS = 200;
 
 /** What a reconciliation writes: the row to append and the state to patch. */
 export interface ResumedRunDecision {
-  /** `at` is the owner's turn start, not the stopped run's, so the log stays ordered. */
+  /** `at` is the owner's turn start, not the failed run's, so the log stays ordered. */
   row: RunRow;
   /** Exactly `consecutive_failures`, `last_ok_at` and `last_run_at` — nothing else. */
   patch: Partial<JobState>;
@@ -44,7 +43,7 @@ export function resumedRunSummary(finalText: string): string {
 
 /**
  * The pure half: given what the store says about one job and what just happened
- * in a chat, decide whether that turn closes that job's stopped run. Returns
+ * in a chat, decide whether that turn closes that job's failed run. Returns
  * `null` for every case where it does not, so the caller writes nothing.
  *
  * `finalText` is the owner's turn answer (the row's summary comes from it) and
@@ -59,21 +58,25 @@ export function resumedRunDecision(
   finalText: string,
   now: number = Date.now(),
 ): ResumedRunDecision | null {
-  // A run the owner stopped, and nothing since: any other last row means the
-  // job already moved on, or failed for a reason this turn cannot repair.
-  if (!lastRow || lastRow.outcome !== 'failed') return null;
-  if (lastRow.error !== CANCELLED_TURN_ERROR && lastRow.error !== INTERRUPTED_TURN_ERROR) {
+  // A failed run, for any cause — cancelled, interrupted, a stopped or
+  // unloaded model server, a cap timeout, a stream-stall watchdog, a
+  // `RESULT: failed` report, or anything else that threw. A skip counts only
+  // while the job still carries a failure streak: a clean skip means the job
+  // is already fine and this turn has nothing to repair.
+  if (!lastRow) return null;
+  const failingStreak = jobFile.state.consecutive_failures > 0;
+  if (lastRow.outcome !== 'failed' && !(lastRow.outcome === 'skipped' && failingStreak)) {
     return null;
   }
   // The chat must be the one this job owns, and the job must have no run in
   // flight: a `task_run` means the job's own turn is running (or its stale
-  // heartbeat is), and that turn must never close its own cancelled row.
+  // heartbeat is), and that turn must never close its own failed row.
   if (jobFile.state.conversation_id !== conversationId) return null;
   if (jobFile.state.task_run !== null) return null;
   // The same thing said a second way, for the window where the marker outlives
   // the state read: an unattended chat is a job run, not an owner finishing up.
   if (unattendedConversations.has(conversationId)) return null;
-  // The turn has to start after the stopped run's row, or it is that run itself.
+  // The turn has to start after the failed run's row, or it is that run itself.
   if (!(turnStartedAt > lastRow.at)) return null;
   return {
     row: {
@@ -133,7 +136,7 @@ export async function recordResumedRun(
     }
   } catch (err) {
     log.error(
-      `[resumedRun] could not close a stopped run for chat ${conversationId}` +
+      `[resumedRun] could not close a failed run for chat ${conversationId}` +
         `${jobId ? ` (job ${jobId})` : ''}: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
@@ -173,7 +176,7 @@ export function lastTurnStartAt(conv: ConversationRuntime): number {
 
 /**
  * Wrap the post-turn context policy so a completed turn in a job's chat first
- * closes the run the owner stopped there. Only a `completed` turn counts: a
+ * closes the failed run there. Only a `completed` turn counts: a
  * failed, cancelled or interrupted one has nothing to reconcile, and a job's
  * own turn is refused by the guards inside `resumedRunDecision` rather than by
  * a check here, so one decision answers both questions.
