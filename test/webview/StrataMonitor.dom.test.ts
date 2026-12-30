@@ -373,14 +373,19 @@ describe('the vendored Monitor page', () => {
     const page = loadPage();
     // A request made with no chat behind it reaches the engine with no lane name.
     const untagged = { ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>), lane: null };
+    // Python sends null for no chat; an empty string is the same "no chat" and gets the same marker.
+    const emptyLane = { ...(STRATA_DOCUMENT.requests?.[0] as Record<string, unknown>), lane: '' };
     page.run({
       ...ONE_LANE,
-      requests: [untagged, TWO_LANES.requests?.[1] as Record<string, unknown>],
+      requests: [untagged, emptyLane, TWO_LANES.requests?.[1] as Record<string, unknown>],
     });
-    // The chat row keeps its letter; the untagged row gets the neutral marker and says why.
-    expect(laneTags()).toEqual(['·', 'A']);
-    const neutral = document.querySelector('#req-body .lane-tag');
-    expect(neutral?.getAttribute('title')).toBe('Not from a chat: no chat label was sent');
+    // The chat row keeps its letter; both untagged rows get the neutral marker and say why.
+    expect(laneTags()).toEqual(['·', '·', 'A']);
+    const neutrals = [...document.querySelectorAll('#req-body .lane-tag')].slice(0, 2);
+    expect(neutrals.map((n) => n.getAttribute('title'))).toEqual([
+      'Not from a chat: no chat label was sent',
+      'Not from a chat: no chat label was sent',
+    ]);
   });
 
   it('says "not reported" for a parallel-batch request with no hit rate, not a dash', () => {
