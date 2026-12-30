@@ -32,8 +32,12 @@ function state(over: Record<string, unknown> = {}) {
   return JobStateSchema.parse({ ...defaultState(), ...over });
 }
 
-/** Three jobs: two daily jobs that tie on the next run (the name breaks the
- *  tie) and one interval job that has never run, which has no next run. */
+/** Monday 2026-01-05 local wall-clock instant, for the pinned-clock test. */
+const mondayAt = (hour: number, minute: number): number =>
+  new Date(2026, 0, 5, hour, minute, 0, 0).getTime();
+
+/** Three jobs saved with no state, so each starts with `next_due_at: null`;
+ *  the ordering tests below seed the stored due dates themselves. */
 async function seedStore(target: JobStore): Promise<void> {
   await target.saveJob(job({ id: 'alpha', name: 'Alpha', created_at: 100 }));
   await target.saveJob(
@@ -59,67 +63,51 @@ afterEach(async () => {
 });
 
 describe('buildJobsPanelSnapshot', () => {
-  it('sorts jobs soonest-first by next run time', async () => {
+  it('sorts rows by the stored next-due time, soonest-first', async () => {
+    // alpha and gamma tie on the same stored time: the name breaks the tie.
+    // beta failed twice and backoff pushed its due date out; the panel sorts
+    // by that stored time, not by what the schedule would recompute.
+    await store.saveState('alpha', state({ next_due_at: mondayAt(23, 30) }));
+    await store.saveState('gamma', state({ next_due_at: mondayAt(23, 30) }));
+    const backedOff = state({ consecutive_failures: 2, next_due_at: mondayAt(23, 45) });
+    await store.saveState('beta', backedOff);
     const rows = await buildJobsPanelSnapshot(store);
-    // alpha and gamma are both daily at 07:00, so they tie on the same next
-    // run and the name breaks the tie; beta is an interval job that has never
-    // run, which has no next run to anchor and goes last.
     expect(rows.map((row) => row.id)).toEqual(['alpha', 'gamma', 'beta']);
-    expect(rows.map((row) => row.name)).toEqual(['Alpha', 'Gamma', 'Beta']);
+    expect(rows.map((row) => row.nextRunAt)).toEqual([
+      mondayAt(23, 30),
+      mondayAt(23, 30),
+      mondayAt(23, 45),
+    ]);
   });
 
-  it('orders daily, weekly and interval soonest-first, disabled and never-run last', async () => {
+  it('shows an enabled job with no stored due date as due now, first', async () => {
     vi.useFakeTimers();
     try {
-      // Monday 23:00 local: the 23:30 daily job is still today, the 00:30 one
-      // wraps past midnight to tomorrow, the weekly Monday job lands on the
-      // next Monday, and the interval job is due fifteen minutes after its
-      // last run at 22:55.
-      vi.setSystemTime(new Date(2026, 0, 5, 23, 0, 0, 0));
-      await store.saveJob(
-        job({ id: 'daily', name: 'Daily job', schedule: { kind: 'daily', at: '23:30' } }),
-      );
-      await store.saveJob(
-        job({ id: 'wrap', name: 'Wrap job', schedule: { kind: 'daily', at: '00:30' } }),
-      );
-      await store.saveJob(
-        job({
-          id: 'weekly',
-          name: 'Weekly job',
-          schedule: { kind: 'weekly', days: ['Mon'], at: '09:00' },
-        }),
-      );
-      await store.saveJob(
-        job({ id: 'interval', name: 'Interval job', schedule: { kind: 'interval', minutes: 15 } }),
-      );
-      await store.saveJob(
-        job({
-          id: 'paused',
-          name: 'Paused job',
-          enabled: false,
-          schedule: { kind: 'daily', at: '01:00' },
-        }),
-      );
-      await store.appendRun('interval', {
-        at: Date.now() - 5 * 60_000,
-        outcome: 'ok',
-        summary: 'ran',
-        delivered: 0,
-      });
+      const pinned = new Date(2026, 0, 5, 23, 0, 0, 0);
+      vi.setSystemTime(pinned);
+      // The seed wrote no state, so alpha is due-null: the scheduler runs it
+      // on the next tick, and the panel shows it as due now, ahead of both.
+      await store.saveState('beta', state({ next_due_at: mondayAt(23, 10) }));
+      await store.saveState('gamma', state({ next_due_at: mondayAt(23, 30) }));
       const rows = await buildJobsPanelSnapshot(store);
-      expect(rows.map((row) => row.id)).toEqual([
-        'interval', // 23:10 today
-        'daily', // 23:30 today
-        'wrap', // 00:30 tomorrow — past midnight
-        'alpha', // 07:00 tomorrow, tied with gamma: Alpha first
-        'gamma',
-        'weekly', // next Monday 09:00
-        'beta', // no next run; then the unscheduled group in name order
-        'paused',
-      ]);
+      expect(rows.map((row) => row.id)).toEqual(['alpha', 'beta', 'gamma']);
+      expect(rows[0]?.nextRunAt).toBe(pinned.getTime());
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('puts a paused job last whatever its stored due date says', async () => {
+    await store.saveState('alpha', state({ next_due_at: mondayAt(23, 5) }));
+    await store.saveState('beta', state({ next_due_at: mondayAt(23, 30) }));
+    await store.saveState('gamma', state({ next_due_at: mondayAt(23, 30) }));
+    await store.saveJob(job({ id: 'alpha', enabled: false }));
+    const rows = await buildJobsPanelSnapshot(store);
+    // beta and gamma tie at 23:30 and the name breaks the tie; paused alpha
+    // goes last despite holding the earliest due date, and keeps its stored
+    // time rather than being mapped to now.
+    expect(rows.map((row) => row.id)).toEqual(['beta', 'gamma', 'alpha']);
+    expect(rows.find((row) => row.id === 'alpha')?.nextRunAt).toBe(mondayAt(23, 5));
   });
 
   it('shows a never-run job its schedule and says it has not run', async () => {

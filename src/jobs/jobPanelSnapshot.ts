@@ -5,7 +5,7 @@
  * way, and a panel row is never a second copy of the store.
  */
 import { describeJob, describeSchedule, lastRunOutcome, truncate } from './jobDescribe';
-import { nextRunAtMs, sortJobsByNextRun } from './jobPanelOrder';
+import { sortJobsByNextRun } from './jobPanelOrder';
 import type { JobStore } from './JobStore';
 
 /** The longest outcome detail a row shows; the full text lives in the tooltip. */
@@ -46,19 +46,21 @@ export interface JobPanelMeta {
    */
   runningConversationId: string | null;
   /**
-   * Epoch ms the job is next scheduled to run, or null when it has none — an
-   * interval job that has never run has no anchor. `jobPanelOrder.ts` computes
-   * it from the schedule and the last run, and the host sorts the rows by it,
-   * soonest-first, before the snapshot goes out; the panel shows that order.
+   * The scheduler's own stored due date — `state.next_due_at`, the number the
+   * tick's `isDue` reads and backoff pushes out — passed through unchanged. An
+   * enabled job with none runs on the next tick, so the snapshot maps it to
+   * now; a paused job keeps the stored value and sorts last. `jobPanelOrder.ts`
+   * orders the rows by this number, soonest-first, before the snapshot goes
+   * out; the panel shows that order.
    */
   nextRunAt: number | null;
 }
 
 /**
- * Read the store as the panel wants it: soonest-first by next run time
- * (`jobPanelOrder.ts`), with disabled jobs and jobs without a next run last,
- * each group in name order. Telegram `/jobs` keeps the store's own creation
- * order; the session panel deliberately does not.
+ * Read the store as the panel wants it: soonest-first by the scheduler's
+ * stored `next_due_at` (`jobPanelOrder.ts` orders the rows), with paused jobs
+ * last, each group in name order. Telegram `/jobs` keeps the store's own
+ * creation order; the session panel deliberately does not.
  *
  * Each job is re-read after the listing: a job deleted between `loadAll` and
  * the row's own read is dropped here, not shown stale, and never resurrected.
@@ -67,8 +69,9 @@ export interface JobPanelMeta {
  */
 export async function buildJobsPanelSnapshot(store: JobStore): Promise<JobPanelMeta[]> {
   const listed = await store.loadAll();
-  // One clock for the whole snapshot: every row answers "next run" from the
-  // same instant, so two jobs can never be ordered against different nows.
+  // One instant for the whole snapshot: an enabled job with no stored due
+  // date is mapped to this, so its "runs on the next tick" position is the
+  // same for every such row and cannot drift between two reads.
   const now = new Date();
   const rows: JobPanelMeta[] = [];
   for (const first of listed) {
@@ -98,7 +101,12 @@ export async function buildJobsPanelSnapshot(store: JobStore): Promise<JobPanelM
           }
         : { lastRun: null }),
       runningConversationId: taskConv,
-      nextRunAt: nextRunAtMs(fresh.job.schedule, last?.at ?? null, now),
+      // The scheduler runs jobs from `state.next_due_at`; an enabled job with
+      // none is due on the next tick, so it shows as due now. A paused job
+      // keeps the stored value and sorts last either way.
+      nextRunAt: fresh.job.enabled
+        ? (fresh.state.next_due_at ?? now.getTime())
+        : fresh.state.next_due_at,
     });
   }
   return sortJobsByNextRun(rows);

@@ -1,50 +1,28 @@
 /**
- * The sessions panel's Jobs order: when each job is next scheduled to run,
- * soonest first, so the row someone is waiting for sits at the top instead of
- * wherever the store's creation order happens to leave it.
+ * The sessions panel's Jobs order: the panel lists jobs by the scheduler's
+ * own stored due date — `state.next_due_at`, the number the tick's `isDue`
+ * reads and backoff pushes out — soonest first, so the row someone is waiting
+ * for sits at the top.
  *
- * The next-run time is computed here in one place, on top of `nextDue` from
- * `schedule.ts` — the same clock math the scheduler ticks on, so this module
- * adds no second copy of the daily, weekly and interval rules.
+ * The snapshot hands each row that number through as `nextRunAt` (an enabled
+ * job with none runs on the next tick, so the snapshot maps it to now); this
+ * module holds no clock math of its own and only orders rows. Paused jobs go
+ * last whatever their stored time says, and a tie falls back to the name, so
+ * the order never depends on the store's read order.
  */
-import type { Schedule } from './jobSchema';
-import { nextDue } from './schedule';
 
 /** The fields a row carries for the soonest-first sort. */
 export interface NextRunSortable {
   name: string;
   enabled: boolean;
-  /** Epoch ms of the next run, or null when the job has none. */
+  /** The scheduler's stored due date in epoch ms, or null when there is none. */
   nextRunAt: number | null;
 }
 
 /**
- * When a job is next scheduled to run, as epoch ms, or null when it has no
- * next run:
- *
- * - `daily` / `weekly`: the next occurrence of the clock time after `now`; a
- *   time already past today wraps to tomorrow, and a weekly job lands on its
- *   next wanted weekday (`nextDue` owns both).
- * - `interval`: the last run plus the interval. A job that has never run has
- *   no anchor, so it reports null and the panel shows it last.
- */
-export function nextRunAtMs(
-  schedule: Schedule,
-  lastRunAt: number | null,
-  now: Date,
-): number | null {
-  if (schedule.kind === 'interval') {
-    if (lastRunAt === null) return null;
-    return nextDue(schedule, new Date(lastRunAt)).getTime();
-  }
-  return nextDue(schedule, now).getTime();
-}
-
-/**
- * Order panel rows soonest-first: enabled jobs with a next run ascending by
- * that time, then disabled jobs and jobs without one, each group in name
- * order. A tie on the run time falls back to the name, so the order never
- * depends on the store's read order. The input is not mutated.
+ * Order panel rows soonest-first: enabled rows ascending by their stored due
+ * date, then paused rows and rows without one, each group in name order. The
+ * input is not mutated.
  */
 export function sortJobsByNextRun<T extends NextRunSortable>(rows: readonly T[]): T[] {
   const byName = (a: NextRunSortable, b: NextRunSortable): number => {
