@@ -316,3 +316,60 @@ describe('a scheduled check during a model-unavailable hold', () => {
     expect(failures()).toHaveLength(1);
   });
 });
+
+describe('a failed state write still holds the queue', () => {
+  const unavailable = () =>
+    new ModelServerStartError('"strata" was started but did not become reachable');
+  const change = { observation: 'free space fell', changed: true, summary: 'free space fell' };
+
+  /** A store whose state writes throw, as an EPERM on the state file does. */
+  function unwritableStore(jobs: Job[]) {
+    return {
+      ...storeOf(jobs),
+      patchState: vi.fn(() => {
+        throw new Error('EPERM: state file is locked');
+      }),
+    };
+  }
+  function deliveryOn(store: object, summarize: () => Promise<string>): JobDelivery {
+    return new JobDelivery({
+      store: store as never,
+      outboxDir,
+      notifyLocal: () => {},
+      busy: () => undefined,
+      summarize,
+      now: () => Date.now(),
+    });
+  }
+
+  it('a scheduled check whose state write throws holds the queue, and the error surfaces', async () => {
+    const summarize = vi.fn(async (): Promise<string> => {
+      throw unavailable();
+    });
+    const delivery = deliveryOn(unwritableStore([pendingJob('a')]), summarize);
+
+    // The write throws, so the call rejects: the error is surfaced, not swallowed.
+    await expect(delivery.deliverForChange(pendingJob('a'), change)).rejects.toThrow('EPERM');
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(BASE_MS - SECOND); // +59 s: inside the hold
+    await expect(delivery.deliverForChange(pendingJob('a'), change)).resolves.toEqual({
+      delivered: 0,
+      summaryPending: true,
+    });
+    await delivery.processPendingSummaries();
+    expect(summarize).toHaveBeenCalledTimes(1);
+  });
+
+  it('the pending path holds the queue too when its state write throws', async () => {
+    const summarize = vi.fn(async (): Promise<string> => {
+      throw unavailable();
+    });
+    const delivery = deliveryOn(unwritableStore([pendingJob('a')]), summarize);
+
+    await expect(delivery.processPendingSummaries()).rejects.toThrow('EPERM');
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(BASE_MS - SECOND); // +59 s: inside the hold
+    await delivery.processPendingSummaries();
+    expect(summarize).toHaveBeenCalledTimes(1);
+  });
+});

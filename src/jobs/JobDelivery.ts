@@ -229,10 +229,12 @@ export class JobDelivery {
         // Read the clock here: a start can run for minutes before it fails, and
         // the hold and the retry both count from the failure, not the tick.
         const failedAt = this.deps.now();
-        if (await this.recordSummaryFailure(job, state, failedAt, err)) {
-          this.backOffQueue(failedAt);
-          return;
-        }
+        // The hold comes before the write: a state write that throws must not leave
+        // the queue open for another start.
+        const unavailable = isModelUnavailableError(err);
+        if (unavailable) this.backOffQueue(failedAt);
+        await this.recordSummaryFailure(job, state, failedAt, err);
+        if (unavailable) return;
         continue;
       }
       this.clearQueueHold();
@@ -277,9 +279,10 @@ export class JobDelivery {
    */
   private async holdOnStartFailure(job: Job, err: unknown): Promise<void> {
     const failedAt = this.deps.now();
+    // The hold comes first: if the state read or write throws, the queue is still held.
+    this.backOffQueue(failedAt);
     const loaded = await this.deps.store.load(job.id);
     if (loaded) await this.recordSummaryFailure(job, loaded.state, failedAt, err);
-    this.backOffQueue(failedAt);
   }
 
   /**
@@ -298,18 +301,17 @@ export class JobDelivery {
   }
 
   /**
-   * Record one failed summary attempt for a job. Returns true when the model was
-   * unavailable (it would not start, or the laptop starter was unreachable), so
-   * the caller holds the queue and stops the tick.
+   * Record one failed summary attempt for a job: its count, its retry time, and
+   * the first failure's notice. The queue hold belongs to the caller, and is set
+   * before this runs.
    */
   private async recordSummaryFailure(
     job: Job,
     state: JobState,
     now: number,
     err: unknown,
-  ): Promise<boolean> {
+  ): Promise<void> {
     const after = await this.liveIntent(job.id);
-    const unavailable = isModelUnavailableError(err);
     if (after.kind === 'clear') {
       // Switched to `none`, or deleted, while the summary was attempted:
       // nothing is left to retry, and no failure notice is owed. A deleted
@@ -322,12 +324,12 @@ export class JobDelivery {
           summary_retry_at: null,
         });
       }
-      return unavailable;
+      return;
     }
     if (after.kind === 'keep') {
       // Paused mid-attempt: the change stays pending for the resume (A8),
       // and a paused job owes no failure notice.
-      return unavailable;
+      return;
     }
     const failures = state.summary_failures + 1;
     const delay = Math.min(SUMMARY_RETRY_MAX_MS, SUMMARY_RETRY_BASE_MS * 2 ** (failures - 1));
@@ -342,7 +344,6 @@ export class JobDelivery {
           'retrying with backoff.',
       );
     }
-    return unavailable;
   }
 
   /**

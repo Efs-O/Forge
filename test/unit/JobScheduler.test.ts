@@ -762,13 +762,16 @@ describe('JobScheduler summary failures across an outage (audit A9)', () => {
     modelUp = false;
     await step(2); // outage: the first failure is reported
     expect(notices()).toHaveLength(1);
+    await step(3); // still down: a scheduled failure after the hold, not a notice
+    await step(4); // still down again: the count must not have been reset
+    expect(notices()).toHaveLength(1);
     modelUp = true;
-    await step(3); // recovery: a scheduled summary succeeds
-    await step(4, 'a turn is streaming'); // deferred while a turn streams
-    await step(4); // idle: the pending summary is written and must not say "recovered"
+    await step(5); // recovery: a scheduled summary succeeds
+    await step(6, 'a turn is streaming'); // deferred while a turn streams
+    await step(6); // idle: the pending summary is written and must not say "recovered"
     expect(toasts.some((t) => t.includes('recovered'))).toBe(false);
     modelUp = false;
-    await step(5); // a second outage: its first failure is reported again
+    await step(7); // a second outage: its first failure is reported again
     expect(notices()).toHaveLength(2);
   });
 });
