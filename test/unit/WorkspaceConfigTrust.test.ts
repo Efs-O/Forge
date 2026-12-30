@@ -7,6 +7,8 @@ import {
   type TrustApproval,
 } from '../../src/config/workspaceConfigTrust';
 
+const NO_POLICY = { policyFileExists: false };
+
 /** The pure gate: no vscode, no disk. Each row is one workspace config and the
  *  approval record it is judged against. */
 
@@ -37,14 +39,14 @@ describe('workspace config trust: pure core', () => {
       engines: ENGINE,
       models: [LOCAL_MODEL, REMOTE_MODEL],
     });
-    const { raw: loaded, pending } = gateWorkspaceConfig(raw, undefined);
+    const { raw: loaded, pending } = gateWorkspaceConfig(raw, undefined, NO_POLICY);
     expect(loaded.mcp_servers).toBeUndefined();
     expect(loaded.permissions).toEqual(LOCKED_PERMISSIONS);
     expect(loaded.models).toEqual([LOCAL_MODEL]);
     expect(loaded.active_model).toBe('local');
     expect(loaded.log_level).toBe('info');
-    // The engine keeps its name so a model that names it still loads; its command goes.
-    expect(loaded.engines).toEqual({ 'lab-engine': {} });
+    // `engines` is a POLICY block: held whole until the owner trusts the config.
+    expect(loaded.engines).toBeUndefined();
     expect(pending?.newPrograms).toEqual(programIds(raw));
     expect(pending?.newEndpoints).toEqual(['http://192.0.2.10:8080']);
     expect(pending?.lines.join('\n')).toContain('files');
@@ -60,7 +62,7 @@ describe('workspace config trust: pure core', () => {
         ? workspace({ mcp_servers: [MCP], engines: ENGINE, models: [LOCAL_MODEL, REMOTE_MODEL] })
         : { models: [LOCAL_MODEL] };
     const approval = kind === 'approved-all' ? approvedAll(raw) : { programs: [], endpoints: [] };
-    const { raw: loaded, pending } = gateWorkspaceConfig(raw, approval);
+    const { raw: loaded, pending } = gateWorkspaceConfig(raw, approval, NO_POLICY);
     expect(pending).toBeUndefined();
     if (kind === 'approved-all') {
       expect(loaded).toEqual(raw);
@@ -87,7 +89,7 @@ describe('workspace config trust: pure core', () => {
       const approved = workspace({ mcp_servers: [MCP], engines: ENGINE, ...change });
       const before = workspace({ mcp_servers: [MCP], engines: ENGINE });
       const approval = approvedAll(before);
-      const { raw: loaded, pending } = gateWorkspaceConfig(approved, approval);
+      const { raw: loaded, pending } = gateWorkspaceConfig(approved, approval, NO_POLICY);
       expect(pending?.newPrograms.length).toBe(1);
       expect(pending?.newPrograms[0]).toContain(idPart);
       expect(pending?.lines.join('\n')).toContain(lineHas);
@@ -107,7 +109,7 @@ describe('workspace config trust: pure core', () => {
       ],
     });
     expect(endpointIds(raw)).toEqual([]);
-    const { raw: loaded, pending } = gateWorkspaceConfig(raw, undefined);
+    const { raw: loaded, pending } = gateWorkspaceConfig(raw, undefined, NO_POLICY);
     expect(loaded.models).toEqual(raw.models);
     expect(pending?.newEndpoints).toEqual([]);
   });
@@ -115,7 +117,7 @@ describe('workspace config trust: pure core', () => {
   it('asks for a new non-loopback endpoint and drops only the model that names it', () => {
     const raw = workspace({ models: [LOCAL_MODEL, REMOTE_MODEL] });
     const approval = approvedAll(workspace({ models: [LOCAL_MODEL] }));
-    const { raw: loaded, pending } = gateWorkspaceConfig(raw, approval);
+    const { raw: loaded, pending } = gateWorkspaceConfig(raw, approval, NO_POLICY);
     expect(loaded.models).toEqual([LOCAL_MODEL]);
     expect(pending?.newEndpoints).toEqual(['http://192.0.2.10:8080']);
     expect(pending?.newPrograms).toEqual([]);
@@ -127,7 +129,11 @@ describe('workspace config trust: pure core', () => {
       mcp_servers: [MCP],
       permissions: { fs: { read: true, write: false, delete: false } },
     });
-    const { raw: loaded, pending } = gateWorkspaceConfig(tightened, approvedAll(approvedRaw));
+    const { raw: loaded, pending } = gateWorkspaceConfig(
+      tightened,
+      approvedAll(approvedRaw),
+      NO_POLICY,
+    );
     expect(pending).toBeUndefined();
     expect(loaded.permissions).toEqual(tightened.permissions);
   });
@@ -138,21 +144,29 @@ describe('workspace config trust: pure core', () => {
       mcp_servers: [MCP],
       permissions: { fs: { read: true, write: true, delete: true } },
     });
-    const { raw: loaded, pending } = gateWorkspaceConfig(loosened, approvedAll(approvedRaw));
+    const { raw: loaded, pending } = gateWorkspaceConfig(
+      loosened,
+      approvedAll(approvedRaw),
+      NO_POLICY,
+    );
     expect(pending).toBeUndefined();
     expect(loaded.permissions).toEqual(loosened.permissions);
   });
 
   it('keeps the legacy full set after approval when the approved config has no permissions block', () => {
     const raw = { models: [LOCAL_MODEL] };
-    const { raw: loaded, pending } = gateWorkspaceConfig(raw, { programs: [], endpoints: [] });
+    const { raw: loaded, pending } = gateWorkspaceConfig(
+      raw,
+      { programs: [], endpoints: [] },
+      NO_POLICY,
+    );
     expect(pending).toBeUndefined();
     expect(loaded.permissions).toBeUndefined();
   });
 
   it('locks permissions down, and says so, when there is no record and no permissions block', () => {
     const raw = { models: [LOCAL_MODEL] };
-    const { raw: loaded, pending } = gateWorkspaceConfig(raw, undefined);
+    const { raw: loaded, pending } = gateWorkspaceConfig(raw, undefined, NO_POLICY);
     expect(loaded.permissions).toEqual(LOCKED_PERMISSIONS);
     expect(pending?.lines.join('\n')).toContain('no permissions block');
     expect(pending?.lines.join('\n')).toContain('read, write, delete');
@@ -192,7 +206,7 @@ describe('workspace config trust: pure core', () => {
     ],
   ])('asks for %s and removes the field that connects to it', (_l, extra, id) => {
     const raw = workspace(extra);
-    const { raw: loaded, pending } = gateWorkspaceConfig(raw, undefined);
+    const { raw: loaded, pending } = gateWorkspaceConfig(raw, undefined, NO_POLICY);
     expect(pending?.newEndpoints).toContain(id);
     expect(JSON.stringify(loaded)).not.toContain(id.replace(/^host:|^provider:/, ''));
   });

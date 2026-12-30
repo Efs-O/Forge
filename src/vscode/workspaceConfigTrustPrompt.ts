@@ -121,7 +121,7 @@ export function createWorkspaceConfigTrust(
     ].join('\n');
     void vscode.window
       .showWarningMessage(
-        "Forge found settings in this workspace's .forge/config.yaml that run programs or connect to hosts.",
+        "Forge found settings in this workspace's .forge/config.yaml that run programs, connect to hosts, or set blocks your policy file would normally govern.",
         { modal: true, detail },
         TRUST_BUTTON,
         KEEP_OFF_BUTTON,
@@ -153,7 +153,7 @@ export function createWorkspaceConfigTrust(
       getLogger().info('Forge: workspace config approvals forgotten');
       emitter.fire();
       void vscode.window.showInformationMessage(
-        'Forge: workspace config approvals forgotten. Workspace settings that run programs or connect to hosts ask again.',
+        'Forge: workspace config approvals forgotten. Workspace settings that run programs, connect to hosts or set policy blocks ask again.',
       );
     }),
   );

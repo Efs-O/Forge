@@ -80,13 +80,15 @@ export function loadConfigDetailed(storagePath: string, options: LoadConfigOptio
   let configState = readYamlMapFile(filePath);
   const policyPath = options.policyPath ?? defaultPolicyPath();
   const policyState = readPolicyFile(policyPath);
-  // Without a policy file, `config.yaml` is the only place a program or a host can
-  // be named, so a workspace copy of it is held back until the owner trusts it.
-  // With one, the owner's policy file governs and nothing is held back.
+  // A workspace copy of `config.yaml` is held back until the owner trusts it: programs
+  // and hosts always; POLICY_KEYS blocks and permissions only when no policy file
+  // exists (with one, the policy file governs those).
   let pendingTrust: PendingTrust | undefined;
   const trust = options.trust(storagePath);
-  if (!policyState.exists && trust.source === 'workspace') {
-    const gated = gateWorkspaceConfig(configState.raw, trust.approval);
+  if (trust.source === 'workspace') {
+    const gated = gateWorkspaceConfig(configState.raw, trust.approval, {
+      policyFileExists: policyState.exists,
+    });
     configState = { ...configState, raw: gated.raw };
     pendingTrust = gated.pending;
   }

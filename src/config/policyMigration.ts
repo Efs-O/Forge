@@ -107,7 +107,10 @@ function checkedConfigJs(
   const configJS = docToJsMap(configDoc);
   const trust = options.trust(path.dirname(configPath));
   if (trust.source !== 'workspace') return configJS;
-  const pending = gateWorkspaceConfig(configJS, trust.approval).pending;
+  // The move creates the policy file, so none exists yet when this check runs.
+  const pending = gateWorkspaceConfig(configJS, trust.approval, {
+    policyFileExists: false,
+  }).pending;
   if (pending === undefined) return configJS;
   throw new Error(
     `Forge will not move ${configPath} into your policy: this workspace config is not trusted yet. ` +
