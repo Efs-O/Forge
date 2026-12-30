@@ -242,3 +242,12 @@ describe('withWindowsPath', () => {
     expect(result.HOME).toBe('/root');
   });
 });
+
+describe('refreshWindowsPath when the registry read throws', () => {
+  it('keeps the startup PATH when execFile throws synchronously (a NUL byte in an env value)', async () => {
+    // With no fake, the real execFile runs and rejects the env block before any
+    // program starts: that throw must end as the startup PATH, not escape.
+    const env = { PATH: 'C:\\startup', BROKEN: 'a\0b' };
+    await expect(refreshWindowsPath(env)).resolves.toEqual({ source: 'startup' });
+  });
+});

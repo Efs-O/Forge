@@ -77,12 +77,18 @@ function defaultExecFile(
   env: NodeJS.ProcessEnv,
 ): Promise<string | undefined> {
   return new Promise((resolve) => {
-    execFile(
-      file,
-      [...args],
-      { encoding: 'utf8', env: { ...env }, maxBuffer: 1024 * 1024, windowsHide: true },
-      (error, stdout) => resolve(error ? undefined : (stdout ?? undefined)),
-    );
+    try {
+      execFile(
+        file,
+        [...args],
+        { encoding: 'utf8', env: { ...env }, maxBuffer: 1024 * 1024, windowsHide: true },
+        (error, stdout) => resolve(error ? undefined : (stdout ?? undefined)),
+      );
+    } catch {
+      // execFile throws synchronously for some inputs (a NUL byte in an env
+      // value, for one). That is a failed read: the caller keeps the startup PATH.
+      resolve(undefined);
+    }
   });
 }
 
