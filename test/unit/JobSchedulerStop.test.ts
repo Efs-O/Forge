@@ -119,4 +119,38 @@ describe('JobScheduler stop during start (lease taken after stop)', () => {
     expect(release).toHaveBeenCalledTimes(1);
     expect(await starting).toBe(true);
   });
+
+  it('a start after stop takes no lease and leaves none behind', async () => {
+    const acquire = vi.spyOn(FileLease, 'acquire');
+    scheduler = makeScheduler();
+    await scheduler.stop();
+
+    expect(await scheduler.start({ immediate: false })).toBe(false);
+    expect(acquire).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(jobsRoot, 'jobs-scheduler.lease.json'))).toBe(false);
+  });
+
+  it('two overlapping stops both resolve only after the lease is released', async () => {
+    const lease = await takeRealLease();
+    const release = vi.spyOn(lease, 'release');
+    const pending = deferred<FileLease>();
+    vi.spyOn(FileLease, 'acquire').mockReturnValueOnce(pending.promise);
+    scheduler = makeScheduler();
+
+    const starting = scheduler.start({ immediate: false });
+    const first = scheduler.stop();
+    const second = scheduler.stop();
+    let secondDone = false;
+    void second.then(() => {
+      secondDone = true;
+    });
+    await new Promise<void>((done) => setImmediate(done));
+    expect(secondDone).toBe(false);
+
+    pending.resolve(lease);
+    await second;
+    expect(release).toHaveBeenCalledTimes(1);
+    await first;
+    expect(await starting).toBe(false);
+  });
 });

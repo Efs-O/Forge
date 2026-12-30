@@ -106,6 +106,8 @@ export class JobScheduler {
   private running: Promise<void> | undefined;
   /** The start in flight: stop() waits it out, or the lease it is taking outlives the stop. */
   private starting: Promise<boolean> | undefined;
+  /** The stop in flight, shared by repeat calls so each waits for the release. */
+  private stopping: Promise<void> | undefined;
   private disposed = false;
   /** The wall-clock time of the last tick, for resume detection. */
   private lastTickAt: number | undefined;
@@ -187,6 +189,8 @@ export class JobScheduler {
    * it takes over when the owner's window closes.
    */
   start(options: { immediate?: boolean } = {}): Promise<boolean> {
+    // A stopped scheduler is never restarted: take no lease, so none is left behind.
+    if (this.disposed) return Promise.resolve(false);
     this.starting = this.runStart(options).finally(() => (this.starting = undefined));
     return this.starting;
   }
@@ -266,9 +270,16 @@ export class JobScheduler {
    *
    * It is NOT what happens when the lease is merely lost (see
    * {@link acquireLease}); a lost lease keeps the scheduler alive.
+   *
+   * A repeat call shares the first one's promise: it resolves only after the
+   * lease has been released.
    */
-  async stop(): Promise<void> {
-    if (this.disposed) return;
+  stop(): Promise<void> {
+    if (!this.stopping) this.stopping = this.runStop();
+    return this.stopping;
+  }
+
+  private async runStop(): Promise<void> {
     this.disposed = true;
     this.gpuGateAbortController.abort();
     if (this.timer) clearInterval(this.timer);
