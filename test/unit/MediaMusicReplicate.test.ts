@@ -159,7 +159,7 @@ function toolFor(
     resolveLeaseRelease = resolve;
   });
   const background = new BackgroundExecutionManager();
-  vi.spyOn(background, 'start').mockImplementation((spec) => {
+  vi.spyOn(background, 'start').mockImplementation(async (spec) => {
     const jobFile = spec.args[1];
     if (!jobFile) throw new Error('expected a media job file argument');
     started.push({ jobFile, command: spec.command });

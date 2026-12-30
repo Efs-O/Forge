@@ -36,7 +36,7 @@ describe('background execution pipe drain', () => {
 
   /** Start the leftover-child command and capture the child's pid from stdout. */
   async function startLeftover(timeoutMs?: number): Promise<string> {
-    const start = manager.start({
+    const start = await manager.start({
       command: process.execPath,
       args: ['-e', PARENT],
       cwd: process.cwd(),
@@ -77,7 +77,7 @@ describe('background execution pipe drain', () => {
   }, 30_000);
 
   it('reports terminated with the timeout error when the timer fires while the command runs', async () => {
-    const start = manager.start({
+    const start = await manager.start({
       command: process.execPath,
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),

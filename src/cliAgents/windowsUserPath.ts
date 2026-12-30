@@ -1,7 +1,12 @@
 /** Refreshes Windows PATH from machine and user registry values for CLI lookup and spawn. */
 
-import { execFileSync } from 'child_process';
+import { execFile } from 'child_process';
 import * as path from 'path';
+import { promisify } from 'util';
+
+/** Promisified `execFile`, so the two registry reads answer as a promise and
+ *  never block the extension host thread (the measured ~90 ms stall). */
+const execFileAsync = promisify(execFile);
 
 const MACHINE_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment';
 const USER_KEY = 'HKCU\\Environment';
@@ -24,10 +29,17 @@ export interface WindowsPathRefresh {
 
 export interface WindowsUserPathDeps {
   /** Runs a program and returns its stdout exactly as the program printed it,
-   *  or `undefined` when it could not answer. Defaults to `execFileSync`;
-   *  injected so a unit test returns reg.exe's own output shape without ever
-   *  touching the registry (CLAUDE.md: a fake returns what the real program returns). */
-  execFile?: (file: string, args: readonly string[], env: NodeJS.ProcessEnv) => string | undefined;
+   *  or `undefined` when it could not answer. Defaults to the async `execFile`,
+   *  so the two registry reads never block the extension host (about 90 ms
+   *  measured with the synchronous form); injected so a unit test returns
+   *  reg.exe's own output shape without ever touching the registry
+   *  (CLAUDE.md: a fake returns what the real program returns). A fake may
+   *  answer synchronously or with a promise; the reader awaits either. */
+  execFile?: (
+    file: string,
+    args: readonly string[],
+    env: NodeJS.ProcessEnv,
+  ) => string | undefined | Promise<string | undefined>;
 }
 
 /** Whether `env` names PATH under any casing. Windows matches environment names
@@ -60,24 +72,21 @@ export function withWindowsPath(env: NodeJS.ProcessEnv, value: string): NodeJS.P
   return result;
 }
 
-/** Reads the logon PATH; on failure the caller keeps the startup PATH and records that source in its spawn log. */
+/** Reads the logon PATH without blocking the host thread; on failure the caller
+ *  keeps the startup PATH and records that source in its spawn log. */
 function defaultExecFile(
   file: string,
   args: readonly string[],
   env: NodeJS.ProcessEnv,
-): string | undefined {
-  try {
-    return (
-      execFileSync(file, [...args], {
-        encoding: 'utf8',
-        env: { ...env },
-        maxBuffer: 1024 * 1024,
-        windowsHide: true,
-      }) ?? undefined
-    );
-  } catch {
-    return undefined;
-  }
+): Promise<string | undefined> {
+  return execFileAsync(file, [...args], {
+    encoding: 'utf8',
+    env: { ...env },
+    maxBuffer: 1024 * 1024,
+    windowsHide: true,
+  })
+    .then((result) => result.stdout ?? undefined)
+    .catch(() => undefined);
 }
 
 /** Case-insensitive environment lookup: `process.env` on Windows matches names
@@ -137,14 +146,14 @@ function dedupeKey(entry: string): string {
  *  uses at logon, appends whatever VS Code already had (so its relative order
  *  survives), and dedupes case-insensitively keeping the first occurrence —
  *  which is the machine entry, the one Windows would have put first. */
-export function refreshWindowsPath(
+export async function refreshWindowsPath(
   env: NodeJS.ProcessEnv = process.env,
   deps: WindowsUserPathDeps = {},
-): WindowsPathRefresh {
+): Promise<WindowsPathRefresh> {
   const run = deps.execFile ?? defaultExecFile;
-  const machine = readPathValue(run, MACHINE_KEY, env);
+  const machine = await readPathValue(run, MACHINE_KEY, env);
   if (machine === undefined) return { source: 'startup' };
-  const user = readPathValue(run, USER_KEY, env);
+  const user = await readPathValue(run, USER_KEY, env);
 
   const seen = new Set<string>();
   const merged: string[] = [];
@@ -169,25 +178,26 @@ export function refreshWindowsPath(
  *  the editor was open is found without a restart. Off Windows, and whenever the
  *  registry cannot be read, the block handed in comes back as it is — a machine
  *  that will not answer has only the startup PATH to give. */
-export function withFreshWindowsPath(
+export async function withFreshWindowsPath(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
   deps: WindowsUserPathDeps = {},
-): NodeJS.ProcessEnv {
+): Promise<NodeJS.ProcessEnv> {
   if (platform !== 'win32') return env;
-  const refresh = refreshWindowsPath(env, deps);
+  const refresh = await refreshWindowsPath(env, deps);
   return refresh.path === undefined ? env : withWindowsPath(env, refresh.path);
 }
 
 /** The `Path` data reg.exe printed for `key`, or `undefined` when the key, the
  *  value, or reg.exe itself is absent — the one case that must not become a
  *  shorter PATH. */
-function readPathValue(
+async function readPathValue(
   execFile: NonNullable<WindowsUserPathDeps['execFile']>,
   key: string,
   env: NodeJS.ProcessEnv,
-): string | undefined {
-  const match = REG_PATH_LINE.exec(execFile('reg', ['query', key, '/v', 'Path'], env) ?? '');
+): Promise<string | undefined> {
+  const output = await execFile('reg', ['query', key, '/v', 'Path'], env);
+  const match = REG_PATH_LINE.exec(output ?? '');
   const value = match?.[1]?.trimEnd();
   return value ? value : undefined;
 }

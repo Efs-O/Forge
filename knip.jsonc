@@ -35,7 +35,9 @@
     // `net use` for the drive-mapping probe (src/util/windowsNetworkDrives.ts).
     "net",
     // ACL reset for the scratch prune's denied folders (src/util/powershellScratchDir.ts).
-    "icacls"
+    "icacls",
+    // Registry Path reads for the Windows user-path refresh (src/cliAgents/windowsUserPath.ts).
+    "reg"
   ],
   // Ambient types, not an import: tsc resolves `import * as vscode from 'vscode'`
   // through this package (measured 2026-12-05: removing it from node_modules

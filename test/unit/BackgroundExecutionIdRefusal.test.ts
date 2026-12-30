@@ -21,7 +21,7 @@ describe('an execution id that misses', () => {
     // `exec-92bfe375` the model had written in its own notes, and the call died.
     const manager = new BackgroundExecutionManager();
     try {
-      const started = manager.start({
+      const started = await manager.start({
         command: process.execPath,
         args: ['-e', 'setInterval(() => {}, 1000)'],
         cwd: process.cwd(),
@@ -40,7 +40,7 @@ describe('an execution id that misses', () => {
   it('still accepts an id that matches in full', async () => {
     const manager = new BackgroundExecutionManager();
     try {
-      const started = manager.start({
+      const started = await manager.start({
         command: process.execPath,
         args: ['-e', 'setInterval(() => {}, 1000)'],
         cwd: process.cwd(),

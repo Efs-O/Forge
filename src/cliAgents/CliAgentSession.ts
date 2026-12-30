@@ -68,7 +68,7 @@ interface ActiveTurn {
  */
 export class CliAgentSession {
   private currentState: CliAgentSessionState = 'starting';
-  private child: ReturnType<typeof spawnCliProcess> | undefined;
+  private child: ChildProcess | undefined;
   private lines: readline.Interface | undefined;
   private active: ActiveTurn | undefined;
   private confirmedId: string | undefined;
@@ -80,6 +80,10 @@ export class CliAgentSession {
    *  awaited by every send. `spawn` is reported once, so a later send cannot
    *  attach fresh listeners and wait for it again. */
   private spawnGate: Promise<string | undefined> | undefined;
+  /** The start currently in flight. The registry read inside a cold start is
+   *  awaited before the child exists, so a second send in that window shares
+   *  this start instead of spawning a second process. */
+  private startInFlight: Promise<ChildProcess> | undefined;
   /** Children whose termination we asked for (timeout, cancel, dispose, a
    *  protocol failure). The exit such a kill causes is the consequence of our
    *  own stop, not a CLI failure, so it must not add a second channel line to
@@ -105,7 +109,11 @@ export class CliAgentSession {
   async send(task: string, options: CliAgentSessionSendOptions = {}): Promise<CliAgentRunResult> {
     if (this.currentState === 'disposed') throw new Error('CLI agent session is disposed.');
     if (this.active) throw new Error('CLI agent session already has an active turn.');
-    const child = this.child ?? this.startProcess();
+    const child = this.child ?? (await this.startProcess());
+    // The cold start awaits the registry read before the child exists; a second
+    // send that entered during that window resumes after the send above has
+    // reserved its turn slot, and is refused here rather than overwriting it.
+    if (this.active) throw new Error('CLI agent session already has an active turn.');
     // startProcess() creates the gate together with the child, so it is set
     // whenever there is a child to write to.
     const gate = this.spawnGate;
@@ -188,9 +196,21 @@ export class CliAgentSession {
     await this.stopActiveProcess('CLI agent session disposed.');
   }
 
-  private startProcess(): ChildProcess {
+  /** The child, or the start in flight: two sends during the registry read
+   *  share one process. Cleared when the start settles, so a failed start is
+   *  retried by the next send, as the synchronous start always was. */
+  private startProcess(): Promise<ChildProcess> {
+    if (this.startInFlight) return this.startInFlight;
     this.currentState = 'starting';
     this.startError = undefined;
+    const inFlight = this.spawnAndWire().finally(() => {
+      if (this.startInFlight === inFlight) this.startInFlight = undefined;
+    });
+    this.startInFlight = inFlight;
+    return inFlight;
+  }
+
+  private async spawnAndWire(): Promise<ChildProcess> {
     const requestedId = this.confirmedId ?? randomUUID();
     const args = [
       ...(this.options.argsPrefix ?? []),
@@ -200,7 +220,7 @@ export class CliAgentSession {
         ...(this.options.model ? { model: this.options.model } : {}),
       }),
     ];
-    const child = spawnCliProcess({
+    const child = await spawnCliProcess({
       executable: this.options.executable,
       args,
       cwd: this.options.cwd,

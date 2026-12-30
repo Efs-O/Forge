@@ -43,7 +43,8 @@ const STARTUP_ENV: NodeJS.ProcessEnv = {
 
 /** `reg query <key> /v Path` for the two keys, with `undefined` standing in for
  *  reg.exe's non-zero exit (`ERROR: The system was unable to find the specified
- *  registry key or value.`), which Node turns into a thrown Error. */
+ *  registry key or value.`), which Node turns into a thrown Error. The reader
+ *  awaits the fake's answer, so it may stay synchronous. */
 function fakeReg(machine: string | undefined, user: string | undefined) {
   const calls: Array<{ file: string; args: readonly string[]; env: NodeJS.ProcessEnv }> = [];
   const execFile = vi.fn(
@@ -65,12 +66,12 @@ function fakeReg(machine: string | undefined, user: string | undefined) {
 }
 
 describe('refreshWindowsPath', () => {
-  it('merges machine, then user, then whatever VS Code already had', () => {
+  it('merges machine, then user, then whatever VS Code already had', async () => {
     const { execFile } = fakeReg(
       regOutput(MACHINE_HEADER, MACHINE_PATH),
       regOutput(USER_HEADER, USER_PATH),
     );
-    const refresh = refreshWindowsPath(STARTUP_ENV, { execFile });
+    const refresh = await refreshWindowsPath(STARTUP_ENV, { execFile });
 
     expect(refresh.source).toBe('fresh');
     expect(refresh.path).toBe(
@@ -91,23 +92,23 @@ describe('refreshWindowsPath', () => {
     );
   });
 
-  it('expands every %VAR% token Windows would have expanded at logon', () => {
+  it('expands every %VAR% token Windows would have expanded at logon', async () => {
     const { execFile } = fakeReg(
       regOutput(MACHINE_HEADER, MACHINE_PATH),
       regOutput(USER_HEADER, USER_PATH),
     );
-    const refresh = refreshWindowsPath(STARTUP_ENV, { execFile });
+    const refresh = await refreshWindowsPath(STARTUP_ENV, { execFile });
     expect(refresh.path).not.toContain('%');
     expect(refresh.path).toContain('C:\\Windows\\system32');
     expect(refresh.path).toContain('C:\\Users\\me\\AppData\\Roaming\\npm');
   });
 
-  it('dedupes case-insensitively, across a trailing separator', () => {
+  it('dedupes case-insensitively, across a trailing separator', async () => {
     const { execFile } = fakeReg(
       regOutput(MACHINE_HEADER, MACHINE_PATH),
       regOutput(USER_HEADER, USER_PATH),
     );
-    const refresh = refreshWindowsPath(STARTUP_ENV, { execFile });
+    const refresh = await refreshWindowsPath(STARTUP_ENV, { execFile });
     const hits = (refresh.path?.toLowerCase().match(/program files\\nodejs/g) ?? []).length;
     // The machine entry is the one that survives, in its original case and with
     // its trailing separator: the first occurrence is the one Windows would
@@ -117,12 +118,12 @@ describe('refreshWindowsPath', () => {
     expect(refresh.path).not.toContain('C:\\PROGRAM FILES\\NODEJS');
   });
 
-  it('keeps an entry it cannot expand instead of guessing it away', () => {
+  it('keeps an entry it cannot expand instead of guessing it away', async () => {
     const { execFile } = fakeReg(
       regOutput(MACHINE_HEADER, '%NOSUCHVAR%\\bin;C:\\Windows'),
       undefined,
     );
-    const refresh = refreshWindowsPath(STARTUP_ENV, { execFile });
+    const refresh = await refreshWindowsPath(STARTUP_ENV, { execFile });
     // An unexpanded token names a directory that does not exist, which `where`
     // and `spawn` simply skip — dropping it would lose a folder whose name
     // really does contain a `%`.
@@ -131,30 +132,30 @@ describe('refreshWindowsPath', () => {
     );
   });
 
-  it('a missing machine Path keeps the inherited PATH, never a shorter one', () => {
+  it('a missing machine Path keeps the inherited PATH, never a shorter one', async () => {
     const { execFile } = fakeReg(undefined, regOutput(USER_HEADER, USER_PATH));
-    const refresh = refreshWindowsPath(STARTUP_ENV, { execFile });
+    const refresh = await refreshWindowsPath(STARTUP_ENV, { execFile });
     expect(refresh).toEqual({ source: 'startup' });
     expect(refresh.path).toBeUndefined();
   });
 
-  it('a machine key whose value has no Path line is reported as startup', () => {
+  it('a machine key whose value has no Path line is reported as startup', async () => {
     const noValue = fakeReg(`${MACHINE_HEADER}\r\n    UserName    REG_SZ    me\r\n\r\n`, undefined);
-    expect(refreshWindowsPath(STARTUP_ENV, noValue)).toEqual({ source: 'startup' });
+    expect(await refreshWindowsPath(STARTUP_ENV, noValue)).toEqual({ source: 'startup' });
   });
 
-  it('a machine Path of only separators contributes nothing and is not a failure', () => {
+  it('a machine Path of only separators contributes nothing and is not a failure', async () => {
     const { execFile } = fakeReg(
       regOutput(MACHINE_HEADER, ';;;'),
       regOutput(USER_HEADER, 'C:\\Tools'),
     );
-    const refresh = refreshWindowsPath(STARTUP_ENV, { execFile });
+    const refresh = await refreshWindowsPath(STARTUP_ENV, { execFile });
     expect(refresh.path).toBe('C:\\Tools;C:\\Existing\\tools;C:\\Program Files\\nodejs');
   });
 
-  it('a missing user Path value is normal, not a failure', () => {
+  it('a missing user Path value is normal, not a failure', async () => {
     const { execFile } = fakeReg(regOutput(MACHINE_HEADER, MACHINE_PATH), undefined);
-    const refresh = refreshWindowsPath(STARTUP_ENV, { execFile });
+    const refresh = await refreshWindowsPath(STARTUP_ENV, { execFile });
     expect(refresh.source).toBe('fresh');
     expect(refresh.path).toBe(
       [
@@ -169,41 +170,44 @@ describe('refreshWindowsPath', () => {
     );
   });
 
-  it('accepts a REG_SZ Path, the shape a hand-typed value has', () => {
+  it('accepts a REG_SZ Path, the shape a hand-typed value has', async () => {
     const { execFile } = fakeReg(
       regOutput(MACHINE_HEADER, 'C:\\Windows\\system32', 'REG_SZ'),
       regOutput(USER_HEADER, 'C:\\Tools', 'REG_SZ'),
     );
-    expect(refreshWindowsPath(STARTUP_ENV, { execFile }).path).toBe(
+    expect((await refreshWindowsPath(STARTUP_ENV, { execFile })).path).toBe(
       'C:\\Windows\\system32;C:\\Tools;C:\\Existing\\tools;C:\\Program Files\\nodejs',
     );
   });
 
-  it('reads the two keys in Windows order, in the environment it was handed', () => {
+  it('reads the two keys in Windows order, in the environment it was handed', async () => {
     const { execFile, calls } = fakeReg(
       regOutput(MACHINE_HEADER, MACHINE_PATH),
       regOutput(USER_HEADER, USER_PATH),
     );
-    refreshWindowsPath(STARTUP_ENV, { execFile });
+    await refreshWindowsPath(STARTUP_ENV, { execFile });
     expect(calls.map((call) => call.args[1])).toEqual([MACHINE_KEY, USER_KEY]);
     expect(calls[0]?.args).toEqual(['query', MACHINE_KEY, '/v', 'Path']);
     expect(calls[0]?.env).toBe(STARTUP_ENV);
   });
 
-  it('finds an inherited PATH stored under a different case', () => {
+  it('finds an inherited PATH stored under a different case', async () => {
     const { execFile } = fakeReg(regOutput(MACHINE_HEADER, 'C:\\Windows'), undefined);
-    const refresh = refreshWindowsPath({ Path: 'C:\\MixedCase\\tools', PATH: '' }, { execFile });
+    const refresh = await refreshWindowsPath(
+      { Path: 'C:\\MixedCase\\tools', PATH: '' },
+      { execFile },
+    );
     expect(refresh.path).toBe('C:\\Windows;C:\\MixedCase\\tools');
   });
 
-  it('reports startup when nothing at all came back, not an empty PATH', () => {
+  it('reports startup when nothing at all came back, not an empty PATH', async () => {
     const { execFile } = fakeReg(regOutput(MACHINE_HEADER, ';;;'), undefined);
-    expect(refreshWindowsPath({}, { execFile })).toEqual({ source: 'startup' });
+    expect(await refreshWindowsPath({}, { execFile })).toEqual({ source: 'startup' });
   });
 
-  it('does not rewrite an inherited entry that contains a literal %', () => {
+  it('does not rewrite an inherited entry that contains a literal %', async () => {
     const { execFile } = fakeReg(regOutput(MACHINE_HEADER, 'C:\\Windows'), undefined);
-    const refresh = refreshWindowsPath(
+    const refresh = await refreshWindowsPath(
       { PATH: 'C:\\Users\\me\\AppData\\50%%\\tools' },
       { execFile },
     );

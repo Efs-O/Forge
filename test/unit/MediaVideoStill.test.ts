@@ -163,7 +163,7 @@ function toolFor(
     release: async () => undefined,
   });
   const background = new BackgroundExecutionManager();
-  vi.spyOn(background, 'start').mockImplementation((spec) => {
+  vi.spyOn(background, 'start').mockImplementation(async (spec) => {
     started.push({ args: spec.args });
     return { id: 'exec-1', status: 'running', pid: 5150, startedAt: Date.now() };
   });

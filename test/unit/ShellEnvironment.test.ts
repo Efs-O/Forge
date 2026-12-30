@@ -19,20 +19,20 @@ function environmentFor(extra: { timeoutMs?: number; background?: boolean }) {
 }
 
 describe('shellEnvironment: how the call runs', () => {
-  it('a foreground call with a timeout names the timeout and no background flag', () => {
-    const env = environmentFor({ timeoutMs: 600_000, background: false });
+  it('a foreground call with a timeout names the timeout and no background flag', async () => {
+    const env = await environmentFor({ timeoutMs: 600_000, background: false });
     expect(env['FORGE_SHELL_TIMEOUT_MS']).toBe('600000');
     expect(Object.prototype.hasOwnProperty.call(env, 'FORGE_SHELL_BACKGROUND')).toBe(false);
   });
 
-  it('a background call with no timeout sets the background flag and no timeout', () => {
-    const env = environmentFor({ background: true });
+  it('a background call with no timeout sets the background flag and no timeout', async () => {
+    const env = await environmentFor({ background: true });
     expect(env['FORGE_SHELL_BACKGROUND']).toBe('1');
     expect(Object.prototype.hasOwnProperty.call(env, 'FORGE_SHELL_TIMEOUT_MS')).toBe(false);
   });
 
-  it('drops the markers an outer Forge shell left in the inherited environment', () => {
-    const env = shellEnvironment({
+  it('drops the markers an outer Forge shell left in the inherited environment', async () => {
+    const env = await shellEnvironment({
       env: { PATH: '/usr/bin', FORGE_SHELL_BACKGROUND: '1', FORGE_SHELL_TIMEOUT_MS: '5000' },
       platform: 'linux',
       gitBash: () => undefined,
@@ -44,8 +44,8 @@ describe('shellEnvironment: how the call runs', () => {
     expect(env['FORGE_SHELL_TIMEOUT_MS']).toBe('600000');
   });
 
-  it('keeps the conversation id and the git prompt switch unchanged', () => {
-    const env = environmentFor({ timeoutMs: 120_000, background: false });
+  it('keeps the conversation id and the git prompt switch unchanged', async () => {
+    const env = await environmentFor({ timeoutMs: 120_000, background: false });
     expect(env['FORGE_CONVERSATION_ID']).toBe('conv-1');
     expect(env['GIT_TERMINAL_PROMPT']).toBe('0');
   });
@@ -65,13 +65,14 @@ const AGY_BIN = 'C:\\Users\\x\\AppData\\Local\\agy\\bin';
 /**
  * Runs `body` with `process.env` swapped for `base`. The builder reads the host
  * block when the caller hands it no `env`, and a test needs the stale Windows
- * spelling — the one `process.env` really carries — to be the block it sees.
+ * spelling — the one `process.env` really carries — to be the block it sees. The
+ * body is awaited inside the swap so the registry read runs against `base` too.
  */
-function withHostEnv<T>(base: NodeJS.ProcessEnv, body: () => T): T {
+async function withHostEnv<T>(base: NodeJS.ProcessEnv, body: () => Promise<T>): Promise<T> {
   const previous = process.env;
   process.env = base;
   try {
-    return body();
+    return await body();
   } finally {
     process.env = previous;
   }
@@ -83,9 +84,9 @@ function pathKeys(env: NodeJS.ProcessEnv): string[] {
 }
 
 describe('shellEnvironment: the Windows PATH refresh', () => {
-  it('hands a Windows child the registry PATH, Git Bash first, as one key', () => {
+  it('hands a Windows child the registry PATH, Git Bash first, as one key', async () => {
     const { execFile, calls } = fakeRegReader('C:\\Windows\\system32', `${AGY_BIN};C:\\Tools`);
-    const env = withHostEnv({ Path: 'C:\\Stale\\tools', SystemRoot: 'C:\\Windows' }, () =>
+    const env = await withHostEnv({ Path: 'C:\\Stale\\tools', SystemRoot: 'C:\\Windows' }, () =>
       shellEnvironment({
         platform: 'win32',
         gitBash: () => 'C:\\Program Files\\Git\\bin\\bash.exe',
@@ -106,9 +107,9 @@ describe('shellEnvironment: the Windows PATH refresh', () => {
     expect(env['PATH']).toContain('C:\\Stale\\tools');
   });
 
-  it('never refreshes an env the caller handed in', () => {
+  it('never refreshes an env the caller handed in', async () => {
     const { execFile, calls } = fakeRegReader('C:\\Windows\\system32', `${AGY_BIN};C:\\Tools`);
-    const env = shellEnvironment({
+    const env = await shellEnvironment({
       env: { PATH: '' },
       platform: 'win32',
       gitBash: () => undefined,
@@ -122,9 +123,9 @@ describe('shellEnvironment: the Windows PATH refresh', () => {
     expect(env['PATH']).toBe('');
   });
 
-  it('leaves the child untouched when the registry will not answer', () => {
+  it('leaves the child untouched when the registry will not answer', async () => {
     const { execFile, calls } = fakeRegReader(undefined, undefined);
-    const env = withHostEnv({ Path: 'C:\\Stale\\tools' }, () =>
+    const env = await withHostEnv({ Path: 'C:\\Stale\\tools' }, () =>
       shellEnvironment({
         platform: 'win32',
         gitBash: () => undefined,
@@ -139,9 +140,9 @@ describe('shellEnvironment: the Windows PATH refresh', () => {
     expect(env['Path']).toBe('C:\\Stale\\tools');
   });
 
-  it('never reads the registry off Windows', () => {
+  it('never reads the registry off Windows', async () => {
     const { execFile, calls } = fakeRegReader('C:\\Windows\\system32', `${AGY_BIN};C:\\Tools`);
-    const env = withHostEnv({ PATH: '/usr/bin' }, () =>
+    const env = await withHostEnv({ PATH: '/usr/bin' }, () =>
       shellEnvironment({
         platform: 'linux',
         gitBash: () => '/usr/bin/bash',

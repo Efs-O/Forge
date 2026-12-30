@@ -119,8 +119,8 @@ describe.runIf(process.platform === 'win32')('cmd shim round trip', () => {
       const options = { executable: shim, args, cwd: dir };
       // `execFile` is faked so this suite never reads the real registry: the
       // round trip is about argv delivery, not about PATH discovery.
-      const invocation = buildCliProcessInvocation(options, process.platform, deps);
-      const proc = spawnCliProcess(options, invocation);
+      const invocation = await buildCliProcessInvocation(options, process.platform, deps);
+      const proc = await spawnCliProcess(options, invocation);
       let stdout = '';
       proc.stdout?.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')));
       const exit = await waitForCliProcessExit(proc);
@@ -355,7 +355,7 @@ describe('buildCliProcessInvocation PATH decision', () => {
     return npmNodeScriptTree('@openai/codex');
   }
 
-  it('resolves node from the refreshed PATH and reports where the PATH came from', () => {
+  it('resolves node from the refreshed PATH and reports where the PATH came from', async () => {
     const tree = npmShimTree();
     try {
       const which = vi.fn((program: string, pathValue: string) =>
@@ -363,7 +363,7 @@ describe('buildCliProcessInvocation PATH decision', () => {
           ? path.win32.join('C:\\Program Files\\nodejs', program)
           : undefined,
       );
-      const invocation = buildCliProcessInvocation(
+      const invocation = await buildCliProcessInvocation(
         { executable: tree.shim, args: ['app-server', '--stdio'], cwd: tree.dir },
         'win32',
         {
@@ -388,13 +388,13 @@ describe('buildCliProcessInvocation PATH decision', () => {
     }
   });
 
-  it('searches the PATH the child actually gets when the registry cannot answer', () => {
+  it('searches the PATH the child actually gets when the registry cannot answer', async () => {
     const tree = npmShimTree();
     try {
       const which = vi.fn<(program: string, pathValue: string) => string | undefined>(
         () => 'C:\\Program Files\\nodejs\\node.exe',
       );
-      const invocation = buildCliProcessInvocation(
+      const invocation = await buildCliProcessInvocation(
         { executable: tree.shim, args: [], cwd: tree.dir },
         'win32',
         { execFile: () => undefined, which, env: BASE_ENV },
@@ -408,9 +408,9 @@ describe('buildCliProcessInvocation PATH decision', () => {
     }
   });
 
-  it('reads the registry for a plain .exe too, because the child env is the point', () => {
+  it('reads the registry for a plain .exe too, because the child env is the point', async () => {
     const execFile = vi.fn(() => REG_MACHINE);
-    const invocation = buildCliProcessInvocation(
+    const invocation = await buildCliProcessInvocation(
       { executable: 'C:\\codex\\codex.exe', args: ['login'], cwd: 'C:\\' },
       'win32',
       { execFile, env: BASE_ENV },
@@ -420,9 +420,9 @@ describe('buildCliProcessInvocation PATH decision', () => {
     expect(execFile).toHaveBeenCalledTimes(2);
   });
 
-  it('reads nothing on POSIX, where nothing needs it', () => {
+  it('reads nothing on POSIX, where nothing needs it', async () => {
     const execFile = vi.fn(() => REG_MACHINE);
-    const invocation = buildCliProcessInvocation(
+    const invocation = await buildCliProcessInvocation(
       { executable: '/usr/local/bin/codex', args: ['login'], cwd: '/tmp' },
       'linux',
       { execFile },

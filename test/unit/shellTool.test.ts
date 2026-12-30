@@ -221,7 +221,7 @@ describe('shell tool validation and PowerShell', () => {
     const manager = new BackgroundExecutionManager();
     const start = vi
       .spyOn(manager, 'start')
-      .mockReturnValue({ id: 'exec-shell', status: 'running', pid: 22, startedAt: Date.now() });
+      .mockResolvedValue({ id: 'exec-shell', status: 'running', pid: 22, startedAt: Date.now() });
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-background-'));
     const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     try {
@@ -259,7 +259,7 @@ describe('shell tool validation and PowerShell', () => {
     const manager = new BackgroundExecutionManager();
     const start = vi
       .spyOn(manager, 'start')
-      .mockReturnValue({ id: 'exec-shell', status: 'running', pid: 22, startedAt: Date.now() });
+      .mockResolvedValue({ id: 'exec-shell', status: 'running', pid: 22, startedAt: Date.now() });
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-shell-wake-'));
     const restorePrevious = setWorkspaceFolders({ uri: vscode.Uri.file(root) });
     try {

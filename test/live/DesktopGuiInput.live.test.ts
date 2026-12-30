@@ -256,7 +256,7 @@ describe.skipIf(!LIVE || !WIN)('live desktop text round trip (Notepad, manual ga
    * really gone instead of trusting a stop() that returned.
    */
   async function launchVisible(filePath: string): Promise<{ id: string; pid: number | undefined }> {
-    const started = backgroundExecutionManager.start({
+    const started = await backgroundExecutionManager.start({
       command: 'notepad.exe',
       args: [filePath],
       cwd: process.cwd(),

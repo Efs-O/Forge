@@ -99,13 +99,16 @@ describe('background child environment', () => {
     fs.mkdirSync(root, { recursive: true });
     const registry = fakeRegReader('C:\\Windows\\system32', `${AGY_BIN};C:\\Tools`);
     const manager = managerWith(registry);
-    const started = withHost('win32', { Path: 'C:\\Stale\\tools', SystemRoot: 'C:\\Windows' }, () =>
-      manager.start({
-        command: process.execPath,
-        args: ['-e', PRINT_PATH_KEYS],
-        cwd: root,
-        env: { PATH: 'C:\\Program Files\\Git\\cmd', FORGE_CONVERSATION_ID: 'chat' },
-      }),
+    const started = await withHost(
+      'win32',
+      { Path: 'C:\\Stale\\tools', SystemRoot: 'C:\\Windows' },
+      async () =>
+        manager.start({
+          command: process.execPath,
+          args: ['-e', PRINT_PATH_KEYS],
+          cwd: root,
+          env: { PATH: 'C:\\Program Files\\Git\\cmd', FORGE_CONVERSATION_ID: 'chat' },
+        }),
     );
 
     const keys = await pathKeysOf(manager, started.id);
@@ -122,13 +125,16 @@ describe('background child environment', () => {
     fs.mkdirSync(root, { recursive: true });
     const registry = fakeRegReader('C:\\Windows\\system32', `${AGY_BIN};C:\\Tools`);
     const manager = managerWith(registry);
-    const started = withHost('win32', { Path: 'C:\\Stale\\tools', SystemRoot: 'C:\\Windows' }, () =>
-      manager.start({
-        command: process.execPath,
-        args: ['-e', PRINT_PATH_KEYS],
-        cwd: root,
-        env: { FORGE_CONVERSATION_ID: 'chat' },
-      }),
+    const started = await withHost(
+      'win32',
+      { Path: 'C:\\Stale\\tools', SystemRoot: 'C:\\Windows' },
+      async () =>
+        manager.start({
+          command: process.execPath,
+          args: ['-e', PRINT_PATH_KEYS],
+          cwd: root,
+          env: { FORGE_CONVERSATION_ID: 'chat' },
+        }),
     );
 
     const keys = await pathKeysOf(manager, started.id);
@@ -145,7 +151,7 @@ describe('background child environment', () => {
     fs.mkdirSync(root, { recursive: true });
     const registry = fakeRegReader('C:\\Windows\\system32', `${AGY_BIN};C:\\Tools`);
     const manager = managerWith(registry);
-    const started = withHost('linux', { PATH: '/usr/bin' }, () =>
+    const started = await withHost('linux', { PATH: '/usr/bin' }, async () =>
       manager.start({
         command: process.execPath,
         args: ['-e', PRINT_PATH_KEYS],

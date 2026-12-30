@@ -200,7 +200,7 @@ async function spawnStage(
   // A render is long and stopable, so the job helper that makes a stop take the
   // whole command tree has to be up before the adapter exists.
   await warmWindowsJobKeeper();
-  const started = background.start({
+  const started = await background.start({
     command: req.command,
     args: [...req.args],
     cwd: req.cwd,

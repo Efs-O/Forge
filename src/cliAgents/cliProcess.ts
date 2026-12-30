@@ -63,20 +63,21 @@ function logCliStart(line: string): void {
  *
  * Every CLI cold start writes one diagnostic line; it includes argv but never environment values, which may contain user tokens.
  */
-export function spawnCliProcess(
+export async function spawnCliProcess(
   options: SpawnCliProcessOptions,
-  invocation: CliProcessInvocation = buildCliProcessInvocation(options),
-): ChildProcess {
-  const environment = buildCliSpawnEnvironment(process.env, options.env, invocation.refreshedPath);
+  invocation?: CliProcessInvocation,
+): Promise<ChildProcess> {
+  const resolved = invocation ?? (await buildCliProcessInvocation(options));
+  const environment = buildCliSpawnEnvironment(process.env, options.env, resolved.refreshedPath);
   logCliStart(
     `[cli-agent] start ${cliLabelFromExecutable(options.executable, options.cliName)}` +
-      ` file=${invocation.file}` +
-      ` wrapped=${invocation.windowsCmdWrapped}` +
-      ` args=${JSON.stringify(redactArgvTokens(invocation.args))}` +
+      ` file=${resolved.file}` +
+      ` wrapped=${resolved.windowsCmdWrapped}` +
+      ` args=${JSON.stringify(redactArgvTokens(resolved.args))}` +
       ` cwd=${options.cwd}` +
-      ` pathSource=${invocation.pathSource}`,
+      ` pathSource=${resolved.pathSource}`,
   );
-  const proc = spawn(invocation.file, invocation.args, {
+  const proc = spawn(resolved.file, resolved.args, {
     cwd: options.cwd,
     env: environment,
     stdio: [options.stdin ?? 'ignore', 'pipe', 'pipe'],
@@ -87,7 +88,7 @@ export function spawnCliProcess(
     // child is killed. Windows kills via a taskkill /T job instead, so detached
     // is irrelevant there.
     ...(process.platform !== 'win32' ? { detached: true } : {}),
-    ...(invocation.windowsCmdWrapped ? { windowsVerbatimArguments: true } : {}),
+    ...(resolved.windowsCmdWrapped ? { windowsVerbatimArguments: true } : {}),
   });
   // A CLI agent forks its own subprocesses, and on Windows those escape a
   // `taskkill /T` when their creator exits (see windowsJobKeeper.ts).

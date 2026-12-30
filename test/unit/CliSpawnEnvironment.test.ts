@@ -29,7 +29,7 @@ vi.mock('../../src/util/logger', () => ({
 /** A cold start that really spawns, with the registry, `where.exe` and the
  *  output channel all faked: the launcher is `process.execPath`, so the only
  *  real process is the Node already running this test. */
-function start(
+async function start(
   options: {
     executable: string;
     args: readonly string[];
@@ -39,7 +39,7 @@ function start(
   },
   invocation: Pick<CliProcessInvocation, 'pathSource'> & Partial<CliProcessInvocation>,
 ): Promise<string> {
-  const child = spawnCliProcess(options, {
+  const child = await spawnCliProcess(options, {
     file: options.executable,
     args: [...options.args],
     windowsCmdWrapped: false,
@@ -243,7 +243,7 @@ describe('the one start log line', () => {
     logged.throwNext = true;
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
-      const child = spawnCliProcess(
+      const child = await spawnCliProcess(
         { executable: process.execPath, args: ['-p', '1+1'], cwd: os.tmpdir(), cliName: 'codex' },
         {
           file: process.execPath,

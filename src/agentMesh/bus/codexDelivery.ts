@@ -59,7 +59,7 @@ export async function queueToCodex(
   };
   // An npm shim is run directly (unwrapNpmCmdShim); any other .cmd goes through
   // cmd.exe, which refuses the multi-line message rather than truncate it.
-  const proc = spawnCliProcess(options);
+  const proc = await spawnCliProcess(options);
   let stderr = '';
   proc.stderr?.on('data', (chunk: Buffer) => {
     stderr = (stderr + chunk.toString('utf8')).slice(-STDERR_TAIL_CHARS);

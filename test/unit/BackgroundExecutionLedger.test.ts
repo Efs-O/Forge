@@ -295,7 +295,7 @@ describe('the manager writes and clears its records', () => {
       backgroundRegistry,
       new ExecutionLedger({ directory: root, nowMs: () => nowMs, selfPid: SELF_PID }),
     );
-    const started = manager.start({
+    const started = await manager.start({
       command: process.execPath,
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),
@@ -321,7 +321,7 @@ describe('the manager writes and clears its records', () => {
       backgroundRegistry,
       new ExecutionLedger({ directory: root, nowMs: () => nowMs, selfPid: SELF_PID }),
     );
-    const started = manager.start({
+    const started = await manager.start({
       command: process.execPath,
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),

@@ -82,7 +82,7 @@ export class BackgroundExecutionManager {
     };
   }
 
-  start(options: BackgroundExecutionStartOptions): BackgroundExecutionStart {
+  async start(options: BackgroundExecutionStartOptions): Promise<BackgroundExecutionStart> {
     this.pruneFinished();
     if (this.executions.size >= MAX_BACKGROUND_EXECUTIONS) {
       this.removeOldestFinished();
@@ -103,7 +103,11 @@ export class BackgroundExecutionManager {
     // refreshed on Windows instead.
     const inherited = hasPathKey(options.env ?? {})
       ? withoutPathKeys(globalThis.process.env)
-      : withFreshWindowsPath(globalThis.process.env, globalThis.process.platform, this.pathDeps);
+      : await withFreshWindowsPath(
+          globalThis.process.env,
+          globalThis.process.platform,
+          this.pathDeps,
+        );
     const child = spawn(options.command, [...options.args], {
       shell: false,
       cwd,

@@ -41,11 +41,11 @@ function deps(overrides: Partial<BackgroundRegistryDeps> = {}): BackgroundRegist
 describe('background execution registry', () => {
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-  it('refuses to start a background process with a missing cwd', () => {
+  it('refuses to start a background process with a missing cwd', async () => {
     const manager = new BackgroundExecutionManager(new BackgroundRegistry(root, deps()));
     let error: unknown;
     try {
-      manager.start({
+      await manager.start({
         command: process.execPath,
         args: [],
         cwd: path.join(root, 'missing-cwd'),
@@ -64,7 +64,7 @@ describe('background execution registry', () => {
       deps({ processStartMsAsync: () => identity.promise }),
     );
     const manager = new BackgroundExecutionManager(registry);
-    const first = manager.start({
+    const first = await manager.start({
       command: process.execPath,
       args: ['-e', 'setTimeout(() => process.exit(0), 500)'],
       cwd: process.cwd(),
@@ -78,7 +78,7 @@ describe('background execution registry', () => {
     expect(manager.listRunningForConversation('chat-b')).toEqual([]);
     await vi.waitFor(() => expect(entries()).toHaveLength(0), { timeout: 5_000 });
 
-    const second = manager.start({
+    const second = await manager.start({
       command: process.execPath,
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),
@@ -96,7 +96,7 @@ describe('background execution registry', () => {
       deps({ processStartMsAsync: () => identity.promise }),
     );
     const manager = new BackgroundExecutionManager(registry);
-    const started = manager.start({
+    const started = await manager.start({
       command: process.execPath,
       args: ['-e', 'process.exit(0)'],
       cwd: process.cwd(),
@@ -121,7 +121,7 @@ describe('background execution registry', () => {
       }),
     );
     const manager = new BackgroundExecutionManager(registry);
-    const started = manager.start({
+    const started = await manager.start({
       command: process.execPath,
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),

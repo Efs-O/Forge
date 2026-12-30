@@ -162,7 +162,7 @@ async function defaultRun(
   // An npm `.cmd` shim cannot be run by execFile on Windows (spawn EINVAL), so
   // build the argv the way every other CLI spawn does: the shim's node target
   // directly, or an escaped cmd.exe line.
-  const invocation = buildCliProcessInvocation({ executable, args, cwd: os.homedir() });
+  const invocation = await buildCliProcessInvocation({ executable, args, cwd: os.homedir() });
   const result = await execFileAsync(invocation.file, invocation.args, {
     cwd: os.homedir(),
     env: buildCliSpawnEnvironment(process.env, {}, invocation.refreshedPath),

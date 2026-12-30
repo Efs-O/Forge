@@ -1,4 +1,5 @@
 import * as readline from 'readline';
+import type { ChildProcess } from 'child_process';
 import { z } from 'zod';
 import { collectStderrTail } from '../../cliAgents/CliAgentDriver';
 import {
@@ -45,7 +46,7 @@ export interface AntigravityDiscoveryOptions {
  * (`initialize` -> `session/list`), then disposes without resuming or writing.
  */
 export class AntigravityDiscovery {
-  private child: ReturnType<typeof spawnCliProcess> | undefined;
+  private child: ChildProcess | undefined;
   private input: readline.Interface | undefined;
   private readonly pending = new JsonRpcPending();
   private protocolError: string | undefined;
@@ -67,7 +68,7 @@ export class AntigravityDiscovery {
       ...(this.options.appDataDir ? ['--app_data_dir', this.options.appDataDir] : []),
       'acp',
     ];
-    const child = spawnCliProcess({
+    const child = await spawnCliProcess({
       executable: this.options.executable,
       args,
       cwd: this.options.cwd,
@@ -96,10 +97,7 @@ export class AntigravityDiscovery {
     }
   }
 
-  private watchChildExit(
-    child: ReturnType<typeof spawnCliProcess>,
-    stderr: ReturnType<typeof collectStderrTail>,
-  ): void {
+  private watchChildExit(child: ChildProcess, stderr: ReturnType<typeof collectStderrTail>): void {
     logDetachedRejection(
       waitForCliProcessExit(child).then((exit) => {
         if (this.child !== child) return;

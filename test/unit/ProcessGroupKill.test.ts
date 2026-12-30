@@ -20,7 +20,7 @@ describe.runIf(process.platform !== 'win32' && Boolean(TEST_BASH))(
       // bash is spawned detached (a group leader) and starts a long-lived sleep
       // in the same group, then waits for it. Without the group kill, killing
       // bash would orphan the sleep and it would keep running.
-      const proc = spawnCliProcess({
+      const proc = await spawnCliProcess({
         executable: TEST_BASH as string,
         args: ['-c', 'sleep 300 & echo $!; wait'],
         cwd: os.tmpdir(),

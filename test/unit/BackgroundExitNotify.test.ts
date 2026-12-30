@@ -70,7 +70,7 @@ describe('background shell exit notification', () => {
   it('notifies once on natural exit with bounded tails', async () => {
     const listener = vi.fn();
     manager.onNotifiedExit(listener);
-    const execution = manager.start({
+    const execution = await manager.start({
       command: process.execPath,
       args: ['-e', 'process.stdout.write("x".repeat(3000))'],
       cwd: process.cwd(),
@@ -91,7 +91,7 @@ describe('background shell exit notification', () => {
   });
 
   it('validates notify_on_exit and passes the conversation id to the manager', async () => {
-    const startSpy = vi.spyOn(backgroundExecutionManager, 'start').mockReturnValue({
+    const startSpy = vi.spyOn(backgroundExecutionManager, 'start').mockResolvedValue({
       id: 'exec-shell',
       status: 'running',
       pid: 22,
@@ -295,7 +295,7 @@ describe('background shell exit notification', () => {
   });
 
   it('lists and stops background executions through their native tools', async () => {
-    const start = backgroundExecutionManager.start({
+    const start = await backgroundExecutionManager.start({
       command: process.execPath,
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),
@@ -313,13 +313,13 @@ describe('background shell exit notification', () => {
   });
 
   it('states list scope and marks executions started by this chat', async () => {
-    const current = backgroundExecutionManager.start({
+    const current = await backgroundExecutionManager.start({
       command: process.execPath,
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),
       env: { FORGE_CONVERSATION_ID: 'chat-a' },
     });
-    const other = backgroundExecutionManager.start({
+    const other = await backgroundExecutionManager.start({
       command: process.execPath,
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),
@@ -415,7 +415,7 @@ describe('background shell exit notification', () => {
   });
 
   it('errors nothing and arms nothing when there is no chat to wake', async () => {
-    const startSpy = vi.spyOn(backgroundExecutionManager, 'start').mockReturnValue({
+    const startSpy = vi.spyOn(backgroundExecutionManager, 'start').mockResolvedValue({
       id: 'exec-no-chat',
       status: 'running',
       pid: 22,
@@ -437,7 +437,7 @@ describe('background shell exit notification', () => {
   });
 
   it('a scheduled job run keeps the opt-in default, and an explicit flag still arms it', async () => {
-    const startSpy = vi.spyOn(backgroundExecutionManager, 'start').mockReturnValue({
+    const startSpy = vi.spyOn(backgroundExecutionManager, 'start').mockResolvedValue({
       id: 'exec-job',
       status: 'running',
       pid: 22,
@@ -471,13 +471,13 @@ describe('background shell exit notification', () => {
   it('a stopped turn silences only its own chat, and leaves the job running', async () => {
     const listener = vi.fn();
     const subscription = manager.onNotifiedExit(listener);
-    const stopped = manager.start({
+    const stopped = await manager.start({
       command: process.execPath,
       args: ['-e', 'setTimeout(() => process.exit(0), 200)'],
       cwd: process.cwd(),
       notifyConversationId: 'stopped-chat',
     });
-    const other = manager.start({
+    const other = await manager.start({
       command: process.execPath,
       args: ['-e', 'setTimeout(() => process.exit(0), 300)'],
       cwd: process.cwd(),
@@ -503,7 +503,7 @@ describe('background shell exit notification', () => {
   it('stays silent when an execution watch already saw the end', async () => {
     const listener = vi.fn();
     const subscription = backgroundExecutionManager.onNotifiedExit(listener);
-    const started = backgroundExecutionManager.start({
+    const started = await backgroundExecutionManager.start({
       command: process.execPath,
       args: ['-e', 'setTimeout(() => process.exit(0), 200)'],
       cwd: process.cwd(),

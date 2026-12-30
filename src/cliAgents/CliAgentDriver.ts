@@ -103,7 +103,7 @@ export class CliAgentDriver {
 
     const args = buildCliArgs(adapter, options);
 
-    const child = spawnCliProcess({
+    const child = await spawnCliProcess({
       executable: options.executable,
       args,
       cwd: options.cwd,

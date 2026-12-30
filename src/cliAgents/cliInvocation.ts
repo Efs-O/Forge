@@ -103,17 +103,17 @@ export function buildCliSpawnEnvironment(
  *  On Windows it also resolves the PATH the child will be given, because an npm
  *  node-script shim needs an absolute `node.exe` rather than a name to be
  *  resolved later (`resolveShimNodeExecutable` in `windowsCmdShim.ts`). */
-export function buildCliProcessInvocation(
+export async function buildCliProcessInvocation(
   options: SpawnCliProcessOptions,
   platform: NodeJS.Platform = process.platform,
   deps: CliInvocationDeps = {},
-): CliProcessInvocation {
+): Promise<CliProcessInvocation> {
   const baseEnv = deps.env ?? process.env;
   // Explicit win32 gate, as in the argv branch below: nothing on POSIX pays for
   // a registry read, and nothing on POSIX needs one.
   const refresh: WindowsPathRefresh =
     platform === 'win32'
-      ? refreshWindowsPath(baseEnv, deps.execFile ? { execFile: deps.execFile } : {})
+      ? await refreshWindowsPath(baseEnv, deps.execFile ? { execFile: deps.execFile } : {})
       : { source: 'startup' };
   const pathFields: Pick<CliProcessInvocation, 'pathSource' | 'refreshedPath'> =
     refresh.path !== undefined

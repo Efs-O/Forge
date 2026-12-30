@@ -143,7 +143,7 @@ export function shellWakePlan(
  *  the call runs, so a script can tell it: `FORGE_SHELL_TIMEOUT_MS` is the call's
  *  kill timer (only when a number is passed) and `FORGE_SHELL_BACKGROUND=1` marks
  *  a detached run (only when `background` is true). The CI-hold wait reads both. */
-export function shellEnvironment(input: {
+export async function shellEnvironment(input: {
   env?: NodeJS.ProcessEnv | undefined;
   ripgrepDir?: (() => string | undefined) | undefined;
   platform: NodeJS.Platform;
@@ -154,7 +154,7 @@ export function shellEnvironment(input: {
   /** The registry reader for that refresh. Production leaves it out and runs
    *  `reg.exe`; a test injects one, so no unit test reads the registry. */
   pathDeps?: WindowsUserPathDeps | undefined;
-}): NodeJS.ProcessEnv {
+}): Promise<NodeJS.ProcessEnv> {
   // An outer Forge shell's values must not leak into this call: a foreground wait
   // that inherited FORGE_SHELL_BACKGROUND=1 would refuse to hold.
   const {
@@ -167,7 +167,9 @@ export function shellEnvironment(input: {
   // Bash stays first, and only when the caller handed no `env` of its own: an
   // explicit one is an override, and the tests that pass `{ PATH: '' }` mean it.
   const refreshed =
-    input.env === undefined ? withFreshWindowsPath(base, input.platform, input.pathDeps) : base;
+    input.env === undefined
+      ? await withFreshWindowsPath(base, input.platform, input.pathDeps)
+      : base;
   return {
     ...withPathEntry(
       withPathEntry(refreshed, input.ripgrepDir?.()),
@@ -211,7 +213,7 @@ export async function runShellInBackground(input: {
 }): Promise<string> {
   // The job helper must hold the job before the command's first fork.
   await warmWindowsJobKeeper();
-  const start = input.manager.start({
+  const start = await input.manager.start({
     command: input.resolved.command,
     args: input.resolved.args,
     cwd: input.cwd,

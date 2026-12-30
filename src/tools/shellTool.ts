@@ -209,7 +209,7 @@ async function runShellCall(params: ShellCallParams): Promise<ToolHandlerResult>
     ciEnv: options.env ?? process.env,
     signal: context?.abortSignal,
   });
-  const environment = shellEnvironment({
+  const environment = await shellEnvironment({
     env: options.env,
     ripgrepDir: options.ripgrepDir,
     platform,

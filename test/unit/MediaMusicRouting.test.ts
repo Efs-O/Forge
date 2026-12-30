@@ -129,7 +129,7 @@ function toolFor(
   const background = new BackgroundExecutionManager();
   vi.spyOn(background, 'start').mockImplementation(
     options.start ??
-      ((spec) => {
+      (async (spec) => {
         starts.push({
           command: spec.command,
           args: spec.args,

@@ -1,4 +1,5 @@
 import * as readline from 'readline';
+import type { ChildProcess } from 'child_process';
 import { spawnCliProcess, terminateProcessTree, waitForCliProcessExit } from './cliProcess';
 import { decideCodexApproval } from './CodexApprovalPolicy';
 import type {
@@ -30,7 +31,7 @@ const log = getLogger();
 /** Warm Codex `app-server --stdio` JSON-RPC session. */
 export class CodexAppServerSession {
   private currentState: CliAgentSessionState = 'starting';
-  private child: ReturnType<typeof spawnCliProcess> | undefined;
+  private child: ChildProcess | undefined;
   private input: readline.Interface | undefined;
   private active: ActiveTurn | undefined;
   private threadId: string | undefined;
@@ -169,7 +170,7 @@ export class CodexAppServerSession {
   }
 
   private async start(): Promise<void> {
-    const child = spawnCliProcess({
+    const child = await spawnCliProcess({
       executable: this.options.executable,
       args: codexAppServerArgs(this.options),
       cwd: this.options.cwd,

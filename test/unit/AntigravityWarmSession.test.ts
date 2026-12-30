@@ -33,10 +33,10 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
   const { fakeCliChild } = await import('../support/fakeCli');
   return {
     ...real,
-    spawnCliProcess: (options: Parameters<typeof real.spawnCliProcess>[0]) => {
+    spawnCliProcess: async (options: Parameters<typeof real.spawnCliProcess>[0]) => {
       const child = fake.behaviour
         ? fakeCliChild(options.executable, fake.behaviour).child
-        : real.spawnCliProcess(options);
+        : await real.spawnCliProcess(options);
       fake.children.push(child);
       return child;
     },

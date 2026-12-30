@@ -15,7 +15,7 @@ describe('execution action "stop" on a job that already ended', () => {
   });
 
   it('says the job ended on its own, naming the exit code it produced', async () => {
-    const started = backgroundExecutionManager.start({
+    const started = await backgroundExecutionManager.start({
       command: process.execPath,
       args: ['-e', 'process.exit(3)'],
       cwd: process.cwd(),
@@ -42,7 +42,7 @@ describe('execution action "stop" on a job that already ended', () => {
   });
 
   it("names the pid it interrupted and the same kill in the agent's own words", async () => {
-    const started = backgroundExecutionManager.start({
+    const started = await backgroundExecutionManager.start({
       command: process.execPath,
       args: ['-e', 'setInterval(() => {}, 1000)'],
       cwd: process.cwd(),

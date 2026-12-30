@@ -1,4 +1,5 @@
 import * as readline from 'readline';
+import type { ChildProcess } from 'child_process';
 import { z } from 'zod';
 import { collectStderrTail } from '../../cliAgents/CliAgentDriver';
 import {
@@ -82,7 +83,7 @@ const MAX_PAGES = 50;
  * app-server, lists its threads, and disposes — it never owns a session.
  */
 export class CodexDiscovery {
-  private child: ReturnType<typeof spawnCliProcess> | undefined;
+  private child: ChildProcess | undefined;
   private input: readline.Interface | undefined;
   private readonly pending = new JsonRpcPending();
   private protocolError: string | undefined;
@@ -159,7 +160,7 @@ export class CodexDiscovery {
   /** Shared app-server lifecycle, handshake, timeout and teardown. */
   private async withServer<T>(operation: () => Promise<T>): Promise<T> {
     this.options.signal?.throwIfAborted();
-    const child = spawnCliProcess({
+    const child = await spawnCliProcess({
       executable: this.options.executable,
       args: codexAppServerArgs({
         executable: this.options.executable,

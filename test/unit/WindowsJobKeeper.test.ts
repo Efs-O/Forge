@@ -618,7 +618,7 @@ describe.skipIf(process.platform !== 'win32')('a background execution', () => {
       info: vi.fn(),
     });
     const manager = new BackgroundExecutionManager(registry);
-    const started = manager.start({
+    const started = await manager.start({
       command: process.execPath,
       args: ['-e', 'setTimeout(() => {}, 30_000)'],
       cwd: process.cwd(),

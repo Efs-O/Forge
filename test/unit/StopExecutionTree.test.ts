@@ -56,7 +56,7 @@ describe('execution action "stop" kills the whole tree, not just the child', () 
     fs.mkdirSync(root, { recursive: true });
     const pidFile = path.join(root, 'grandchild.pid');
     const manager = new BackgroundExecutionManager(new BackgroundRegistry(root, deps()));
-    const started = manager.start({
+    const started = await manager.start({
       command: process.execPath,
       args: ['-e', PARENT_SCRIPT],
       cwd: process.cwd(),
@@ -111,7 +111,7 @@ describe('execution action "stop" kills the whole tree, not just the child', () 
       'setInterval(() => {}, 9000);',
     ].join('');
     const manager = new BackgroundExecutionManager(new BackgroundRegistry(root, deps()));
-    const started = manager.start({
+    const started = await manager.start({
       command: bash,
       args: ['-c', `${JSON.stringify(process.execPath)} -e ${JSON.stringify(inner)} & sleep 120`],
       cwd: process.cwd(),

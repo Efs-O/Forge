@@ -122,7 +122,7 @@ export async function resolveCliExecutable(
     const baseEnv = deps.env ?? process.env;
     const refresh =
       (deps.platform ?? process.platform) === 'win32'
-        ? refreshWindowsPath(baseEnv, deps.execFile ? { execFile: deps.execFile } : {})
+        ? await refreshWindowsPath(baseEnv, deps.execFile ? { execFile: deps.execFile } : {})
         : undefined;
     const freshPath = refresh?.path;
     searchedFreshPath = freshPath !== undefined;
