@@ -5,20 +5,17 @@
  * system chord asks exactly like `desktop_press` does.
  */
 import type { RegisteredTool } from '../ToolRegistry';
-import { isWindowsDesktop } from './DesktopDriver';
-import { normalizeChordGuarded } from './desktopApprovals';
+import { isWindowsDesktop, normalizeChordKeys } from './DesktopDriver';
 import { num, str } from './desktopToolArgs';
 import type { AnthropicDesktopDriver, AnthropicToolApprovals } from './desktopAnthropicTools';
 
 type ToolApproval = NonNullable<RegisteredTool['approval']>;
 
-/** The chord a `text` argument names: split and normalized, refused when nothing is left. */
+/** The chord a `text` argument names: split and normalized by lane 1's table. */
 function chordOf(args: Record<string, unknown>, toolName: string): string[] {
   const text = str(args, 'text');
   if (text === undefined) throw new Error(`${toolName}: text is required`);
-  const keys = normalizeChordGuarded([text]);
-  if (keys.length === 0) throw new Error(`${toolName}: text "${text}" names no key`);
-  return keys;
+  return normalizeChordKeys([text]);
 }
 
 /** `desktop_key`: press a chord, optionally repeated; the driver puts every key down and up. */

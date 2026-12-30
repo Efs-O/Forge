@@ -473,7 +473,7 @@ describe('the key tools', () => {
     expect(driver.calls).toEqual(['press ctrl+s', 'press enter x3']);
   });
 
-  it('desktop_key refuses text that is missing or names no key', async () => {
+  it('desktop_key refuses text that is missing or empty', async () => {
     const { tools, driver } = makeTools();
     await expect(toolNamed(tools, 'desktop_key').handler({})).rejects.toThrow('text is required');
     await expect(toolNamed(tools, 'desktop_key').handler({ text: '' })).rejects.toThrow(

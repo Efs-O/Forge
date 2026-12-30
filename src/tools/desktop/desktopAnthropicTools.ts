@@ -9,7 +9,13 @@ import type { RegisteredTool } from '../ToolRegistry';
 import type { CoordSpace } from './coordinateTransform';
 import type { ApprovedWindow } from './targetWindowGate';
 import { getDesktopDriver } from './PowerShellDesktopDriver';
-import type { DesktopClickOptions, DesktopClickResult, DesktopPoint } from './DesktopDriver';
+import type {
+  DesktopClickOptions,
+  DesktopClickResult,
+  DesktopPoint,
+  DesktopZoomRegion,
+  DesktopZoomResult,
+} from './DesktopDriver';
 import {
   codeInputApproval,
   composeApprovals,
@@ -20,59 +26,13 @@ import { makeDesktopAnthropicPointerTools } from './desktopAnthropicPointerTools
 import { makeDesktopAnthropicKeyTools } from './desktopAnthropicKeyTools';
 import { makeDesktopAnthropicScreenTools } from './desktopAnthropicScreenTools';
 
-// Lane 1 (rev 2 §R10) implements these on PowerShellDesktopDriver. These
-// declarations let this lane type-check and run against main before it lands;
-// after the rebase the real members take over and merge with them.
-declare module './PowerShellDesktopDriver' {
-  interface PowerShellDesktopDriver {
-    press(keys: readonly string[], opts?: { repeat?: number }): Promise<void>;
-    keyDown(keys: readonly string[]): Promise<void>;
-    keyUp(keys: readonly string[]): Promise<void>;
-    holdKey(keys: readonly string[], ms: number, signal?: AbortSignal): Promise<void>;
-    mouseDown(): Promise<void>;
-    mouseUp(): Promise<void>;
-    releaseAll(): Promise<void>;
-    clickAtCursor(opts: DesktopClickOptions): Promise<DesktopClickResult>;
-    scrollAtCursor(delta: DesktopPoint, opts?: { modifiers?: readonly string[] }): Promise<void>;
-    cursorPosition(capId?: string): Promise<DesktopPoint>;
-    zoom(region: AnthropicZoomRegion, captureId: string): Promise<AnthropicZoomResult>;
-  }
-}
-
-declare module './DesktopDriver' {
-  interface DesktopClickOptions {
-    /** Modifier keys held only for this click (lane 1, R7/R10). */
-    modifiers?: readonly string[];
-  }
-}
-
-/** Lane 1 exports this from DesktopDriver.ts as `DesktopZoomRegion` (R7); declared structurally here so this lane compiles before the rebase. */
-type AnthropicZoomRegion = readonly [number, number, number, number];
-
-/** Lane 1 exports this from DesktopDriver.ts as `DesktopZoomResult` (R7); identical after the rebase. */
-interface AnthropicZoomResult {
-  png: Buffer;
-  /** The returned image's width (after any downscale). */
-  width: number;
-  /** The returned image's height (after any downscale). */
-  height: number;
-  /** The region's PHYSICAL size, before any downscale. */
-  captureWidth: number;
-  captureHeight: number;
-  /** Physical-pixel origin of the region on the desktop. */
-  origin: DesktopPoint;
-  /** Informational only — never a term in the transform (B6). */
-  dpiScale: number;
-}
-
 /** The approval predicate a tool acts on: `RegisteredTool.approval`, minus the "this tool has none" case. */
 type AnthropicToolApproval = NonNullable<RegisteredTool['approval']>;
 
 /**
  * The driver surface the new tools call: lane 1's input primitives (R10) plus
  * the two approval reads the target-window gate needs. `PowerShellDesktopDriver`
- * satisfies this — before lane 1 lands through the declarations above, after it
- * through its real members. A test fake supplies exactly these.
+ * satisfies this with its real members. A test fake supplies exactly these.
  */
 export interface AnthropicDesktopDriver {
   press(keys: readonly string[], opts?: { repeat?: number }): Promise<void>;
@@ -106,7 +66,7 @@ export interface AnthropicDesktopDriver {
   mouseDown(): Promise<void>;
   mouseUp(): Promise<void>;
   cursorPosition(capId?: string): Promise<DesktopPoint>;
-  zoom(region: AnthropicZoomRegion, captureId: string): Promise<AnthropicZoomResult>;
+  zoom(region: DesktopZoomRegion, captureId: string): Promise<DesktopZoomResult>;
   releaseAll(): Promise<void>;
   approvedTarget(): ApprovedWindow | undefined;
   captureTarget(captureId: string): ApprovedWindow | undefined;

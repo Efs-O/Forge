@@ -8,12 +8,12 @@
 import type { RegisteredTool } from '../ToolRegistry';
 import {
   isWindowsDesktop,
+  normalizeChordKeys,
   type DesktopClickOptions,
   type DesktopClickResult,
   type DesktopPoint,
 } from './DesktopDriver';
 import { clickResultLines } from './clickResultText';
-import { normalizeChordGuarded } from './desktopApprovals';
 import { captureTargetProperties, coordSpace, num, str } from './desktopToolArgs';
 import type { AnthropicDesktopDriver, AnthropicToolApprovals } from './desktopAnthropicTools';
 
@@ -53,7 +53,7 @@ function modifiersOf(
 ): readonly string[] | undefined {
   const text = str(args, 'text');
   if (text === undefined) return undefined;
-  const keys = normalizeChordGuarded([text]);
+  const keys = normalizeChordKeys([text]);
   for (const key of keys) {
     if (!MODIFIER_KEYS.has(key))
       throw new Error(
