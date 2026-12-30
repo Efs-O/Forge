@@ -428,7 +428,7 @@ describe('the vendored Monitor page', () => {
   const LEAN_ROW = {
     id: 1,
     time: 1795519920,
-    lane: null,
+    lane: '',
     prompt_tokens: 1000,
     reused: 800,
     output_tokens: 200,
