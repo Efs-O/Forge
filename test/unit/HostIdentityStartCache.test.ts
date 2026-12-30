@@ -175,6 +175,23 @@ describe('processStartMatches re-reads only a cached reading', () => {
   });
 });
 
+describe('Windows start time: the sync cache TTL runs from when the read began', () => {
+  it('a sync reading expires TTL after its spawn started, not after it finished', () => {
+    mocks.startByPid.set(PID, START);
+    // The spawn takes 4.9 s, so it finishes well inside the TTL measured from its start.
+    mocks.execFileSync.mockImplementationOnce(() => {
+      vi.advanceTimersByTime(PROCESS_START_CACHE_TTL_MS - 100);
+      return `${START}\r\n`;
+    });
+    expect(osProcessStartMs(PID)).toBe(START);
+    // 5.1 s after the read began, but only 0.2 s after it finished.
+    vi.advanceTimersByTime(200);
+    expect(osProcessStartMs(PID)).toBe(START);
+
+    expect(mocks.execFileSync).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('Windows start time: the cache TTL runs from when the read began', () => {
   it('a reading expires TTL after its spawn started, not after it finished', async () => {
     mocks.startByPid.set(PID, START);

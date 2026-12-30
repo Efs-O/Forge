@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  forgetProcessStartMs,
   getHostIdentity,
   osProcessStartMs,
   osProcessStartMsAsync,
@@ -128,6 +129,10 @@ describe('host identity (M1/M2 staleness primitive)', () => {
 // Every shipped platform now has a reader: /proc on Linux, `ps` on macOS,
 // PowerShell on Windows. A reader that answers must be near the truth.
 describe('osProcessStartMs (real OS)', () => {
+  // The per-pid cache would answer a second read inside the TTL, so each real-OS test
+  // starts PowerShell again: otherwise the async test passes without ever reaching it.
+  beforeEach(() => forgetProcessStartMs(process.pid));
+
   it('reads this process start time in any locale', { timeout: 15_000 }, () => {
     // Windows once returned the locale-formatted date (Greek on the dev box),
     // which Date.parse could not read — the PID-reuse guard was silently off.
