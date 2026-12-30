@@ -440,13 +440,12 @@ describe('a failed state write still holds the queue', () => {
     });
   });
 
-  it('a delivered summary whose settling write throws is reported once, and the queue is held', async () => {
+  it('a delivered summary whose settling write keeps failing is summarized once, and the backoff doubles', async () => {
     const notices: string[] = [];
     const base = storeOf([pendingJob('a')]);
     const store = {
       ...base,
       patchState: vi.fn((id: string, patch: Record<string, unknown>) => {
-        // Only the write that settles the delivered summary fails.
         if (patch.summary_pending === false) throw new Error('EPERM: state file is locked');
         base.patchState(id, patch);
       }),
@@ -455,16 +454,100 @@ describe('a failed state write still holds the queue', () => {
     const delivery = deliveryOn(store, summarize, notices);
     const writeNotices = () =>
       notices.filter((n) => n.includes('could not record a delivered summary'));
+    const delivered = () => notices.filter((n) => n.includes('summary of a')).length;
+    const settleAttempts = () =>
+      store.patchState.mock.calls.filter(([, patch]) => patch.summary_pending === false).length;
 
-    // The summary is delivered; the settle write throws. The pass resolves.
+    // t=0: summarized and delivered; the settle write throws. Hold 60 s.
     await expect(delivery.processPendingSummaries()).resolves.toBeUndefined();
     expect(summarize).toHaveBeenCalledTimes(1);
+    expect(delivered()).toBe(1);
     expect(writeNotices()).toHaveLength(1);
+    expect(settleAttempts()).toBe(1);
 
-    // Inside the hold the model is not asked again, and the notice is not repeated.
-    await vi.advanceTimersByTimeAsync(BASE_MS - SECOND);
+    // t=+60 s: only the settle write is retried, and it fails again. Hold doubles to 120 s.
+    await vi.advanceTimersByTimeAsync(BASE_MS);
     await delivery.processPendingSummaries();
     expect(summarize).toHaveBeenCalledTimes(1);
+    expect(delivered()).toBe(1);
+    expect(settleAttempts()).toBe(2);
+
+    // t=+120 s: still inside the doubled hold, so nothing is tried.
+    await vi.advanceTimersByTimeAsync(BASE_MS);
+    await delivery.processPendingSummaries();
+    expect(settleAttempts()).toBe(2);
+
+    // t=+180 s: tried again, still failing, and the notice is not repeated.
+    await vi.advanceTimersByTimeAsync(BASE_MS);
+    await delivery.processPendingSummaries();
+    expect(summarize).toHaveBeenCalledTimes(1);
+    expect(delivered()).toBe(1);
+    expect(settleAttempts()).toBe(3);
     expect(writeNotices()).toHaveLength(1);
+  });
+
+  it('a new observation is summarized normally, and its failed settle keeps the backoff doubling', async () => {
+    const notices: string[] = [];
+    const base = storeOf([pendingJob('a')]);
+    const store = {
+      ...base,
+      patchState: vi.fn((id: string, patch: Record<string, unknown>) => {
+        if (patch.summary_pending === false) throw new Error('EPERM: state file is locked');
+        base.patchState(id, patch);
+      }),
+    };
+    const summarize = vi
+      .fn<(prompt: string) => Promise<string>>()
+      .mockResolvedValueOnce('first summary')
+      .mockResolvedValueOnce('second summary');
+    const delivery = deliveryOn(store, summarize, notices);
+    const settleAttempts = () =>
+      store.patchState.mock.calls.filter(([, patch]) => patch.summary_pending === false).length;
+
+    // t=0: the first summary is delivered; its settle write is locked.
+    await delivery.processPendingSummaries();
+    expect(summarize).toHaveBeenCalledTimes(1);
+
+    // A new change is recorded while the file is still locked.
+    base.patchState('a', { last_observation: 'free space fell again', summary_pending: true });
+
+    // t=+60 s: the new change is summarized, not the old one settled again.
+    await vi.advanceTimersByTimeAsync(BASE_MS);
+    await delivery.processPendingSummaries();
+    expect(summarize).toHaveBeenCalledTimes(2);
+    expect(notices.some((n) => n.includes('second summary'))).toBe(true);
+    expect(settleAttempts()).toBe(2);
+
+    // t=+120 s: the second failure doubled the hold to 120 s, so nothing is tried.
+    await vi.advanceTimersByTimeAsync(BASE_MS);
+    await delivery.processPendingSummaries();
+    expect(summarize).toHaveBeenCalledTimes(2);
+    expect(settleAttempts()).toBe(2);
+  });
+
+  it('a summary that cannot be delivered, with its retry time unwritable, holds the queue and reports the write once', async () => {
+    const notices: string[] = [];
+    const store = {
+      ...storeOf([pendingJob('a')]),
+      patchState: vi.fn((): void => {
+        throw new Error('EPERM: state file is locked');
+      }),
+    };
+    const summarize = vi.fn(async (): Promise<string> => 'summary of a');
+    fs.rmSync(outboxDir, { recursive: true, force: true });
+    fs.writeFileSync(outboxDir, 'not a directory'); // the outbox write fails
+    try {
+      const delivery = deliveryOn(store, summarize, notices);
+      await expect(delivery.processPendingSummaries()).resolves.toBeUndefined();
+      expect(summarize).toHaveBeenCalledTimes(1);
+      expect(notices.some((n) => n.includes('could not deliver the summary'))).toBe(true);
+      expect(notices.filter((n) => n.includes('could not record'))).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(BASE_MS - SECOND); // inside the hold
+      await delivery.processPendingSummaries();
+      expect(summarize).toHaveBeenCalledTimes(1);
+    } finally {
+      fs.rmSync(outboxDir, { force: true });
+      fs.mkdirSync(outboxDir); // the outbox is writable again
+    }
   });
 });
