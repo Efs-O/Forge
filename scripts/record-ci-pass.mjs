@@ -2,10 +2,12 @@
  * Records that the full CI steps just passed for the tree they tested, so the push gate has a
  * proof it did not have to trust an agent's word for.
  *
- * Before this, `check-push.mjs --record-ci` wrote the proof and never ran anything: on
- * 2026-11-12 a green pass was recorded over a red run, and the gate could not tell. The proof
- * now comes from the run itself — `npm run ci:steps` reaches this script only when every
- * earlier step exited 0, because the steps are chained with `&&`. A red suite leaves no marker.
+ * Only one process writes a proof: the lock holder, `scripts/ci-lock.mjs --ci-pass`, which ran
+ * `npm run ci:steps` and saw it exit 0. Running the chain by hand, resuming it after a tool
+ * timed out, or running this file directly records nothing, because none of those is a lock
+ * holder that watched the whole chain pass. (Until 2026-12-30 the chain's last step ran this
+ * file, and an agent that resumed the chain by hand from `test:coverage` recorded a pass over a
+ * red tree.)
  *
  * Markers are keyed by tree hash, and the hash is taken from the working tree, because that is
  * what the suite read: uncommitted edits included. So a run before a commit certifies the bytes
@@ -25,8 +27,8 @@
  *
  * The suite takes minutes, and this worktree is shared, so the tree at the END is not the tree
  * the suite read. `scripts/ci-lock.mjs` therefore hashes the working tree the moment it takes the
- * lock and hands the hash down as `FORGE_CI_START_TREE`; if the tree moved while CI ran, this
- * script records nothing and says so. The suite passed — there is simply no proof to keep.
+ * lock and passes that hash to `recordGreenRun`; if the tree moved while CI ran, nothing is
+ * recorded and the run says so. The suite passed — there is simply no proof to keep.
  */
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -45,6 +47,8 @@ import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const MARKER_DIR = join('.forge', 'ci-pass');
+/** The one chain a `--ci-pass` lock holder may record. `ci-lock.mjs` refuses any other command. */
+export const CI_PASS_COMMAND = 'npm run ci:steps';
 /** How many green runs to keep. One marker per commit per agent would pile up forever. */
 export const KEEP_MARKERS = 20;
 
@@ -181,48 +185,69 @@ export function prune(dir, keep = KEEP_MARKERS) {
   return stale.map((entry) => entry.name);
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  const startTree = process.env.FORGE_CI_START_TREE;
-  const treeHash = treeHashOfWorkingTree();
-  if (startTree !== undefined && startTree !== treeHash) {
-    // Another lane edited while the suite ran, so the tree in front of this script
-    // is not the one the tests read. Recording it would repeat, one step later, the
-    // mistake this file exists to prevent — so nothing is recorded, and the exit
-    // stays 0: a green suite is not undone by a proof it cannot write.
-    console.log(
+/**
+ * Writes the markers for a green run of the chain in `cwd`. Called only by the lock holder in
+ * `scripts/ci-lock.mjs --ci-pass`, after the chain exited 0, with `startTree` = the working tree
+ * hash taken when the lock was taken. Returns true when markers were written.
+ *
+ * A missing start tree is refused rather than replaced by the tree at the end: that tree may be
+ * one the suite never read.
+ */
+export function recordGreenRun({ cwd, startTree, log = console.log }) {
+  if (startTree === undefined) {
+    log('ci-pass: no start tree was taken when the lock was taken; no CI pass recorded.');
+    return false;
+  }
+  const markerDir = join(cwd, MARKER_DIR);
+  const treeHash = treeHashOfWorkingTree(cwd);
+  if (startTree !== treeHash) {
+    // Another lane edited while the suite ran, so the tree now in front of us is not the one the
+    // tests read. Recording it would repeat, one step later, the mistake this file exists to
+    // prevent — so nothing is recorded. The suite passed; the proof is simply not kept.
+    log(
       `ci-pass: the working tree changed while CI ran (started at ${startTree.slice(0, 12)}, ` +
         `ended at ${treeHash.slice(0, 12)}); no CI pass recorded.`,
     );
-    process.exit(0);
+    return false;
   }
-  const headTree = treeHashOfHead();
+  const headTree = treeHashOfHead(cwd);
   // Read the untracked list before writing anything: the recorder's own marker folder would
   // otherwise show up in it, and the list describes the tree the suite actually read.
-  const untracked = untrackedPaths();
-  const file = record({ dir: MARKER_DIR, treeHash });
+  const untracked = untrackedPaths(cwd);
+  const file = record({ dir: markerDir, treeHash });
   // The tree a commit of this working tree would have. When untracked files stand between the
   // two, the run is worth a marker under both: the working tree certifies these bytes, the
   // tracked tree is the one a commit — and so a push — can match.
-  const trackedTree = treeHashOfTrackedTree();
+  const trackedTree = treeHashOfTrackedTree(cwd);
   const proofTree = trackedTree === treeHash ? treeHash : trackedTree;
   if (trackedTree !== treeHash) {
-    record({ dir: MARKER_DIR, treeHash: trackedTree });
-    console.log(
+    record({ dir: markerDir, treeHash: trackedTree });
+    log(
       `ci-pass: also recorded tree ${trackedTree.slice(0, 12)}, the tracked files only ` +
         `(untracked left out: ${untracked.join(', ')})`,
     );
   }
-  const removed = prune(MARKER_DIR);
-  console.log(
+  const removed = prune(markerDir);
+  log(
     `ci-pass: recorded a green run for tree ${treeHash.slice(0, 12)} (${basename(file)})` +
       (removed.length
         ? `; pruned ${removed.length} older marker${removed.length === 1 ? '' : 's'}`
         : ''),
   );
   if (proofTree !== headTree) {
-    console.log(
+    log(
       `CI pass recorded for the working tree ${proofTree.slice(0, 12)}, which is not HEAD's tree. ` +
         'It counts for a push only once a commit has exactly this tree.',
     );
   }
+  return true;
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  // Refused, and nothing is written. The only writer is the lock holder, `ci-lock.mjs --ci-pass`.
+  console.error(
+    'ci-pass: refused, nothing recorded. A CI pass is recorded only by `npm run ci`, which runs ' +
+      'the full chain under scripts/ci-lock.mjs --ci-pass.',
+  );
+  process.exit(1);
 }

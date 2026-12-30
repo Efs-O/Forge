@@ -221,8 +221,8 @@ const markerDir = join('.forge', 'ci-pass');
 if (recordCi) {
   // Report-only since 0.17.167. This block used to write the marker without running anything,
   // and on 2026-11-12 a green pass was recorded over a red suite, which the gate could not see.
-  // The proof is now written by `npm run ci:steps` (see scripts/record-ci-pass.mjs), which is
-  // reached only when every step before it exited 0.
+  // The proof is now written by `npm run ci` (scripts/ci-lock.mjs --ci-pass, see
+  // scripts/record-ci-pass.mjs), and only after the full chain exited 0.
   const recorded = readMarker(markerDir, treeHash);
   if (recorded) {
     console.log(

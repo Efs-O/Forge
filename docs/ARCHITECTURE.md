@@ -228,7 +228,8 @@ allowed, with its reason. The list below is generated from that script; run
 ## What CI guarantees
 
 `npm run ci` (`scripts/ci-lock.mjs` then `ci:steps`) runs every step below.
-A push needs a green run recorded for the exact tree (`scripts/record-ci-pass.mjs`).
+A push needs a green run recorded for the exact tree: the lock holder records it
+(`scripts/ci-lock.mjs --ci-pass`, see `scripts/record-ci-pass.mjs`) only after the chain exits 0.
 
 | Rule | Enforced by |
 | --- | --- |

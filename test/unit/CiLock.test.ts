@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +15,6 @@ import {
   staleReason,
   tryAcquire,
 } from '../../scripts/ci-lock.mjs';
-import { treeHashOfWorkingTree } from '../../scripts/record-ci-pass.mjs';
 
 let dir: string;
 let path: string;
@@ -220,52 +219,25 @@ describe('ci-lock', () => {
     expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ pid: process.pid, token: 'a' });
   });
 
-  // The proof the run leaves behind has to name the tree the suite READ, and the
-  // suite starts minutes before it ends. `ci-lock` is the one place that knows when
-  // the run began, so it hashes the working tree there and hands the hash down.
-  it('hands the child the working tree as FORGE_CI_START_TREE once it holds the lock', () => {
-    const repo = mkdtempSync(join(tmpdir(), 'ci-lock-tree-'));
-    // A folder whose NAME holds spaces: the probe path then proves ci-lock's
-    // quoting end to end, and the probe arrives as its own argv entry, the way
-    // a real shell hands arguments over.
-    const spacedDir = mkdtempSync(join(tmpdir(), 'ci lock tree-'));
-    const gitIn = (args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' });
-    try {
-      gitIn(['init', '-q', '-b', 'main']);
-      gitIn(['config', 'user.name', 'Forge Test']);
-      gitIn(['config', 'user.email', 'forge@test.invalid']);
-      writeFileSync(join(repo, 'a.txt'), 'one\n');
-      gitIn(['add', 'a.txt']);
-      gitIn(['commit', '-q', '-m', 'chore: base']);
-      const probe = join(spacedDir, 'print-start-tree.mjs');
-      writeFileSync(
-        probe,
-        "process.stdout.write('START_TREE=' + (process.env.FORGE_CI_START_TREE || 'unset') + '\\n');\n",
-      );
-      const expected = treeHashOfWorkingTree(repo);
-      const env = { ...process.env } as Record<string, string | undefined>;
-      delete env.FORGE_CI_LOCK_HELD;
-      delete env.GITHUB_ACTIONS;
-      env.FORGE_CI_LOCK_PATH = path;
-      const ciLock = join(__dirname, '..', '..', 'scripts', 'ci-lock.mjs');
-      const run = spawnSync(process.execPath, [ciLock, 'node', probe], {
-        cwd: repo,
-        encoding: 'utf8',
-        env,
-      });
-      expect(run.stderr).toBe('');
-      expect(run.status).toBe(0);
-      expect(run.stdout).toContain(`START_TREE=${expected}`);
-      // The lock belongs to the run that is over: it is released on the way out.
-      expect(existsSync(path)).toBe(false);
-    } finally {
-      rmSync(repo, { recursive: true, force: true });
-      rmSync(spacedDir, { recursive: true, force: true });
-    }
-    // Five `git` spawns plus a node child, all synchronous. Measured over the
-    // 5 s default in three full-suite runs on a loaded machine (the same runs
-    // pass in isolation in 2 s), so the ceiling is this test's own.
-  }, 30_000);
+  // The lock is held while the command runs and released on the way out. The chain's proof is no
+  // longer handed down as env: the lock holder that took the lock records it (RecordCiPass.test.ts).
+  it('runs the command under the lock, and releases the lock when the command ends', () => {
+    const probe = join(dir, 'probe.cjs');
+    writeFileSync(probe, "console.log('RAN');\n");
+    const env = { ...process.env } as Record<string, string | undefined>;
+    delete env.FORGE_CI_LOCK_HELD;
+    delete env.GITHUB_ACTIONS;
+    env.FORGE_CI_LOCK_PATH = path;
+    const ciLock = join(__dirname, '..', '..', 'scripts', 'ci-lock.mjs');
+    const run = spawnSync(process.execPath, [ciLock, 'node', probe], {
+      cwd: dir,
+      encoding: 'utf8',
+      env,
+    });
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain('RAN');
+    expect(existsSync(path)).toBe(false);
+  });
 });
 
 describe('parseDarwinStartMs (the macOS `ps -o lstart=` parse, BL-102)', () => {

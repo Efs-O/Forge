@@ -2,8 +2,8 @@
  * The recorded green run (`scripts/record-ci-pass.mjs`) is the one thing the push gate cannot
  * check for itself, so it is the thing that used to be faked: `check-push.mjs --record-ci`
  * wrote the marker without running anything, and on 2026-11-12 a pass was recorded over a red
- * suite. The proof now comes from the run itself, which reaches the recorder only when every
- * step exited 0.
+ * suite. The proof now comes only from the lock holder, which records after `npm run ci:steps`
+ * exited 0; a red, interrupted or hand-resumed chain records nothing.
  *
  * These tests pin what makes that proof mean something: it names the tree the run actually
  * read (working tree, uncommitted edits included), it is marked again under the tree a commit
@@ -21,6 +21,7 @@ import {
   prune,
   readMarker,
   record,
+  recordGreenRun,
   treeHashOfHead,
   treeHashOfTrackedTree,
   treeHashOfWorkingTree,
@@ -202,84 +203,168 @@ describe('the tree a recorded pass is keyed by', () => {
 });
 
 /**
- * The suite takes minutes, and this worktree is shared, so the tree standing at the
- * end of a run is not necessarily the one the tests read. `ci-lock` hashes it when
- * it takes the lock and hands the hash down as `FORGE_CI_START_TREE`; the recorder
- * refuses to certify a tree that moved while CI ran.
+ * Only the lock holder records a pass: `scripts/ci-lock.mjs --ci-pass`, in the process that took
+ * the lock, after `npm run ci:steps` exited 0. The tree it certifies is the one standing when the
+ * lock was taken, so a run during which another lane edited records nothing.
  */
 const recorder = join(__dirname, '..', '..', 'scripts', 'record-ci-pass.mjs');
+const ciLock = join(__dirname, '..', '..', 'scripts', 'ci-lock.mjs');
+const CHAIN_NAME = 'ci-chain-fixture';
+/** Each chain test spawns npm and git; the default 5 s is too tight on a loaded machine. */
+const CHAIN_TIMEOUT = 60_000;
 
-/** Runs the recorder the way the `ci:steps` chain does: cwd is the repo, and the
- *  marker folder is the relative `.forge/ci-pass`, so it lands in the temp repo. */
-function runRecorder(root: string, startTree?: string) {
+/** The environment a lock run sees: no outer lock, no stale start-tree variable, and a lock file
+ *  of its own in the test's temp folder. */
+function lockEnv(): Record<string, string | undefined> {
   const env = { ...process.env } as Record<string, string | undefined>;
+  delete env.FORGE_CI_LOCK_HELD;
+  delete env.GITHUB_ACTIONS;
   delete env.FORGE_CI_START_TREE;
-  if (startTree !== undefined) env.FORGE_CI_START_TREE = startTree;
-  return spawnSync(process.execPath, [recorder], { cwd: root, encoding: 'utf8', env });
+  env.FORGE_CI_LOCK_PATH = join(dir, 'forge-ci.lock');
+  return env;
 }
 
-describe('the pass a finished run records, against the tree it started on', () => {
-  it('is recorded when the tree at the end is the tree the run started on', () => {
+/** Runs `ci-lock.mjs` with `args` in `root`, the way `npm run ci` starts it. */
+function runCiLock(root: string, args: string[], env = lockEnv()) {
+  return spawnSync(process.execPath, [ciLock, ...args], { cwd: root, encoding: 'utf8', env });
+}
+
+/** The full chain under the lock: what `npm run ci` runs. */
+function runChain(root: string, env?: Record<string, string | undefined>) {
+  return runCiLock(root, ['--ci-pass', 'npm', 'run', 'ci:steps'], env);
+}
+
+/** A repo whose `ci:steps` is `ciSteps`, with `files` committed beside it. */
+function chainRepo(ciSteps: string, files: Record<string, string> = {}): string {
+  const root = repoWithOneCommit();
+  const manifest = { name: CHAIN_NAME, private: true, scripts: { 'ci:steps': ciSteps } };
+  writeFileSync(join(root, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(root, name), body);
+  gitIn(root, ['add', '-A']);
+  gitIn(root, ['commit', '-q', '-m', 'chore: chain fixture']);
+  return root;
+}
+
+const markerDirOf = (root: string) => join(root, '.forge', 'ci-pass');
+
+describe('the pass the lock holder records once the full chain exits 0', () => {
+  it(
+    'is recorded for the tree the chain started on',
+    () => {
+      const root = chainRepo('node -e 0');
+      const head = treeHashOfHead(root);
+      const run = runChain(root);
+      expect(run.status).toBe(0);
+      expect(readMarker(markerDirOf(root), head)).toMatchObject({ tree: head });
+      expect(readdirSync(markerDirOf(root))).toEqual([`${head}.json`]);
+    },
+    CHAIN_TIMEOUT,
+  );
+
+  it(
+    'is marked under the tracked tree too, naming what it left out, when an untracked folder is present',
+    () => {
+      const root = chainRepo('node -e 0');
+      mkdirSync(join(root, 'smoke-1'));
+      writeFileSync(join(root, 'smoke-1', 'prompt.md'), 'the laptop test prompt\n');
+      const work = treeHashOfWorkingTree(root);
+      const head = treeHashOfHead(root);
+      expect(work).not.toBe(head);
+      const run = runChain(root);
+      expect(run.status).toBe(0);
+      expect(readMarker(markerDirOf(root), work)).toMatchObject({ tree: work });
+      expect(readMarker(markerDirOf(root), head)).toMatchObject({ tree: head });
+      expect(run.stdout).toContain(
+        `ci-pass: also recorded tree ${head.slice(0, 12)}, the tracked files only ` +
+          '(untracked left out: smoke-1/)',
+      );
+    },
+    CHAIN_TIMEOUT,
+  );
+
+  it(
+    'records nothing when the chain fails, so a red suite never leaves a marker',
+    () => {
+      const root = chainRepo('node -e "process.exit(1)"');
+      const run = runChain(root);
+      expect(run.status).toBe(1);
+      expect(existsSync(markerDirOf(root))).toBe(false);
+    },
+    CHAIN_TIMEOUT,
+  );
+
+  it(
+    'records nothing, and says so, when another lane edited while the chain ran',
+    () => {
+      const edit = "require('fs').writeFileSync('a.txt', 'edited while CI ran\\n');\n";
+      const root = chainRepo('node edit.cjs', { 'edit.cjs': edit });
+      const start = treeHashOfWorkingTree(root);
+      const run = runChain(root);
+      const end = treeHashOfWorkingTree(root);
+      expect(end).not.toBe(start);
+      // The suite passed, so the exit stays 0; only the proof is withheld.
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain(
+        `ci-pass: the working tree changed while CI ran (started at ${start.slice(0, 12)}, ` +
+          `ended at ${end.slice(0, 12)}); no CI pass recorded.`,
+      );
+      expect(existsSync(markerDirOf(root))).toBe(false);
+    },
+    CHAIN_TIMEOUT,
+  );
+
+  it(
+    'records nothing when a parent run already holds the lock',
+    () => {
+      const root = chainRepo('node -e 0');
+      const env = { ...lockEnv(), FORGE_CI_LOCK_HELD: 'parent-run' };
+      const run = runChain(root, env);
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain('no CI pass is recorded');
+      expect(existsSync(markerDirOf(root))).toBe(false);
+    },
+    CHAIN_TIMEOUT,
+  );
+
+  it('refuses --ci-pass for any command but the full chain, and runs nothing', () => {
     const root = repoWithOneCommit();
-    const start = treeHashOfWorkingTree(root);
-    const run = runRecorder(root, start);
-    expect(run.status).toBe(0);
-    expect(readMarker(join(root, '.forge', 'ci-pass'), start)).toMatchObject({ tree: start });
+    const run = runCiLock(root, ['--ci-pass', 'node', '-e', '0']);
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain('records a pass only for `npm run ci:steps`');
+    expect(existsSync(join(dir, 'forge-ci.lock'))).toBe(false);
+    expect(existsSync(markerDirOf(root))).toBe(false);
+  });
+});
+
+describe('the routes that record nothing', () => {
+  it('a direct call of the recorder records nothing, even with a start tree handed over by hand', () => {
+    const root = repoWithOneCommit();
+    const env = { ...process.env, FORGE_CI_START_TREE: treeHashOfWorkingTree(root) };
+    const run = spawnSync(process.execPath, [recorder], { cwd: root, encoding: 'utf8', env });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('refused, nothing recorded');
+    expect(existsSync(markerDirOf(root))).toBe(false);
   });
 
-  it('records nothing, and says so, when another lane edited while the suite ran', () => {
-    const root = repoWithOneCommit();
-    const start = treeHashOfWorkingTree(root);
-    writeFileSync(join(root, 'a.txt'), 'edited while CI ran\n');
-    const end = treeHashOfWorkingTree(root);
-    expect(end).not.toBe(start);
-    const run = runRecorder(root, start);
-    expect(run.status).toBe(0);
-    expect(run.stdout.trim()).toBe(
-      `ci-pass: the working tree changed while CI ran (started at ${start.slice(0, 12)}, ` +
-        `ended at ${end.slice(0, 12)}); no CI pass recorded.`,
-    );
-    const markerDir = join(root, '.forge', 'ci-pass');
-    expect(existsSync(markerDir)).toBe(false);
-    expect(readMarker(markerDir, end)).toBeUndefined();
-    expect(readMarker(markerDir, start)).toBeUndefined();
-  });
+  it(
+    'running the chain by hand, outside the lock, records nothing',
+    () => {
+      const root = chainRepo('node -e 0');
+      const run = spawnSync('npm run ci:steps', { cwd: root, encoding: 'utf8', shell: true });
+      expect(run.status).toBe(0);
+      expect(existsSync(markerDirOf(root))).toBe(false);
+    },
+    CHAIN_TIMEOUT,
+  );
 
-  it('is recorded from the tree at the end when no start tree was handed over', () => {
+  it('refuses to record when no start tree was taken, rather than using the tree at the end', () => {
     const root = repoWithOneCommit();
-    const head = treeHashOfHead(root);
-    const run = runRecorder(root);
-    expect(run.status).toBe(0);
-    expect(readMarker(join(root, '.forge', 'ci-pass'), head)).toMatchObject({ tree: head });
-  });
-
-  it('marks the tracked tree too, naming what it left out, when an untracked folder is present', () => {
-    const root = repoWithOneCommit();
-    mkdirSync(join(root, 'smoke-1'));
-    writeFileSync(join(root, 'smoke-1', 'prompt.md'), 'the laptop test prompt\n');
-    const work = treeHashOfWorkingTree(root);
-    const head = treeHashOfHead(root);
-    expect(work).not.toBe(head);
-    const run = runRecorder(root, work);
-    expect(run.status).toBe(0);
-    const markerDir = join(root, '.forge', 'ci-pass');
-    expect(readMarker(markerDir, work)).toMatchObject({ tree: work });
-    expect(readMarker(markerDir, head)).toMatchObject({ tree: head });
-    expect(run.stdout.trimEnd().split(/\r?\n/)).toEqual([
-      `ci-pass: also recorded tree ${head.slice(0, 12)}, the tracked files only ` +
-        '(untracked left out: smoke-1/)',
-      `ci-pass: recorded a green run for tree ${work.slice(0, 12)} (${work}.json)`,
+    const lines: string[] = [];
+    const recorded = recordGreenRun({ cwd: root, startTree: undefined, log: (l) => lines.push(l) });
+    expect(recorded).toBe(false);
+    expect(lines).toEqual([
+      'ci-pass: no start tree was taken when the lock was taken; no CI pass recorded.',
     ]);
-  });
-
-  it('writes one marker and no extra line when the repo has nothing untracked', () => {
-    const root = repoWithOneCommit();
-    const head = treeHashOfHead(root);
-    const run = runRecorder(root);
-    expect(run.status).toBe(0);
-    expect(readdirSync(join(root, '.forge', 'ci-pass'))).toEqual([`${head}.json`]);
-    expect(run.stdout.trimEnd().split(/\r?\n/)).toEqual([
-      `ci-pass: recorded a green run for tree ${head.slice(0, 12)} (${head}.json)`,
-    ]);
+    expect(existsSync(markerDirOf(root))).toBe(false);
   });
 });

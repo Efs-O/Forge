@@ -2,14 +2,15 @@
 // a time. Two at once, beside the local model engine, ran this machine out of
 // memory on 2026-10-30 (spawn ENOMEM) and killed the engine. Every agent and
 // worktree on the machine runs as one user, so they all share os.tmpdir().
-// Usage: node scripts/ci-lock.mjs <command...>
+// Usage: node scripts/ci-lock.mjs [--ci-pass] <command...>
+// `--ci-pass` (only for `npm run ci:steps`) also records the CI pass when that command exits 0.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, setPriority, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { treeHashOfWorkingTree } from './record-ci-pass.mjs';
+import { CI_PASS_COMMAND, recordGreenRun, treeHashOfWorkingTree } from './record-ci-pass.mjs';
 
 export const POLL_MS = 5_000;
 export const NOTICE_EVERY_MS = 5 * 60_000;
@@ -364,17 +365,27 @@ function lowerPriority() {
 
 async function main(argv) {
   lowerPriority();
+  // `--ci-pass` is the only way a green run is recorded, and only for the full chain: the
+  // recorder is called from this process, after the chain's own exit 0, never from a step.
+  const ciPass = argv[0] === '--ci-pass';
+  const words = ciPass ? argv.slice(1) : argv;
   // Every entry is one argument, quoted for the shell `shell: true` runs: an
   // argument holding spaces arrives whole instead of being split again.
   let command;
   try {
-    command = argv.map((arg) => quoteArg(arg)).join(' ');
+    command = words.map((arg) => quoteArg(arg)).join(' ');
   } catch (err) {
     console.error(err.message);
     process.exit(2);
   }
   if (!command) {
-    console.error('usage: node scripts/ci-lock.mjs <command...>');
+    console.error('usage: node scripts/ci-lock.mjs [--ci-pass] <command...>');
+    process.exit(2);
+  }
+  if (ciPass && command !== CI_PASS_COMMAND) {
+    console.error(
+      `ci-lock: --ci-pass records a pass only for \`${CI_PASS_COMMAND}\`, not for ${JSON.stringify(command)}; nothing was run.`,
+    );
     process.exit(2);
   }
   const path = lockPath();
@@ -397,38 +408,54 @@ async function main(argv) {
     process.on('exit', () => release(path, token));
     // The proof has to name the tree the suite started reading, not whatever the
     // last agent left behind minutes later: this worktree is shared, and a second
-    // lane edits while CI runs. Handed over as env, so nothing new is written to
-    // disk and no new state has to be cleaned up.
+    // lane edits while CI runs. It is kept in this process only, so nothing is
+    // written to disk and no state has to be cleaned up.
     let startTree;
     try {
       startTree = treeHashOfWorkingTree();
     } catch (err) {
       console.log(
-        `ci-lock: could not hash the working tree (${err.message}); the pass will be recorded from the tree at the end of the run.`,
+        `ci-lock: could not hash the working tree (${err.message}); no CI pass will be recorded for this run.`,
       );
     }
     const child = spawn(command, {
       shell: true,
       stdio: 'inherit',
-      env: {
-        ...process.env,
-        FORGE_CI_LOCK_HELD: token,
-        ...(startTree ? { FORGE_CI_START_TREE: startTree } : {}),
-      },
+      env: { ...process.env, FORGE_CI_LOCK_HELD: token },
     });
     if (child.pid) recordChildPid(path, record, child.pid);
-    return forward(child);
+    return forward(child, ciPass ? (code) => finishCiPass(code, startTree) : undefined);
+  }
+  if (ciPass) {
+    console.log(
+      'ci-lock: no lock was taken here (a parent run holds it, or this is GitHub Actions), so no CI pass is recorded.',
+    );
   }
   forward(spawn(command, { shell: true, stdio: 'inherit' }));
 }
 
-function forward(child) {
+/** The exit code of a `--ci-pass` run. A green chain is recorded here, by the process that held
+ *  the lock; a red or interrupted chain is passed through and leaves no marker. */
+function finishCiPass(code, startTree) {
+  if (code !== 0) return code ?? 1;
+  try {
+    recordGreenRun({ cwd: process.cwd(), startTree });
+    return 0;
+  } catch (err) {
+    console.error(
+      `ci-pass: could not record the pass (${err.message}); the suite passed, but no CI pass is recorded.`,
+    );
+    return 1;
+  }
+}
+
+function forward(child, finish = (code) => code ?? 1) {
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
   child.on('error', (err) => {
     console.error(`ci-lock: could not start the command: ${err.message}`);
     process.exit(1);
   });
-  child.on('exit', (code) => process.exit(code ?? 1));
+  child.on('exit', (code) => process.exit(finish(code)));
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
