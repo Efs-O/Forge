@@ -266,6 +266,12 @@ describe('session layout rendering in Edge', () => {
         // Many links (4 agent links + 7 Forge chats): the strip takes a
         // full-width, right-aligned second row; brand and toolbar stay on row 1.
         await page.evaluate(() => window.setSessionLayoutLinks('many'));
+        // The link case is React state: wait until the chips have committed.
+        await page.waitForFunction(
+          (count) => document.querySelectorAll('.agent-link-group').length === count,
+          11,
+          { timeout: 2000 },
+        );
         const many = await page.evaluate(() => {
           const box = (selector: string) => {
             const rect = document.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
@@ -308,6 +314,11 @@ describe('session layout rendering in Edge', () => {
         // 360px and below the strip still takes the full-width second row, with
         // the lone chip right-aligned within 12px of the header's right edge.
         await page.evaluate(() => window.setSessionLayoutLinks('one'));
+        await page.waitForFunction(
+          (count) => document.querySelectorAll('.agent-link-group').length === count,
+          1,
+          { timeout: 2000 },
+        );
         const one = await page.evaluate(() => {
           const box = (selector: string) => {
             const rect = document.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
