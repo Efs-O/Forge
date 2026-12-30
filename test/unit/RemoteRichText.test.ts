@@ -1,7 +1,6 @@
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import { describe, expect, it } from 'vitest';
-import { TELEGRAM_BOT_COMMANDS } from '../../src/remote/TelegramChannel';
+import { TELEGRAM_OWNER_COMMANDS } from '../../src/remote/telegramCommandMenu';
+import { handledCommands, UNDOCUMENTED_ALIASES } from '../support/remoteCommandMap';
 import {
   HELP_SECTIONS,
   HELP_TEXT,
@@ -100,68 +99,7 @@ describe('remote rich text', () => {
  * is what makes the next omission fail here instead of on a phone.
  */
 describe('remote command map', () => {
-  const SOURCES = [
-    'src/remote/RemoteCommandHandler.ts',
-    'src/remote/RemoteSessionCommands.ts',
-    'src/remote/RemoteController.ts',
-    'src/remote/RemoteMediaCommands.ts',
-    // Added late: /sleep and /wake shipped working but absent from the menu
-    // precisely because they live in their own file and this list did not name
-    // it. Any new file holding a `command === '/x'` line belongs here too.
-    'src/remote/RemotePowerCommands.ts',
-    // B3: /jobs and /job live in their own file, same reason as the power one.
-    'src/remote/RemoteJobCommands.ts',
-    // max-lines split: the settings and model command families moved to their
-    // own files, same reason as the power and job ones above.
-    'src/remote/remoteSettingsCommands.ts',
-    'src/remote/remoteModelCommands.ts',
-    // /lock moved with the auth gate in the RemoteController split.
-    'src/remote/remoteAuthGate.ts',
-    // Contact management is intentionally isolated from the ordinary command
-    // handler so non-owner users can never reach it.
-    'src/remote/TelegramContactService.ts',
-  ];
-  // Aliases that still answer but are hidden from the help text and native
-  // menu — two names for one thing in the command map is what made the old one
-  // hard to read. `/list` and `/select` were renamed to `/chats` and `/chat`;
-  // `/models` was folded into `/model` (bare `/model` lists, `/model <n>` pins),
-  // but it still pages the model list on a plain-text transport, so it answers.
-  const UNDOCUMENTED_ALIASES = new Set([
-    '/commands',
-    '/list',
-    '/select',
-    '/models',
-    // Contact onboarding is intentionally not an owner command/menu entry.
-    '/start',
-    '/owner',
-  ]);
-  const EXTRA_IMPLEMENTED = [
-    '/context',
-    '/status',
-    '/contact',
-    '/contacts',
-    '/send',
-    '/music',
-    // Phase 5: these three are dispatched through an alias map (one entry per
-    // mesh alias), not a `command === '/x'` literal, so the regex above cannot
-    // see them. Named here so the correspondence below still holds: the menu
-    // offers them, the handler answers them, and /help documents them.
-    '/claude',
-    '/codex',
-    '/copilot',
-    '/answer',
-    '/tell',
-  ];
-
-  const implemented = new Set(
-    SOURCES.flatMap((file) =>
-      [...readFileSync(join(process.cwd(), file), 'utf8').matchAll(/=== '(\/[a-z]+)'/gu)].map(
-        (match) => match[1]!,
-      ),
-    )
-      .concat(EXTRA_IMPLEMENTED)
-      .filter((command) => !UNDOCUMENTED_ALIASES.has(command)),
-  );
+  const implemented = handledCommands();
 
   it('finds the handlers it is meant to be checking', () => {
     // A regex that silently matched nothing would make both tests below pass.
@@ -169,9 +107,19 @@ describe('remote command map', () => {
     expect(implemented.has('/mirror')).toBe(true);
   });
 
-  it('keeps the menu sorted, so a new command lands somewhere findable', () => {
-    const names = TELEGRAM_BOT_COMMANDS.map((entry) => entry.command as string);
-    expect(names).toEqual([...names].sort());
+  it('leads the menu with the everyday commands, so a new one lands after them', () => {
+    const names = TELEGRAM_OWNER_COMMANDS.map((entry) => entry.command as string);
+    expect(names.slice(0, 9)).toEqual([
+      'help',
+      'status',
+      'chats',
+      'chat',
+      'new',
+      'model',
+      'stop',
+      'queue',
+      'view',
+    ]);
   });
 
   it('documents every implemented command in /help', () => {
@@ -181,10 +129,18 @@ describe('remote command map', () => {
 
   it('lists every Telegram menu command in /help and keeps accepted aliases explicit', () => {
     const documented = new Set([...HELP_TEXT.matchAll(/(?<![\w/])(\/[a-z]+)/gu)].map((m) => m[1]!));
-    const menu = new Set(TELEGRAM_BOT_COMMANDS.map((entry) => `/${entry.command}`));
+    const menu = new Set(TELEGRAM_OWNER_COMMANDS.map((entry) => `/${entry.command}`));
     expect([...menu].filter((command) => !documented.has(command))).toEqual([]);
     expect([...UNDOCUMENTED_ALIASES]).toEqual(
-      expect.arrayContaining(['/commands', '/list', '/select', '/models', '/start', '/owner']),
+      expect.arrayContaining([
+        '/commands',
+        '/list',
+        '/select',
+        '/models',
+        '/start',
+        '/owner',
+        '/menu',
+      ]),
     );
   });
 
@@ -195,7 +151,7 @@ describe('remote command map', () => {
   });
 
   it("offers every implemented command in Telegram's native menu", () => {
-    const menu = new Set(TELEGRAM_BOT_COMMANDS.map((entry) => `/${entry.command}`));
+    const menu = new Set(TELEGRAM_OWNER_COMMANDS.map((entry) => `/${entry.command}`));
     expect([...implemented].filter((command) => !menu.has(command))).toEqual([]);
     // And nothing in the menu that no handler answers.
     expect([...menu].filter((command) => !implemented.has(command))).toEqual([]);

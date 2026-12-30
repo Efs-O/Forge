@@ -32,7 +32,13 @@ export async function handleRemoteSessionCommand(
 ): Promise<RemoteInboundDisposition | undefined> {
   const reportCommand = await handleRemoteStatusReportCommand(command, event, context);
   if (reportCommand) return reportCommand;
-  if (command === '/help' || command === '/commands' || command === '/start') {
+  // `/menu` is an alias for the same grid, named the way people ask for it.
+  if (
+    command === '/help' ||
+    command === '/commands' ||
+    command === '/start' ||
+    command === '/menu'
+  ) {
     return handleHelpCommand(event, context);
   }
   if (command === '/view') return handleViewCommand(argument, event, context);

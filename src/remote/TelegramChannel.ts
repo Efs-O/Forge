@@ -15,6 +15,7 @@ import { createTelegramSelectionPages } from './TelegramSelectionPagination';
 import { postTelegram, TelegramChatQueue } from './telegramSendQueue';
 import { TelegramOutbound } from './TelegramOutbound';
 import { TelegramSendNowReceipts } from './TelegramSendNowButton';
+import { telegramCommandRegistrations, telegramOwnerChatDelete } from './telegramCommandMenu';
 
 type Fetch = typeof fetch;
 export const TELEGRAM_BOT_TOKEN_SECRET = 'forge.remote.telegram.botToken';
@@ -27,61 +28,6 @@ const TelegramChatSchema = z.object({
   username: z.string().optional(),
 });
 
-/** Native Telegram command menu. Parsing remains transport-independent. */
-export const TELEGRAM_BOT_COMMANDS = [
-  { command: 'agents', description: 'List sessions linked to this chat' },
-  { command: 'answer', description: 'Answer a linked session question by id' },
-  { command: 'approvals', description: 'List or reset approvals for this chat' },
-  { command: 'chat', description: 'Switch to an existing conversation by number or name' },
-  { command: 'chatmode', description: 'Set or report solo or multi-chat mode' },
-  { command: 'chats', description: 'List recent conversations' },
-  { command: 'clanker', description: 'Set approval-gate mode' },
-  { command: 'claude', description: 'Ask this chat’s linked Claude session; answer returns here' },
-  { command: 'codex', description: 'Ask this chat’s linked Codex session; answer returns here' },
-  { command: 'compact', description: 'Compact the conversation' },
-  { command: 'contact', description: 'Approve, link, or disable a contact' },
-  { command: 'contacts', description: 'List pending or active contacts' },
-  { command: 'context', description: 'Context usage and tokens' },
-  {
-    command: 'copilot',
-    description: 'Ask this chat’s linked Copilot session; answer returns here',
-  },
-  { command: 'drop', description: 'Drop queued prompt or all' },
-  { command: 'help', description: 'Show all Forge commands' },
-  {
-    command: 'job',
-    description: 'Act on a job by number or name: pause, resume, run, delete, chat',
-  },
-  { command: 'jobs', description: 'List the persistent agent jobs' },
-  { command: 'lock', description: 'Lock this remote session' },
-  { command: 'media', description: 'Check optional media generation setup' },
-  { command: 'mirror', description: 'Echo sidebar answers here on/off' },
-  { command: 'model', description: 'List models, or pin one to this chat by number or name' },
-  { command: 'music', description: 'Start a music request in this chat' },
-  { command: 'new', description: 'Start a new chat here' },
-  { command: 'notify', description: 'Agent notifications on/off' },
-  { command: 'queue', description: 'List queued prompts' },
-  { command: 'ratelimit', description: 'Show/set messages allowed per minute' },
-  { command: 'reload', description: 'Reload VS Code window' },
-  { command: 'restart', description: 'Restart the pinned model' },
-  { command: 'resume', description: 'Continue the current conversation' },
-  { command: 'send', description: 'Prepare a confirmed message to a contact' },
-  { command: 'sleep', description: 'Suspend this machine (needs /sleep confirm)' },
-  { command: 'speed', description: 'Latest completed local model speed' },
-  { command: 'status', description: 'Session, model, queue' },
-  { command: 'stop', description: 'Stop Forge and linked-agent ask' },
-  { command: 'system', description: 'GPU, VRAM by process, RAM, drives' },
-  { command: 'tell', description: 'Send a one-way note to claude, codex or copilot' },
-  { command: 'timeout', description: 'Show/set session timeout' },
-  { command: 'unload', description: "Free memory: release this chat's model" },
-  { command: 'unloadall', description: 'Free memory: release every model' },
-  { command: 'video', description: 'Start a video request in this chat' },
-  { command: 'view', description: 'Replay the last answers in this chat' },
-  { command: 'voice', description: 'Spoken replies on/off' },
-  { command: 'wake', description: 'Wake-on-LAN details, or arm a wake timer' },
-  { command: 'workspace', description: 'List workspaces, or go to one by number' },
-] as const;
-
 export interface TelegramChannelOptions {
   token: string;
   getCursor: (key: string) => string | undefined;
@@ -90,6 +36,10 @@ export interface TelegramChannelOptions {
   onError?: (message: string) => void;
   /** `remote.telegram.link_previews`: preview cards stay off unless it is true. */
   linkPreviews?: boolean | undefined;
+  /** The paired owner's sender id, read at registration time. (C1) */
+  getOwnerId?: (() => Promise<string | undefined>) | undefined;
+  /** Fires when pairing is gained or lost; returns the unsubscribe. (C1) */
+  onOwnerChanged?: ((listener: () => void) => () => void) | undefined;
 }
 
 /** Telegram Bot API long polling with disposition-before-cursor ordering. */
@@ -113,6 +63,11 @@ export class TelegramChannel implements RemoteChannel {
   /** Serializes every chat-addressed call so sends cannot overtake each other. */
   private readonly sendQueue = new TelegramChatQueue();
   private readonly albumCoordinator: TelegramAlbumCoordinator;
+  /**
+   * The owner chat whose menu this channel last registered, so a pairing that is
+   * lost has that scope removed instead of leaving the old menu behind.
+   */
+  private ownerChatMenuId: number | undefined;
   /**
    * Wired by the transport manager once the controller's cleanup scheduler
    * exists: reports queued acknowledgements and transient notices for deletion.
@@ -187,15 +142,8 @@ export class TelegramChannel implements RemoteChannel {
   }
 
   async start(signal: AbortSignal): Promise<void> {
-    void this.call('setMyCommands', { commands: TELEGRAM_BOT_COMMANDS }, signal).catch((err) => {
-      if (!signal.aborted) {
-        this.options.onError?.(
-          `Forge Telegram command-menu registration failed: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
-        );
-      }
-    });
+    this.reportMenuFaults(signal, () => this.registerCommandMenus(signal));
+    this.watchOwnerChanges(signal);
     void this.poll(signal).catch((err) => {
       if (!signal.aborted) {
         this.options.onError?.(
@@ -304,6 +252,65 @@ export class TelegramChannel implements RemoteChannel {
       log.warn(`[remote] Telegram getChat for a contact request failed: ${describeError(err)}`);
       return undefined;
     }
+  }
+
+  /**
+   * Runs one menu registration and names a failure once. A refused call leaves the
+   * previous menu for that scope on Telegram's side, which is why it is reported
+   * and retried at the next start rather than swallowed.
+   */
+  private reportMenuFaults(signal: AbortSignal, run: () => Promise<void>): void {
+    void run().catch((err) => {
+      if (signal.aborted) return;
+      this.options.onError?.(
+        `Forge Telegram command-menu registration failed: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    });
+  }
+
+  /**
+   * Registers every scope the transport owes, then remembers the owner chat it
+   * registered so a lost pairing can have that menu removed. Runs at start and
+   * again whenever pairing is gained or lost (C1).
+   */
+  private async registerCommandMenus(signal: AbortSignal): Promise<void> {
+    const ownerId = await this.options.getOwnerId?.();
+    const ownerChatId = ownerId === undefined ? undefined : Number(ownerId);
+    // A sender id is a number; anything else is corrupted pairing state, and
+    // silently registering no owner menu would hide it.
+    if (
+      ownerId !== undefined &&
+      (ownerChatId === undefined || !Number.isSafeInteger(ownerChatId))
+    ) {
+      throw new Error(`Forge Telegram paired owner "${ownerId}" is not a chat id.`);
+    }
+    if (ownerChatId === undefined && this.ownerChatMenuId !== undefined) {
+      await this.call(
+        'deleteMyCommands',
+        telegramOwnerChatDelete(this.ownerChatMenuId).body,
+        signal,
+      );
+      this.ownerChatMenuId = undefined;
+    }
+    for (const registration of telegramCommandRegistrations(ownerChatId)) {
+      await this.call(registration.method, registration.body, signal);
+    }
+    this.ownerChatMenuId = ownerChatId;
+  }
+
+  /** Re-registers on a pairing change, and stops when this transport's signal ends. */
+  private watchOwnerChanges(signal: AbortSignal): void {
+    const onOwnerChanged = this.options.onOwnerChanged;
+    if (!onOwnerChanged) return;
+    const dispose = onOwnerChanged(() => {
+      if (signal.aborted) return;
+      this.reportMenuFaults(signal, () => this.registerCommandMenus(signal));
+    });
+    // The signal is the only lifetime: polling ends with it, so a listener left
+    // behind would keep registering menus for a transport that is no longer running.
+    signal.addEventListener('abort', dispose, { once: true });
   }
 
   /** Bound retries for a poisoned update; retry dispositions do not advance Telegram's cursor. */

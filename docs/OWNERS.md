@@ -1421,3 +1421,4 @@ the configured override stays the existing `video.ffmpeg_path` key.
 | Read-only historical bridge and controller provenance recovery | `src/vscode/agentBridgeProvenanceRecovery.ts` |
 | Persisted agent links, recovery routing and bridge custody projections | `src/sidebar/conversation/sessionAgentState.ts` |
 | Telegram HTML chunk splitting, tag reopening and plain-text fallback | `src/remote/telegramHtmlSplit.ts` |
+| Telegram command menus, scopes and the Bot API calls that register them | `src/remote/telegramCommandMenu.ts` |

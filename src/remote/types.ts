@@ -410,6 +410,10 @@ interface RemoteChannelFactoryContext {
   setCursor: (key: string, value: string) => Promise<void>;
   /** `remote.telegram.link_previews`: preview cards stay off unless the owner asks. */
   linkPreviews?: boolean | undefined;
+  /** The paired owner's sender id, read when a menu is registered. (C1) */
+  getOwnerId?: (() => Promise<string | undefined>) | undefined;
+  /** Fires when pairing is gained or lost; returns the unsubscribe. (C1) */
+  onOwnerChanged?: ((listener: () => void) => () => void) | undefined;
 }
 type RemoteChannelFactory = (
   context: RemoteChannelFactoryContext,

@@ -7,7 +7,7 @@ import { readChatMode, runChatModeCommand } from '../../src/config/ChatMode';
 import { handleRemoteModelCommand } from '../../src/remote/remoteModelCommands';
 import type { RemoteCommandContext } from '../../src/remote/RemoteCommandHandler';
 import type { RemoteInboundEvent } from '../../src/remote/types';
-import { TELEGRAM_BOT_COMMANDS } from '../../src/remote/TelegramChannel';
+import { TELEGRAM_OWNER_COMMANDS } from '../../src/remote/telegramCommandMenu';
 import { HELP_TEXT } from '../../src/remote/remoteHelpText';
 import { SLASH_COMMANDS } from '../../webview-ui/src/slashCommands';
 import { mapTelegramCallbackQuery } from '../../src/remote/telegramCallbackMapping';
@@ -397,7 +397,9 @@ describe('/chatmode Telegram controls and registration', () => {
     expect(SLASH_COMMANDS).toContainEqual(
       expect.objectContaining({ id: 'chatMode', trigger: 'chatMode' }),
     );
-    expect(TELEGRAM_BOT_COMMANDS).toContainEqual(expect.objectContaining({ command: 'chatmode' }));
+    expect(TELEGRAM_OWNER_COMMANDS).toContainEqual(
+      expect.objectContaining({ command: 'chatmode' }),
+    );
     expect(HELP_TEXT).toContain('/chatmode [solo|multi|status]');
   });
 });

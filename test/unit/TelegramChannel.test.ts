@@ -2,11 +2,8 @@ import * as fsp from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  splitTelegramText,
-  TelegramChannel,
-  TELEGRAM_BOT_COMMANDS,
-} from '../../src/remote/TelegramChannel';
+import { splitTelegramText, TelegramChannel } from '../../src/remote/TelegramChannel';
+import { TELEGRAM_OWNER_COMMANDS } from '../../src/remote/telegramCommandMenu';
 import {
   parseTelegramSelectionCallback,
   telegramSelectionKeyboard,
@@ -62,7 +59,7 @@ describe('TelegramChannel', () => {
     ]);
   });
 
-  it('registers the supported command menu when polling starts', async () => {
+  it('registers the contact and group menus when polling starts, and clears the default one', async () => {
     const abort = new AbortController();
     const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
     const channel = new TelegramChannel({
@@ -72,7 +69,7 @@ describe('TelegramChannel', () => {
       fetch: (async (url: string | URL | Request, init?: RequestInit) => {
         const method = String(url).split('/').at(-1)!;
         calls.push({ method, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
-        if (method === 'setMyCommands') return response(true);
+        if (method === 'setMyCommands' || method === 'deleteMyCommands') return response(true);
         return new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), {
             once: true,
@@ -82,12 +79,23 @@ describe('TelegramChannel', () => {
     });
 
     await channel.start(abort.signal);
-    await vi.waitFor(() =>
-      expect(calls).toContainEqual({
-        method: 'setMyCommands',
-        body: { commands: TELEGRAM_BOT_COMMANDS },
-      }),
-    );
+    // Polling also calls getWebhookInfo and getUpdates; only the menu calls are
+    // what this test is about.
+    const menuCalls = (): Array<{ method: string; body: Record<string, unknown> }> =>
+      calls.filter((call) => call.method === 'setMyCommands' || call.method === 'deleteMyCommands');
+    await vi.waitFor(() => expect(menuCalls()).toHaveLength(3));
+    // Nothing is paired here, so no owner scope is registered and the old global
+    // menu is removed: that is what kept /sleep in front of a contact.
+    expect(menuCalls().map((call) => call.method)).toEqual([
+      'setMyCommands',
+      'setMyCommands',
+      'deleteMyCommands',
+    ]);
+    expect(menuCalls().map((call) => call.body.scope)).toEqual([
+      { scope: 'all_private_chats' },
+      { scope: 'all_group_chats' },
+      { scope: 'default' },
+    ]);
     abort.abort();
   });
 
@@ -110,22 +118,23 @@ describe('TelegramChannel', () => {
    */
   it('offers /claude, /codex and /copilot in the native command menu', () => {
     for (const command of ['claude', 'codex', 'copilot']) {
-      expect(TELEGRAM_BOT_COMMANDS).toContainEqual(
+      expect(TELEGRAM_OWNER_COMMANDS).toContainEqual(
         expect.objectContaining({
           command,
           description: expect.stringContaining('answer returns here'),
         }),
       );
     }
-    expect(TELEGRAM_BOT_COMMANDS).toContainEqual(
+    expect(TELEGRAM_OWNER_COMMANDS).toContainEqual(
       expect.objectContaining({ command: 'tell', description: expect.stringContaining('one-way') }),
     );
-    expect(TELEGRAM_BOT_COMMANDS).toContainEqual(expect.objectContaining({ command: 'answer' }));
-    // Telegram caps the menu at 100 commands and sorts them for display; the
-    // list is kept alphabetical so a phone user can scan it.
-    const names = TELEGRAM_BOT_COMMANDS.map((entry) => entry.command);
-    expect(names).toEqual([...names].sort());
+    expect(TELEGRAM_OWNER_COMMANDS).toContainEqual(expect.objectContaining({ command: 'answer' }));
+    // C2 owns the order: the everyday nine lead, then the groups, and
+    // `telegramCommandMenu.test.ts` pins that. This keeps the list inside
+    // Telegram's 100-command cap and free of two names for one command.
+    const names = TELEGRAM_OWNER_COMMANDS.map((entry) => entry.command);
     expect(names).toHaveLength(new Set(names).size);
+    expect(names.length).toBeLessThanOrEqual(100);
   });
 
   /** `/help` must show them as a Sessions group and explain the contract. */
@@ -946,6 +955,23 @@ describe('TelegramChannel', () => {
     });
     expect(parseTelegramSelectionCallback('s:bad-token:m:1')).toBeUndefined();
     expect(parseTelegramSelectionCallback('a:approval')).toBeUndefined();
+  });
+
+  it('accepts two-digit selection pages so paging is not tied to the list cap (C7)', () => {
+    expect(parseTelegramSelectionCallback('s:abcdefghijkl:m:9')).toEqual({
+      kind: 'models',
+      token: 'abcdefghijkl',
+      action: 'show',
+      page: 9,
+    });
+    expect(parseTelegramSelectionCallback('s:abcdefghijkl:m:10')).toEqual({
+      kind: 'models',
+      token: 'abcdefghijkl',
+      action: 'show',
+      page: 10,
+    });
+    // Three digits are out of range: the page alternative stops at two.
+    expect(parseTelegramSelectionCallback('s:abcdefghijkl:m:100')).toBeUndefined();
   });
 
   it('renders profile choices as selectable Telegram buttons', async () => {

@@ -121,7 +121,7 @@ function telegramChoiceKeyboard(
 export function parseTelegramSelectionCallback(
   data: string,
 ): TelegramSelectionCallback | undefined {
-  const match = /^s:([A-Za-z0-9_-]{12}):([cmw]):(x|z|n\d{1,3}|[0-9]|p[0-9]{1,2})$/.exec(data);
+  const match = /^s:([A-Za-z0-9_-]{12}):([cmw]):(x|z|n\d{1,3}|[0-9]{1,2}|p[0-9]{1,2})$/.exec(data);
   if (!match) return undefined;
   const code = match[2];
   if (code !== 'c' && code !== 'm' && code !== 'w') return undefined;

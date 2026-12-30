@@ -25,6 +25,13 @@ function ownerSecretKey(channel: string): string {
 export class RemoteAuth {
   private pairing: PairingSession | undefined;
   private readonly sessionAuth: RemoteSessionAuth;
+  /**
+   * Listeners added after construction, fired alongside `onOwnerChanged`. The
+   * transport manager needs one to re-register Telegram's command menus when
+   * pairing is gained or lost, and it cannot replace the callback the runtime
+   * built this object with.
+   */
+  private readonly ownerChangeListeners: Array<() => void> = [];
 
   /**
    * `onOwnerChanged` fires whenever pairing is gained or lost. A plain callback
@@ -41,6 +48,24 @@ export class RemoteAuth {
 
   updateSessionPolicy(policy: RemoteSessionPolicy): void {
     this.sessionAuth.updatePolicy(policy);
+  }
+
+  /**
+   * Subscribe to pairing being gained or lost, beside the constructor callback.
+   * Returns the unsubscribe, so a transport that stops can drop its listener.
+   */
+  onOwnerChange(listener: () => void): () => void {
+    this.ownerChangeListeners.push(listener);
+    return () => {
+      const index = this.ownerChangeListeners.indexOf(listener);
+      if (index >= 0) this.ownerChangeListeners.splice(index, 1);
+    };
+  }
+
+  private notifyOwnerChanged(): void {
+    this.onOwnerChanged();
+    // A copy: a listener may unsubscribe itself from inside the notification.
+    for (const listener of [...this.ownerChangeListeners]) listener();
   }
 
   beginPairing(channel: RemoteInboundEvent['channel'], now = Date.now()): string {
@@ -76,7 +101,7 @@ export class RemoteAuth {
     await this.secrets.store(ownerSecretKey(event.channel), event.senderId);
     this.sessionAuth.lock(event.channel, event.senderId);
     this.pairing = undefined;
-    this.onOwnerChanged();
+    this.notifyOwnerChanged();
     return 'paired';
   }
 
@@ -86,7 +111,7 @@ export class RemoteAuth {
     await this.secrets.delete(totpSecretKey(channel));
     if (owner) this.sessionAuth.lock(channel, owner);
     this.sessionAuth.clearChannel(channel);
-    this.onOwnerChanged();
+    this.notifyOwnerChanged();
   }
 
   async hasOwner(channel: RemoteInboundEvent['channel']): Promise<boolean> {

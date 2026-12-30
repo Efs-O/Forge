@@ -24,6 +24,7 @@ export const REMOTE_HELP_SECTIONS: RemoteHelpSection[] = [
       { usage: '/agents', summary: 'List the agents linked to this chat.' },
       { usage: '/chat <n-or-name>', summary: 'Switch to one conversation.' },
       { usage: '/chats [page]', summary: 'Number recent conversations.' },
+      { usage: '/compact', summary: 'Summarise the conversation in place.' },
       { usage: '/context', summary: 'Break down this chat’s context window.' },
       { usage: '/help', summary: 'Show this command menu.' },
       { usage: '/mirror on|off', summary: 'Echo sidebar answers here.' },
@@ -43,6 +44,7 @@ export const REMOTE_HELP_SECTIONS: RemoteHelpSection[] = [
       '/mirror off stops answers typed in the Forge window being echoed here (on by default)',
       '/notify off silences agent notify_user messages for this chat until the window reloads',
       '/voice off stops replies being sent as a spoken voice message (text stays); /voice on turns it back on — saved to config.yaml, so it survives a window reload',
+      '/compact summarises the conversation in place to win back context; the chat and its queue survive it',
       `You can send up to ${MAX_TELEGRAM_IMAGES_PER_MESSAGE} images in one message (send them as a photo album). Each image is capped at 10 MiB and 25 MiB total; send more than ${MAX_TELEGRAM_IMAGES_PER_MESSAGE} and I keep the first ${MAX_TELEGRAM_IMAGES_PER_MESSAGE} and tell you`,
     ],
   },
@@ -107,22 +109,17 @@ export const REMOTE_HELP_SECTIONS: RemoteHelpSection[] = [
   },
   {
     key: 'window',
-    title: 'Window',
+    // The key stays `window` for callback compatibility; only the title changed.
+    title: 'Security',
     commands: [
       { usage: '/approvals [reset]', summary: 'List or reset approvals for this chat.' },
       { usage: '/clanker on|off', summary: 'Set approval-gate mode for this chat.' },
-      { usage: '/compact', summary: 'Summarise the conversation in place.' },
       { usage: '/lock', summary: 'End this authenticated session.' },
-      { usage: '/ratelimit [1-600|off]', summary: 'Set this chat’s message limit.' },
-      { usage: '/reload', summary: 'Reload the VS Code window.' },
       { usage: '/timeout [1-1440|off]', summary: 'Set the session idle timeout.' },
     ],
     notes: [
       '/clanker on arms THIS chat only: deny-listed destructive shell commands, Forge guard files, and sending data out after reading a secret still stop — here or in the sidebar. Every other confirmation is answered until /clanker off or the sidebar toggle in that tab turns it off. The mode is saved with the chat and survives a window reload, and it revokes nothing this chat was already allowed to do',
-      '/compact summarises the conversation in place to win back context; the chat and its queue survive it',
       '/lock ends this authenticated session and discards any held prompt; the next message asks for the code again',
-      '/ratelimit sets how many messages this chat may send per minute (default 30); off raises it to the 600 ceiling rather than removing it, because the limit is also what stops a stuck message being retried forever',
-      '/reload fully reloads the VS Code window: it picks up a newly installed build, and drops a held prompt, the queue, and this session',
       '/timeout sets how long this chat stays authenticated when idle; off never expires',
     ],
   },
@@ -154,11 +151,15 @@ export const REMOTE_HELP_SECTIONS: RemoteHelpSection[] = [
     key: 'machine',
     title: 'Machine',
     commands: [
+      { usage: '/ratelimit [1-600|off]', summary: 'Set this chat’s message limit.' },
+      { usage: '/reload', summary: 'Reload the VS Code window.' },
       { usage: '/sleep [8h|07:00]', summary: 'Suspend this machine.' },
       { usage: '/system', summary: 'Report GPU, VRAM, RAM and drives.' },
       { usage: '/wake [8h|07:00|off]', summary: 'Show or set wake options.' },
     ],
     notes: [
+      '/ratelimit sets how many messages this chat may send per minute (default 30); off raises it to the 600 ceiling rather than removing it, because the limit is also what stops a stuck message being retried forever',
+      '/reload fully reloads the VS Code window: it picks up a newly installed build, and drops a held prompt, the queue, and this session',
       "/system reports GPU load, which processes hold VRAM (Forge's own backends are tagged), RAM and drive space; it answers while a turn is running",
       '/sleep suspends this machine. It asks for "/sleep confirm" first, and refuses while a turn is running unless you send "/sleep force". "/sleep 8h" arms a wake timer before suspending, so it comes back on its own; add "hibernate" for S4 instead of S3',
       '/wake with no argument reports how to wake this machine from outside — the MAC address for a Wake-on-LAN magic packet, the broadcast address, and whether the adapter is armed. Forge CANNOT wake the machine itself: once it sleeps nothing on it is running, so no message can reach it. "/wake 07:00" arms the clock instead, which does work; "/wake off" clears it',
@@ -187,26 +188,41 @@ export const HELP_TEXT = `Forge commands:\n\n${REMOTE_HELP_SECTIONS.map(
     `${section.title}: ${section.commands.map((command) => command.usage).join(' · ')}${section.notes.length ? `\n\n${section.notes.map((note) => `• ${note}`).join('\n\n')}` : ''}`,
 ).join('\n\n')}`;
 
-/** The summary of one command from the first help section, which is where the
- *  quick menu takes its three commands. A help table that no longer carries one
- *  of them is a mistake in the table above, and says so instead of reading
- *  `.summary` off undefined. */
-function summaryOfQuickCommand(matches: (command: RemoteHelpCommand) => boolean): string {
-  const command = REMOTE_HELP_SECTIONS[0].commands.find(matches);
+/**
+ * The quick menu's four commands, each named by the section that carries it and
+ * by its own usage. Reading a section by index is what put `/chatmode`'s summary
+ * under `/model`: the position silently followed whatever the table held, and the
+ * table has been reordered twice since.
+ */
+const QUICK_MENU_COMMANDS: ReadonlyArray<{ usage: string; section: string }> = [
+  { usage: '/status', section: 'session' },
+  { usage: '/chats', section: 'session' },
+  { usage: '/model', section: 'models' },
+  { usage: '/stop', section: 'session' },
+];
+
+/** The summary of one quick-menu command, resolved by section key and usage. */
+function quickMenuSummary(entry: { usage: string; section: string }): string {
+  const section = REMOTE_HELP_SECTIONS.find((item) => item.key === entry.section);
+  if (!section) {
+    throw new Error(
+      `Forge remote help menu names a help section that does not exist (${entry.section}).`,
+    );
+  }
+  const command = section.commands.find((item) => item.usage.startsWith(entry.usage));
   if (!command) {
-    throw new Error('Forge remote help menu names a command the help table does not have.');
+    throw new Error(
+      `Forge remote help menu names a command the help table does not have (${entry.usage}).`,
+    );
   }
   return command.summary;
 }
 
 /** Telegram's compact top-level menu. */
 export function renderRemoteHelpMenu(): { html: string; buttons: RemoteContactButton[][] } {
-  const quick = [
-    ['/status', summaryOfQuickCommand((command) => command.usage === '/status')],
-    ['/chats', summaryOfQuickCommand((command) => command.usage.startsWith('/chats'))],
-    ['/model', REMOTE_HELP_SECTIONS[3].commands[0].summary],
-    ['/stop', summaryOfQuickCommand((command) => command.usage === '/stop')],
-  ];
+  const quick = QUICK_MENU_COMMANDS.map(
+    (entry) => [entry.usage, quickMenuSummary(entry)] as [string, string],
+  );
   const html = [
     '<b>Forge commands</b>',
     'Tap a section for its commands.',

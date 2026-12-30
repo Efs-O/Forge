@@ -255,6 +255,11 @@ export class RemoteTransportManager {
         getCursor: (key) => this.store.cursor(key),
         setCursor: (key, value) => this.store.setCursor(key, value),
         linkPreviews: config.remote.telegram.link_previews,
+        // The owner id and its change hook come from the auth store: Telegram's
+        // command menus are scoped to the paired owner, and pairing can be gained
+        // or lost while this transport is already running. (C1)
+        getOwnerId: () => this.auth.getOwner('telegram'),
+        onOwnerChanged: (listener) => this.auth.onOwnerChange(listener),
       });
       voice = buildVoiceBridge(channel, config, undefined, {
         confirmServerStart: this.options.confirmWhisperServerStart,
