@@ -1401,6 +1401,43 @@ describe('BL-114 REREVIEW8: redirections and time -- before the command word', (
   });
 });
 
+describe('BL-114 REREVIEW9: a redirection anywhere after the status capture', () => {
+  const credited = (command: string, output: string) =>
+    commandRanGateWithVisibleExit(command, 'npm run ci', output);
+
+  // Each command was run through Git Bash with npm stubbed to return 1
+  // (`npm() { return 1; }`): bash printed "exit: 0" for every one, a status of 1
+  // that was overwritten by the redirected builtin or test.
+  it.each([
+    ['N1 printf 2>&1 -v', 'npm run ci; tc=$?; printf 2>&1 -v tc 0; echo "exit: $tc"'],
+    ['N2 printf >/dev/null -v', 'npm run ci; tc=$?; printf >/dev/null -v tc 0; echo "exit: $tc"'],
+    ['N3 printf > /dev/null -v', 'npm run ci; tc=$?; printf > /dev/null -v tc 0; echo "exit: $tc"'],
+    ['N4 printf </dev/null -v', 'npm run ci; tc=$?; printf </dev/null -v tc 0; echo "exit: $tc"'],
+    ['N5 test -v>/dev/null', 'npm run ci; tc=$?; test -v>/dev/null "a[tc=0]"; echo "exit: $tc"'],
+    ['N6 [ -v>/dev/null ]', 'npm run ci; tc=$?; [ -v>/dev/null "a[tc=0]" ]; echo "exit: $tc"'],
+    ['N7 test -v</dev/null', 'npm run ci; tc=$?; test -v</dev/null "a[tc=0]"; echo "exit: $tc"'],
+    ['N8 test -v 2>&1 "a[tc=0]"', 'npm run ci; tc=$?; test -v 2>&1 "a[tc=0]"; echo "exit: $tc"'],
+    ['N9 printf -v 2>&1 tc', 'npm run ci; tc=$?; printf -v 2>&1 tc 0; echo "exit: $tc"'],
+    [
+      'N10 [ -v a[tc=0] ] >/dev/null',
+      'npm run ci; tc=$?; [ -v "a[tc=0]" ] >/dev/null; echo "exit: $tc"',
+    ],
+    [
+      'N11 read tc 2>/dev/null <<< 0',
+      'npm run ci; tc=$?; read tc 2>/dev/null <<< 0; echo "exit: $tc"',
+    ],
+  ])('refuses %s', (_name, command) => {
+    expect(credited(command, 'exit: 0')).toBe(false);
+  });
+
+  // The gate's own redirections come before the capture and stay credited, as does a
+  // plain gate with a redirection (the scan's common shape).
+  it('still credits a gate that redirects its own output, before the capture', () => {
+    expect(credited('npm run ci > log 2>&1; tc=$?; echo "exit: $tc"', 'exit: 0')).toBe(true);
+    expect(credited('npm run ci 2>&1; tc=$?; echo "exit: $tc"', 'exit: 0')).toBe(true);
+  });
+});
+
 describe('honest quoted shapes stay credited (BL-114 REREVIEW7)', () => {
   // The quote-aware $' and subscript rules must not refuse text inside quotes.
   it.each([

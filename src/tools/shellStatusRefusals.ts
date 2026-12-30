@@ -131,9 +131,9 @@ const LEADING_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/u;
  *  - a command word that is a reserved word or a state builtin (`trap`,
  *    `shopt`, `eval`, `alias`, `read`, ...), reached through the `time`/`(`
  *    introducers and `time`'s `--` too;
- *  - an unquoted redirection before a part's command word (`2>&1 printf -v`,
- *    `> /dev/null test -v`): bash reads it first, so the token rules would see
- *    the redirection as the command word;
+ *  - an unquoted `<` or `>` in any part from the status capture on (`2>&1 printf
+ *    -v`, `printf 2>&1 -v`, `test -v>/dev/null`): the redirection moves the words
+ *    the token rules read (see `redirectionAfterCaptureRefused`);
  *  - `command -v` / `command -V`, `printf -v`, `exec` with a redirection, and
  *    `set -e` / `set -o errexit` (kept beside the builtin list: each one can
  *    follow a prefix word the command-word check does not look past);
@@ -145,6 +145,7 @@ export function chainRefused(command: string, parts: ReadonlyArray<RefusalPart>)
   if (/\r(?!\n)/u.test(command)) return true;
   if (command.includes('IFS')) return true;
   if (parts.some((part) => part.words.some((word) => word.text.includes('IFS')))) return true;
+  if (redirectionAfterCaptureRefused(parts)) return true;
   if (/\(\s*\)|[<>]\(|\$\(|`/u.test(command)) return true;
   if (/\bcommand\s+-[a-zA-Z]*[vV]/u.test(command)) return true;
   if (/\bexec\b[^\n;&|]*[<>]/u.test(command)) return true;
@@ -152,7 +153,6 @@ export function chainRefused(command: string, parts: ReadonlyArray<RefusalPart>)
   return parts.some(
     (part) =>
       part.sep === '&' ||
-      redirectionBeforeCommandRefused(part) ||
       commandWordRefused(part.tokens) ||
       variableTestRefused(part.tokens) ||
       printfVariableRefused(part.tokens) ||
@@ -214,19 +214,69 @@ function commandWordIndex(tokens: string[]): number {
   );
 }
 
-/** A redirection word before the command word (or any word, when the part has no
- *  command word): `2>&1`, `>/dev/null`, `> /dev/null`, `<<<`, `printf>x`. Bash
- *  reads the redirection first, so the word after it is the command, and the
- *  token rules would see the redirection instead (BL-114 REREVIEW8). Any unquoted
- *  `<` or `>` in those words is refused; a quoted one is a plain argument. The rule
- *  applies to every part, not only the ones after the status capture: a shape
- *  refused here costs a nudge, a credit to a gate that exited 1 does not. */
-function redirectionBeforeCommandRefused(part: RefusalPart): boolean {
-  const at = commandWordIndex(part.tokens);
-  const before = at < 0 ? part.words : part.words.slice(0, at + 1);
-  return before.some(
-    (word) => (word.quote === 'none' || word.quote === 'mixed') && /[<>]/u.test(word.text),
-  );
+/** The redirection rule (BL-114 REREVIEW9): from the first part that reads `$?`
+ *  (the status capture, or a direct print of it) to the end of the line, a part
+ *  that redirects is refused when the redirection can move the words the token
+ *  rules read. That is a `test`/`[` part with any redirection (`test -v>/dev/null`,
+ *  `[ -v x ] >/dev/null`), or a `printf`/`read` part where a redirection is
+ *  followed by another word (`printf 2>&1 -v tc 0`, `read tc 2>/dev/null <<< 0`).
+ *  A trailing redirection on `printf "exit %d" "$tc" >&2` moves no word, and a gate
+ *  (`npm run ci > log 2>&1`) is not a reader of the status, so both stay credited.
+ *  Parts before the capture are the gate and keep their own redirections. */
+function redirectionAfterCaptureRefused(parts: ReadonlyArray<RefusalPart>): boolean {
+  const capture = parts.findIndex((part) => part.tokens.some((token) => token.includes('$?')));
+  if (capture < 0) return false;
+  return parts.slice(capture).some((part) => readerRedirectionRefused(part.words));
+}
+
+/** Whether a redirection word (unquoted `<` or `>`, whole or glued). */
+function isRedirectWord(word: ShellWord): boolean {
+  return (word.quote === 'none' || word.quote === 'mixed') && /[<>]/u.test(word.text);
+}
+
+/** The program a part runs and its index: the first word that is not a
+ *  redirection, its operand (for a bare operator such as `>`), a leading assignment
+ *  or an introducer. */
+function programAt(words: ReadonlyArray<ShellWord>): { name: string; at: number } | undefined {
+  for (let at = 0; at < words.length; at += 1) {
+    const word = words[at];
+    if (isRedirectWord(word)) {
+      if (/^[0-9]*(?:<<<|<<-?|>>|>\||[<>]&?|<>)$/u.test(word.text)) at += 1;
+      continue;
+    }
+    if (LEADING_ASSIGNMENT.test(word.text) || INTRODUCERS.test(word.text)) continue;
+    return { name: unescaped(word.text), at };
+  }
+  return undefined;
+}
+
+function readerRedirectionRefused(words: ReadonlyArray<ShellWord>): boolean {
+  const first = words.findIndex(isRedirectWord);
+  if (first < 0) return false;
+  const program = programAt(words);
+  if (program === undefined || first < program.at) return true;
+  if (program.name === 'test' || program.name === '[') return true;
+  if (program.name !== 'printf' && program.name !== 'read') return false;
+  const lastPlain = plainWordIndexes(words).at(-1) ?? -1;
+  return first < lastPlain;
+}
+
+/** Words that are not a redirection and not the file of a bare output operator
+ *  (`> file`): a file name cannot be an assignment or an option. An input operand
+ *  (`<<< 0`) is still a word, because `read` assigns from it. */
+function plainWordIndexes(words: ReadonlyArray<ShellWord>): number[] {
+  const indexes: number[] = [];
+  words.forEach((word, at) => {
+    if (isRedirectWord(word)) return;
+    if (
+      at > 0 &&
+      isRedirectWord(words[at - 1]) &&
+      /^[0-9]*(?:>>|>\||>&?|&>)$/u.test(words[at - 1].text)
+    )
+      return;
+    indexes.push(at);
+  });
+  return indexes;
 }
 
 /** A token with its backslashes removed: `\-v`, `p\rintf` and `t\est` read as
