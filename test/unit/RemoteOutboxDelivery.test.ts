@@ -428,3 +428,50 @@ describe('RemoteOutboxDelivery conversation binding guard', () => {
     ]);
   });
 });
+
+/** Holds the first `send` until the test releases it, so a pass is provably in flight. */
+class GatedFirstSendChannel extends FakeRemoteChannel {
+  sendCalls = 0;
+  private openGate: () => void = () => undefined;
+  private readonly gate = new Promise<void>((resolve) => {
+    this.openGate = resolve;
+  });
+
+  release(): void {
+    this.openGate();
+  }
+
+  async send(
+    chatId: string,
+    text: string,
+    options?: Parameters<FakeRemoteChannel['send']>[2],
+  ): Promise<string[]> {
+    this.sendCalls += 1;
+    if (this.sendCalls === 1) await this.gate;
+    return super.send(chatId, text, options);
+  }
+}
+
+describe('RemoteOutboxDelivery kick during a pass', () => {
+  it('runs one more pass for a kick that arrives mid-pass, without waiting for the retry timer', async () => {
+    const state = await store();
+    await addMessages(state, 1);
+    const channel = new GatedFirstSendChannel();
+    // retryDelayMs is 10 s in `delivery`, so a lost kick leaves message 2
+    // waiting past the 3 s deadline below; the extra pass delivers it at once.
+    const outbox = delivery(channel, state);
+
+    outbox.start();
+    await vi.waitFor(() => expect(channel.sendCalls).toBe(1), { timeout: 3_000 });
+    await state.notifyOutbox('fake', 'chat-1', 'message 2\nsecond line');
+    outbox.kick();
+    channel.release();
+
+    await vi.waitFor(() => expect(channel.sent).toHaveLength(2), { timeout: 3_000 });
+    await outbox.stop();
+    expect(channel.sent.map((message) => message.text)).toEqual([
+      'message 1\nsecond line',
+      'message 2\nsecond line',
+    ]);
+  });
+});

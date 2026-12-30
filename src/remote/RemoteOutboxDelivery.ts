@@ -79,6 +79,12 @@ export interface RemoteOutboxDeliveryDeps {
 /** One serialized, channel-scoped at-least-once notification delivery loop. */
 export class RemoteOutboxDelivery {
   private running: Promise<void> | undefined;
+  /**
+   * Set by a kick that arrives while a pass is running. That pass has already
+   * read the queue, so the kick would otherwise join it and be lost; its
+   * `.finally` runs one more pass instead of waiting for the retry timer.
+   */
+  private kickPending = false;
   private stopped = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly channel: RemoteChannel;
@@ -122,6 +128,10 @@ export class RemoteOutboxDelivery {
 
   kick(): void {
     if (this.stopped) return;
+    if (this.running) {
+      this.kickPending = true;
+      return;
+    }
     logDetachedRejection(this.ensureRunning(), 'remote: start outbox delivery');
   }
 
@@ -178,6 +188,13 @@ export class RemoteOutboxDelivery {
       )
       .finally(() => {
         this.running = undefined;
+        if (this.kickPending && !this.stopped) {
+          this.kickPending = false;
+          if (this.retryTimer) clearTimeout(this.retryTimer);
+          this.retryTimer = undefined;
+          logDetachedRejection(this.ensureRunning(), 'remote: start outbox delivery');
+          return;
+        }
         logDetachedRejection(this.scheduleRetry(), 'remote: retry an outbox delivery');
       });
     return this.running;
