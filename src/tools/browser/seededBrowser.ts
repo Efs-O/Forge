@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { getPlaywright, type BrowserChannel } from './browserPrimitives';
 import { isJsonObject, parseJson } from '../../util/jsonInput';
 import { errorCode } from '../../util/errorCode';
+import { stopProfileProcesses } from './profileProcesses';
 
 /** Seeds each throwaway Chromium profile with Chromium's own cached blank-password answer on Windows; the cache is channel-specific and stops matching when the password changes. */
 
@@ -23,15 +24,22 @@ const PROFILE_PREFIX = 'forge-browser-';
 const SWEEP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /** Windows lets a just-closed browser hold profile files open for a moment. */
 const RM_OPTIONS = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+/**
+ * How long a graceful `context.close()` may take. Past it the browser's own
+ * processes are force-stopped, so a hung Chrome cannot hold the profile folder
+ * (and the caller) forever.
+ */
+export const CLOSE_DEADLINE_MS = 8_000;
 
 export interface SeededBrowserDeps {
   chromium: Pick<BrowserType, 'launchPersistentContext'>;
-  platform: NodeJS.Platform;
   /** Where throwaway profiles go. */
   tmpDir: string;
-  /** Where the per-channel seeds live; null = no seeding. */
+  /** Where the per-channel seeds live; null = no seeding (the default off Windows). */
   seedDir: string | null;
   now: () => number;
+  /** Force-stops the browser processes launched on this profile dir. */
+  stopProfileProcesses: (profileDir: string) => Promise<number>;
 }
 
 export interface SeededBrowser {
@@ -80,10 +88,10 @@ export function defaultSeededBrowserDeps(): SeededBrowserDeps {
     // Lazy, like `getPlaywright()` itself: playwright-core is 12.8 MB and
     // external, so building deps must not load it for a launch that never runs.
     chromium: getPlaywright().chromium,
-    platform: process.platform,
     tmpDir: os.tmpdir(),
     seedDir: process.platform === 'win32' ? defaultSeedDir() : null,
     now: Date.now,
+    stopProfileProcesses,
   };
 }
 
@@ -125,12 +133,57 @@ async function readSeedFile(file: string): Promise<OsPasswordSeed | null> {
   return parseSeed(parsed.value);
 }
 
-async function removeProfileDir(dir: string, why: string): Promise<void> {
+type CloseOutcome = { kind: 'closed' } | { kind: 'failed'; error: unknown } | { kind: 'timed-out' };
+
+/**
+ * `context.close()` raced against a deadline. The timer is cleared on every
+ * path, so a close that finishes early leaves nothing pending.
+ */
+async function closeWithDeadline(
+  context: BrowserContext,
+  deadlineMs: number,
+): Promise<CloseOutcome> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<CloseOutcome>((resolve) => {
+    timer = setTimeout(() => resolve({ kind: 'timed-out' }), deadlineMs);
+  });
+  const attempt = Promise.resolve()
+    .then(() => context.close())
+    .then(
+      (): CloseOutcome => ({ kind: 'closed' }),
+      (error: unknown): CloseOutcome => ({ kind: 'failed', error }),
+    );
+  try {
+    return await Promise.race([attempt, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Resolves the number of processes this stop killed (0 when none was still
+ * running), or null when the stop threw. A failed stop is logged, so it never
+ * hides the close outcome.
+ */
+async function forceStop(dir: string, deps: SeededBrowserDeps): Promise<number | null> {
+  try {
+    return await deps.stopProfileProcesses(dir);
+  } catch (err) {
+    warn(`seededBrowser: could not force-stop the browser for ${dir}: ${String(err)}`);
+    return null;
+  }
+}
+
+/** Resolves whether the folder is gone. A failure is logged, not thrown: the caller's own result matters more. */
+async function removeProfileDir(dir: string, why: string): Promise<boolean> {
   try {
     await fs.rm(dir, RM_OPTIONS);
+    return true;
   } catch (err) {
-    // Left for the next launch's sweep; the caller's own result matters more.
+    // Left for the next launch's sweep. A folder that will not go is often a
+    // handle a browser process still holds, so it is reported as such.
     warn(`seededBrowser: could not remove throwaway profile ${dir} (${why}): ${String(err)}`);
+    return false;
   }
 }
 
@@ -220,10 +273,7 @@ export async function launchSeededBrowser(
 ): Promise<SeededBrowser> {
   await sweepStaleProfiles(deps);
   const dir = await fs.mkdtemp(path.join(deps.tmpDir, PROFILE_PREFIX));
-  const seedFile =
-    deps.platform === 'win32' && deps.seedDir !== null
-      ? path.join(deps.seedDir, `${opts.channel}.json`)
-      : null;
+  const seedFile = deps.seedDir !== null ? path.join(deps.seedDir, `${opts.channel}.json`) : null;
 
   let seedAtLaunch: OsPasswordSeed | null = null;
   if (seedFile !== null && deps.seedDir !== null) {
@@ -255,17 +305,40 @@ export async function launchSeededBrowser(
   let closed: Promise<void> | undefined;
   const close = (): Promise<void> => {
     closed ??= (async () => {
-      let closeError: unknown;
+      const outcome = await closeWithDeadline(context, CLOSE_DEADLINE_MS);
+      // Processes this close killed; null when the force-stop threw.
+      let killed: number | null = 0;
+      let removed = false;
       try {
-        await context.close();
-      } catch (err) {
-        closeError = err;
+        if (outcome.kind !== 'closed') killed = await forceStop(dir, deps);
+        // A browser that never finished closing may still be writing Local
+        // State, so a timed-out close keeps no seed from it.
+        if (outcome.kind !== 'timed-out' && seedFile !== null && deps.seedDir !== null) {
+          await persistSeed(dir, seedFile, deps.seedDir, seedAtLaunch);
+        }
+      } finally {
+        removed = await removeProfileDir(dir, 'after close');
       }
-      if (seedFile !== null && deps.seedDir !== null) {
-        await persistSeed(dir, seedFile, deps.seedDir, seedAtLaunch);
+      if (outcome.kind === 'failed') throw outcome.error;
+      if (outcome.kind === 'timed-out') {
+        if (killed === null) {
+          const message =
+            `seeded browser did not close within ${CLOSE_DEADLINE_MS} ms; ` +
+            'its processes could not be force-stopped (see the Forge log)';
+          warn(`seededBrowser: ${message} (profile ${dir})`);
+          throw new Error(message);
+        }
+        // A slow close under load is not a failed one: the stop went through,
+        // so the caller gets a clean close. Only the warning says what happened.
+        const what =
+          killed > 0
+            ? `its ${killed} ${killed === 1 ? 'process was' : 'processes were'} force-stopped`
+            : 'no process of its profile was still running';
+        const folder = removed ? '' : '; its profile folder could not be removed';
+        warn(
+          `seededBrowser: did not close within ${CLOSE_DEADLINE_MS} ms; ${what}${folder} (profile ${dir})`,
+        );
       }
-      await removeProfileDir(dir, 'after close');
-      if (closeError !== undefined) throw closeError;
     })();
     return closed;
   };

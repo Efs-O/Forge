@@ -979,6 +979,7 @@ overlaps with an existing owner, extend the owner instead.
 | Browser session lifecycle (system channel, lazy playwright-core) | `src/tools/browser/BrowserSessionManager.ts` |
 | The browser session-lost error text: what a tool call answers when no live session exists | `src/tools/browser/browserSessionLost.ts` |
 | Throwaway Chromium profile + per-channel blank-password seed (`%LOCALAPPDATA%\forge-llm\browser-seed\<channel>.json`) | `src/tools/browser/seededBrowser.ts` |
+| Force-stop of one throwaway profile's browser processes (matched by its unique `--user-data-dir`, never by name) | `src/tools/browser/profileProcesses.ts` |
 | Browser input-action guards (coordinate bounds, locator timeout, failure naming) | `src/tools/browser/browserActionGuards.ts` |
 | Browser text-input mode for an inspected node (fill vs dropdown option) | `src/tools/browser/browserTextInput.ts` |
 | Browser action tools that read a tab (`browser_screenshot`, `browser_inspect`) | `src/tools/browser/browserActionReadTools.ts` |

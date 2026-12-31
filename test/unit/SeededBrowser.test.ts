@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { BrowserType } from 'playwright-core';
 import {
+  CLOSE_DEADLINE_MS,
   launchSeededBrowser,
   resetSeededBrowserSweepForTest,
   type SeededBrowserDeps,
@@ -52,10 +53,14 @@ interface FakeLaunch {
  * profile contains at that moment, which is what the seed promise is about),
  * and can fail like a missing channel does.
  */
-function fakeChromium(onLaunch?: (dir: string) => Promise<void> | void, error?: Error): FakeLaunch {
+function fakeChromium(
+  onLaunch?: (dir: string) => Promise<void> | void,
+  error?: Error,
+  closeImpl: () => Promise<void> = async () => undefined,
+): FakeLaunch {
   const dirs: string[] = [];
   const options: Array<Record<string, unknown>> = [];
-  const close = vi.fn(async () => undefined);
+  const close = vi.fn(closeImpl);
   const context = {
     close,
     pages: () => [],
@@ -83,10 +88,10 @@ function fakeChromium(onLaunch?: (dir: string) => Promise<void> | void, error?: 
 function depsFor(fake: FakeLaunch, over: Partial<SeededBrowserDeps> = {}): SeededBrowserDeps {
   return {
     chromium: fake.chromium,
-    platform: 'win32',
     tmpDir,
     seedDir,
     now: () => NOW,
+    stopProfileProcesses: vi.fn(async () => 0),
     ...over,
   };
 }
@@ -187,7 +192,7 @@ describe('launchSeededBrowser', () => {
     });
   }
 
-  it('writes no Local State and keeps the seed as it was off Windows', async () => {
+  it('writes no Local State and reads no seed when seedDir is null', async () => {
     const seedFile = path.join(seedDir, 'chrome.json');
     await fs.writeFile(seedFile, SEED_TEXT);
     const written = (await fs.stat(seedFile)).mtimeMs;
@@ -199,7 +204,7 @@ describe('launchSeededBrowser', () => {
 
     const session = await launchSeededBrowser(
       { channel: 'chrome', headless: true },
-      depsFor(fake, { platform: 'linux' }),
+      depsFor(fake, { seedDir: null }),
     );
     await session.close();
 
@@ -282,5 +287,195 @@ describe('launchSeededBrowser', () => {
 
     await session.close();
     expect(await fs.readdir(tmpDir)).toEqual(['forge-browser-new', 'something-else']);
+  });
+
+  describe('bounded close', () => {
+    beforeEach(() => {
+      // Only the deadline timer is faked: setImmediate stays real, so a test can
+      // yield to Node's unhandled-rejection check.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it('force-stops the browser and removes the profile when the close never finishes, and resolves', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const stop = vi.fn(async () => 2);
+      const fake = fakeChromium(undefined, undefined, () => new Promise<void>(() => {}));
+      const session = await launchSeededBrowser(
+        { channel: 'chrome', headless: true },
+        depsFor(fake, { stopProfileProcesses: stop }),
+      );
+      const profileDir = fake.dirs[0]!;
+
+      const outcome = session.close().then(
+        () => 'resolved',
+        (err: unknown) => err,
+      );
+      await vi.advanceTimersByTimeAsync(CLOSE_DEADLINE_MS);
+
+      // A slow close the force-stop cleaned up is a clean close, not a failure.
+      expect(await outcome).toBe('resolved');
+      expect(stop).toHaveBeenCalledOnce();
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `did not close within ${CLOSE_DEADLINE_MS} ms; its 2 processes were force-stopped`,
+        ),
+      );
+      expect(warnSpy).not.toHaveBeenCalledWith(
+        expect.stringContaining('folder could not be removed'),
+      );
+      expect(stop).toHaveBeenCalledWith(profileDir);
+      expect(await exists(profileDir)).toBe(false);
+      // The deadline timer fired and nothing else is left pending.
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('force-stops and removes the profile when the close rejects, then rethrows the error', async () => {
+      const stop = vi.fn(async () => 0);
+      const boom = new Error('close failed');
+      const fake = fakeChromium(undefined, undefined, () => Promise.reject(boom));
+      const session = await launchSeededBrowser(
+        { channel: 'chrome', headless: true },
+        depsFor(fake, { stopProfileProcesses: stop }),
+      );
+      const profileDir = fake.dirs[0]!;
+
+      await expect(session.close()).rejects.toBe(boom);
+
+      expect(stop).toHaveBeenCalledWith(profileDir);
+      expect(await exists(profileDir)).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('reports a failed force-stop in the timeout error, not as a success', async () => {
+      const stop = vi.fn(async () => {
+        throw new Error('access denied');
+      });
+      const fake = fakeChromium(undefined, undefined, () => new Promise<void>(() => {}));
+      const session = await launchSeededBrowser(
+        { channel: 'chrome', headless: true },
+        depsFor(fake, { stopProfileProcesses: stop }),
+      );
+      const profileDir = fake.dirs[0]!;
+
+      const outcome = session.close().then(
+        () => 'resolved',
+        (err: unknown) => err,
+      );
+      await vi.advanceTimersByTimeAsync(CLOSE_DEADLINE_MS);
+
+      const error = await outcome;
+      expect((error as Error).message).toContain('could not be force-stopped');
+      expect((error as Error).message).not.toContain('were force-stopped');
+      expect(await exists(profileDir)).toBe(false);
+    });
+
+    it('a timed-out close keeps no seed from the profile it could not finish', async () => {
+      const seedFile = path.join(seedDir, 'chrome.json');
+      await fs.writeFile(seedFile, SEED_TEXT);
+      const fake = fakeChromium(undefined, undefined, () => new Promise<void>(() => {}));
+      const session = await launchSeededBrowser(
+        { channel: 'chrome', headless: true },
+        depsFor(fake),
+      );
+      // Chromium is still running when the deadline passes, and it writes a
+      // different answer into the profile it has not finished closing.
+      await fs.writeFile(path.join(fake.dirs[0]!, 'Local State'), PROFILE_LOCAL_STATE);
+
+      const outcome = session.close().then(
+        () => 'resolved',
+        (err: unknown) => err,
+      );
+      await vi.advanceTimersByTimeAsync(CLOSE_DEADLINE_MS);
+
+      expect(await outcome).toBe('resolved');
+      expect(await fs.readFile(seedFile, 'utf8')).toBe(SEED_TEXT);
+      expect(await fs.readdir(seedDir)).toEqual(['chrome.json']);
+    });
+
+    it('a close that rejects after the deadline is handled, and the timeout error still surfaces', async () => {
+      let rejectClose: (err: Error) => void = () => undefined;
+      const fake = fakeChromium(
+        undefined,
+        undefined,
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectClose = reject;
+          }),
+      );
+      // The force-stop fails, so the timeout is the error that must surface.
+      const session = await launchSeededBrowser(
+        { channel: 'chrome', headless: true },
+        depsFor(fake, {
+          stopProfileProcesses: vi.fn(async () => {
+            throw new Error('access denied');
+          }),
+        }),
+      );
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        const outcome = session.close().then(
+          () => 'resolved',
+          (err: unknown) => err,
+        );
+        await vi.advanceTimersByTimeAsync(CLOSE_DEADLINE_MS);
+        rejectClose(new Error('late close failure'));
+
+        const error = await outcome;
+        expect((error as Error).message).toContain(`did not close within ${CLOSE_DEADLINE_MS} ms`);
+        // Two turns of Node's event loop: an unhandled rejection is reported
+        // after the microtask queue drains, so one turn is not enough to be sure.
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
+    });
+
+    it('a timeout whose listing holds no process resolves, and says no process was still running', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const stop = vi.fn(async () => 0);
+      const fake = fakeChromium(undefined, undefined, () => new Promise<void>(() => {}));
+      const session = await launchSeededBrowser(
+        { channel: 'chrome', headless: true },
+        depsFor(fake, { stopProfileProcesses: stop }),
+      );
+      const profileDir = fake.dirs[0]!;
+
+      const outcome = session.close().then(
+        () => 'resolved',
+        (err: unknown) => err,
+      );
+      await vi.advanceTimersByTimeAsync(CLOSE_DEADLINE_MS);
+
+      // The browser finished just after the deadline: the listing is the evidence.
+      expect(await outcome).toBe('resolved');
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `did not close within ${CLOSE_DEADLINE_MS} ms; no process of its profile was still running`,
+        ),
+      );
+      expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('were force-stopped'));
+      expect(await exists(profileDir)).toBe(false);
+    });
+
+    it('a close that finishes in time stops nothing and leaves no timer pending', async () => {
+      const stop = vi.fn(async () => 0);
+      const fake = fakeChromium();
+      const session = await launchSeededBrowser(
+        { channel: 'chrome', headless: true },
+        depsFor(fake, { stopProfileProcesses: stop }),
+      );
+
+      await session.close();
+
+      expect(stop).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });
