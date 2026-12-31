@@ -8,16 +8,14 @@
 
 import { getLogger } from '../util/logger';
 import { describeError } from '../util/describeError';
-import type { RemoteAuditLog } from './RemoteAuditLog';
 import { logLostAuditRecord } from './RemoteAuditLog';
-import type { RemoteAuth } from './RemoteAuth';
-import type { RemoteContactStore } from './RemoteContactStore';
 import {
   contactGroupRequiredText,
   contactRequestCapText,
   contactRequestOverflowText,
 } from './ContactPolicy';
-import type { RemoteChannel, RemoteInboundDisposition, RemoteInboundEvent } from './types';
+import type { TelegramContactServiceDeps } from './TelegramContactService';
+import type { RemoteInboundDisposition, RemoteInboundEvent } from './types';
 
 /** Open requests above which a new one is dropped instead of queued. */
 export const MAX_OPEN_PENDING_REQUESTS = 20;
@@ -29,13 +27,12 @@ const log = getLogger();
 type ContactTextEvent = Extract<RemoteInboundEvent, { kind: 'text' }>;
 
 /** The inputs one new-request admission needs: transport, owner, store, audit. */
-export interface TelegramContactRequestsDeps {
-  channel: RemoteChannel;
-  auth: RemoteAuth;
-  store: RemoteContactStore;
-  audit?: RemoteAuditLog | undefined;
+export type TelegramContactRequestsDeps = Pick<
+  TelegramContactServiceDeps,
+  'channel' | 'auth' | 'store' | 'audit'
+> & {
   signal: AbortSignal;
-}
+};
 
 /** Admission of new contact requests, capped, audited and summarised. */
 export class TelegramContactRequests {
