@@ -56,6 +56,12 @@ export function verifyTotp(
     digits?: number;
     skewSteps?: number;
     rejectedSteps?: ReadonlySet<number>;
+    /**
+     * Every step at or below this one is a replay, however far the clock has
+     * drifted behind it: a named set only covers the steps the verifier looks
+     * at around `now`, so a step older than the skew slipped through.
+     */
+    minAcceptedStep?: number;
   } = {},
 ): number | undefined {
   const now = options.now ?? Date.now();
@@ -72,9 +78,11 @@ export function verifyTotp(
     return undefined;
   }
   const currentStep = Math.floor(now / STEP_MS);
+  const minAcceptedStep = options.minAcceptedStep;
   for (let offset = -skewSteps; offset <= skewSteps; offset++) {
     const step = currentStep + offset;
     if (step < 0 || options.rejectedSteps?.has(step)) continue;
+    if (minAcceptedStep !== undefined && step <= minAcceptedStep) continue;
     const expected = generateTotp(secret, step * STEP_MS, digits).code;
     const supplied = Buffer.from(candidate, 'utf8');
     const expectedBytes = Buffer.from(expected, 'utf8');

@@ -175,12 +175,14 @@ export class RemoteSessionAuth {
         reason: session.expiredFromInactivity ? 'expired' : 'locked',
       };
     }
+    // The bound refuses every step at or below the last accepted one, however
+    // far a drifted clock puts them from the skew window a named set covered.
     const step = verifyTotp(enrollment.secret, candidate, {
       now,
       skewSteps: TOTP_SKEW_STEPS,
       ...(memory.lastAcceptedStep === undefined
         ? {}
-        : { rejectedSteps: replayedSteps(memory.lastAcceptedStep, TOTP_SKEW_STEPS) }),
+        : { minAcceptedStep: memory.lastAcceptedStep }),
     });
     if (step === undefined) {
       memory.failedAttempts += 1;
@@ -341,22 +343,6 @@ export class RemoteSessionAuth {
 
 function sessionKey(channel: RemoteInboundEvent['channel'], ownerId: string): string {
   return `${channel}:${ownerId}`;
-}
-
-/**
- * Every step at or below the last accepted one that the verifier can still try.
- *
- * `verifyTotp` rejects a named set, and naming only the accepted step left the
- * step below it open: an authenticator app that had not rolled over yet sent the
- * same code again and was accepted a second time. The set is bounded by the skew
- * because that is all the verifier ever looks at around `now`.
- */
-function replayedSteps(lastAcceptedStep: number, skewSteps: number): ReadonlySet<number> {
-  const rejected = new Set<number>();
-  for (let step = lastAcceptedStep - skewSteps; step <= lastAcceptedStep; step++) {
-    rejected.add(step);
-  }
-  return rejected;
 }
 
 /**

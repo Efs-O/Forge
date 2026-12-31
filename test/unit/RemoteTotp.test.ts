@@ -32,6 +32,32 @@ describe('RemoteTotp', () => {
     ).toBeUndefined();
   });
 
+  it('refuses every step at or below the min accepted bound', () => {
+    const now = 1_234_567_890_000;
+    const step = Math.floor(now / 30_000);
+    // The accepted step itself is a replay.
+    expect(
+      verifyTotp(RFC6238_SHA1_SECRET, generateTotp(RFC6238_SHA1_SECRET, now).code, {
+        now,
+        minAcceptedStep: step,
+      }),
+    ).toBeUndefined();
+    // A step three below it is one too, even with the clock inside its window.
+    expect(
+      verifyTotp(RFC6238_SHA1_SECRET, generateTotp(RFC6238_SHA1_SECRET, (step - 3) * 30_000).code, {
+        now: (step - 3) * 30_000,
+        minAcceptedStep: step,
+      }),
+    ).toBeUndefined();
+    // The step above the bound is fresh.
+    expect(
+      verifyTotp(RFC6238_SHA1_SECRET, generateTotp(RFC6238_SHA1_SECRET, (step + 1) * 30_000).code, {
+        now,
+        minAcceptedStep: step,
+      }),
+    ).toBe(step + 1);
+  });
+
   it('rejects malformed candidates and invalid Base32 enrollment secrets', () => {
     expect(verifyTotp(RFC6238_SHA1_SECRET, '12345x', { now: 0 })).toBeUndefined();
     expect(() => decodeTotpSecret('not a secret')).toThrow('Base32');

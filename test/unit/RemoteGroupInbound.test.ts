@@ -1,15 +1,14 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type * as vscode from 'vscode';
+import { afterEach, describe, expect, it } from 'vitest';
 import { MemorySecrets } from '../support/memorySecrets';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
 import { RemoteAuth } from '../../src/remote/RemoteAuth';
 import { RemoteController } from '../../src/remote/RemoteController';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
-import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
+import { testForgeHostFacade } from '../support/hostFacadeFixtures';
 import type { RemoteInboundEvent } from '../../src/remote/types';
 
 const tempDirs: string[] = [];
@@ -48,13 +47,8 @@ async function harness(rateLimitPerMinute: number): Promise<FakeRemoteChannel> {
   const store = new RemoteRequestStore(path.join(directory, 'state.json'));
   await store.load();
   const channel = new FakeRemoteChannel('telegram');
-  const auth = new RemoteAuth(new MemorySecrets() as unknown as vscode.SecretStorage);
-  const host = {
-    send: vi.fn(),
-    addApprovalSink: () => ({ dispose: () => undefined }),
-    addQuestionSink: () => ({ dispose: () => undefined }),
-    answerQuestion: () => false,
-  } as unknown as ForgeHostFacade;
+  const auth = new RemoteAuth(new MemorySecrets());
+  const host = testForgeHostFacade();
   const controller = new RemoteController(
     channel,
     store,

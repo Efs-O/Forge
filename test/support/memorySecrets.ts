@@ -18,5 +18,9 @@ export class MemorySecrets {
     return Promise.resolve();
   }
 
+  keys(): Thenable<string[]> {
+    return Promise.resolve([...this.values.keys()]);
+  }
+
   onDidChange = vi.fn();
 }

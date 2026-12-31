@@ -25,9 +25,9 @@ import type {
   RemoteRequestRecord,
 } from '../../src/remote/types';
 import type { CompactionEvent } from '../../src/sidebar/compaction/CompactionService';
-import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
 import { CONVERSATION_BUSY_ERROR } from '../../src/chat/chatErrors';
 import { testRemoteControllerOptions } from '../support/remoteControllerOptions';
+import { testForgeHostFacade } from '../support/hostFacadeFixtures';
 
 const tempDirs: string[] = [];
 
@@ -59,35 +59,7 @@ async function newStore(): Promise<{ store: RemoteRequestStore; directory: strin
   return { store, directory };
 }
 
-function host(overrides: Partial<ForgeHostFacade> = {}): ForgeHostFacade {
-  return {
-    createConversation: vi.fn(async () => ({
-      id: 'c1',
-      title: 'Remote',
-      activeModel: 'local',
-      archived: false,
-    })),
-    restoreConversation: vi.fn(),
-    send: vi.fn(async () => ({ kind: 'completed' as const, finalText: 'done' })),
-    cancel: vi.fn(async () => undefined),
-    queueIntent: vi.fn(),
-    resolveApproval: vi.fn(),
-    addApprovalSink: () => ({ dispose: () => undefined }),
-    addQuestionSink: () => ({ dispose: () => undefined }),
-    answerQuestion: () => false,
-    status: () => ({
-      activeConversationId: 'visible',
-      conversations: [],
-      requestChains: [],
-      streamingConversationIds: [],
-    }),
-    clankerMode: vi.fn(() => false),
-    setClankerMode: vi.fn(),
-    contextBudget: vi.fn(() => ({ used: 1000, max: 4000 })),
-    compact: vi.fn(async () => 'compacted' as const),
-    ...overrides,
-  } as ForgeHostFacade;
-}
+const host = testForgeHostFacade;
 
 /** A parsed config carrying one model and the given `remote` block. */
 function remoteConfig(remote: Record<string, unknown>, extra: Record<string, unknown> = {}) {

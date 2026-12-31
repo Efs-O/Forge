@@ -1,24 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type * as vscode from 'vscode';
+import { MemorySecrets } from '../support/memorySecrets';
 import { generateTotp } from '../../src/remote/RemoteTotp';
 import { RemoteSessionAuth, totpSecretKey } from '../../src/remote/RemoteSessionAuth';
 import type { RemoteInboundEvent } from '../../src/remote/types';
-
-class MemorySecrets {
-  readonly values = new Map<string, string>();
-  get(key: string): Thenable<string | undefined> {
-    return Promise.resolve(this.values.get(key));
-  }
-  store(key: string, value: string): Thenable<void> {
-    this.values.set(key, value);
-    return Promise.resolve();
-  }
-  delete(key: string): Thenable<void> {
-    this.values.delete(key);
-    return Promise.resolve();
-  }
-  onDidChange = () => ({ dispose: () => undefined });
-}
 
 function event(text: string): Extract<RemoteInboundEvent, { kind: 'text' }> {
   return {
@@ -36,7 +20,7 @@ function event(text: string): Extract<RemoteInboundEvent, { kind: 'text' }> {
 describe('RemoteSessionAuth', () => {
   it('enrolls locally then strictly consumes an authenticator code before authorization', async () => {
     const secrets = new MemorySecrets();
-    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+    const auth = new RemoteSessionAuth(secrets, {
       inactivityTimeoutMinutes: 30,
     });
     const secret = auth.createEnrollmentSecret();
@@ -72,7 +56,7 @@ describe('RemoteSessionAuth', () => {
    */
   it('authorizes a voice note from an authenticated owner', async () => {
     const secrets = new MemorySecrets();
-    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+    const auth = new RemoteSessionAuth(secrets, {
       inactivityTimeoutMinutes: 30,
     });
     const secret = auth.createEnrollmentSecret();
@@ -113,7 +97,7 @@ describe('RemoteSessionAuth', () => {
    */
   it('authorizes an unsupported media notice from an authenticated owner', async () => {
     const secrets = new MemorySecrets();
-    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+    const auth = new RemoteSessionAuth(secrets, {
       inactivityTimeoutMinutes: 30,
     });
     const secret = auth.createEnrollmentSecret();
@@ -143,7 +127,7 @@ describe('RemoteSessionAuth', () => {
 
   it('authorizes Send now callbacks only after the owner session is authenticated', async () => {
     const secrets = new MemorySecrets();
-    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+    const auth = new RemoteSessionAuth(secrets, {
       inactivityTimeoutMinutes: 30,
     });
     const secret = auth.createEnrollmentSecret();
@@ -167,7 +151,7 @@ describe('RemoteSessionAuth', () => {
 
   it('expires inactivity, rejects replay, and permits local-only enrollment removal', async () => {
     const secrets = new MemorySecrets();
-    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+    const auth = new RemoteSessionAuth(secrets, {
       inactivityTimeoutMinutes: 1,
     });
     const secret = auth.createEnrollmentSecret();
@@ -190,7 +174,7 @@ describe('RemoteSessionAuth', () => {
 
   it('locks out after five bad authentication candidates and blocks actions while locked', async () => {
     const secrets = new MemorySecrets();
-    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+    const auth = new RemoteSessionAuth(secrets, {
       inactivityTimeoutMinutes: 30,
     });
     const secret = auth.createEnrollmentSecret();
@@ -215,7 +199,7 @@ describe('RemoteSessionAuth', () => {
 
   it('distinguishes an inactivity expiry from a never-authenticated lock', async () => {
     const secrets = new MemorySecrets();
-    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+    const auth = new RemoteSessionAuth(secrets, {
       inactivityTimeoutMinutes: 1,
     });
     const secret = auth.createEnrollmentSecret();
@@ -259,7 +243,7 @@ describe('RemoteSessionAuth', () => {
    */
   it('refuses a step at or below the last accepted one, in another chat too', async () => {
     const secrets = new MemorySecrets();
-    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+    const auth = new RemoteSessionAuth(secrets, {
       inactivityTimeoutMinutes: 30,
     });
     const secret = auth.createEnrollmentSecret();
@@ -275,6 +259,16 @@ describe('RemoteSessionAuth', () => {
     await expect(
       auth.gate(elsewhere(generateTotp(secret, (step - 1) * 30_000).code), 'owner', now),
     ).resolves.toEqual({ kind: 'failed' });
+    // A clock that fell behind the horizon: a step three below the last accepted
+    // one is still at or below it, so it is a replay even though the skew window
+    // never names it.
+    await expect(
+      auth.gate(
+        elsewhere(generateTotp(secret, (step - 3) * 30_000).code),
+        'owner',
+        (step - 3) * 30_000,
+      ),
+    ).resolves.toEqual({ kind: 'failed' });
     // The next step is fresh and opens the second chat.
     expect(
       await auth.gate(elsewhere(generateTotp(secret, (step + 1) * 30_000).code), 'owner', now),
@@ -283,7 +277,7 @@ describe('RemoteSessionAuth', () => {
 
   it('keeps the failure lockout across a session reset', async () => {
     const secrets = new MemorySecrets();
-    const auth = new RemoteSessionAuth(secrets as unknown as vscode.SecretStorage, {
+    const auth = new RemoteSessionAuth(secrets, {
       inactivityTimeoutMinutes: 30,
     });
     const secret = auth.createEnrollmentSecret();

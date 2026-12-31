@@ -3,7 +3,8 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { FakeRemoteChannel } from '../support/FakeRemoteChannel';
-import type { RemoteAuditLog } from '../../src/remote/RemoteAuditLog';
+import { MemorySecrets } from '../support/memorySecrets';
+import { RemoteAuditLog } from '../../src/remote/RemoteAuditLog';
 import { generateTotp } from '../../src/remote/RemoteTotp';
 import {
   TelegramUpdateSchema,
@@ -24,6 +25,19 @@ afterEach(async () => {
 });
 
 const GROUP_ID = CONTACT_GROUP_ID;
+
+/**
+ * The audit trail as calls, not file rows. `RemoteAuditLog` carries private
+ * state, so an object literal cannot be typed as it; a recording subclass keeps
+ * the double honest without a cast.
+ */
+class RecordingAuditLog extends RemoteAuditLog {
+  constructor() {
+    super('unused-audit-log.json', new MemorySecrets());
+  }
+
+  record = vi.fn(async () => undefined);
+}
 
 describe('Telegram contact service', () => {
   it('keeps unknown users out and creates one pending request for /start', async () => {
@@ -245,7 +259,7 @@ describe('Telegram contact service', () => {
   });
 
   it('rejects a pending request, keeps that sender out, and still admits the next one', async () => {
-    const audit = { record: vi.fn(async () => undefined) } as unknown as RemoteAuditLog;
+    const audit = new RecordingAuditLog();
     const value = await createTelegramContactFixture({ audit });
     await value.service.handleNonOwner(inboundStart({ first_name: 'Ann' }));
     const pending = value.contacts.pending()[0]!;
@@ -367,7 +381,7 @@ describe('Telegram contact service', () => {
    * notification nobody could work through.
    */
   it('caps open pending requests at 20 and summarises the overflow hourly', async () => {
-    const audit = { record: vi.fn(async () => undefined) } as unknown as RemoteAuditLog;
+    const audit = new RecordingAuditLog();
     const value = await createTelegramContactFixture({ audit });
     const summaries = () =>
       value.channel.sent.filter((item) => item.chatId === '1' && item.text.includes('dropped'));
