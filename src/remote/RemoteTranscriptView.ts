@@ -84,7 +84,9 @@ export async function sendTranscriptView(
       chatId,
       renderExchange(exchange, offset + 1, exchanges.length, offset === 0 ? note : undefined),
       (line) => boldHeader(line, VIEW_LABELS),
-      { signal: options.signal },
+      // `/view` is one of the two placements the copy button earns: an answer
+      // shown on a phone ends in commands worth one tap to copy.
+      { signal: options.signal, copyButton: true },
     );
   }
 }

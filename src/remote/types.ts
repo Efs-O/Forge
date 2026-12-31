@@ -238,6 +238,10 @@ export interface RemoteChannel {
        *  copy it. Set only where the caller holds the argument itself; a card
        *  that re-parses its own formatted detail would copy the wrong text. */
       approvalCommand?: string;
+      /** Opt-in: offer a Copy button when the message's last fenced block is
+       *  one line of 1-256 characters. /view and answer delivery set it; a
+       *  notice or an error leaves it unset and earns no button. */
+      copyButton?: boolean;
       signal?: AbortSignal;
       parseMode?: 'HTML';
       speedLine?: string;
@@ -297,7 +301,7 @@ export interface RemoteChannel {
   sendHtml?(
     chatId: string,
     html: string,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; copyButton?: boolean },
   ): Promise<string[] | void>;
   /** Best-effort presentation only; never an authoritative remote reply. */
   sendProgress?(

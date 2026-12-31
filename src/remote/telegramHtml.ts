@@ -71,13 +71,21 @@ export function boldLineLabel(line: string, labels: ReadonlySet<string>): string
  */
 export async function sendRichText(
   channel: {
-    send(chatId: string, text: string, options?: { signal?: AbortSignal }): Promise<unknown>;
-    sendHtml?(chatId: string, html: string, options?: { signal?: AbortSignal }): Promise<unknown>;
+    send(
+      chatId: string,
+      text: string,
+      options?: { signal?: AbortSignal; copyButton?: boolean },
+    ): Promise<unknown>;
+    sendHtml?(
+      chatId: string,
+      html: string,
+      options?: { signal?: AbortSignal; copyButton?: boolean },
+    ): Promise<unknown>;
   },
   chatId: string,
   text: string,
   decorate: (line: string, index: number) => string,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; copyButton?: boolean },
 ): Promise<void> {
   if (channel.sendHtml) {
     await channel.sendHtml(chatId, markupTelegramLines(text, decorate), options);

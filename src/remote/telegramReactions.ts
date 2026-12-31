@@ -20,6 +20,25 @@ export const REACTION_ACCEPTED = '👀';
 /** Put on the same message when its turn finishes. */
 export const REACTION_COMPLETED = '👍';
 
+/**
+ * Bot API's `reaction` field: an array of ReactionType, never a bare emoji
+ * string — Telegram refuses a string with 400 and the chat would switch its
+ * reactions off on the very first prompt.
+ */
+type TelegramMessageReaction = ReadonlyArray<{ type: 'emoji'; emoji: string }>;
+
+/**
+ * The `setMessageReaction` body, typed so a bare emoji cannot compile into it.
+ * A type alias rather than an interface: the Bot API call takes
+ * `Record<string, unknown>`, and only an alias carries the implicit index
+ * signature that assignment needs.
+ */
+export type TelegramReactionCallBody = {
+  chat_id: string;
+  message_id: number;
+  reaction: TelegramMessageReaction;
+};
+
 type SetReactionCall = (
   chatId: string,
   messageId: number,
@@ -51,7 +70,10 @@ export class TelegramReactionReceipts {
     try {
       await this.set(chatId, messageId, emoji, signal);
     } catch (err) {
-      // Marked before reporting, so two prompts failing at once report once.
+      // Two reactions of one chat can be in flight when the first fails: the
+      // entry check above ran before this mark existed. Re-checking here keeps
+      // the report to one per chat.
+      if (this.disabledChats.has(chatId)) return;
       this.disabledChats.add(chatId);
       const message = `Forge Telegram reaction failed for chat ${chatId} and reactions are off for it: ${
         err instanceof Error ? err.message : String(err)

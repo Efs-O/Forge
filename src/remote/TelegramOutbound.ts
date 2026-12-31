@@ -94,6 +94,10 @@ export class TelegramOutbound {
       approvalAllowChat?: boolean;
       approvalAlwaysInProject?: boolean;
       approvalCommand?: string;
+      /** Opt-in: offer a Copy button when the last fenced block is one line of
+       *  1-256 characters. Only /view and answer delivery set it, so a notice
+       *  or an error never earns the button. */
+      copyButton?: boolean;
       signal?: AbortSignal;
       parseMode?: 'HTML';
       speedLine?: string;
@@ -103,14 +107,16 @@ export class TelegramOutbound {
     // The copy rule reads the text before it is converted: `plainTelegramText`
     // drops the fence markers and a notice wraps what is left in a blockquote.
     // A card keeps the approval keyboard instead, so it never earns one itself.
-    const copyButton = options?.correlationId ? undefined : telegramCopyButton(text);
-    const withCopy = copyButton === undefined ? options : { ...options, copyButton };
+    const copy =
+      options?.copyButton === true && !options?.correlationId
+        ? telegramCopyButton(text)
+        : undefined;
     return notice
-      ? this.sendText(chatId, notice, withCopy, 'HTML')
+      ? this.sendText(chatId, notice, { ...options, copy }, 'HTML')
       : this.sendText(
           chatId,
           options?.parseMode ? text : plainTelegramText(text),
-          withCopy,
+          { ...options, copy },
           options?.parseMode,
         );
   }
@@ -118,12 +124,12 @@ export class TelegramOutbound {
   async sendHtml(
     chatId: string,
     html: string,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; copyButton?: boolean },
   ): Promise<string[]> {
     // An HTML send copies what the chat renders, so the copied line comes back
     // decoded to the characters the owner sees.
-    const copyButton = telegramCopyButton(html, unescapeTelegramHtml);
-    return this.sendText(chatId, html, copyButton ? { ...options, copyButton } : options, 'HTML');
+    const copy = options?.copyButton ? telegramCopyButton(html, unescapeTelegramHtml) : undefined;
+    return this.sendText(chatId, html, copy ? { ...options, copy } : options, 'HTML');
   }
 
   private async sendText(
@@ -135,7 +141,7 @@ export class TelegramOutbound {
       approvalAlwaysInProject?: boolean;
       approvalCommand?: string;
       /** Decided by the caller, from the text before it was converted. */
-      copyButton?: TelegramCopyButton;
+      copy?: TelegramCopyButton | undefined;
       signal?: AbortSignal;
       speedLine?: string;
     },
@@ -162,7 +168,7 @@ export class TelegramOutbound {
     // A card keeps the buttons `telegramApprovalKeyboard` builds for it. An
     // ordinary message earns a copy button on its last chunk instead, where the
     // fenced block it copies is.
-    const copy = options?.copyButton;
+    const copy = options?.copy;
     const lastChunk = chunks.length - 1;
     for (let index = 0; index < chunks.length; index++) {
       const correlationId = index === 0 ? options?.correlationId : undefined;

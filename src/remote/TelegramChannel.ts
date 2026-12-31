@@ -14,7 +14,7 @@ import type {
 import { createTelegramSelectionPages } from './TelegramSelectionPagination';
 import { postTelegram, TelegramChatQueue } from './telegramSendQueue';
 import { TelegramOutbound } from './TelegramOutbound';
-import { TelegramReactionReceipts } from './telegramReactions';
+import { TelegramReactionReceipts, type TelegramReactionCallBody } from './telegramReactions';
 import { TelegramSendNowReceipts } from './TelegramSendNowButton';
 import { telegramCommandRegistrations, telegramOwnerChatDelete } from './telegramCommandMenu';
 
@@ -92,15 +92,15 @@ export class TelegramChannel implements RemoteChannel {
       (chatId, messageId) => this.outbound.clearInlineKeyboard(chatId, messageId),
       options.onError,
     );
-    this.reactions = new TelegramReactionReceipts(
-      (chatId, messageId, emoji, signal) =>
-        this.call(
-          'setMessageReaction',
-          { chat_id: chatId, message_id: messageId, reaction: emoji },
-          signal,
-        ).then(() => undefined),
-      options.onError,
-    );
+    this.reactions = new TelegramReactionReceipts((chatId, messageId, emoji, signal) => {
+      // The typed body is what keeps a bare emoji string from compiling.
+      const body: TelegramReactionCallBody = {
+        chat_id: chatId,
+        message_id: messageId,
+        reaction: [{ type: 'emoji', emoji }],
+      };
+      return this.call('setMessageReaction', body, signal).then(() => undefined);
+    }, options.onError);
     this.acknowledgement = new TelegramAcknowledgement(
       (chatId, text, sendOptions) => this.send(chatId, text, sendOptions),
       options.onError,

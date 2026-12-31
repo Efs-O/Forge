@@ -18,10 +18,11 @@ export function trimConversationTitle(title: string): string {
     : title;
 }
 
-/** Compose the one-time remote-chat label before the final outbox mutation. */
+/** Compose the one-time remote-chat label before the final outbox mutation.
+ *  Only `status` is read, so the seam names it and not the whole role. */
 export function withConversationIdentity(
   store: RemoteRequestStore,
-  host: HostActivity,
+  host: Pick<HostActivity, 'status'>,
   request: RemoteRequestRecord,
   finalText: string | undefined,
 ): string | undefined {

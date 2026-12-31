@@ -27,8 +27,14 @@ export interface RemoteQueueDrainDeps {
   signal: AbortSignal;
   channel: RemoteChannel;
   store: RemoteRequestStore;
-  auth: RemoteAuth;
-  host: HostAgentRouting & HostContext & HostSending & HostActivity;
+  /** Only the pairing check the drain makes, not the whole class. */
+  auth: Pick<RemoteAuth, 'canDeliver'>;
+  /** The members the drain drives; `hostFacadeRoles.ts` exists so a consumer
+   *  names its own seam instead of taking the whole facade. */
+  host: Pick<
+    HostAgentRouting & HostContext & HostSending & HostActivity,
+    'askAgent' | 'getAgentLink' | 'status' | 'send' | 'contextBudget' | 'takeTurnSpeedLine'
+  >;
   workspaceName?: string | undefined;
   progress: RemoteAgentProgress;
   outbox: RemoteOutboxDelivery;
@@ -141,8 +147,11 @@ async function runLinkedAgentRequest(
     );
     await linkedSessionWrite;
     await acceptanceNotice;
-    if (result.status === 'completed') reactToPrompt(deps, next, REACTION_COMPLETED);
+    // The answer text comes first: 👍 may only land when the record below
+    // finishes as 'completed', and a completed status with an empty answer
+    // records as 'failed' — the reaction must not claim otherwise.
     const answerText = result.status === 'completed' ? result.finalText.trim() : '';
+    if (answerText) reactToPrompt(deps, next, REACTION_COMPLETED);
     if (!answerText && isRequestBound(deps.store, next)) {
       await deps.channel.send(
         next.chatId,

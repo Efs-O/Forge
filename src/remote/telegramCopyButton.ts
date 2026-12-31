@@ -39,9 +39,12 @@ export function telegramCopyButton(
   if (block === undefined) return undefined;
   const lines = block.split('\n');
   if (lines.length !== 1) return undefined;
-  const command = lines[0].trim();
+  // Decoded before measuring: the Bot API counts the characters it copies, and
+  // an HTML-escaped command can be far longer than what the chat renders.
+  const raw = lines[0].trim();
+  const command = decode ? decode(raw) : raw;
   if (command === '' || command.length > TELEGRAM_COPY_TEXT_LIMIT_CHARS) return undefined;
-  return { text: COPY_BUTTON_LABEL, copyText: decode?.(command) ?? command };
+  return { text: COPY_BUTTON_LABEL, copyText: command };
 }
 
 /**

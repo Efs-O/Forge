@@ -4,6 +4,8 @@
  *
  * The drain does not await them — a reaction is presentation, not a step of the
  * turn — so the assertions wait for the two marks to land rather than sleeping.
+ * The doubles are typed against `RemoteQueueDrainDeps` itself, so the compiler
+ * keeps the fake honest instead of a cast carrying it.
  */
 import * as fs from 'fs/promises';
 import * as os from 'os';
@@ -16,7 +18,7 @@ import { RemoteOutboxDelivery } from '../../src/remote/RemoteOutboxDelivery';
 import { RemoteRequestStore } from '../../src/remote/RemoteRequestStore';
 import { REACTION_ACCEPTED, REACTION_COMPLETED } from '../../src/remote/telegramReactions';
 import type { RemoteRequestRecord } from '../../src/remote/types';
-import type { ForgeHostFacade } from '../../src/sidebar/ForgeHostFacade';
+import { testConversationSummary, testHostStatus } from '../support/hostFacadeFixtures';
 
 const tempDirs: string[] = [];
 
@@ -26,10 +28,14 @@ afterEach(async () => {
 });
 
 type TurnOutcome = { kind: 'completed'; finalText: string } | { kind: 'failed'; error: string };
+type AgentResult = {
+  status: 'completed' | 'failed' | 'cancelled' | 'timed_out';
+  finalText: string;
+};
 
 async function drainWith(
   outcome: TurnOutcome,
-  sessionTarget?: 'claude' | 'codex' | 'copilot',
+  options?: { sessionTarget?: 'claude' | 'codex' | 'copilot'; agent?: AgentResult },
 ): Promise<{ channel: FakeRemoteChannel; outbox: RemoteOutboxDelivery }> {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'forge-reactiontest-'));
   tempDirs.push(directory);
@@ -53,7 +59,7 @@ async function drainWith(
     receivedAt: 1,
     state: 'queued',
     updatedAt: 1,
-    ...(sessionTarget ? { sessionTarget } : {}),
+    ...(options?.sessionTarget ? { sessionTarget: options.sessionTarget } : {}),
   };
   await state.enqueue(record);
 
@@ -67,25 +73,26 @@ async function drainWith(
     editIntervalMs: 0,
     clockIntervalMs: CLOCK_INTERVAL_MS,
   });
-  const host = {
+  const host: RemoteQueueDrainDeps['host'] = {
     getAgentLink: vi.fn(() => undefined),
     askAgent: vi.fn(async () => ({
-      agent: sessionTarget ?? 'claude',
-      status: 'completed' as const,
-      finalText: 'Linked agent answer.',
+      agent: options?.sessionTarget ?? 'claude',
+      status: options?.agent?.status ?? 'completed',
+      finalText: options?.agent?.finalText ?? 'Linked agent answer.',
       sessionTitle: 'Claude session',
       subject: 'hello',
       live: true,
     })),
     send: vi.fn(async () => outcome),
-    cancel: vi.fn(),
-    status: () => ({
-      activeConversationId: 'c1',
-      conversations: [{ id: 'c1', title: 'Remote', activeModel: 'local', archived: false }],
-      requestChains: [],
-      streamingConversationIds: [],
-    }),
-  } as unknown as ForgeHostFacade;
+    status: () =>
+      testHostStatus({
+        conversations: [
+          testConversationSummary({ id: 'c1', title: 'Remote', activeModel: 'local' }),
+        ],
+      }),
+    contextBudget: () => undefined,
+  };
+  const auth: RemoteQueueDrainDeps['auth'] = { canDeliver: async () => true };
   const outbox = new RemoteOutboxDelivery({
     channel,
     store: state,
@@ -94,18 +101,18 @@ async function drainWith(
     retryDelayMs: 1_000,
     canDeliver: async () => true,
   });
-  const deps = {
+  const deps: RemoteQueueDrainDeps = {
     signal,
     channel,
     store: state,
-    auth: { canDeliver: async () => true },
+    auth,
     host,
     progress,
     outbox,
     activeConversations: new Set<string>(),
     attachmentStore: () => undefined,
     isBusy: () => false,
-  } as unknown as RemoteQueueDrainDeps;
+  };
 
   await drainRemoteQueue('c1', deps);
   return { channel, outbox };
@@ -134,12 +141,28 @@ describe('queue drain prompt reactions', () => {
   it('marks a linked agent exchange the same way', async () => {
     const { channel, outbox } = await drainWith(
       { kind: 'completed', finalText: 'ignored by the agent route' },
-      'claude',
+      { sessionTarget: 'claude' },
     );
     await vi.waitFor(() => expect(channel.reactions).toHaveLength(2));
     expect(channel.reactions.map((reaction) => reaction.emoji)).toEqual([
       REACTION_ACCEPTED,
       REACTION_COMPLETED,
+    ]);
+    await outbox.stop();
+  });
+
+  it('leaves the taken-up mark when a completed agent answer is empty', async () => {
+    const { channel, outbox } = await drainWith(
+      { kind: 'completed', finalText: 'ignored by the agent route' },
+      { sessionTarget: 'claude', agent: { status: 'completed', finalText: '' } },
+    );
+    // The store records 'failed' for an empty answer, so the 👍 must not claim
+    // completion; the ✗ notice still goes out.
+    await vi.waitFor(() =>
+      expect(channel.sent.some((item) => item.text.includes('no answer'))).toBe(true),
+    );
+    expect(channel.reactions).toEqual([
+      { chatId: 'chat-1', messageId: 'message-1', emoji: REACTION_ACCEPTED },
     ]);
     await outbox.stop();
   });
