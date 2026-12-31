@@ -11,6 +11,8 @@ const fake = vi.hoisted(() => ({
   behaviour: undefined as FakeCliChildBehaviour | undefined,
   /** Runs inside the spawn call, before the real child is handed back. */
   onSpawn: undefined as (() => void) | undefined,
+  /** One-shot: receives the child the next spawn hands back, at the spawn. */
+  onChild: undefined as ((child: ChildProcess) => void) | undefined,
 }));
 
 vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
@@ -18,10 +20,18 @@ vi.mock('../../src/cliAgents/cliProcess', async (importOriginal) => {
   const { fakeCliChild } = await import('../support/fakeCli');
   return {
     ...real,
-    spawnCliProcess: (options: Parameters<typeof real.spawnCliProcess>[0]) => {
+    spawnCliProcess: async (
+      options: Parameters<typeof real.spawnCliProcess>[0],
+      invocation?: Parameters<typeof real.spawnCliProcess>[1],
+    ) => {
       fake.onSpawn?.();
-      if (!fake.behaviour) return real.spawnCliProcess(options);
-      return fakeCliChild(options.executable, fake.behaviour).child;
+      const child = fake.behaviour
+        ? fakeCliChild(options.executable, fake.behaviour).child
+        : await real.spawnCliProcess(options, invocation);
+      const onChild = fake.onChild;
+      fake.onChild = undefined;
+      onChild?.(child);
+      return child;
     },
     // The real one runs `taskkill` against a faked pid.
     terminateProcessTree: async (child: Parameters<typeof real.terminateProcessTree>[0]) => {
@@ -38,6 +48,14 @@ function discovery(): CodexDiscovery {
     executable: process.execPath,
     argsPrefix: [fixture],
     cwd: process.cwd(),
+  });
+}
+
+/** The child the next spawn hands back, captured inside the spawn itself. A
+ *  read that finishes before any poll would have seen `child` still resolves. */
+function nextSpawnedChild(): Promise<ChildProcess> {
+  return new Promise((resolve) => {
+    fake.onChild = resolve;
   });
 }
 
@@ -125,11 +143,10 @@ describe('CodexDiscovery (P4: scriptable thread/list against the app-server)', (
 
   it('never owns a session: the app-server process is disposed after discovery', async () => {
     const d = discovery();
-    const state = d as unknown as { child?: ChildProcess };
+    const spawned = nextSpawnedChild();
     const result = d.discover();
     try {
-      await vi.waitFor(() => expect(state.child).toBeDefined());
-      const child = state.child!;
+      const child = await spawned;
       await result;
       expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
     } finally {
@@ -189,11 +206,10 @@ describe('CodexDiscovery (P4: scriptable thread/list against the app-server)', (
 
   it('disposes the app-server process after reading a thread', async () => {
     const d = discovery();
-    const state = d as unknown as { child?: ChildProcess };
+    const spawned = nextSpawnedChild();
     const result = d.readThread('fixture-thread-1');
     try {
-      await vi.waitFor(() => expect(state.child).toBeDefined());
-      const child = state.child!;
+      const child = await spawned;
       await result;
       expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
     } finally {
