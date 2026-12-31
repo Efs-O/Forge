@@ -98,6 +98,11 @@ export class BackgroundStartCancelledError extends Error {
   }
 }
 
+/** Rejects a start whose signal aborted before the spawn; see `BackgroundStartCancelledError`. */
+export function assertStartNotCancelled(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new BackgroundStartCancelledError();
+}
+
 export interface BackgroundExecutionStartOptions {
   command: string;
   args: readonly string[];
