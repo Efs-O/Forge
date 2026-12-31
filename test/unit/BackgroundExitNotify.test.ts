@@ -477,19 +477,21 @@ describe('background shell exit notification', () => {
       cwd: process.cwd(),
       notifyConversationId: 'stopped-chat',
     });
-    // Disarm before the second start: start() awaits a PATH refresh, which
-    // can outlast the first job's 200 ms under load and let it exit armed.
-    manager.disarmNotify('stopped-chat');
-    const other = await manager.start({
-      command: process.execPath,
-      args: ['-e', 'setTimeout(() => process.exit(0), 300)'],
-      cwd: process.cwd(),
-      notifyConversationId: 'other-chat',
-    });
     try {
+      // Disarm, then check the listing before the second start. start() awaits
+      // a PATH refresh before spawning, and that await can outlast the first
+      // job's 200 ms under load. Nothing between `await start()` resolving and
+      // this check yields to the event loop, so the child cannot have exited yet.
+      manager.disarmNotify('stopped-chat');
       // Still running and still listed: Stop silences the wake, it does not
       // kill the job or hide it from the next turn's running-jobs notice.
       expect(manager.listRunningForConversation('stopped-chat')).toHaveLength(1);
+      const other = await manager.start({
+        command: process.execPath,
+        args: ['-e', 'setTimeout(() => process.exit(0), 300)'],
+        cwd: process.cwd(),
+        notifyConversationId: 'other-chat',
+      });
       await waitUntilFinishedOn(manager, stopped.id);
       await waitUntilFinishedOn(manager, other.id);
       expect(listener).toHaveBeenCalledTimes(1);
